@@ -1,6 +1,6 @@
 /*
  * simple-list.ts - the session's task list as a function of the run's state:
- * one entry a stage, one the full test run, one the code review with the fix
+ * one entry a stage, one the full test run, one the code review, one the fix
  * of its findings, one the memory writer, one the rules writer unless
  * `build.rules` is `false`, one the commit of the writers' files. A coder
  * step's entry stays `in_progress` through its own commit. simple-run.ts
@@ -13,6 +13,7 @@ import type { State } from "./simple-state.ts";
 
 export const TESTS = "Full test run";
 export const REVIEW = "Code review";
+export const FIX = "Fix review findings";
 export const MEMORY = "Update project memory";
 export const RULES = "Update project rules";
 export const COMMIT = "Commit memory and rules";
@@ -22,8 +23,9 @@ const line = (done: boolean, now: boolean, subject: string): string => `${done ?
 /** Every entry as `<status> | <subject>`, in list order. `rules`: `build.rules` is not `false`. */
 export function listOf(state: State, stages: Stage[], rules: boolean): string[] {
   const out = stages.map((stage, index) => line(index < state.stage, index === state.stage && state.step === "stage", `T${stage.num} - ${stage.goal}`));
-  // The fix step belongs to the review it repairs.
-  out.push(line(state.tested, state.step === "tests", TESTS), line(state.review !== null && state.step !== "fix", state.step === "review" || state.step === "fix", REVIEW));
+  // The fix is completed with no step of its own once the review asks for none.
+  const reviewed = state.review !== null;
+  out.push(line(state.tested, state.step === "tests", TESTS), line(reviewed, state.step === "review", REVIEW), line(reviewed && state.step !== "fix", state.step === "fix", FIX));
   // A writer of the step in flight is done once no dispatch of its own is awaited, one never sent too.
   const writer = (prefix: string, subject: string): string => {
     const now = state.step === "writers" && state.waiting.some((id) => id.startsWith(prefix));

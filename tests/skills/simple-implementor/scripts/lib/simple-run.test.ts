@@ -34,6 +34,7 @@ describe("runSimple", () => {
         "pending | T2 - Second",
         "pending | Full test run",
         "pending | Code review",
+        "pending | Fix review findings",
         // Changed on purpose: the writers' entries are listed from the start.
         "pending | Update project memory",
         "pending | Update project rules",
@@ -72,8 +73,8 @@ describe("runSimple", () => {
     );
     assert.equal(
       call("review.4", "FOUND", "5 2").stdout,
-      // Changed on purpose: the fix has no entry of its own, Code review stays in_progress through it.
-      `DISPATCH: viber:simple-coder | id: fix.5\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then run the full test suite once\n`,
+      // Changed on purpose: the fix has an entry of its own.
+      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then run the full test suite once\n`,
     );
     assert.equal(
       call("fix.5", "DONE").stdout,
@@ -148,6 +149,7 @@ describe("runSimple", () => {
         "in_progress | T2 - Second",
         "pending | Full test run",
         "pending | Code review",
+        "pending | Fix review findings",
         "pending | Update project memory",
         "pending | Update project rules",
         "pending | Commit memory and rules",

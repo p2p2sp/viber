@@ -71,6 +71,8 @@ describe("runSimple writers", () => {
       [
         "TASKS",
         "completed | Code review",
+        // Changed on purpose: the fix has an entry of its own, completed when no finding needs it.
+        "completed | Fix review findings",
         // Changed on purpose: an entry a writer, the rules one completed when no rule matches.
         "in_progress | Update project memory",
         "completed | Update project rules",
