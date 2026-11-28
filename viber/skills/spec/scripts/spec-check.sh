@@ -12,7 +12,7 @@ set -u
 set -f # a token of a spec line must never glob against the filesystem
 
 # Section headings in template order.
-SECTIONS=("Goal" "Requirements" "Out of scope" "Must not change" "Decisions" "Contracts" "Constraints" "Tests" "Root cause")
+SECTIONS=("Goal" "Requirements" "Out of scope" "Must not change" "Decisions" "Contracts" "Constraints" "Tests" "Root cause" "Phases")
 # The first MANDATORY entries of SECTIONS must exist in every spec.
 MANDATORY=3
 
@@ -35,6 +35,8 @@ item_re='^- '
 indent_re='^[[:space:]]'
 req_re='^- R([0-9]+): [^[:space:]]'
 dec_re='^- D([0-9]+): [^[:space:]]'
+phase_re='^### P([0-9]+) - [^[:space:]]'
+h3_re='^###'
 # directory/.../name.ext, the extension starting with a letter so "1/2.5" passes.
 path_re='^(~|\.{1,2})?/?([A-Za-z0-9_.@-]+/)+[A-Za-z0-9_.-]*\.[A-Za-z][A-Za-z0-9]*$'
 
@@ -54,6 +56,7 @@ seen="" # "|Goal||Requirements|..."
 in_fence=0
 next_r=1
 next_d=1
+next_p=1
 req_line=0
 dec_line=0
 
@@ -140,6 +143,15 @@ while IFS= read -r line || [ -n "$line" ]; do
     problems=$((problems + 1))
     ;;
   esac
+
+  if [ "$section" = "Phases" ] && [[ "$line" =~ $h3_re ]]; then
+    if [[ "$line" =~ $phase_re ]]; then
+      [ "${BASH_REMATCH[1]}" = "$next_p" ] || fail "$n" "expected P$next_p, found P${BASH_REMATCH[1]}: number from 1 without gaps"
+      next_p=$((10#${BASH_REMATCH[1]} + 1))
+    else
+      fail "$n" "phase heading must be '### P<n> - <title>'"
+    fi
+  fi
 
   if [[ "$line" =~ $item_re ]]; then
     if [ "$section" = "Requirements" ]; then

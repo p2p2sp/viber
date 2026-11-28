@@ -43,7 +43,11 @@
  *            <spec dir>/outcome.md : the state of each task and the notes of
  *                      the run, rewritten on every call until the finalizer
  *                      returned; the line `Issue: <#n or link>` under its
- *                      title when the run has an issue.
+ *                      title when the run has an issue; the spec's `## Phases`
+ *                      section verbatim at its end when the spec has one. A
+ *                      run whose every task is done and whose tests are PASS
+ *                      or SKIP appends ` (built)` at `end` to the first
+ *                      `### P<n> - <title>` heading of that section without it.
  *            <work>/state.json     : the run between two calls: `base` (HEAD
  *                      at the first start), `before` (the files that differed
  *                      from HEAD then), each task's state (todo, coder,
@@ -156,7 +160,8 @@
  *            <dir> is left uncommitted.` when the `state` or `archive` commit
  *            was refused, `Left uncommitted: <paths>` (the files that differ
  *            from HEAD, those of `before`, of <spec dir> and of .temp/ left
- *            out), `Outcome: <path>`.
+ *            out), `Outcome: <path>`, and last, when that ` (built)` left a
+ *            phase heading without it, `/viber:intent <path of outcome.md>`.
  *            The rules behind the blocks:
  *              start  : a task starts once every task it runs after is done
  *                       (its `Blocked-by`, each lower-numbered task sharing

@@ -26,5 +26,6 @@ Write the spec of one change: what and why, never how. The `intent:` file is you
 - No file paths, tasks, steps, code or anything a reader gets from the code; a code block only in Contracts.
 - An `I` line naming the mockup `prototype.html` becomes one `R` that keeps that name.
 - Number `R` and `D` from 1 without gaps.
+- A `## Phases` section of the intent file: copy it verbatim as the spec's `## Phases`; the behaviours of the other phases appear nowhere else in the spec.
 
 Write only the `spec:` file, then return exactly `SPEC: <its path>`.

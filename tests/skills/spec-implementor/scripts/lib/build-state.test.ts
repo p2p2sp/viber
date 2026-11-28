@@ -4,8 +4,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { leftOf, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
-import { fakeCtx, fakeGit } from "../../../../fake-ports.ts";
+import { leftOf, markBuilt, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import { fakeCtx, fakeFs, fakeGit, SPEC_DIR } from "../../../../fake-ports.ts";
 
 describe("leftOf", () => {
   const dirty = ["src/a.ts", "src/user.ts", "docs/_specs/run1/outcome.md", ".temp/x"];
@@ -30,5 +30,27 @@ describe("renderOutcome", () => {
 
   it("no issue: no Issue line", () => {
     assert.equal(renderOutcome(fakeCtx()), "# Outcome: Run\n\n## Tasks\n\n");
+  });
+});
+
+describe("renderOutcome phases", () => {
+  it("copies the spec's Phases section verbatim to the end, up to the next section", () => {
+    const fs = fakeFs({ [`${SPEC_DIR}/spec.md`]: "# S\n\n## Goal\n\ng\n\n## Phases\n\nShared\n\n### P1 - One\n- a\n\n" });
+    assert.equal(renderOutcome(fakeCtx({ fs })), "# Outcome: Run\n\n## Tasks\n\n\n## Phases\n\nShared\n\n### P1 - One\n- a\n");
+  });
+});
+
+describe("markBuilt", () => {
+  it("no Phases section or every phase built: null", () => {
+    assert.equal(markBuilt("# O\n\n### P1 - One\n"), null);
+    assert.equal(markBuilt("## Phases\n\n### P1 - One (built)\n"), null);
+  });
+
+  it("marks only the first unbuilt heading inside the section", () => {
+    assert.deepEqual(markBuilt("## Phases\n### P1 - A (built)\n### P2 - B\n### P3 - C\n## Next\n### P4 - D\n"), {
+      text: "## Phases\n### P1 - A (built)\n### P2 - B (built)\n### P3 - C\n## Next\n### P4 - D\n",
+      next: true,
+    });
+    assert.equal(markBuilt("## Phases\n### P1 - A\n## Next\n### P2 - B\n")?.next, false);
   });
 });

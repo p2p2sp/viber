@@ -149,7 +149,47 @@ export function renderOutcome(ctx: Ctx): string {
   if (noted.length > 0 || ctx.state.close.notes.length > 0) out.push("", "## Notes");
   for (const task of noted) out.push("", `### T${task.num}`, "", ...runOf(ctx, task.num).notes);
   if (ctx.state.close.notes.length > 0) out.push("", "### Close", "", ...ctx.state.close.notes);
+  // The phase list travels in the outcome: the next phase's intent run reads it from there.
+  const phases = phasesOf(ctx.fs.readText(`${ctx.specDir}/spec.md`) ?? "");
+  if (phases !== null) out.push("", ...phases);
   return `${out.join("\n")}\n`;
+}
+
+const PHASES_RE = /^## Phases[ \t]*$/;
+const PHASE_RE = /^### P\d+ - \S/;
+const BUILT = " (built)";
+
+/** The lines of the `## Phases` section of `text` verbatim, its heading first, up to the next `## ` heading, trailing blank lines cut; null with none. */
+export function phasesOf(text: string): string[] | null {
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((line) => PHASES_RE.test(line));
+  if (start < 0) return null;
+  let stop = lines.findIndex((line, i) => i > start && line.startsWith("## "));
+  if (stop < 0) stop = lines.length;
+  while (stop > start + 1 && lines[stop - 1].trim() === "") stop--;
+  return lines.slice(start, stop);
+}
+
+const unbuilt = (line: string): boolean => PHASE_RE.test(line) && !line.trimEnd().endsWith(BUILT);
+
+/**
+ * Marks the current phase of an outcome built: ` (built)` appended to the first
+ * `### P<n> - <title>` heading of its `## Phases` section that lacks it. Null
+ * when the outcome has no such section or no unbuilt phase; `next` is true when
+ * an unbuilt phase is left after it.
+ */
+export function markBuilt(text: string): { text: string; next: boolean } | null {
+  const lines = text.split("\n");
+  const start = lines.findIndex((line) => PHASES_RE.test(line.replace(/\r$/, "")));
+  if (start < 0) return null;
+  let stop = lines.findIndex((line, i) => i > start && line.startsWith("## "));
+  if (stop < 0) stop = lines.length;
+  const at = lines.findIndex((line, i) => i > start && i < stop && unbuilt(line.replace(/\r$/, "")));
+  if (at < 0) return null;
+  const cr = lines[at].endsWith("\r") ? "\r" : "";
+  lines[at] = `${lines[at].replace(/\r$/, "").trimEnd()}${BUILT}${cr}`;
+  const next = lines.some((line, i) => i > at && i < stop && unbuilt(line.replace(/\r$/, "")));
+  return { text: lines.join("\n"), next };
 }
 
 /** Writes outcome.md, until the finalizer returned and its text stands, then state.json. False when the state could not be written. */

@@ -37,3 +37,7 @@
 ## Root cause
 
 {{Conditional, bugs only. 1-3 sentences on the cause, not the symptom.}}
+
+## Phases
+
+{{Conditional, a change split into phases only: verbatim from the intent file.}}

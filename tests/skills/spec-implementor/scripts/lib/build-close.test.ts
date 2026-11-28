@@ -218,3 +218,35 @@ describe("config reads", () => {
     );
   });
 });
+
+describe("phases at the end", () => {
+  const OUTCOME = "# Outcome: Run\n\n## Summary\n\nDone\n\n## Tasks\n\n";
+  const ARCHIVE = `${ROOT}/docs/specs/run1/outcome.md`;
+  const ending = (tests: string, phases: string) => {
+    const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: `${OUTCOME}${phases}` });
+    const ctx = fakeCtx({ fs, step: "finalize" });
+    ctx.state.close.open = ["finalize.1"];
+    ctx.state.close.tests = tests;
+    closeEvent(ctx, "finalize.1", "DONE", "");
+    return { end: ctx.state.close.end, outcome: fs.files.get(ARCHIVE) };
+  };
+
+  it("a full close marks the current phase built and ends on the intent command while a phase remains", () => {
+    const { end, outcome } = ending("PASS", "## Phases\n\nShared\n\n### P1 - One (built)\n- a\n\n### P2 - Two\n- b\n\n### P3 - Three\n- c\n");
+    assert.match(outcome ?? "", /^### P1 - One \(built\)$\n- a\n\n### P2 - Two \(built\)$\n- b\n\n### P3 - Three$/m);
+    assert.deepEqual(end.slice(-2), ["Outcome: docs/specs/run1/outcome.md", "/viber:intent docs/specs/run1/outcome.md"]);
+  });
+
+  it("the last phase built: no intent command", () => {
+    const { end, outcome } = ending("SKIP", "## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n");
+    assert.match(outcome ?? "", /^### P2 - Two \(built\)$/m);
+    assert.equal(end.at(-1), "Outcome: docs/specs/run1/outcome.md");
+  });
+
+  it("failing tests: no mark, no intent command", () => {
+    const phases = "## Phases\n\n### P1 - One\n\n### P2 - Two\n";
+    const { end, outcome } = ending("FAIL", phases);
+    assert.equal(outcome, `${OUTCOME}${phases}`);
+    assert.equal(end.at(-1), "Outcome: docs/specs/run1/outcome.md");
+  });
+});

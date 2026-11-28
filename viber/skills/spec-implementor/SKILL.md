@@ -49,7 +49,7 @@ DISPATCH: <agent type> | id: <id> | model: <model>
 - A `qa` block's `out: <dir>` line names the directory the QA writer writes to: it is sent like any other block.
 - The `memory`, `rules` and `qa` blocks of one printout run together: one call for each return as it arrives, a `take off:` block sent while the others still run.
 - `WAIT`: send nothing; the next return brings the next call.
-- `END`: clear the task list, then write the lines under it in the conversation's language, each path as it is, nothing added, and stop.
+- `END`: clear the task list, then write the lines under it in the conversation's language, each path as it is, a `/viber:intent` line verbatim as the last line, nothing added, and stop.
 - Exit 2: clear the task list, then print its stderr line and stop.
 - Clear the task list: `TaskList`, then `TaskUpdate` to `deleted` every entry whose subject a `TASKS` line named.
 

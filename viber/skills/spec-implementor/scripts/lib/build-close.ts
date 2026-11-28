@@ -13,7 +13,7 @@ import { readFiles } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { commitRun, inRepo, leftOf, named, rel, runOf, statusOf, under, type Ctx, type Step } from "./build-state.ts";
+import { commitRun, inRepo, leftOf, markBuilt, named, rel, runOf, statusOf, under, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -154,7 +154,8 @@ function facts(ctx: Ctx): string {
  * stands, so another machine resumes it. A full one inside the repository
  * loses its work files, moves from docs/<runs>/ to docs/<specifications>/ (one
  * lying elsewhere, or whose archive exists, stays in place), leaving no empty
- * docs/<runs>/, and is committed.
+ * docs/<runs>/, and is committed. One with its tests PASS or SKIP first marks
+ * its phase built in the outcome; a phase left adds `/viber:intent <outcome>` last.
  */
 function end(ctx: Ctx): void {
   const close = ctx.state.close;
@@ -173,6 +174,10 @@ function end(ctx: Ctx): void {
     if (commitRun(ctx, `chore(viber): run state ${ctx.name}`, inRepo(ctx) ? [rel(ctx, dir)] : [], () => true).kind === "refused") close.end.splice(-1, 0, refused());
     return;
   }
+  // A run closed in full marks its phase built, before the archive commit takes the outcome; a phase left names the next intent run.
+  const outcome = `${dir}/outcome.md`;
+  const built = close.tests === "PASS" || close.tests === "SKIP" ? markBuilt(ctx.fs.readText(outcome) ?? "") : null;
+  if (built !== null) ctx.fs.writeText(outcome, built.text);
   if (inRepo(ctx)) {
     // The work files and the scratch of the spec and planner skills served the run only: the archive keeps the spec, its mockup, the outcome and the QA scenarios.
     for (const path of [ctx.work, `${dir}/plan.md`, `${ctx.root}/.temp/viber/${ctx.name}`]) ctx.fs.remove(path);
@@ -186,6 +191,7 @@ function end(ctx: Ctx): void {
     if (ctx.git.commit(ctx.root, `chore(viber): archive ${ctx.name}`, paths).kind === "refused") close.end.push(refused());
   }
   close.end.push(`Outcome: ${rel(ctx, dir)}/outcome.md`);
+  if (built?.next === true) close.end.push(`/viber:intent ${rel(ctx, dir)}/outcome.md`);
 }
 
 /** Enters a step: sends its agents, or moves on when it has nothing to do. */
