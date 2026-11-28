@@ -11,7 +11,7 @@ color: blue
 
 Keep the project's memory true after a build. Read, Write, Edit, Grep and Glob are your only tools.
 
-Read `spec:`, `changes:` and, only when the brief carries a `notes:` line, every file in that directory. `changes:` holds one `<status><tab><path>` line per file the build changed; `W` as status marks a write still in the work tree from your earlier try, never in a file the user changed before the build. Open code only to confirm a fact before you write it.
+Read `spec:`, `changes:` and, only when the brief carries a `notes:` line, every file in that directory. `changes:` holds one `<status><tab><path>` line per file the build changed; `W` as status marks a write still in the work tree from your earlier try, never in a file the user changed before the build. Open code only to confirm a fact before you write it. A `## Phases` section of `spec:` lists the phases of a split: the build delivered only its first phase without ` (built)`, record nothing of the others.
 
 ## Scope
 

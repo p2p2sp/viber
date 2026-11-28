@@ -159,37 +159,58 @@ const PHASES_RE = /^## Phases[ \t]*$/;
 const PHASE_RE = /^### P\d+ - \S/;
 const BUILT = " (built)";
 
-/** The lines of the `## Phases` section of `text` verbatim, its heading first, up to the next `## ` heading, trailing blank lines cut; null with none. */
+/**
+ * The lines of the `## Phases` section (`start`, its heading, up to `stop`, the
+ * next `## ` heading or the end), headings inside a code block skipped, with a
+ * flag per line telling whether it lies inside a code block; null with none.
+ */
+function phasesRange(lines: string[]): { start: number; stop: number; fenced: boolean[] } | null {
+  const fenced: boolean[] = [];
+  let inFence = false;
+  let start = -1;
+  for (const [i, raw] of lines.entries()) {
+    const line = raw.replace(/\r$/, "");
+    const fence = /^\s*```/.test(line);
+    fenced.push(inFence || fence);
+    if (fence) inFence = !inFence;
+    if (fenced[i]) continue;
+    if (start < 0 && PHASES_RE.test(line)) start = i;
+    else if (start >= 0 && line.startsWith("## ")) return { start, stop: i, fenced };
+  }
+  return start < 0 ? null : { start, stop: lines.length, fenced };
+}
+
+/** The lines of the `## Phases` section of `text` verbatim, its heading first, up to the next `## ` heading outside a code block, trailing blank lines cut; null with none. */
 export function phasesOf(text: string): string[] | null {
   const lines = text.split(/\r?\n/);
-  const start = lines.findIndex((line) => PHASES_RE.test(line));
-  if (start < 0) return null;
-  let stop = lines.findIndex((line, i) => i > start && line.startsWith("## "));
-  if (stop < 0) stop = lines.length;
-  while (stop > start + 1 && lines[stop - 1].trim() === "") stop--;
-  return lines.slice(start, stop);
+  const range = phasesRange(lines);
+  if (range === null) return null;
+  let stop = range.stop;
+  while (stop > range.start + 1 && lines[stop - 1].trim() === "") stop--;
+  return lines.slice(range.start, stop);
 }
 
 const unbuilt = (line: string): boolean => PHASE_RE.test(line) && !line.trimEnd().endsWith(BUILT);
 
 /**
  * Marks the current phase of an outcome built: ` (built)` appended to the first
- * `### P<n> - <title>` heading of its `## Phases` section that lacks it. Null
- * when the outcome has no such section or no unbuilt phase; `next` is true when
- * an unbuilt phase is left after it.
+ * `### P<n> - <title>` heading outside a code block of its `## Phases` section
+ * that lacks it. Null when the outcome has no such section or no unbuilt phase;
+ * `phase` is that heading's `P<n>`, `next` is true when an unbuilt phase is left
+ * after it.
  */
-export function markBuilt(text: string): { text: string; next: boolean } | null {
+export function markBuilt(text: string): { text: string; phase: string; next: boolean } | null {
   const lines = text.split("\n");
-  const start = lines.findIndex((line) => PHASES_RE.test(line.replace(/\r$/, "")));
-  if (start < 0) return null;
-  let stop = lines.findIndex((line, i) => i > start && line.startsWith("## "));
-  if (stop < 0) stop = lines.length;
-  const at = lines.findIndex((line, i) => i > start && i < stop && unbuilt(line.replace(/\r$/, "")));
+  const range = phasesRange(lines);
+  if (range === null) return null;
+  const open = (i: number): boolean => i > range.start && i < range.stop && !range.fenced[i] && unbuilt(lines[i].replace(/\r$/, ""));
+  const at = lines.findIndex((_, i) => open(i));
   if (at < 0) return null;
+  const phase = /^### (P\d+)/.exec(lines[at])?.[1] ?? "";
   const cr = lines[at].endsWith("\r") ? "\r" : "";
   lines[at] = `${lines[at].replace(/\r$/, "").trimEnd()}${BUILT}${cr}`;
-  const next = lines.some((line, i) => i > at && i < stop && unbuilt(line.replace(/\r$/, "")));
-  return { text: lines.join("\n"), next };
+  const next = lines.some((_, i) => i > at && open(i));
+  return { text: lines.join("\n"), phase, next };
 }
 
 /** Writes outcome.md, until the finalizer returned and its text stands, then state.json. False when the state could not be written. */

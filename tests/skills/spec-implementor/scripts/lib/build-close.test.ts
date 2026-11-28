@@ -243,10 +243,18 @@ describe("phases at the end", () => {
     assert.equal(end.at(-1), "Outcome: docs/specs/run1/outcome.md");
   });
 
-  it("failing tests: no mark, no intent command", () => {
+  // Changed on purpose: red tests name the unmarked phase and how to mark it.
+  it("failing tests: no mark, the unbuilt phase named last", () => {
     const phases = "## Phases\n\n### P1 - One\n\n### P2 - Two\n";
     const { end, outcome } = ending("FAIL", phases);
     assert.equal(outcome, `${OUTCOME}${phases}`);
-    assert.equal(end.at(-1), "Outcome: docs/specs/run1/outcome.md");
+    assert.deepEqual(end.slice(-2), [
+      "Outcome: docs/specs/run1/outcome.md",
+      'P1 is not marked built: the tests did not pass. Once they pass, append " (built)" to its heading in docs/specs/run1/outcome.md, then run /viber:intent docs/specs/run1/outcome.md',
+    ]);
+  });
+
+  it("tests not run and no phases: ends on the outcome", () => {
+    assert.equal(ending("not run", "").end.at(-1), "Outcome: docs/specs/run1/outcome.md");
   });
 });

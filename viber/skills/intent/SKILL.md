@@ -55,13 +55,22 @@ The interview ends when the frontier is empty: every branch of the tree visited,
 
 ## Parts
 
-More than 10 required behaviours settled (edge cases count): before stating the understanding, propose in one more round a split into parts, each of at most 10 behaviours. 10 or fewer: no question about parts.
+More than 10 required behaviours settled (edge cases count) and no outcome path given: before stating the understanding, propose in one more round a split into parts, each of at most 10 behaviours. 10 or fewer: no question about parts.
 
 - A part is a vertical slice: once it is closed, the project builds, the full test suite is green and at least one new behaviour is observable.
 - Parts are numbered in build order; a part relies only on earlier parts.
 - Every behaviour belongs to exactly one part; every fact shared by parts is marked shared. Nothing later repairs the split.
 - The user rejects the split: there are no parts.
 - With parts, the shared understanding lists each part (number, title, its behaviours) and the shared facts.
+
+## Next phase
+
+Invoked with the path of an `outcome.md`: read it before the first round. Its `## Phases` section is a split already settled.
+
+- The current phase is the first `### P<n> - <title>` heading without ` (built)`; interview its behaviours only. None left: say every phase is built and stop.
+- Never propose a new split: the understanding lists every phase of the section with its ` (built)` mark and its behaviours, and the shared facts, verbatim.
+- Its `Issue:` line: the understanding names that issue.
+- A `prototype.html` beside the outcome: the understanding ends with the line `Mockup: <its path>`.
 
 ## Confirmation
 

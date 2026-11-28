@@ -161,7 +161,11 @@
  *            was refused, `Left uncommitted: <paths>` (the files that differ
  *            from HEAD, those of `before`, of <spec dir> and of .temp/ left
  *            out), `Outcome: <path>`, and last, when that ` (built)` left a
- *            phase heading without it, `/viber:intent <path of outcome.md>`.
+ *            phase heading without it, `/viber:intent <path of outcome.md>`;
+ *            a full close with other tests and an unbuilt phase instead ends on
+ *            `P<n> is not marked built: the tests did not pass. Once they pass,
+ *            append " (built)" to its heading in <outcome>, then run
+ *            /viber:intent <outcome>`.
  *            The rules behind the blocks:
  *              start  : a task starts once every task it runs after is done
  *                       (its `Blocked-by`, each lower-numbered task sharing

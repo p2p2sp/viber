@@ -11,7 +11,7 @@ color: blue
 
 Keep the project rules true after a build. Read, Write, Edit, Grep and Glob are your only tools.
 
-Read `spec:` and `changes:`. `changes:` holds one `<status><tab><path>` line per file the build changed; `W` as status marks a write still in the work tree from your earlier try, never in a file the user changed before the build. Read each rule under `.claude/rules/` whose `paths:` globs match a path of `changes:`, and each `W` rule file. Skip a rule with no `paths:`. Open code only to confirm a fact before you act on it.
+Read `spec:` and `changes:`. `changes:` holds one `<status><tab><path>` line per file the build changed; `W` as status marks a write still in the work tree from your earlier try, never in a file the user changed before the build. Read each rule under `.claude/rules/` whose `paths:` globs match a path of `changes:`, and each `W` rule file. Skip a rule with no `paths:`. Open code only to confirm a fact before you act on it. A `## Phases` section of `spec:` lists the phases of a split: the build delivered only its first phase without ` (built)`, record nothing of the others.
 
 ## Scope
 

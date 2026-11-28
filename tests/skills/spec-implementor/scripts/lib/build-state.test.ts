@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { leftOf, markBuilt, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import { leftOf, markBuilt, phasesOf, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import { fakeCtx, fakeFs, fakeGit, SPEC_DIR } from "../../../../fake-ports.ts";
 
 describe("leftOf", () => {
@@ -49,8 +49,22 @@ describe("markBuilt", () => {
   it("marks only the first unbuilt heading inside the section", () => {
     assert.deepEqual(markBuilt("## Phases\n### P1 - A (built)\n### P2 - B\n### P3 - C\n## Next\n### P4 - D\n"), {
       text: "## Phases\n### P1 - A (built)\n### P2 - B (built)\n### P3 - C\n## Next\n### P4 - D\n",
+      phase: "P2",
       next: true,
     });
     assert.equal(markBuilt("## Phases\n### P1 - A\n## Next\n### P2 - B\n")?.next, false);
+  });
+
+  it("a Phases section or a phase heading inside a code block is no phase", () => {
+    assert.equal(markBuilt("## Contracts\n```\n## Phases\n### P1 - A\n```\n"), null);
+    const text = "## Phases\n### P1 - A\n```\n### P2 - B\n## Next\n```\n### P3 - C\n";
+    assert.deepEqual(markBuilt(text), { text: text.replace("P1 - A", "P1 - A (built)"), phase: "P1", next: true });
+  });
+});
+
+describe("phasesOf", () => {
+  it("skips a Phases heading inside a code block and runs past a fenced `## ` line", () => {
+    assert.equal(phasesOf("## Contracts\n```\n## Phases\n### P1 - A\n```\n"), null);
+    assert.deepEqual(phasesOf("```\n## Phases\n```\n## Phases\n### P1 - A\n```\n## X\n```\n## Next\n"), ["## Phases", "### P1 - A", "```", "## X", "```"]);
   });
 });

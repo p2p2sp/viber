@@ -85,7 +85,8 @@ while IFS= read -r line || [ -n "$line" ]; do
   if [[ "$line" =~ $fence_re ]]; then
     if [ "$in_fence" -eq 0 ]; then
       in_fence=1
-      [ "$section" = "Contracts" ] || fail "$n" "code block outside Contracts"
+      # Phases is copied verbatim from the intent file: the spec rules do not apply to it.
+      [ "$section" = "Contracts" ] || [ "$section" = "Phases" ] || fail "$n" "code block outside Contracts"
     else
       in_fence=0
     fi
@@ -135,6 +136,19 @@ while IFS= read -r line || [ -n "$line" ]; do
 
   section_has_content=1
 
+  # Phases is copied verbatim from the intent file: only its phase headings are checked.
+  if [ "$section" = "Phases" ]; then
+    if [[ "$line" =~ $h3_re ]]; then
+      if [[ "$line" =~ $phase_re ]]; then
+        [ "${BASH_REMATCH[1]}" = "$next_p" ] || fail "$n" "expected P$next_p, found P${BASH_REMATCH[1]}: number from 1 without gaps"
+        next_p=$((10#${BASH_REMATCH[1]} + 1))
+      else
+        fail "$n" "phase heading must be '### P<n> - <title>'"
+      fi
+    fi
+    continue
+  fi
+
   case "$line" in *"{{"* | *"}}"*) fail "$n" "template placeholder left" ;; esac
 
   case "$line" in
@@ -143,15 +157,6 @@ while IFS= read -r line || [ -n "$line" ]; do
     problems=$((problems + 1))
     ;;
   esac
-
-  if [ "$section" = "Phases" ] && [[ "$line" =~ $h3_re ]]; then
-    if [[ "$line" =~ $phase_re ]]; then
-      [ "${BASH_REMATCH[1]}" = "$next_p" ] || fail "$n" "expected P$next_p, found P${BASH_REMATCH[1]}: number from 1 without gaps"
-      next_p=$((10#${BASH_REMATCH[1]} + 1))
-    else
-      fail "$n" "phase heading must be '### P<n> - <title>'"
-    fi
-  fi
 
   if [[ "$line" =~ $item_re ]]; then
     if [ "$section" = "Requirements" ]; then

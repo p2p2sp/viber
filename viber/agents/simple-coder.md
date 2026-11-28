@@ -10,7 +10,7 @@ color: yellow
 
 Deliver the `goal:` of this dispatch. The prompt is all that was settled: `decisions:` bind you, `assumed:` lines do not, `changed:` lists the files the earlier dispatches changed, `findings:` is the path of the file with the review findings to fix.
 
-- With `plan:` and `stage:`: read the whole plan file, every settled fact in it binds you; deliver only the stage under the heading `## <stage>.`.
+- With `plan:` and `stage:`: read the whole plan file, every settled fact in it binds you; deliver only the stage under the heading `## <stage>.`. A `## Phases` section is the record of a split: nothing under it binds you or is built.
 - With `plan:` or `blocked:`, `changed:` is the path of a file listing one changed path a line.
 - An assumed fact (a plan line `Assumed: ...`, an `assumed:` line of the prompt) yields to the goal. Where the goal cannot be delivered within it: make the smallest change that breaks it, and name the fact and that change in one `DEVIATION:` line, appended to the `deviations:` file too when the prompt names one. Every other fact binds.
 - `BLOCKED` only when a fact that binds contradicts the goal, or the goal cannot be delivered at all: `REASON:` is the decision the user must make, with its options.

@@ -156,6 +156,7 @@ function facts(ctx: Ctx): string {
  * lying elsewhere, or whose archive exists, stays in place), leaving no empty
  * docs/<runs>/, and is committed. One with its tests PASS or SKIP first marks
  * its phase built in the outcome; a phase left adds `/viber:intent <outcome>` last.
+ * One with other tests leaves its phase unbuilt and says how to mark it.
  */
 function end(ctx: Ctx): void {
   const close = ctx.state.close;
@@ -176,7 +177,9 @@ function end(ctx: Ctx): void {
   }
   // A run closed in full marks its phase built, before the archive commit takes the outcome; a phase left names the next intent run.
   const outcome = `${dir}/outcome.md`;
-  const built = close.tests === "PASS" || close.tests === "SKIP" ? markBuilt(ctx.fs.readText(outcome) ?? "") : null;
+  const passed = close.tests === "PASS" || close.tests === "SKIP";
+  const mark = markBuilt(ctx.fs.readText(outcome) ?? "");
+  const built = passed ? mark : null;
   if (built !== null) ctx.fs.writeText(outcome, built.text);
   if (inRepo(ctx)) {
     // The work files and the scratch of the spec and planner skills served the run only: the archive keeps the spec, its mockup, the outcome and the QA scenarios.
@@ -192,6 +195,8 @@ function end(ctx: Ctx): void {
   }
   close.end.push(`Outcome: ${rel(ctx, dir)}/outcome.md`);
   if (built?.next === true) close.end.push(`/viber:intent ${rel(ctx, dir)}/outcome.md`);
+  // An unbuilt phase is never marked on red tests: the next intent run would otherwise skip it.
+  if (!passed && mark !== null) close.end.push(`${mark.phase} is not marked built: the tests did not pass. Once they pass, append " (built)" to its heading in ${rel(ctx, dir)}/outcome.md, then run /viber:intent ${rel(ctx, dir)}/outcome.md`);
 }
 
 /** Enters a step: sends its agents, or moves on when it has nothing to do. */
