@@ -19,7 +19,10 @@
  *                           repository); a relative path resolves against the
  *                           cwd. Read on every call. Its format: free lines (the
  *                           settled facts; a `Plan:` line among them is not
- *                           read), then one heading `## <n>. <goal>` per stage in
+ *                           read, an `Issue: <#n, n or link>` line is; then
+ *                           optionally a `## Phases` section, its phases as
+ *                           headings `### P<n> - <title>`, a built one ending in
+ *                           ` (built)`), then one heading `## <n>. <goal>` per stage in
  *                           order, each optionally followed by a line
  *                           `Files: <paths>` (comma-separated). No fact lies
  *                           under a heading.
@@ -56,7 +59,9 @@
  *            commit.
  *   reads  : the plan, git status, HEAD and HEAD sizes, the names `git diff`
  *            gives from <base> to HEAD, the files below <dir>,
- *            .claude/viber.yml (`build.rules`), the rule files under
+ *            .claude/viber.yml (`build.rules`, `specifications` of
+ *            `directories:`, as lib/build-config.ts of spec-implementor reads
+ *            it), the rule files under
  *            .claude/rules/ and the memory files and rule files the writers
  *            wrote.
  *   writes : <dir> is <root>/.temp/viber/<session-id>/simple/, never committed.
@@ -98,6 +103,21 @@
  *                      on its second overrun, a `kept` one from its entry
  *                      snapshot (removed when `gone`), any other from HEAD.
  *                      Never a file of `before`.
+ *            <root>/<outcome> : <outcome> is docs/<specifications>/<stamp>_<slug>/outcome.md,
+ *                      <stamp> the local time to the second as
+ *                      `YYYY-MM-DD-HH-MM-SS`, <slug> the first four words of
+ *                      stage 1's goal, lowercased, joined by `-` (`change`
+ *                      with none); written on entering the finalize step:
+ *                      `# Outcome: <stamp>_<slug>`, `Issue: <#n or link>`
+ *                      when the plan has an `Issue:` line, `## Stages` with
+ *                      one `- T<n> - <goal>: done` line a stage, then the
+ *                      plan's `## Phases` section verbatim when it has one.
+ *                      The finalizer inserts `## Summary`. On its return
+ *                      ` (built)` is appended to the first `### P<n> -
+ *                      <title>` heading of that section without it. A stopped
+ *                      run writes none.
+ *            <dir>/outcome-changes.md : the writers' change list, written
+ *                      for the finalizer on entering the finalize step.
  *            <dir>/changed.md : one repo-relative path a line: the FILES of
  *                      every awaited coder return so far, each once, `\`
  *                      turned to `/`, a <root>/ prefix cut, paths under .temp/
@@ -124,7 +144,8 @@
  *            `T<n> - <goal>` (of its heading); `Full test run`; `Code
  *            review`, `in_progress` through the fix of its findings too;
  *            `Update project memory`; `Update project rules`, unless
- *            `build.rules` of .claude/viber.yml is `false`; `Commit memory
+ *            `build.rules` of .claude/viber.yml is `false`; `Write the
+ *            outcome`, `in_progress` while the finalizer is awaited; `Commit memory
  *            and rules`, `in_progress` while the commit of the writers' files
  *            is awaited, never `completed`. The entry of a stage, of the full
  *            test run and of the review stays `in_progress` through the
@@ -164,6 +185,12 @@
  *              rules notes: <dir>/rules.md
  *              [take off: <n> bytes]
  *            `take off:` only on the retry after a first overrun;
+ *            or the finalizer:
+ *              DISPATCH: viber:finalizer | id: finalize.<seq>
+ *              plan: <plan>
+ *              outcome: <root>/<outcome>
+ *              changes: <dir>/outcome-changes.md
+ *              deviations: <dir>/deviations.md
  *            or
  *              SKILL: code-review | id: <id>
  *              <one line: the arguments of the skill, verbatim>
@@ -241,15 +268,19 @@
  *                paths, none of `before`, that no coder reported and no
  *                commit block named.
  *              A path of `before` no coder reported is never named.
+ *              Last, when that ` (built)` left a phase heading without it:
+ *              `/viber:intent <outcome>`.
  *            <id> is `stage<n>.<seq>`, `tests.<seq>`, `review.<seq>`,
- *            `fix.<seq>`, `memory.<seq>`, `rules.<seq>` or `commit.<seq>`,
+ *            `fix.<seq>`, `memory.<seq>`, `rules.<seq>`, `finalize.<seq>` or `commit.<seq>`,
  *            <seq> rising with every block of the run.
  *            The rules behind the blocks:
  *              order  : the stages one at a time in plan order, never two
  *                       together; after the last stage's `DONE` the full test
  *                       run; after its `DONE` the review; with <not nit> above
  *                       0 the fix, else the writers; after the fix's `DONE`
- *                       the writers; after the writers their commit. Each
+ *                       the writers; after the writers the finalizer, any
+ *                       return of it taken as done; after it the commit of
+ *                       the writers' files and the outcome. Each
  *                       stage, the full test run and the fix is followed by
  *                       its own commit before the next step. Never a second
  *                       review.
@@ -271,8 +302,8 @@
  *                       rules writer when
  *                       `build.rules` of .claude/viber.yml is not `false` and
  *                       a listed path matches a `paths:` glob of a rule under
- *                       .claude/rules/. Neither: their commit. They return in
- *                       any order; their commit follows the last.
+ *                       .claude/rules/. Neither: the finalizer. They return in
+ *                       any order; the finalizer follows the last.
  *              protect: `before` is never the writers': never measured,
  *                       listed as `W`, restored or removed.
  *              limits : on each return, the net growth in bytes since
@@ -295,9 +326,10 @@
  *                       are listed in changed.md and are none of `before`, so
  *                       a path an earlier commit did not take rides along;
  *                       the next step follows its return, or the `DONE` at
- *                       once when it holds no path. After the writers: the
+ *                       once when it holds no path. After the finalizer: the
  *                       files a writer changed since entering the writers
- *                       step and may write, none of `before`. A path holding
+ *                       step and may write, none of `before`, then the
+ *                       outcome. A path holding
  *                       a blank, a comma or an apostrophe is in none: the
  *                       commit skill cannot read it in a list. A step that
  *                       stopped the run is not committed; the commits before

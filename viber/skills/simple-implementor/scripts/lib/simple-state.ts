@@ -3,8 +3,8 @@
  * <root>/.temp/viber/<session-id>/simple/state.json, never committed.
  */
 
-/** The step in flight; `commit` is the commit of the writers' files, `end` once END was printed. */
-export type Step = "stage" | "tests" | "review" | "fix" | "writers" | "commit" | "end";
+/** The step in flight; `finalize` the finalizer of the outcome, `commit` the commit of the writers' files and the outcome, `end` once END was printed. */
+export type Step = "stage" | "tests" | "review" | "fix" | "writers" | "finalize" | "commit" | "end";
 
 export interface State {
   step: Step;
@@ -49,6 +49,10 @@ export interface State {
   committed: string[];
   /** Every path a commit block named. */
   handed: string[];
+  /** The repo-relative path of the outcome, set on entering `finalize`. */
+  outcome?: string;
+  /** True once marking the outcome's phase built left a phase unbuilt: END names the command that starts it. */
+  next?: boolean;
   /** The step a `BLOCKED` or a second lost return stopped the run at, until `resume` reopens it. */
   stopped?: "stage" | "tests" | "fix";
   /** The lines under END. */

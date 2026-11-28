@@ -13,12 +13,20 @@ import { fakeFs, fakeGit, ROOT, type FakeFs, type FakeGit } from "../../../../fa
 const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
 const REVIEW = `${ROOT}/.temp/viber/s1/code-review/review.md`;
+const OUTCOME = "docs/specs/2026-11-28-15-04-05_first/outcome.md";
+const NOW = () => new Date(2026, 10, 28, 15, 4, 5);
 
 function run() {
   const fs = fakeFs({ [PLAN]: "Plan: x\nFacts.\n\n## 1. First\nFiles: a.ts\n\n## 2. Second\n" });
   const git = fakeGit(["mine.ts", ".temp/x"]);
-  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } });
+  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: NOW });
   return { fs, git, call };
+}
+
+/** Answers the finalizer and every commit block from `out` on, no commit made, up to END. */
+function toEnd(call: (...args: string[]) => { stdout: string }, out: string): string {
+  for (let block = /id: ((?:finalize|commit)\.\d+)\n/.exec(out); block !== null; block = /id: ((?:finalize|commit)\.\d+)\n/.exec(out)) out = call(block[1], "DONE").stdout;
+  return out;
 }
 
 const state = (fs: FakeFs) => JSON.parse(fs.readText(`${DIR}/state.json`) ?? "null");
@@ -38,6 +46,8 @@ describe("runSimple", () => {
         // Changed on purpose: the writers' entries are listed from the start.
         "pending | Update project memory",
         "pending | Update project rules",
+        // Changed on purpose: every completed run writes its outcome.
+        "pending | Write the outcome",
         // Changed on purpose: each coder step is committed on its own, the entry is the commit of the writers' files.
         "pending | Commit memory and rules",
         "",
@@ -62,7 +72,7 @@ describe("runSimple", () => {
   });
 
   it("stages in order, then the test run, the review, the fix, the end", () => {
-    const { call } = run();
+    const { git, call } = run();
     call("start");
     assert.match(call("stage1.1", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.2\n/);
     assert.match(call("stage2.2", "DONE").stdout, /DISPATCH: viber:simple-coder \| id: tests\.3\nchanged: .*\nblocked: .*\/blocked\/tests\.md\ndeviations: .*\ngoal: run the full test suite once and fix what the change broke\n$/);
@@ -76,16 +86,35 @@ describe("runSimple", () => {
       // Changed on purpose: the fix has an entry of its own.
       `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then run the full test suite once\n`,
     );
+    // Changed on purpose: every completed run ends with the finalizer of its outcome, then the commit of that outcome.
     assert.equal(
       call("fix.5", "DONE").stdout,
+      [
+        "TASKS",
+        "completed | Fix review findings",
+        "completed | Update project memory",
+        "completed | Update project rules",
+        "in_progress | Write the outcome",
+        "",
+        "DISPATCH: viber:finalizer | id: finalize.6",
+        `plan: ${PLAN}`,
+        `outcome: ${ROOT}/${OUTCOME}`,
+        `changes: ${DIR}/outcome-changes.md`,
+        `deviations: ${DIR}/deviations.md`,
+        "",
+      ].join("\n"),
+    );
+    assert.equal(call("finalize.6", "DONE").stdout, `TASKS\ncompleted | Write the outcome\nin_progress | Commit memory and rules\n\nSKILL: viber:commit | id: commit.7\n${OUTCOME}\n`);
+    made(git, [], "4444444dddd");
+    assert.equal(
+      call("commit.7", "DONE").stdout,
       [
         "END",
         "Stages done: 2 of 2.",
         "The full test suite ran once and what the change broke was fixed.",
         `Review findings: 5, not nit: 2. Review file: ${REVIEW}`,
         "The findings were fixed, except the nit ones, and the full test suite ran once more.",
-        // Changed on purpose: no coder reported a file, so no commit is asked for.
-        "Nothing to commit.",
+        "The writers' files are committed: 4444444.",
         "",
       ].join("\n"),
     );
@@ -97,7 +126,7 @@ describe("runSimple", () => {
     call("stage1.1", "DONE");
     call("stage2.2", "DONE");
     call("tests.3", "DONE");
-    const out = call("review.4", "FOUND", "3 0").stdout;
+    const out = toEnd(call, call("review.4", "FOUND", "3 0").stdout);
     assert.match(out, /^END\n/);
     assert.match(out, /Review findings: 3, not nit: 0\. .*\nNo finding needed a fix\.\n/);
   });
@@ -108,7 +137,7 @@ describe("runSimple", () => {
     call("stage1.1", "DONE");
     call("stage2.2", "DONE");
     call("tests.3", "DONE");
-    const out = call("review.4", "LOST").stdout;
+    const out = toEnd(call, call("review.4", "LOST").stdout);
     assert.match(out, /^END\n/);
     assert.match(out, /The review gave no numbers, so no finding was fixed\./);
     assert.doesNotMatch(out, /fix\.\d/);
@@ -152,6 +181,7 @@ describe("runSimple", () => {
         "pending | Fix review findings",
         "pending | Update project memory",
         "pending | Update project rules",
+        "pending | Write the outcome",
         "pending | Commit memory and rules",
         "",
         "DISPATCH: viber:simple-coder | id: stage2.3",
@@ -232,7 +262,7 @@ describe("runSimple", () => {
     git.changesText = "A\tsrc/a.ts\nA\tsrc/b.ts";
     assert.match(call("review.7", "FOUND", "0 0").stdout, /DISPATCH: viber:memory-writer \| id: memory\.8\n/);
     assert.equal(
-      call("memory.8", "NONE").stdout,
+      toEnd(call, call("memory.8", "NONE").stdout),
       [
         "END",
         "Stages done: 2 of 2.",
@@ -243,6 +273,8 @@ describe("runSimple", () => {
         "Stage 1 is committed: 1111111.",
         "Stage 2 is not committed.",
         "The fixes of the full test run are committed: 2222222.",
+        // Changed on purpose: the outcome is committed at the close.
+        "The writers' files are not committed.",
         "Left uncommitted: my file.ts",
         "Left uncommitted, changed before the run too: mine.ts",
         "Left uncommitted, reported by no coder: stray.log",
@@ -261,7 +293,7 @@ describe("runSimple", () => {
     git.dirtyPaths.push("src/a.ts");
     assert.equal(call("fix.5", "DONE", "src/a.ts").stdout, "SKILL: viber:commit | id: commit.6\nsrc/a.ts\n");
     made(git, ["src/a.ts"], "3333333cccc");
-    assert.match(call("commit.6", "DONE").stdout, /^END\n(.*\n)*The findings were fixed, except the nit ones, and the full test suite ran once more\.\nThe fix of the findings is committed: 3333333\.\n$/);
+    assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The findings were fixed, except the nit ones, and the full test suite ran once more\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\n$/);
   });
 
   // Changed on purpose: a stop leaves the commits made before it and names its own step as not committed.
@@ -279,5 +311,35 @@ describe("runSimple", () => {
     );
     assert.match(call("resume", "go on").stdout, /DISPATCH: viber:simple-coder \| id: stage2\.4\n/);
     assert.equal(call("stage2.4", "DONE").stdout, "SKILL: viber:commit | id: commit.5\nsrc/b.ts\n");
+  });
+
+  it("the outcome: title, the plan's issue, the stages, its Phases verbatim; a full close marks the phase built and ends on the intent command", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "Plan: x\nIssue: 42\n\n## Phases\n\nShared.\n\n### P1 - One\n- a\n\n### P2 - Two\n- b\n\n## 1. First\n");
+    call("start");
+    call("stage1.1", "DONE");
+    call("tests.2", "DONE");
+    call("review.3", "FOUND", "0 0");
+    const phases = "## Phases\n\nShared.\n\n### P1 - One\n- a\n\n### P2 - Two\n- b\n";
+    assert.equal(fs.readText(`${ROOT}/${OUTCOME}`), `# Outcome: 2026-11-28-15-04-05_first\n\nIssue: #42\n\n## Stages\n\n- T1 - First: done\n\n${phases}`);
+    const out = toEnd(call, call("finalize.4", "DONE").stdout);
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^### P1 - One \(built\)\n- a\n\n### P2 - Two\n/m);
+    assert.equal(out.split("\n").at(-2), `/viber:intent ${OUTCOME}`);
+  });
+
+  it("the last phase built: no intent command; a stopped run writes no outcome", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n\n## 1. First\n");
+    call("start");
+    call("stage1.1", "DONE");
+    call("tests.2", "DONE");
+    const out = toEnd(call, call("review.3", "FOUND", "0 0").stdout);
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^### P2 - Two \(built\)$/m);
+    assert.doesNotMatch(out, /viber:intent/);
+    const stopped = run();
+    stopped.fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n### P2 - Two\n\n## 1. First\n");
+    stopped.call("start");
+    assert.doesNotMatch(stopped.call("stage1.1", "BLOCKED").stdout, /viber:intent|finalizer/);
+    assert.equal(stopped.fs.readText(`${ROOT}/${OUTCOME}`), null);
   });
 });

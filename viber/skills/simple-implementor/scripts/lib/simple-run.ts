@@ -7,10 +7,10 @@
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close.ts";
-import { configPath, rulesOn } from "../../../spec-implementor/scripts/lib/build-config.ts";
+import { configPath, directoriesOf, rulesOn } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
 import { VIBER_DIR, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
-import { under, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
+import { markBuilt, phasesOf, under, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
@@ -35,6 +35,8 @@ interface Ports {
   fs: Fs;
   git: Git;
   tree: Tree;
+  /** The clock of the outcome's stamp; the system clock when left out. */
+  now?: () => Date;
 }
 
 interface Block {
@@ -45,6 +47,8 @@ interface Block {
 interface Ctx {
   root: string;
   plan: string;
+  /** The plan's text, read on this call. */
+  text: string;
   stages: Stage[];
   /** <root>/.temp/viber/<session-id>/simple */
   dir: string;
@@ -55,6 +59,7 @@ interface Ctx {
   git: Git;
   /** The files of the tree. */
   files: () => string[];
+  now: () => Date;
   out: Block[];
 }
 
@@ -115,12 +120,70 @@ function summary(ctx: Ctx): string[] {
   return out;
 }
 
+const pad = (n: number): string => String(n).padStart(2, "0");
+
+/** The outcome directory's name, by the rule of the spec skill's spec-paths.sh: the local time to the second, `_`, a slug of the first stage's goal. */
+function outcomeName(ctx: Ctx): string {
+  const at = ctx.now();
+  const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}-${pad(at.getMinutes())}-${pad(at.getSeconds())}`;
+  const words = ctx.stages[0].goal.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word !== "");
+  return `${stamp}_${words.length === 0 ? "change" : words.slice(0, 4).join("-")}`;
+}
+
+/** The value of the plan's `Issue:` line among its facts (above the first `## ` heading), `#n` for a bare number; null with none. */
+export function issueOf(text: string): string | null {
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith("## ")) break;
+    const issue = /^Issue:\s*(\S.*?)\s*$/.exec(line);
+    if (issue !== null) return /^\d+$/.test(issue[1]) ? `#${issue[1]}` : issue[1];
+  }
+  return null;
+}
+
+/** The outcome before the finalizer's summary: the title, the `Issue:` line, the stages with their status, the plan's `## Phases` section verbatim. */
+export function renderOutcome(name: string, text: string, stages: Stage[], done: number): string {
+  const issue = issueOf(text);
+  const out = [`# Outcome: ${name}`, ...(issue === null ? [] : ["", `Issue: ${issue}`]), "", "## Stages", ""];
+  for (const [index, stage] of stages.entries()) out.push(`- T${stage.num} - ${stage.goal}: ${index < done ? "done" : "todo"}`);
+  const phases = phasesOf(text);
+  if (phases !== null) out.push("", ...phases);
+  return `${out.join("\n")}\n`;
+}
+
+/** The place after the writers: the outcome is written under docs/<specifications>/ and the finalizer sent to sum it up. */
+function finalize(ctx: Ctx): void {
+  const { state } = ctx;
+  state.step = "finalize";
+  const name = outcomeName(ctx);
+  state.outcome = `docs/${directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications}/${name}/outcome.md`;
+  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage));
+  ctx.fs.writeText(`${ctx.dir}/outcome-changes.md`, state.listed.map((line) => `${line}\n`).join(""));
+  state.seq += 1;
+  state.open = `finalize.${state.seq}`;
+  ctx.out.push({
+    head: `DISPATCH: viber:finalizer | id: ${state.open}`,
+    lines: [`plan: ${ctx.plan}`, `outcome: ${ctx.root}/${state.outcome}`, `changes: ${ctx.dir}/outcome-changes.md`, `deviations: ${deviationsFile(ctx)}`],
+  });
+}
+
+/** The finalizer's return, whatever it says: the run closed in full, so its phase is marked built; then the commit of the writers' files and the outcome. */
+function finalizeEvent(ctx: Ctx): void {
+  const { state } = ctx;
+  const outcome = `${ctx.root}/${state.outcome}`;
+  const built = markBuilt(ctx.fs.readText(outcome) ?? "");
+  if (built !== null) ctx.fs.writeText(outcome, built.text);
+  state.next = built?.next === true;
+  commitWriters(ctx);
+}
+
 /** Ends the run: the lines under END, the last ones naming the commits and what still differs from HEAD. `stopped`: a coder blocked or lost twice, its step left uncommitted. */
 function finish(ctx: Ctx, head: string[], stopped = false): void {
   const { state } = ctx;
   const made = stopped ? [...state.committed, STOPPED] : state.committed.length === 0 ? ["Nothing to commit."] : state.committed;
   const left = leftLines(runDirty(ctx.git.dirty(ctx.root, ["."])), state.before, lines(ctx.fs.readText(changedFile(ctx))), state.handed);
-  state.end = [...head, ...summary(ctx), ...made, ...left];
+  // A phase left after the one this run built: the command that starts it, last.
+  const next = !stopped && state.next === true ? [`/viber:intent ${state.outcome}`] : [];
+  state.end = [...head, ...summary(ctx), ...made, ...left, ...next];
   state.step = "end";
   state.open = "";
 }
@@ -240,7 +303,7 @@ function writers(ctx: Ctx): void {
   state.listed = [...committed, ...dirty];
   if (state.listed.length > 0) sendWriter(ctx, MEMORY);
   if (rulesOn(ctx.fs.readText(configPath(ctx.root))) && matchingRules(build, state.listed.join("\n")).length > 0) sendWriter(ctx, RULES);
-  if (state.waiting.length === 0) commitWriters(ctx);
+  if (state.waiting.length === 0) finalize(ctx);
 }
 
 /** A writer's return. Over its limit, it is sent back once, on its own counter; a second overrun restores its files, a `kept` one to its entry snapshot, any other to HEAD. Once none is awaited, their commit. */
@@ -287,7 +350,7 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
     if (left.length > 0) note(`- ${name} | left in the tree, outside what this step may write | ${left.join(", ")}`);
   } else if (word === "NONE") note(`- ${name} | nothing to update`);
   else note(`- ${name} | the writer returned ${word}`);
-  if (state.waiting.length === 0) commitWriters(ctx);
+  if (state.waiting.length === 0) finalize(ctx);
 }
 
 const SUBJECT = { tests: "The fixes of the full test run are", fix: "The fix of the findings is", commit: "The writers' files are" };
@@ -313,10 +376,11 @@ function commitStep(ctx: Ctx): void {
   else sendCommit(ctx, paths);
 }
 
-/** The place between the writers and the end: the commit of the files the writers wrote and may write. No such file: the end. */
+/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, and of the outcome. No such file: the end. */
 function commitWriters(ctx: Ctx): void {
   ctx.state.step = "commit";
-  const written = [...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path))].filter(listable);
+  const outcome = ctx.state.outcome !== undefined && ctx.fs.exists(`${ctx.root}/${ctx.state.outcome}`) ? [ctx.state.outcome] : [];
+  const written = [...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...outcome].filter(listable);
   if (written.length === 0) finish(ctx, []);
   else sendCommit(ctx, written);
 }
@@ -379,6 +443,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
   if (state.commit !== undefined) return commitEvent(ctx);
   if (state.step === "writers") return writerEvent(ctx, id, word, value);
+  if (state.step === "finalize") return finalizeEvent(ctx);
   if (state.step === "review") {
     const numbers = word === "FOUND" ? /^(\d+)\s+(\d+)$/.exec(value.trim()) : null;
     state.review = numbers === null ? "lost" : { count: Number(numbers[1]), notNit: Number(numbers[2]) };
@@ -402,7 +467,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
 
 /** One call of simple.ts. Never throws. */
 export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result {
-  const { fs, git, tree } = ports;
+  const { fs, git, tree, now = () => new Date() } = ports;
   const starting = argv.length === 3 && argv[2] === "start";
   // No id is `resume`: the word tells its call from a return of four arguments.
   const resuming = (argv.length === 3 || argv.length === 4) && argv[2] === "resume";
@@ -440,7 +505,7 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
     if (state === null) return refuse(`simple.sh: no run of this session: call 'simple.sh <plan> <session-id> start' first`);
   }
 
-  const ctx: Ctx = { root, plan, stages, dir, review, state, fs, git, files: () => tree.files(root), out: [] };
+  const ctx: Ctx = { root, plan, text, stages, dir, review, state, fs, git, files: () => tree.files(root), now, out: [] };
   // A start lists every entry: the session holds none of them.
   const rules = rulesOn(fs.readText(configPath(root)));
   // A resume too: the END of the stop cleared them.

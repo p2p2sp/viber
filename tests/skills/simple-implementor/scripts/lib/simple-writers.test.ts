@@ -14,6 +14,7 @@ const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
 const RULE = ".claude/rules/viber/src.md";
 const RULE_TEXT = '---\npaths:\n  - "src/**"\n---\n\n# Src\n';
+const OUTCOME = "docs/specs/2026-11-28-15-04-05_only/outcome.md";
 
 /**
  * A one-stage run with `before` dirty at start; `close` returns the review with no finding above nit, so the writers step is
@@ -22,15 +23,15 @@ const RULE_TEXT = '---\npaths:\n  - "src/**"\n---\n\n# Src\n';
 function run(opts: { before?: string[]; files?: string[]; disk?: Record<string, string> } = {}) {
   const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n", ...opts.disk });
   const git = fakeGit([...(opts.before ?? [])]);
-  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => opts.files ?? [] } });
+  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => opts.files ?? [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) });
   const write = (path: string, text: string) => {
     fs.writeText(`${ROOT}/${path}`, text);
     if (!git.dirtyPaths.includes(path)) git.dirtyPaths.push(path);
   };
-  /** Answers every commit block of `out` and the ones that follow. With `made` its paths leave the dirty ones, join what the run committed and HEAD moves; without, HEAD stays where it was. */
+  /** Answers the finalizer and every commit block of `out` and the ones that follow. With `made` a commit's paths leave the dirty ones, join what the run committed and HEAD moves; without, HEAD stays where it was. */
   const commits = (out: string, made: boolean): string => {
-    for (let block = /id: (commit\.\d+)\n(.*)\n/.exec(out); block !== null; block = /id: (commit\.\d+)\n(.*)\n/.exec(out)) {
-      if (made) {
+    for (let block = /id: ((?:commit|finalize)\.\d+)\n(.*)\n/.exec(out); block !== null; block = /id: ((?:commit|finalize)\.\d+)\n(.*)\n/.exec(out)) {
+      if (made && block[1].startsWith("commit.")) {
         const paths = block[2].split(" ");
         git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.includes(path));
         git.changesText += paths.map((path) => `A\t${path}\n`).join("");
@@ -47,7 +48,7 @@ function run(opts: { before?: string[]; files?: string[]; disk?: Record<string, 
     const review = commits(call(/id: (tests\.\d+)/.exec(tests)![1], "DONE").stdout, made);
     return call(/id: (review\.\d+)/.exec(review)![1], "FOUND", "1 0").stdout;
   };
-  /** Answers every commit block of `out` and the ones that follow, up to END; no commit is made. */
+  /** Answers the finalizer and every commit block of `out` and the ones that follow, up to END; no commit is made. */
   const end = (out: string): string => commits(out, false);
   return { fs, git, call, write, close, end };
 }
@@ -55,11 +56,12 @@ function run(opts: { before?: string[]; files?: string[]; disk?: Record<string, 
 const bothRules = { files: [RULE], disk: { [`${ROOT}/${RULE}`]: RULE_TEXT } };
 
 describe("runSimple writers", () => {
-  it("no change at the close: no writer, no entry, straight to END", () => {
-    const { close } = run({ before: ["mine.ts"] });
+  it("no change at the close: no writer sent, straight to the outcome and END", () => {
+    const { close, end } = run({ before: ["mine.ts"] });
     const out = close();
-    assert.match(out, /^END\n/);
-    assert.doesNotMatch(out, /writer|project memory/);
+    assert.doesNotMatch(out, /memory-writer|rules-writer|in_progress \| Update/);
+    assert.match(out, /DISPATCH: viber:finalizer/);
+    assert.match(end(out), /^END\n/);
   });
 
   it("the change list: not in before, or in before and reported in FILES; .temp/ dropped; only the memory writer without a matching rule", () => {
@@ -101,7 +103,7 @@ describe("runSimple writers", () => {
     assert.doesNotMatch(out, /rules-writer|Update project rules/);
   });
 
-  it("both in one printout; rules first, then memory: WAIT, then END", () => {
+  it("both in one printout; rules first, then memory: WAIT, then the outcome", () => {
     const { fs, call, close } = run(bothRules);
     const out = close("src/a.ts", ["src/a.ts"]);
     assert.match(out, /DISPATCH: viber:memory-writer \| id: memory\.5\n.*\n.*\n.*\n\nDISPATCH: viber:rules-writer \| id: rules\.6\n/);
@@ -109,8 +111,11 @@ describe("runSimple writers", () => {
     assert.equal(fs.readText(`${DIR}/rules-changes.md`), "A\tsrc/a.ts\n");
     // Changed on purpose: each writer has its own entry, completed on its return.
     assert.equal(call("rules.6", "NONE").stdout, "TASKS\ncompleted | Update project rules\n\nWAIT\n");
-    // Changed on purpose: the stage was committed after its DONE, so no writer's file means no commit at the close.
-    assert.match(call("memory.5", "NONE").stdout, /^END\n(.*\n)*- memory \| nothing to update\nStage 1 is committed: 1111111\.\n$/);
+    // Changed on purpose: no writer's file, the outcome alone is committed at the close.
+    const last = call("memory.5", "NONE").stdout;
+    assert.match(last, /DISPATCH: viber:finalizer \| id: finalize\.7\n/);
+    assert.equal(call("finalize.7", "DONE").stdout, `TASKS\ncompleted | Write the outcome\nin_progress | Commit memory and rules\n\nSKILL: viber:commit | id: commit.8\n${OUTCOME}\n`);
+    assert.match(call("commit.8", "DONE").stdout, /^END\n(.*\n)*- memory \| nothing to update\nStage 1 is committed: 1111111\.\nThe writers' files are not committed\.\n$/);
   });
 
   it("memory first, then rules: WAIT, then the commit of the writers' files", () => {
@@ -120,8 +125,9 @@ describe("runSimple writers", () => {
     // Changed on purpose: each writer has its own entry, completed on its return.
     assert.equal(call("memory.5", "UPDATED", "src/CLAUDE.md").stdout, "TASKS\ncompleted | Update project memory\n\nWAIT\n");
     assert.equal(call("memory.5", "UPDATED", "src/CLAUDE.md").stdout, "WAIT\n");
-    // Changed on purpose: the close commits the writers' files alone, the stage being committed already.
-    assert.equal(call("rules.6", "NONE").stdout, "TASKS\ncompleted | Update project rules\nin_progress | Commit memory and rules\n\nSKILL: viber:commit | id: commit.7\nsrc/CLAUDE.md\n");
+    // Changed on purpose: the finalizer writes the outcome before the close commits the writers' files and the outcome, the stage being committed already.
+    assert.match(call("rules.6", "NONE").stdout, /^TASKS\ncompleted \| Update project rules\nin_progress \| Write the outcome\n\nDISPATCH: viber:finalizer \| id: finalize\.7\n/);
+    assert.equal(call("finalize.7", "DONE").stdout, `TASKS\ncompleted | Write the outcome\nin_progress | Commit memory and rules\n\nSKILL: viber:commit | id: commit.8\nsrc/CLAUDE.md ${OUTCOME}\n`);
   });
 
   it("an overrun sends the writer once more with take off and W lines; a second restores its own files only", () => {
@@ -147,10 +153,11 @@ describe("runSimple writers", () => {
     // No commit of the coder steps is made: the coder's node is still dirty on entering the writers step.
     close("lib/CLAUDE.md", ["lib/CLAUDE.md"], "c".repeat(900), false);
     write("src/CLAUDE.md", "m".repeat(100));
-    const sent = call("memory.6", "UPDATED", "src/CLAUDE.md, lib/CLAUDE.md, docs/CLAUDE.md").stdout;
+    call("memory.6", "UPDATED", "src/CLAUDE.md, lib/CLAUDE.md, docs/CLAUDE.md");
+    const sent = call("finalize.7", "DONE").stdout;
     assert.deepEqual(git.restores, []);
-    // Changed on purpose: the writers' commit holds the writer's node alone: not the coder's untouched one, not the user's.
-    assert.match(sent, /\nSKILL: viber:commit \| id: commit\.7\nsrc\/CLAUDE\.md\n$/);
+    // Changed on purpose: the writers' commit holds the writer's node and the outcome alone: not the coder's untouched one, not the user's.
+    assert.match(sent, /\nSKILL: viber:commit \| id: commit\.8\nsrc\/CLAUDE\.md docs\/specs\/2026-11-28-15-04-05_only\/outcome\.md\n$/);
     const out = end(sent);
     assert.match(
       out,
@@ -222,13 +229,14 @@ describe("runSimple writers", () => {
     call("memory.5", "UPDATED", "src/CLAUDE.md, src/a.ts");
     fs.writeText(`${DIR}/rules.md`, `- ${RULE} | stale\n`);
     write(RULE, "");
-    // Changed on purpose: one commit at the close, the writers' files, the removed rule among them; the stage has its own.
-    assert.equal(call("rules.6", "UPDATED", RULE).stdout, `TASKS\ncompleted | Update project rules\nin_progress | Commit memory and rules\n\nSKILL: viber:commit | id: commit.7\nsrc/CLAUDE.md ${RULE}\n`);
+    // Changed on purpose: one commit at the close, the writers' files, the removed rule among them, and the outcome; the stage has its own.
+    call("rules.6", "UPDATED", RULE);
+    assert.equal(call("finalize.7", "DONE").stdout, `TASKS\ncompleted | Write the outcome\nin_progress | Commit memory and rules\n\nSKILL: viber:commit | id: commit.8\nsrc/CLAUDE.md ${RULE} ${OUTCOME}\n`);
     assert.ok(fs.removed.includes(`${ROOT}/${RULE}`));
     git.dirtyPaths = [];
     git.head = () => "2222222bbbb";
     assert.equal(
-      call("commit.7", "DONE").stdout,
+      call("commit.8", "DONE").stdout,
       [
         "END",
         "Stages done: 1 of 1.",
