@@ -34,7 +34,7 @@ Not every change needs a spec. When the interview ends, you pick the path:
 
 ### It splits a big change into parts
 
-When the interview settles more than 10 required behaviours, viber proposes splitting the change into parts of at most 10 each. Each part is a vertical slice: once it is built, the project builds, the full test suite passes and at least one new behaviour can be seen. Each part gets its own spec in its own directory, `<stamp>_<slug>-p<n>-of-<N>`, and then its own plan and build. Only the directory name records the split, so the agents never see it. The planner refuses a part until the one before it has been built and archived. A finished part's build ends by naming the spec of the next one, which you start with `/viber:planner <spec>` in a new session. A split change always takes the Spec > Plan > Build path.
+When the interview settles more than 10 required behaviours, viber proposes splitting the change into parts of at most 10 each. Each part is a vertical slice: once it is built, the project builds, the full test suite passes and at least one new behaviour can be seen. Only the current part gets a spec or a short plan, which records every part in a `## Phases` section. The build copies that section into `outcome.md`, and a build closed in full marks the part `(built)`. While a part is left, the build ends with `/viber:intent <path of outcome.md>`, which you run in a new session to plan the next part: its own interview, its own choice of Spec > Plan > Build or Short plan > Build. Build now is not offered for a split change.
 
 ### It runs without you
 

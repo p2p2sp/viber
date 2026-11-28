@@ -67,7 +67,7 @@ More than 10 required behaviours settled (edge cases count): before stating the 
 
 If the interview shows that the change touches the UI and no prototype of it exists yet, propose running the `viber:ui-prototype` skill by adding the Prototype option; otherwise hide that option.
 
-With parts, show only Spec -> Plan -> Build and, if it applies, Prototype.
+With parts, show Spec -> Plan -> Build, Short plan -> Build and, if it applies, Prototype; hide Build now. The choice covers the current phase only: each later phase takes its own intent run and its own confirmation.
 
 Format:
 
