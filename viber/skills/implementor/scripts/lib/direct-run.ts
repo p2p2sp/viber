@@ -1,6 +1,6 @@
 /*
  * direct-run.ts - one call of direct.ts: keeps what differed from HEAD before
- * the build, hands the commit skill the change the coders reported and names
+ * the build, hands the commit skill the change the build left and names
  * what the build left uncommitted. The contract lives in the header of
  * ../direct.ts.
  */
@@ -9,7 +9,7 @@ import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { changePaths, commitLine, leftLines, pathsOf, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 
-const USAGE = ["usage: direct.sh <session-id> start", "       direct.sh <session-id> <done|stopped> [<FILES>]", "       direct.sh <session-id> committed"].join("\n");
+const USAGE = ["usage: direct.sh <session-id> start", "       direct.sh <session-id> done [<FILES>]", "       direct.sh <session-id> committed"].join("\n");
 
 export interface Result {
   stdout: string;
@@ -26,7 +26,7 @@ interface Ports {
 interface State {
   /** The repo-relative paths that differed from HEAD at `start`: the user's own files. Null outside a git repository with a commit. */
   before: string[] | null;
-  /** The paths of the FILES value of `done` or `stopped`. */
+  /** The paths of the FILES value of `done`. */
   reported: string[];
   /** The paths handed to the commit skill. */
   paths: string[];
@@ -41,8 +41,7 @@ const print = (...out: string[]): Result => ({ stdout: `${out.join("\n")}\n`, st
 export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, tree } = ports;
   const word = argv[1] ?? "";
-  const files = word === "done" || word === "stopped";
-  if (!["start", "done", "stopped", "committed"].includes(word) || argv.length > (files ? 3 : 2)) return refuse(USAGE);
+  if (!["start", "done", "committed"].includes(word) || argv.length > (word === "done" ? 3 : 2)) return refuse(USAGE);
   const session = argv[0].trim();
   if (!/^[A-Za-z0-9._-]+$/.test(session) || /^\.+$/.test(session)) return refuse(`direct.sh: ${argv[0]} is no session id`);
   const root = tree.root(rawCwd.replaceAll("\\", "/").replace(/\/$/, ""));
@@ -70,9 +69,8 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
 
   if (word === "committed") return end(state.paths.length === 0 ? "Nothing to commit." : commitLine("The change is", state.head, git.head(root)));
   state.reported = pathsOf(root, argv[2] ?? "");
-  state.paths = word === "done" ? changePaths(dirty(), before, state.reported, []) : [];
+  state.paths = changePaths(dirty(), before);
   state.head = git.head(root) ?? "";
   if (!save(state)) return unsaved();
-  if (word === "stopped") return end("Nothing is committed: the build stopped.");
   return state.paths.length === 0 ? end("Nothing to commit.") : print("SKILL: viber:commit", state.paths.join(" "));
 }

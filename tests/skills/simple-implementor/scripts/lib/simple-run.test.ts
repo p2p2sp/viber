@@ -1,8 +1,8 @@
 /*
- * runSimple: the order of the steps, the single retry of a lost coder, the stop
- * of a blocked one and its resume, stale ids, the changed file, the broken
- * assumptions, the review's numbers, the commit after each coder step and what
- * END names as left uncommitted.
+ * runSimple: the order of the steps, the single retry of a lost or blocked
+ * coder, the close of a run whose step did not finish, stale ids, the changed
+ * file, the deviations, the review's numbers, the commit after each coder step
+ * and what END names as left uncommitted.
  */
 
 import assert from "node:assert/strict";
@@ -143,78 +143,41 @@ describe("runSimple", () => {
     assert.doesNotMatch(out, /fix\.\d/);
   });
 
-  it("LOST: the same block once more under a new id, then END with the reason", () => {
+  // Changed on purpose: a step that did not finish stops no run: its outcome is written and committed, END names the intent run that goes on.
+  it("LOST: the same block once more under a new id; a second one writes the outcome and ends on the intent command", () => {
     const { fs, call } = run();
     call("start");
     assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nplan: .*\nstage: 1\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\n$/);
     fs.writeText(`${DIR}/blocked/stage1.md`, "The API is missing.\n\nNo way around it.\n");
+    const out = call("stage1.2", "LOST").stdout;
+    assert.match(out, /DISPATCH: viber:finalizer \| id: finalize\.3\n/);
     assert.equal(
-      call("stage1.2", "LOST").stdout,
-      // Changed on purpose: a stopped run keeps the commits before it and leaves its open step uncommitted.
-      "END\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\nStages done: 0 of 2.\nThe run stopped: its open step is not committed.\n",
+      fs.readText(`${ROOT}/${OUTCOME}`),
+      "# Outcome: 2026-11-28-15-04-05_first\n\n## Stages\n\n- T1 - First: todo\n- T2 - Second: todo\n\n## Unfinished\n\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\n",
+    );
+    assert.equal(
+      toEnd(call, out),
+      `END\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\nStages done: 0 of 2.\nThe writers' files are not committed.\n/viber:intent ${OUTCOME}\n`,
     );
   });
 
-  it("BLOCKED: no second try, END with the reason at once", () => {
+  // Changed on purpose: no user decides in a build, so a blocked coder is sent once more and settles its reason itself.
+  it("BLOCKED: a second try like a lost return, then the outcome", () => {
     const { fs, call } = run();
     call("start");
     fs.writeText(`${DIR}/blocked/stage1.md`, "The plan forbids the reference the fake needs.\n");
-    // Changed on purpose: a blocked coder waits for a decision, the same block again brings none.
-    assert.equal(call("stage1.1", "BLOCKED").stdout, "END\nStage 1 is blocked.\nThe plan forbids the reference the fake needs.\nStages done: 0 of 2.\nThe run stopped: its open step is not committed.\n");
-    assert.equal(state(fs).stopped, "stage");
+    assert.match(call("stage1.1", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\n/);
+    assert.match(call("stage1.2", "BLOCKED").stdout, /DISPATCH: viber:finalizer \| id: finalize\.3\n/);
+    assert.deepEqual(state(fs).failed, ["Stage 1 did not finish after a second try.", "The plan forbids the reference the fake needs."]);
+    assert.equal(call("resume").exit, 2);
   });
 
-  it("resume: the stopped step once more, every entry, the answer in its blocked file", () => {
-    const { fs, call } = run();
-    call("start");
-    call("stage1.1", "DONE", "src/a.ts");
-    fs.writeText(`${DIR}/blocked/stage2.md`, "Open: add the reference?");
-    call("stage2.2", "BLOCKED");
-    assert.equal(
-      call("resume", " add it,\nnothing else ").stdout,
-      [
-        "TASKS",
-        "completed | T1 - First",
-        "in_progress | T2 - Second",
-        "pending | Full test run",
-        "pending | Code review",
-        "pending | Fix review findings",
-        "pending | Update project memory",
-        "pending | Update project rules",
-        "pending | Write the outcome",
-        "pending | Commit memory and rules",
-        "",
-        "DISPATCH: viber:simple-coder | id: stage2.3",
-        `plan: ${PLAN}`,
-        "stage: 2",
-        `changed: ${DIR}/changed.md`,
-        `blocked: ${DIR}/blocked/stage2.md`,
-        `deviations: ${DIR}/deviations.md`,
-        "",
-      ].join("\n"),
-    );
-    assert.equal(fs.readText(`${DIR}/blocked/stage2.md`), "Open: add the reference?\nDecision: add it, nothing else\n");
-    assert.equal(fs.readText(`${DIR}/changed.md`), "src/a.ts\n");
-    assert.equal(state(fs).stopped, undefined);
-    assert.match(call("stage2.3", "DONE").stdout, /id: tests\.4\n/);
-  });
-
-  it("resume with no answer writes no decision; with no stopped run it changes nothing", () => {
-    const { fs, call } = run();
-    call("start");
-    const saved = fs.readText(`${DIR}/state.json`);
-    assert.equal(call("resume", "go on").stdout, "WAIT\n");
-    assert.equal(fs.readText(`${DIR}/state.json`), saved);
-    call("stage1.1", "BLOCKED");
-    assert.match(call("resume").stdout, /DISPATCH: viber:simple-coder \| id: stage1\.2\n/);
-    assert.equal(fs.readText(`${DIR}/blocked/stage1.md`), null);
-  });
-
-  it("the assumptions a coder broke are named under END", () => {
+  it("the deviations a coder wrote are named under END", () => {
     const { fs, call } = run();
     call("start");
     fs.writeText(`${DIR}/deviations.md`, "project files unchanged | added a reference to X.Contracts\n\n");
-    assert.match(call("stage1.1", "BLOCKED").stdout, /\nStages done: 0 of 2\.\nAssumed in the plan, broken by the build:\n  project files unchanged \| added a reference to X\.Contracts\nThe run stopped/);
+    call("stage1.1", "BLOCKED");
+    assert.match(toEnd(call, call("stage1.2", "BLOCKED").stdout), /\nStages done: 0 of 2\.\nSettled by the build, off the plan:\n  project files unchanged \| added a reference to X\.Contracts\nThe writers/);
   });
 
   it("a return of an id not awaited changes nothing", () => {
@@ -242,15 +205,16 @@ describe("runSimple", () => {
   }
 
   // Changed on purpose: every coder step is committed on its own, before the next step.
-  it("each stage is committed before the next: the reported files alone, none changed before the run; a path a commit did not take rides along", () => {
+  it("each stage is committed before the next: every file the run changed, reported or not, none changed before the run; a path a commit did not take rides along", () => {
     const { fs, git, call } = run();
     fs.writeText(`${ROOT}/.claude/viber.yml`, "build:\n  rules: false\n");
     call("start");
     git.dirtyPaths.push("src/a.ts", "my file.ts", "stray.log");
     // The stage's entry stays in_progress through its commit: no TASKS block.
-    assert.equal(call("stage1.1", "DONE", "src/a.ts, mine.ts, my file.ts").stdout, "SKILL: viber:commit | id: commit.2\nsrc/a.ts\n");
+    // Changed on purpose: a file no coder reported is committed with the step that left it.
+    assert.equal(call("stage1.1", "DONE", "src/a.ts, mine.ts, my file.ts").stdout, "SKILL: viber:commit | id: commit.2\nsrc/a.ts stray.log\n");
     assert.equal(call("stage1.1", "DONE").stdout, "WAIT\n");
-    made(git, ["src/a.ts"], "1111111aaaa");
+    made(git, ["src/a.ts", "stray.log"], "1111111aaaa");
     assert.match(call("commit.2", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.3\n/);
     git.dirtyPaths.push("src/b.ts");
     assert.equal(call("stage2.3", "DONE", "src/b.ts").stdout, "SKILL: viber:commit | id: commit.4\nsrc/b.ts\n");
@@ -277,7 +241,6 @@ describe("runSimple", () => {
         "The writers' files are not committed.",
         "Left uncommitted: my file.ts",
         "Left uncommitted, changed before the run too: mine.ts",
-        "Left uncommitted, reported by no coder: stray.log",
         "",
       ].join("\n"),
     );
@@ -296,8 +259,8 @@ describe("runSimple", () => {
     assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The findings were fixed, except the nit ones, and the full test suite ran once more\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\n$/);
   });
 
-  // Changed on purpose: a stop leaves the commits made before it and names its own step as not committed.
-  it("a stopped run: the commits before it stay, its step is left uncommitted and named; resume commits it", () => {
+  // Changed on purpose: what a step that did not finish left in the tree is committed too, then the outcome.
+  it("a step that did not finish: what it left is committed, then the outcome, END ends on the intent command", () => {
     const { git, call } = run();
     call("start");
     git.dirtyPaths.push("src/a.ts");
@@ -305,12 +268,13 @@ describe("runSimple", () => {
     made(git, ["src/a.ts"], "1111111aaaa");
     call("commit.2", "DONE");
     git.dirtyPaths.push("src/b.ts", "stray.log");
+    assert.match(call("stage2.3", "BLOCKED", "src/b.ts").stdout, /DISPATCH: viber:simple-coder \| id: stage2\.4\n/);
+    assert.equal(call("stage2.4", "BLOCKED").stdout, "SKILL: viber:commit | id: commit.5\nsrc/b.ts stray.log\n");
+    made(git, ["src/b.ts", "stray.log"], "2222222bbbb");
     assert.equal(
-      call("stage2.3", "BLOCKED", "src/b.ts").stdout,
-      "END\nStage 2 is blocked.\nNo reason was written.\nStages done: 1 of 2.\nStage 1 is committed: 1111111.\nThe run stopped: its open step is not committed.\nLeft uncommitted: src/b.ts\nLeft uncommitted, reported by no coder: stray.log\n",
+      toEnd(call, call("commit.5", "DONE").stdout),
+      `END\nStage 2 did not finish after a second try.\nNo reason was written.\nStages done: 1 of 2.\nStage 1 is committed: 1111111.\nThe step that did not finish is committed: 2222222.\nThe writers' files are not committed.\n/viber:intent ${OUTCOME}\n`,
     );
-    assert.match(call("resume", "go on").stdout, /DISPATCH: viber:simple-coder \| id: stage2\.4\n/);
-    assert.equal(call("stage2.4", "DONE").stdout, "SKILL: viber:commit | id: commit.5\nsrc/b.ts\n");
   });
 
   it("the outcome: title, the plan's issue, the stages, its Phases verbatim; a full close marks the phase built and ends on the intent command", () => {
@@ -327,7 +291,7 @@ describe("runSimple", () => {
     assert.equal(out.split("\n").at(-2), `/viber:intent ${OUTCOME}`);
   });
 
-  it("the last phase built: no intent command; a stopped run writes no outcome", () => {
+  it("the last phase built: no intent command; a run whose step did not finish marks no phase and ends on the intent command", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, "## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n\n## 1. First\n");
     call("start");
@@ -336,10 +300,13 @@ describe("runSimple", () => {
     const out = toEnd(call, call("review.3", "FOUND", "0 0").stdout);
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^### P2 - Two \(built\)$/m);
     assert.doesNotMatch(out, /viber:intent/);
-    const stopped = run();
-    stopped.fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n### P2 - Two\n\n## 1. First\n");
-    stopped.call("start");
-    assert.doesNotMatch(stopped.call("stage1.1", "BLOCKED").stdout, /viber:intent|finalizer/);
-    assert.equal(stopped.fs.readText(`${ROOT}/${OUTCOME}`), null);
+    // Changed on purpose: the outcome of such a run is what the next intent run starts from.
+    const failed = run();
+    failed.fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n### P2 - Two (built)\n\n## 1. First\n");
+    failed.call("start");
+    failed.call("stage1.1", "BLOCKED");
+    const end = toEnd(failed.call, failed.call("stage1.2", "BLOCKED").stdout);
+    assert.match(failed.fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 did not finish after a second try\.\nNo reason was written\.\n\n## Phases\n\n### P1 - One\n/);
+    assert.equal(end.split("\n").at(-2), `/viber:intent ${OUTCOME}`);
   });
 });

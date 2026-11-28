@@ -24,9 +24,9 @@ export const runDirty = (dirty: string[]): string[] => dirty.map((path) => path.
 /** True for a path the commit skill reads inside a list: it splits on blanks and commas, and no argument carries an apostrophe. */
 export const listable = (path: string): boolean => !/[\s,']/.test(path);
 
-/** The change to commit: the dirty paths a coder reported, none that differed before the run, none of the writers'. */
-export function changePaths(dirty: string[], before: string[], reported: string[], writers: string[]): string[] {
-  return dirty.filter((path) => reported.includes(path) && !before.includes(path) && !writers.includes(path) && listable(path));
+/** The change to commit: every dirty path that did not differ before the run, whatever the coders reported: a `FILES:` line that names too little loses nothing. */
+export function changePaths(dirty: string[], before: string[]): string[] {
+  return dirty.filter((path) => !before.includes(path) && listable(path));
 }
 
 /**

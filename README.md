@@ -38,7 +38,7 @@ When the interview settles more than 10 required behaviours, viber proposes spli
 
 ### It runs without you
 
-Approve the plan and walk away. A script decides every step of the build: which task starts, what its coder is handed, whether a review passed, when a task is committed. A task that fails its review gets up to two fix rounds. One that still cannot pass is held, the tasks that depend on it are skipped and the rest of the plan goes on, so you come back to one summary instead of a stopped build.
+Approve the plan and walk away. A script decides every step of the build: which task starts, what its coder is handed, whether a review passed, when a task is committed. A task that fails its review gets up to two fix rounds. One that still cannot pass is held, the tasks that depend on it are skipped and the rest of the plan goes on, so you come back to one summary instead of a stopped build. No step asks you anything: a coder settles what the plan left open and notes it, every file the build touched is committed, and every run, finished or not, is archived, ending on the `/viber:intent` command that goes on from its outcome when something is left.
 
 ### It works in parallel
 

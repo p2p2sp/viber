@@ -222,11 +222,12 @@ describe("config reads", () => {
 describe("phases at the end", () => {
   const OUTCOME = "# Outcome: Run\n\n## Summary\n\nDone\n\n## Tasks\n\n";
   const ARCHIVE = `${ROOT}/docs/specs/run1/outcome.md`;
-  const ending = (tests: string, phases: string) => {
+  const ending = (tests: string, phases: string, partial = false) => {
     const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: `${OUTCOME}${phases}` });
     const ctx = fakeCtx({ fs, step: "finalize" });
     ctx.state.close.open = ["finalize.1"];
     ctx.state.close.tests = tests;
+    ctx.state.close.partial = partial;
     closeEvent(ctx, "finalize.1", "DONE", "");
     return { end: ctx.state.close.end, outcome: fs.files.get(ARCHIVE) };
   };
@@ -243,18 +244,39 @@ describe("phases at the end", () => {
     assert.equal(end.at(-1), "Outcome: docs/specs/run1/outcome.md");
   });
 
-  // Changed on purpose: red tests name the unmarked phase and how to mark it.
-  it("failing tests: no mark, the unbuilt phase named last", () => {
+  // Changed on purpose: red tests leave the phase unmarked and hand the outcome to the next intent run, no step to the user.
+  it("failing tests: no mark, the intent command last", () => {
     const phases = "## Phases\n\n### P1 - One\n\n### P2 - Two\n";
     const { end, outcome } = ending("FAIL", phases);
     assert.equal(outcome, `${OUTCOME}${phases}`);
-    assert.deepEqual(end.slice(-2), [
-      "Outcome: docs/specs/run1/outcome.md",
-      'P1 is not marked built: the tests did not pass. Once they pass, append " (built)" to its heading in docs/specs/run1/outcome.md, then run /viber:intent docs/specs/run1/outcome.md',
-    ]);
+    assert.deepEqual(end.slice(-2), ["Outcome: docs/specs/run1/outcome.md", "/viber:intent docs/specs/run1/outcome.md"]);
   });
 
-  it("tests not run and no phases: ends on the outcome", () => {
-    assert.equal(ending("not run", "").end.at(-1), "Outcome: docs/specs/run1/outcome.md");
+  // Changed on purpose: a run with a held or skipped task is archived like any other, so docs/_specs is left clean.
+  it("a held task: archived, no mark, the intent command last", () => {
+    const phases = "## Phases\n\n### P1 - One\n\n### P2 - Two\n";
+    const { end, outcome } = ending("not run", phases, true);
+    assert.equal(outcome, `${OUTCOME}${phases}`);
+    assert.deepEqual(end.slice(-2), ["Outcome: docs/specs/run1/outcome.md", "/viber:intent docs/specs/run1/outcome.md"]);
+  });
+
+  // Changed on purpose: a run that is not clean ends on the intent command, with phases or without.
+  it("tests not run and no phases: ends on the intent command", () => {
+    assert.deepEqual(ending("not run", "").end.slice(-2), ["Outcome: docs/specs/run1/outcome.md", "/viber:intent docs/specs/run1/outcome.md"]);
+  });
+});
+
+describe("entering the close", () => {
+  // Changed on purpose: a path no task commit took is committed before the final review, never left for the user.
+  it("commits what the tasks left in the tree, none of before, of the run directory or of .temp/", () => {
+    const ctx = fakeCtx({ git: fakeGit(["src/stray.ts", "mine.ts", "docs/_specs/run1/work/notes/T1.md", ".temp/x"]), before: ["mine.ts"] });
+    closeStep(ctx);
+    assert.deepEqual(ctx.git.commits, [{ message: "chore(viber): files the tasks left", paths: ["src/stray.ts", ...RUN_FILES] }]);
+  });
+
+  it("a clean tree: no commit", () => {
+    const ctx = fakeCtx({ git: fakeGit(["mine.ts"]), before: ["mine.ts"] });
+    closeStep(ctx);
+    assert.deepEqual(ctx.git.commits, []);
   });
 });

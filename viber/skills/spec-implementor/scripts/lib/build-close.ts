@@ -2,9 +2,9 @@
  * build-close.ts - the close of a run, entered once no task is in flight and
  * none can start: the final review, the tests, the project memory, the project
  * rules and the QA scenarios together, the host's extensions, the summary,
- * then the end, one step after the other. The end
- * commits a partial run as it stands; a full one it strips of its work files
- * and moves to the archive.
+ * then the end, one step after the other. The close first commits what the
+ * tasks left in the tree; the end strips every run of its work files and moves
+ * it to the archive, a run with a held or skipped task too.
  */
 
 import { configPath, directoriesOf, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
@@ -150,13 +150,13 @@ function facts(ctx: Ctx): string {
 }
 
 /**
- * Ends the run and sets the lines under END. A partial run is committed as it
- * stands, so another machine resumes it. A full one inside the repository
+ * Ends the run and sets the lines under END. Every run inside the repository
  * loses its work files, moves from docs/<runs>/ to docs/<specifications>/ (one
  * lying elsewhere, or whose archive exists, stays in place), leaving no empty
- * docs/<runs>/, and is committed. One with its tests PASS or SKIP first marks
- * its phase built in the outcome; a phase left adds `/viber:intent <outcome>` last.
- * One with other tests leaves its phase unbuilt and says how to mark it.
+ * docs/<runs>/, and is committed: no run stays behind for a user to resume. A
+ * clean one (every task done, its tests PASS or SKIP) first marks its phase
+ * built in the outcome. A phase left, or a run that is not clean, adds
+ * `/viber:intent <outcome>` last: the next intent run goes on from the outcome.
  */
 function end(ctx: Ctx): void {
   const close = ctx.state.close;
@@ -169,17 +169,10 @@ function end(ctx: Ctx): void {
 
   let dir = ctx.specDir;
   const refused = (): string => `Git refused the commit: ${rel(ctx, dir)} is left uncommitted.`;
-  if (close.partial) {
-    // The commit holds the lines under END too, so the tree is clean after it.
-    close.end.push(`Outcome: ${rel(ctx, dir)}/outcome.md`);
-    if (commitRun(ctx, `chore(viber): run state ${ctx.name}`, inRepo(ctx) ? [rel(ctx, dir)] : [], () => true).kind === "refused") close.end.splice(-1, 0, refused());
-    return;
-  }
-  // A run closed in full marks its phase built, before the archive commit takes the outcome; a phase left names the next intent run.
+  // A clean run marks its phase built, before the archive commit takes the outcome. Any other leaves it unbuilt: the next intent run would otherwise skip it.
   const outcome = `${dir}/outcome.md`;
-  const passed = close.tests === "PASS" || close.tests === "SKIP";
-  const mark = markBuilt(ctx.fs.readText(outcome) ?? "");
-  const built = passed ? mark : null;
+  const clean = !close.partial && (close.tests === "PASS" || close.tests === "SKIP");
+  const built = clean ? markBuilt(ctx.fs.readText(outcome) ?? "") : null;
   if (built !== null) ctx.fs.writeText(outcome, built.text);
   if (inRepo(ctx)) {
     // The work files and the scratch of the spec and planner skills served the run only: the archive keeps the spec, its mockup, the outcome and the QA scenarios.
@@ -194,9 +187,7 @@ function end(ctx: Ctx): void {
     if (ctx.git.commit(ctx.root, `chore(viber): archive ${ctx.name}`, paths).kind === "refused") close.end.push(refused());
   }
   close.end.push(`Outcome: ${rel(ctx, dir)}/outcome.md`);
-  if (built?.next === true) close.end.push(`/viber:intent ${rel(ctx, dir)}/outcome.md`);
-  // An unbuilt phase is never marked on red tests: the next intent run would otherwise skip it.
-  if (!passed && mark !== null) close.end.push(`${mark.phase} is not marked built: the tests did not pass. Once they pass, append " (built)" to its heading in ${rel(ctx, dir)}/outcome.md, then run /viber:intent ${rel(ctx, dir)}/outcome.md`);
+  if (!clean || built?.next === true) close.end.push(`/viber:intent ${rel(ctx, dir)}/outcome.md`);
 }
 
 /** Enters a step: sends its agents, or moves on when it has nothing to do. */
@@ -262,13 +253,19 @@ function enter(ctx: Ctx, step: Step): void {
   } else if (step === "end") end(ctx);
 }
 
-/** Moves the close on. A run with a held or skipped task goes straight to its summary, so a later start resumes it. */
+/**
+ * Moves the close on. Entering it, what the tasks left in the tree (a path their commits did not take: unreported, in
+ * conflict, of a held task) is committed, so the run ends with nothing of its own uncommitted. A run with a held or
+ * skipped task goes straight to its summary.
+ */
 export function closeStep(ctx: Ctx): void {
   const close = ctx.state.close;
   if (close.open.length > 0 || close.step === "end") return;
   // A state written before the joint step resumes it from its start.
   if (close.step === "memory" || close.step === "rules") return enter(ctx, "writers");
   if (close.step !== "tasks") return enter(ctx, close.step);
+  const left = leftOf(ctx);
+  if (left.length > 0 && commitRun(ctx, "chore(viber): files the tasks left", left, () => false).kind === "refused") note(ctx, `- close | git refused the commit of the files the tasks left | ${left.join(", ")}`);
   close.partial = ctx.tasks.some((task) => runOf(ctx, task.num).state !== "done");
   enter(ctx, close.partial ? "finalize" : "final-review");
 }

@@ -4,20 +4,21 @@
  * lib/direct-run.ts does all of it.
  *
  * It exists because what a build left in the work tree is a fact of git, not
- * of the coders' returns: which files are the user's own, which the coders
- * reported, which nobody did, whether the commit was made.
+ * of the coders' returns: which files are the user's own, which the build
+ * changed, whether the commit was made.
  *
  * Contract:
  *   argv   : <session-id> start
  *            <session-id> done [<FILES>]
- *            <session-id> stopped [<FILES>]
  *            <session-id> committed
  *            every argument double-quoted by the caller.
  *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
  *            start        : before the first dispatch. No resume: it replaces
  *                           the state an earlier build of the session kept.
- *            done         : every stage and the full test run returned `DONE`.
- *            stopped      : a dispatch returned `BLOCKED` twice.
+ *            done         : the build ended: every stage and the full test
+ *                           run returned `DONE`, or a dispatch returned
+ *                           `BLOCKED` twice. What it left is committed either
+ *                           way.
  *            <FILES>      : the `FILES:` values of every coder return of the
  *                           build, paths separated by commas; `\` is turned to
  *                           `/`, a leading `./` and a <root>/ prefix are cut, a
@@ -38,8 +39,8 @@
  *            `done` with a path to commit:
  *              SKILL: viber:commit
  *              <one line: the arguments of the skill, verbatim>
- *            its line: the paths that differ from HEAD, were reported and are
- *            none of `before`, separated by spaces. A path holding a blank, a
+ *            its line: every path that differs from HEAD and is none of
+ *            `before`, reported or not, separated by spaces. A path holding a blank, a
  *            comma or an apostrophe is left out: the commit skill cannot read
  *            it in a list.
  *            Any other call: `END` followed by plain lines the caller shows the
@@ -47,8 +48,7 @@
  *              one of `The change is committed: <short sha>.` (`committed`,
  *              HEAD moved since `done`), `The change is not committed.`
  *              (`committed`, HEAD did not move), `Nothing to commit.` (`done`
- *              with no path, `committed` after such a `done`), `Nothing is
- *              committed: the build stopped.` (`stopped`);
+ *              with no path, `committed` after such a `done`);
  *              `Left uncommitted: <paths>`: the reported paths, none of
  *              `before`, that still differ from HEAD;
  *              `Left uncommitted, changed before the run too: <paths>`: the

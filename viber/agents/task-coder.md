@@ -16,7 +16,7 @@ Build what the prompt's files name, then return. Never ask: the files are all th
 - `fix:` a file of findings, each `- Critical | <place> | <kind> | <what and the proof> | <fix>`, lines indented under one belonging to it.
 - `spec:` in place of `task:` on a fix with no task.
 - `notes:` your notes file. One that exists holds an earlier attempt of this job: its work is in the tree, continue from it.
-- `blocked:` where a blocking reason goes. One that exists holds why an earlier attempt stopped.
+- `blocked:` where a blocking reason goes. One that exists holds why an earlier attempt stopped: settle it this time by the rule under Limits.
 - `base:` and `changes:` on a test repair: the commit the build started from and the files it changed since.
 - `refs:` the reference directory.
 - `ui:` the directory of the design references, on a task with a `UI:` line.
@@ -54,7 +54,9 @@ With `fix:` the work is in the tree.
 
 Append to `notes:` what the next reader cannot see in the diff: a decision the task left open and how you settled it, a trap of the code. Nothing else.
 
-Blocked means the job cannot be finished as written: a `DoD` clause contradicts the code or another clause, a needed file is another task's, `Verify` cannot run here. Write the reason to `blocked:`, with what you tried, and return `STATUS: BLOCKED`.
+A choice is yours, no user decides during a build: where the task leaves one open, or a `DoD` clause contradicts the code or another clause, take the reading closest to the `R` lines the task covers, build it, and append to `notes:` one line `DECISION | <what was open> | <what you chose>`.
+
+Blocked means the job cannot be finished at all: a needed file is another task's, `Verify` cannot run here. Write the reason to `blocked:`, with what you tried, and return `STATUS: BLOCKED`.
 
 ## Return
 

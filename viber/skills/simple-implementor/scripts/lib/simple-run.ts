@@ -21,9 +21,10 @@ import { freshState, type State } from "./simple-state.ts";
 const CODER = "viber:simple-coder";
 const TESTS_GOAL = "goal: run the full test suite once and fix what the change broke";
 const FIX_GOAL = "goal: fix every finding except the nit ones, then run the full test suite once";
-const STOPPED = "The run stopped: its open step is not committed.";
+// Returns of one coder step that may be no `DONE` in a row: the second try reads the first one's reason and settles it.
+const MAX_TRIES = 2;
 
-const USAGE = ["usage: simple.sh <plan> <session-id> start", "       simple.sh <plan> <session-id> resume [<answer>]", "       simple.sh <plan> <session-id> <id> <WORD> [<FILES>]"].join("\n");
+const USAGE = ["usage: simple.sh <plan> <session-id> start", "       simple.sh <plan> <session-id> <id> <WORD> [<FILES>]"].join("\n");
 
 export interface Result {
   stdout: string;
@@ -69,7 +70,7 @@ const changedFile = (ctx: Ctx): string => `${ctx.dir}/changed.md`;
 const deviationsFile = (ctx: Ctx): string => `${ctx.dir}/deviations.md`;
 const lines = (text: string | null): string[] => (text ?? "").split(/\r?\n/).filter((line) => line.trim() !== "");
 
-/** The blocked file of the step in flight: each dispatch of one step shares it, so a later coder reads the earlier reason and the user's decision on it. */
+/** The blocked file of the step in flight: each dispatch of one step shares it, so the second coder reads the first one's reason. */
 function blockedFile(ctx: Ctx): string {
   const { step, stage } = ctx.state;
   return `${ctx.dir}/blocked/${step === "stage" ? `stage${ctx.stages[stage].num}` : step}.md`;
@@ -107,7 +108,7 @@ function summary(ctx: Ctx): string[] {
   const { state } = ctx;
   const out = [`Stages done: ${state.stage} of ${ctx.stages.length}.`];
   const broken = lines(ctx.fs.readText(deviationsFile(ctx)));
-  if (broken.length > 0) out.push("Assumed in the plan, broken by the build:", ...broken.map((line) => `  ${line.trim()}`));
+  if (broken.length > 0) out.push("Settled by the build, off the plan:", ...broken.map((line) => `  ${line.trim()}`));
   if (state.tested) out.push("The full test suite ran once and what the change broke was fixed.");
   if (state.review === "lost") out.push(`The review gave no numbers, so no finding was fixed. Review file: ${ctx.review}`);
   else if (state.review !== null) {
@@ -140,23 +141,26 @@ export function issueOf(text: string): string | null {
   return null;
 }
 
-/** The outcome before the finalizer's summary: the title, the `Issue:` line, the stages with their status, the plan's `## Phases` section verbatim. */
-export function renderOutcome(name: string, text: string, stages: Stage[], done: number): string {
+/** The outcome before the finalizer's summary: the title, the `Issue:` line, the stages with their status, `## Unfinished` with the lines of a step that did not finish, the plan's `## Phases` section verbatim. */
+export function renderOutcome(name: string, text: string, stages: Stage[], done: number, failed: string[] = []): string {
   const issue = issueOf(text);
   const out = [`# Outcome: ${name}`, ...(issue === null ? [] : ["", `Issue: ${issue}`]), "", "## Stages", ""];
   for (const [index, stage] of stages.entries()) out.push(`- T${stage.num} - ${stage.goal}: ${index < done ? "done" : "todo"}`);
+  if (failed.length > 0) out.push("", "## Unfinished", "", ...failed);
   const phases = phasesOf(text);
   if (phases !== null) out.push("", ...phases);
   return `${out.join("\n")}\n`;
 }
 
-/** The place after the writers: the outcome is written under docs/<specifications>/ and the finalizer sent to sum it up. */
+/** The place after the writers, or after the commit of a step that did not finish: the outcome is written under docs/<specifications>/ and the finalizer sent to sum it up. */
 function finalize(ctx: Ctx): void {
   const { state } = ctx;
+  // No writer ran on a run that did not finish: the change list is made here.
+  if (state.failed !== undefined) state.listed = changeList(ctx);
   state.step = "finalize";
   const name = outcomeName(ctx);
   state.outcome = `docs/${directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications}/${name}/outcome.md`;
-  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage));
+  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed));
   ctx.fs.writeText(`${ctx.dir}/outcome-changes.md`, state.listed.map((line) => `${line}\n`).join(""));
   state.seq += 1;
   state.open = `finalize.${state.seq}`;
@@ -166,24 +170,24 @@ function finalize(ctx: Ctx): void {
   });
 }
 
-/** The finalizer's return, whatever it says: the run closed in full, so its phase is marked built; then the commit of the writers' files and the outcome. */
+/** The finalizer's return, whatever it says: a run closed in full has its phase marked built, one that did not finish leaves it; then the commit of the writers' files and the outcome. */
 function finalizeEvent(ctx: Ctx): void {
   const { state } = ctx;
   const outcome = `${ctx.root}/${state.outcome}`;
-  const built = markBuilt(ctx.fs.readText(outcome) ?? "");
+  const built = state.failed === undefined ? markBuilt(ctx.fs.readText(outcome) ?? "") : null;
   if (built !== null) ctx.fs.writeText(outcome, built.text);
-  state.next = built?.next === true;
+  state.next = state.failed !== undefined || built?.next === true;
   commitWriters(ctx);
 }
 
-/** Ends the run: the lines under END, the last ones naming the commits and what still differs from HEAD. `stopped`: a coder blocked or lost twice, its step left uncommitted. */
-function finish(ctx: Ctx, head: string[], stopped = false): void {
+/** Ends the run: the lines under END, first those of a step that did not finish, the last ones naming the commits and what still differs from HEAD. */
+function finish(ctx: Ctx): void {
   const { state } = ctx;
-  const made = stopped ? [...state.committed, STOPPED] : state.committed.length === 0 ? ["Nothing to commit."] : state.committed;
+  const made = state.committed.length === 0 ? ["Nothing to commit."] : state.committed;
   const left = leftLines(runDirty(ctx.git.dirty(ctx.root, ["."])), state.before, lines(ctx.fs.readText(changedFile(ctx))), state.handed);
-  // A phase left after the one this run built: the command that starts it, last.
-  const next = !stopped && state.next === true ? [`/viber:intent ${state.outcome}`] : [];
-  state.end = [...head, ...summary(ctx), ...made, ...left, ...next];
+  // A phase left after the one this run built, or a step that did not finish: the command that goes on from the outcome, last.
+  const next = state.next === true ? [`/viber:intent ${state.outcome}`] : [];
+  state.end = [...(state.failed ?? []), ...summary(ctx), ...made, ...left, ...next];
   state.step = "end";
   state.open = "";
 }
@@ -273,6 +277,21 @@ function sendWriter(ctx: Ctx, writer: Writer, over = 0): void {
   ctx.out.push({ head: `DISPATCH: ${writer.agent} | id: ${id}`, lines: [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])] });
 }
 
+/** The change list of the run, `<status>\t<path>` lines: what its commits hold, then what still differs from HEAD and is not in `before` or was reported by a coder. */
+function changeList(ctx: Ctx): string[] {
+  const { state } = ctx;
+  const reported = lines(ctx.fs.readText(changedFile(ctx)));
+  const status = (path: string): string => (!ctx.fs.exists(`${ctx.root}/${path}`) ? "D" : ctx.git.sizeAtHead(ctx.root, path) === null ? "A" : "M");
+  const committed = lines(ctx.git.changes(ctx.root, state.base));
+  const held = committed.flatMap((line) => line.split("\t").slice(1));
+  const dirty = ctx.git
+    .dirty(ctx.root, ["."])
+    .map((path) => path.replaceAll("\\", "/"))
+    .filter((path) => !path.startsWith(".temp/") && !held.includes(path) && (!state.before.includes(path) || reported.includes(path)))
+    .map((path) => `${status(path)}\t${path}`);
+  return [...committed, ...dirty];
+}
+
 /**
  * The place between the last code-changing step and the end: sends the memory writer when the change list is not
  * empty and the rules writer when `build.rules` is not `false` and a changed path matches a rule; neither, their commit.
@@ -290,17 +309,7 @@ function writers(ctx: Ctx): void {
     if (text === null) state.gone.push(path);
     else ctx.fs.writeText(snapshotOf(ctx, path), text);
   }
-  const reported = lines(ctx.fs.readText(changedFile(ctx)));
-  const status = (path: string): string => (!ctx.fs.exists(`${ctx.root}/${path}`) ? "D" : ctx.git.sizeAtHead(ctx.root, path) === null ? "A" : "M");
-  // What the commits of the run hold, then what still differs from HEAD.
-  const committed = lines(ctx.git.changes(ctx.root, state.base));
-  const held = committed.flatMap((line) => line.split("\t").slice(1));
-  const dirty = ctx.git
-    .dirty(ctx.root, ["."])
-    .map((path) => path.replaceAll("\\", "/"))
-    .filter((path) => !path.startsWith(".temp/") && !held.includes(path) && (!state.before.includes(path) || reported.includes(path)))
-    .map((path) => `${status(path)}\t${path}`);
-  state.listed = [...committed, ...dirty];
+  state.listed = changeList(ctx);
   if (state.listed.length > 0) sendWriter(ctx, MEMORY);
   if (rulesOn(ctx.fs.readText(configPath(ctx.root))) && matchingRules(build, state.listed.join("\n")).length > 0) sendWriter(ctx, RULES);
   if (state.waiting.length === 0) finalize(ctx);
@@ -367,11 +376,11 @@ function sendCommit(ctx: Ctx, paths: string[]): void {
 }
 
 /**
- * A coder step returned `DONE`: the commit of what the run's coders left in the tree (the dirty paths a coder reported,
- * none of `before`), so a path an earlier commit did not take rides along. No such path: the next step at once.
+ * A coder step returned `DONE`, or did not finish: the commit of what the run left in the tree (every dirty path, none of
+ * `before`), whatever the coders reported. No such path: the next step at once.
  */
 function commitStep(ctx: Ctx): void {
-  const paths = changePaths(runDirty(ctx.git.dirty(ctx.root, ["."])), ctx.state.before, lines(ctx.fs.readText(changedFile(ctx))), []);
+  const paths = changePaths(runDirty(ctx.git.dirty(ctx.root, ["."])), ctx.state.before);
   if (paths.length === 0) advance(ctx);
   else sendCommit(ctx, paths);
 }
@@ -381,23 +390,25 @@ function commitWriters(ctx: Ctx): void {
   ctx.state.step = "commit";
   const outcome = ctx.state.outcome !== undefined && ctx.fs.exists(`${ctx.root}/${ctx.state.outcome}`) ? [ctx.state.outcome] : [];
   const written = [...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...outcome].filter(listable);
-  if (written.length === 0) finish(ctx, []);
+  if (written.length === 0) finish(ctx);
   else sendCommit(ctx, written);
 }
 
 /** The commit skill's return, whatever it says: the commit is made when HEAD moved. Then the step after the one it closes, or the end. */
 function commitEvent(ctx: Ctx): void {
   const { state } = ctx;
-  const subject = state.step === "stage" ? `Stage ${ctx.stages[state.stage].num} is` : SUBJECT[state.step as keyof typeof SUBJECT];
+  const closing = state.step === "commit";
+  const subject = closing ? SUBJECT.commit : state.failed !== undefined ? "The step that did not finish is" : state.step === "stage" ? `Stage ${ctx.stages[state.stage].num} is` : SUBJECT[state.step as keyof typeof SUBJECT];
   state.committed.push(commitLine(subject, state.head ?? "", ctx.git.head(ctx.root)));
   delete state.commit;
-  if (state.step === "commit") finish(ctx, []);
+  if (closing) finish(ctx);
   else advance(ctx);
 }
 
-/** A coder step is closed, its commit returned or not needed: the next stage, the full test run, the review, or after the fix the writers. */
+/** A coder step is closed, its commit returned or not needed: the next stage, the full test run, the review, or after the fix the writers; after a step that did not finish, the outcome. */
 function advance(ctx: Ctx): void {
   const { state } = ctx;
+  if (state.failed !== undefined) return finalize(ctx);
   if (state.step === "fix") {
     state.fixed = true;
     return writers(ctx);
@@ -412,30 +423,16 @@ function advance(ctx: Ctx): void {
   send(ctx);
 }
 
-/** A coder's `BLOCKED`, or its second lost return in a row: the run ends with what its blocked file holds and keeps the step, so `resume` reopens it. */
-function stop(ctx: Ctx, blocked: boolean): void {
+/**
+ * A coder step returned no `DONE` twice in a row: no user is asked. Its lines head END and the outcome, what it left in
+ * the tree is committed, the steps after it are not run, and END names the intent run that goes on from the outcome.
+ */
+function fail(ctx: Ctx): void {
   const { state } = ctx;
-  const step = state.step as "stage" | "tests" | "fix";
-  const what = step === "stage" ? `Stage ${ctx.stages[state.stage].num}` : step === "tests" ? "The full test run" : "The fix of the findings";
+  const what = state.step === "stage" ? `Stage ${ctx.stages[state.stage].num}` : state.step === "tests" ? "The full test run" : "The fix of the findings";
   const reason = lines(ctx.fs.readText(blockedFile(ctx)));
-  finish(ctx, [blocked ? `${what} is blocked.` : `${what} did not finish after a second try.`, ...(reason.length === 0 ? ["No reason was written."] : reason)], true);
-  state.stopped = step;
-}
-
-/** Reopens a stopped run at the step that stopped it: the user's answer joins the step's blocked file, the block goes out under a new id. False when the answer could not be written. */
-function resume(ctx: Ctx, answer: string): boolean {
-  const { state } = ctx;
-  state.step = state.stopped ?? "stage";
-  delete state.stopped;
-  state.tries = 0;
-  state.end = [];
-  const decision = answer.replace(/\s+/g, " ").trim();
-  if (decision !== "") {
-    const held = ctx.fs.readText(blockedFile(ctx)) ?? "";
-    if (!ctx.fs.writeText(blockedFile(ctx), `${held}${held === "" || held.endsWith("\n") ? "" : "\n"}Decision: ${decision}\n`)) return false;
-  }
-  send(ctx);
-  return true;
+  state.failed = [`${what} did not finish after a second try.`, ...(reason.length === 0 ? ["No reason was written."] : reason)];
+  commitStep(ctx);
 }
 
 /** The awaited return: its word moves the run on. */
@@ -455,10 +452,10 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
   }
   addChanged(ctx, value);
   if (word !== "DONE") {
-    // `BLOCKED` waits for a decision, which no second try brings; a lost return is tried once more.
+    // `BLOCKED` and a lost return alike: the same block once more, whose coder reads the first one's reason.
     state.tries += 1;
-    if (word !== "BLOCKED" && state.tries < 2) send(ctx);
-    else stop(ctx, word === "BLOCKED");
+    if (state.tries < MAX_TRIES) send(ctx);
+    else fail(ctx);
     return;
   }
   state.tries = 0;
@@ -469,9 +466,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
 export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, tree, now = () => new Date() } = ports;
   const starting = argv.length === 3 && argv[2] === "start";
-  // No id is `resume`: the word tells its call from a return of four arguments.
-  const resuming = (argv.length === 3 || argv.length === 4) && argv[2] === "resume";
-  if (!starting && !resuming && argv.length !== 4 && argv.length !== 5) return refuse(USAGE);
+  if (!starting && argv.length !== 4 && argv.length !== 5) return refuse(USAGE);
   const session = argv[1].trim();
   if (!/^[A-Za-z0-9._-]+$/.test(session) || /^\.+$/.test(session)) return refuse(`simple.sh: ${argv[1]} is no session id`);
   const cwd = rawCwd.replaceAll("\\", "/").replace(/\/$/, "");
@@ -508,13 +503,9 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   const ctx: Ctx = { root, plan, text, stages, dir, review, state, fs, git, files: () => tree.files(root), now, out: [] };
   // A start lists every entry: the session holds none of them.
   const rules = rulesOn(fs.readText(configPath(root)));
-  // A resume too: the END of the stop cleared them.
-  const reopening = resuming && state.step === "end" && state.stopped !== undefined;
-  const before = starting || reopening ? [] : listOf(state, stages, rules);
+  const before = starting ? [] : listOf(state, stages, rules);
   if (starting) send(ctx);
-  else if (reopening) {
-    if (!resume(ctx, argv[3] ?? "")) return refuse(`simple.sh: cannot write ${blockedFile(ctx)}`);
-  } else if (!resuming) {
+  else {
     const id = argv[2].trim();
     if (state.step === "writers" ? state.waiting.includes(id) : state.step !== "end" && id === state.open) event(ctx, id, argv[3].trim().toUpperCase(), argv[4] ?? "");
   }

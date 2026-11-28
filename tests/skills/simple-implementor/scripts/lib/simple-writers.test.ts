@@ -79,14 +79,15 @@ describe("runSimple writers", () => {
         "in_progress | Update project memory",
         "completed | Update project rules",
         "",
-        "DISPATCH: viber:memory-writer | id: memory.4",
+        // Changed on purpose: the stage's commit takes the file no coder reported, so the ids move by one.
+        "DISPATCH: viber:memory-writer | id: memory.5",
         `spec: ${PLAN}`,
         `changes: ${DIR}/memory-changes.md`,
         `suggest: ${DIR}/suggest.md`,
         "",
       ].join("\n"),
     );
-    assert.equal(fs.readText(`${DIR}/memory-changes.md`), "M\tboth.ts\nA\tsrc/a.ts\n");
+    assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tsrc/a.ts\nM\tboth.ts\n");
   });
 
   // Changed on purpose: the stages are committed before the writers run, so their list opens with what those commits hold.

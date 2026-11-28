@@ -22,8 +22,7 @@ const CLOSE: Array<{ subject: string; steps: Step[]; id?: string }> = [
 /**
  * Every entry as `<status> | <subject>`, in list order. A plan task's subject
  * is the subject of its commit, with ` [TDD]` behind `T<n>` on `TDD:
- * required`. A held or skipped task reads `pending`: the next start runs it
- * again.
+ * required`. A held or skipped task reads `pending`.
  */
 export function listOf(ctx: Ctx): string[] {
   const out = ctx.tasks.map((task) => {

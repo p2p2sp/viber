@@ -182,8 +182,8 @@ export function runBuild(argv: string[], rawCwd: string, refs: string, ports: Po
     dispatchReady(ctx);
     if (ctx.out.length === 0 && !tasksInFlight(ctx)) closeStep(ctx);
 
-    // A run closed in full inside the repository is cleaned and archived: a write would bring its work directory back.
-    const archived = ctx.state.close.step === "end" && !ctx.state.close.partial && inRepo(ctx);
+    // A run closed inside the repository is cleaned and archived: a write would bring its work directory back.
+    const archived = ctx.state.close.step === "end" && inRepo(ctx);
     if (!archived && !save(ctx)) return refuse(`build.sh: cannot write ${work}/state.json`);
     return printed(ctx, listOf(ctx).filter((line) => !before.includes(line)));
   } catch (error) {

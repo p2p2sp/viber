@@ -53,4 +53,4 @@ DISPATCH: <agent type> | id: <id> | model: <model>
 - Exit 2: clear the task list, then print its stderr line and stop.
 - Clear the task list: `TaskList`, then `TaskUpdate` to `deleted` every entry whose subject a `TASKS` line named.
 
-Until `END` every message of yours holds a tool call: a text-only message ends the build.
+Until `END` every message of yours holds a tool call: a text-only message ends the build. While a dispatched agent or skill still runs, a message of yours is one line naming the step awaited. Never judge, question or explain a return, a path, a commit or a coder's choice, and never offer the user a choice or a next step: the plan settled every decision and the script makes the rest.

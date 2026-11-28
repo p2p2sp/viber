@@ -1,7 +1,7 @@
 /*
  * runDirect: the files kept as the user's at start, the paths handed to the
- * commit skill, the END lines of a commit made, not made, not needed and of a
- * stopped build, and a project with no git repository.
+ * commit skill, the END lines of a commit made, not made and not needed, and
+ * a project with no git repository.
  */
 
 import assert from "node:assert/strict";
@@ -25,12 +25,13 @@ describe("runDirect", () => {
     assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "null").before, ["mine.ts"]);
   });
 
-  it("done: the reported files alone go to the commit skill; committed names the commit and the rest", () => {
+  // Changed on purpose: a file no coder reported is committed with the change.
+  it("done: every file the build changed goes to the commit skill, reported or not; committed names the commit and the rest", () => {
     const { git, call } = run();
     call("start");
     git.dirtyPaths.push("src/a.ts", "src/b.ts", "my file.ts", "stray.log");
-    assert.equal(call("done", `src\\a.ts, ${ROOT}/src/b.ts, ./mine.ts, my file.ts, .temp/x, gone.ts`).stdout, "SKILL: viber:commit\nsrc/a.ts src/b.ts\n");
-    git.dirtyPaths = ["mine.ts", ".temp/x", "my file.ts", "stray.log"];
+    assert.equal(call("done", `src\\a.ts, ${ROOT}/src/b.ts, ./mine.ts, my file.ts, .temp/x, gone.ts`).stdout, "SKILL: viber:commit\nsrc/a.ts src/b.ts stray.log\n");
+    git.dirtyPaths = ["mine.ts", ".temp/x", "my file.ts"];
     git.head = () => "1111111aaaa";
     assert.equal(
       call("committed").stdout,
@@ -39,7 +40,6 @@ describe("runDirect", () => {
         "The change is committed: 1111111.",
         "Left uncommitted: my file.ts",
         "Left uncommitted, changed before the run too: mine.ts",
-        "Left uncommitted, reported by no coder: stray.log",
         "",
       ].join("\n"),
     );
@@ -53,19 +53,11 @@ describe("runDirect", () => {
     assert.equal(call("committed").stdout, "END\nThe change is not committed.\nLeft uncommitted: src/a.ts\n");
   });
 
-  it("done with no reported file that differs: END, nothing to commit", () => {
-    const { git, call } = run();
+  it("done with no file that differs: END, nothing to commit", () => {
+    const { call } = run();
     call("start");
-    git.dirtyPaths.push("stray.log");
-    assert.equal(call("done").stdout, "END\nNothing to commit.\nLeft uncommitted, reported by no coder: stray.log\n");
-    assert.equal(call("committed").stdout, "END\nNothing to commit.\nLeft uncommitted, reported by no coder: stray.log\n");
-  });
-
-  it("stopped: no commit, the reported and the unreported files named", () => {
-    const { git, call } = run();
-    call("start");
-    git.dirtyPaths.push("src/a.ts", "stray.log");
-    assert.equal(call("stopped", "src/a.ts").stdout, "END\nNothing is committed: the build stopped.\nLeft uncommitted: src/a.ts\nLeft uncommitted, reported by no coder: stray.log\n");
+    assert.equal(call("done").stdout, "END\nNothing to commit.\n");
+    assert.equal(call("committed").stdout, "END\nNothing to commit.\n");
   });
 
   it("no git repository with a commit: start succeeds, done ends with no commit", () => {
@@ -81,6 +73,8 @@ describe("runDirect", () => {
     assert.equal(runDirect(["..", "start"], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).stderr, "direct.sh: .. is no session id\n");
     assert.equal(call("start", "x").exit, 2);
     assert.equal(call("finish").exit, 2);
+    // Changed on purpose: a build that could not finish is closed by `done` too, so its files are committed.
+    assert.equal(call("stopped").exit, 2);
     assert.equal(runDirect([], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).exit, 2);
   });
 });

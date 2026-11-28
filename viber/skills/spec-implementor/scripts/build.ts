@@ -18,9 +18,10 @@
  *                      names the run, its `ADR:` lines the decision records
  *                      staged for it, its `Issue:` line (`#<n>` or an issue
  *                      link, none on a pull request link) the run's issue.
- *            start   : opens the run, or resumes it: a task that is done stays
- *                      done (its commit finished, see git), every other
- *                      starts over, a held one included.
+ *            start   : opens the run, or resumes one a session left before
+ *                      its `END` (a run that ended is archived, see end): a
+ *                      task that is done stays done (its commit finished, see
+ *                      git), every other starts over, a held one included.
  *                      On another machine the run resumes from its commits:
  *                      <plan> is then <spec dir>/plan.md.
  *            <id>    : the `id:` of the block that sent the agent returning.
@@ -47,7 +48,8 @@
  *                      section verbatim at its end when the spec has one. A
  *                      run whose every task is done and whose tests are PASS
  *                      or SKIP appends ` (built)` at `end` to the first
- *                      `### P<n> - <title>` heading of that section without it.
+ *                      `### P<n> - <title>` heading of that section without it;
+ *                      any other run leaves it unmarked.
  *            <work>/state.json     : the run between two calls: `base` (HEAD
  *                      at the first start), `before` (the files that differed
  *                      from HEAD then), each task's state (todo, coder,
@@ -98,15 +100,19 @@
  *                      from HEAD it is committed now, a refusal opening a fix
  *                      round; clean paths leave it as it is. On `start` it
  *                      runs after the work files are cleared: that commit
- *                      carries the task's notes alone. Then
+ *                      carries the task's notes alone. Then, on entering
+ *                      the close, `chore(viber): files the tasks left`, of
+ *                      every file that differs from HEAD (those of `before`,
+ *                      of <spec dir> and of .temp/ left out): a path no task
+ *                      commit took, unreported, in conflict or of a held
+ *                      task; a refusal is noted in the outcome. Then
  *                      `fix(viber): final review`,
  *                      `fix(viber): post-test repair`, `docs(viber):
  *                      project memory`, `docs(viber): project rules`,
  *                      `docs(viber): qa scenarios` and
  *                      `chore(viber): extension <name>` at the close, each
  *                      only when its agent changed a
- *                      file; then `chore(viber): run state <name>` or
- *                      `chore(viber): archive <name>`. When <spec dir>
+ *                      file; then `chore(viber): archive <name>`. When <spec dir>
  *                      lies in the repository, every other commit also takes
  *                      its plan.md, outcome.md,
  *                      <work>/state.json (the state as of that commit) and
@@ -117,13 +123,12 @@
  *                      each writer's own change list, an extension's
  *                      ext/<name>; never the work of another agent in flight.
  *                      The qa commit takes of <spec dir> beyond those only the
- *                      qa.md and qa.e2e.md its writer reported. `run state`
- *                      and `archive` take <spec dir> whole. Each commit takes its
+ *                      qa.md and qa.e2e.md its writer reported. `archive`
+ *                      takes <spec dir> whole. Each commit takes its
  *                      paths alone through a private index and runs the hooks.
- *            end    : a run with a held or skipped task is committed as it
- *                      stands (`run state`), so `start` resumes it on any
- *                      machine. A run whose every task is done, lying in the
- *                      repository: <work>, <spec dir>/plan.md and
+ *            end    : every run lying in the repository, one with a held or
+ *                      skipped task or failing tests too, so no run stays in
+ *                      docs/<directories.runs>/ for a user to resume: <work>, <spec dir>/plan.md and
  *                      <root>/.temp/viber/<name> are removed, <spec dir>
  *                      moves from docs/<directories.runs>/ to
  *                      docs/<directories.specifications>/<name> (defaults
@@ -157,15 +162,14 @@
  *            the skill writes in the conversation's language: `Tasks:
  *            <total>. With problems: <held and skipped>.`, `The tests fail.`
  *            on FAIL, `The outcome has no summary.`, `Git refused the commit:
- *            <dir> is left uncommitted.` when the `state` or `archive` commit
+ *            <dir> is left uncommitted.` when the `archive` commit
  *            was refused, `Left uncommitted: <paths>` (the files that differ
  *            from HEAD, those of `before`, of <spec dir> and of .temp/ left
- *            out), `Outcome: <path>`, and last, when that ` (built)` left a
- *            phase heading without it, `/viber:intent <path of outcome.md>`;
- *            a full close with other tests and an unbuilt phase instead ends on
- *            `P<n> is not marked built: the tests did not pass. Once they pass,
- *            append " (built)" to its heading in <outcome>, then run
- *            /viber:intent <outcome>`.
+ *            out), `Outcome: <path>`, and last `/viber:intent <path of
+ *            outcome.md>`, when that ` (built)` left a phase heading without
+ *            it or the run is not clean (a held or skipped task, tests other
+ *            than PASS or SKIP): the next intent run goes on from the outcome,
+ *            no step is handed to the user.
  *            The rules behind the blocks:
  *              start  : a task starts once every task it runs after is done
  *                       (its `Blocked-by`, each lower-numbered task sharing
@@ -183,7 +187,8 @@
  *                       `FILES` to files of the repository outside .temp/ (a
  *                       directory fails); a `FILES` path in the `Files` of
  *                       another unfinished task, or that one reported, is
- *                       noted as `conflict` and left out of the commit. A
+ *                       noted as `conflict` and left out of the commit (the
+ *                       close commits it, see git). A
  *                       failed check, `BLOCKED` and `LOST` each send the coder
  *                       once more; the second in a row holds the task.
  *              review : every task but `TDD: none (no-runtime)` is reviewed.
@@ -200,7 +205,7 @@
  *                       the rest of the plan goes on.
  *              close  : once no task is in flight and none can start. With a
  *                       held or skipped task: the finalizer alone, then the
- *                       end with no archive. Else the final review (its
+ *                       end. Else the final review (its
  *                       Critical findings fixed once, not reviewed again; the
  *                       run directory stays out of the changes it is handed),
  *                       the tests (at most 2 repair rounds), the memory, rules

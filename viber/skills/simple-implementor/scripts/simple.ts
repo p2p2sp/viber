@@ -5,14 +5,14 @@
  * It exists because what the flow decides between two agents is a fact of the
  * plan and of the returns: which stage runs next, what a coder is handed, when
  * a dispatch is retried, whether the findings are fixed, what is committed,
- * what is left in the tree, when the run ends.
+ * what is left in the tree, when the run ends. No user decides during a run:
+ * a step that does not finish is closed by the script, never by a question.
  * The simple-implementor skill only reports each return and sends the blocks
  * printed in answer. Free text never passes through the skill: reasons and
  * findings travel in files.
  *
  * Contract:
  *   argv   : <plan> <session-id> start
- *            <plan> <session-id> resume [<answer>]
  *            <plan> <session-id> <id> <WORD> [<FILES>]
  *            every argument double-quoted by the caller.
  *            <plan>       : the plan file (the plan-mode file, outside the
@@ -30,16 +30,6 @@
  *            start        : opens the run at stage 1, always: no resume, an
  *                           earlier state and work files of the session, and
  *                           its review file, are removed first.
- *            resume       : reopens a stopped run at the step that stopped
- *                           it, its tries at 0, and prints that step's block
- *                           under a new id; the plan is read anew, so a line
- *                           changed in it since the stop counts. <answer>: the
- *                           user's decision on the reason, appended to the
- *                           step's blocked file as one line `Decision:
- *                           <answer>`, blanks and line breaks each run to one
- *                           blank; left out or blank, nothing is appended.
- *                           With no stopped run it changes nothing: it prints
- *                           `WAIT`, or the END again once the run ended.
  *            <id>         : the `id:` of the block that sent the return.
  *            <WORD>       : a coder's return: the word of its `STATUS:` line
  *                           (`DONE`, `BLOCKED`), `LOST` when it held none.
@@ -78,7 +68,7 @@
  *                      writers' overrun counters, the review's numbers, the
  *                      paths of the commit awaited and HEAD when it was sent,
  *                      every path a commit block named, the commits' lines,
- *                      the step a stop left open, the END lines.
+ *                      the lines of a step that did not finish, the END lines.
  *            <dir>/kept/<path> : the content of each `kept` path present on
  *                      entering the writers step, written on that entry.
  *            <dir>/memory-changes.md, <dir>/rules-changes.md : each writer's
@@ -110,26 +100,29 @@
  *                      with none); written on entering the finalize step:
  *                      `# Outcome: <stamp>_<slug>`, `Issue: <#n or link>`
  *                      when the plan has an `Issue:` line, `## Stages` with
- *                      one `- T<n> - <goal>: done` line a stage, then the
- *                      plan's `## Phases` section verbatim when it has one.
- *                      The finalizer inserts `## Summary`. On its return
- *                      ` (built)` is appended to the first `### P<n> -
- *                      <title>` heading of that section without it. A stopped
- *                      run writes none.
+ *                      one `- T<n> - <goal>: done` or `: todo` line a stage,
+ *                      `## Unfinished` with the lines of a step that did not
+ *                      finish (see retry), then the plan's `## Phases` section
+ *                      verbatim when it has one. The finalizer inserts
+ *                      `## Summary`. On its return ` (built)` is appended to
+ *                      the first `### P<n> - <title>` heading of that section
+ *                      without it, never on a run with a step that did not
+ *                      finish.
  *            <dir>/outcome-changes.md : the writers' change list, written
  *                      for the finalizer on entering the finalize step.
  *            <dir>/changed.md : one repo-relative path a line: the FILES of
  *                      every awaited coder return so far, each once, `\`
  *                      turned to `/`, a <root>/ prefix cut, paths under .temp/
  *                      dropped. Written empty on `start`.
- *            <dir>/blocked/<key>.md : the file a coder appends its reason to
- *                      on `BLOCKED`; the script only appends the `Decision:`
- *                      line of a `resume`. <key> is `stage<n>`, `tests` or
- *                      `fix`; every dispatch of one step shares it, so a
- *                      later coder reads the earlier reason and the decision.
+ *            <dir>/blocked/<key>.md : not written by the script: the file a
+ *                      coder appends its reason to on `BLOCKED`. <key> is
+ *                      `stage<n>`, `tests` or `fix`; every dispatch of one
+ *                      step shares it, so the second coder reads the first
+ *                      one's reason and settles it.
  *            <dir>/deviations.md : not written by the script: one line for
  *                      each assumed fact of the plan (a line `Assumed: ...`)
- *                      a coder broke to deliver its goal.
+ *                      a coder broke to deliver its goal, and for each choice
+ *                      it made where the plan left one open.
  *            <root>/.temp/viber/<session-id>/code-review/review.md : not
  *                      written by the script: the file the review writes to.
  *            git    : the script commits nothing: the commit skill commits the
@@ -138,8 +131,8 @@
  *              TASKS
  *              <status> | <subject>
  *            first, when the call changed the session's task list: one line
- *            for each entry whose status it changed, every entry on `start`
- *            and on a `resume` that reopens a run, none with `END`. <status>
+ *            for each entry whose status it changed, every entry on `start`,
+ *            none with `END`. <status>
  *            is `pending`, `in_progress` or `completed`. The entries, in order: one a stage, subject
  *            `T<n> - <goal>` (of its heading); `Full test run`; `Code
  *            review`, `in_progress` through the fix of its findings too;
@@ -207,12 +200,12 @@
  *            awaited, or one writer returned and the other is awaited);
  *            or `END` followed by plain lines the caller shows the user, each
  *            path as it is, in this order:
- *              `<Stage <n>|The full test run|The fix of the findings> is
- *              blocked.` (a `BLOCKED`) or `... did not finish after a second
- *              try.` (a second lost return), then each non-blank line of its
- *              blocked file or `No reason was written.` (only on a stop);
+ *              `<Stage <n>|The full test run|The fix of the findings> did
+ *              not finish after a second try.`, then each non-blank line of
+ *              its blocked file or `No reason was written.` (only on a run
+ *              with such a step);
  *              `Stages done: <k> of <total>.`;
- *              `Assumed in the plan, broken by the build:` then each
+ *              `Settled by the build, off the plan:` then each
  *              non-blank line of deviations.md indented by two spaces (only
  *              when it holds one);
  *              `The full test suite ran once and what the change broke was
@@ -254,10 +247,9 @@
  *              order: `<subject> committed: <short sha>.` when HEAD moved
  *              between its block and its return, `<subject> not committed.`
  *              when it did not; <subject> is `Stage <n> is`, `The fixes of
- *              the full test run are`, `The fix of the findings is` or `The
- *              writers' files are`; then `The run stopped: its open step is
- *              not committed.` (only on a stop), or `Nothing to commit.`
- *              alone (no stop, no commit block sent);
+ *              the full test run are`, `The fix of the findings is`, `The
+ *              step that did not finish is` or `The writers' files are`; or
+ *              `Nothing to commit.` alone (no commit block sent);
  *              what still differs from HEAD, none under .temp/, paths
  *              separated by `, `:
  *                `Left uncommitted: <paths>`: the paths, none of `before`,
@@ -266,10 +258,10 @@
  *                the paths of `before` a coder reported;
  *                `Left uncommitted, reported by no coder: <paths>`: the
  *                paths, none of `before`, that no coder reported and no
- *                commit block named.
+ *                commit block named (one a commit cannot name, see commits).
  *              A path of `before` no coder reported is never named.
- *              Last, when that ` (built)` left a phase heading without it:
- *              `/viber:intent <outcome>`.
+ *              Last, when that ` (built)` left a phase heading without it,
+ *              or a step did not finish: `/viber:intent <outcome>`.
  *            <id> is `stage<n>.<seq>`, `tests.<seq>`, `review.<seq>`,
  *            `fix.<seq>`, `memory.<seq>`, `rules.<seq>`, `finalize.<seq>` or `commit.<seq>`,
  *            <seq> rising with every block of the run.
@@ -284,20 +276,25 @@
  *                       stage, the full test run and the fix is followed by
  *                       its own commit before the next step. Never a second
  *                       review.
- *              retry  : a coder's `BLOCKED` ends the run at once (the stop
- *                       lines): it waits for a decision, which the same block
- *                       again does not bring. Any other return that is no
- *                       `DONE` (`LOST`) prints the same block once more under
- *                       a new id; the second in a row ends the run. Its FILES
- *                       are added to changed.md either way. A stopped run
- *                       keeps its state, its work files and the commits made:
- *                       `resume` reopens it.
+ *              retry  : a coder's return that is no `DONE` (`BLOCKED`,
+ *                       `LOST`) prints the same block once more under a new
+ *                       id, whose coder reads the first one's reason and
+ *                       settles it; its FILES are added to changed.md either
+ *                       way. The second in a row is a step that did not
+ *                       finish, and no user is asked: what it left in the tree
+ *                       is committed, no later stage, test run, review, fix
+ *                       or writer runs, the outcome is written with `##
+ *                       Unfinished` and no phase marked, the finalizer and
+ *                       the commit of the outcome follow, and END ends on
+ *                       `/viber:intent <outcome>`. The commits made before it
+ *                       stay.
  *              review : `FOUND` with two numbers records them; `LOST`, any
  *                       other word or a value that is not two numbers is a
  *                       review that gave no numbers: no fix, the writers.
  *              writers: after the last code-changing step (the fix, or the
  *                       review when no fix runs or it gave no numbers),
- *                       before their commit; a stopped run sends none. The
+ *                       before their commit; a run with a step that did not
+ *                       finish sends none. The
  *                       memory writer when the change list is not empty; the
  *                       rules writer when
  *                       `build.rules` of .claude/viber.yml is not `false` and
@@ -322,26 +319,25 @@
  *                       tree and noted.
  *              commits: one block at a time, each only when it holds a
  *                       path. After the `DONE` of a stage, of the full test
- *                       run and of the fix: the paths that differ from HEAD,
- *                       are listed in changed.md and are none of `before`, so
- *                       a path an earlier commit did not take rides along;
+ *                       run and of the fix, and after a step that did not
+ *                       finish: every path that differs from HEAD and is none
+ *                       of `before`, whatever the coders reported, so a file a
+ *                       `FILES:` line missed and a path an earlier commit did
+ *                       not take ride along;
  *                       the next step follows its return, or the `DONE` at
  *                       once when it holds no path. After the finalizer: the
  *                       files a writer changed since entering the writers
  *                       step and may write, none of `before`, then the
  *                       outcome. A path holding
  *                       a blank, a comma or an apostrophe is in none: the
- *                       commit skill cannot read it in a list. A step that
- *                       stopped the run is not committed; the commits before
- *                       it stay. The script never reads what the skill
+ *                       commit skill cannot read it in a list. The script never reads what the skill
  *                       returned: a commit is made when HEAD moved.
  *   stderr : one line naming the cause when the exit is 2, the usage on a call
  *            that matches no form.
  *   exit   : 0 with blocks on stdout; 2 on bad usage, a bad session id, an
  *            unreadable plan, a plan with no stage heading, a `start` outside a
- *            git repository with a commit, a return or a `resume` before
- *            `start`, or a state or a `Decision:` line that cannot be read or
- *            written (stdout empty).
+ *            git repository with a commit, a return before `start`, or a
+ *            state that cannot be read or written (stdout empty).
  */
 
 import { projectTree } from "../../planner/scripts/lib/adapters/tree.ts";
