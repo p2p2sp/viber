@@ -79,3 +79,52 @@ describe("memory-run: the refs: line of every brief", () => {
     assert.ok(briefLines("brief-root.md").includes(`refs: ${REFS}`));
   });
 });
+
+describe("memory-run: the specs: and adr: lines of the briefs", () => {
+  const ENTRY = "viber/skills/memory/scripts/memory.ts";
+  let dir = "";
+  after(() => removeDir(dir));
+
+  const briefLines = (name: string): string[] => fs.readFileSync(`${dir}/.temp/viber/r1/memory/${name}`, "utf-8").split("\n");
+  const fresh = (files: Record<string, string>): void => {
+    if (dir !== "") removeDir(dir);
+    dir = tempDir(true);
+    writeFiles(dir, files);
+  };
+  const labelled = (name: string, label: string): string[] => briefLines(name).filter((line) => line.startsWith(`${label}: `));
+
+  it("every target brief names both directories when they exist", () => {
+    fresh({ "CLAUDE.md": "x\n", "a/f.txt": "x\n", "docs/specs/s/spec.md": "x\n", "docs/adr/0001.md": "x\n" });
+    runEntry(ENTRY, ["prepare", "r1", "update", "a", "."], dir);
+    for (const k of [1, 2]) {
+      assert.deepEqual(labelled(`brief-${k}.md`, "specs"), [`specs: ${dir}/docs/specs`], `brief-${k}.md`);
+      assert.deepEqual(labelled(`brief-${k}.md`, "adr"), [`adr: ${dir}/docs/adr`], `brief-${k}.md`);
+    }
+  });
+
+  it("a missing directory gets no line", () => {
+    fresh({ "CLAUDE.md": "x\n", "a/f.txt": "x\n" });
+    runEntry(ENTRY, ["prepare", "r1", "update", "a"], dir);
+    assert.deepEqual(labelled("brief-1.md", "specs"), []);
+    assert.deepEqual(labelled("brief-1.md", "adr"), []);
+  });
+
+  it("specs: follows the specifications directory of .claude/viber.yml", () => {
+    fresh({ "CLAUDE.md": "x\n", ".claude/viber.yml": "directories:\n  specifications: archive\n", "docs/archive/s/spec.md": "x\n", "docs/specs/s/spec.md": "x\n" });
+    runEntry(ENTRY, ["prepare", "r1", "update"], dir);
+    assert.deepEqual(labelled("brief-1.md", "specs"), [`specs: ${dir}/docs/archive`]);
+  });
+
+  it("the root brief gets adr: and never specs:", () => {
+    fresh({ "a/f.txt": "x\n", "docs/specs/s/spec.md": "x\n", "docs/adr/0001.md": "x\n" });
+    runEntry(ENTRY, ["prepare", "r1", "update", "a"], dir);
+    assert.deepEqual(labelled("brief-root.md", "adr"), [`adr: ${dir}/docs/adr`]);
+    assert.deepEqual(labelled("brief-root.md", "specs"), []);
+  });
+
+  it("the root brief gets no adr: line without docs/adr", () => {
+    fresh({ "a/f.txt": "x\n" });
+    runEntry(ENTRY, ["prepare", "r1", "update", "a"], dir);
+    assert.deepEqual(labelled("brief-root.md", "adr"), []);
+  });
+});

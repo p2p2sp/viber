@@ -44,7 +44,14 @@
  *                refs: <absolute path>      the plugin's references directory,
  *                                           forward slashes; the agent reads
  *                                           <refs>/<file> from it
- *                root: verify               only for the target `.`, and only
+ *                specs: <absolute path>     docs/<specifications> (the
+ *                                           `directories:` group of
+ *                                           .claude/viber.yml, default
+ *                                           `specs`), forward slashes; only
+ *                                           when that directory exists
+ *                adr: <absolute path>       docs/adr, forward slashes; only
+ *                                           when that directory exists
+ *                root: verify              only for the target `.`, and only
  *                                           while the root CLAUDE.md exists: the
  *                                           agent verifies the root (R24)
  *                root: new                  while the root CLAUDE.md is missing,
@@ -54,6 +61,8 @@
  *                repo: <absolute repository root>
  *                note: <work>/note-root.md
  *                refs: <absolute path>      as in a target brief
+ *                adr: <absolute path>       as in a target brief; never a
+ *                                           `specs:` line
  *              whose agent creates the root (R26).
  *              Prints `BRIEF: <absolute path of brief-<k>.md>` per target, in
  *              order, then the BRIEF line of brief-root.md when written: one

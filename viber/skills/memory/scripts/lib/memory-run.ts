@@ -8,6 +8,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
+import { configPath, directoriesOf } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { isMemoryFile } from "./memory-file.ts";
 
 class Usage extends Error {}
@@ -122,6 +123,20 @@ function workOf(id: string | undefined): string {
 /** The plugin's shared references, four directories above this file; the brief line `refs:` names it. */
 const REFS = resolve(import.meta.dirname, "../../../../references").replaceAll("\\", "/");
 
+/** The text of a file, or null when it cannot be read. */
+function readOrNull(path: string): string | null {
+  try {
+    return fs.readFileSync(path, "utf-8");
+  } catch {
+    return null;
+  }
+}
+
+/** The brief line `<name>: <absolute dir>` when dir is a directory, else "". */
+function dirLine(name: string, dir: string): string {
+  return fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() ? `${name}: ${dir}\n` : "";
+}
+
 function prepare(root: string, cwd: string, args: string[]): string[] {
   const work = workOf(args[0]);
   const mode = args[1];
@@ -140,17 +155,20 @@ function prepare(root: string, cwd: string, args: string[]): string[] {
   fs.writeFileSync(`${root}/${work}/orphans.txt`, orphans(root, status).map((line) => `${line}\n`).join(""));
   if (mode === "rewrite") for (const path of committedBelow(root, dirs)) fs.rmSync(`${root}/${path}`, { force: true });
   const rootNew = !fs.existsSync(`${root}/CLAUDE.md`);
+  // The archive of finished runs and the ADR records, each named only when it exists.
+  const specsLine = dirLine("specs", `${root}/docs/${directoriesOf(readOrNull(configPath(root))).specifications}`);
+  const adrLine = dirLine("adr", `${root}/docs/adr`);
   const lines = dirs.map((dir, i) => {
     const brief = `${work}/brief-${i + 1}.md`;
     const note = `${work}/note-${i + 1}.md`;
     const others = dirs.filter((other) => inside(other, dir)).map((other) => `other: ${label(other)}\n`).join("");
     const rootLine = rootNew ? "root: new\n" : dir === "" ? "root: verify\n" : "";
-    fs.writeFileSync(`${root}/${brief}`, `mode: ${mode}\nrepo: ${root}\ntarget: ${label(dir)}\nnote: ${note}\nrefs: ${REFS}\n${rootLine}${others}`);
+    fs.writeFileSync(`${root}/${brief}`, `mode: ${mode}\nrepo: ${root}\ntarget: ${label(dir)}\nnote: ${note}\nrefs: ${REFS}\n${specsLine}${adrLine}${rootLine}${others}`);
     return `BRIEF: ${abs(root, brief)}`;
   });
   if (rootNew) {
     const brief = `${work}/brief-root.md`;
-    fs.writeFileSync(`${root}/${brief}`, `mode: root\nrepo: ${root}\nnote: ${work}/note-root.md\nrefs: ${REFS}\n`);
+    fs.writeFileSync(`${root}/${brief}`, `mode: root\nrepo: ${root}\nnote: ${work}/note-root.md\nrefs: ${REFS}\n${adrLine}`);
     lines.push(`BRIEF: ${abs(root, brief)}`);
   }
   return lines;
