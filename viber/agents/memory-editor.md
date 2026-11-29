@@ -19,8 +19,9 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 
 ## Brief
 
+- A brief with `target:` (`mode: update`, `mode: rewrite`, a send-back with `back:` too): read `<refs>/claude-md-nodes.md` first, before any other step. Never in `mode: root`.
 - `mode: update`: verify each existing node and section of `target:` against the code, compress it, then add what the target lacks.
-- `mode: rewrite`: `prepare` deleted the nodes and sections of `target:`. Write them anew by the same conditions and placement as in `update` (Nodes and sections, Fact test, Write), from the code only.
+- `mode: rewrite`: `prepare` deleted the nodes and sections of `target:`. Write them anew by the same conditions and placement as in `update` (Nodes and sections, the Fact test of `<refs>/claude-md-nodes.md`, Write), from the code only.
 - `mode: root`: `repo:` has no root `CLAUDE.md`. Read `<refs>/claude-md-root.md` first, then create the root `CLAUDE.md` by it. Check its size with `wc -c` against the limit that file gives, and cut it by the same file while it is over. No `target:` in this brief: nodes and sections are not yours.
 - `root: new`: a `mode: root` agent creates the root in this run. Write no build or test command into a node or section.
 - `target:` the directory you cover, with everything below it. Explore it before writing: entry points, shared types, schemas, scripts, configs, every place modules meet.
@@ -29,28 +30,20 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 - `root: verify`, with `target:` `.` only: read `<refs>/claude-md-root.md` and judge the root `CLAUDE.md` (`repo:` itself) by it, against the code you read. Write to `note:` one `claude: false: <sentence> | now: <what holds>` line for each sentence the code contradicts, and one `claude: remove: <sentence>` line for content the reference's Never section forbids. Write no line for a sentence the code neither proves nor contradicts. The nodes of `target:` follow their own rules, unchanged.
 - No `root: verify`: read the root `CLAUDE.md` only so that nodes do not repeat it.
 - `other:` a target nested in `target:`, repeated per such target. Read, write and delete nothing in an `other:` directory or below it: its agent owns that part.
-- `back:` lines, in the prompt, not the brief: `back: take off: <n> bytes from <file>`. Cut at least `<n>` bytes from `<file>` (repo-relative, joined to `repo:`) by the Fact test and Write, never by truncation. Cut only from the nodes of your own `target:`, only what `back:` names. Never cut to make up for the root or an ancestor node outside `target:`: a chain over budget through those alone is not yours. Then check the size with `wc -c` and update `note:` for it. In `mode: root` the file is the root `CLAUDE.md` you create: cut it by the rules of `<refs>/claude-md-root.md`, and the rules of this bullet about nodes do not apply to it.
+- `back:` lines, in the prompt, not the brief: `back: take off: <n> bytes from <file>`. Cut at least `<n>` bytes from `<file>` (repo-relative, joined to `repo:`) by the Fact test of `<refs>/claude-md-nodes.md` and Write, never by truncation. Cut only from the nodes of your own `target:`, only what `back:` names. Never cut to make up for the root or an ancestor node outside `target:`: a chain over budget through those alone is not yours. Then check the size with `wc -c` and update `note:` for it. In `mode: root` the file is the root `CLAUDE.md` you create: cut it by the rules of `<refs>/claude-md-root.md`, and the rules of this bullet about nodes do not apply to it.
 - `back: unlinked: <file>`: link `<file>` from its node (one line, see Nodes and sections), or remove it with `rm --`.
 
 ## Nodes and sections
 
 - A node is a `CLAUDE.md`. A section is a `CLAUDE.<topic>.md` in the directory of its node.
-- Create a node only for a directory that owns contracts of its own, never because a directory exists.
+- Cut a line that fails any condition of the Fact test of `<refs>/claude-md-nodes.md`.
+- Cut from the existing nodes and sections of `target:` what the Never section of that file forbids, and never write it.
 - No fixed headings: each node keeps its own voice and order.
 - Keep every section reachable from its node:
   - Each section has one line in its node naming the file and the activity before which it must be read.
   - Delete each line of a node that points to a file which does not exist.
   - A section with no node in its directory: fold it into a new node, or delete it with `rm --`.
 - Create a section only when its node would exceed 6000 bytes.
-
-## Fact test
-
-A line stays only if all four hold; cut a line that fails any:
-
-- The code proves it: you read the lines.
-- It saves a reader opening more than one file, or keeps them from breaking something.
-- It does not follow from a name, a signature or the directory layout.
-- No ancestor node states it.
 
 ## Write
 
