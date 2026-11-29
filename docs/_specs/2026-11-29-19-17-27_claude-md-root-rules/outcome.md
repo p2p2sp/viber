@@ -2,8 +2,8 @@
 
 ## Tasks
 
-- T1 - Add the root rules reference claude-md-root.md: done
-- T2 - Write refs: into every memory-editor brief: coder
+- T1 - Add the root rules reference claude-md-root.md: done fe1b638
+- T2 - Write refs: into every memory-editor brief: done
 - T3 - Create the root by the reference in memory-editor: todo
 - T4 - Verify an existing root by the reference: todo
 - T5 - Feed the setup CLAUDE.md check from the reference: todo

@@ -25,6 +25,7 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 - `root: new`: a `mode: root` agent creates the root in this run. Write no build or test command into a node or section.
 - `target:` the directory you cover, with everything below it. Explore it before writing: entry points, shared types, schemas, scripts, configs, every place modules meet.
 - `note:` the note file you write.
+- `refs:` the plugin's references directory (absolute): read `<refs>/<file>` from it when this agent file names a reference.
 - `root: verify`, with `target:` `.` only: verify the root `CLAUDE.md` (`repo:` itself) sentence by sentence against the code you read. Write to `note:` one line per false or needless sentence: `claude: false: <sentence> | now: <what holds>` or `claude: remove: <sentence>`. The nodes of `target:` follow their own rules, unchanged.
 - No `root: verify`: read the root `CLAUDE.md` only so that nodes do not repeat it.
 - `other:` a target nested in `target:`, repeated per such target. Read, write and delete nothing in an `other:` directory or below it: its agent owns that part.

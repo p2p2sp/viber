@@ -1,0 +1,129 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 42e297de..81f714f2 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -41,7 +41,7 @@ No build, linter or dependencies. Tests: `node --test "tests/**/*.test.ts"` from
+ - `code-auditor` -> one `lens-auditor` per lens; `audit-report.sh` joins their part files into the report.
+ - `pr-review` -> the built-in `code-review`, told to write a findings file -> `scripts/pr-review.sh post`, one review with a comment per finding. Change the keys of that file (`file`, `line`, `severity`, `summary`, `failure_scenario`) in the skill and `scripts/lib/pr-review.ts` together.
+ - `rules` -> `rules.sh` (`list`, `prepare`, `check`, `report`) -> one `rules-editor` per target; the result stays uncommitted in the work tree. Change together, in `rules.ts`'s header, `lib/rules-run.ts`, the skill and the agent: the brief labels `room:`, `take off:`, `no paths:`, the report line `OVER:`, the note directory `.temp/viber/<id>/rules/` and the return `STATUS: DONE`.
+-- `memory` -> `memory.sh` (`prepare`, `check`, `report`) -> one `memory-editor` per target, plus one in `mode: root` while the root `CLAUDE.md` is missing; the result stays uncommitted in the work tree. Change together, in `memory.ts`'s header, `lib/memory-run.ts`, the skill and the agent: the brief lines `mode: root`, `root: new`, `root: verify`, `mode:`, `repo:`, `target:`, `note:` and `other:`, the send-back lines `back: take off:` and `back: unlinked:`, the script lines `BRIEF:`, `BACK:`, `DONE`, `REFUSED:`, `OVER:`, `unlinked:`, `deleted:` and `kept, uncommitted:`, the note labels `claude:` and `missing:`, the report sections `CLAUDE.md`, `Missing in CLAUDE.md`, `Orphan nodes` and `Over budget`, the note directory `.temp/viber/<id>/memory/` and the return `STATUS: DONE`.
++- `memory` -> `memory.sh` (`prepare`, `check`, `report`) -> one `memory-editor` per target, plus one in `mode: root` while the root `CLAUDE.md` is missing; the result stays uncommitted in the work tree. Change together, in `memory.ts`'s header, `lib/memory-run.ts`, the skill and the agent: the brief lines `mode: root`, `root: new`, `root: verify`, `mode:`, `repo:`, `target:`, `note:`, `refs:` and `other:`, the send-back lines `back: take off:` and `back: unlinked:`, the script lines `BRIEF:`, `BACK:`, `DONE`, `REFUSED:`, `OVER:`, `unlinked:`, `deleted:` and `kept, uncommitted:`, the note labels `claude:` and `missing:`, the report sections `CLAUDE.md`, `Missing in CLAUDE.md`, `Orphan nodes` and `Over budget`, the note directory `.temp/viber/<id>/memory/` and the return `STATUS: DONE`.
+ - `extension` -> `extension.sh` (no argument: `CONFIG=`, `AGENTS=`; `add <name>`: `STATUS=`) -> writes `.claude/agents/<name>.md` from `templates/agent.md` and one `<name>:` line into `build.extensions`; the result stays uncommitted. `extensionMap` in the spec-implementor's `lib/build-config.ts` is the only reader of that map. Change together the template and `lib/build-close.ts`: the body labels `spec:`, `plan:`, `outcome:`, `notes:`, `changes:`, `out:` and the return `VERDICT: WRITTEN | NONE`.
+ - `e2e` -> `e2e.sh` (`find`, `start`, `wait`, `next`, and `run` for the agent) -> one `e2e-writer` per scenario of a `qa.e2e.md`, one at a time. The script names the spec file, runs Playwright, accepts a `PASS` only on its own green run, writes the `## Automation` lines and deletes a spec that did not end green; the result stays uncommitted. Change together, in `e2e.ts`'s header, `lib/e2e-run.ts`, the skill and the agent: the script lines `HANDOFF=`, `PENDING=`, `SPEC_DIR=`, `BASE=`, `LAUNCH=`, `ACCOUNTS=`, `MISSING=`, `DOWN:`, `SILENT:`, `DISPATCH:` and `END`, the brief labels `id:`, `kind:`, `file:`, `title:`, `base-url:`, `accounts:`, `reason:`, `temp:` and `run:`, the run lines `GREEN` and `RED`, the work directory `.temp/viber/<id>/e2e/` and the return `VERDICT: PASS | BLOCKED | FAIL`. The handoff grammar the script reads is `references/qa-format.md`: change them together.
+ - A skill never reads its sub-agents' output: files travel by path, agents return fixed lines (`STATUS:`, `VERDICT:`). Change a dispatch label or a return line in both the agent and its skill.
+diff --git a/tests/skills/memory/scripts/lib/memory-run.test.ts b/tests/skills/memory/scripts/lib/memory-run.test.ts
+index c1ccd276..290e6c0f 100644
+--- a/tests/skills/memory/scripts/lib/memory-run.test.ts
++++ b/tests/skills/memory/scripts/lib/memory-run.test.ts
+@@ -5,8 +5,9 @@
+  */
+ 
+ import assert from "node:assert/strict";
++import fs from "node:fs";
+ import { after, before, describe, it } from "node:test";
+-import { removeDir, runEntry, tempDir, writeFiles } from "../../../../temp-repo.ts";
++import { REPO, removeDir, runEntry, tempDir, writeFiles } from "../../../../temp-repo.ts";
+ 
+ // [path, a node or section of the memory skill today]
+ const TABLE: Array<[string, boolean]> = [
+@@ -44,3 +45,37 @@ describe("memory-run: the node or section pattern", () => {
+     });
+   }
+ });
++
++describe("memory-run: the refs: line of every brief", () => {
++  const ENTRY = "viber/skills/memory/scripts/memory.ts";
++  const REFS = `${REPO.replaceAll("\\", "/")}/viber/references`;
++  let dir = "";
++  after(() => removeDir(dir));
++
++  const briefLines = (name: string): string[] => fs.readFileSync(`${dir}/.temp/viber/r1/memory/${name}`, "utf-8").split("\n");
++
++  it("a root brief with a present root CLAUDE.md names the plugin's references directory", () => {
++    dir = tempDir(true);
++    writeFiles(dir, { "CLAUDE.md": "x\n" });
++    assert.deepEqual(runEntry(ENTRY, ["prepare", "r1", "update"], dir), [`BRIEF: ${dir}/.temp/viber/r1/memory/brief-1.md`]);
++    assert.ok(briefLines("brief-1.md").includes(`refs: ${REFS}`));
++    assert.ok(fs.statSync(REFS).isDirectory());
++  });
++
++  it("every target brief carries it", () => {
++    removeDir(dir);
++    dir = tempDir(true);
++    writeFiles(dir, { "CLAUDE.md": "x\n", "a/f.txt": "x\n", "b/f.txt": "x\n" });
++    runEntry(ENTRY, ["prepare", "r1", "update", "a", "b", "."], dir);
++    for (const k of [1, 2, 3]) assert.ok(briefLines(`brief-${k}.md`).includes(`refs: ${REFS}`), `brief-${k}.md`);
++  });
++
++  it("the root brief of a repository with no root CLAUDE.md carries it too", () => {
++    removeDir(dir);
++    dir = tempDir(true);
++    writeFiles(dir, { "a/f.txt": "x\n" });
++    runEntry(ENTRY, ["prepare", "r1", "update", "a"], dir);
++    assert.ok(briefLines("brief-1.md").includes(`refs: ${REFS}`));
++    assert.ok(briefLines("brief-root.md").includes(`refs: ${REFS}`));
++  });
++});
+diff --git a/viber/agents/memory-editor.md b/viber/agents/memory-editor.md
+index f7a98a26..d3e8f235 100644
+--- a/viber/agents/memory-editor.md
++++ b/viber/agents/memory-editor.md
+@@ -25,6 +25,7 @@ Keep the project memory of one directory true, critical and small. Read the `bri
+ - `root: new`: a `mode: root` agent creates the root in this run. Write no build or test command into a node or section.
+ - `target:` the directory you cover, with everything below it. Explore it before writing: entry points, shared types, schemas, scripts, configs, every place modules meet.
+ - `note:` the note file you write.
++- `refs:` the plugin's references directory (absolute): read `<refs>/<file>` from it when this agent file names a reference.
+ - `root: verify`, with `target:` `.` only: verify the root `CLAUDE.md` (`repo:` itself) sentence by sentence against the code you read. Write to `note:` one line per false or needless sentence: `claude: false: <sentence> | now: <what holds>` or `claude: remove: <sentence>`. The nodes of `target:` follow their own rules, unchanged.
+ - No `root: verify`: read the root `CLAUDE.md` only so that nodes do not repeat it.
+ - `other:` a target nested in `target:`, repeated per such target. Read, write and delete nothing in an `other:` directory or below it: its agent owns that part.
+diff --git a/viber/skills/memory/scripts/lib/memory-run.ts b/viber/skills/memory/scripts/lib/memory-run.ts
+index 6cb7bf47..e20a4d3a 100644
+--- a/viber/skills/memory/scripts/lib/memory-run.ts
++++ b/viber/skills/memory/scripts/lib/memory-run.ts
+@@ -119,6 +119,9 @@ function workOf(id: string | undefined): string {
+   return `.temp/viber/${id}/memory`;
+ }
+ 
++/** The plugin's shared references, four directories above this file; the brief line `refs:` names it. */
++const REFS = resolve(import.meta.dirname, "../../../../references").replaceAll("\\", "/");
++
+ function prepare(root: string, cwd: string, args: string[]): string[] {
+   const work = workOf(args[0]);
+   const mode = args[1];
+@@ -142,12 +145,12 @@ function prepare(root: string, cwd: string, args: string[]): string[] {
+     const note = `${work}/note-${i + 1}.md`;
+     const others = dirs.filter((other) => inside(other, dir)).map((other) => `other: ${label(other)}\n`).join("");
+     const rootLine = rootNew ? "root: new\n" : dir === "" ? "root: verify\n" : "";
+-    fs.writeFileSync(`${root}/${brief}`, `mode: ${mode}\nrepo: ${root}\ntarget: ${label(dir)}\nnote: ${note}\n${rootLine}${others}`);
++    fs.writeFileSync(`${root}/${brief}`, `mode: ${mode}\nrepo: ${root}\ntarget: ${label(dir)}\nnote: ${note}\nrefs: ${REFS}\n${rootLine}${others}`);
+     return `BRIEF: ${abs(root, brief)}`;
+   });
+   if (rootNew) {
+     const brief = `${work}/brief-root.md`;
+-    fs.writeFileSync(`${root}/${brief}`, `mode: root\nrepo: ${root}\nnote: ${work}/note-root.md\n`);
++    fs.writeFileSync(`${root}/${brief}`, `mode: root\nrepo: ${root}\nnote: ${work}/note-root.md\nrefs: ${REFS}\n`);
+     lines.push(`BRIEF: ${abs(root, brief)}`);
+   }
+   return lines;
+diff --git a/viber/skills/memory/scripts/memory.ts b/viber/skills/memory/scripts/memory.ts
+index f48bcc1a..a14991bf 100644
+--- a/viber/skills/memory/scripts/memory.ts
++++ b/viber/skills/memory/scripts/memory.ts
+@@ -41,6 +41,9 @@
+  *                target: <dir>              repo-relative, `.` for the root
+  *                note: <work>/note-<k>.md   the note file the agent writes,
+  *                                           repo-relative
++ *                refs: <absolute path>      the plugin's references directory,
++ *                                           forward slashes; the agent reads
++ *                                           <refs>/<file> from it
+  *                root: verify               only for the target `.`, and only
+  *                                           while the root CLAUDE.md exists: the
+  *                                           agent verifies the root (R24)
+@@ -50,6 +53,7 @@
+  *                mode: root
+  *                repo: <absolute repository root>
+  *                note: <work>/note-root.md
++ *                refs: <absolute path>      as in a target brief
+  *              whose agent creates the root (R26).
+  *              Prints `BRIEF: <absolute path of brief-<k>.md>` per target, in
+  *              order, then the BRIEF line of brief-root.md when written: one
