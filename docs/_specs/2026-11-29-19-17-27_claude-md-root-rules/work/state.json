@@ -2,11 +2,11 @@
   "base": "6821a3591251ce7a7109a0276657f5056dd96424",
   "tasks": {
     "1": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [],
       "extra": [],
@@ -18,12 +18,12 @@
       "notes": []
     },
     "2": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T2.coder.1",
       "after": [],
       "extra": [],
       "sha": null,
