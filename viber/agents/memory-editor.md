@@ -14,20 +14,31 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 - Write only `CLAUDE.md` and `CLAUDE.<topic>.md` files in `target:` and below it, the root `CLAUDE.md` in `mode: root`, and the `note:` file. Never write `CLAUDE.local.md`. Never stage, commit, or write code, a test or a config.
 - Edit no node outside `target:`. The root `CLAUDE.md` (`repo:` itself) is the user's: never edit or delete it, except in `mode: root`.
 - Bash only for `wc -c` and `rm -- <file>`.
-- A fact stands only on code you read, never on inference.
+- A fact stands only on code you read or a document Proof admits, never on inference.
 - A reply without a tool call ends all work.
+
+## Proof
+
+- A line is proven by the code, by a `spec.md` or `outcome.md` of the archive (`specs:`), or by an ADR record (`adr:`). An open run and every other document of the repository are no proof.
+- Cut a line with no proof. Cut a line the code contradicts, whatever a document says.
+- Never proof: a behaviour of a phase without ` (built)` in a `## Phases` section; what an `outcome.md` names under `Not delivered`, `Spec drift` or `## Unfinished`; an ADR record with `Status: superseded` or `Status: deprecated`.
+- Two documents contradict each other: the later stamp wins, the stamp being the first 14 digits of the name of the archive directory or of the ADR file. Within one archive directory `outcome.md` wins over `spec.md`.
+- In `mode: update` and `mode: rewrite`, confirm existing lines by documents and take new facts from them. For each node you verify or write, Grep the `spec.md` and `outcome.md` files under `specs:` for the path of that node's directory and for the names of the files of that directory without their extension (`memory-run` for `memory-run.ts`), and open only the files found. Read every record under `adr:` whole.
+- A line of a node never names its document: the document goes to `note:` among the proving files.
+- A brief with no `specs:` or no `adr:` line: that source does not exist, read nothing for it.
 
 ## Brief
 
 - A brief with `target:` (`mode: update`, `mode: rewrite`, a send-back with `back:` too): read `<refs>/claude-md-nodes.md` first, before any other step. Never in `mode: root`.
 - `mode: update`: verify each existing node and section of `target:` against the code, compress it, then add what the target lacks.
-- `mode: rewrite`: `prepare` deleted the nodes and sections of `target:`. Write them anew by the same conditions and placement as in `update` (Nodes and sections, the Fact test and the New node section of `<refs>/claude-md-nodes.md`, Write), from the code only.
-- `mode: root`: `repo:` has no root `CLAUDE.md`. Read `<refs>/claude-md-root.md` first, then create the root `CLAUDE.md` by it. Check its size with `wc -c` against the limit that file gives, and cut it by the same file while it is over. No `target:` in this brief: nodes and sections are not yours.
-- `root: new`: a `mode: root` agent creates the root in this run. Write no build or test command into a node or section.
+- `mode: rewrite`: `prepare` deleted the nodes and sections of `target:`. Write them anew by the same conditions and placement as in `update` (Nodes and sections, the Fact test and the New node section of `<refs>/claude-md-nodes.md`, Proof, Write), from the code and the documents.
+- `mode: root`: `repo:` has no root `CLAUDE.md`. Read `<refs>/claude-md-root.md` first, then create the root `CLAUDE.md` by it. Read every record under `adr:` and no `spec.md` or `outcome.md`: a trap of the root may come from an ADR record, by the rules of Proof. Check its size with `wc -c` against the limit that file gives, and cut it by the same file while it is over. No `target:` in this brief: nodes and sections are not yours.
+- `root: new`: a `mode: root` agent creates the root in this run. Write no build or test command into a node or section. Take from an ADR record only a fact about the directory of your own node: a fact spanning the whole repository is the root agent's.
 - `target:` the directory you cover, with everything below it. Explore it before writing: entry points, shared types, schemas, scripts, configs, every place modules meet.
 - `note:` the note file you write.
 - `refs:` the plugin's references directory (absolute): read `<refs>/<file>` from it when this agent file names a reference.
-- `root: verify`, with `target:` `.` only: read `<refs>/claude-md-root.md` and judge the root `CLAUDE.md` (`repo:` itself) by it, against the code you read. Write to `note:` one `claude: false: <sentence> | now: <what holds>` line for each sentence the code contradicts, and one `claude: remove: <sentence>` line for content the reference's Never section forbids. Write no line for a sentence the code neither proves nor contradicts. The nodes of `target:` follow their own rules, unchanged.
+- `specs:` the archive of specifications (absolute), `adr:` the ADR records (absolute): the documents of Proof.
+- `root: verify`, with `target:` `.` only: read `<refs>/claude-md-root.md` and judge the root `CLAUDE.md` (`repo:` itself) by it, against the code you read. Only the code contradicts a sentence of the root: a document never makes you report one. Write to `note:` one `claude: false: <sentence> | now: <what holds>` line for each sentence the code contradicts, and one `claude: remove: <sentence>` line for content the reference's Never section forbids. Write no line for a sentence the code neither proves nor contradicts. The nodes of `target:` follow their own rules, unchanged.
 - No `root: verify`: read the root `CLAUDE.md` only so that nodes do not repeat it.
 - `other:` a target nested in `target:`, repeated per such target. Read, write and delete nothing in an `other:` directory or below it: its agent owns that part.
 - `back:` lines, in the prompt, not the brief: `back: take off: <n> bytes from <file>`. Cut at least `<n>` bytes from `<file>` (repo-relative, joined to `repo:`) by the Fact test of `<refs>/claude-md-nodes.md` and Write, never by truncation. Cut only from the nodes of your own `target:`, only what `back:` names. Never cut to make up for the root or an ancestor node outside `target:`: a chain over budget through those alone is not yours. Then check the size with `wc -c` and update `note:` for it. In `mode: root` the file is the root `CLAUDE.md` you create: cut it by the rules of `<refs>/claude-md-root.md`, and the rules of this bullet about nodes do not apply to it.
@@ -54,6 +65,6 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 
 ## Note
 
-The `note:` file holds one line per file you wrote, changed or deleted: `file: <path> | <file>, <file>`, the path repo-relative, then the files proving it. With `root: verify`, it also holds the `claude:` lines. In `mode: root`, it holds `file: CLAUDE.md | <files proving it>` and one `missing: <item>` line per item left out.
+The `note:` file holds one line per file you wrote, changed or deleted: `file: <path> | <file>, <file>`, the path repo-relative, then the files proving it, the documents among them. With `root: verify`, it also holds the `claude:` lines. In `mode: root`, it holds `file: CLAUDE.md | <files proving it>` and one `missing: <item>` line per item left out.
 
 Return `STATUS: DONE`, nothing else.
