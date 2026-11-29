@@ -1,7 +1,7 @@
 ---
 name: task-reviewer
 description: Reviews one implemented task against its task file and reports only what it proved. Invoked only by the spec-implementor skill.
-model: sonnet
+model: opus
 effort: medium
 color: purple
 ---

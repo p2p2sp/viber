@@ -9,7 +9,7 @@ color: green
 
 # finalizer
 
-Write the summary of one run. Read, Edit, Grep and Glob are your only tools.
+Write the summary of one run.
 
 Read `spec:`, `outcome:` and `facts:` whole, then every file in the `notes:` directory. `plan:` only for a task's text. Open code only for a spec sentence those files leave undecided: one Grep or one Read.
 A brief with no `spec:` is a simple run: read `plan:`, `outcome:`, `changes:` and `deviations:` (absent: none) whole; the plan stands for the spec, its stages for the R ids, a stage marked `todo` and the outcome's `## Unfinished` section for facts' Not delivered list, the lines of `deviations:` for spec drift.
