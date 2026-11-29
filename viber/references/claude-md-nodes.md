@@ -6,7 +6,7 @@ The rules of the `CLAUDE.md` nodes and sections below the root: the test a fact 
 
 A fact belongs in a node or a section only when all four hold:
 
-- The code proves it: you read the lines.
+- It has a proof your own agent file admits, and the code does not contradict it.
 - It saves a reader opening more than one file, or keeps them from breaking something.
 - It does not follow from a name, a signature or the directory layout.
 - No ancestor node states it.
