@@ -5,6 +5,18 @@ description: Authoring rules for Claude Code skills and agents. Use when creatin
 
 # skill-designer
 
+## Compress
+
+Compress every instruction to the extreme: each line is paid on every run. Hold every line the sections below produce to these rules. The reader is the model that runs the file: choose the words for it.
+
+- Write only the delta from what the model, or a competent developer, does unprompted: every extra instruction dilutes the rest. Set the goal and the limits, leave the how to the model.
+- Where a rule would restate what the surrounding code or files show, point to them: "match the comment density and naming of the surrounding code", never "comments one line max".
+- One rule per line, imperative: "Run X", "Never Y". Bullets and sub-points over prose.
+- Rationale: one clause, only where it lets the model handle the unlisted case.
+- Cut hedges ("try to", "if possible", "consider", "you may want"), politeness, narration of how, decision history ("previously", "instead of", "renamed from") and repetition, within and across files. Prose for humans goes to CLAUDE.md or the script's header comment.
+- Every character is a paid token, in a body, a template and a format an agent writes or reads: cut each mark that no reader and no script uses (a checkbox nobody ticks, a decorative label, a repeated marker).
+- Never cut precision: keep the condition, the range (every, only, first, at most N) and the fallback of a rule.
+
 ## Input
 
 - The skill or agent to create or change, with its existing files.
@@ -23,7 +35,7 @@ description: Authoring rules for Claude Code skills and agents. Use when creatin
    - Write each mitigation in the target file's own voice, merged into the rule it modifies when one exists. Carry it with the `model:` and `effort:` into step 6; tune returns them as the recommendation in step 8.
    - Quoted snippets are measured wording: shorten one only by whole clauses, and keep verbatim a sentence the profile marks so.
 5. Writing a body from scratch: read `${CLAUDE_SKILL_DIR}/references/example.md` first.
-6. Write frontmatter, then body, then scripts and references.
+6. Write frontmatter, then body, then scripts and references, each line held to Compress.
 7. Lint: `bash "${CLAUDE_SKILL_DIR}/scripts/lint_skill.sh" <skill-dir-or-agent-file>`. Verify every FAIL and WARN against the file, real or false alarm, and draft a fix for each real one. With a user in the session, ask through `AskUserQuestion` which fixes to apply and apply only those; dispatched as a subagent, apply none.
 8. Return per Output.
 
@@ -53,19 +65,13 @@ Write `input -> work -> output`: the skill never needs to know who called it or 
 - Frame input-driven behaviour on the input: "if `Report path:` present -> write there", never "X hands over `Report path:`, so...".
 - Keep scope boundaries, even ones naming siblings ("you own ONLY X; Y and Z are out of scope"). State the range of a rule (every item, every file) and the sources to read wherever a wrong guess is costly.
 - Design the interface instead of explaining it: an argument with a closed set of values (`mode: new|refactor|split|audit`), named input fields and a fixed return shape, never prose on how to call the skill.
-- Write only the delta from what the model, or a competent developer, does unprompted: every extra instruction dilutes the rest. Set the goal and the limits, leave the how to the model.
-- Where a rule would restate what the surrounding code or files show, point to them: "match the comment density and naming of the surrounding code", never "comments one line max".
 - Most critical and most frequent instructions first, under headings: mid-paragraph content gets unreliable attention.
 - Prevent, never correct: put constraints and profiles into the generation step. A fixer pass with no objective check costs more and never converges.
 - A negative example only for one known, recurring failure. Never a positive example as a template to copy: examples narrow what the model explores.
 - Where output quality is critical, loop against an objective validator (a script, or a checklist read against the output): validate, fix, validate again, with the stop condition and the step to return to named in the verify step itself.
 - Before a batch or destructive operation, the skill writes its plan to a file and validates that file before executing it.
-- Imperative, one rule per line: "Run X", "Never Y". No hedges ("try to", "if possible", "consider", "you may want"), no politeness, no narration of how.
-- One rule, one clause of why, where it lets the model handle the unlisted case. State what holds now, never the history of a decision; prose for humans goes to CLAUDE.md or the script's header comment.
 - ALWAYS, NEVER and CRITICAL only on rules whose violation is irreversible or breaks a caller contract: current models overtrigger on shouted rules.
 - State the action and the fallback in the rule itself; "or ask the user" only where asking is the designed behaviour.
-- Bullets and sub-points over prose. Shortening never reduces precision.
-- Every character is a paid token, in a body, a template and a format an agent writes or reads: cut each mark that no reader and no script uses (a checkbox nobody ticks, a decorative label, a repeated marker).
 - Name an MCP tool by its full callable name, `mcp__<server>__<tool>`: a bare name may not resolve when several servers are connected.
 
 ## Progressive disclosure
@@ -99,7 +105,7 @@ Replace reasoning with a script wherever the step is deterministic: parsing JSON
 
 ## Audit mode
 
-Apply the Frontmatter, Body and Progressive disclosure rules, cutting hardest in forked skills and agents: every line is paid on every dispatch.
+Apply the Compress, Frontmatter, Body and Progressive disclosure rules, cutting hardest in forked skills and agents.
 
 - In an orchestrator cut prose, never the precision of its flow, gates and handoffs.
 - Never compress or rephrase a model mitigation (autonomy, scope creep, reviewer recall, approvals): its wording is measured per model. Drop one only through step 4, when the file no longer runs on that model.
@@ -108,11 +114,8 @@ Also remove or fix:
 
 - Contradicting instructions.
 - Overconstraint: a rule the surrounding context or the model's judgment already decides. Delete it unless a violation is irreversible or breaks a caller contract.
-- Hedged, polite or narrated instructions: rewrite each as one imperative line.
 - Situation-specific guidance not scoped to its situation.
 - Documentation for tools or patterns no longer used.
-- Decision history or change narration ("previously", "instead of", "renamed from").
-- Information repeated within or across files.
 - One concept under several terms: pick one and use it everywhere.
 
 ## Output
