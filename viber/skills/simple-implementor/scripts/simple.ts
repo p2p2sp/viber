@@ -171,6 +171,8 @@
  *              spec: <plan>
  *              changes: <dir>/memory-changes.md
  *              suggest: <dir>/suggest.md
+ *              refs: <the plugin's references directory, absolute,
+ *                    forward slashes>
  *              [take off: <n> bytes]
  *              DISPATCH: viber:rules-writer | id: rules.<seq>
  *              spec: <plan>
@@ -340,12 +342,14 @@
  *            state that cannot be read or written (stdout empty).
  */
 
+import path from "node:path";
 import { projectTree } from "../../planner/scripts/lib/adapters/tree.ts";
 import { nodeFs } from "../../spec-implementor/scripts/lib/adapters/fs.ts";
 import { gitCommand } from "../../spec-implementor/scripts/lib/adapters/git.ts";
 import { runSimple } from "./lib/simple-run.ts";
 
-const result = runSimple(process.argv.slice(2), process.cwd(), { fs: nodeFs, git: gitCommand, tree: projectTree });
+const refs = path.resolve(import.meta.dirname, "../../../references").replaceAll("\\", "/");
+const result = runSimple(process.argv.slice(2), process.cwd(), refs, { fs: nodeFs, git: gitCommand, tree: projectTree });
 process.stdout.write(result.stdout);
 process.stderr.write(result.stderr);
 process.exitCode = result.exit;

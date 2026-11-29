@@ -19,7 +19,7 @@ const NOW = () => new Date(2026, 10, 28, 15, 4, 5);
 function run() {
   const fs = fakeFs({ [PLAN]: "Plan: x\nFacts.\n\n## 1. First\nFiles: a.ts\n\n## 2. Second\n" });
   const git = fakeGit(["mine.ts", ".temp/x"]);
-  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: NOW });
+  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, "/refs", { fs, git, tree: { root: () => ROOT, files: () => [] }, now: NOW });
   return { fs, git, call };
 }
 
