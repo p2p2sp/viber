@@ -83,7 +83,7 @@ const MEMORY: Limited = {
   notes: "suggest.md",
   // The suggestions reach the outcome whatever becomes of the writes.
   header: "- memory | suggested for the root CLAUDE.md:",
-  brief: (ctx) => [`spec: ${ctx.specDir}/spec.md`, `notes: ${ctx.work}/notes`, `changes: ${ctx.work}/${LIST.memory}`, `suggest: ${ctx.work}/suggest.md`],
+  brief: (ctx) => [`spec: ${ctx.specDir}/spec.md`, `notes: ${ctx.work}/notes`, `changes: ${ctx.work}/${LIST.memory}`, `suggest: ${ctx.work}/suggest.md`, `refs: ${ctx.refs}`],
   message: "docs(viber): project memory",
   what: "nodes",
   keep: (_ctx, path) => isMemoryFile(path),

@@ -219,7 +219,9 @@
  *                       review, post-test repair) takes the files it reported
  *                       and each file that differs from HEAD after it and did
  *                       not when it was sent: a missing `FILES:` loses nothing.
- *              memory : sent when the run changed a file. The net growth in
+ *              memory : sent when the run changed a file. The body names
+ *                       `spec:`, `notes:`, `changes:`, `suggest:` and `refs:`
+ *                       (the plugin's references directory). The net growth in
  *                       bytes of the nodes and sections below the root against
  *                       HEAD, a deleted file negative, a new one whole (lib/
  *                       build-growth.ts), is held to 600 bytes a build. Over

@@ -72,7 +72,7 @@ describe("memory writer", () => {
         agent: "viber:memory-writer",
         id: "memory.3",
         model: "",
-        lines: [`spec: ${SPEC_DIR}/spec.md`, `notes: ${WORK}/notes`, `changes: ${WORK}/memory-changes.md`, `suggest: ${WORK}/suggest.md`, "take off: 100 bytes"],
+        lines: [`spec: ${SPEC_DIR}/spec.md`, `notes: ${WORK}/notes`, `changes: ${WORK}/memory-changes.md`, `suggest: ${WORK}/suggest.md`, "refs: /refs", "take off: 100 bytes"],
       },
     ]);
     // The retry lists its earlier writes as W, none of before.
