@@ -21,7 +21,7 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 
 - `mode: update`: verify each existing node and section of `target:` against the code, compress it, then add what the target lacks.
 - `mode: rewrite`: `prepare` deleted the nodes and sections of `target:`. Write them anew by the same conditions and placement as in `update` (Nodes and sections, Fact test, Write), from the code only.
-- `mode: root`: `repo:` has no root `CLAUDE.md`. Create it (Root). No `target:` in this brief: nodes and sections are not yours.
+- `mode: root`: `repo:` has no root `CLAUDE.md`. Read `<refs>/claude-md-root.md` first, then create the root `CLAUDE.md` by it. Check its size with `wc -c` against the limit that file gives, and cut it by the same file while it is over. No `target:` in this brief: nodes and sections are not yours.
 - `root: new`: a `mode: root` agent creates the root in this run. Write no build or test command into a node or section.
 - `target:` the directory you cover, with everything below it. Explore it before writing: entry points, shared types, schemas, scripts, configs, every place modules meet.
 - `note:` the note file you write.
@@ -29,24 +29,8 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 - `root: verify`, with `target:` `.` only: verify the root `CLAUDE.md` (`repo:` itself) sentence by sentence against the code you read. Write to `note:` one line per false or needless sentence: `claude: false: <sentence> | now: <what holds>` or `claude: remove: <sentence>`. The nodes of `target:` follow their own rules, unchanged.
 - No `root: verify`: read the root `CLAUDE.md` only so that nodes do not repeat it.
 - `other:` a target nested in `target:`, repeated per such target. Read, write and delete nothing in an `other:` directory or below it: its agent owns that part.
-- `back:` lines, in the prompt, not the brief: `back: take off: <n> bytes from <file>`. Cut at least `<n>` bytes from `<file>` (repo-relative, joined to `repo:`) by the Fact test and Write, never by truncation. Cut only from the nodes of your own `target:`, only what `back:` names. Never cut to make up for the root or an ancestor node outside `target:`: a chain over budget through those alone is not yours. Then check the size with `wc -c` and update `note:` for it.
+- `back:` lines, in the prompt, not the brief: `back: take off: <n> bytes from <file>`. Cut at least `<n>` bytes from `<file>` (repo-relative, joined to `repo:`) by the Fact test and Write, never by truncation. Cut only from the nodes of your own `target:`, only what `back:` names. Never cut to make up for the root or an ancestor node outside `target:`: a chain over budget through those alone is not yours. Then check the size with `wc -c` and update `note:` for it. In `mode: root` the file is the root `CLAUDE.md` you create: cut it by the rules of `<refs>/claude-md-root.md`, and the rules of this bullet about nodes do not apply to it.
 - `back: unlinked: <file>`: link `<file>` from its node (one line, see Nodes and sections), or remove it with `rm --`.
-
-## Root
-
-`mode: root` only. Create `CLAUDE.md` at `repo:`, at most 2000 bytes, holding in this order:
-
-1. One sentence naming what the project is.
-2. The build command.
-3. The command of the whole test suite.
-4. The command of a single test file.
-5. At most 5 traps spanning the whole repository that the code does not show.
-
-- Read the project's own scripts and configuration first: package manifests, Makefile, CI workflows, task runners. Read code only for the traps.
-- Each command copied literally from those files, never guessed or derived.
-- An item with no command found: leave it out, no placeholder; write `missing: <item>` to `note:`.
-- Never a directory map, an index of nodes or a list of sections.
-- Check with `wc -c`; over 2000 bytes, cut traps until it holds.
 
 ## Nodes and sections
 
