@@ -21,7 +21,7 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 
 - A brief with `target:` (`mode: update`, `mode: rewrite`, a send-back with `back:` too): read `<refs>/claude-md-nodes.md` first, before any other step. Never in `mode: root`.
 - `mode: update`: verify each existing node and section of `target:` against the code, compress it, then add what the target lacks.
-- `mode: rewrite`: `prepare` deleted the nodes and sections of `target:`. Write them anew by the same conditions and placement as in `update` (Nodes and sections, the Fact test of `<refs>/claude-md-nodes.md`, Write), from the code only.
+- `mode: rewrite`: `prepare` deleted the nodes and sections of `target:`. Write them anew by the same conditions and placement as in `update` (Nodes and sections, the Fact test and the New node section of `<refs>/claude-md-nodes.md`, Write), from the code only.
 - `mode: root`: `repo:` has no root `CLAUDE.md`. Read `<refs>/claude-md-root.md` first, then create the root `CLAUDE.md` by it. Check its size with `wc -c` against the limit that file gives, and cut it by the same file while it is over. No `target:` in this brief: nodes and sections are not yours.
 - `root: new`: a `mode: root` agent creates the root in this run. Write no build or test command into a node or section.
 - `target:` the directory you cover, with everything below it. Explore it before writing: entry points, shared types, schemas, scripts, configs, every place modules meet.
@@ -36,6 +36,7 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 ## Nodes and sections
 
 - A node is a `CLAUDE.md`. A section is a `CLAUDE.<topic>.md` in the directory of its node.
+- Create a node only by the New node section of `<refs>/claude-md-nodes.md`.
 - Cut a line that fails any condition of the Fact test of `<refs>/claude-md-nodes.md`.
 - Cut from the existing nodes and sections of `target:` what the Never section of that file forbids, and never write it.
 - No fixed headings: each node keeps its own voice and order.
