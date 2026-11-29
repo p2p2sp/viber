@@ -65,7 +65,7 @@
         3
       ],
       "extra": [],
-      "sha": null,
+      "sha": "3799f1c34baf5af9acb8b096d27311a850956f2f",
       "fix": null,
       "previous": null,
       "report": null,
@@ -73,12 +73,12 @@
       "notes": []
     },
     "5": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 1,
-      "open": "T5.coder.1",
+      "seq": 4,
+      "open": null,
       "after": [
         1,
         2,
@@ -86,9 +86,9 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T5-1.md",
+      "previous": "fix/T5-1.md",
+      "report": "review/T5-4.md",
       "why": "",
       "notes": []
     }

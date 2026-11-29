@@ -41,10 +41,12 @@
 #            "CLAUDE.md: present - <root>/CLAUDE.md" (<root> as
 #            `git rev-parse --show-toplevel` prints it, or the cwd base outside a
 #            repository) or "CLAUDE.md: missing".
-#            After the gh line, at most one directive line, <plugin root> being
-#            the directory three levels above this script's own, spelled as the
-#            script was invoked (plugin-root.sh: `C:/...` for `C:\...` or
-#            `C:/...`, `/c/...` for `/c/...`): for "settings.json: present",
+#            After the gh line, the refs line `refs: <plugin root>/references`,
+#            the plugin's shared references directory, then at most one
+#            directive line, <plugin root> being the directory three levels
+#            above this script's own, spelled as the script was invoked
+#            (plugin-root.sh: `C:/...` for `C:\...` or `C:/...`, `/c/...` for
+#            `/c/...`): for "settings.json: present",
 #            `ASK: merge -> "<plugin
 #            root>/skills/setup/scripts/merge-settings.sh" "<plugin
 #            root>/skills/setup/templates/settings.json" | reset -> "<plugin
@@ -151,6 +153,7 @@ fi
 plugin_root="$(plugin_root_of "$0" 3)"
 merge_cmd="\"$plugin_root/skills/setup/scripts/merge-settings.sh\""
 settings_tpl="\"$plugin_root/skills/setup/templates/settings.json\""
+echo "refs: $plugin_root/references"
 case $settings in
   present) echo "ASK: merge -> $merge_cmd $settings_tpl | reset -> $merge_cmd --reset $settings_tpl" ;;
   absent) echo "RUN: $merge_cmd $settings_tpl" ;;

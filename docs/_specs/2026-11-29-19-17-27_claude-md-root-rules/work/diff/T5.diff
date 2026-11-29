@@ -1,0 +1,87 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 9043a044..c374b2df 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -42,6 +42,7 @@ No build, linter or dependencies. Tests: `node --test "tests/**/*.test.ts"` from
+ - `pr-review` -> the built-in `code-review`, told to write a findings file -> `scripts/pr-review.sh post`, one review with a comment per finding. Change the keys of that file (`file`, `line`, `severity`, `summary`, `failure_scenario`) in the skill and `scripts/lib/pr-review.ts` together.
+ - `rules` -> `rules.sh` (`list`, `prepare`, `check`, `report`) -> one `rules-editor` per target; the result stays uncommitted in the work tree. Change together, in `rules.ts`'s header, `lib/rules-run.ts`, the skill and the agent: the brief labels `room:`, `take off:`, `no paths:`, the report line `OVER:`, the note directory `.temp/viber/<id>/rules/` and the return `STATUS: DONE`.
+ - `memory` -> `memory.sh` (`prepare`, `check`, `report`) -> one `memory-editor` per target, plus one in `mode: root` while the root `CLAUDE.md` is missing; the result stays uncommitted in the work tree. Change together, in `memory.ts`'s header, `lib/memory-run.ts`, the skill and the agent: the brief lines `mode: root`, `root: new`, `root: verify`, `mode:`, `repo:`, `target:`, `note:`, `refs:` and `other:`, the send-back lines `back: take off:` and `back: unlinked:`, the script lines `BRIEF:`, `BACK:`, `DONE`, `REFUSED:`, `OVER:`, `unlinked:`, `deleted:` and `kept, uncommitted:`, the note labels `claude:` and `missing:`, the report sections `CLAUDE.md`, `Missing in CLAUDE.md`, `Orphan nodes` and `Over budget`, the note directory `.temp/viber/<id>/memory/`, the reference `viber/references/claude-md-root.md` and the return `STATUS: DONE`.
++- `viber/references/claude-md-root.md` is read by the setup skill (its item list in `## Contents`, its `## Setup prompt` section, the directory of the `refs:` line `bootstrap.sh` prints) as well as by `memory-editor`: change the reference and the setup skill together.
+ - `extension` -> `extension.sh` (no argument: `CONFIG=`, `AGENTS=`; `add <name>`: `STATUS=`) -> writes `.claude/agents/<name>.md` from `templates/agent.md` and one `<name>:` line into `build.extensions`; the result stays uncommitted. `extensionMap` in the spec-implementor's `lib/build-config.ts` is the only reader of that map. Change together the template and `lib/build-close.ts`: the body labels `spec:`, `plan:`, `outcome:`, `notes:`, `changes:`, `out:` and the return `VERDICT: WRITTEN | NONE`.
+ - `e2e` -> `e2e.sh` (`find`, `start`, `wait`, `next`, and `run` for the agent) -> one `e2e-writer` per scenario of a `qa.e2e.md`, one at a time. The script names the spec file, runs Playwright, accepts a `PASS` only on its own green run, writes the `## Automation` lines and deletes a spec that did not end green; the result stays uncommitted. Change together, in `e2e.ts`'s header, `lib/e2e-run.ts`, the skill and the agent: the script lines `HANDOFF=`, `PENDING=`, `SPEC_DIR=`, `BASE=`, `LAUNCH=`, `ACCOUNTS=`, `MISSING=`, `DOWN:`, `SILENT:`, `DISPATCH:` and `END`, the brief labels `id:`, `kind:`, `file:`, `title:`, `base-url:`, `accounts:`, `reason:`, `temp:` and `run:`, the run lines `GREEN` and `RED`, the work directory `.temp/viber/<id>/e2e/` and the return `VERDICT: PASS | BLOCKED | FAIL`. The handoff grammar the script reads is `references/qa-format.md`: change them together.
+ - A skill never reads its sub-agents' output: files travel by path, agents return fixed lines (`STATUS:`, `VERDICT:`). Change a dispatch label or a return line in both the agent and its skill.
+diff --git a/viber/references/claude-md-root.md b/viber/references/claude-md-root.md
+index af02f34e..c14a7876 100644
+--- a/viber/references/claude-md-root.md
++++ b/viber/references/claude-md-root.md
+@@ -36,3 +36,11 @@ A root never holds:
+ ## Limit
+ 
+ A root the run creates holds at most 2000 bytes.
++
++## Setup prompt
++
++Make sure CLAUDE.md states each of these as the exact command, taken from this project's own scripts and config. Never guess: ask me about any you cannot find.
++- the build command
++- the command that runs the whole test suite
++- how to run a single test file
++Add only what is missing and keep the rest of the file as it is.
+diff --git a/viber/skills/setup/SKILL.md b/viber/skills/setup/SKILL.md
+index f6020254..ab784b87 100644
+--- a/viber/skills/setup/SKILL.md
++++ b/viber/skills/setup/SKILL.md
+@@ -31,11 +31,11 @@ Run the command once, as printed. Its output line is the settings line: carry it
+ 
+ Never edit `CLAUDE.md`. Act on the preload's `CLAUDE.md:` line:
+ 
+-- `CLAUDE.md: present - <path>` - read that file with `Read`, fresh, never from session context. Three items count, each named only when the file contains its literal command: the build, the whole test suite, a single test file.
++- `CLAUDE.md: present - <path>` - read that file with `Read`, fresh, never from session context. The items come from the reference: read `claude-md-root.md` with `Read` from the directory the preload's `refs:` line names. The items are the items 2 to 4 of its `## Contents`; each is named only when the file contains its literal command.
+   - All three named - the line is `CLAUDE.md: names the build, test and single-test-file commands`.
+-  - Any item not named - the line is `CLAUDE.md: missing <the missing items> - paste this prompt:`, followed by the content of `${CLAUDE_SKILL_DIR}/templates/claude-md-prompt.txt`, read with `Read`, verbatim in a code block.
++  - Any item not named - the line is `CLAUDE.md: missing <the missing items> - paste this prompt:`, followed by the text of the reference's `## Setup prompt` section, verbatim in a code block.
+ - `CLAUDE.md: missing` - read no `CLAUDE.md`; the line is `CLAUDE.md: missing - run /viber:memory, which writes it`, with no prompt block.
+ 
+ ## Close
+ 
+-One line per item, nothing else: the preload's lines except its `settings.json:`, `CLAUDE.md:`, `ASK:` and `RUN:` ones, the settings line, the `CLAUDE.md:` line with its prompt block when it has one.
++One line per item, nothing else: the preload's lines except its `settings.json:`, `CLAUDE.md:`, `refs:`, `ASK:` and `RUN:` ones, the settings line, the `CLAUDE.md:` line with its prompt block when it has one.
+diff --git a/viber/skills/setup/scripts/bootstrap.sh b/viber/skills/setup/scripts/bootstrap.sh
+index ac12bc00..e5156ae9 100755
+--- a/viber/skills/setup/scripts/bootstrap.sh
++++ b/viber/skills/setup/scripts/bootstrap.sh
+@@ -41,10 +41,12 @@
+ #            "CLAUDE.md: present - <root>/CLAUDE.md" (<root> as
+ #            `git rev-parse --show-toplevel` prints it, or the cwd base outside a
+ #            repository) or "CLAUDE.md: missing".
+-#            After the gh line, at most one directive line, <plugin root> being
+-#            the directory three levels above this script's own, spelled as the
+-#            script was invoked (plugin-root.sh: `C:/...` for `C:\...` or
+-#            `C:/...`, `/c/...` for `/c/...`): for "settings.json: present",
++#            After the gh line, the refs line `refs: <plugin root>/references`,
++#            the plugin's shared references directory, then at most one
++#            directive line, <plugin root> being the directory three levels
++#            above this script's own, spelled as the script was invoked
++#            (plugin-root.sh: `C:/...` for `C:\...` or `C:/...`, `/c/...` for
++#            `/c/...`): for "settings.json: present",
+ #            `ASK: merge -> "<plugin
+ #            root>/skills/setup/scripts/merge-settings.sh" "<plugin
+ #            root>/skills/setup/templates/settings.json" | reset -> "<plugin
+@@ -151,6 +153,7 @@ fi
+ plugin_root="$(plugin_root_of "$0" 3)"
+ merge_cmd="\"$plugin_root/skills/setup/scripts/merge-settings.sh\""
+ settings_tpl="\"$plugin_root/skills/setup/templates/settings.json\""
++echo "refs: $plugin_root/references"
+ case $settings in
+   present) echo "ASK: merge -> $merge_cmd $settings_tpl | reset -> $merge_cmd --reset $settings_tpl" ;;
+   absent) echo "RUN: $merge_cmd $settings_tpl" ;;
+diff --git a/viber/skills/setup/templates/claude-md-prompt.txt b/viber/skills/setup/templates/claude-md-prompt.txt
+deleted file mode 100644
+index a88df16a..00000000
+--- a/viber/skills/setup/templates/claude-md-prompt.txt
++++ /dev/null
+@@ -1,5 +0,0 @@
+-Make sure CLAUDE.md states each of these as the exact command, taken from this project's own scripts and config. Never guess: ask me about any you cannot find.
+-- the build command
+-- the command that runs the whole test suite
+-- how to run a single test file
+-Add only what is missing and keep the rest of the file as it is.

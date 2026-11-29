@@ -31,11 +31,11 @@ Run the command once, as printed. Its output line is the settings line: carry it
 
 Never edit `CLAUDE.md`. Act on the preload's `CLAUDE.md:` line:
 
-- `CLAUDE.md: present - <path>` - read that file with `Read`, fresh, never from session context. Three items count, each named only when the file contains its literal command: the build, the whole test suite, a single test file.
+- `CLAUDE.md: present - <path>` - read that file with `Read`, fresh, never from session context. The items come from the reference: read `claude-md-root.md` with `Read` from the directory the preload's `refs:` line names. The items are the items 2 to 4 of its `## Contents`; each is named only when the file contains its literal command.
   - All three named - the line is `CLAUDE.md: names the build, test and single-test-file commands`.
-  - Any item not named - the line is `CLAUDE.md: missing <the missing items> - paste this prompt:`, followed by the content of `${CLAUDE_SKILL_DIR}/templates/claude-md-prompt.txt`, read with `Read`, verbatim in a code block.
+  - Any item not named - the line is `CLAUDE.md: missing <the missing items> - paste this prompt:`, followed by the text of the reference's `## Setup prompt` section, verbatim in a code block.
 - `CLAUDE.md: missing` - read no `CLAUDE.md`; the line is `CLAUDE.md: missing - run /viber:memory, which writes it`, with no prompt block.
 
 ## Close
 
-One line per item, nothing else: the preload's lines except its `settings.json:`, `CLAUDE.md:`, `ASK:` and `RUN:` ones, the settings line, the `CLAUDE.md:` line with its prompt block when it has one.
+One line per item, nothing else: the preload's lines except its `settings.json:`, `CLAUDE.md:`, `refs:`, `ASK:` and `RUN:` ones, the settings line, the `CLAUDE.md:` line with its prompt block when it has one.

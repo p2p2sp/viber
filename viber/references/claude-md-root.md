@@ -36,3 +36,11 @@ A root never holds:
 ## Limit
 
 A root the run creates holds at most 2000 bytes.
+
+## Setup prompt
+
+Make sure CLAUDE.md states each of these as the exact command, taken from this project's own scripts and config. Never guess: ask me about any you cannot find.
+- the build command
+- the command that runs the whole test suite
+- how to run a single test file
+Add only what is missing and keep the rest of the file as it is.

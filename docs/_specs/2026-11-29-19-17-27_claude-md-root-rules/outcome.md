@@ -5,8 +5,8 @@
 - T1 - Add the root rules reference claude-md-root.md: done fe1b638
 - T2 - Write refs: into every memory-editor brief: done c05508c
 - T3 - Create the root by the reference in memory-editor: done e778a34
-- T4 - Verify an existing root by the reference: done
-- T5 - Feed the setup CLAUDE.md check from the reference: coder
+- T4 - Verify an existing root by the reference: done 3799f1c
+- T5 - Feed the setup CLAUDE.md check from the reference: done
 
 ## Phases
 
