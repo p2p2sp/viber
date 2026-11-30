@@ -41,12 +41,13 @@ const unreadable = (base: string): Result => refuse(`build.sh: cannot read the c
 const isAbsolute = (path: string): boolean => path.startsWith("/") || /^[A-Za-z]:/.test(path);
 
 /**
- * The plan path of the first argument: the value of its `Plan:` field when it holds one (the landed plan's
- * lines, on one line with blanks between the fields or on lines of their own), else the whole argument.
+ * The plan path of the first argument: the value of its last `Plan:` field when it holds one (the landed plan's
+ * lines, on one line with blanks between the fields or on lines of their own), else the whole argument. The last,
+ * since the field follows the title, which may hold `Plan:` itself. `runBuild` reads the whole argument first.
  */
 export function planArgument(arg: string): string {
-  const field = /(?:^|\s)Plan:[ \t]*(\S.*?)(?=\s+[A-Z][A-Za-z]*:(?:\s|$)|\s*$)/m.exec(arg);
-  return field === null ? arg : field[1];
+  const fields = [...arg.matchAll(/(?:^|\s)Plan:[ \t]*(\S.*?)(?=\s+[A-Z][A-Za-z]*:(?:\s|$)|\s*$)/gm)];
+  return fields.length === 0 ? arg : fields[fields.length - 1][1];
 }
 
 const ended = (lines: string[]): Result => ({ stdout: `${["END", ...lines].join("\n")}\n`, stderr: "", exit: 0 });
@@ -67,10 +68,15 @@ export function runBuild(argv: string[], rawCwd: string, refs: string, ports: Po
   const cwd = rawCwd.replaceAll("\\", "/").replace(/\/$/, "");
   const root = tree.root(cwd);
 
-  const arg = planArgument(argv[0]);
-  const slashed = arg.replaceAll("\\", "/");
-  const given = isAbsolute(slashed) ? [slashed] : [`${cwd}/${slashed}`, `${root}/${slashed}`];
-  const planPath = given.find((path) => fs.readText(path) !== null);
+  // The whole argument when it reads as a file (a path holding ` Plan:` stays whole), else its `Plan:` field.
+  const readable = (arg: string): string | undefined => {
+    const slashed = arg.replaceAll("\\", "/");
+    const given = isAbsolute(slashed) ? [slashed] : [`${cwd}/${slashed}`, `${root}/${slashed}`];
+    return given.find((path) => fs.readText(path) !== null);
+  };
+  const whole = readable(argv[0]);
+  const arg = whole === undefined ? planArgument(argv[0]) : argv[0];
+  const planPath = whole ?? readable(arg);
   if (planPath === undefined) return refuse(`build.sh: cannot read the plan ${arg}`);
   const landed = fs.readText(planPath) ?? "";
   const specLine = /^Spec:[ \t]*(\S.*?)\s*$/m.exec(landed);

@@ -11,10 +11,11 @@ export interface FileEntry {
   kind: "modify" | "create" | "delete" | "glob";
 }
 
-/** The entries of a `Files` value; an entry that is no path is returned in `bad` as written. */
+/** The entries of a `Files` value; an entry that is no path is returned in `bad` as written. `none` holds no entry: the task's only file is one a `DoD` clause places, named when it is made. */
 export function fileEntries(value: string): { entries: FileEntry[]; bad: string[] } {
   const entries: FileEntry[] = [];
   const bad: string[] = [];
+  if (value.trim() === "none") return { entries, bad };
   for (const raw of value.split(",").map((part) => part.trim())) {
     const mark = raw.startsWith("+") ? "create" : raw.startsWith("-") ? "delete" : "modify";
     const path = (mark === "modify" ? raw : raw.slice(1)).replace(/^\.\//, "");
@@ -29,9 +30,13 @@ export function fileEntries(value: string): { entries: FileEntry[]; bad: string[
   return { entries, bad };
 }
 
-/** Whether a path holds a `<placeholder>` (`M<yyyyMMddHHmm>.cs`): a name known only when the file is made, which no `Files` entry and no code-map entry may carry. */
+/**
+ * Whether a path holds a placeholder for a name known only when the file is made (`M<yyyyMMddHHmm>.cs`,
+ * `M{timestamp}.cs`, `MYYYYMMDDHHMM_AddX.cs`): a `<`, `>`, `{` or `}`, or a date pattern `yyyy`/`YYYY`.
+ * No `Files` entry and no code-map entry may carry one. A `[` stays allowed: `app/[id]/page.tsx` is a real path.
+ */
 export function isPlaceholder(path: string): boolean {
-  return /[<>]/.test(path);
+  return /[<>{}]|yyyy|YYYY/.test(path);
 }
 
 /** The pattern of a glob: `**` crosses directories, `*` and `?` stay inside one segment. */

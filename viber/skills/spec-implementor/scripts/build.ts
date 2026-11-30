@@ -18,9 +18,10 @@
  *                      names the run, its `ADR:` lines the decision records
  *                      staged for it, its `Issue:` line (`#<n>` or an issue
  *                      link, none on a pull request link) the run's issue.
- *                      An argument holding a `Plan: <path>` field (the landed
- *                      plan's lines, on one line with blanks between the
- *                      fields or on lines of their own) is read as that path.
+ *                      An argument that is no readable file but holds a
+ *                      `Plan: <path>` field (the landed plan's lines, on one
+ *                      line with blanks between the fields or on lines of
+ *                      their own) is read as the path of its last such field.
  *            start   : opens the run, or resumes one a session left before
  *                      its `END` (a run that ended is archived, see end): a
  *                      task that is done stays done (its commit finished, see

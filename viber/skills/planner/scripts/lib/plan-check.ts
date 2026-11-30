@@ -99,7 +99,7 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
       for (const raw of files.bad) say(`Files entry '${raw}' is no repo-relative path: no blank, quote, leading '/' or '..', and no '+' or '-' on a glob`);
       for (const entry of files.entries) {
         if (isPlaceholder(entry.path)) {
-          say(`Files entry '${entry.path}' holds '<' or '>', a name known only when the file is made: drop the entry, the coder reports that file in FILES`);
+          say(`Files entry '${entry.path}' holds a placeholder ('<', '>', '{', '}', 'yyyy'), a name known only when the file is made: drop the entry and let a DoD clause say where the file goes (Files: none when it was the task's only file); the coder reports that file in FILES`);
         } else if (entry.kind !== "glob" && isStaged(entry.path, records, tree)) {
           say(`Files names '${entry.path}', a decision record the planner's adr agent writes: the build lands it in docs/adr/ from the plan's ADR: line, so drop the entry and any DoD clause on the record, and keep the R in Covers`);
         } else if (entry.kind === "glob") {
@@ -158,8 +158,9 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
  * file the map leaves out, so a dropped entry is a file the build never touches.
  * A glob entry counts as the tree files it matches. An entry naming a decision
  * record the adr agent writes is skipped, whatever its mark: `checkPlan`
- * refuses a task holding it. So is an entry holding `<` or `>`, a name known
- * only when the file is made, which `checkPlan` refuses too.
+ * refuses a task holding it. So is an entry holding a placeholder (`<`, `>`,
+ * `{`, `}`, `yyyy`), a name known only when the file is made, which `checkPlan`
+ * refuses too.
  */
 export function checkMap(plan: Plan, map: string, tree: string[], records: string[] = []): string[] {
   const owned = new Set<string>();

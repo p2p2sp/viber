@@ -19,7 +19,7 @@ Judge whether coders would together deliver the `spec:` file, each seeing only: 
 - Tests: `integration` only for what a real dependency alone reveals. A decision in the logic proven by an integration test alone is a finding.
 - Hard: the line names concurrency or ordering, security or cryptography, an algorithm whose correctness spans several modules, or a migration of data in use, and the task has it. A task leaving its coder a design choice without the line is a finding.
 - UI: a task that builds or changes what a user sees has the line, unless it covers the `R` naming `prototype.html`. A task with no such surface carrying it is a finding.
-- Alone: a coder holding only that finishes the task without changing a `DoD` clause or a file outside `Files`. `Blocked-by` names every task whose result it needs.
+- Alone: a coder holding only that finishes the task without changing a `DoD` clause or a file outside `Files`, bar a file whose name is known only when it is made (a stamped migration): a `DoD` clause places it and `Files` leaves it out. `Blocked-by` names every task whose result it needs.
 
 Field format, ids, paths, `## Order` and `Model:` are checked by a script: skip them.
 
