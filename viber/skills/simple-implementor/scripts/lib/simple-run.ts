@@ -48,7 +48,7 @@ interface Block {
 interface Ctx {
   root: string;
   plan: string;
-  /** The plugin's references directory, absolute, forward slashes: the memory writer's `refs:`. */
+  /** The plugin's references directory, absolute, forward slashes: the `refs:` of the memory writer and of the coder. */
   refs: string;
   /** The plan's text, read on this call. */
   text: string;
@@ -92,7 +92,7 @@ function send(ctx: Ctx): void {
     });
     return;
   }
-  const common = [`changed: ${changedFile(ctx)}`, `blocked: ${blockedFile(ctx)}`, `deviations: ${deviationsFile(ctx)}`];
+  const common = [`changed: ${changedFile(ctx)}`, `blocked: ${blockedFile(ctx)}`, `deviations: ${deviationsFile(ctx)}`, `refs: ${ctx.refs}`];
   const body =
     state.step === "stage" ? [`plan: ${ctx.plan}`, `stage: ${stage.num}`, ...common] : state.step === "tests" ? [...common, TESTS_GOAL] : [...common, `findings: ${ctx.review}`, FIX_GOAL];
   ctx.out.push({ head: `DISPATCH: ${CODER} | id: ${state.open}`, lines: body });

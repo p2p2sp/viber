@@ -154,15 +154,21 @@
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/stage<n>.md
  *              deviations: <dir>/deviations.md
+ *              refs: <the plugin's references directory, absolute,
+ *                    forward slashes>
  *            the full test run, body:
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/tests.md
  *              deviations: <dir>/deviations.md
+ *              refs: <the plugin's references directory, absolute,
+ *                    forward slashes>
  *              goal: run the full test suite once and fix what the change broke
  *            the fix of the findings, body:
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/fix.md
  *              deviations: <dir>/deviations.md
+ *              refs: <the plugin's references directory, absolute,
+ *                    forward slashes>
  *              findings: <review file>
  *              goal: fix every finding except the nit ones, then run the full test suite once
  *            or the writers, one block each, both in one printout when both

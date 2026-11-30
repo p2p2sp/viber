@@ -58,6 +58,8 @@ describe("runSimple", () => {
         `blocked: ${DIR}/blocked/stage1.md`,
         // Changed on purpose: a coder is handed the file for the assumptions it broke.
         `deviations: ${DIR}/deviations.md`,
+        // Changed on purpose: a coder is handed the references directory.
+        "refs: /refs",
         "",
       ].join("\n"),
     );
@@ -75,7 +77,8 @@ describe("runSimple", () => {
     const { git, call } = run();
     call("start");
     assert.match(call("stage1.1", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.2\n/);
-    assert.match(call("stage2.2", "DONE").stdout, /DISPATCH: viber:simple-coder \| id: tests\.3\nchanged: .*\nblocked: .*\/blocked\/tests\.md\ndeviations: .*\ngoal: run the full test suite once and fix what the change broke\n$/);
+    // Changed on purpose: a coder is handed the references directory, before its goal.
+    assert.match(call("stage2.2", "DONE").stdout, /DISPATCH: viber:simple-coder \| id: tests\.3\nchanged: .*\nblocked: .*\/blocked\/tests\.md\ndeviations: .*\nrefs: \/refs\ngoal: run the full test suite once and fix what the change broke\n$/);
     assert.equal(
       call("tests.3", "DONE").stdout,
       // Changed on purpose: the stages are committed by now, so the review is told where the change starts.
@@ -83,8 +86,8 @@ describe("runSimple", () => {
     );
     assert.equal(
       call("review.4", "FOUND", "5 2").stdout,
-      // Changed on purpose: the fix has an entry of its own.
-      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then run the full test suite once\n`,
+      // Changed on purpose: the fix has an entry of its own, and its coder is handed the references directory.
+      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nrefs: /refs\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then run the full test suite once\n`,
     );
     // Changed on purpose: every completed run ends with the finalizer of its outcome, then the commit of that outcome.
     assert.equal(
@@ -147,7 +150,8 @@ describe("runSimple", () => {
   it("LOST: the same block once more under a new id; a second one writes the outcome and ends on the intent command", () => {
     const { fs, call } = run();
     call("start");
-    assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nplan: .*\nstage: 1\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\n$/);
+    // Changed on purpose: the block sent once more holds the references directory too.
+    assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nplan: .*\nstage: 1\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\nrefs: \/refs\n$/);
     fs.writeText(`${DIR}/blocked/stage1.md`, "The API is missing.\n\nNo way around it.\n");
     const out = call("stage1.2", "LOST").stdout;
     assert.match(out, /DISPATCH: viber:finalizer \| id: finalize\.3\n/);
