@@ -163,6 +163,7 @@ function end(ctx: Ctx): void {
   const open = ctx.tasks.filter((task) => runOf(ctx, task.num).state !== "done").length;
   close.end = [`Tasks: ${ctx.tasks.length}. With problems: ${open}.`];
   if (close.tests === "FAIL") close.end.push("The tests fail.");
+  if (close.tests === "UNKNOWN") close.end.push("The test result could not be read.");
   const left = leftOf(ctx);
   if (left.length > 0) close.end.push(`Left uncommitted: ${left.join(", ")}`);
   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");
@@ -300,6 +301,12 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     const found = readFindings(ctx.fs.readText(`${work}/review/tests.md`) ?? "");
     if (word === "PASS" || word === "SKIP") {
       close.tests = word;
+      return enter(ctx, "writers");
+    }
+    if (word === "UNKNOWN") {
+      // The tester could not read its own run: no repair coder can mend that, so the reason goes to the outcome and the run is not clean.
+      close.tests = "UNKNOWN";
+      note(ctx, "- tests | the tester could not read the result:", ...under(ctx.fs.readText(`${work}/review/tests.md`) ?? ""));
       return enter(ctx, "writers");
     }
     if (word !== "FAIL" && found.critical.length === 0) {

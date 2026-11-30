@@ -28,7 +28,7 @@
         1
       ],
       "extra": [],
-      "sha": null,
+      "sha": "a2b624293557e9e970892f2280ccb13903eaf658",
       "fix": null,
       "previous": null,
       "report": "review/T2-2.md",
@@ -54,11 +54,11 @@
       "notes": []
     },
     "4": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
@@ -68,7 +68,7 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T4-2.md",
       "why": "",
       "notes": []
     },

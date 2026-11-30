@@ -165,7 +165,8 @@
  *            send), or `END` followed by the summary lines, plain sentences
  *            the skill writes in the conversation's language: `Tasks:
  *            <total>. With problems: <held and skipped>.`, `The tests fail.`
- *            on FAIL, `The outcome has no summary.`, `Git refused the commit:
+ *            on FAIL, `The test result could not be read.` on UNKNOWN,
+ *            `The outcome has no summary.`, `Git refused the commit:
  *            <dir> is left uncommitted.` when the `archive` commit
  *            was refused, `Left uncommitted: <paths>` (the files that differ
  *            from HEAD, those of `before`, of <spec dir> and of .temp/ left
@@ -224,7 +225,14 @@
  *                       and each file that differs from HEAD after it and did
  *                       not when it was sent: a missing `FILES:` loses nothing.
  *                       The brief of `final-tester` names `report:` and `refs:`
- *                       (the plugin's references directory).
+ *                       (the plugin's references directory). At the step
+ *                       `tests` its word `UNKNOWN` (the run stayed unread
+ *                       after a second try) sets the close's `tests` to
+ *                       `UNKNOWN`, notes `- tests | the tester could not read
+ *                       the result:` and the text of `report:` in the outcome,
+ *                       opens no repair round and enters the writers: such a
+ *                       run is not clean, no ` (built)`, and `END` says `The
+ *                       test result could not be read.`.
  *              memory : sent when the run changed a file. The body names
  *                       `spec:`, `notes:`, `changes:`, `suggest:` and `refs:`
  *                       (the plugin's references directory). The net growth in

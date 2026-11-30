@@ -252,6 +252,15 @@ describe("phases at the end", () => {
     assert.deepEqual(end.slice(-2), ["Outcome: docs/specs/run1/outcome.md", "/viber:intent docs/specs/run1/outcome.md"]);
   });
 
+  it("tests UNKNOWN: the sentence, no mark, the intent command last", () => {
+    const phases = "## Phases\n\n### P1 - One\n\n### P2 - Two\n";
+    const { end, outcome } = ending("UNKNOWN", phases);
+    assert.equal(outcome, `${OUTCOME}${phases}`);
+    assert.ok(end.includes("The test result could not be read."));
+    assert.ok(!end.includes("The tests fail."));
+    assert.deepEqual(end.slice(-2), ["Outcome: docs/specs/run1/outcome.md", "/viber:intent docs/specs/run1/outcome.md"]);
+  });
+
   // Changed on purpose: a run with a held or skipped task is archived like any other, so docs/_specs is left clean.
   it("a held task: archived, no mark, the intent command last", () => {
     const phases = "## Phases\n\n### P1 - One\n\n### P2 - Two\n";
@@ -288,5 +297,36 @@ describe("final tester", () => {
     assert.equal(ctx.out.length, 1);
     assert.equal(ctx.out[0].agent, "viber:final-tester");
     assert.deepEqual(ctx.out[0].lines, [`report: ${WORK}/review/tests.md`, "refs: /refs"]);
+  });
+
+  it("the word UNKNOWN: tests UNKNOWN, the reason noted, no repair round, the writers entered", () => {
+    const fs = fakeFs({ [`${WORK}/review/tests.md`]: "- Critical | x | y | z | w\n\nThe run never ended.\nTwo commands unread.\n" });
+    const git = fakeGit();
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs, git, step: "tests" });
+    ctx.state.close.open = ["tests.1"];
+    closeEvent(ctx, "tests.1", "UNKNOWN", "");
+    assert.equal(ctx.state.close.tests, "UNKNOWN");
+    assert.equal(ctx.state.close.round, 0);
+    assert.equal(ctx.state.close.step, "writers");
+    assert.deepEqual(ctx.state.close.notes, [
+      "- tests | the tester could not read the result:",
+      "  - Critical | x | y | z | w",
+      "  The run never ended.",
+      "  Two commands unread.",
+    ]);
+    assert.equal(fs.readText(`${WORK}/fix/tests-1.md`), null);
+    assert.deepEqual(
+      ctx.out.map((block) => block.agent),
+      ["viber:memory-writer"],
+    );
+  });
+
+  it("a word the script does not know still notes no verdict and leaves tests not run", () => {
+    const ctx = fakeCtx({ step: "tests" });
+    ctx.state.close.open = ["tests.1"];
+    closeEvent(ctx, "tests.1", "MAYBE", "");
+    assert.equal(ctx.state.close.tests, "not run");
+    assert.deepEqual(ctx.state.close.notes, ["- tests | the tester returned no verdict"]);
   });
 });
