@@ -56,7 +56,10 @@
  *                            path is in the tree or created by an earlier
  *                            task. An entry with `*` or `?` is a glob (`**`
  *                            crosses directories), unmarked, matching at least
- *                            one file.
+ *                            one file. No `+` entry under `docs/adr/`: the
+ *                            planner's adr agent writes a decision record and
+ *                            the build lands it there; changing an existing
+ *                            file there stays allowed.
  *               Blocked-by : `none` or lower-numbered task ids.
  *               TDD        : `required`, or `none (<reason>)` with no-runtime,
  *                            refactor, shape or repro.
@@ -79,7 +82,8 @@
  *               Code map   : every entry but `none` and `conflict` (its path before the
  *                            first `|`, `+` and a ` (<n> files)` tail left
  *                            out) is a file some task's Files holds, a glob
- *                            as every tree file it matches.
+ *                            as every tree file it matches. A `+docs/adr/...`
+ *                            entry is skipped.
  *     land  : the lines of `check` when the draft fails it, nothing written.
  *             Else `LANDED: <plan>` and `changed: all | none | T<n>,T<n>`:
  *             the tasks whose text differs from the plan <plan> held before,

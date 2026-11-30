@@ -26,6 +26,7 @@ One entry per file the change creates, changes or deletes, and per file that has
 - A file to create: `+<path>`, placed and named as its neighbours are.
 - One mechanical change repeated across files (a rename, a changed call): one entry, `<glob> (<n> files) | <the change> | <R ids>`, never a line per file.
 - An R no code carries: `none | <why> | R<n>`.
+- No `+docs/adr/...` entry: an R asking for a decision record gets `none | the planner's adr agent writes the record | R<n>`.
 - An R the code proves wrong: `conflict | <path> | <what the code does> | R<n>`, beside that R's other entries. Only what you read in the code, never a doubt:
   - the code as it stands already meets it;
   - its `was:` is not what the code does;

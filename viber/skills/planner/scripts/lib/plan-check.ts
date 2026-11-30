@@ -19,6 +19,8 @@ const INTEGRATION_RE = /(^|\/)integration([-_.]?tests?)?(\/|$)|\.integration\./i
 const UI_REFS = ["accessibility", "color", "components-states", "forms", "layout-spacing", "mobile", "motion", "saas-dashboards", "tokens", "typography"];
 // The fields every task carries; `Hard` and `UI` are optional and the script writes `Model`.
 const REQUIRED = FIELDS.filter((name) => name !== "Hard" && name !== "UI" && name !== "Model");
+// The decision records: the planner's adr agent writes them and the build lands them here under the name of their stamp, so no task creates one.
+const ADR_PREFIX = "docs/adr/";
 
 export interface Checked {
   fix: string[];
@@ -81,7 +83,8 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[]): Checked
           const pattern = globRegex(entry.path);
           if (!tree.some((file) => pattern.test(file))) say(`Files glob '${entry.path}' matches no file of the tree`);
         } else if (entry.kind === "create") {
-          if (held.has(entry.path)) say(`Files marks '${entry.path}' with '+', but the tree holds it: drop the '+'`);
+          if (entry.path.startsWith(ADR_PREFIX)) say(`Files creates '${entry.path}', a decision record: the planner's adr agent writes it and the build lands it in docs/adr/, so drop the entry`);
+          else if (held.has(entry.path)) say(`Files marks '${entry.path}' with '+', but the tree holds it: drop the '+'`);
         } else if (!held.has(entry.path) && !created.has(entry.path)) {
           say(`Files names '${entry.path}', which the tree does not hold and no earlier task creates: correct the path or mark it '+'`);
         }
@@ -131,7 +134,8 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[]): Checked
 /**
  * One `FIX:` line per code-map entry no task's Files holds: the writer sees no
  * file the map leaves out, so a dropped entry is a file the build never touches.
- * A glob entry counts as the tree files it matches.
+ * A glob entry counts as the tree files it matches. A `+docs/adr/...` entry is
+ * skipped: `checkPlan` refuses a task creating it.
  */
 export function checkMap(plan: Plan, map: string, tree: string[]): string[] {
   const owned = new Set<string>();
@@ -139,8 +143,10 @@ export function checkMap(plan: Plan, map: string, tree: string[]): string[] {
   const fix: string[] = [];
   map.split(/\r?\n/).forEach((line, index) => {
     if (line.trim() === "" || line.trimStart().startsWith("#")) return;
-    const path = line.split("|")[0].trim().replace(/^\+/, "").replace(/\s*\(\d+ files?\)$/, "").replace(/^\.\//, "");
+    const raw = line.split("|")[0].trim();
+    const path = raw.replace(/^\+/, "").replace(/\s*\(\d+ files?\)$/, "").replace(/^\.\//, "");
     if (path === "none" || path === "conflict" || path === "") return;
+    if (raw.startsWith("+") && path.startsWith(ADR_PREFIX)) return;
     const files = /[*?]/.test(path) ? tree.filter((file) => globRegex(path).test(file)) : [path];
     if (files.some((file) => !owned.has(file))) fix.push(`FIX: map line ${index + 1}: no task's Files holds '${path}': add it to the task whose DoD changes it`);
   });
