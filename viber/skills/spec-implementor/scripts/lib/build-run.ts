@@ -40,6 +40,15 @@ const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exi
 const unreadable = (base: string): Result => refuse(`build.sh: cannot read the changes from ${base}: fetch that commit (git fetch --unshallow in a shallow clone), then call again`);
 const isAbsolute = (path: string): boolean => path.startsWith("/") || /^[A-Za-z]:/.test(path);
 
+/**
+ * The plan path of the first argument: the value of its `Plan:` field when it holds one (the landed plan's
+ * lines, on one line with blanks between the fields or on lines of their own), else the whole argument.
+ */
+export function planArgument(arg: string): string {
+  const field = /(?:^|\s)Plan:[ \t]*(\S.*?)(?=\s+[A-Z][A-Za-z]*:(?:\s|$)|\s*$)/m.exec(arg);
+  return field === null ? arg : field[1];
+}
+
 const ended = (lines: string[]): Result => ({ stdout: `${["END", ...lines].join("\n")}\n`, stderr: "", exit: 0 });
 
 /** The blocks of the call: END once the run is closed, else the task-list entries it changed, then its dispatches or WAIT. */
@@ -58,13 +67,14 @@ export function runBuild(argv: string[], rawCwd: string, refs: string, ports: Po
   const cwd = rawCwd.replaceAll("\\", "/").replace(/\/$/, "");
   const root = tree.root(cwd);
 
-  const slashed = argv[0].replaceAll("\\", "/");
+  const arg = planArgument(argv[0]);
+  const slashed = arg.replaceAll("\\", "/");
   const given = isAbsolute(slashed) ? [slashed] : [`${cwd}/${slashed}`, `${root}/${slashed}`];
   const planPath = given.find((path) => fs.readText(path) !== null);
-  if (planPath === undefined) return refuse(`build.sh: cannot read the plan ${argv[0]}`);
+  if (planPath === undefined) return refuse(`build.sh: cannot read the plan ${arg}`);
   const landed = fs.readText(planPath) ?? "";
   const specLine = /^Spec:[ \t]*(\S.*?)\s*$/m.exec(landed);
-  if (specLine === null) return refuse(`build.sh: ${argv[0]} holds no 'Spec: <path>' line: it is no landed plan`);
+  if (specLine === null) return refuse(`build.sh: ${arg} holds no 'Spec: <path>' line: it is no landed plan`);
   // The run's issue, as plan.sh land writes it: `#<n>` or an issue link; anything else, a pull request link included, is none.
   const issueLine = /^Issue:[ \t]*(\S.*?)\s*$/m.exec(landed)?.[1] ?? "";
   const issue = /^#?\d+$/.test(issueLine) ? issueLine.replace(/^#/, "") : /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+$/.test(issueLine) ? issueLine : null;
@@ -99,7 +109,7 @@ export function runBuild(argv: string[], rawCwd: string, refs: string, ports: Po
     const copy = `${specDir}/plan.md`;
     if (starting && planPath !== copy && !fs.writeText(copy, landed)) return refuse(`build.sh: cannot write ${copy}`);
     const plan = parsePlan(fs.readText(copy) ?? landed);
-    if (plan.tasks.length === 0) return refuse(`build.sh: ${argv[0]} holds no task`);
+    if (plan.tasks.length === 0) return refuse(`build.sh: ${arg} holds no task`);
 
     let listed: string[] | null = null;
     const ctx: Ctx = {
