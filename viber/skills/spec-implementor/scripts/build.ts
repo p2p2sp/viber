@@ -223,6 +223,8 @@
  *                       review, post-test repair) takes the files it reported
  *                       and each file that differs from HEAD after it and did
  *                       not when it was sent: a missing `FILES:` loses nothing.
+ *                       The brief of `final-tester` names `report:` and `refs:`
+ *                       (the plugin's references directory).
  *              memory : sent when the run changed a file. The body names
  *                       `spec:`, `notes:`, `changes:`, `suggest:` and `refs:`
  *                       (the plugin's references directory). The net growth in

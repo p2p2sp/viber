@@ -280,3 +280,13 @@ describe("entering the close", () => {
     assert.deepEqual(ctx.git.commits, []);
   });
 });
+
+describe("final tester", () => {
+  it("the step tests sends the tester a brief with the report and the references directory", () => {
+    const ctx = fakeCtx({ step: "tests" });
+    closeStep(ctx);
+    assert.equal(ctx.out.length, 1);
+    assert.equal(ctx.out[0].agent, "viber:final-tester");
+    assert.deepEqual(ctx.out[0].lines, [`report: ${WORK}/review/tests.md`, "refs: /refs"]);
+  });
+});

@@ -207,7 +207,7 @@ function enter(ctx: Ctx, step: Step): void {
     send(ctx, "viber:task-coder", "final-fix", [spec, `fix: ${work}/fix/final-review.md`, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`, `refs: ${ctx.refs}`], "opus");
   } else if (step === "tests") {
     ctx.fs.remove(`${work}/review/tests.md`);
-    send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`]);
+    send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`, `refs: ${ctx.refs}`]);
   } else if (step === "test-fix") {
     changes(ctx);
     close.left = leftOf(ctx);

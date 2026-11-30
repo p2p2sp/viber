@@ -1,0 +1,57 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index d93ccc54..3789698f 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -46,7 +46,7 @@ No build, linter or dependencies. Tests: `node --test "tests/**/*.test.ts"` from
+ - `viber/references/claude-md-nodes.md` (the fact test, what no node holds, when a node is created) is read by `memory-editor` and `memory-writer`: change the reference and both agents together. The `refs:` line of the `memory-writer` brief is written by `lib/build-close.ts` and `lib/simple-run.ts` (`simple.ts` resolves the directory) and read by the agent: change them together.
+ - `extension` -> `extension.sh` (no argument: `CONFIG=`, `AGENTS=`; `add <name>`: `STATUS=`) -> writes `.claude/agents/<name>.md` from `templates/agent.md` and one `<name>:` line into `build.extensions`; the result stays uncommitted. `extensionMap` in the spec-implementor's `lib/build-config.ts` is the only reader of that map. Change together the template and `lib/build-close.ts`: the body labels `spec:`, `plan:`, `outcome:`, `notes:`, `changes:`, `out:` and the return `VERDICT: WRITTEN | NONE`.
+ - `e2e` -> `e2e.sh` (`find`, `start`, `wait`, `next`, and `run` for the agent) -> one `e2e-writer` per scenario of a `qa.e2e.md`, one at a time. The script names the spec file, runs Playwright, accepts a `PASS` only on its own green run, writes the `## Automation` lines and deletes a spec that did not end green; the result stays uncommitted. Change together, in `e2e.ts`'s header, `lib/e2e-run.ts`, the skill and the agent: the script lines `HANDOFF=`, `PENDING=`, `SPEC_DIR=`, `BASE=`, `LAUNCH=`, `ACCOUNTS=`, `MISSING=`, `DOWN:`, `SILENT:`, `DISPATCH:` and `END`, the brief labels `id:`, `kind:`, `file:`, `title:`, `base-url:`, `accounts:`, `reason:`, `temp:` and `run:`, the run lines `GREEN` and `RED`, the work directory `.temp/viber/<id>/e2e/` and the return `VERDICT: PASS | BLOCKED | FAIL`. The handoff grammar the script reads is `references/qa-format.md`: change them together.
+-- `viber/references/test-run.md` (the rules of running a test or build command: one foreground call, the log with its `exit=` line, the waits for a command moved to the background, the whole-log reading, the unread run) is read by `final-tester`, `task-reviewer`, `task-coder` and `simple-coder` through their `refs:` line: change the reference and the four agents together.
++- `viber/references/test-run.md` (the rules of running a test or build command: one foreground call, the log with its `exit=` line, the waits for a command moved to the background, the whole-log reading, the unread run) is read by `final-tester`, `task-reviewer`, `task-coder` and `simple-coder` through their `refs:` line: change the reference and the four agents together. The `refs:` line of the `final-tester` brief is written by `lib/build-close.ts` and read by the agent: change them together.
+ - A skill never reads its sub-agents' output: files travel by path, agents return fixed lines (`STATUS:`, `VERDICT:`). Change a dispatch label or a return line in both the agent and its skill.
+ - Accepting a plan clears the context: a plan must stand alone.
+ - Skill descriptions and `hooks/content/manifest.md` load into every session: keep them minimal.
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+index 5b14eae0..b3a27b3d 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+@@ -280,3 +280,13 @@ describe("entering the close", () => {
+     assert.deepEqual(ctx.git.commits, []);
+   });
+ });
++
++describe("final tester", () => {
++  it("the step tests sends the tester a brief with the report and the references directory", () => {
++    const ctx = fakeCtx({ step: "tests" });
++    closeStep(ctx);
++    assert.equal(ctx.out.length, 1);
++    assert.equal(ctx.out[0].agent, "viber:final-tester");
++    assert.deepEqual(ctx.out[0].lines, [`report: ${WORK}/review/tests.md`, "refs: /refs"]);
++  });
++});
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index f032adbb..50194471 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -223,6 +223,8 @@
+  *                       review, post-test repair) takes the files it reported
+  *                       and each file that differs from HEAD after it and did
+  *                       not when it was sent: a missing `FILES:` loses nothing.
++ *                       The brief of `final-tester` names `report:` and `refs:`
++ *                       (the plugin's references directory).
+  *              memory : sent when the run changed a file. The body names
+  *                       `spec:`, `notes:`, `changes:`, `suggest:` and `refs:`
+  *                       (the plugin's references directory). The net growth in
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-close.ts b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+index 80eabd28..6310eb7b 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+@@ -207,7 +207,7 @@ function enter(ctx: Ctx, step: Step): void {
+     send(ctx, "viber:task-coder", "final-fix", [spec, `fix: ${work}/fix/final-review.md`, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`, `refs: ${ctx.refs}`], "opus");
+   } else if (step === "tests") {
+     ctx.fs.remove(`${work}/review/tests.md`);
+-    send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`]);
++    send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`, `refs: ${ctx.refs}`]);
+   } else if (step === "test-fix") {
+     changes(ctx);
+     close.left = leftOf(ctx);
