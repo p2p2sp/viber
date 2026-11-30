@@ -3,12 +3,12 @@
 ## Tasks
 
 - T1 - Add the test-run reference for test and build commands: done 5ee6a16
-- T2 - Name the references directory in the final-tester brief: coder
+- T2 - Name the references directory in the final-tester brief: review
 - T3 - Make final-tester judge from each command's whole log: done 757c3ed
 - T4 - Close the tests step on the tester word UNKNOWN: todo
 - T5 - Pin that a second return of a close id changes nothing: todo
-- T6 - Make task-reviewer run Verify by the test-run reference: coder
-- T7 - Make task-coder run Verify by the test-run reference: done
+- T6 - Make task-reviewer run Verify by the test-run reference: done
+- T7 - Make task-coder run Verify by the test-run reference: done a240a1e
 - T8 - Name the references directory in the simple-coder briefs: todo
 - T9 - Print the references directory at direct.sh start: todo
 - T10 - Make simple-coder run its checks by the test-run reference: coder

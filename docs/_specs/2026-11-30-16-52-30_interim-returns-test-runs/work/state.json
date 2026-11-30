@@ -18,12 +18,12 @@
       "notes": []
     },
     "2": {
-      "state": "coder",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T2.coder.1",
+      "seq": 2,
+      "open": "T2.review.2",
       "after": [
         1
       ],
@@ -31,7 +31,7 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T2-2.md",
       "why": "",
       "notes": []
     },
@@ -92,12 +92,12 @@
       "notes": []
     },
     "6": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T6.coder.1",
+      "open": null,
       "after": [
         1
       ],
@@ -120,7 +120,7 @@
         1
       ],
       "extra": [],
-      "sha": null,
+      "sha": "a240a1e116d2c2c4ac5ada62705d5c9672eada71",
       "fix": null,
       "previous": null,
       "report": null,

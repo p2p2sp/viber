@@ -14,7 +14,7 @@ The only file you write is `report:`. Never edit the code. Git is read-only: `st
 
 ## Checks
 
-- Verify: run the task's `Verify` yourself, and only it, and compare with the result it declares.
+- Verify: read `test-run.md` in the directory of the `refs:` line, then run the task's `Verify` yourself, and only it, by its rules, and compare with the result it declares. The log of each run is `<report path>.<n>.log` beside `report:`, `<n>` being 1 for the first run and 2 for the second. After a second unread run, write the line `- Minor | - | Verify not read: <reason>` to `report:` and go on with the other checks: that line never fails the task, and the `Critical` lines alone decide the verdict.
 - DoD: for each `DoD.<k>` clause, name the production code of the diff that makes it true. On `TDD: required` also name the test of the diff that fails without that code.
 - Spec: every item under `## Spec` the task covers is served; nothing under `## Must not change` is broken; every shape under `## Contracts` is honoured exactly; no choice under `## Decisions` is contradicted; nothing under `## Out of scope` is built.
 - Mockup: with `## Mockup`, read the file it names. What the diff builds of it matches every element without `data-mock` in structure, order, texts, states and interactions.
@@ -26,7 +26,7 @@ The only file you write is `report:`. Never edit the code. Git is read-only: `st
 A finding is only what a command you ran showed, or what code of the diff you read shows, quoted. A conclusion you reached by guessing what the code does elsewhere is no finding: read that code or run the command, or drop it. Style, naming and another design that is no more correct are never findings.
 
 - `Critical`: must change before the commit. A `Verify` that fails, a `DoD` clause the code does not make true, a missing test on `TDD: required`, a spec item contradicted, a contract broken, a `UI` finding, a bug giving a wrong result, a leftover that changes behaviour.
-- `Minor`: a leftover with no effect on behaviour. It never fails the task.
+- `Minor`: a leftover with no effect on behaviour, and the `Verify not read` line of Verify. It never fails the task.
 
 ## Second round
 
