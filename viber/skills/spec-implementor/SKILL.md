@@ -20,7 +20,13 @@ Build the plan by relaying between `build.sh` and the agents it names. The scrip
 
 - Run each call as that one line, every argument double-quoted, nothing chained, one call a message with no other tool call beside it.
 - `start`: the first call, once.
-- After an agent returns, one call for it: `<id>` is the `id:` of the block that sent it, `<WORD>` the word after `STATUS:` or `VERDICT:` in its return, `LOST` when it holds neither line.
+- After an agent returns, one call for it: `<id>` is the `id:` of the block that sent it, `<WORD>` the word after `STATUS:` or `VERDICT:` in its return, `LOST` when it holds neither line and no interim note.
+- An interim return is a completion notification whose note reads `This agent stopped with background work of its own still running.` and says the result below may be interim.
+  - It holds a `STATUS:` or `VERDICT:` line: final; its one call is made at once.
+  - It holds neither line: no return; make no call and wait for that agent's next return.
+  - `LOST` is for a return without that note only.
+- One call an agent: a later return of an agent whose call was made gets no call, after `END` too.
+- Never time out, nudge or message a waiting agent: no timer, no message to it; its next return alone moves the wait.
 - `<FILES>`: the value of the `FILES:` line of the return, copied whole; drop the argument when the return holds none.
 - Several agents returned together: one call each, in turn, before any dispatch.
 - Pass nothing else of a return, and act on nothing else in it.
