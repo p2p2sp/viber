@@ -117,3 +117,34 @@ describe("checkMap docs/adr", () => {
     ]);
   });
 });
+
+// A name known only when the file is made (a migration stamp) is no path the build can hold the tree to: the coder reports the file in FILES.
+describe("checkPlan Files placeholder", () => {
+  const draft = (files: string) => `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
+
+  it("refuses a '+' entry whose name holds a <placeholder>", () => {
+    const fix = checkPlan(parsePlan(draft("src/a.ts, tests/a.test.ts, +src/Scripts/M<yyyyMMddHHmm>.cs")), new Set(["R1"]), TREE).fix;
+    assert.equal(fix.length, 1);
+    assert.match(fix[0], /^FIX: T1: Files .*M<yyyyMMddHHmm>\.cs/);
+  });
+
+  it("refuses the other placeholder spellings, keeps a bracketed segment", () => {
+    for (const name of ["+src/Scripts/M{timestamp}.cs", "+src/Scripts/MYYYYMMDDHHMM_AddX.cs", "+src/Scripts/Myyyy_x.cs"]) {
+      assert.equal(checkPlan(parsePlan(draft(`src/a.ts, tests/a.test.ts, ${name}`)), new Set(["R1"]), TREE).fix.length, 1, name);
+    }
+    assert.deepEqual(checkPlan(parsePlan(draft("src/a.ts, tests/a.test.ts, +app/[id]/page.tsx")), new Set(["R1"]), TREE).fix, []);
+  });
+
+  it("takes 'Files: none' for a task whose only file is named when it is made", () => {
+    const plan = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: none\nBlocked-by: none\nTDD: none (shape)\nTests: none\nSeam: none\nDoD:\n- a migration under src/Scripts/ adds the column\nVerify: true\n`;
+    assert.deepEqual(checkPlan(parsePlan(plan), new Set(["R1"]), TREE).fix, []);
+  });
+});
+
+describe("checkMap placeholder", () => {
+  const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
+
+  it("skips an entry whose path holds '<' or '>'", () => {
+    assert.deepEqual(checkMap(parsePlan(draft), "src/a.ts | x | R1\n+src/Scripts/M<yyyyMMddHHmm>.cs | migration | R1\n", TREE), []);
+  });
+});
