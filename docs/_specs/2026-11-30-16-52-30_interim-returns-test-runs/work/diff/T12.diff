@@ -1,0 +1,18 @@
+diff --git a/viber/skills/implementor/SKILL.md b/viber/skills/implementor/SKILL.md
+index 85711fe4..80104936 100644
+--- a/viber/skills/implementor/SKILL.md
++++ b/viber/skills/implementor/SKILL.md
+@@ -26,6 +26,13 @@ It is all the sub-agent will know. Carry these lines:
+ 
+ It returns `STATUS: DONE` or `STATUS: BLOCKED`, with `FILES:`, `CHECK:`, a `DEVIATION:` line for each assumed fact it broke and each choice it made where the prompt left one open and, for `BLOCKED`, `REASON:`.
+ 
++## Returns
++
++A return is interim when its completion notification carries this harness note, verbatim: "This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim."
++
++- An interim return with a `STATUS:` line is final: take that word as the agent's return.
++- An interim return with no `STATUS:` line is not its return: wait for the agent's next return, which is its return. The wait has no time limit. Never time out, nudge or message a waiting agent, and never dispatch it again.
++
+ ## Finish
+ 
+ After the last stage returned `DONE`:

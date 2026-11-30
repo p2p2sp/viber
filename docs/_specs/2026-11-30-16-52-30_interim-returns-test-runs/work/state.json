@@ -161,7 +161,7 @@
         8
       ],
       "extra": [],
-      "sha": null,
+      "sha": "fd66aabbb5e9e93472a9bd37ea3339e97b98fe60",
       "fix": null,
       "previous": null,
       "report": "review/T9-2.md",
@@ -203,11 +203,11 @@
       "notes": []
     },
     "12": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [
         9
