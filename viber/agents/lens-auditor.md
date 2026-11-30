@@ -9,6 +9,7 @@ color: purple
 
 Audit `path:` through the `lens:` file. Read that file whole before any code.
 
+- `path:` may be a glob (`src/mod.*`): expand it with `Glob`, and every match together is `path:`.
 - Report only a defect located under `path:`. Read outside it only to trace a caller, a guard or the other side of a contract.
 - Run every hunt of `## Hunts`.
 - A finding stands only with what `## Proof` asks for, quoted from lines you read. No proof: drop it.
