@@ -329,4 +329,22 @@ describe("final tester", () => {
     assert.equal(ctx.state.close.tests, "not run");
     assert.deepEqual(ctx.state.close.notes, ["- tests | the tester returned no verdict"]);
   });
+
+  it("a second return of an id already taken changes nothing: the state, the sends and the commits stay as the first call left them", () => {
+    const fs = fakeFs();
+    const ctx = fakeCtx({ fs, step: "tests" });
+    closeStep(ctx);
+    closeEvent(ctx, "tests.1", "PASS", "");
+    const after = structuredClone(ctx.state);
+    const sent = ctx.out.length;
+    const commits = ctx.git.commits.length;
+    // A Critical line would open a repair round if the second return were read.
+    fs.writeText(`${WORK}/review/tests.md`, "- Critical | x | y | z | w\n");
+    closeEvent(ctx, "tests.1", "FAIL", "");
+    assert.deepEqual(ctx.state, after);
+    assert.equal(ctx.state.close.tests, "PASS");
+    assert.equal(ctx.out.length, sent);
+    assert.equal(ctx.git.commits.length, commits);
+    assert.equal(fs.readText(`${WORK}/fix/tests-1.md`), null);
+  });
 });
