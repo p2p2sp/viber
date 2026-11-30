@@ -19,16 +19,35 @@ const INTEGRATION_RE = /(^|\/)integration([-_.]?tests?)?(\/|$)|\.integration\./i
 const UI_REFS = ["accessibility", "color", "components-states", "forms", "layout-spacing", "mobile", "motion", "saas-dashboards", "tokens", "typography"];
 // The fields every task carries; `Hard` and `UI` are optional and the script writes `Model`.
 const REQUIRED = FIELDS.filter((name) => name !== "Hard" && name !== "UI" && name !== "Model");
-// The decision records: the planner's adr agent writes them and the build lands them here under the name of their stamp, so no task creates one.
-const ADR_PREFIX = "docs/adr/";
+// A decision record of docs/adr/ as the adr agent names a new one: `<stamp>-<slug>.md`.
+const RECORD_RE = /^docs\/adr\/\d+-[^/]+\.md$/;
+
+/** A path as the file system of Windows or macOS sees it: `\` read as `/`, repeated `/` collapsed, case ignored. */
+function same(path: string): string {
+  return path.replaceAll("\\", "/").replace(/\/{2,}/g, "/").replace(/^\.\//, "").toLowerCase();
+}
+
+/**
+ * Whether a path is a decision record this run's adr agent writes: one it
+ * staged (`records` holds `docs/adr/<name>` per staged file, an existing record
+ * it rewrites included), or, once it staged any, a new record named as it
+ * names one. The build lands those, so no task and no map entry holds one.
+ * With nothing staged, a task writes the record the spec asks for.
+ */
+function isStaged(path: string, records: string[], held: string[]): boolean {
+  if (records.length === 0) return false;
+  const key = same(path);
+  if (records.some((record) => same(record) === key)) return true;
+  return RECORD_RE.test(key) && !held.some((file) => same(file) === key);
+}
 
 export interface Checked {
   fix: string[];
   open: string[];
 }
 
-/** Checks a parsed draft against its spec ids and the files of the tree. */
-export function checkPlan(plan: Plan, ids: Set<string>, tree: string[]): Checked {
+/** Checks a parsed draft against its spec ids, the files of the tree and the decision records the adr agent staged (`docs/adr/<name>`). */
+export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records: string[] = []): Checked {
   const fix: string[] = [];
   const open = plan.open.map((entry) => `OPEN: line ${entry.line}: ${entry.value}`);
   const held = new Set(tree);
@@ -79,12 +98,13 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[]): Checked
     if (task.fields.has("Files") && value("Files") !== "") {
       for (const raw of files.bad) say(`Files entry '${raw}' is no repo-relative path: no blank, quote, leading '/' or '..', and no '+' or '-' on a glob`);
       for (const entry of files.entries) {
-        if (entry.kind === "glob") {
+        if (entry.kind !== "glob" && isStaged(entry.path, records, tree)) {
+          say(`Files names '${entry.path}', a decision record the planner's adr agent writes: the build lands it in docs/adr/ from the plan's ADR: line, so drop the entry and any DoD clause on the record, and keep the R in Covers`);
+        } else if (entry.kind === "glob") {
           const pattern = globRegex(entry.path);
           if (!tree.some((file) => pattern.test(file))) say(`Files glob '${entry.path}' matches no file of the tree`);
         } else if (entry.kind === "create") {
-          if (entry.path.startsWith(ADR_PREFIX)) say(`Files creates '${entry.path}', a decision record: the planner's adr agent writes it and the build lands it in docs/adr/, so drop the entry`);
-          else if (held.has(entry.path)) say(`Files marks '${entry.path}' with '+', but the tree holds it: drop the '+'`);
+          if (held.has(entry.path)) say(`Files marks '${entry.path}' with '+', but the tree holds it: drop the '+'`);
         } else if (!held.has(entry.path) && !created.has(entry.path)) {
           say(`Files names '${entry.path}', which the tree does not hold and no earlier task creates: correct the path or mark it '+'`);
         }
@@ -134,19 +154,20 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[]): Checked
 /**
  * One `FIX:` line per code-map entry no task's Files holds: the writer sees no
  * file the map leaves out, so a dropped entry is a file the build never touches.
- * A glob entry counts as the tree files it matches. A `+docs/adr/...` entry is
- * skipped: `checkPlan` refuses a task creating it.
+ * A glob entry counts as the tree files it matches. An entry naming a decision
+ * record the adr agent writes is skipped, whatever its mark: `checkPlan`
+ * refuses a task holding it.
  */
-export function checkMap(plan: Plan, map: string, tree: string[]): string[] {
+export function checkMap(plan: Plan, map: string, tree: string[], records: string[] = []): string[] {
   const owned = new Set<string>();
   for (const task of plan.tasks) for (const file of ownedFiles(task, tree)) owned.add(file);
   const fix: string[] = [];
   map.split(/\r?\n/).forEach((line, index) => {
     if (line.trim() === "" || line.trimStart().startsWith("#")) return;
     const raw = line.split("|")[0].trim();
-    const path = raw.replace(/^\+/, "").replace(/\s*\(\d+ files?\)$/, "").replace(/^\.\//, "");
+    const path = raw.replace(/^\+\s*/, "").replace(/\s*\(\d+ files?\)$/, "").replace(/^\.\//, "");
     if (path === "none" || path === "conflict" || path === "") return;
-    if (raw.startsWith("+") && path.startsWith(ADR_PREFIX)) return;
+    if (!/[*?]/.test(path) && isStaged(path, records, tree)) return;
     const files = /[*?]/.test(path) ? tree.filter((file) => globRegex(path).test(file)) : [path];
     if (files.some((file) => !owned.has(file))) fix.push(`FIX: map line ${index + 1}: no task's Files holds '${path}': add it to the task whose DoD changes it`);
   });

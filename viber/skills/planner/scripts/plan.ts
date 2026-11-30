@@ -20,8 +20,8 @@
  *   cwd    : any directory inside the host project: the tree is the work tree
  *            git reports for it, the cwd itself outside a repository.
  *   reads  : the files named in argv, the tree's file list (tracked and
- *            untracked, ignored left out), and for `land` the names in
- *            <work>/adr,
+ *            untracked, ignored left out), and for `check` and `land` the
+ *            names in <work>/adr,
  *            <work> being <root>/.temp/viber/<the spec's directory name>.
  *   writes : `land` only <plan>, its directories created; `paths` removes
  *            <work>/adr.
@@ -56,10 +56,13 @@
  *                            path is in the tree or created by an earlier
  *                            task. An entry with `*` or `?` is a glob (`**`
  *                            crosses directories), unmarked, matching at least
- *                            one file. No `+` entry under `docs/adr/`: the
- *                            planner's adr agent writes a decision record and
- *                            the build lands it there; changing an existing
- *                            file there stays allowed.
+ *                            one file. No entry names a decision record
+ *                            the adr agent writes: `docs/adr/<name>` for a
+ *                            `<name>` staged in <work>/adr, and, once it
+ *                            staged any, a new `docs/adr/<digits>-<slug>.md`;
+ *                            the build lands those. `\`, a repeated `/` and
+ *                            case are ignored in that test. With nothing
+ *                            staged a task creates the record.
  *               Blocked-by : `none` or lower-numbered task ids.
  *               TDD        : `required`, or `none (<reason>)` with no-runtime,
  *                            refactor, shape or repro.
@@ -80,10 +83,11 @@
  *               DoD        : `- ` clauses on the lines below, at least one.
  *               Verify     : one line, not wrapped in backticks.
  *               Code map   : every entry but `none` and `conflict` (its path before the
- *                            first `|`, `+` and a ` (<n> files)` tail left
- *                            out) is a file some task's Files holds, a glob
- *                            as every tree file it matches. A `+docs/adr/...`
- *                            entry is skipped.
+ *                            first `|`, `+` with its blanks and a ` (<n>
+ *                            files)` tail left out) is a file some task's
+ *                            Files holds, a glob as every tree file it
+ *                            matches. An entry naming a decision record the
+ *                            adr agent writes (as in Files) is skipped.
  *     land  : the lines of `check` when the draft fails it, nothing written.
  *             Else `LANDED: <plan>` and `changed: all | none | T<n>,T<n>`:
  *             the tasks whose text differs from the plan <plan> held before,

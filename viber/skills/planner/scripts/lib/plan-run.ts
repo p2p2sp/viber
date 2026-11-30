@@ -97,8 +97,10 @@ function checked(draft: string, spec: string, map: string, cwd: string, ports: P
   if (![...ids].some((id) => id.startsWith("R"))) return refuse(`plan.sh: ${spec} holds no '- R<n>: ' item`);
   const tree = ports.tree.files(ports.tree.root(cwd));
   const plan = parsePlan(text);
-  const result = checkPlan(plan, ids, tree);
-  return { plan, tree, lines: [...result.open, ...result.fix, ...checkMap(plan, mapText, tree)] };
+  // The records the adr agent staged, as the build lands them: no task and no map entry holds one.
+  const records = staged(spec, ports.tree.root(cwd), ports.fs).map((path) => `docs/adr/${path.split("/").pop()}`);
+  const result = checkPlan(plan, ids, tree, records);
+  return { plan, tree, lines: [...result.open, ...result.fix, ...checkMap(plan, mapText, tree, records)] };
 }
 
 // A GitHub issue: `#<n>`, `<n>` or the link of an issue; a pull request link is none.

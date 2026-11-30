@@ -43,5 +43,6 @@ Write the result to `draft:`. When a plan-mode notice names a plan file as yours
 - A task block holds its fields and `DoD` clauses, no other line. Write no `Model:` line and no section but `## Tasks`.
 - A `DoD` clause never needs another task's work to be proven.
 - Every file a `DoD` clause changes is in that task's `Files`, also when an earlier task lists it for the same clause.
+- A decision record an `R` asks for is a file like any other, until a `fix:` line says the planner's adr agent writes it: then drop its entry and any clause on it, and keep the `R` in `Covers`.
 - A decision the spec does not settle: one `OPEN: <question>` line above `## Tasks`, never your own answer.
 - A `conflict` entry of the code map is settled by the user: plan the spec as written, no `OPEN:` line for it.
