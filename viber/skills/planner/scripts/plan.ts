@@ -62,7 +62,10 @@
  *                            staged any, a new `docs/adr/<digits>-<slug>.md`;
  *                            the build lands those. `\`, a repeated `/` and
  *                            case are ignored in that test. With nothing
- *                            staged a task creates the record.
+ *                            staged a task creates the record. No entry
+ *                            holds `<` or `>`: a name known only when the
+ *                            file is made is left out, the coder reports
+ *                            that file in FILES.
  *               Blocked-by : `none` or lower-numbered task ids.
  *               TDD        : `required`, or `none (<reason>)` with no-runtime,
  *                            refactor, shape or repro.
@@ -87,7 +90,8 @@
  *                            files)` tail left out) is a file some task's
  *                            Files holds, a glob as every tree file it
  *                            matches. An entry naming a decision record the
- *                            adr agent writes (as in Files) is skipped.
+ *                            adr agent writes (as in Files), or holding `<`
+ *                            or `>`, is skipped.
  *     land  : the lines of `check` when the draft fails it, nothing written.
  *             Else `LANDED: <plan>` and `changed: all | none | T<n>,T<n>`:
  *             the tasks whose text differs from the plan <plan> held before,

@@ -29,6 +29,11 @@ export function fileEntries(value: string): { entries: FileEntry[]; bad: string[
   return { entries, bad };
 }
 
+/** Whether a path holds a `<placeholder>` (`M<yyyyMMddHHmm>.cs`): a name known only when the file is made, which no `Files` entry and no code-map entry may carry. */
+export function isPlaceholder(path: string): boolean {
+  return /[<>]/.test(path);
+}
+
 /** The pattern of a glob: `**` crosses directories, `*` and `?` stay inside one segment. */
 export function globRegex(glob: string): RegExp {
   let out = "";

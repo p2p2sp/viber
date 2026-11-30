@@ -5,7 +5,7 @@
 ### T1 - {{Imperative title: what the task delivers. At most 64 characters: it is the subject of the task's commit.}}
 Delivers: {{One behaviour a person can observe once the task is done. What, never how.}}
 Covers: {{The `R<n>` and `D<n>` ids of the spec this task delivers, separated by commas.}}
-Files: {{Every file the task creates, changes or deletes, its tests included, as whole repo-relative paths separated by commas: the coder touches no other file. `+<path>` for a file it creates, `-<path>` for one it deletes. A glob only for one mechanical change the code map gives as a group.}}
+Files: {{Every file the task creates, changes or deletes, its tests included, as whole repo-relative paths separated by commas: the coder touches no other file. `+<path>` for a file it creates, `-<path>` for one it deletes. A glob only for one mechanical change the code map gives as a group. No `<` or `>`: a file whose name is known only when it is made is left out, the coder reports it.}}
 Blocked-by: {{`none`, or the ids of the lower-numbered tasks whose result this one needs to be built or verified.}}
 TDD: {{`required` for a task that adds or changes a decision in the logic. Otherwise `none (<reason>)`: `no-runtime` (configuration, docs, a rename, scaffolding), `refactor` (the structure moves, existing tests pin the behaviour), `shape` (a type, a registration, a 1:1 mapping, a constant, an interface that only renders), `repro` (a bug fix whose failing test is already in the tree).}}
 Tests: {{The highest layer the task writes or runs: `none`, `unit`, `composite` or `integration`. `integration` only for what the real dependency alone reveals: a query, a mapping, a constraint, a transaction, the wiring.}}

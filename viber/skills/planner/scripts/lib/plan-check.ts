@@ -3,7 +3,7 @@
  * one `FIX:` line naming the task and what to change.
  */
 
-import { blockers, fileEntries, globRegex, isIntegration, ownedFiles } from "./plan-order.ts";
+import { blockers, fileEntries, globRegex, isIntegration, isPlaceholder, ownedFiles } from "./plan-order.ts";
 import { FIELDS, type Plan } from "./plan-parse.ts";
 
 // A task's title is the subject of its commit, behind `T<n> - `.
@@ -98,7 +98,9 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
     if (task.fields.has("Files") && value("Files") !== "") {
       for (const raw of files.bad) say(`Files entry '${raw}' is no repo-relative path: no blank, quote, leading '/' or '..', and no '+' or '-' on a glob`);
       for (const entry of files.entries) {
-        if (entry.kind !== "glob" && isStaged(entry.path, records, tree)) {
+        if (isPlaceholder(entry.path)) {
+          say(`Files entry '${entry.path}' holds '<' or '>', a name known only when the file is made: drop the entry, the coder reports that file in FILES`);
+        } else if (entry.kind !== "glob" && isStaged(entry.path, records, tree)) {
           say(`Files names '${entry.path}', a decision record the planner's adr agent writes: the build lands it in docs/adr/ from the plan's ADR: line, so drop the entry and any DoD clause on the record, and keep the R in Covers`);
         } else if (entry.kind === "glob") {
           const pattern = globRegex(entry.path);
@@ -156,7 +158,8 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
  * file the map leaves out, so a dropped entry is a file the build never touches.
  * A glob entry counts as the tree files it matches. An entry naming a decision
  * record the adr agent writes is skipped, whatever its mark: `checkPlan`
- * refuses a task holding it.
+ * refuses a task holding it. So is an entry holding `<` or `>`, a name known
+ * only when the file is made, which `checkPlan` refuses too.
  */
 export function checkMap(plan: Plan, map: string, tree: string[], records: string[] = []): string[] {
   const owned = new Set<string>();
@@ -167,6 +170,7 @@ export function checkMap(plan: Plan, map: string, tree: string[], records: strin
     const raw = line.split("|")[0].trim();
     const path = raw.replace(/^\+\s*/, "").replace(/\s*\(\d+ files?\)$/, "").replace(/^\.\//, "");
     if (path === "none" || path === "conflict" || path === "") return;
+    if (isPlaceholder(path)) return;
     if (!/[*?]/.test(path) && isStaged(path, records, tree)) return;
     const files = /[*?]/.test(path) ? tree.filter((file) => globRegex(path).test(file)) : [path];
     if (files.some((file) => !owned.has(file))) fix.push(`FIX: map line ${index + 1}: no task's Files holds '${path}': add it to the task whose DoD changes it`);
