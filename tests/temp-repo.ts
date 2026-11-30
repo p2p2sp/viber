@@ -25,9 +25,9 @@ const ENV = {
   GIT_INDEX_FILE: undefined,
 };
 
-/** A fresh directory, its real path; `git` makes it an empty repository. */
+/** A fresh directory, its real path with `/` separators, as an entry prints it; `git` makes it an empty repository. */
 export function tempDir(git = false): string {
-  const dir = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/viber-test-`));
+  const dir = fs.realpathSync(fs.mkdtempSync(`${os.tmpdir()}/viber-test-`)).replaceAll("\\", "/");
   if (git) spawnSync("git", ["init", "-q"], { cwd: dir, env: ENV });
   return dir;
 }
