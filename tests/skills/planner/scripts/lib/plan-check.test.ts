@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { checkPlan } from "../../../../../viber/skills/planner/scripts/lib/plan-check.ts";
+import { checkMap, checkPlan } from "../../../../../viber/skills/planner/scripts/lib/plan-check.ts";
 import { parsePlan } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 
 const TREE = ["src/a.ts", "tests/a.test.ts", "tests/b.test.ts", "app/(shop)/cart.test.ts"];
@@ -53,6 +53,67 @@ describe("checkPlan Seam", () => {
     assert.deepEqual(fixes("run() | tests/a.test.ts, tests/new.test.ts", "src/a.ts, tests/a.test.ts, +tests/new.test.ts", "none (repro)"), []);
     assert.deepEqual(fixes("run() | tests/new.test.ts", "src/a.ts, +tests/new.test.ts", "none (repro)"), [
       "FIX: T1: TDD none (repro) needs the failing test in the tree, and 'tests/new.test.ts' is not there",
+    ]);
+  });
+});
+
+// A decision record the adr agent staged is the build's to land in docs/adr/, so a task holding one asks for a second file; with nothing staged a task writes the record.
+describe("checkPlan Files docs/adr", () => {
+  const RECORD = "docs/adr/20261130000001-new-record.md";
+  const draft = (files: string) => `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
+  const check = (files: string, records: string[], tree = TREE) => checkPlan(parsePlan(draft(files)), new Set(["R1"]), tree, records).fix;
+  const refused = (path: string) => `FIX: T1: Files names '${path}', a decision record the planner's adr agent writes: the build lands it in docs/adr/ from the plan's ADR: line, so drop the entry and any DoD clause on the record, and keep the R in Covers`;
+
+  it("refuses a task that creates a record when the adr agent staged one", () => {
+    assert.deepEqual(check(`src/a.ts, tests/a.test.ts, +${RECORD}`, [RECORD]), [refused(RECORD)]);
+  });
+
+  it("refuses a new record under another name once the adr agent staged any", () => {
+    const other = "docs/adr/20261130000002-other.md";
+    assert.deepEqual(check(`src/a.ts, tests/a.test.ts, +${other}`, [RECORD]), [refused(other)]);
+  });
+
+  it("refuses another spelling of a staged record", () => {
+    assert.deepEqual(check("src/a.ts, tests/a.test.ts, +docs\\ADR\\20261130000001-new-record.md", [RECORD]), [refused("docs\\ADR\\20261130000001-new-record.md")]);
+    assert.deepEqual(check("src/a.ts, tests/a.test.ts, +docs//adr/20261130000001-new-record.md", [RECORD]), [refused("docs//adr/20261130000001-new-record.md")]);
+  });
+
+  it("refuses an existing record the adr agent rewrites", () => {
+    const old = "docs/adr/20261127101658-old.md";
+    assert.deepEqual(check(`src/a.ts, tests/a.test.ts, ${old}`, [old], [...TREE, old]), [refused(old)]);
+  });
+
+  it("takes a task that creates the record when the adr agent staged none", () => {
+    assert.deepEqual(check(`src/a.ts, tests/a.test.ts, +${RECORD}`, []), []);
+  });
+
+  it("takes a new file under docs/adr/ that is no record", () => {
+    assert.deepEqual(check("src/a.ts, tests/a.test.ts, +docs/adr/README.md", [RECORD]), []);
+  });
+
+  it("takes a task that changes an existing record the adr agent did not stage", () => {
+    assert.deepEqual(check("src/a.ts, tests/a.test.ts, docs/adr/20261127101658-old.md", [RECORD], [...TREE, "docs/adr/20261127101658-old.md"]), []);
+  });
+});
+
+describe("checkMap docs/adr", () => {
+  const RECORD = "docs/adr/20261130000001-new-record.md";
+  const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
+
+  it("skips an entry for a record the adr agent writes, whatever its mark", () => {
+    const map = `src/a.ts | x | R1\n+${RECORD} | record | R1\ndocs/adr/20261130000009-unmarked.md | record | R1\n+ docs\\adr\\20261130000001-new-record.md | record | R1\n`;
+    assert.deepEqual(checkMap(parsePlan(draft), map, TREE, [RECORD]), []);
+  });
+
+  it("wants the record in some task's Files when the adr agent staged none", () => {
+    assert.deepEqual(checkMap(parsePlan(draft), `+${RECORD} | record | R1\n`, TREE, []), [
+      `FIX: map line 1: no task's Files holds '${RECORD}': add it to the task whose DoD changes it`,
+    ]);
+  });
+
+  it("still wants an existing file under docs/adr/ in some task's Files", () => {
+    assert.deepEqual(checkMap(parsePlan(draft), "docs/adr/README.md | index | R1\n", [...TREE, "docs/adr/README.md"], [RECORD]), [
+      "FIX: map line 1: no task's Files holds 'docs/adr/README.md': add it to the task whose DoD changes it",
     ]);
   });
 });
