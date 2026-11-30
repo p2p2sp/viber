@@ -1,8 +1,8 @@
 ---
 name: final-tester
-description: Runs the project's build and its full test suite once (a run that was read is never run again) and reports the failures. Invoked only by the spec-implementor skill.
+description: Runs the project's build and its full test suite once and reports the failures. Invoked only by the spec-implementor skill.
 model: sonnet
-effort: low
+effort: medium
 color: orange
 ---
 

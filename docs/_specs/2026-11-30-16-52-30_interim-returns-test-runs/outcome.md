@@ -13,4 +13,4 @@
 - T9 - Print the references directory at direct.sh start: done fd66aab
 - T10 - Make simple-coder run its checks by the test-run reference: done 547a394
 - T11 - Handle interim returns in spec- and simple-implementor: done 2e16250
-- T12 - Handle an interim return in the implementor skill: done
+- T12 - Handle an interim return in the implementor skill: done 02a55bd
