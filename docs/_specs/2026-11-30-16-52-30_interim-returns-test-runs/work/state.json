@@ -102,7 +102,7 @@
         1
       ],
       "extra": [],
-      "sha": null,
+      "sha": "a93b9f7ec60d62a9ca7cc83939b60922c7fa6324",
       "fix": null,
       "previous": null,
       "report": null,
@@ -169,12 +169,12 @@
       "notes": []
     },
     "10": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T10.coder.1",
+      "open": null,
       "after": [
         1
       ],

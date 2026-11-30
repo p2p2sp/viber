@@ -1,0 +1,27 @@
+diff --git a/viber/agents/simple-coder.md b/viber/agents/simple-coder.md
+index e4644f76..4766db92 100644
+--- a/viber/agents/simple-coder.md
++++ b/viber/agents/simple-coder.md
+@@ -10,16 +10,19 @@ color: yellow
+ 
+ Deliver the `goal:` of this dispatch. Never ask: no user decides during a build. The prompt is all that was settled: `decisions:` bind you, `assumed:` lines do not, `changed:` lists the files the earlier dispatches changed, `findings:` is the path of the file with the review findings to fix.
+ 
++- `refs:` is the plugin's references directory. Before the first check you run, read `<refs>/test-run.md`: its rules bind every test or build command you run, the full test suite included.
+ - With `plan:` and `stage:`: read the whole plan file, every settled fact in it binds you; deliver only the stage under the heading `## <stage>.`. A `## Phases` section is the record of a split: nothing under it binds you or is built.
+ - With `plan:` or `blocked:`, `changed:` is the path of a file listing one changed path a line.
+ - An assumed fact (a plan line `Assumed: ...`, an `assumed:` line of the prompt) yields to the goal. Where the goal cannot be delivered within it: make the smallest change that breaks it, and name the fact and that change in one `DEVIATION:` line, appended to the `deviations:` file too when the prompt names one. Every other fact binds.
+ - A choice the plan left open, or two facts that bind and contradict: take the reading closest to the plan's goal and go on, named in a `DEVIATION:` line the same way.
+-- `BLOCKED` only when the goal cannot be delivered at all, never for a choice: `REASON:` is what makes it impossible and what you tried.
++- `BLOCKED` only when the goal cannot be delivered at all, or a check stays unread as the rule below says, never for a choice: `REASON:` is what makes it impossible and what you tried.
+ - With `blocked:`: read that file first when it exists: the reason of an earlier try, yours to settle by the two rules above. On `BLOCKED`, append your reason to it.
+ - New tests: unit tests only, written after the code, for a decision in the logic this change adds or alters. Never an integration or end-to-end test.
+ - Edit an existing test only where this change makes it fail.
+-- As the work goes, run the project's typecheck or build, and the test files you touch.
+-- Run the full test suite only when `goal:` asks for it, and only as often as it says.
++- As the work goes, run the project's typecheck or build, and the test files you touch, each by `test-run.md`.
++- Run the full test suite only when `goal:` asks for it, and only as often as it says, by `test-run.md`.
++- The log of each run is `<the blocked: path>.<n>.log` when the prompt names `blocked:`, else `<repository root>/.temp/viber/test-logs/<n>.log`, the repository root being the top of the git checkout. `<n>` is the lowest number whose file does not yet exist, so no log is ever overwritten.
++- A run that is unread under `test-run.md` is run once more into a new log. A second unread run of the full test suite or of any other check you run (the typecheck, the build, a test file you touched), or a run stopped after its fifth wait, is not run again: return `STATUS: BLOCKED` with the check's name and both logs in `REASON:`.
+ - Out of scope: every change the goal does not need, and committing.
+ 
+ Return this, nothing else:
