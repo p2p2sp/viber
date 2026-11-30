@@ -9,8 +9,8 @@
 - T5 - Pin that a second return of a close id changes nothing: done 5a845a4
 - T6 - Make task-reviewer run Verify by the test-run reference: done a93b9f7
 - T7 - Make task-coder run Verify by the test-run reference: done a240a1e
-- T8 - Name the references directory in the simple-coder briefs: done
-- T9 - Print the references directory at direct.sh start: todo
+- T8 - Name the references directory in the simple-coder briefs: done f4f8819
+- T9 - Print the references directory at direct.sh start: done
 - T10 - Make simple-coder run its checks by the test-run reference: done 547a394
 - T11 - Handle interim returns in spec- and simple-implementor: done 2e16250
 - T12 - Handle an interim return in the implementor skill: todo

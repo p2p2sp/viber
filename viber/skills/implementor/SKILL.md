@@ -22,6 +22,7 @@ It is all the sub-agent will know. Carry these lines:
 - `decisions:` every settled decision that binds it.
 - `assumed:` every fact the understanding lists under `Assumed` that touches it, never among `decisions:`.
 - `changed:` the files the earlier stages changed.
+- `refs:` the `refs:` line `direct.sh start` printed, verbatim.
 
 It returns `STATUS: DONE` or `STATUS: BLOCKED`, with `FILES:`, `CHECK:`, a `DEVIATION:` line for each assumed fact it broke and each choice it made where the prompt left one open and, for `BLOCKED`, `REASON:`.
 
@@ -29,7 +30,7 @@ It returns `STATUS: DONE` or `STATUS: BLOCKED`, with `FILES:`, `CHECK:`, a `DEVI
 
 After the last stage returned `DONE`:
 
-1. Dispatch one `viber:simple-coder` with `changed:` and `goal:` run the full test suite once and fix what the change broke.
+1. Dispatch one `viber:simple-coder` with `changed:`, the `refs:` line and `goal:` run the full test suite once and fix what the change broke.
 2. Run the `done` call. It prints `SKILL: viber:commit`: invoke the `viber:commit` skill with the line under it as its arguments, verbatim, then run the `committed` call.
 3. Clear the task list, then tell the user what was built, which checks passed, every `DEVIATION:` and the `REASON:` of a stage left `BLOCKED`, from the returns alone, then the lines under `END`, each path as it is.
 

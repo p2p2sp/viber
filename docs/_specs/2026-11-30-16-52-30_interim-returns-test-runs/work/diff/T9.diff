@@ -1,0 +1,137 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 7be6271a..136d9ba9 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -36,7 +36,7 @@ No build, linter or dependencies. Tests: `node --test "tests/**/*.test.ts"` from
+ - Change together, in `build.ts`'s header, the skill and the agents: the block format, a body label, a return line, and the review report line (`- Critical | <place> | <kind> | <what> | <fix>`, `- Minor | ...`) that `lib/build-findings.ts` cuts.
+ - `build.ts` imports across skills: the planner's `lib/plan-parse.ts`, `lib/plan-order.ts` and `lib/adapters/tree.ts`, the commit skill's `lib/adapters/git-write.ts`, the memory skill's `lib/memory-file.ts`. It reads the `Spec:` line `plan.sh land` writes; the skill reads the `Plan:` line.
+ - Simple flow: `intent` or `fixer` -> `simple-plan` -> `simple-implementor` -> `simple.sh` -> `simple-coder`, one `viber:commit` call after each coder step that left a path (a stage, the full test run, the fix of the findings), then `memory-writer` and `rules-writer`, then `finalizer` (`plan:`, `outcome:`, `changes:`, `deviations:`) on `docs/<specifications>/<stamp>_<slug>/outcome.md`, and one `viber:commit` call for the writers' files and that outcome. The outcome carries the plan's `Issue:` line and `## Phases` section; a full close appends ` (built)` to the current phase and, with a phase left, `END` ends on `/viber:intent <outcome>`. The script commits nothing, it only names the paths and reads HEAD. The review is handed `base` (HEAD at `start`) as `git diff <base>`, the writers' change lists open with `git diff --name-status <base> HEAD`. A file that differed from HEAD at `start` (`before`) is never committed. A coder's `BLOCKED` or lost return sends the step once more; a second one closes the run with no question: what the step left is committed, no later step or writer runs, the outcome gets `## Unfinished` and no ` (built)`, and `END` ends on `/viber:intent <outcome>`. `intent` states an unverified fact under `Assumed`, `simple-plan` writes it as a line `Assumed: <fact>` and `implementor` as `assumed:`: `simple-coder` may break one for its goal and names it, like each choice the plan left open, in `DEVIATION:` and in the `deviations:` file, which `END` prints under `Settled by the build, off the plan:`. `simple-plan` writes `Plan: <path>`, the facts (an `Issue:` line among them), an optional `## Phases`, then `## <n>. <goal>` stages with optional `Files:` lines, which `lib/simple-stages.ts` reads. Change together, in `simple.ts`'s header, `lib/simple-run.ts`, the skill and the agents: the call `start`, the blocks `TASKS`, `DISPATCH:`, `SKILL: code-review`, `SKILL: viber:commit`, `WAIT`, `END`, the line `<step> did not finish after a second try.` and the outcome section `## Unfinished` (the finalizer reads it), the body labels `plan:`, `stage:`, `changed:`, `blocked:`, `deviations:`, `refs:`, `findings:`, `goal:`, `take off:`, `outcome:`, `changes:`, the lines `Assumed:` and `DEVIATION:`, the return words `DONE`, `BLOCKED`, `FOUND`, `LOST`, `UPDATED`, `NONE` and the work directory `.temp/viber/<session-id>/simple/`.
+-- Direct flow: `intent` -> `implementor` -> `simple-coder`, in the same session, no plan, no review, then `direct.sh` (`start`, `done`, `committed`; state in `.temp/viber/<session-id>/direct/`) and one `viber:commit` call, after a stage `BLOCKED` twice too. Change a `simple-coder` label or return line in both `lib/simple-run.ts` and `implementor`; change the `direct.sh` lines `STARTED`, `SKILL: viber:commit` and `END` in `direct.ts`'s header, `lib/direct-run.ts` and the skill together.
++- Direct flow: `intent` -> `implementor` -> `simple-coder`, in the same session, no plan, no review, then `direct.sh` (`start`, `done`, `committed`; state in `.temp/viber/<session-id>/direct/`) and one `viber:commit` call, after a stage `BLOCKED` twice too. Change a `simple-coder` label or return line in both `lib/simple-run.ts` and `implementor`; change the `direct.sh` lines `STARTED`, `refs:` (printed by `start` after `STARTED`, handed to `simple-coder` in every prompt), `SKILL: viber:commit` and `END` in `direct.ts`'s header, `lib/direct-run.ts` and the skill together.
+ - `lib/simple-commit.ts` of simple-implementor picks the paths of a commit (every path that differs from HEAD and did not at `start`, whatever a `FILES:` line names) and writes the `Left uncommitted` lines for both `simple.sh` and `direct.sh`: a path holding a blank, a comma or an apostrophe is never handed to `viber:commit`, whose list grammar cannot carry it.
+ - `code-auditor` -> one `lens-auditor` per lens; `audit-report.sh` joins their part files into the report.
+ - `pr-review` -> the built-in `code-review`, told to write a findings file -> `scripts/pr-review.sh post`, one review with a comment per finding. Change the keys of that file (`file`, `line`, `severity`, `summary`, `failure_scenario`) in the skill and `scripts/lib/pr-review.ts` together.
+diff --git a/tests/skills/implementor/scripts/lib/direct-run.test.ts b/tests/skills/implementor/scripts/lib/direct-run.test.ts
+index bcd12094..aa4105b2 100644
+--- a/tests/skills/implementor/scripts/lib/direct-run.test.ts
++++ b/tests/skills/implementor/scripts/lib/direct-run.test.ts
+@@ -9,19 +9,21 @@ import { describe, it } from "node:test";
+ import { runDirect } from "../../../../../viber/skills/implementor/scripts/lib/direct-run.ts";
+ import { fakeFs, fakeGit, ROOT } from "../../../../fake-ports.ts";
+ 
++const REFS = "/plugin/references";
+ const STATE = `${ROOT}/.temp/viber/s1/direct/state.json`;
+ 
+ function run() {
+   const fs = fakeFs();
+   const git = fakeGit(["mine.ts", ".temp/x"]);
+-  const call = (...args: string[]) => runDirect(["s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } });
++  const call = (...args: string[]) => runDirect(["s1", ...args], ROOT, REFS, { fs, git, tree: { root: () => ROOT, files: () => [] } });
+   return { fs, git, call };
+ }
+ 
+ describe("runDirect", () => {
+   it("start keeps what differs from HEAD as the user's files, .temp/ dropped", () => {
+     const { fs, call } = run();
+-    assert.deepEqual(call("start"), { stdout: "STARTED\n", stderr: "", exit: 0 });
++    // Changed on purpose: start prints the refs: line after STARTED.
++    assert.deepEqual(call("start"), { stdout: `STARTED\nrefs: ${REFS}\n`, stderr: "", exit: 0 });
+     assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "null").before, ["mine.ts"]);
+   });
+ 
+@@ -63,18 +65,19 @@ describe("runDirect", () => {
+   it("no git repository with a commit: start succeeds, done ends with no commit", () => {
+     const { git, call } = run();
+     git.head = () => null;
+-    assert.equal(call("start").stdout, "STARTED\n");
++    // Changed on purpose: start prints the refs: line after STARTED.
++    assert.equal(call("start").stdout, `STARTED\nrefs: ${REFS}\n`);
+     assert.equal(call("done", "src/a.ts").stdout, "END\nNo git repository with a commit: nothing is committed.\n");
+   });
+ 
+   it("refused: a call before start, a bad session id, a call of no form", () => {
+     const { fs, git, call } = run();
+     assert.deepEqual(call("done"), { stdout: "", stderr: "direct.sh: no build of this session: call 'direct.sh <session-id> start' first\n", exit: 2 });
+-    assert.equal(runDirect(["..", "start"], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).stderr, "direct.sh: .. is no session id\n");
++    assert.equal(runDirect(["..", "start"], ROOT, REFS, { fs, git, tree: { root: () => ROOT, files: () => [] } }).stderr, "direct.sh: .. is no session id\n");
+     assert.equal(call("start", "x").exit, 2);
+     assert.equal(call("finish").exit, 2);
+     // Changed on purpose: a build that could not finish is closed by `done` too, so its files are committed.
+     assert.equal(call("stopped").exit, 2);
+-    assert.equal(runDirect([], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).exit, 2);
++    assert.equal(runDirect([], ROOT, REFS, { fs, git, tree: { root: () => ROOT, files: () => [] } }).exit, 2);
+   });
+ });
+diff --git a/viber/skills/implementor/SKILL.md b/viber/skills/implementor/SKILL.md
+index a750c86c..85711fe4 100644
+--- a/viber/skills/implementor/SKILL.md
++++ b/viber/skills/implementor/SKILL.md
+@@ -22,6 +22,7 @@ It is all the sub-agent will know. Carry these lines:
+ - `decisions:` every settled decision that binds it.
+ - `assumed:` every fact the understanding lists under `Assumed` that touches it, never among `decisions:`.
+ - `changed:` the files the earlier stages changed.
++- `refs:` the `refs:` line `direct.sh start` printed, verbatim.
+ 
+ It returns `STATUS: DONE` or `STATUS: BLOCKED`, with `FILES:`, `CHECK:`, a `DEVIATION:` line for each assumed fact it broke and each choice it made where the prompt left one open and, for `BLOCKED`, `REASON:`.
+ 
+@@ -29,7 +30,7 @@ It returns `STATUS: DONE` or `STATUS: BLOCKED`, with `FILES:`, `CHECK:`, a `DEVI
+ 
+ After the last stage returned `DONE`:
+ 
+-1. Dispatch one `viber:simple-coder` with `changed:` and `goal:` run the full test suite once and fix what the change broke.
++1. Dispatch one `viber:simple-coder` with `changed:`, the `refs:` line and `goal:` run the full test suite once and fix what the change broke.
+ 2. Run the `done` call. It prints `SKILL: viber:commit`: invoke the `viber:commit` skill with the line under it as its arguments, verbatim, then run the `committed` call.
+ 3. Clear the task list, then tell the user what was built, which checks passed, every `DEVIATION:` and the `REASON:` of a stage left `BLOCKED`, from the returns alone, then the lines under `END`, each path as it is.
+ 
+diff --git a/viber/skills/implementor/scripts/direct.ts b/viber/skills/implementor/scripts/direct.ts
+index 71c8b68f..296c6cd8 100644
+--- a/viber/skills/implementor/scripts/direct.ts
++++ b/viber/skills/implementor/scripts/direct.ts
+@@ -35,7 +35,8 @@
+  *                      reported paths, the paths handed to the commit skill and
+  *                      HEAD at that moment.
+  *            git    : nothing: the commit skill commits.
+- *   stdout : `start`: the line `STARTED`.
++ *   stdout : `start`: the line `STARTED`, then the line `refs: <the plugin's
++ *            references directory, absolute, forward slashes>`.
+  *            `done` with a path to commit:
+  *              SKILL: viber:commit
+  *              <one line: the arguments of the skill, verbatim>
+@@ -65,12 +66,14 @@
+  *            empty).
+  */
+ 
++import path from "node:path";
+ import { projectTree } from "../../planner/scripts/lib/adapters/tree.ts";
+ import { nodeFs } from "../../spec-implementor/scripts/lib/adapters/fs.ts";
+ import { gitCommand } from "../../spec-implementor/scripts/lib/adapters/git.ts";
+ import { runDirect } from "./lib/direct-run.ts";
+ 
+-const result = runDirect(process.argv.slice(2), process.cwd(), { fs: nodeFs, git: gitCommand, tree: projectTree });
++const refs = path.resolve(import.meta.dirname, "../../../references").replaceAll("\\", "/");
++const result = runDirect(process.argv.slice(2), process.cwd(), refs, { fs: nodeFs, git: gitCommand, tree: projectTree });
+ process.stdout.write(result.stdout);
+ process.stderr.write(result.stderr);
+ process.exitCode = result.exit;
+diff --git a/viber/skills/implementor/scripts/lib/direct-run.ts b/viber/skills/implementor/scripts/lib/direct-run.ts
+index 867e4877..65ec8845 100644
+--- a/viber/skills/implementor/scripts/lib/direct-run.ts
++++ b/viber/skills/implementor/scripts/lib/direct-run.ts
+@@ -38,7 +38,7 @@ const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exi
+ const print = (...out: string[]): Result => ({ stdout: `${out.join("\n")}\n`, stderr: "", exit: 0 });
+ 
+ /** One call of direct.ts. Never throws. */
+-export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result {
++export function runDirect(argv: string[], rawCwd: string, refs: string, ports: Ports): Result {
+   const { fs, git, tree } = ports;
+   const word = argv[1] ?? "";
+   if (!["start", "done", "committed"].includes(word) || argv.length > (word === "done" ? 3 : 2)) return refuse(USAGE);
+@@ -53,7 +53,7 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result
+   if (word === "start") {
+     // No resume: a start replaces what an earlier build of this session kept.
+     const state: State = { before: git.head(root) === null ? null : dirty(), reported: [], paths: [], head: "" };
+-    return save(state) ? print("STARTED") : unsaved();
++    return save(state) ? print("STARTED", `refs: ${refs}`) : unsaved();
+   }
+ 
+   let state: State | null = null;
