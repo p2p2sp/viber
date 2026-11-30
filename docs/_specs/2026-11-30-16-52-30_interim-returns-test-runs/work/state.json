@@ -2,12 +2,12 @@
   "base": "dde53b7072a12491d27d9ea522a5fec19253a7cf",
   "tasks": {
     "1": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T1.coder.1",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
@@ -195,7 +195,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "2e16250d0d69db02f79b0133444461049f3788e0",
       "fix": null,
       "previous": null,
       "report": null,

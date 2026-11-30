@@ -2,7 +2,7 @@
 
 ## Tasks
 
-- T1 - Add the test-run reference for test and build commands: coder
+- T1 - Add the test-run reference for test and build commands: done
 - T2 - Name the references directory in the final-tester brief: todo
 - T3 - Make final-tester judge from each command's whole log: todo
 - T4 - Close the tests step on the tester word UNKNOWN: todo
@@ -12,5 +12,5 @@
 - T8 - Name the references directory in the simple-coder briefs: todo
 - T9 - Print the references directory at direct.sh start: todo
 - T10 - Make simple-coder run its checks by the test-run reference: todo
-- T11 - Handle interim returns in spec- and simple-implementor: done
+- T11 - Handle interim returns in spec- and simple-implementor: done 2e16250
 - T12 - Handle an interim return in the implementor skill: todo
