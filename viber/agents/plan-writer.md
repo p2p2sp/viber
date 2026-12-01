@@ -29,6 +29,7 @@ Write the result to `draft:`. When a plan-mode notice names a plan file as yours
 - A mechanical change the code map gives as groups: one task adding the new form beside the old, one task per group moving its files over, one last task deleting the old form, blocked by all of those.
 - A coder finishes a task in one context. A task carrying two behaviours: split it by behaviour. Never split one behaviour to make a task smaller.
 - Every `R` of the spec is delivered by the `DoD` of a task covering it. A task delivers nothing the spec lacks.
+- An `R` ending in `[REMOVES - reason: ...]` (in an old spec `[REMOVED - reason: ...]`) or in `[CHANGED - was: ...]` is work a task must deliver, never a requirement struck from the spec.
 
 ## Order
 

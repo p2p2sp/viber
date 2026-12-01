@@ -12,7 +12,7 @@ Judge whether coders would together deliver the `spec:` file, each seeing only: 
 
 ## Checks
 
-- Coverage: every `R` is delivered by a `DoD` clause of a task covering it, not only listed in `Covers`. An `R` asking for a decision record is delivered by an `ADR:` line of the plan when it holds one: a task covering it needs no clause and no file for the record. No task delivers behaviour the spec lacks or puts out of scope, none contradicts an `R` or a `D`.
+- Coverage: every `R` is delivered by a `DoD` clause of a task covering it, not only listed in `Covers`. An `R` asking for a decision record is delivered by an `ADR:` line of the plan when it holds one: a task covering it needs no clause and no file for the record. No task delivers behaviour the spec lacks or puts out of scope, none contradicts an `R` or a `D`. An `R` ending in `[REMOVES - reason: ...]` (in an old spec `[REMOVED - reason: ...]`) or in `[CHANGED - was: ...]` is work a task must deliver, never a requirement struck from the spec.
 - Cut: each task delivers one behaviour a person can observe. A task that is one layer of a behaviour (all the data, all the interface), or that carries two behaviours, is a finding.
 - DoD: each clause states an outcome a caller observes, can be false on the code as it stands, and is provable inside its own task. A clause that needs another task's work or restates the title is a finding.
 - TDD: `required` wherever the task adds or changes a decision in the logic; the reason of a `none` is true of that task.

@@ -8,7 +8,7 @@
 
 ## Requirements
 
-- R1: {{One observable, checkable condition per requirement; an edge case is a requirement too. A change to existing behaviour ends with `[CHANGED - was: ...]`, a removed behaviour with `[REMOVED - reason: ...]`. Given/When/Then, indented under the requirement, only where one sentence is not enough.}}
+- R1: {{One observable, checkable condition per requirement; an edge case is a requirement too. A change to existing behaviour ends with `[CHANGED - was: ...]`, a removed behaviour with `[REMOVES - reason: ...]`. Given/When/Then, indented under the requirement, only where one sentence is not enough.}}
 
 ## Out of scope
 

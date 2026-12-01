@@ -32,7 +32,7 @@ One entry per file the change creates, changes or deletes, and per file that has
   - the code as it stands already meets it;
   - its `was:` is not what the code does;
   - it presumes a thing the repository lacks;
-  - an existing test asserts a behaviour it breaks that no `[CHANGED]` or `[REMOVED]` marker of the spec names: `<path>` is that test.
+  - an existing test asserts a behaviour it breaks that no `[CHANGED]` or `[REMOVES]` marker of the spec names (an old spec's `[REMOVED]` reads as `[REMOVES]`): `<path>` is that test.
 - Append ` | read` to the entries whose content decides how the change splits into tasks, 8 at most.
 - 60 entries at most. Over: group by directory with a glob until it fits. Still over: write them all.
 
