@@ -23,7 +23,7 @@ Turn the spec at `$ARGUMENTS` into a checked, reviewed plan. Agents map the code
 
 1. Dispatch `viber:plan-writer` with `spec: <spec>`, `code-map: <path>`, `tests-map: <path>`, `template: ${CLAUDE_SKILL_DIR}/references/plan-template.md` and `draft: <the draft: path, then the last DRAFT: path>`. It returns `DRAFT: <path>`.
 2. Run `plan.sh check "<draft>" "<spec>" "<code-map>"` after every writer return, until it prints `PASS`.
-   - `OPEN:` lines: put each to the user, then dispatch the writer with the same five lines plus `answers:` and one line per answer.
+   - `OPEN:` lines: put each to the user, then dispatch the writer with the same five lines plus `answers:` and one line per answer, each `<the OPEN: text> -> <the answer>`.
    - `FIX:` lines: dispatch the writer with the same five lines plus `fix:` and the script's output.
    - Third failed check in a row: show the user the lines and the draft path, and stop.
    - A `LARGE:` line under `PASS`: ask the Size question with that line, once per run.
@@ -37,7 +37,7 @@ Plan mode starts here at the latest; its own workflow does not apply: explore no
    - The conversation names a GitHub issue (`#123`, a number or an issue link, never a pull request): add it as a fifth argument, on every landing.
    - `FIX:` or `OPEN:` lines: handle them as in step 2 of Draft, then land again.
    - The harness refuses the call: ask the Refused question, never write the plan yourself.
-3. Dispatch `viber:plan-reviewer` with `plan: <plan>`, `spec: <spec>` and `report: <review>`; from the second review on add `changed: <value>`. It returns `VERDICT: PASS` or `VERDICT: FAIL`, and `REVIEW: <path>`.
+3. Dispatch `viber:plan-reviewer` with `plan: <plan>`, `spec: <spec>` and `report: <review>`; from the second review on add `changed: <value>`. Once the user answered an `OPEN:` line in this run, add `answers:` and one line per answer so far, each `<the OPEN: text> -> <the answer>`. It returns `VERDICT: PASS` or `VERDICT: FAIL`, and `REVIEW: <path>`.
    - `PASS`: call `ExitPlanMode`.
    - First `FAIL`: dispatch the writer with its five lines plus `review: <REVIEW path>`, land its draft, then review again.
    - Second `FAIL`, or a landing that prints `changed: none` after a `FAIL`: ask the Failed question. Never call `ExitPlanMode` on a `FAIL`.

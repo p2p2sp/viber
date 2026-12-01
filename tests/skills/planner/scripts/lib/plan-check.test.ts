@@ -157,3 +157,22 @@ describe("checkMap commented line", () => {
     assert.deepEqual(checkMap(parsePlan(draft), "src/a.ts | x | R1\n#src/b.ts | out of scope | R1\n  # src/c.ts | out of scope | R1\n", TREE), []);
   });
 });
+
+// The plan writer names a map entry whose change the spec puts out of scope in a `Dropped:` line: no task holds that file.
+describe("checkMap dropped entry", () => {
+  const tasks = `## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
+  const map = "src/a.ts | x | R1\n+src/b.ts | out of scope | R1\n";
+
+  it("skips a map entry a Dropped: line names", () => {
+    assert.deepEqual(checkMap(parsePlan(`# T\n\nDropped: src/b.ts | CSV export\n\n${tasks}`), map, TREE), []);
+  });
+
+  it("still asks for a map entry no Dropped: line names", () => {
+    assert.equal(checkMap(parsePlan(`# T\n\nDropped: src/c.ts | CSV export\n\n${tasks}`), map, TREE).length, 1);
+  });
+
+  it("takes a Dropped: line as no stray line of the draft", () => {
+    const checked = checkPlan(parsePlan(`# T\n\nDropped: src/b.ts | CSV export\n\n${tasks}`), new Set(["R1"]), TREE);
+    assert.deepEqual(checked.fix.filter((line) => line.includes("only the title")), []);
+  });
+});

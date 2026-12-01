@@ -54,7 +54,7 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
 
   if (plan.title === null) fix.push("FIX: line 1: the first line must be the title: '# <title>'");
   if (plan.tasksLine === 0) fix.push("FIX: no '## Tasks' heading: put every task under it");
-  for (const line of plan.above) fix.push(`FIX: line ${line}: only the title, OPEN: lines and tasks belong in a draft: move it into a task or drop it`);
+  for (const line of plan.above) fix.push(`FIX: line ${line}: only the title, OPEN: lines, Dropped: lines and tasks belong in a draft: move it into a task or drop it`);
   for (const heading of plan.headings) fix.push(`FIX: line ${heading.line}: heading '${heading.value}' opens no task: a task is '### T<n> - <title>', and the script writes every other section`);
   if (plan.tasksLine > 0 && plan.tasks.length === 0) fix.push("FIX: '## Tasks' holds no task");
 
@@ -160,23 +160,29 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
  * record the adr agent writes is skipped, whatever its mark: `checkPlan`
  * refuses a task holding it. So is an entry holding a placeholder (`<`, `>`,
  * `{`, `}`, `yyyy`), a name known only when the file is made, which `checkPlan`
- * refuses too.
+ * refuses too. So is an entry whose path a `Dropped:` line of the draft names:
+ * the spec puts its change out of scope.
  */
 export function checkMap(plan: Plan, map: string, tree: string[], records: string[] = []): string[] {
   const owned = new Set<string>();
   for (const task of plan.tasks) for (const file of ownedFiles(task, tree)) owned.add(file);
+  const dropped = new Set(plan.dropped.map((entry) => mapPath(entry.value)));
   const fix: string[] = [];
   map.split(/\r?\n/).forEach((line, index) => {
     if (line.trim() === "" || line.trimStart().startsWith("#")) return;
-    const raw = line.split("|")[0].trim();
-    const path = raw.replace(/^\+\s*/, "").replace(/\s*\(\d+ files?\)$/, "").replace(/^\.\//, "");
-    if (path === "none" || path === "conflict" || path === "") return;
+    const path = mapPath(line.split("|")[0]);
+    if (path === "none" || path === "conflict" || path === "" || dropped.has(path)) return;
     if (isPlaceholder(path)) return;
     if (!/[*?]/.test(path) && isStaged(path, records, tree)) return;
     const files = /[*?]/.test(path) ? tree.filter((file) => globRegex(path).test(file)) : [path];
     if (files.some((file) => !owned.has(file))) fix.push(`FIX: map line ${index + 1}: no task's Files holds '${path}': add it to the task whose DoD changes it`);
   });
   return fix;
+}
+
+/** The path of a map entry's first field: `+` with its blanks, a ` (<n> files)` tail and a leading `./` cut, `\` read as `/`. */
+function mapPath(raw: string): string {
+  return raw.trim().replace(/\\/g, "/").replace(/^\+\s*/, "").replace(/\s*\(\d+ files?\)$/, "").replace(/^\.\//, "");
 }
 
 /** The lines of a map file that carry an entry: written, and no `#` comment. */

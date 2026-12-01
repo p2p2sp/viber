@@ -34,6 +34,8 @@ export interface Plan {
   title: string | null;
   /** The `OPEN:` lines above `## Tasks`. */
   open: Field[];
+  /** The paths of the `Dropped: <map path> | <reason>` lines above `## Tasks`: code-map entries whose change the spec puts out of scope. */
+  dropped: Field[];
   /** The other written lines above `## Tasks`, the title left out. */
   above: number[];
   /** The line of `## Tasks`, 0 when missing. */
@@ -49,7 +51,7 @@ const CLAUSE_RE = /^- +(.*?)\s*$/;
 
 /** Reads a plan. Never throws. */
 export function parsePlan(text: string): Plan {
-  const plan: Plan = { title: null, open: [], above: [], tasksLine: 0, headings: [], tasks: [] };
+  const plan: Plan = { title: null, open: [], dropped: [], above: [], tasksLine: 0, headings: [], tasks: [] };
   const lines = text.split(/\r?\n/);
   let task: Task | null = null;
   let titleSeen = false;
@@ -62,6 +64,7 @@ export function parsePlan(text: string): Plan {
       else if (line.trim() === "") return;
       else if (!titleSeen && /^# \S/.test(line)) plan.title = line.slice(2).trim();
       else if (/^OPEN:/.test(line)) plan.open.push({ value: line.slice(5).trim(), line: n });
+      else if (/^Dropped:/.test(line)) plan.dropped.push({ value: line.slice(8).split("|")[0].trim(), line: n });
       else plan.above.push(n);
       titleSeen = true;
       return;

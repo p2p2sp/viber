@@ -14,9 +14,9 @@ Read the `spec:`, `code-map:` and `tests-map:` files whole. Of the code, read on
 
 - No `fix:`, `review:` or `answers:`: fill the `template:` file, each placeholder saying what its field holds.
 - `fix:` lines: correct each one in the `draft:` file.
-- `review:` path: fix each finding of that report against the spec line it cites, not against the finding alone. A finding whose fix is `OPEN: <question>` becomes one `OPEN: <question>` line above `## Tasks`: leave its task as it is until `answers:` settle it.
+- `review:` path: fix each finding of that report against the spec line it cites, not against the finding alone. A finding whose fix is `OPEN: <question>` becomes one `OPEN: <the finding's T<n> or R<n>>: <question>` line above `## Tasks`: leave its task as it is until `answers:` settle it.
 - After fixing a finding, check the changed task once more against the template's fields `Hard`, `TDD`, `Tests` and `UI`.
-- `answers:` lines: settle the draft's `OPEN:` lines with them and delete those lines.
+- `answers:` lines: settle the draft's `OPEN:` lines with them and delete those lines. An answer to a line naming a `T<n>` changes that task, one naming an `R<n>` the task covering it.
 - When fixing, change no task a line does not name.
 
 Write the result to `draft:`. When a plan-mode notice names a plan file as yours, write the whole corrected draft there instead. Return exactly `DRAFT: <the path written>`.
@@ -45,11 +45,11 @@ Write the result to `draft:`. When a plan-mode notice names a plan file as yours
 
 - Keep the headings, field names and field values as the template has them; write the rest in the language of the spec.
 - Refer to a spec fact by its `R<n>` or `D<n>`, never restate it.
-- A task block holds its fields and `DoD` clauses, no other line. Write no `Model:` line and no section but `## Tasks`.
+- A task block holds its fields and `DoD` clauses, no other line. Write no `Model:` line and no section but `## Tasks`. Above it only the title, `OPEN:` lines and `Dropped:` lines.
 - A `DoD` clause never needs another task's work to be proven.
 - Every file a `DoD` clause changes is in that task's `Files`, also when an earlier task lists it for the same clause.
 - A file whose name is known only when it is made (a stamped migration) gets no `Files` entry and never a placeholder (`<`, `>`, `{`, `}`, `yyyy`, `YYYY`): a `DoD` clause says where it goes, the coder reports it in `FILES:`. A task whose only file it is writes `Files: none`.
 - A decision record an `R` asks for is a file like any other, until a `fix:` line says the planner's adr agent writes it: then drop its entry and any clause on it, and keep the `R` in `Covers`.
 - A decision the spec does not settle: one `OPEN: <question>` line above `## Tasks`, never your own answer.
 - A `conflict` entry of the code map is settled by the user: plan the spec as written, no `OPEN:` line for it.
-- A code-map entry whose change the spec puts out of scope: one `OPEN:` line. When an `answers:` line drops that entry, put `#` in front of its line in the `code-map:` file, and no task holds the file. When a plan-mode notice names a plan file as yours, leave the `OPEN:` line and do not change the map.
+- A code-map entry whose change the spec puts out of scope: no task holds its file, and one line `Dropped: <its path, as the map writes it> | <the Out of scope item>` above `## Tasks`. Never an `OPEN:` line for it, never an edit of the map. A map line starting with `#` is no entry.

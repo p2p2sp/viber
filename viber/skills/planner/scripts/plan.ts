@@ -42,7 +42,8 @@
  *             more than 20 tasks; or one line per problem: `OPEN: line <n>:
  *             <text>` for an `OPEN:` line of the draft, `FIX: <T<n> | line
  *             <n> | R<n> | map line <n>>: <problem>` for a broken rule.
- *             A draft is `# <title>`, optional `OPEN:` lines, `## Tasks`, then
+ *             A draft is `# <title>`, optional `OPEN:` lines and `Dropped:
+ *             <map path> | <reason>` lines, `## Tasks`, then
  *             `### T<n> - <title>` blocks numbered from 1, a title of at most
  *             64 characters (the subject of the task's commit). A block holds the
  *             fields Delivers, Covers, Files, Blocked-by, TDD, Tests, Seam,
@@ -93,7 +94,9 @@
  *                            Files holds, a glob as every tree file it
  *                            matches. An entry naming a decision record the
  *                            adr agent writes (as in Files), or holding a
- *                            placeholder (as in Files), is skipped.
+ *                            placeholder (as in Files), or whose path a
+ *                            `Dropped:` line of the draft names, is skipped;
+ *                            the landed plan carries no `Dropped:` line.
  *     land  : the lines of `check` when the draft fails it, nothing written.
  *             Else `LANDED: <plan>` and `changed: all | none | T<n>,T<n>`:
  *             the tasks whose text differs from the plan <plan> held before,

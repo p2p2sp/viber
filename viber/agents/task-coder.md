@@ -31,6 +31,8 @@ No `fix:`: build the task.
 - `## Mockup` in the task file: read the file it names before building. Every element of it without `data-mock` binds the structure, order, texts, states and interactions of what this task builds. Build them from the project's own components and styles, never by copying the mockup's markup or CSS.
 - `UI:` in the task file: read `<ui>/<name>.md` for each name on it before building, and hold what this task builds to them. The project's own tokens, components and design system override their values.
 - Run `Verify`, and only it, until it gives the result it declares. Never a wider suite: other coders share the tree. Run it by `## Test runs`.
+- An `R` saying only that the project builds or that the full test suite is green is delivered by the close of the build, not by this task: never run a build or a suite for it.
+- A `DoD` clause that only checks a result with read-only git (`status`, `diff`, `log`, `show`) is a git operation the user does outside the build: run its check, never make it true yourself. False: it blocks the task.
 
 ## Fix
 
@@ -63,7 +65,7 @@ Append to `notes:` what the next reader cannot see in the diff: a decision the t
 
 A choice is yours, no user decides during a build: where the task leaves one open, or a `DoD` clause contradicts the code or another clause, take the reading closest to the `R` lines the task covers, build it, and append to `notes:` one line `DECISION | <what was open> | <what you chose>`.
 
-Blocked means the job cannot be finished at all: a needed file is another task's, `Verify` cannot run here (after the second unread run of `## Test runs`). Write the reason to `blocked:`, with what you tried, and return `STATUS: BLOCKED`.
+Blocked means the job cannot be finished at all: a needed file is another task's, `Verify` cannot run here (after the second unread run of `## Test runs`), a read-only git `DoD` clause is false. Never settle one of these with a `DECISION` line. Write the reason to `blocked:`, with what you tried, and return `STATUS: BLOCKED`.
 
 ## Return
 
