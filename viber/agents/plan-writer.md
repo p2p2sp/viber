@@ -52,3 +52,4 @@ Write the result to `draft:`. When a plan-mode notice names a plan file as yours
 - A decision record an `R` asks for is a file like any other, until a `fix:` line says the planner's adr agent writes it: then drop its entry and any clause on it, and keep the `R` in `Covers`.
 - A decision the spec does not settle: one `OPEN: <question>` line above `## Tasks`, never your own answer.
 - A `conflict` entry of the code map is settled by the user: plan the spec as written, no `OPEN:` line for it.
+- A code-map entry whose change the spec puts out of scope: one `OPEN:` line. When an `answers:` line drops that entry, put `#` in front of its line in the `code-map:` file, and no task holds the file. When a plan-mode notice names a plan file as yours, leave the `OPEN:` line and do not change the map.

@@ -148,3 +148,12 @@ describe("checkMap placeholder", () => {
     assert.deepEqual(checkMap(parsePlan(draft), "src/a.ts | x | R1\n+src/Scripts/M<yyyyMMddHHmm>.cs | migration | R1\n", TREE), []);
   });
 });
+
+// The plan writer comments out a map line whose change an answer put out of scope: no task holds that file.
+describe("checkMap commented line", () => {
+  const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
+
+  it("skips a map line starting with '#'", () => {
+    assert.deepEqual(checkMap(parsePlan(draft), "src/a.ts | x | R1\n#src/b.ts | out of scope | R1\n  # src/c.ts | out of scope | R1\n", TREE), []);
+  });
+});
