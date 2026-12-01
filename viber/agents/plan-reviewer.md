@@ -41,4 +41,6 @@ Spec: R<n> "<quoted line>" | none
 Fix: <what the plan must say, one sentence>
 ```
 
+`Fix:` names exactly one fix, never "A or B". That fix itself passes every check above and two rules of the script: every `R` of the spec stays in the `Covers` of some task, and every file the plan changes stays in the `Files` of some task. "Drop the task" is a fix only for a task that covers no `R`. When the fix depends on a decision the spec does not settle, the line reads `Fix: OPEN: <question>`.
+
 Return exactly the `VERDICT:` line and `REVIEW: <the path written>`.

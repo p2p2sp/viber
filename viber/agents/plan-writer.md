@@ -14,7 +14,8 @@ Read the `spec:`, `code-map:` and `tests-map:` files whole. Of the code, read on
 
 - No `fix:`, `review:` or `answers:`: fill the `template:` file, each placeholder saying what its field holds.
 - `fix:` lines: correct each one in the `draft:` file.
-- `review:` path: fix each finding of that report against the spec line it cites, not against the finding alone.
+- `review:` path: fix each finding of that report against the spec line it cites, not against the finding alone. A finding whose fix is `OPEN: <question>` becomes one `OPEN: <question>` line above `## Tasks`: leave its task as it is until `answers:` settle it.
+- After fixing a finding, check the changed task once more against the template's fields `Hard`, `TDD`, `Tests` and `UI`.
 - `answers:` lines: settle the draft's `OPEN:` lines with them and delete those lines.
 - When fixing, change no task a line does not name.
 
