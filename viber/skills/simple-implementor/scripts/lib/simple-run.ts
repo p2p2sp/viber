@@ -7,7 +7,7 @@
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close.ts";
-import { configPath, directoriesOf, rulesOn } from "../../../spec-implementor/scripts/lib/build-config.ts";
+import { configPath, directoriesOf, extensionSteps, rulesOn } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
 import { VIBER_DIR, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
 import { markBuilt, phasesOf, under, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
@@ -154,15 +154,74 @@ export function renderOutcome(name: string, text: string, stages: Stage[], done:
   return `${out.join("\n")}\n`;
 }
 
-/** The place after the writers, or after the commit of a step that did not finish: the outcome is written under docs/<specifications>/ and the finalizer sent to sum it up. */
+/** Writes the outcome under docs/<specifications>/, once a run: before the first extension sent, which reads it, else on entering the finalize step. */
+function writeOutcome(ctx: Ctx): void {
+  const { state } = ctx;
+  if (state.outcome !== undefined) return;
+  const name = outcomeName(ctx);
+  state.outcome = `docs/${directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications}/${name}/outcome.md`;
+  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed));
+}
+
+/**
+ * The place after the writers: the host's agents of `build.extensions`, one step at a time, the agents of one step
+ * together. An entry that is no agent name or has no file under .claude/agents/ is noted and not run. No step left: the finalizer.
+ */
+function extensions(ctx: Ctx): void {
+  const { state } = ctx;
+  state.step = "extensions";
+  state.open = "";
+  const { steps, bad } = extensionSteps(ctx.fs.readText(configPath(ctx.root)));
+  if (state.ext === 0 && bad.length > 0) state.notes.push(`- extensions | no agent name, not run | ${bad.join(", ")}`);
+  for (; state.ext < steps.length; state.ext++) {
+    const names = steps[state.ext].filter((name) => ctx.fs.exists(`${ctx.root}/.claude/agents/${name}.md`));
+    const missing = steps[state.ext].filter((name) => !names.includes(name));
+    if (missing.length > 0) state.notes.push(`- extensions | no .claude/agents file, not run | ${missing.join(", ")}`);
+    if (names.length === 0) continue;
+    writeOutcome(ctx);
+    // Made anew for each step: what the writers and the steps before it wrote is listed, the outcome, the run's own file, is not.
+    const listed = changeList(ctx).filter((line) => !line.endsWith(`\t${state.outcome}`));
+    ctx.fs.writeText(`${ctx.dir}/ext-changes.md`, listed.map((line) => `${line}\n`).join(""));
+    for (const name of names) {
+      state.seq += 1;
+      const id = `ext.${name}.${state.seq}`;
+      state.waiting.push(id);
+      ctx.out.push({
+        head: `DISPATCH: ${name} | id: ${id}`,
+        lines: [`spec: ${ctx.plan}`, `plan: ${ctx.plan}`, `outcome: ${ctx.root}/${state.outcome}`, `notes: ${deviationsFile(ctx)}`, `changes: ${ctx.dir}/ext-changes.md`, `out: ${ctx.dir}/ext/${name}`],
+      });
+    }
+    return;
+  }
+  finalize(ctx);
+}
+
+/** An extension's return: with `WRITTEN` its reported files, none of `before`, wait for the commit after the finalizer; any word but `NONE` is noted. Once none of the step is awaited, the next step. */
+function extensionEvent(ctx: Ctx, id: string, word: string, value: string): void {
+  const { state } = ctx;
+  state.waiting = state.waiting.filter((each) => each !== id);
+  const name = id.slice("ext.".length, id.lastIndexOf("."));
+  if (word === "WRITTEN") {
+    const files = readFiles(buildCtx(ctx), value);
+    const own = files.paths.filter((path) => !state.before.includes(path));
+    const user = files.paths.filter((path) => state.before.includes(path));
+    state.written.push(...own.filter((path) => !state.written.includes(path)));
+    if (own.length > 0) state.notes.push(`- extension ${name} | written | ${own.join(", ")}`);
+    if (user.length > 0) state.notes.push(`- extension ${name} | not committed, the user's file before the run | ${user.join(", ")}`);
+    if (files.bad.length > 0) state.notes.push(`- extension ${name} | left in the tree, outside what this step may write | ${files.bad.join(", ")}`);
+  } else if (word !== "NONE") state.notes.push(`- extension ${name} | returned ${word}`);
+  if (state.waiting.length > 0) return;
+  state.ext += 1;
+  extensions(ctx);
+}
+
+/** The place after the extensions, or after the commit of a step that did not finish: the outcome is written, unless an extension had it written, and the finalizer sent to sum it up. */
 function finalize(ctx: Ctx): void {
   const { state } = ctx;
   // No writer ran on a run that did not finish: the change list is made here.
   if (state.failed !== undefined) state.listed = changeList(ctx);
   state.step = "finalize";
-  const name = outcomeName(ctx);
-  state.outcome = `docs/${directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications}/${name}/outcome.md`;
-  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed));
+  writeOutcome(ctx);
   ctx.fs.writeText(`${ctx.dir}/outcome-changes.md`, state.listed.map((line) => `${line}\n`).join(""));
   state.seq += 1;
   state.open = `finalize.${state.seq}`;
@@ -172,7 +231,7 @@ function finalize(ctx: Ctx): void {
   });
 }
 
-/** The finalizer's return, whatever it says: a run closed in full has its phase marked built, one that did not finish leaves it; then the commit of the writers' files and the outcome. */
+/** The finalizer's return, whatever it says: a run closed in full has its phase marked built, one that did not finish leaves it; then the commit of the writers' and extensions' files and the outcome. */
 function finalizeEvent(ctx: Ctx): void {
   const { state } = ctx;
   const outcome = `${ctx.root}/${state.outcome}`;
@@ -296,7 +355,7 @@ function changeList(ctx: Ctx): string[] {
 
 /**
  * The place between the last code-changing step and the end: sends the memory writer when the change list is not
- * empty and the rules writer when `build.rules` is not `false` and a changed path matches a rule; neither, their commit.
+ * empty and the rules writer when `build.rules` is not `false` and a changed path matches a rule; neither, the extensions.
  */
 function writers(ctx: Ctx): void {
   const { state } = ctx;
@@ -314,10 +373,10 @@ function writers(ctx: Ctx): void {
   state.listed = changeList(ctx);
   if (state.listed.length > 0) sendWriter(ctx, MEMORY);
   if (rulesOn(ctx.fs.readText(configPath(ctx.root))) && matchingRules(build, state.listed.join("\n")).length > 0) sendWriter(ctx, RULES);
-  if (state.waiting.length === 0) finalize(ctx);
+  if (state.waiting.length === 0) extensions(ctx);
 }
 
-/** A writer's return. Over its limit, it is sent back once, on its own counter; a second overrun restores its files, a `kept` one to its entry snapshot, any other to HEAD. Once none is awaited, their commit. */
+/** A writer's return. Over its limit, it is sent back once, on its own counter; a second overrun restores its files, a `kept` one to its entry snapshot, any other to HEAD. Once none is awaited, the extensions. */
 function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
   state.waiting = state.waiting.filter((each) => each !== id);
@@ -361,7 +420,7 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
     if (left.length > 0) note(`- ${name} | left in the tree, outside what this step may write | ${left.join(", ")}`);
   } else if (word === "NONE") note(`- ${name} | nothing to update`);
   else note(`- ${name} | the writer returned ${word}`);
-  if (state.waiting.length === 0) finalize(ctx);
+  if (state.waiting.length === 0) extensions(ctx);
 }
 
 const SUBJECT = { tests: "The fixes of the full test run are", fix: "The fix of the findings is", commit: "The writers' files are" };
@@ -387,11 +446,13 @@ function commitStep(ctx: Ctx): void {
   else sendCommit(ctx, paths);
 }
 
-/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, and of the outcome. No such file: the end. */
+/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, and of the outcome. No such file: the end. */
 function commitWriters(ctx: Ctx): void {
   ctx.state.step = "commit";
   const outcome = ctx.state.outcome !== undefined && ctx.fs.exists(`${ctx.root}/${ctx.state.outcome}`) ? [ctx.state.outcome] : [];
-  const written = [...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...outcome].filter(listable);
+  const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
+  const extended = ctx.state.written.filter((path) => dirty.includes(path));
+  const written = [...new Set([...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...extended, ...outcome])].filter(listable);
   if (written.length === 0) finish(ctx);
   else sendCommit(ctx, written);
 }
@@ -442,6 +503,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
   if (state.commit !== undefined) return commitEvent(ctx);
   if (state.step === "writers") return writerEvent(ctx, id, word, value);
+  if (state.step === "extensions") return extensionEvent(ctx, id, word, value);
   if (state.step === "finalize") return finalizeEvent(ctx);
   if (state.step === "review") {
     const numbers = word === "FOUND" ? /^(\d+)\s+(\d+)$/.exec(value.trim()) : null;
@@ -504,17 +566,19 @@ export function runSimple(argv: string[], rawCwd: string, refs: string, ports: P
 
   const ctx: Ctx = { root, plan, refs, text, stages, dir, review, state, fs, git, files: () => tree.files(root), now, out: [] };
   // A start lists every entry: the session holds none of them.
-  const rules = rulesOn(fs.readText(configPath(root)));
-  const before = starting ? [] : listOf(state, stages, rules);
+  const yaml = fs.readText(configPath(root));
+  const rules = rulesOn(yaml);
+  const extended = extensionSteps(yaml).steps.length > 0;
+  const before = starting ? [] : listOf(state, stages, rules, extended);
   if (starting) send(ctx);
   else {
     const id = argv[2].trim();
-    if (state.step === "writers" ? state.waiting.includes(id) : state.step !== "end" && id === state.open) event(ctx, id, argv[3].trim().toUpperCase(), argv[4] ?? "");
+    if (state.step === "writers" || state.step === "extensions" ? state.waiting.includes(id) : state.step !== "end" && id === state.open) event(ctx, id, argv[3].trim().toUpperCase(), argv[4] ?? "");
   }
 
   if (!fs.writeText(stateFile, `${JSON.stringify(state, null, 2)}\n`)) return refuse(`simple.sh: cannot write ${stateFile}`);
   if (state.step === "end") return { stdout: `${["END", ...state.end].join("\n")}\n`, stderr: "", exit: 0 };
-  const list = listOf(state, stages, rules).filter((line) => !before.includes(line));
+  const list = listOf(state, stages, rules, extended).filter((line) => !before.includes(line));
   const tasks = list.length === 0 ? [] : [["TASKS", ...list].join("\n")];
   const blocks = ctx.out.map((block) => [block.head, ...block.lines].join("\n"));
   return { stdout: `${[...tasks, ...(blocks.length === 0 ? ["WAIT"] : blocks)].join("\n\n")}\n`, stderr: "", exit: 0 };

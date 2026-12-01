@@ -3,14 +3,14 @@
  * <root>/.temp/viber/<session-id>/simple/state.json, never committed.
  */
 
-/** The step in flight; `finalize` the finalizer of the outcome, `commit` the commit of the writers' files and the outcome, `end` once END was printed. */
-export type Step = "stage" | "tests" | "review" | "fix" | "writers" | "finalize" | "commit" | "end";
+/** The step in flight; `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
+export type Step = "stage" | "tests" | "review" | "fix" | "writers" | "extensions" | "finalize" | "commit" | "end";
 
 export interface State {
   step: Step;
   /** The index of the stage in flight; the stage count once every stage is done. */
   stage: number;
-  /** The id awaited; a return of any other id changes nothing. Empty at `writers`, which awaits `waiting`. */
+  /** The id awaited; a return of any other id changes nothing. Empty at `writers` and `extensions`, which await `waiting`. */
   open: string;
   /** The sequence number of the last id issued. */
   seq: number;
@@ -26,8 +26,12 @@ export interface State {
   review: { count: number; notNit: number } | "lost" | null;
   /** True once the fix of the findings returned `DONE`. */
   fixed: boolean;
-  /** The ids of the memory and rules writers awaited, in any order. */
+  /** The ids of the memory and rules writers awaited, or of the extensions of the step in flight, in any order. */
   waiting: string[];
+  /** The index of the `build.extensions` step in flight, the step count once all ran. */
+  ext: number;
+  /** The paths the extensions reported with `WRITTEN`, none of `before`: the commit after the finalizer takes those that differ from HEAD. */
+  written: string[];
   /**
    * The memory files and files under .claude/rules/viber/ that differed from HEAD on entering `writers`, none of `before`: a coder
    * of this run changed them and no commit took them. Each is snapshotted at <dir>/kept/<path> on that entry; a writer is measured and restored against it.
@@ -39,7 +43,7 @@ export interface State {
   listed: string[];
   /** The overrun dispatches of each writer: a second overrun restores its files. */
   overruns: { memory: number; rules: number };
-  /** The writers' lines under END. */
+  /** The writers' and extensions' lines under END. */
   notes: string[];
   /** The paths of the commit awaited: that of the step in flight, a coder's or `commit`. Absent while none is awaited. */
   commit?: string[];
@@ -49,7 +53,7 @@ export interface State {
   committed: string[];
   /** Every path a commit block named. */
   handed: string[];
-  /** The repo-relative path of the outcome, set on entering `finalize`. */
+  /** The repo-relative path of the outcome, set when it is written: before the first extension sent, else on entering `finalize`. */
   outcome?: string;
   /** True once marking the outcome's phase built left a phase unbuilt, or a step did not finish: END names the command that goes on from the outcome. */
   next?: boolean;
@@ -71,6 +75,8 @@ export const freshState = (before: string[], base: string): State => ({
   review: null,
   fixed: false,
   waiting: [],
+  ext: 0,
+  written: [],
   kept: [],
   gone: [],
   listed: [],

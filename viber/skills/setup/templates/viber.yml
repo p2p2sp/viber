@@ -10,9 +10,10 @@ build:
   # plan names. false, or any other value: no QA scenarios.
   qa: false
 
-  # The agents of this project's own .claude/agents/ that spec-implementor runs at the
-  # close of a build, just before the run is archived: one entry per agent under
-  # `extensions:`, named after its file, in run order. Empty runs none. An entry
+  # The agents of this project's own .claude/agents/ that spec-implementor and
+  # simple-implementor run at the close of a build, just before its outcome is
+  # summed up: one entry per agent under `extensions:`, named after its file, in
+  # run order. Empty runs none. An entry
   # runs alone, one step after the one before it, unless it says `parallel: true`:
   # consecutive entries that do run together in one message, as one step. An
   # entry with no `parallel` option, or any other value, is a step of its own.

@@ -10,7 +10,7 @@ effort: medium
 
 {{What the agent produces, one imperative sentence.}} Read, Write, Edit, Grep and Glob are your only tools. Never ask the user.
 
-Read `spec:` and `changes:` (one `<status><tab><path>` line per file the build changed, `D` a deleted one). `plan:` and `outcome:` hold the tasks and their state, the `notes:` directory the deviations from the plan.
+Read `spec:` and `changes:` (one `<status><tab><path>` line per file the build changed, `D` a deleted one). `plan:` and `outcome:` hold the tasks and their state, the `notes:` directory the deviations from the plan. After a short plan `spec:` and `plan:` name the same file, the plan, and `notes:` is one file.
 
 ## Task
 

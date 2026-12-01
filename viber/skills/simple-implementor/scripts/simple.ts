@@ -36,8 +36,10 @@
  *                           The review's return: `FOUND`, `LOST` when the
  *                           review gave no numbers. A writer's return: the
  *                           word of its `STATUS:` line (`UPDATED`, `NONE`).
+ *                           An extension's return: the word of its `VERDICT:`
+ *                           line (`WRITTEN`, `NONE`, `FAIL`).
  *                           A commit's return: `DONE`; the word is not read.
- *            <FILES>      : a coder's or a writer's return: the value of its
+ *            <FILES>      : a coder's, a writer's or an extension's return: the value of its
  *                           `FILES:` line, paths separated by commas; left out
  *                           when it held none. The review's return with
  *                           `FOUND`: the two numbers as `<findings> <not nit>`
@@ -49,9 +51,10 @@
  *            commit.
  *   reads  : the plan, git status, HEAD and HEAD sizes, the names `git diff`
  *            gives from <base> to HEAD, the files below <dir>,
- *            .claude/viber.yml (`build.rules`, `specifications` of
- *            `directories:`, as lib/build-config.ts of spec-implementor reads
- *            it), the rule files under
+ *            .claude/viber.yml (`build.rules`, `build.extensions`,
+ *            `specifications` of `directories:`, as lib/build-config.ts of
+ *            spec-implementor reads it), whether .claude/agents/<name>.md
+ *            exists for each extension, the rule files under
  *            .claude/rules/ and the memory files and rule files the writers
  *            wrote.
  *   writes : <dir> is <root>/.temp/viber/<session-id>/simple/, never committed.
@@ -65,7 +68,9 @@
  *                      none of `before`: a coder of this run changed them and
  *                      no commit took them) and `gone` (those of `kept`
  *                      absent from disk then), the change list, the
- *                      writers' overrun counters, the review's numbers, the
+ *                      writers' overrun counters, the extension step in flight
+ *                      and the paths the extensions reported, the review's
+ *                      numbers, the
  *                      paths of the commit awaited and HEAD when it was sent,
  *                      every path a commit block named, the commits' lines,
  *                      the lines of a step that did not finish, the END lines.
@@ -97,7 +102,8 @@
  *                      <stamp> the local time to the second as
  *                      `YYYY-MM-DD-HH-MM-SS`, <slug> the first four words of
  *                      stage 1's goal, lowercased, joined by `-` (`change`
- *                      with none); written on entering the finalize step:
+ *                      with none); written once, before the first extension
+ *                      sent, else on entering the finalize step:
  *                      `# Outcome: <stamp>_<slug>`, `Issue: <#n or link>`
  *                      when the plan has an `Issue:` line, `## Stages` with
  *                      one `- T<n> - <goal>: done` or `: todo` line a stage,
@@ -110,6 +116,13 @@
  *                      finish.
  *            <dir>/outcome-changes.md : the writers' change list, written
  *                      for the finalizer on entering the finalize step.
+ *            <dir>/ext-changes.md : the extensions' change list, rewritten
+ *                      before each extension step by the rule of the writers'
+ *                      lists, read then: what the writers and the steps
+ *                      before it left in the tree is listed, the outcome is
+ *                      not.
+ *            <dir>/ext/<name>/ : not written by the script: the scratch
+ *                      directory of the extension <name>.
  *            <dir>/changed.md : one repo-relative path a line: the FILES of
  *                      every awaited coder return so far, each once, `\`
  *                      turned to `/`, a <root>/ prefix cut, paths under .temp/
@@ -137,7 +150,9 @@
  *            `T<n> - <goal>` (of its heading); `Full test run`; `Code
  *            review`, `in_progress` through the fix of its findings too;
  *            `Update project memory`; `Update project rules`, unless
- *            `build.rules` of .claude/viber.yml is `false`; `Write the
+ *            `build.rules` of .claude/viber.yml is `false`; `Run extensions`,
+ *            only with a `build.extensions` step, `in_progress` while an
+ *            extension is awaited; `Write the
  *            outcome`, `in_progress` while the finalizer is awaited; `Commit memory
  *            and rules`, `in_progress` while the commit of the writers' files
  *            is awaited, never `completed`. The entry of a stage, of the full
@@ -186,6 +201,16 @@
  *              rules notes: <dir>/rules.md
  *              [take off: <n> bytes]
  *            `take off:` only on the retry after a first overrun;
+ *            or the extensions of one step, one block each, all in one
+ *            printout, <name> the entry of `build.extensions` and the agent
+ *            type:
+ *              DISPATCH: <name> | id: ext.<name>.<seq>
+ *              spec: <plan>
+ *              plan: <plan>
+ *              outcome: <root>/<outcome>
+ *              notes: <dir>/deviations.md
+ *              changes: <dir>/ext-changes.md
+ *              out: <dir>/ext/<name>
  *            or the finalizer:
  *              DISPATCH: viber:finalizer | id: finalize.<seq>
  *              plan: <plan>
@@ -205,7 +230,8 @@
  *              <one line: the arguments of the skill, verbatim>
  *            its line: the paths of one commit, separated by spaces;
  *            or the single line `WAIT` (nothing to send: a return not
- *            awaited, or one writer returned and the other is awaited);
+ *            awaited, or one writer returned and the other is awaited, or an
+ *            extension returned and another of its step is awaited);
  *            or `END` followed by plain lines the caller shows the user, each
  *            path as it is, in this order:
  *              `<Stage <n>|The full test run|The fix of the findings> did
@@ -251,6 +277,18 @@
  *                that is no file of the repository or lies under .temp/;
  *                `- <name> | nothing to update` (`NONE`);
  *                `- <name> | the writer returned <WORD>` (any other word);
+ *              the extensions' lines, <name> the entry:
+ *                `- extensions | no agent name, not run | <entries>`;
+ *                `- extensions | no .claude/agents file, not run | <names>`;
+ *                `- extension <name> | written | <paths>`: the paths it
+ *                reported with `WRITTEN`, none of `before`;
+ *                `- extension <name> | not committed, the user's file before
+ *                the run | <paths>`: the reported paths of `before`;
+ *                `- extension <name> | left in the tree, outside what this
+ *                step may write | <paths>`: each reported path that is no
+ *                file of the repository or lies under .temp/;
+ *                `- extension <name> | returned <WORD>` (any word but
+ *                `WRITTEN` and `NONE`);
  *              the commits' lines, one for each commit block sent, in
  *              order: `<subject> committed: <short sha>.` when HEAD moved
  *              between its block and its return, `<subject> not committed.`
@@ -271,16 +309,17 @@
  *              Last, when that ` (built)` left a phase heading without it,
  *              or a step did not finish: `/viber:intent <outcome>`.
  *            <id> is `stage<n>.<seq>`, `tests.<seq>`, `review.<seq>`,
- *            `fix.<seq>`, `memory.<seq>`, `rules.<seq>`, `finalize.<seq>` or `commit.<seq>`,
+ *            `fix.<seq>`, `memory.<seq>`, `rules.<seq>`, `ext.<name>.<seq>`, `finalize.<seq>` or `commit.<seq>`,
  *            <seq> rising with every block of the run.
  *            The rules behind the blocks:
  *              order  : the stages one at a time in plan order, never two
  *                       together; after the last stage's `DONE` the full test
  *                       run; after its `DONE` the review; with <not nit> above
  *                       0 the fix, else the writers; after the fix's `DONE`
- *                       the writers; after the writers the finalizer, any
+ *                       the writers; after the writers the extensions; after
+ *                       them the finalizer, any
  *                       return of it taken as done; after it the commit of
- *                       the writers' files and the outcome. Each
+ *                       the writers' and extensions' files and the outcome. Each
  *                       stage, the full test run and the fix is followed by
  *                       its own commit before the next step. Never a second
  *                       review.
@@ -290,8 +329,8 @@
  *                       settles it; its FILES are added to changed.md either
  *                       way. The second in a row is a step that did not
  *                       finish, and no user is asked: what it left in the tree
- *                       is committed, no later stage, test run, review, fix
- *                       or writer runs, the outcome is written with `##
+ *                       is committed, no later stage, test run, review, fix,
+ *                       writer or extension runs, the outcome is written with `##
  *                       Unfinished` and no phase marked, the finalizer and
  *                       the commit of the outcome follow, and END ends on
  *                       `/viber:intent <outcome>`. The commits made before it
@@ -307,8 +346,23 @@
  *                       rules writer when
  *                       `build.rules` of .claude/viber.yml is not `false` and
  *                       a listed path matches a `paths:` glob of a rule under
- *                       .claude/rules/. Neither: the finalizer. They return in
- *                       any order; the finalizer follows the last.
+ *                       .claude/rules/. Neither: the extensions. They return in
+ *                       any order; the extensions follow the last.
+ *              extensions: the entries of `build.extensions` of
+ *                       .claude/viber.yml, as the build of spec-implementor
+ *                       runs them: an entry is a step of its own, one with
+ *                       `parallel: true` joins the parallel entry right
+ *                       before it; the steps run in file order, the agents of
+ *                       one step together, the next step after the last
+ *                       return of the one before. An entry that is no agent
+ *                       name, or has no .claude/agents/<name>.md, is noted
+ *                       and not run. A return's word is the one after
+ *                       `VERDICT:`: `WRITTEN` with FILES records its paths,
+ *                       none of `before`, for the commit after the finalizer;
+ *                       `NONE` records nothing; any other word is noted and
+ *                       the run goes on. No step, or none left: the
+ *                       finalizer. A run with a step that did not finish
+ *                       sends none.
  *              protect: `before` is never the writers': never measured,
  *                       listed as `W`, restored or removed.
  *              limits : on each return, the net growth in bytes since
@@ -335,8 +389,9 @@
  *                       the next step follows its return, or the `DONE` at
  *                       once when it holds no path. After the finalizer: the
  *                       files a writer changed since entering the writers
- *                       step and may write, none of `before`, then the
- *                       outcome. A path holding
+ *                       step and may write, none of `before`, then the paths
+ *                       the extensions reported that differ from HEAD, then
+ *                       the outcome. A path holding
  *                       a blank, a comma or an apostrophe is in none: the
  *                       commit skill cannot read it in a list. The script never reads what the skill
  *                       returned: a commit is made when HEAD moved.
