@@ -1,12 +1,12 @@
 ---
 name: simple-plan
 description: Run only by the intent and fixer skills.
-allowed-tools: EnterPlanMode, ExitPlanMode, Write
+allowed-tools: EnterPlanMode, ExitPlanMode, Write, Agent, Read, Edit
 ---
 
 # simple-plan
 
-Hand the confirmed understanding to a fresh context as a plan. Plan mode's own workflow does not apply: read no file, dispatch no agent, ask nothing.
+Hand the confirmed understanding to a fresh context as a plan. Plan mode's own workflow does not apply: its only dispatch is the one agent `viber:simple-reviewer`, and it asks nothing.
 
 1. Call `EnterPlanMode` unless plan mode is already on.
 2. Write the plan to the plan file. It is all `simple-implementor` will know:
@@ -19,4 +19,16 @@ Hand the confirmed understanding to a fresh context as a plan. Plan mode's own w
    - With parts: after the facts, `## Phases`: the facts shared by the phases, then every phase in build order as a heading `### P<n> - <title>`, ` (built)` appended to a built one, followed by its behaviours as `- ` lines. The facts and stages carry the current phase only, the first one not marked built.
    - After the facts, one heading `## <n>. <goal>` per stage, numbered from 1 in order, and under it a line `Files: <paths, comma-separated>` only when the conversation named the files of that stage. Nothing else goes under a heading.
    - Each stage a part a sub-agent can finish and check alone, ordered so a stage needs only the stages before it. A plan that fits one stage gets one.
-3. Call `ExitPlanMode`.
+3. Dispatch `viber:simple-reviewer` exactly once for this plan, whichever skill invoked you. Its prompt holds these two lines, where `<session-id>` is the manifest's `<session-id>`:
+   ```
+   plan: <the path of the plan file>
+   report: .temp/viber/<session-id>/simple-plan/review.md
+   ```
+   Its return holds `VERDICT: PASS | FAIL` and `REVIEW: <the path written>`.
+   - On `VERDICT: PASS`: go to step 4 at once. Do not read the review file.
+   - On `VERDICT: FAIL`: read the file the `REVIEW:` line names and fix the plan file once, then go to step 4. Dispatch no second review. Fix the critical problems only, and keep the format of step 2. Take from the review only:
+     - a fact proven in the code with its path: a corrected path or a corrected fact about the code;
+     - a change of layout: reordering stages, or adding a stage for a behaviour the conversation already settled.
+     A finding whose fix needs a choice between behaviours stays unfixed: the plan stays as written at that place.
+   - No `VERDICT:` line, or a failed dispatch: the plan stays unchanged. Dispatch no second review and go to step 4.
+4. Call `ExitPlanMode`. Whatever the review returned, the skill asks the user nothing and ends no turn before this call. In the message that calls it, add one line per unfixed problem, or on a return with no verdict one line that says the plan review returned no verdict. A passing review adds no line.
