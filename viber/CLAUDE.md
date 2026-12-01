@@ -11,7 +11,7 @@
 
 ## Config and temp files
 
-- `.claude/viber.yml` has no YAML parser: `linesOf` in `spec-implementor/scripts/lib/build-config.ts` (keys by indent, ` #` comments cut, quotes stripped), the awk of `spec/scripts/spec-paths.sh` and the `^schema:` grep of `session-start.sh`. Flow style, anchors and multi-line values are not read. Only `bootstrap.sh` (a seed copy) and `extension.ts` write it.
+- `.claude/viber.yml` has no YAML parser: `linesOf` in `spec-implementor/scripts/lib/build-config.ts` (keys by indent, ` #` comments cut, quotes stripped), the awk of `spec/scripts/spec-paths.sh` and the `^schema:` grep of `session-start.sh`. Flow style, anchors and multi-line values are not read. Only `bootstrap.sh` (a seed copy), setup's `reset-file.sh` (the template over it, on the user's choice) and `extension.ts` write it.
 - `session-start.sh` compares the project's `schema:` with that of `skills/setup/templates/viber.yml` and tells the user to align or update.
 - `branching:` of the setup template has no reader in the plugin.
 - Setup ignores only `.temp/`: scripts keep run state in `.temp/viber/<id>/`, skills their scratch files in `.temp/viber/<kind>/`. The build refuses a coder's `FILES` path under `.temp/` and never reports `.temp/` as left uncommitted.

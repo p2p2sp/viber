@@ -2,7 +2,9 @@
 #
 # bootstrap.sh - seeds the host project for a viber run. Idempotent: it
 # never overwrites a file the project already carries, so a second run is a
-# no-op that still reports the truth.
+# no-op that still reports the truth. A file that differs from its template is
+# named in an `ASK:` line: the skill asks the user, and only the command of
+# the user's choice replaces it.
 #
 # It is one script rather than a handful of inline commands because a `!` preload
 # is permission-checked as ONE command: a compound `test && cp && grep` would ask
@@ -18,14 +20,17 @@
 #   env    : none.
 #   writes : <root>/.claude/viber.yml (copied from templates/viber.yml
 #                                      only when absent; an existing one is
-#                                      never read or changed)
+#                                      never changed, only compared byte for
+#                                      byte with the template)
 #            <root>/.gitignore        (seeded from templates/gitignore.txt when the
 #                                      project has none, otherwise ".temp/" is
-#                                      appended only when no rule ignores it)
+#                                      appended only when no rule ignores it;
+#                                      then compared byte for byte with the
+#                                      template)
 #   reads  : <root>/.claude/settings.json (never written - compared byte for
 #                                      byte with templates/settings.json; the
-#                                      skill asks reset or merge only when it
-#                                      differs)
+#                                      skill asks merge, reset or keep only
+#                                      when it differs)
 #            <root>/CLAUDE.md         (existence only, never read, never written -
 #                                      the skill reads its content through the
 #                                      absolute path printed below)
@@ -36,24 +41,35 @@
 #            verbatim and never re-verifies them. The settings line is
 #            exactly "settings.json: absent", "settings.json: matches the template
 #            (left untouched)" (byte-identical to the template) or
-#            "settings.json: present" (any difference, or the template missing).
+#            "settings.json: present (left untouched)" (any difference, or the
+#            template missing).
 #            The CLAUDE.md line is exactly
 #            "CLAUDE.md: present - <root>/CLAUDE.md" (<root> as
 #            `git rev-parse --show-toplevel` prints it, or the cwd base outside a
 #            repository) or "CLAUDE.md: missing".
 #            After the gh line, the refs line `refs: <plugin root>/references`,
-#            the plugin's shared references directory, then at most one
-#            directive line, <plugin root> being the directory three levels
-#            above this script's own, spelled as the script was invoked
+#            the plugin's shared references directory, then the directive
+#            lines, in this order, <plugin root> being the directory three
+#            levels above this script's own, spelled as the script was invoked
 #            (plugin-root.sh: `C:/...` for `C:\...` or `C:/...`, `/c/...` for
-#            `/c/...`): for "settings.json: present",
-#            `ASK: merge -> "<plugin
+#            `/c/...`). An `ASK:` line reads
+#            `ASK: <file> | <option> -> <command> | ... | keep`, the last
+#            option carrying no command:
+#            for an existing viber.yml that differs from its template,
+#            `ASK: viber.yml | reset -> "<plugin
+#            root>/skills/setup/scripts/reset-file.sh" viber.yml | keep`;
+#            for a .gitignore that differs from its template after the append,
+#            `ASK: .gitignore | reset -> "<plugin
+#            root>/skills/setup/scripts/reset-file.sh" .gitignore | keep`;
+#            for "settings.json: present (left untouched)",
+#            `ASK: settings.json | merge -> "<plugin
 #            root>/skills/setup/scripts/merge-settings.sh" "<plugin
 #            root>/skills/setup/templates/settings.json" | reset -> "<plugin
 #            root>/skills/setup/scripts/merge-settings.sh" --reset "<plugin
-#            root>/skills/setup/templates/settings.json"`; for "settings.json:
-#            absent", the merge command alone as `RUN: ...`; none for a settings
-#            file matching the template.
+#            root>/skills/setup/templates/settings.json" | keep`; for
+#            "settings.json: absent", the merge command alone as `RUN: ...`.
+#            No line for a file matching its template, or one whose template
+#            is missing (settings.json excepted).
 #   exit   : ALWAYS 0. A preload that exits non-zero aborts the whole skill load,
 #            and a project that refuses one of these files is not a broken setup.
 #
@@ -70,8 +86,12 @@ if [ -z "$root" ] || [ ! -d "$root" ]; then
 fi
 
 cfg="$root/.claude/viber.yml"
+ask_cfg=0
 if [ -f "$cfg" ]; then
   echo "viber.yml: already present (left untouched)"
+  if [ -f "$template" ] && ! cmp -s "$template" "$cfg"; then
+    ask_cfg=1
+  fi
 elif [ ! -f "$template" ]; then
   echo "viber.yml: template missing at $template - nothing written"
 else
@@ -111,10 +131,15 @@ else
     echo ".gitignore: could not write $ignore"
   fi
 fi
+# Compared after the append: one just created from the template matches it.
+ask_ignore=0
+if [ -f "$ignore" ] && [ -f "$template_gitignore" ] && ! cmp -s "$template_gitignore" "$ignore"; then
+  ask_ignore=1
+fi
 
 # Reported, never written: merge-settings.sh owns this file, and an existing one
-# that differs from the template makes the skill ask whether to reset it or
-# merge into it. A byte-identical one has nothing to merge or reset, so the
+# that differs from the template makes the skill ask whether to merge into it,
+# reset it or keep it. A byte-identical one has nothing to merge or reset, so the
 # question is skipped. A byte compare needs no node; a file that differs only in
 # formatting is reported present and asked about, never silently passed.
 settings="absent"
@@ -124,7 +149,7 @@ if [ -f "$root/.claude/settings.json" ]; then
     echo "settings.json: matches the template (left untouched)"
   else
     settings="present"
-    echo "settings.json: present"
+    echo "settings.json: present (left untouched)"
   fi
 else
   echo "settings.json: absent"
@@ -146,16 +171,23 @@ else
   echo "gh: missing - install the GitHub CLI (https://cli.github.com), then run gh auth login"
 fi
 
-# The directive line the skill acts on as printed. Every command path is the
+# The directive lines the skill acts on as printed. Every command path is the
 # plugin root, three directories above this script's own, in the spelling the
 # script was invoked by (plugin-root.sh).
 . "$here/../../../scripts/plugin-root.sh"
 plugin_root="$(plugin_root_of "$0" 3)"
 merge_cmd="\"$plugin_root/skills/setup/scripts/merge-settings.sh\""
+reset_cmd="\"$plugin_root/skills/setup/scripts/reset-file.sh\""
 settings_tpl="\"$plugin_root/skills/setup/templates/settings.json\""
 echo "refs: $plugin_root/references"
+if [ "$ask_cfg" = 1 ]; then
+  echo "ASK: viber.yml | reset -> $reset_cmd viber.yml | keep"
+fi
+if [ "$ask_ignore" = 1 ]; then
+  echo "ASK: .gitignore | reset -> $reset_cmd .gitignore | keep"
+fi
 case $settings in
-  present) echo "ASK: merge -> $merge_cmd $settings_tpl | reset -> $merge_cmd --reset $settings_tpl" ;;
+  present) echo "ASK: settings.json | merge -> $merge_cmd $settings_tpl | reset -> $merge_cmd --reset $settings_tpl | keep" ;;
   absent) echo "RUN: $merge_cmd $settings_tpl" ;;
 esac
 
