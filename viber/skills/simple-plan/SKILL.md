@@ -31,4 +31,4 @@ Hand the confirmed understanding to a fresh context as a plan. Plan mode's own w
      - a change of layout: reordering stages, or adding a stage for a behaviour the conversation already settled.
      A finding whose fix needs a choice between behaviours stays unfixed: the plan stays as written at that place.
    - No `VERDICT:` line, or a failed dispatch: the plan stays unchanged. Dispatch no second review and go to step 4.
-4. Call `ExitPlanMode`. Whatever the review returned, the skill asks the user nothing and ends no turn before this call. In the message that calls it, add one line of text that names the unfixed problems, or on a return with no verdict one line that says the plan review returned no verdict. A passing review adds no line.
+4. Call `ExitPlanMode`. Whatever the review returned, the skill asks the user nothing and ends no turn before this call. In the message that calls it, add one line of text that names the unfixed problems. On a return with no `VERDICT:` line, or on a failed dispatch, that one line says the plan review returned no verdict instead. A passing review adds no line.
