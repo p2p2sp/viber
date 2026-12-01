@@ -67,13 +67,15 @@ function written(task: Task): string {
 /**
  * The landed plan text: the hand-off line, the title, the spec, the plan's own
  * path, the run's issue when it has one, the staged decision records, the
- * waves, then each task with its model.
+ * draft's `Dropped:` lines, the waves, then each task with its model.
  * Accepting a plan clears the context, so its text alone tells the build which
- * file to run and which records to move.
+ * file to run and which records to move. A `Dropped:` line switches the map
+ * check off for one entry: it stays in the plan, where the reviewer and the
+ * user read it.
  */
 function landedText(plan: Plan, spec: string, path: string, issue: string | null, records: string[], tree: string[]): string {
   const waves = wavesOf(orderOf(plan.tasks, tree));
-  const out = ["Invoke the viber:spec-implementor skill to implement this plan.", "", `# ${plan.title}`, "", `Spec: ${spec}`, `Plan: ${path}`, ...(issue === null ? [] : [`Issue: ${issue}`]), ...records.map((record) => `ADR: ${record}`), "", "## Order", ""];
+  const out = ["Invoke the viber:spec-implementor skill to implement this plan.", "", `# ${plan.title}`, "", `Spec: ${spec}`, `Plan: ${path}`, ...(issue === null ? [] : [`Issue: ${issue}`]), ...records.map((record) => `ADR: ${record}`), ...plan.dropped.map((entry) => `Dropped: ${entry.value}`), "", "## Order", ""];
   waves.forEach((wave, index) => out.push(`- Wave ${index + 1}: ${wave.map((num) => `T${num}`).join(", ")}`));
   out.push("", "## Tasks");
   for (const task of plan.tasks) {

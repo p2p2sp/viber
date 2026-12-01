@@ -43,7 +43,7 @@
  *             <text>` for an `OPEN:` line of the draft, `FIX: <T<n> | line
  *             <n> | R<n> | map line <n>>: <problem>` for a broken rule.
  *             A draft is `# <title>`, optional `OPEN:` lines and `Dropped:
- *             <map path> | <reason>` lines, `## Tasks`, then
+ *             <map path> | <Out of scope item>` lines, `## Tasks`, then
  *             `### T<n> - <title>` blocks numbered from 1, a title of at most
  *             64 characters (the subject of the task's commit). A block holds the
  *             fields Delivers, Covers, Files, Blocked-by, TDD, Tests, Seam,
@@ -95,8 +95,11 @@
  *                            matches. An entry naming a decision record the
  *                            adr agent writes (as in Files), or holding a
  *                            placeholder (as in Files), or whose path a
- *                            `Dropped:` line of the draft names, is skipped;
- *                            the landed plan carries no `Dropped:` line.
+ *                            `Dropped:` line of the draft names, is skipped.
+ *                            The script does not judge a `Dropped:` line:
+ *                            `land` carries it into the plan, where the plan
+ *                            reviewer holds its item to the spec's Out of
+ *                            scope.
  *     land  : the lines of `check` when the draft fails it, nothing written.
  *             Else `LANDED: <plan>` and `changed: all | none | T<n>,T<n>`:
  *             the tasks whose text differs from the plan <plan> held before,
@@ -105,7 +108,8 @@
  *             plan.`, the title, `Spec: <path>`, `Plan: <plan>`, `Issue:
  *             <#n or link>` when an <issue> is given, one `ADR: <path>` line per `.md` file of <work>/adr (each path
  *             repo-relative inside the tree; build.ts moves those files to
- *             docs/adr/ at its start), `## Order` with one `- Wave
+ *             docs/adr/ at its start), each `Dropped:` line of the draft as
+ *             written, `## Order` with one `- Wave
  *             <k>: T<n>, T<n>` line per wave, then `## Tasks` with each block
  *             as written plus a `Model:` line above `DoD:`.
  *             Model: opus on a task carrying `Hard:`, haiku on TDD none

@@ -20,6 +20,7 @@ Judge whether coders would together deliver the `spec:` file, each seeing only: 
 - Hard: the line names concurrency or ordering, security or cryptography, an algorithm whose correctness spans several modules, or a migration of data in use, and the task has it. A task leaving its coder a design choice without the line is a finding.
 - UI: a task that builds or changes what a user sees has the line, unless it covers the `R` naming `prototype.html`. A task with no such surface carrying it is a finding.
 - Alone: a coder holding only that finishes the task without changing a `DoD` clause or a file outside `Files`, bar a file whose name is known only when it is made (a stamped migration): a `DoD` clause places it and `Files` leaves it out. `Blocked-by` names every task whose result it needs. A task that tells its coder to stage, commit, push or otherwise change git state is a critical finding: the build commits each task's files and a coder's git is read-only. An `R` only a git operation can deliver, which an `answers:` line leaves to the user outside the build, is delivered by a `DoD` clause that only checks the result with read-only git (`status`, `diff`, `log`, `show`): the coder need not make that clause true, and its task stands alone.
+- Dropped: a `Dropped: <path> | <item>` line of the plan takes a file of the code map out of every task. Its `<item>` is an item of the spec's Out of scope, and no `R` asks for what that item names. A line failing either is a critical finding, named `Dropped`, on every review, with `changed:` too: its fix is to delete the line and put `<path>` in the `Files` of the task whose `DoD` changes it.
 
 Field format, ids, paths, `## Order` and `Model:` are checked by a script: skip them.
 
@@ -34,7 +35,7 @@ Write to `report:`; when a plan-mode notice names a plan file as yours, write th
 ```
 VERDICT: PASS | FAIL
 
-F1 - <T3 | R2>
+F1 - <T3 | R2 | Dropped>
 Problem: <one sentence>
 Plan: "<quoted line>" | missing
 Spec: R<n> "<quoted line>" | none

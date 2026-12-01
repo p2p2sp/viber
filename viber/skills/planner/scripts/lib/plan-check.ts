@@ -161,12 +161,13 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
  * refuses a task holding it. So is an entry holding a placeholder (`<`, `>`,
  * `{`, `}`, `yyyy`), a name known only when the file is made, which `checkPlan`
  * refuses too. So is an entry whose path a `Dropped:` line of the draft names:
- * the spec puts its change out of scope.
+ * the spec puts its change out of scope, and the plan reviewer judges that
+ * claim on the landed line.
  */
 export function checkMap(plan: Plan, map: string, tree: string[], records: string[] = []): string[] {
   const owned = new Set<string>();
   for (const task of plan.tasks) for (const file of ownedFiles(task, tree)) owned.add(file);
-  const dropped = new Set(plan.dropped.map((entry) => mapPath(entry.value)));
+  const dropped = new Set(plan.dropped.map((entry) => mapPath(entry.value.split("|")[0])));
   const fix: string[] = [];
   map.split(/\r?\n/).forEach((line, index) => {
     if (line.trim() === "" || line.trimStart().startsWith("#")) return;

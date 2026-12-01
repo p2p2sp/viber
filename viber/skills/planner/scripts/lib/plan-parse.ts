@@ -34,7 +34,7 @@ export interface Plan {
   title: string | null;
   /** The `OPEN:` lines above `## Tasks`. */
   open: Field[];
-  /** The paths of the `Dropped: <map path> | <reason>` lines above `## Tasks`: code-map entries whose change the spec puts out of scope. */
+  /** The `Dropped: <map path> | <Out of scope item>` lines above `## Tasks`, the label cut: code-map entries whose change the spec puts out of scope. */
   dropped: Field[];
   /** The other written lines above `## Tasks`, the title left out. */
   above: number[];
@@ -64,7 +64,7 @@ export function parsePlan(text: string): Plan {
       else if (line.trim() === "") return;
       else if (!titleSeen && /^# \S/.test(line)) plan.title = line.slice(2).trim();
       else if (/^OPEN:/.test(line)) plan.open.push({ value: line.slice(5).trim(), line: n });
-      else if (/^Dropped:/.test(line)) plan.dropped.push({ value: line.slice(8).split("|")[0].trim(), line: n });
+      else if (/^Dropped:/.test(line)) plan.dropped.push({ value: line.slice(8).trim(), line: n });
       else plan.above.push(n);
       titleSeen = true;
       return;
