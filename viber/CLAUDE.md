@@ -22,6 +22,7 @@
 - `globRegex` (`planner/scripts/lib/plan-order.ts`) matches both plan `Files` globs and rule `paths:` globs: a change moves task order and rule matching together.
 - A task never creates a record under `docs/adr/`: the `adr` agent runs beside the mappers and names it by its own stamp, so a mapper's `+docs/adr/...` guess is never the staged file and `treeCheck` holds the task. `checkPlan` refuses the entry, `checkMap` skips it, `plan-mapper` writes `none | ...` for that R.
 - A `Files` entry never holds a placeholder for a name known only at creation (`<yyyyMMddHHmm>`): `treeCheck` takes the name literally and holds the task. `checkPlan` refuses it, `checkMap` skips it; the coder reports that file in `FILES:`.
+- A map entry whose change the spec puts out of scope holds in no task's `Files`: `plan-writer` names it in a `Dropped: <path> | <item>` line above `## Tasks` (never `OPEN:`), `checkMap` skips it, and the landed plan carries no such line.
 
 ## Pull request feedback
 
