@@ -30,6 +30,9 @@ Write the result to `draft:`. When a plan-mode notice names a plan file as yours
 - A coder finishes a task in one context. A task carrying two behaviours: split it by behaviour. Never split one behaviour to make a task smaller.
 - Every `R` of the spec is delivered by the `DoD` of a task covering it. A task delivers nothing the spec lacks.
 - An `R` ending in `[REMOVES - reason: ...]` (in an old spec `[REMOVED - reason: ...]`) or in `[CHANGED - was: ...]` is work a task must deliver, never a requirement struck from the spec.
+- No task tells its coder to stage, commit, push or otherwise change git state: the build commits each task's files.
+- An `R` only a git operation can deliver: one `OPEN:` line. On an answer that the user does it outside the build, the `R` stays in the `Covers` of a task whose `DoD` clause only checks the result with read-only git (`status`, `diff`, `log`, `show`); when the operation is not there at build time the coder returns `BLOCKED` and the build holds that task and the ones behind it.
+- An `R`, or the part of one, saying only that the project builds or that the full test suite is green is delivered by the close of the build: it stays in the `Covers` of the last task with no clause and no `Verify` for it. A narrower condition in that `R` (a named project within a time limit) still needs its clause.
 
 ## Order
 
