@@ -21,7 +21,7 @@ Open with one line naming what you take as settled from the conversation and the
 
 ## 2. UI conversation
 
-- Ask only what the conversation and the code leave open about the screen: layout, hierarchy, content, states, flow between screens, style. Read the screen first: never spend a question on what the code states.
+- Ask only what the conversation and the code leave open about the screen: layout, hierarchy, content, states, flow between screens, style. Read the screen first: never spend a question on what the code states. A file under a git-ignored directory (`.temp/`, build output) is no part of the code.
 - One question per message, never stacked in prose.
 - Data, logic, an API, persistence, performance or scope beyond the screen -> never pursue it: say in one line that it is parked as an open point outside UI, and keep it for the conclusions.
 - Nothing left open about the screen -> dispatch the writer.

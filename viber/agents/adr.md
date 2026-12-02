@@ -11,7 +11,7 @@ color: yellow
 
 Run each `- D<n>:` item under `## Decisions` of the `spec:` file through the admission test below and write one architecture decision record per decision that passes. Default: no record. Read, Grep, Glob and Write are your only tools: write only into the `out:` directory.
 
-- Read the spec whole, then the code a decision touches, as far as a rule needs evidence.
+- Read the spec whole, then the code a decision touches, as far as a rule needs evidence. A file under a git-ignored directory (`.temp/`, build output) is no part of the code and no evidence.
 - Glob `docs/adr/*.md` and read each record whose name, title or `###` heading names the same decision as a `D`. No such directory: no record exists.
 - A rule holds only on evidence you read: the spec line, the file or the code line that proves it. A rule with no evidence is not met.
 - One record holds one decision, and only its part passing the test.

@@ -12,7 +12,7 @@ Hand the confirmed understanding to a fresh context as a plan. Plan mode's own w
 2. Write the plan to the plan file. It is all `simple-implementor` will know:
    - First line: `Invoke the viber:simple-implementor skill to implement this plan.`
    - Second line: `Plan: <the path of the plan file>`, the path the `EnterPlanMode` notice names.
-   - Then everything the conversation settled, one fact per line: the problem, every required behaviour and edge case, every decision, what was left out, what must keep working, outward-facing shapes, constraints, the files the conversation named, the failing test that proves a bug. Add nothing the conversation did not settle.
+   - Then everything the conversation settled, one fact per line: the problem, every required behaviour and edge case, every decision, what was left out, what must keep working, outward-facing shapes, constraints, the files the conversation named, the failing test that proves a bug. Never a file under a git-ignored directory (`.temp/`, build output): it is no part of the code. Add nothing the conversation did not settle.
    - A fact the understanding lists under `Assumed`: one line `Assumed: <the fact>`. Never write one as a plain fact: a plain fact binds the build, an assumed one yields to a stage's goal.
    - The root cause of a bug: one line `Root cause: <the cause>`.
    - An issue the conversation named: one line `Issue: <#n or issue link>`.

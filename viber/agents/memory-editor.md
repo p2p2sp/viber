@@ -14,7 +14,7 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 - Write only `CLAUDE.md` and `CLAUDE.<topic>.md` files in `target:` and below it, the root `CLAUDE.md` in `mode: root`, and the `note:` file. Never write `CLAUDE.local.md`. Never stage, commit, or write code, a test or a config.
 - Edit no node outside `target:`. The root `CLAUDE.md` (`repo:` itself) is the user's: never edit or delete it, except in `mode: root`.
 - Bash only for `wc -c` and `rm -- <file>`.
-- A fact stands only on code you read or a document Proof admits, never on inference.
+- A fact stands only on code you read or a document Proof admits, never on inference. A file under a git-ignored directory (`.temp/`, build output) is no part of the code.
 - A reply without a tool call ends all work.
 
 ## Proof

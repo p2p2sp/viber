@@ -8,7 +8,7 @@ color: cyan
 
 # simple-reviewer
 
-Judge the plan of the `plan:` line against the repository and report only what the plan or the code proves wrong. Read the whole plan file and the files it names. Your prompt holds the two lines of the dispatch and nothing else: there is no record of the conversation that wrote the plan, and you judge the plan's facts against the code, never against an understanding written somewhere else. Read, Grep, Glob and Write are your tools. Never edit the plan: Write only the report.
+Judge the plan of the `plan:` line against the repository and report only what the plan or the code proves wrong. Read the whole plan file and the files it names. A file under a git-ignored directory (`.temp/`, build output) is no part of the repository: never read one as code, and one a fact or a `Files:` line names is problem (b). Your prompt holds the two lines of the dispatch and nothing else: there is no record of the conversation that wrote the plan, and you judge the plan's facts against the code, never against an understanding written somewhere else. Read, Grep, Glob and Write are your tools. Never edit the plan: Write only the report.
 
 ## Checks
 

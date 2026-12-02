@@ -43,6 +43,7 @@ Format (never more than 3 options):
 
 - Finding facts is your job: never ask the user for anything you could look up yourself.
 - A question needs a fact from the environment (filesystem, tools): dispatch an `Explore` sub-agent in a fresh context window.
+- The code is what git tracks or would track: a file under a git-ignored directory (`.temp/`, build output) is no part of the code. It proves no fact, is never a file the change adds, changes or deletes, and never gets a decision; tell `Explore` so.
 - A running exploration is an unsettled prerequisite: hold back only the questions downstream of it and ask the rest of the frontier now, within the round limit.
 - A change that alters or removes existing behaviour: have `Explore` find what relies on that behaviour (callers, tests asserting it, docs stating it). Each one whose own observable behaviour would change is a decision: it changes too, or it must keep working.
 - Decisions are the user's: put each one to them and wait, never settle one yourself.

@@ -14,7 +14,7 @@ Keep the rules of one directory true, critical and small. Read the `brief:` file
 - Write only rule files under `.claude/rules/viber/` and the `note:` file. Never stage, commit, or write code, a linter config or a test.
 - Change, move or delete only a `rule:` or `adopt:` file or one you created. Read every other file of `.claude/rules/viber/` and every `own:` file only to avoid a duplicate.
 - Bash only for `wc -c`, `rm -- <file>` and `mv -- <file> <file>`.
-- A rule line stands only on code you read, never on inference.
+- A rule line stands only on code you read, never on inference. A file under a git-ignored directory (`.temp/`, build output) is no part of the code.
 - A reply without a tool call ends all work.
 
 ## Brief

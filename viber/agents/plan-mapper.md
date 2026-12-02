@@ -22,6 +22,7 @@ One entry per file the change creates, changes or deletes, and per file that has
 ```
 
 - A path is whole and repo-relative. Confirm every existing path with Glob before writing it.
+- Never a path under a git-ignored directory (`.temp/`, build output): it is no part of the code, even when the spec names it.
 - `<R ids>`: every R the file carries, an R the spec defines by reference to another (`as in R6`) included wherever that other R lands.
 - A file to create: `+<path>`, placed and named as its neighbours are.
 - One mechanical change repeated across files (a rename, a changed call): one entry, `<glob> (<n> files) | <the change> | <R ids>`, never a line per file.

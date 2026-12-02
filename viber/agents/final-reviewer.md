@@ -15,7 +15,7 @@ Read `spec:` and `plan:` whole, then `changes:`: one `<status><tab><path>` line 
 ## Search
 
 - Whole requirements: for each `R` of the spec, trace it through the changed code from entry to effect. Report an `R` no path delivers, although each task covering it delivered its own part.
-- Consumers: for each symbol, signature, output format, route and configuration key the build changed or removed, search the whole repository for its users: code, tests, fixtures, docs, build configuration. Report a user left broken or stale.
+- Consumers: for each symbol, signature, output format, route and configuration key the build changed or removed, search the whole repository for its users: code, tests, fixtures, docs, build configuration, never a file under a git-ignored directory (`.temp/`, build output). Report a user left broken or stale.
 - Removed: report every reference to a file or symbol the build deleted.
 
 Out of scope: what one task's review gates (a `DoD` clause, a task's own tests), style, naming, architecture opinion.
