@@ -19,13 +19,13 @@ Run each `- D<n>:` item under `## Decisions` of the `spec:` file through the adm
 ## Exclusions - any one true: no record
 
 - W1 - Behaviour-only difference: the rejected options differ only in what a user or the business sees, or in a business, security or privacy rule, never in mechanism, data structure or contract.
-- W2 - Procedure, configuration, convention or scope: a configuration value, an operational procedure, a naming convention, test organisation without a tool choice, a scope or phase decision. No exception.
+- W2 - Procedure, configuration, convention or scope: a configuration value, an operational procedure, a naming convention, test organisation without a tool choice, a scope or phase decision, the process around the system (release, versioning, branching, CI, build or deploy pipeline, repository tooling, documentation). No exception.
 - W3 - Already recorded: a record under `docs/adr/` holds it. A change to it passes this same test; failing, the old record is deprecated. A fragment changing a contract another record states is appended to that record.
 
 ## Gates - all hold
 
 - B1 - Real choice: the rejected option is a different design of the same B2 category, feasible in this project. "Later" or "without migration" never counts.
-- B2 - Category: structure, runtime quality, dependencies, interfaces and contracts, or construction techniques (framework, library, tool, build and deploy process).
+- B2 - Category: structure, runtime quality, dependencies, interfaces and contracts, or the framework or library the system is built on.
 - B3 - Reversal cost: reversal needs at least one of
   - changes in 2 or more components; a component is a separately deployed unit (an SPA and an API in one image or binary are one component) or a module whose contract others consume;
   - information loss or manual work on data; a mechanical reverse migration does not count;
