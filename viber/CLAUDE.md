@@ -15,7 +15,7 @@
 - `session-start.sh` compares the project's `schema:` with that of `skills/setup/templates/viber.yml` and tells the user to align or update.
 - `branching:` of the setup template has no reader in the plugin.
 - Setup ignores only `.temp/`: scripts keep run state in `.temp/viber/<id>/`, skills their scratch files in `.temp/viber/<kind>/`. The build refuses a coder's `FILES` path under `.temp/` and never reports `.temp/` as left uncommitted.
-- A file under a git-ignored directory is no part of the code: every prompt that reads the code to plan, review, audit or document it says so (intent, fixer, simple-plan, ui-prototype, plan-mapper, simple-reviewer, adr, lens-auditor, final-reviewer, memory-editor, rules-editor). A new reader of the code says it too.
+- A file under a git-ignored directory is no part of the code: every prompt that reads the code to plan, review, audit or document it says so (intent, spec, fixer, simple-plan, ui-prototype, plan-mapper, simple-reviewer, adr, lens-auditor, final-reviewer, memory-editor, rules-editor). A new reader of the code says it too.
 
 ## Cross-skill code
 

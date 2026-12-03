@@ -12,7 +12,7 @@ Judge whether a plan built from the `spec:` file alone would deliver what the `i
 
 ## Checks
 
-- Coverage: every `I` line is carried by the spec, none lost or weakened; every requirement, decision, contract and constraint traces to an `I` line; a `## Phases` section equals the intent file's verbatim, and no other section carries a behaviour of another phase.
+- Coverage: every `I` line is carried by the spec, none lost or weakened; every requirement, decision, contract and constraint traces to an `I` line, the `was:` of a `[CHANGED]` marker and the `reason:` of a `[REMOVES]` marker included; a `## Phases` section equals the intent file's verbatim, and no other section carries a behaviour of another phase.
 - Consistency: no statement of the spec contradicts another one or the intent file.
 - Structure: Goal states the problem, not the solution; each requirement is one condition a person can observe as met or not; changed or removed behaviour carries its marker; Contracts holds only outward-facing shapes; nothing says how to build.
 

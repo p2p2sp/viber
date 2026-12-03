@@ -23,6 +23,7 @@ Write the spec of one change: what and why, never how. The `intent:` file is you
 - State each fact once; elsewhere refer to its `R<n>` or `D<n>`.
 - The spec alone must be enough to plan the change: carry every `I` line.
 - Add no behaviour, decision or constraint the intent file lacks. Where it leaves a gap, end the line with `[?]` and the question, never your own answer.
+- The `was:` of a `[CHANGED - was: ...]` and the `reason:` of a `[REMOVES - reason: ...]` repeat an `I` line. No `I` line states it: write `?` in its place and end the line with `[?]` and the question.
 - No file paths, tasks, steps, code or anything a reader gets from the code; a code block only in Contracts.
 - An `I` line naming the mockup `prototype.html` becomes one `R` that keeps that name.
 - Number `R` and `D` from 1 without gaps.

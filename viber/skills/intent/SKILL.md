@@ -45,6 +45,7 @@ Format (never more than 3 options):
 - A question needs a fact from the environment (filesystem, tools): dispatch an `Explore` sub-agent in a fresh context window.
 - The code is what git tracks or would track: a file under a git-ignored directory (`.temp/`, build output) is no part of the code. It proves no fact, is never a file the change adds, changes or deletes, and never gets a decision; tell `Explore` so.
 - A running exploration is an unsettled prerequisite: hold back only the questions downstream of it and ask the rest of the frontier now, within the round limit.
+- Before an option asks for a behaviour, read in this session (yourself or `Explore`) the code that would carry it: the option states how it works today, never from memory or from a neighbouring piece of code. The code already does it: it is no option, tell the user it exists.
 - A change that alters or removes existing behaviour: have `Explore` find what relies on that behaviour (callers, tests asserting it, docs stating it). Each one whose own observable behaviour would change is a decision: it changes too, or it must keep working.
 - Decisions are the user's: put each one to them and wait, never settle one yourself.
 - A limit (what stays unchanged, what is left out) is a decision. Before putting it to the user, have `Explore` check that every required behaviour can be built within it: each file the change adds or moves has a home that can reference what it needs.

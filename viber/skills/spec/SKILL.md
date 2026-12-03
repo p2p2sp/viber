@@ -21,6 +21,7 @@ Turn the confirmed understanding of one change into a checked, reviewed spec fil
 1. Dispatch `viber:spec-writer` with `intent: <path>`, `spec: <path>` and `template: ${CLAUDE_SKILL_DIR}/references/spec-template.md`. It returns `SPEC: <path>`.
 2. Run `"${CLAUDE_SKILL_DIR}/scripts/spec-check.sh" <spec path>` after every writer return, until it prints `PASS`.
    - `OPEN:` lines are gaps the interview left: put each to the user, append the answers to the intent file as new `I` lines, numbered after its highest `I`, above `## Phases` when it has one.
+     - A gap asking how the code works today is never the user's: have `Explore` read it from the code (a file under a git-ignored directory is no part of the code) and append the fact as an `I` line. The code already does what an `I` line asks for: say so in that line and tell the user.
      - A question covers every `I` line using the term it asks about; the new `I` line names them.
      - An answer removing or changing what another `I` line or answer relies on: ask the user what replaces it, append that answer too.
    - Then dispatch the writer again with the same three lines plus `fix:`, the script's output and one `carry I<n>` line per appended `I` line.
