@@ -8,12 +8,12 @@
 - T4 - Cut from the last known base when the fetch fails: done 642ac13
 - T5 - Carry uncommitted changes to the new branch or create nothing: done db20d05
 - T6 - Put an issue given as #N or a link into the branch name: done 9f4b555
-- T7 - Take the slug from the issue title when no text is given: done
-- T8 - Ask for the type when the first word names none: todo
+- T7 - Take the slug from the issue title when no text is given: done 37e78bc
+- T8 - Ask for the type when the first word names none: review
 - T9 - Ask what the branch is for when no text or issue is given: todo
 - T10 - Ask for another text when no slug comes out: todo
 - T11 - Document /viber:branch in the README: done abbea35
-- T12 - Name the shared branching code in the plugin's CLAUDE.md: todo
+- T12 - Name the shared branching code in the plugin's CLAUDE.md: done
 
 ## Phases
 
