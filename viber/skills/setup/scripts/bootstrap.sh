@@ -47,7 +47,11 @@
 #            "CLAUDE.md: present - <root>/CLAUDE.md" (<root> as
 #            `git rev-parse --show-toplevel` prints it, or the cwd base outside a
 #            repository) or "CLAUDE.md: missing".
-#            After the gh line, the refs line `refs: <plugin root>/references`,
+#            After the gh line, the branching line, what branching.sh prints:
+#            "branching: present (left untouched)" when viber.yml carries a
+#            `branching:` group, no line otherwise or when branching.sh cannot
+#            be started (it starts no gh; the script exits 0 either way).
+#            Then the refs line `refs: <plugin root>/references`,
 #            the plugin's shared references directory, then the directive
 #            lines, in this order, <plugin root> being the directory three
 #            levels above this script's own, spelled as the script was invoked
@@ -179,6 +183,9 @@ plugin_root="$(plugin_root_of "$0" 3)"
 merge_cmd="\"$plugin_root/skills/setup/scripts/merge-settings.sh\""
 reset_cmd="\"$plugin_root/skills/setup/scripts/reset-file.sh\""
 settings_tpl="\"$plugin_root/skills/setup/templates/settings.json\""
+# Reported by branching.sh, which reads viber.yml and never writes it; a failed
+# start prints nothing and never stops the script.
+bash "$here/branching.sh" 2>/dev/null || true
 echo "refs: $plugin_root/references"
 if [ "$ask_cfg" = 1 ]; then
   echo "ASK: viber.yml | reset -> $reset_cmd viber.yml | keep"
