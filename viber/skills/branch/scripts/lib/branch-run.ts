@@ -33,17 +33,22 @@ function parseRest(words: string[]): { issue?: string; text: string } {
  * success `branch: <name>`, `base: <remote>/<base>`, `start: <commit>`, and
  * after a failed fetch (the branch cut from the last known base, no remote
  * check) a fourth line `note: ...`, and, for an issue given to a type whose
- * `name` has no `{issue}`, a last line `issue: ...`; any
- * refusal (a missing group, type or key, a taken name, local or remote) is one `STOP: <reason>` line with nothing created.
+ * `name` has no `{issue}`, a last line `issue: ...`; a first word equal to no
+ * key creates nothing and gives `ask: type`, a line `type: <key>` per type in
+ * file order and `text: <whole argument>`; any
+ * refusal (a missing group or key, a taken name, local or remote) is one `STOP: <reason>` line with nothing created.
  */
 export function runBranch(fs: Fs, git: Git, gh: Gh, root: string, args: string[]): string[] {
   const rules = branchingRules(fs.readText(`${root}/.claude/viber.yml`));
   if (!rules.present) return stop("no branching group in .claude/viber.yml, run /viber:setup");
-  const type = rules.types.find((each) => each.type === args[0]);
-  if (type === undefined) return stop(`no branch type ${args[0] ?? ""} in .claude/viber.yml`);
+  // The type is the first word of the whole argument, on an exact match of a key; no match asks for the type.
+  const whole = args.join(" ").trim();
+  const first = whole.split(/\s+/)[0] ?? "";
+  const type = rules.types.find((each) => each.type === first);
+  if (type === undefined) return ["ask: type", ...rules.types.map((each) => `type: ${each.type}`), `text: ${whole}`];
   for (const key of ["base", "name", "target"] as const) if (!type[key]) return stop(`the type ${type.type} has no ${key} in .claude/viber.yml`);
   const base = type.base as string;
-  const { issue, text } = parseRest(args.slice(1));
+  const { issue, text } = parseRest([whole.slice(first.length)]);
   let source = text;
   if (issue !== undefined && text === "") {
     const asked = gh.run(root, ["issue", "view", issue, "--json", "title", "--jq", ".title"]);

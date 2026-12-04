@@ -36,6 +36,16 @@
 // `refs/remotes/<remote>/<base>` with no `ls-remote` check; with no such ref
 // nothing is created.
 //
+// The type is the first word of the whole argument (the argv joined by a blank),
+// taken only on an exact match of a key (`Feature` is text when the key is
+// `feature`). When the first word equals no key, or there is no argument,
+// nothing is created, no git call runs, and the script asks for the type:
+//   ask: type                  the type is missing
+//   type: <key>                one line per type of the group, in file order
+//   text: <argument>           the whole argument, kept as text
+// The skill asks the user for the type and runs the script again with the
+// chosen type before the whole text.
+//
 // Output (stdout), on success three lines:
 //   branch: <name>             the new branch, now checked out
 //   base: <remote>/<base>      the remote-tracking branch it was cut from
@@ -50,7 +60,7 @@
 // A refusal prints one `STOP:` line (git's own error may add lines after it)
 // and creates nothing:
 //   STOP: <reason>             no `branching:` group (it points to /viber:setup),
-//                              an unknown type, a type with no `base`, `name` or
+//                              a type with no `base`, `name` or
 //                              `target` (the message names the key), an empty
 //                              slug, a failed title lookup of the issue, a
 //                              branch that exists locally or exists on

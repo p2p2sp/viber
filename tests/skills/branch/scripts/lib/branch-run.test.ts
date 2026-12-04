@@ -100,8 +100,8 @@ test("a failed fetch with no remote-tracking base stops and creates nothing", ()
   assert.match(lines[0], /^STOP: .*origin\/develop/);
 });
 
-test("a missing group, an unknown type or an empty slug stops before any git call that changes anything", () => {
-  for (const [yaml, args] of [[null, ["feature", "x"]], [YAML, ["hotfix", "x"]], [YAML, ["feature", "!!!"]]] as [string | null, string[]][]) {
+test("a missing group or an empty slug stops before any git call that changes anything", () => {
+  for (const [yaml, args] of [[null, ["feature", "x"]], [YAML, ["feature", "!!!"]]] as [string | null, string[]][]) {
     const git = fakeGit("");
     const lines = runBranch(fakeFs(yaml), git, fakeGh(), "/r", args);
     assert.match(lines[0], /^STOP: /);
@@ -219,4 +219,32 @@ test("the no {issue} line follows the failed-fetch note", () => {
   assert.equal(lines.length, 5);
   assert.match(lines[3], /^note: /);
   assert.match(lines[4], /^issue: /);
+});
+
+const MANY = ["branching:", "  types:", ...["feature", "bugfix", "hotfix", "chore", "docs", "release"].flatMap((key) => [`    ${key}:`, "      base: develop", "      name: x/{slug}", "      target: develop"]), ""].join("\n");
+
+test("a first word that is no type's key creates nothing and lists the keys in file order with the whole argument as text", () => {
+  for (const args of [["Add", "login", "page"], ["Add login page"], ["hotfix2", "x"]]) {
+    const git = fakeGit("");
+    const lines = runBranch(fakeFs(MANY), git, fakeGh(), "/r", args);
+    assert.deepEqual([git.fetched, git.asked, git.created], [[], [], []]);
+    assert.deepEqual(lines, ["ask: type", ...["feature", "bugfix", "hotfix", "chore", "docs", "release"].map((key) => `type: ${key}`), `text: ${args.join(" ")}`]);
+  }
+});
+
+test("an issue first, or no argument at all, also asks for the type with the whole argument as text", () => {
+  for (const args of [["#12", "Add", "login"], []]) {
+    const git = fakeGit("");
+    const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", args);
+    assert.deepEqual(lines, ["ask: type", "type: feature", `text: ${args.join(" ")}`]);
+    assert.deepEqual(git.created, []);
+  }
+});
+
+test("a first word equals a key only on an exact match", () => {
+  const git = fakeGit("");
+  const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["Feature", "login"]);
+  assert.deepEqual(lines, ["ask: type", "type: feature", "text: Feature login"]);
+  assert.deepEqual(git.created, []);
+  assert.equal(runBranch(fakeFs(YAML), fakeGit(""), fakeGh(), "/r", ["feature login"])[0], "branch: feature/login");
 });

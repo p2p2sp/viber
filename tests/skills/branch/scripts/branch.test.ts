@@ -251,3 +251,23 @@ test("the entry's Contract header states the title lookup and the no {issue} lin
   const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
   for (const label of ["gh issue view <N> --json title", "no title is looked up", "failed lookup", "issue: <...>", "has no {issue}"]) assert.ok(header.includes(label), label);
 });
+
+test("a first word that is no type's key creates no branch and lists the types with the whole argument", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    const before = branches(dir);
+    assert.deepEqual(runEntry(ENTRY, ["Feature", "Add", "login"], dir), ["ask: type", "type: feature", "text: Feature Add login"]);
+    assert.deepEqual(runEntry(ENTRY, ["Add login"], dir), ["ask: type", "type: feature", "text: Add login"]);
+    assert.equal(branches(dir), before);
+    assert.equal(git(dir, "rev-parse", "--abbrev-ref", "HEAD").out, "develop");
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("the entry's Contract header states the type question and SKILL.md asks for the type through AskUserQuestion", () => {
+  const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
+  for (const label of ["ask: type", "type: <key>", "text: <argument>", "exact match", "file order"]) assert.ok(header.includes(label), label);
+  const skill = fs.readFileSync(`${REPO}/viber/skills/branch/SKILL.md`, "utf-8");
+  for (const label of ["AskUserQuestion", "ask: type", "first 4", "free text", "file order"]) assert.ok(skill.includes(label), label);
+});
