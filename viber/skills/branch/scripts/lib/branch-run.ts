@@ -56,7 +56,7 @@ export function runBranch(fs: Fs, git: Git, gh: Gh, root: string, args: string[]
   if (issue !== undefined && text === "") {
     const asked = gh.run(root, ["issue", "view", issue, "--json", "title", "--jq", ".title"]);
     source = asked.exit === 0 ? asked.out.trim() : "";
-    if (source === "") return stop(`could not read the title of issue ${issue}${asked.exit === 0 ? "" : `: ${asked.err.trim() || `gh exited ${asked.exit}`}`}`);
+    if (source === "") return stop(`could not read the title of issue ${issue}${asked.exit === 0 ? "" : `: ${asked.err.trim().replace(/\s+/g, " ") || `gh exited ${asked.exit}`}`}`);
   }
   const slug = slugOf(source);
   if (slug === "") return stop(`no slug came out of the text${source === text ? "" : ` (the title of issue ${issue})`}: it holds no a-z0-9 character after folding`);
