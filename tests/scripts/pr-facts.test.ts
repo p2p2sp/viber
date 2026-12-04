@@ -1,0 +1,103 @@
+/*
+ * pr-facts.sh as a child process in a real temporary repository, with a
+ * substituted `gh` first on PATH: the block it prints for a branch of the
+ * `branching:` group.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import { REPO, removeDir, tempDir, writeFiles } from "../temp-repo.ts";
+
+const SCRIPT = `${REPO}/viber/scripts/pr-facts.sh`;
+const ENV = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_DIR: undefined,
+  GIT_WORK_TREE: undefined,
+  GIT_INDEX_FILE: undefined,
+};
+
+const git = (cwd: string, ...args: string[]) =>
+  spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, env: ENV, encoding: "utf-8" });
+
+const type = (key: string, name: string, target: string) =>
+  [`    ${key}:`, `      base: ${target}`, `      name: ${name}`, `      target: ${target}`];
+const group = (...types: string[][]) => ["branching:", "  types:", ...types.flat(), ""].join("\n");
+
+/** A repository on `main` with `develop` cut from it, then `branch` with one commit ahead of both; a `gh` that finds the repository on `main` and no pull request. */
+function setup(branch: string, yaml: string | null): { dir: string; bin: string } {
+  const dir = tempDir(true);
+  const bin = tempDir();
+  git(dir, "checkout", "-q", "-b", "main");
+  git(dir, "commit", "-q", "--allow-empty", "-m", "base");
+  git(dir, "branch", "develop");
+  git(dir, "checkout", "-q", "-b", branch);
+  git(dir, "commit", "-q", "--allow-empty", "-m", "work");
+  if (yaml !== null) writeFiles(dir, { ".claude/viber.yml": yaml });
+  fs.writeFileSync(
+    `${bin}/gh`,
+    [
+      "#!/bin/sh",
+      'case "$1 $2" in',
+      '  "repo view") printf "https://github.com/o/r\\nmain\\n" ;;',
+      '  "pr list") ;;',
+      "esac",
+      "exit 0",
+      "",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  return { dir, bin };
+}
+
+function facts(dir: string, bin: string, args: string[] = []): string[] {
+  const done = spawnSync("sh", [SCRIPT, ...args], { cwd: dir, env: { ...ENV, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf-8" });
+  return done.stdout.split("\n").filter((line) => line !== "");
+}
+
+function run(branch: string, yaml: string | null, args: string[] = []): string[] {
+  const { dir, bin } = setup(branch, yaml);
+  try {
+    return facts(dir, bin, args);
+  } finally {
+    removeDir(dir);
+    removeDir(bin);
+  }
+}
+
+test("on a branch of a type the block carries that type's target, its commits ahead of it, and no question about the target", () => {
+  const lines = run("feature/12-login", group(type("feature", "feature/{issue}-{slug}", "develop")));
+  assert.ok(lines.includes("STATUS=ready"));
+  assert.ok(lines.includes("TARGET=develop"));
+  assert.ok(lines.some((line) => line.startsWith("COMMIT=") && line.endsWith(" work")));
+  assert.equal(lines.some((line) => line.startsWith("ASK=") || line.startsWith("RERUN=")), false);
+});
+
+test("CLOSES is yes when the type's target is the default branch and no when it is another branch", () => {
+  assert.ok(run("hotfix/x", group(type("hotfix", "hotfix/{slug}", "main"))).includes("CLOSES=yes"));
+  assert.ok(run("feature/x", group(type("feature", "feature/{slug}", "develop"))).includes("CLOSES=no"));
+});
+
+test("of two types matching the branch the longer prefix gives the target", () => {
+  const yaml = group(type("feature", "feature/{slug}", "develop"), type("sub", "feature/ui/{slug}", "main"));
+  const lines = run("feature/ui/button", yaml);
+  assert.ok(lines.includes("TARGET=main"));
+  assert.ok(lines.includes("CLOSES=yes"));
+});
+
+test("a branch matching no type, or a repository with no settings file, still asks for the target", () => {
+  for (const yaml of [group(type("feature", "feature/{slug}", "develop")), null]) {
+    const lines = run("chore/x", yaml);
+    assert.ok(lines.includes("TARGET="));
+    assert.ok(lines.includes("ASK=target"));
+    assert.ok(lines.some((line) => line.startsWith("RERUN=")));
+  }
+});
+
+test("a pattern with no literal prefix matches no branch, so the target is asked", () => {
+  const lines = run("anything", group(type("any", "{slug}", "develop")));
+  assert.ok(lines.includes("TARGET="));
+  assert.ok(lines.includes("ASK=target"));
+});

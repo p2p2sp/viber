@@ -19,7 +19,9 @@
 #   cwd    : any directory inside the host repository - the script resolves the
 #            repository root itself. Outside one, the answer is `no-repo`.
 #   env    : none of its own; gh reads its usual auth and host config.
-#   file   : the sibling plugin-root.sh (sourced);
+#   file   : the sibling plugin-root.sh (sourced); the sibling pr-branch.ts,
+#            run by `node` with the current branch (it reads the `branching:`
+#            group of .claude/viber.yml under the repository root);
 #            .github/pull_request_template.md.
 #   gh     : `gh repo view` (repository URL and default branch), `gh pr list
 #            --head <branch> --state open` (url) and `gh issue view <first
@@ -37,7 +39,7 @@
 #              REPO=<repository url>
 #              BRANCH=<current branch>
 #              DEFAULT=<default branch>
-#              TARGET=<branch or empty>
+#              TARGET=<branch or empty>            (--target, else the target of the type the branch matches, else empty)
 #              CLOSES=yes|no|                      (empty while TARGET is empty)
 #              TYPE=feat|fix
 #              ISSUE=<n>                           (0+, ascending, unique)
@@ -47,7 +49,7 @@
 #              TITLE=<[<first ISSUE>] <ISSUE_TITLE> | empty>
 #              FOOTER=Closes #<n> | Refs #<n>      (one per ISSUE=, same order; Closes when CLOSES=yes)
 #              BODY_FILE=<root>/.temp/viber/pr-create/body-<yyyy-mm-dd-HH-MM-SS>.md   (only named, never created here)
-#              ASK=target                          (only with TARGET empty)
+#              ASK=target                          (only with TARGET empty: never for a branch matching a type)
 #              RERUN="<plugin root>/scripts/pr-facts.sh" --target "<branch>"   (with ASK=)
 #            <plugin root> is the invoked path cut before /scripts/ by the sibling
 #            plugin-root.sh, as text (never pwd): C:/... for a C:\ or C:/ path;
@@ -61,7 +63,12 @@
 #            (an open pull request with head BRANCH), no-commits (TARGET
 #            resolves and nothing is ahead of it). A TARGET that resolves
 #            nowhere gives no COMMIT line and no stop.
-#            TARGET: --target, else empty. TYPE: fix when BRANCH starts with
+#            TARGET: --target; with none, the `target` of the type of the
+#            `branching:` group whose `name` the branch starts with, up to the
+#            first `{` of the name (the longest such prefix wins; a name with
+#            no text before its first `{` matches nothing); else empty. For a
+#            branch matching a type the block has no ASK=target and no RERUN=
+#            line. TYPE: fix when BRANCH starts with
 #            fix/ or hotfix/; feat otherwise. ISSUE: the `Resolves #<n>[,
 #            resolves #<n>]...` footers of the listed commits. TEMPLATE:
 #            .github/pull_request_template.md when it exists, else empty.
@@ -92,6 +99,12 @@ esac
 
 . "$(dirname -- "$0")/plugin-root.sh"
 plugin_root=$(plugin_root_of "$0" 1)
+# The node part, by an absolute path: the script changes to the repository root below.
+branch_ts=$(printf '%s/pr-branch.ts' "$(dirname -- "$0")" | tr '\\' '/')
+case $branch_ts in
+  /* | [A-Za-z]:*) ;;
+  *) branch_ts=$(pwd)/$branch_ts ;;
+esac
 
 stop() {
   case $1 in
@@ -159,6 +172,13 @@ if ! pr_raw=$(gh pr list --head "$branch" --state open --json url --jq '.[] | .u
 fi
 prs=$(printf '%s\n' "$pr_raw" | tr -d '\r' | sed -n 1p)
 [ -z "$prs" ] || stop pr-exists "$prs"
+
+# With no --target the target is the one of the type of the `branching:` group the
+# branch matches, read by the node part; empty when none matches, the group or
+# the file is missing, or node fails.
+if [ -z "$target" ]; then
+  target=$(node "$branch_ts" "$branch" 2>/dev/null | tr -d '\r' | sed -n 1p)
+fi
 
 resolve_tref "$target"
 
