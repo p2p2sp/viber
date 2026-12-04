@@ -1,0 +1,103 @@
+diff --git a/tests/skills/branch/scripts/branch.test.ts b/tests/skills/branch/scripts/branch.test.ts
+index 8afa4ca5..87de794e 100644
+--- a/tests/skills/branch/scripts/branch.test.ts
++++ b/tests/skills/branch/scripts/branch.test.ts
+@@ -160,3 +160,43 @@ test("the entry's Contract header states the three lines it prints", () => {
+   const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
+   for (const label of ["branch: <name>", "base: <remote>/<base>", "start: <commit>", "/viber:setup", "`target`", "exists locally", "not refreshed", "remote was not checked"]) assert.ok(header.includes(label), label);
+ });
++
++test("an uncommitted change to a file the base does not change is on the new branch, still uncommitted", () => {
++  const { dir, bare, other } = arrange();
++  try {
++    writeFiles(dir, { "a.txt": "a changed\n" });
++    const lines = runEntry(ENTRY, ["feature", "Add login"], dir);
++    assert.equal(lines[0], "branch: feature/add-login");
++    assert.equal(git(dir, "rev-parse", "--abbrev-ref", "HEAD").out, "feature/add-login");
++    assert.equal(fs.readFileSync(`${dir}/a.txt`, "utf-8"), "a changed\n");
++    assert.equal(git(dir, "status", "--porcelain").out, "M a.txt\n?? .claude/");
++  } finally {
++    for (const each of [dir, bare, other]) removeDir(each);
++  }
++});
++
++test("an uncommitted change that conflicts with the base prints git's error, keeps the change and creates no branch", () => {
++  const { dir, bare, other } = arrange();
++  try {
++    writeFiles(other, { "a.txt": "a from the remote\n" });
++    git(other, "commit", "-q", "-am", "three");
++    git(other, "push", "-q", "origin", "develop");
++    writeFiles(dir, { "a.txt": "a changed\n" });
++    const before = branches(dir);
++    const lines = runEntry(ENTRY, ["feature", "Add login"], dir);
++    assert.match(lines[0], /^STOP: error: .*local changes/);
++    assert.match(lines.join("\n"), /a\.txt/);
++    assert.ok(lines.every((line) => !line.startsWith("branch:")));
++    assert.equal(branches(dir), before);
++    assert.equal(git(dir, "rev-parse", "--abbrev-ref", "HEAD").out, "develop");
++    assert.equal(git(dir, "rev-parse", "--verify", "--quiet", "refs/heads/feature/add-login").status, 1);
++    assert.equal(fs.readFileSync(`${dir}/a.txt`, "utf-8"), "a changed\n");
++  } finally {
++    for (const each of [dir, bare, other]) removeDir(each);
++  }
++});
++
++test("the entry's Contract header states git's error line and the kept changes", () => {
++  const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
++  for (const label of ["git's own error", "uncommitted changes", "conflict"]) assert.ok(header.toLowerCase().includes(label.toLowerCase()), label);
++});
+diff --git a/tests/skills/branch/scripts/lib/branch-run.test.ts b/tests/skills/branch/scripts/lib/branch-run.test.ts
+index b31dcbf5..0aeae47e 100644
+--- a/tests/skills/branch/scripts/lib/branch-run.test.ts
++++ b/tests/skills/branch/scripts/lib/branch-run.test.ts
+@@ -136,3 +136,13 @@ test("a branch name already local stops and creates nothing", () => {
+   assert.match(lines[0], /^STOP: .*feature\/add-login.*local/);
+   assert.deepEqual(git.created, []);
+ });
++
++test("git's refusal to create the branch is printed as it is and no other line follows", () => {
++  const git = fakeGit("");
++  git.createBranch = (_root, name, start) => {
++    git.created.push([name, start]);
++    return { ok: false, err: "error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt" };
++  };
++  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
++  assert.deepEqual(lines, ["STOP: error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt"]);
++});
+diff --git a/viber/skills/branch/SKILL.md b/viber/skills/branch/SKILL.md
+index 5318d43c..98592812 100644
+--- a/viber/skills/branch/SKILL.md
++++ b/viber/skills/branch/SKILL.md
+@@ -12,4 +12,4 @@ One local branch of a type of `branching:` in `.claude/viber.yml`, cut from the
+ 
+ Run `"${CLAUDE_SKILL_DIR}/scripts/branch.sh" "<type>" "<text>"` as one Bash line: the type is the key of a branch type, the text what the branch is for. Never resolve the base, the remote or the name yourself.
+ 
+-Report the script's lines: `branch:` the new name, `base:` the remote branch it was cut from, `start:` the commit it starts at. A `note:` line means the fetch failed: the branch was cut from the last known remote base. Tell the user plainly that the base was not refreshed and the remote was not checked for the name. A `STOP:` line is the reason nothing was created (no `branching:` group, a type lacking `base`, `name` or `target`, a name already taken locally or on the remote, and the others): relay its message to the user as it stands. Show no preview of the name before the run, and never push the branch.
++Report the script's lines: `branch:` the new name, `base:` the remote branch it was cut from, `start:` the commit it starts at. A `note:` line means the fetch failed: the branch was cut from the last known remote base. Tell the user plainly that the base was not refreshed and the remote was not checked for the name. A `STOP:` line is the reason nothing was created (no `branching:` group, a type lacking `base`, `name` or `target`, a name already taken locally or on the remote, and the others): relay its message to the user as it stands. Uncommitted changes go along to the new branch; when they conflict with the base, git's error follows `STOP:`: relay git's error as it is and tell the user that no branch was created and the changes are intact. Show no preview of the name before the run, and never push the branch.
+diff --git a/viber/skills/branch/scripts/branch.ts b/viber/skills/branch/scripts/branch.ts
+index dd81028d..8b683baf 100644
+--- a/viber/skills/branch/scripts/branch.ts
++++ b/viber/skills/branch/scripts/branch.ts
+@@ -17,7 +17,11 @@
+ // when that is empty or `.`. It runs `git fetch <remote> <base>` for the base
+ // only, stops when the name exists locally, checks `git ls-remote --exit-code --heads <remote> <name>` (exit 2:
+ // absent), and creates the branch at `refs/remotes/<remote>/<base>` with
+-// `--no-track`: no upstream, no push. Uncommitted changes stay in the work tree.
++// `--no-track`: no upstream, no push. Uncommitted changes go along to the new
++// branch, uncommitted. When git refuses because they conflict with the base,
++// the error line is `STOP: <git's own error>` (git's text as it is, which may
++// run over more than one line), the repository stays on its branch with the
++// changes intact and no branch exists.
+ // When the fetch fails, the branch is cut from the last known
+ // `refs/remotes/<remote>/<base>` with no `ls-remote` check; with no such ref
+ // nothing is created.
+@@ -29,7 +33,8 @@
+ // After a failed fetch a fourth line follows the three:
+ //   note: <...>                the base was not refreshed
+ //                              and the remote was not checked for the name
+-// A refusal prints one line and creates nothing:
++// A refusal prints one `STOP:` line (git's own error may add lines after it)
++// and creates nothing:
+ //   STOP: <reason>             no `branching:` group (it points to /viber:setup),
+ //                              an unknown type, a type with no `base`, `name` or
+ //                              `target` (the message names the key), an empty

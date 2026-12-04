@@ -136,3 +136,13 @@ test("a branch name already local stops and creates nothing", () => {
   assert.match(lines[0], /^STOP: .*feature\/add-login.*local/);
   assert.deepEqual(git.created, []);
 });
+
+test("git's refusal to create the branch is printed as it is and no other line follows", () => {
+  const git = fakeGit("");
+  git.createBranch = (_root, name, start) => {
+    git.created.push([name, start]);
+    return { ok: false, err: "error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt" };
+  };
+  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
+  assert.deepEqual(lines, ["STOP: error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt"]);
+});

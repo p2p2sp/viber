@@ -160,3 +160,43 @@ test("the entry's Contract header states the three lines it prints", () => {
   const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
   for (const label of ["branch: <name>", "base: <remote>/<base>", "start: <commit>", "/viber:setup", "`target`", "exists locally", "not refreshed", "remote was not checked"]) assert.ok(header.includes(label), label);
 });
+
+test("an uncommitted change to a file the base does not change is on the new branch, still uncommitted", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    writeFiles(dir, { "a.txt": "a changed\n" });
+    const lines = runEntry(ENTRY, ["feature", "Add login"], dir);
+    assert.equal(lines[0], "branch: feature/add-login");
+    assert.equal(git(dir, "rev-parse", "--abbrev-ref", "HEAD").out, "feature/add-login");
+    assert.equal(fs.readFileSync(`${dir}/a.txt`, "utf-8"), "a changed\n");
+    assert.equal(git(dir, "status", "--porcelain").out, "M a.txt\n?? .claude/");
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("an uncommitted change that conflicts with the base prints git's error, keeps the change and creates no branch", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    writeFiles(other, { "a.txt": "a from the remote\n" });
+    git(other, "commit", "-q", "-am", "three");
+    git(other, "push", "-q", "origin", "develop");
+    writeFiles(dir, { "a.txt": "a changed\n" });
+    const before = branches(dir);
+    const lines = runEntry(ENTRY, ["feature", "Add login"], dir);
+    assert.match(lines[0], /^STOP: error: .*local changes/);
+    assert.match(lines.join("\n"), /a\.txt/);
+    assert.ok(lines.every((line) => !line.startsWith("branch:")));
+    assert.equal(branches(dir), before);
+    assert.equal(git(dir, "rev-parse", "--abbrev-ref", "HEAD").out, "develop");
+    assert.equal(git(dir, "rev-parse", "--verify", "--quiet", "refs/heads/feature/add-login").status, 1);
+    assert.equal(fs.readFileSync(`${dir}/a.txt`, "utf-8"), "a changed\n");
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("the entry's Contract header states git's error line and the kept changes", () => {
+  const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
+  for (const label of ["git's own error", "uncommitted changes", "conflict"]) assert.ok(header.toLowerCase().includes(label.toLowerCase()), label);
+});

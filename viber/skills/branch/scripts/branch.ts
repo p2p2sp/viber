@@ -17,7 +17,11 @@
 // when that is empty or `.`. It runs `git fetch <remote> <base>` for the base
 // only, stops when the name exists locally, checks `git ls-remote --exit-code --heads <remote> <name>` (exit 2:
 // absent), and creates the branch at `refs/remotes/<remote>/<base>` with
-// `--no-track`: no upstream, no push. Uncommitted changes stay in the work tree.
+// `--no-track`: no upstream, no push. Uncommitted changes go along to the new
+// branch, uncommitted. When git refuses because they conflict with the base,
+// the error line is `STOP: <git's own error>` (git's text as it is, which may
+// run over more than one line), the repository stays on its branch with the
+// changes intact and no branch exists.
 // When the fetch fails, the branch is cut from the last known
 // `refs/remotes/<remote>/<base>` with no `ls-remote` check; with no such ref
 // nothing is created.
@@ -29,7 +33,8 @@
 // After a failed fetch a fourth line follows the three:
 //   note: <...>                the base was not refreshed
 //                              and the remote was not checked for the name
-// A refusal prints one line and creates nothing:
+// A refusal prints one `STOP:` line (git's own error may add lines after it)
+// and creates nothing:
 //   STOP: <reason>             no `branching:` group (it points to /viber:setup),
 //                              an unknown type, a type with no `base`, `name` or
 //                              `target` (the message names the key), an empty
