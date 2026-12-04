@@ -1,0 +1,11 @@
+# Outcome: Thin CLAUDE.md rules
+
+## Tasks
+
+- T1 - Admit to a node only what neither code nor tests show: todo
+- T2 - Forbid in the root what the code or the tests show: todo
+- T3 - Judge a coupling by the test that guards it: todo
+- T4 - Limit the sources of a new fact in update and rewrite: todo
+- T5 - Halve the node and chain budgets to 3000 and 8000 bytes: todo
+- T6 - Halve the memory growth limit to 300 bytes a build: todo
+- T7 - Suggest a root sentence only when it passes the Fact test: todo
