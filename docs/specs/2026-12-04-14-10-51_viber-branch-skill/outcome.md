@@ -1,5 +1,12 @@
 # Outcome: The viber:branch skill: a local branch of a viber.yml branch type
 
+## Summary
+
+Delivered: R1-R21. `/viber:branch <type> [#issue] [text]` (also on an explicit request in a sentence) creates a local branch without upstream from the remote base of a `branching:` type, with no push and no preview, and reports the name, the base and the start commit. It covers the type question and the prose questions for missing text or an empty slug, the slug rules, the issue as `#N` or a link (title lookup through `gh`), the `{issue}` handling and its report for a `name` without it, the remote rule and the fetch fallback to the last known ref, the carry of uncommitted changes, the stops (missing group, incomplete type, taken name), the README row and sentence, and the `CLAUDE.md` lists. 12 of 12 tasks done, tests PASS.
+Not delivered: none
+Spec drift: none
+Next: one Minor finding stands from the final review: the Contract argv line of `viber/skills/branch/scripts/branch.sh:8` omits the optional issue (`#N` or an issue link) that `branch.ts` and `SKILL.md` pass between the type and the text.
+
 ## Tasks
 
 - T1 - Create a branch of a type from a text: done 440be4a
@@ -14,6 +21,12 @@
 - T10 - Ask for another text when no slug comes out: done 20e832a
 - T11 - Document /viber:branch in the README: done abbea35
 - T12 - Name the shared branching code in the plugin's CLAUDE.md: done a229305
+
+## Notes
+
+### Close
+
+- final review | Minor | viber/skills/branch/scripts/branch.sh:8 | the Contract argv line "the type, then the words of the text, passed on to branch.ts." omits the optional issue (`#N` or an issue link) that branch.ts:7-11 and SKILL.md:13 pass between the type and the text
 
 ## Phases
 
@@ -38,7 +51,7 @@ Shared by the phases:
 - When no prefix reaches 3 pull requests, the types are `feature` (`feature/{slug}`) and `fix` (`fix/{slug}`), both from and to the default branch.
 - Documentation: the `viber.yml` switches in the README, `viber/CLAUDE.md` line 16, `docs/viber-migration.md`.
 
-### P2 - The viber:branch skill
+### P2 - The viber:branch skill (built)
 
 - `/viber:branch <type> [#issue] [text]`, also on the user's explicit request in a sentence, creates a local branch from the remote base of the type; it does not push, shows no preview and reports the name, the base and the start commit.
 - The slug: lowercase, diacritics folded to ASCII, every run outside `a-z0-9` as one hyphen, no hyphen at the edges, cut to 40 characters at a word boundary.
