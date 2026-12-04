@@ -241,7 +241,7 @@
  *                       (the plugin's references directory). The net growth in
  *                       bytes of the nodes and sections below the root against
  *                       HEAD, a deleted file negative, a new one whole (lib/
- *                       build-growth.ts), is held to 600 bytes a build. Over
+ *                       build-growth.ts), is held to 300 bytes a build. Over
  *                       it, the first return is sent back once, on a counter of
  *                       its own: a DISPATCH whose body has the line `take off:
  *                       <n> bytes`, the bytes to take off. A second overrun in

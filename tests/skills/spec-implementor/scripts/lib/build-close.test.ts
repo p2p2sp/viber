@@ -66,13 +66,14 @@ describe("memory writer", () => {
     );
     closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
     assert.deepEqual(ctx.state.close.overruns, { memory: 1, rules: 0 });
-    assert.deepEqual(ctx.state.close.notes, ["- memory | suggested for the root CLAUDE.md:", "  - add X", "- memory | 100 bytes over the limit, the writer dispatched once more"]);
+    // Changed on purpose: the memory limit is 300 bytes, so 700 bytes of growth is 400 over.
+    assert.deepEqual(ctx.state.close.notes, ["- memory | suggested for the root CLAUDE.md:", "  - add X", "- memory | 400 bytes over the limit, the writer dispatched once more"]);
     assert.deepEqual(ctx.out, [
       {
         agent: "viber:memory-writer",
         id: "memory.3",
         model: "",
-        lines: [`spec: ${SPEC_DIR}/spec.md`, `notes: ${WORK}/notes`, `changes: ${WORK}/memory-changes.md`, `suggest: ${WORK}/suggest.md`, "refs: /refs", "take off: 100 bytes"],
+        lines: [`spec: ${SPEC_DIR}/spec.md`, `notes: ${WORK}/notes`, `changes: ${WORK}/memory-changes.md`, `suggest: ${WORK}/suggest.md`, "refs: /refs", "take off: 400 bytes"],
       },
     ]);
     // The retry lists its earlier writes as W, none of before.
@@ -87,7 +88,8 @@ describe("memory writer", () => {
     const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(700), "src/CLAUDE.md": "b".repeat(5000) }, ["lib/CLAUDE.md", "src/CLAUDE.md"], {}, ["src/CLAUDE.md"]);
     ctx.state.close.overruns.memory = 1;
     closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
-    assert.deepEqual(ctx.state.close.notes, ["- memory | 100 bytes over the limit after the retry, the nodes are restored to HEAD, any the user changed before the run left as they are"]);
+    // Changed on purpose: 700 bytes against the limit of 300 is 400 over.
+    assert.deepEqual(ctx.state.close.notes, ["- memory | 400 bytes over the limit after the retry, the nodes are restored to HEAD, any the user changed before the run left as they are"]);
     assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
     assert.deepEqual(ctx.git.commits, []);
     assert.deepEqual(ctx.out, []);
@@ -98,8 +100,9 @@ describe("memory writer", () => {
     ctx.state.close.overruns.memory = 1;
     ctx.git.restoreOk = false;
     closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
+    // Changed on purpose: 700 bytes against the limit of 300 is 400 over.
     assert.deepEqual(ctx.state.close.notes, [
-      "- memory | 100 bytes over the limit after the retry, the nodes are restored to HEAD, any the user changed before the run left as they are",
+      "- memory | 400 bytes over the limit after the retry, the nodes are restored to HEAD, any the user changed before the run left as they are",
       "- memory | restore to HEAD failed, the nodes are left in the tree",
     ]);
   });
@@ -183,7 +186,8 @@ describe("a state written before close.overruns", () => {
       assert.deepEqual(ctx.state.close.overruns, id.startsWith("memory") ? { memory: 1, rules: 0 } : { memory: 0, rules: 1 });
       assert.equal(ctx.out.length, 1);
       assert.equal(ctx.out[0].agent, agent);
-      assert.equal(ctx.out[0].lines.at(-1), "take off: 100 bytes");
+      // Changed on purpose: the memory case is 700 bytes against the limit of 300 (400 over); the rules case stays 300 against 200 (100 over).
+      assert.equal(ctx.out[0].lines.at(-1), id.startsWith("memory") ? "take off: 400 bytes" : "take off: 100 bytes");
     });
   }
 });

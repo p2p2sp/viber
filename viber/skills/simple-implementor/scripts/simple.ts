@@ -367,7 +367,7 @@
  *                       listed as `W`, restored or removed.
  *              limits : on each return, the net growth in bytes since
  *                       entering the writers step of the writer's files, none
- *                       of `before`: the memory files (600) or the files under
+ *                       of `before`: the memory files (300) or the files under
  *                       .claude/rules/viber/ (200); a `kept` file counts
  *                       against its entry snapshot, any other against HEAD.
  *                       A first overrun sends that writer once more, on its

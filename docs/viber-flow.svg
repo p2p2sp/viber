@@ -396,7 +396,7 @@
   <text x="104" y="2340" class="mono-t">memory-writer</text>
   <text x="104" y="2364" class="desc">Your CLAUDE.md files learn what the build taught.</text>
   <text x="104" y="2384" class="desc-s">the nodes below the root · the root one gets suggestions</text>
-  <text x="104" y="2406" class="desc-s">at most 600 bytes of net growth a build</text>
+  <text x="104" y="2406" class="desc-s">at most 300 bytes of net growth a build</text>
 
   <rect x="600" y="2310" width="440" height="114" rx="10" class="node agent"/>
   <rect x="962" y="2320" width="58" height="16" rx="8" class="badge"/>

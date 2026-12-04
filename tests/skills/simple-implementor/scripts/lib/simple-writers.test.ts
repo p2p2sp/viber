@@ -140,13 +140,14 @@ describe("runSimple writers", () => {
     // Changed on purpose: a coder's memory file is now measured from its entry, so the writer leaves it alone here.
     write("src/CLAUDE.md", "m".repeat(700));
     const back = call("memory.5", "UPDATED", "src/CLAUDE.md").stdout;
-    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.6\n.*\n.*\n.*\nrefs: \/refs\ntake off: 100 bytes\n$/);
+    // Changed on purpose: the limit is 300 bytes, so 700 bytes of growth is 400 over.
+    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.6\n.*\n.*\n.*\nrefs: \/refs\ntake off: 400 bytes\n$/);
     assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tlib/CLAUDE.md\nW\tsrc/CLAUDE.md\n");
     write("src/CLAUDE.md", "m".repeat(650));
     const out = end(call("memory.6", "UPDATED", "src/CLAUDE.md").stdout);
     assert.deepEqual(git.restores, [["src/CLAUDE.md"]]);
-    // Changed on purpose: the commits' lines follow the writers' ones, the stage's commit first.
-    assert.match(out, /\n- memory \| 100 bytes over the limit, the writer dispatched once more\n- memory \| 50 bytes over the limit after the retry, the nodes are restored to HEAD, any changed before the writers ran left as they are\nStage 1 is committed: 1111111\.\n/);
+    // Changed on purpose: the commits' lines follow the writers' ones, the stage's commit first; the excesses are against 300 bytes.
+    assert.match(out, /\n- memory \| 400 bytes over the limit, the writer dispatched once more\n- memory \| 350 bytes over the limit after the retry, the nodes are restored to HEAD, any changed before the writers ran left as they are\nStage 1 is committed: 1111111\.\n/);
   });
 
   // Changed on purpose: only `before` is protected; a coder's file the writer did not touch counts nothing, but is the writer's to report.
@@ -171,7 +172,8 @@ describe("runSimple writers", () => {
   it("a coder's memory file grows from its size on entering the writers step, not from HEAD", () => {
     const { call, write, close, end } = run();
     close("lib/CLAUDE.md", ["lib/CLAUDE.md"], "k".repeat(900), false);
-    write("lib/CLAUDE.md", "k".repeat(1400));
+    // Changed on purpose: 200 bytes of growth stays under the limit of 300; 500 would be an overrun.
+    write("lib/CLAUDE.md", "k".repeat(1100));
     const out = end(call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout);
     // Changed on purpose: a node both a coder and the writer changed is the writers' commit.
     assert.match(out, /\n- memory \| updated \| lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the full test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md\n$/);
@@ -182,7 +184,8 @@ describe("runSimple writers", () => {
     close("lib/CLAUDE.md", ["lib/CLAUDE.md"], "k".repeat(900), false);
     write("lib/CLAUDE.md", "k".repeat(1600));
     const back = call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout;
-    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.7\n.*\n.*\n.*\nrefs: \/refs\ntake off: 100 bytes\n$/);
+    // Changed on purpose: 700 bytes of growth from the entry size is 400 over the limit of 300.
+    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.7\n.*\n.*\n.*\nrefs: \/refs\ntake off: 400 bytes\n$/);
     assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tlib/CLAUDE.md\nW\tlib/CLAUDE.md\n");
   });
 
@@ -190,6 +193,7 @@ describe("runSimple writers", () => {
     const { fs, git, call, write, close, end } = run({ before: ["docs/CLAUDE.md"] });
     fs.writeText(`${ROOT}/docs/CLAUDE.md`, "u".repeat(900));
     close("lib/CLAUDE.md", ["lib/CLAUDE.md"], "k".repeat(900), false);
+    // Changed on purpose: 400 bytes from the coder's entry size and 300 of the writer's own are 700 together, 400 over the limit of 300.
     write("lib/CLAUDE.md", "k".repeat(1300));
     write("src/CLAUDE.md", "m".repeat(300));
     call("memory.6", "UPDATED", "lib/CLAUDE.md, src/CLAUDE.md");
@@ -200,7 +204,7 @@ describe("runSimple writers", () => {
     assert.ok(!fs.removed.includes(`${ROOT}/docs/CLAUDE.md`));
     assert.match(
       out,
-      /\n- memory \| 100 bytes over the limit after the retry, the nodes are restored to HEAD, those a coder of this run changed to their state before the writers, any changed before the run left as they are\nStage 1 is not committed\.\n/,
+      /\n- memory \| 400 bytes over the limit after the retry, the nodes are restored to HEAD, those a coder of this run changed to their state before the writers, any changed before the run left as they are\nStage 1 is not committed\.\n/,
     );
   });
 
@@ -215,8 +219,9 @@ describe("runSimple writers", () => {
     call("tests.3", "DONE");
     call("commit.4", "DONE");
     call("review.5", "FOUND", "1 0");
+    // Changed on purpose: the file counts whole against the limit of 300, so 700 bytes is 400 over.
     write("lib/CLAUDE.md", "w".repeat(700));
-    assert.match(call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout, /take off: 100 bytes\n$/);
+    assert.match(call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout, /take off: 400 bytes\n$/);
     call("memory.7", "UPDATED", "lib/CLAUDE.md");
     assert.deepEqual(git.restores, []);
     assert.equal(fs.readText(`${ROOT}/lib/CLAUDE.md`), null);

@@ -1,0 +1,218 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 4a98476f..8ced3d81 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -21,7 +21,7 @@ No build, linter or dependencies. Tests: `node --test "tests/**/*.test.ts"` from
+ 
+ - No user decides during a build, in any of the three flows: an implementor skill never asks, judges a return or offers a choice; a coder settles what its task or plan left open and records it (`DECISION |` in `notes:`, `DEVIATION:`); a step that cannot finish is closed by the script. Every file the build changed is committed, bar a file of `before` and what a writer may not write, and every run ends archived, with `/viber:intent <outcome>` as its last line when something is left.
+ 
+-- Full flow: `intent` -> `spec` -> `planner` -> `spec-implementor`. After the tests the close sends `memory-writer`, `rules-writer` and `qa-writer` in one printout, told apart by id prefix (`memory.`, `rules.`, `qa.`); extensions wait for all three. Entering the close, `chore(viber): files the tasks left` commits every path no task commit took (unreported, in conflict, of a held task); the end archives every run from `docs/<runs>/` to `docs/<specifications>/`, one with a held or skipped task too. The memory writer holds the nodes and sections below the root to 600 bytes of net growth per build (`build-growth.ts`): an overrun is sent back once with `take off: <n> bytes`, a second one is restored from HEAD. The files that differed from HEAD at the first start (`before` in `state.json`) are the user's: the memory and rules writers' steps never measure, restore, remove or commit them.
++- Full flow: `intent` -> `spec` -> `planner` -> `spec-implementor`. After the tests the close sends `memory-writer`, `rules-writer` and `qa-writer` in one printout, told apart by id prefix (`memory.`, `rules.`, `qa.`); extensions wait for all three. Entering the close, `chore(viber): files the tasks left` commits every path no task commit took (unreported, in conflict, of a held task); the end archives every run from `docs/<runs>/` to `docs/<specifications>/`, one with a held or skipped task too. The memory writer holds the nodes and sections below the root to 300 bytes of net growth per build (`build-growth.ts`): an overrun is sent back once with `take off: <n> bytes`, a second one is restored from HEAD. The files that differed from HEAD at the first start (`before` in `state.json`) are the user's: the memory and rules writers' steps never measure, restore, remove or commit them.
+ - `build-rules.ts` sends the close's `rules-writer` only when a changed path matches a `paths:` glob of a rule under `.claude/rules/`; the script commits only the `.claude/rules/viber/` files that existed at HEAD.
+ - `qa-writer` runs only at `build.qa: true` (`qaOn` in `lib/build-config.ts`), writes `qa.md` and `qa.e2e.md` beside `spec.md` (format `references/qa-format.md`); with an `Issue:` line the build posts the committed `qa.md` once as an issue comment marked `<!-- viber:qa <path> -->`. Change together the agent, `lib/build-close.ts` and the spec-implementor skill: its body labels, `VERDICT: WRITTEN | NONE`, the marker, both file names and the per-writer change lists `work/memory-changes.md`, `work/rules-changes.md`, `work/qa-changes.md`.
+ - `plan.sh land` (`lib/plan-run.ts`) writes `Issue: <#n or issue link>` under `Plan:` when the planner skill passes an issue; `lib/build-run.ts` reads it. Change the line in all three together.
+diff --git a/README.md b/README.md
+index 459af9b4..69d26ff9 100644
+--- a/README.md
++++ b/README.md
+@@ -50,7 +50,7 @@ Each task runs on the model the plan derived for it: haiku for a task with no ru
+ 
+ ### It learns your project
+ 
+-What a build learns about an area of your code goes into that area's `CLAUDE.md`, capped at 600 bytes of growth per build, so memory stays short enough to be read. A rule under `.claude/rules/viber/` that the build made false is corrected. A spec that records a decision leaves a decision record in `docs/adr/`.
++What a build learns about an area of your code goes into that area's `CLAUDE.md`, capped at 300 bytes of growth per build, so memory stays short enough to be read. A rule under `.claude/rules/viber/` that the build made false is corrected. A spec that records a decision leaves a decision record in `docs/adr/`.
+ 
+ ## How a change goes
+ 
+diff --git a/docs/viber-flow.svg b/docs/viber-flow.svg
+index 894162a6..fbed6060 100644
+--- a/docs/viber-flow.svg
++++ b/docs/viber-flow.svg
+@@ -396,7 +396,7 @@
+   <text x="104" y="2340" class="mono-t">memory-writer</text>
+   <text x="104" y="2364" class="desc">Your CLAUDE.md files learn what the build taught.</text>
+   <text x="104" y="2384" class="desc-s">the nodes below the root · the root one gets suggestions</text>
+-  <text x="104" y="2406" class="desc-s">at most 600 bytes of net growth a build</text>
++  <text x="104" y="2406" class="desc-s">at most 300 bytes of net growth a build</text>
+ 
+   <rect x="600" y="2310" width="440" height="114" rx="10" class="node agent"/>
+   <rect x="962" y="2320" width="58" height="16" rx="8" class="badge"/>
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
+index fbf2962a..b7149856 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
+@@ -140,13 +140,14 @@ describe("runSimple writers", () => {
+     // Changed on purpose: a coder's memory file is now measured from its entry, so the writer leaves it alone here.
+     write("src/CLAUDE.md", "m".repeat(700));
+     const back = call("memory.5", "UPDATED", "src/CLAUDE.md").stdout;
+-    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.6\n.*\n.*\n.*\nrefs: \/refs\ntake off: 100 bytes\n$/);
++    // Changed on purpose: the limit is 300 bytes, so 700 bytes of growth is 400 over.
++    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.6\n.*\n.*\n.*\nrefs: \/refs\ntake off: 400 bytes\n$/);
+     assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tlib/CLAUDE.md\nW\tsrc/CLAUDE.md\n");
+     write("src/CLAUDE.md", "m".repeat(650));
+     const out = end(call("memory.6", "UPDATED", "src/CLAUDE.md").stdout);
+     assert.deepEqual(git.restores, [["src/CLAUDE.md"]]);
+-    // Changed on purpose: the commits' lines follow the writers' ones, the stage's commit first.
+-    assert.match(out, /\n- memory \| 100 bytes over the limit, the writer dispatched once more\n- memory \| 50 bytes over the limit after the retry, the nodes are restored to HEAD, any changed before the writers ran left as they are\nStage 1 is committed: 1111111\.\n/);
++    // Changed on purpose: the commits' lines follow the writers' ones, the stage's commit first; the excesses are against 300 bytes.
++    assert.match(out, /\n- memory \| 400 bytes over the limit, the writer dispatched once more\n- memory \| 350 bytes over the limit after the retry, the nodes are restored to HEAD, any changed before the writers ran left as they are\nStage 1 is committed: 1111111\.\n/);
+   });
+ 
+   // Changed on purpose: only `before` is protected; a coder's file the writer did not touch counts nothing, but is the writer's to report.
+@@ -171,7 +172,8 @@ describe("runSimple writers", () => {
+   it("a coder's memory file grows from its size on entering the writers step, not from HEAD", () => {
+     const { call, write, close, end } = run();
+     close("lib/CLAUDE.md", ["lib/CLAUDE.md"], "k".repeat(900), false);
+-    write("lib/CLAUDE.md", "k".repeat(1400));
++    // Changed on purpose: 200 bytes of growth stays under the limit of 300; 500 would be an overrun.
++    write("lib/CLAUDE.md", "k".repeat(1100));
+     const out = end(call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout);
+     // Changed on purpose: a node both a coder and the writer changed is the writers' commit.
+     assert.match(out, /\n- memory \| updated \| lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the full test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md\n$/);
+@@ -182,7 +184,8 @@ describe("runSimple writers", () => {
+     close("lib/CLAUDE.md", ["lib/CLAUDE.md"], "k".repeat(900), false);
+     write("lib/CLAUDE.md", "k".repeat(1600));
+     const back = call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout;
+-    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.7\n.*\n.*\n.*\nrefs: \/refs\ntake off: 100 bytes\n$/);
++    // Changed on purpose: 700 bytes of growth from the entry size is 400 over the limit of 300.
++    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.7\n.*\n.*\n.*\nrefs: \/refs\ntake off: 400 bytes\n$/);
+     assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tlib/CLAUDE.md\nW\tlib/CLAUDE.md\n");
+   });
+ 
+@@ -190,6 +193,7 @@ describe("runSimple writers", () => {
+     const { fs, git, call, write, close, end } = run({ before: ["docs/CLAUDE.md"] });
+     fs.writeText(`${ROOT}/docs/CLAUDE.md`, "u".repeat(900));
+     close("lib/CLAUDE.md", ["lib/CLAUDE.md"], "k".repeat(900), false);
++    // Changed on purpose: 400 bytes from the coder's entry size and 300 of the writer's own are 700 together, 400 over the limit of 300.
+     write("lib/CLAUDE.md", "k".repeat(1300));
+     write("src/CLAUDE.md", "m".repeat(300));
+     call("memory.6", "UPDATED", "lib/CLAUDE.md, src/CLAUDE.md");
+@@ -200,7 +204,7 @@ describe("runSimple writers", () => {
+     assert.ok(!fs.removed.includes(`${ROOT}/docs/CLAUDE.md`));
+     assert.match(
+       out,
+-      /\n- memory \| 100 bytes over the limit after the retry, the nodes are restored to HEAD, those a coder of this run changed to their state before the writers, any changed before the run left as they are\nStage 1 is not committed\.\n/,
++      /\n- memory \| 400 bytes over the limit after the retry, the nodes are restored to HEAD, those a coder of this run changed to their state before the writers, any changed before the run left as they are\nStage 1 is not committed\.\n/,
+     );
+   });
+ 
+@@ -215,8 +219,9 @@ describe("runSimple writers", () => {
+     call("tests.3", "DONE");
+     call("commit.4", "DONE");
+     call("review.5", "FOUND", "1 0");
++    // Changed on purpose: the file counts whole against the limit of 300, so 700 bytes is 400 over.
+     write("lib/CLAUDE.md", "w".repeat(700));
+-    assert.match(call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout, /take off: 100 bytes\n$/);
++    assert.match(call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout, /take off: 400 bytes\n$/);
+     call("memory.7", "UPDATED", "lib/CLAUDE.md");
+     assert.deepEqual(git.restores, []);
+     assert.equal(fs.readText(`${ROOT}/lib/CLAUDE.md`), null);
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+index ddf7b377..4b8cf511 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+@@ -66,13 +66,14 @@ describe("memory writer", () => {
+     );
+     closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
+     assert.deepEqual(ctx.state.close.overruns, { memory: 1, rules: 0 });
+-    assert.deepEqual(ctx.state.close.notes, ["- memory | suggested for the root CLAUDE.md:", "  - add X", "- memory | 100 bytes over the limit, the writer dispatched once more"]);
++    // Changed on purpose: the memory limit is 300 bytes, so 700 bytes of growth is 400 over.
++    assert.deepEqual(ctx.state.close.notes, ["- memory | suggested for the root CLAUDE.md:", "  - add X", "- memory | 400 bytes over the limit, the writer dispatched once more"]);
+     assert.deepEqual(ctx.out, [
+       {
+         agent: "viber:memory-writer",
+         id: "memory.3",
+         model: "",
+-        lines: [`spec: ${SPEC_DIR}/spec.md`, `notes: ${WORK}/notes`, `changes: ${WORK}/memory-changes.md`, `suggest: ${WORK}/suggest.md`, "refs: /refs", "take off: 100 bytes"],
++        lines: [`spec: ${SPEC_DIR}/spec.md`, `notes: ${WORK}/notes`, `changes: ${WORK}/memory-changes.md`, `suggest: ${WORK}/suggest.md`, "refs: /refs", "take off: 400 bytes"],
+       },
+     ]);
+     // The retry lists its earlier writes as W, none of before.
+@@ -87,7 +88,8 @@ describe("memory writer", () => {
+     const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(700), "src/CLAUDE.md": "b".repeat(5000) }, ["lib/CLAUDE.md", "src/CLAUDE.md"], {}, ["src/CLAUDE.md"]);
+     ctx.state.close.overruns.memory = 1;
+     closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
+-    assert.deepEqual(ctx.state.close.notes, ["- memory | 100 bytes over the limit after the retry, the nodes are restored to HEAD, any the user changed before the run left as they are"]);
++    // Changed on purpose: 700 bytes against the limit of 300 is 400 over.
++    assert.deepEqual(ctx.state.close.notes, ["- memory | 400 bytes over the limit after the retry, the nodes are restored to HEAD, any the user changed before the run left as they are"]);
+     assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
+     assert.deepEqual(ctx.git.commits, []);
+     assert.deepEqual(ctx.out, []);
+@@ -98,8 +100,9 @@ describe("memory writer", () => {
+     ctx.state.close.overruns.memory = 1;
+     ctx.git.restoreOk = false;
+     closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
++    // Changed on purpose: 700 bytes against the limit of 300 is 400 over.
+     assert.deepEqual(ctx.state.close.notes, [
+-      "- memory | 100 bytes over the limit after the retry, the nodes are restored to HEAD, any the user changed before the run left as they are",
++      "- memory | 400 bytes over the limit after the retry, the nodes are restored to HEAD, any the user changed before the run left as they are",
+       "- memory | restore to HEAD failed, the nodes are left in the tree",
+     ]);
+   });
+@@ -183,7 +186,8 @@ describe("a state written before close.overruns", () => {
+       assert.deepEqual(ctx.state.close.overruns, id.startsWith("memory") ? { memory: 1, rules: 0 } : { memory: 0, rules: 1 });
+       assert.equal(ctx.out.length, 1);
+       assert.equal(ctx.out[0].agent, agent);
+-      assert.equal(ctx.out[0].lines.at(-1), "take off: 100 bytes");
++      // Changed on purpose: the memory case is 700 bytes against the limit of 300 (400 over); the rules case stays 300 against 200 (100 over).
++      assert.equal(ctx.out[0].lines.at(-1), id.startsWith("memory") ? "take off: 400 bytes" : "take off: 100 bytes");
+     });
+   }
+ });
+diff --git a/viber/agents/memory-writer.md b/viber/agents/memory-writer.md
+index cbf16adf..d73616b4 100644
+--- a/viber/agents/memory-writer.md
++++ b/viber/agents/memory-writer.md
+@@ -26,11 +26,11 @@ Read `spec:`, `changes:` and, only when the brief carries a `notes:` line, every
+ - The root `CLAUDE.md` is the user's: never edit it. Write each change it needs to `suggest:`, one line each: `- <the sentence to add, or "<quoted sentence>" -> <what holds now>>`.
+ - A fact enters a node only by the Fact test of `<refs>/claude-md-nodes.md`. Never write what its Never section forbids, nor remove it from a node only for being forbidden: `What leaves` still applies to it, and a forbidden sentence the build made false is deleted, never rewritten. Create a node only by its New node section.
+ - Before you write a coupling (a name, a value or a file tied to one on the other side), Grep the whole repository, not only the node, for each name it ties: a label, a constant, a file name. A coupling that a file the project's test command runs would guard, failing after a change of one side only, is never written. A coupling for which no such test file is found may be written. Find those test files by reading the project; a file under a git-ignored directory is no test of the project.
+-- Hold the net growth of all nodes and sections together to 600 bytes; a deletion counts negative, a new file whole, a file the user changed before the build not at all.
++- Hold the net growth of all nodes and sections together to 300 bytes; a deletion counts negative, a new file whole, a file the user changed before the build not at all.
+ - With a `take off: <n> bytes` line: remove at least `<n>` bytes net from the `W` files only: bytes cut from any other file do not count. Remove the least useful facts first, never a `Root cause` trap.
+ - List in `FILES:` every node you changed, an earlier try's included. A file the user changed before the build stays uncommitted.
+ - Each `Root cause` line of the spec becomes a trap in the node over the code it concerns: the cause, never the symptom.
+-- Write the traps before any other fact: they count toward the 600 bytes like every fact, with no exemption.
++- Write the traps before any other fact: they count toward the 300 bytes like every fact, with no exemption.
+ 
+ ## What leaves
+ 
+diff --git a/viber/skills/simple-implementor/scripts/simple.ts b/viber/skills/simple-implementor/scripts/simple.ts
+index 7e65c2aa..5d115ab5 100644
+--- a/viber/skills/simple-implementor/scripts/simple.ts
++++ b/viber/skills/simple-implementor/scripts/simple.ts
+@@ -367,7 +367,7 @@
+  *                       listed as `W`, restored or removed.
+  *              limits : on each return, the net growth in bytes since
+  *                       entering the writers step of the writer's files, none
+- *                       of `before`: the memory files (600) or the files under
++ *                       of `before`: the memory files (300) or the files under
+  *                       .claude/rules/viber/ (200); a `kept` file counts
+  *                       against its entry snapshot, any other against HEAD.
+  *                       A first overrun sends that writer once more, on its
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index 04447944..978e0850 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -241,7 +241,7 @@
+  *                       (the plugin's references directory). The net growth in
+  *                       bytes of the nodes and sections below the root against
+  *                       HEAD, a deleted file negative, a new one whole (lib/
+- *                       build-growth.ts), is held to 600 bytes a build. Over
++ *                       build-growth.ts), is held to 300 bytes a build. Over
+  *                       it, the first return is sent back once, on a counter of
+  *                       its own: a DISPATCH whose body has the line `take off:
+  *                       <n> bytes`, the bytes to take off. A second overrun in
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-growth.ts b/viber/skills/spec-implementor/scripts/lib/build-growth.ts
+index d28417ed..e2f46522 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-growth.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-growth.ts
+@@ -10,7 +10,7 @@ import { VIBER_DIR } from "./build-rules.ts";
+ import { ownDirty, type Ctx } from "./build-state.ts";
+ 
+ // The bytes of net growth one build may add to the memory: a constant, not configurable.
+-export const MEMORY_LIMIT = 600;
++export const MEMORY_LIMIT = 300;
+ // The bytes of net growth one build may add to the plugin's rules under VIBER_DIR: a constant, not configurable.
+ export const RULES_LIMIT = 200;
+ /** Every memory file of the work tree that differs from HEAD, none of `before`: new and deleted ones included. */

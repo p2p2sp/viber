@@ -10,7 +10,7 @@ import { VIBER_DIR } from "./build-rules.ts";
 import { ownDirty, type Ctx } from "./build-state.ts";
 
 // The bytes of net growth one build may add to the memory: a constant, not configurable.
-export const MEMORY_LIMIT = 600;
+export const MEMORY_LIMIT = 300;
 // The bytes of net growth one build may add to the plugin's rules under VIBER_DIR: a constant, not configurable.
 export const RULES_LIMIT = 200;
 /** Every memory file of the work tree that differs from HEAD, none of `before`: new and deleted ones included. */
