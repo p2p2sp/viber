@@ -13,7 +13,9 @@ const stop = (reason: string): string[] => [`STOP: ${reason}`];
 
 /**
  * The lines of one call: `args` is the type, then the words of the text. On
- * success `branch: <name>`, `base: <remote>/<base>`, `start: <commit>`; any
+ * success `branch: <name>`, `base: <remote>/<base>`, `start: <commit>`, and
+ * after a failed fetch (the branch cut from the last known base, no remote
+ * check) a fourth line `note: ...`; any
  * refusal (a missing group, type or key, a taken name, local or remote) is one `STOP: <reason>` line with nothing created.
  */
 export function runBranch(fs: Fs, git: Git, root: string, args: string[]): string[] {
@@ -31,14 +33,18 @@ export function runBranch(fs: Fs, git: Git, root: string, args: string[]): strin
   // The remote of the local base branch; empty or `.` (a local upstream) means origin.
   const configured = git.config(root, `branch.${base}.remote`);
   const remote = configured === "" || configured === "." ? "origin" : configured;
-  if (!git.fetch(root, remote, base)) return stop(`git fetch ${remote} ${base} failed`);
-  const exists = git.lsRemote(root, remote, name);
-  if (exists === 0) return stop(`the branch ${name} already exists on ${remote}`);
-  if (exists !== 2) return stop(`git ls-remote ${remote} ${name} failed`);
-
   const start = `refs/remotes/${remote}/${base}`;
-  if (git.resolve(root, start) === null) return stop(`no ${remote}/${base} after the fetch`);
+  const fetched = git.fetch(root, remote, base);
+  if (fetched) {
+    const exists = git.lsRemote(root, remote, name);
+    if (exists === 0) return stop(`the branch ${name} already exists on ${remote}`);
+    if (exists !== 2) return stop(`git ls-remote ${remote} ${name} failed`);
+  }
+  // A failed fetch falls back to the last known remote-tracking base, with no remote check.
+  if (git.resolve(root, start) === null) return stop(fetched ? `no ${remote}/${base} after the fetch` : `git fetch ${remote} ${base} failed and no ${remote}/${base} is known`);
   const made = git.createBranch(root, name, start);
   if (!made.ok) return stop(made.err || `git could not create ${name}`);
-  return [`branch: ${name}`, `base: ${remote}/${base}`, `start: ${git.resolve(root, "HEAD") ?? ""}`];
+  const lines = [`branch: ${name}`, `base: ${remote}/${base}`, `start: ${git.resolve(root, "HEAD") ?? ""}`];
+  if (!fetched) lines.push(`note: git fetch ${remote} ${base} failed, so the base ${remote}/${base} was not refreshed and the remote was not checked for ${name}`);
+  return lines;
 }

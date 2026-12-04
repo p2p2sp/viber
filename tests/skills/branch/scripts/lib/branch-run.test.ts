@@ -17,7 +17,7 @@ interface Fake extends Git {
 }
 
 /** A git whose `branch.develop.remote` is `remote`, the remote head of the new name absent unless `lsExit` says otherwise. */
-function fakeGit(remote: string, lsExit = 2, fetchOk = true, local: string[] = []): Fake {
+function fakeGit(remote: string, lsExit = 2, fetchOk = true, local: string[] = [], hasRef = true): Fake {
   const fake: Fake = {
     fetched: [],
     asked: [],
@@ -37,7 +37,7 @@ function fakeGit(remote: string, lsExit = 2, fetchOk = true, local: string[] = [
       fake.asked.push([rem, name]);
       return lsExit;
     },
-    resolve: (_root, ref) => (ref === "refs/remotes/origin/develop" || ref === "refs/remotes/upstream/develop" || ref === "HEAD" ? START : null),
+    resolve: (_root, ref) => ((hasRef && (ref === "refs/remotes/origin/develop" || ref === "refs/remotes/upstream/develop")) || ref === "HEAD" ? START : null),
     createBranch(_root, name, start) {
       fake.created.push([name, start]);
       return { ok: true, err: "" };
@@ -73,12 +73,30 @@ test("a branch already on the remote is not created", () => {
   assert.equal(lines.length, 1);
 });
 
-test("a failed existence check or fetch creates nothing", () => {
-  for (const git of [fakeGit("", 128), fakeGit("", 2, false)]) {
-    const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
-    assert.deepEqual(git.created, []);
-    assert.match(lines[0], /^STOP: /);
-  }
+test("a failed existence check creates nothing", () => {
+  const git = fakeGit("", 128);
+  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
+  assert.deepEqual(git.created, []);
+  assert.match(lines[0], /^STOP: /);
+});
+
+test("a failed fetch cuts the branch from the last known remote-tracking base, skips the remote check and says so", () => {
+  const git = fakeGit("upstream", 0, false);
+  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
+  assert.deepEqual(git.asked, []);
+  assert.deepEqual(git.created, [["feature/add-login", "refs/remotes/upstream/develop"]]);
+  assert.deepEqual(lines.slice(0, 3), ["branch: feature/add-login", "base: upstream/develop", `start: ${START}`]);
+  assert.equal(lines.length, 4);
+  assert.match(lines[3], /^note: .*not refreshed.*remote was not checked/);
+});
+
+test("a failed fetch with no remote-tracking base stops and creates nothing", () => {
+  const git = fakeGit("", 2, false, [], false);
+  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
+  assert.deepEqual(git.created, []);
+  assert.deepEqual(git.asked, []);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^STOP: .*origin\/develop/);
 });
 
 test("a missing group, an unknown type or an empty slug stops before any git call that changes anything", () => {

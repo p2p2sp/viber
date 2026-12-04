@@ -18,18 +18,25 @@
 // only, stops when the name exists locally, checks `git ls-remote --exit-code --heads <remote> <name>` (exit 2:
 // absent), and creates the branch at `refs/remotes/<remote>/<base>` with
 // `--no-track`: no upstream, no push. Uncommitted changes stay in the work tree.
+// When the fetch fails, the branch is cut from the last known
+// `refs/remotes/<remote>/<base>` with no `ls-remote` check; with no such ref
+// nothing is created.
 //
 // Output (stdout), on success three lines:
 //   branch: <name>             the new branch, now checked out
 //   base: <remote>/<base>      the remote-tracking branch it was cut from
 //   start: <commit>            the commit it starts at
+// After a failed fetch a fourth line follows the three:
+//   note: <...>                the base was not refreshed
+//                              and the remote was not checked for the name
 // A refusal prints one line and creates nothing:
 //   STOP: <reason>             no `branching:` group (it points to /viber:setup),
 //                              an unknown type, a type with no `base`, `name` or
 //                              `target` (the message names the key), an empty
 //                              slug, a branch that exists locally or exists on
-//                              the remote, a failed fetch, a failed remote
-//                              check, or git's own error
+//                              the remote, a failed fetch with no known
+//                              remote-tracking base, a failed remote check, or
+//                              git's own error
 //
 // Exit code: always 0, a stop included.
 

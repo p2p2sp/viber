@@ -77,6 +77,37 @@ test("a name already on the remote stops the script and creates nothing", () => 
   }
 });
 
+test("a fetch that fails cuts from the last known remote base, runs no remote check and says so", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    const stale = git(dir, "rev-parse", "origin/develop").out;
+    git(dir, "remote", "set-url", "origin", `${bare}-gone`);
+    const lines = runEntry(ENTRY, ["feature", "Add login"], dir);
+    assert.deepEqual(lines.slice(0, 3), ["branch: feature/add-login", "base: origin/develop", `start: ${stale}`]);
+    assert.equal(lines.length, 4);
+    assert.match(lines[3], /^note: .*not refreshed.*remote was not checked/);
+    assert.equal(git(dir, "rev-parse", "--abbrev-ref", "HEAD").out, "feature/add-login");
+    assert.equal(git(dir, "rev-parse", "HEAD").out, stale);
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("a fetch that fails with no remote-tracking base stops and creates nothing", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    git(dir, "update-ref", "-d", "refs/remotes/origin/develop");
+    git(dir, "remote", "set-url", "origin", `${bare}-gone`);
+    const before = branches(dir);
+    const lines = runEntry(ENTRY, ["feature", "Add login"], dir);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^STOP: .*origin\/develop/);
+    assert.equal(branches(dir), before);
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
 /** The branch list and the checked-out branch of dir. */
 const branches = (dir: string): string => `${git(dir, "branch", "--list").out}|${git(dir, "rev-parse", "--abbrev-ref", "HEAD").out}`;
 
@@ -127,5 +158,5 @@ test("a name already a local branch stops and leaves the current branch and the 
 
 test("the entry's Contract header states the three lines it prints", () => {
   const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
-  for (const label of ["branch: <name>", "base: <remote>/<base>", "start: <commit>", "/viber:setup", "`target`", "exists locally"]) assert.ok(header.includes(label), label);
+  for (const label of ["branch: <name>", "base: <remote>/<base>", "start: <commit>", "/viber:setup", "`target`", "exists locally", "not refreshed", "remote was not checked"]) assert.ok(header.includes(label), label);
 });
