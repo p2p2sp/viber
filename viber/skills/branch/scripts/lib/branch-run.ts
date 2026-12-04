@@ -2,12 +2,13 @@
  * branch-run.ts - the branch skill's run: the type and the text of the call in,
  * the lines of the entry out. It fetches the base, checks the remote for the
  * name, and cuts a local branch from the remote-tracking base with no upstream.
- * Every outside call goes through the Fs and Git ports.
+ * With an issue and no text the slug comes from the issue's title, asked of gh.
+ * Every outside call goes through the Fs, Git and Gh ports.
  */
 
 import { branchingRules } from "../../../../scripts/lib/branching-rules.ts";
 import { nameOf, slugOf } from "./branch-slug.ts";
-import type { Fs, Git } from "./ports.ts";
+import type { Fs, Gh, Git } from "./ports.ts";
 
 const stop = (reason: string): string[] => [`STOP: ${reason}`];
 
@@ -31,10 +32,11 @@ function parseRest(words: string[]): { issue?: string; text: string } {
  * issue link), then the words of the text. On
  * success `branch: <name>`, `base: <remote>/<base>`, `start: <commit>`, and
  * after a failed fetch (the branch cut from the last known base, no remote
- * check) a fourth line `note: ...`; any
+ * check) a fourth line `note: ...`, and, for an issue given to a type whose
+ * `name` has no `{issue}`, a last line `issue: ...`; any
  * refusal (a missing group, type or key, a taken name, local or remote) is one `STOP: <reason>` line with nothing created.
  */
-export function runBranch(fs: Fs, git: Git, root: string, args: string[]): string[] {
+export function runBranch(fs: Fs, git: Git, gh: Gh, root: string, args: string[]): string[] {
   const rules = branchingRules(fs.readText(`${root}/.claude/viber.yml`));
   if (!rules.present) return stop("no branching group in .claude/viber.yml, run /viber:setup");
   const type = rules.types.find((each) => each.type === args[0]);
@@ -42,8 +44,14 @@ export function runBranch(fs: Fs, git: Git, root: string, args: string[]): strin
   for (const key of ["base", "name", "target"] as const) if (!type[key]) return stop(`the type ${type.type} has no ${key} in .claude/viber.yml`);
   const base = type.base as string;
   const { issue, text } = parseRest(args.slice(1));
-  const slug = slugOf(text);
-  if (slug === "") return stop("the text holds no letter or digit, so the slug is empty");
+  let source = text;
+  if (issue !== undefined && text === "") {
+    const asked = gh.run(root, ["issue", "view", issue, "--json", "title", "--jq", ".title"]);
+    source = asked.exit === 0 ? asked.out.trim() : "";
+    if (source === "") return stop(`could not read the title of issue ${issue}${asked.exit === 0 ? "" : `: ${asked.err.trim() || `gh exited ${asked.exit}`}`}`);
+  }
+  const slug = slugOf(source);
+  if (slug === "") return stop(`${source === text ? "the text" : "the title of the issue"} holds no letter or digit, so the slug is empty`);
   const name = nameOf(type.name as string, slug, issue);
   if (git.localBranch(root, name)) return stop(`the branch ${name} already exists locally`);
 
@@ -63,5 +71,6 @@ export function runBranch(fs: Fs, git: Git, root: string, args: string[]): strin
   if (!made.ok) return stop(made.err || `git could not create ${name}`);
   const lines = [`branch: ${name}`, `base: ${remote}/${base}`, `start: ${git.resolve(root, "HEAD") ?? ""}`];
   if (!fetched) lines.push(`note: git fetch ${remote} ${base} failed, so the base ${remote}/${base} was not refreshed and the remote was not checked for ${name}`);
+  if (issue !== undefined && !(type.name as string).includes("{issue}")) lines.push(`issue: the type ${type.type} has no {issue} in its name, so the number of issue ${issue} is not in ${name}`);
   return lines;
 }

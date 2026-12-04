@@ -220,3 +220,34 @@ test("the entry's Contract header states the issue forms", () => {
   const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
   for (const label of ["#<N>", "/issues/<N>", "bare number"]) assert.ok(header.includes(label), label);
 });
+
+test("an issue with no text and a failed title lookup stops and creates no branch", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    const before = branches(dir);
+    const lines = runEntry(ENTRY, ["feature", "#42"], dir);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^STOP: .*42/);
+    assert.equal(branches(dir), before);
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("an issue given to a type whose name has no {issue} stays out of the name and a last line says so", () => {
+  const { dir, bare, other, tip } = arrange();
+  try {
+    writeFiles(dir, { ".claude/viber.yml": YAML.replace("feature/{issue}-{slug}", "feature/{slug}") });
+    const lines = runEntry(ENTRY, ["feature", "#42", "Add login"], dir);
+    assert.deepEqual(lines.slice(0, 3), ["branch: feature/add-login", "base: origin/develop", `start: ${tip}`]);
+    assert.equal(lines.length, 4);
+    assert.match(lines[3], /^issue: .*no \{issue\}/);
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("the entry's Contract header states the title lookup and the no {issue} line", () => {
+  const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
+  for (const label of ["gh issue view <N> --json title", "no title is looked up", "failed lookup", "issue: <...>", "has no {issue}"]) assert.ok(header.includes(label), label);
+});

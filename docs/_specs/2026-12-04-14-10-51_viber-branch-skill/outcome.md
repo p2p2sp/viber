@@ -7,8 +7,8 @@
 - T3 - Stop on a missing group, an incomplete type or a taken name: done 7ceefeb
 - T4 - Cut from the last known base when the fetch fails: done 642ac13
 - T5 - Carry uncommitted changes to the new branch or create nothing: done db20d05
-- T6 - Put an issue given as #N or a link into the branch name: done
-- T7 - Take the slug from the issue title when no text is given: todo
+- T6 - Put an issue given as #N or a link into the branch name: done 9f4b555
+- T7 - Take the slug from the issue title when no text is given: done
 - T8 - Ask for the type when the first word names none: todo
 - T9 - Ask what the branch is for when no text or issue is given: todo
 - T10 - Ask for another text when no slug comes out: todo

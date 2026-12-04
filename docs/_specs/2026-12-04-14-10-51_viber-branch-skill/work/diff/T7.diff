@@ -1,0 +1,362 @@
+diff --git a/tests/skills/branch/scripts/branch.test.ts b/tests/skills/branch/scripts/branch.test.ts
+index 6aaced1a..ea1dbb4d 100644
+--- a/tests/skills/branch/scripts/branch.test.ts
++++ b/tests/skills/branch/scripts/branch.test.ts
+@@ -220,3 +220,34 @@ test("the entry's Contract header states the issue forms", () => {
+   const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
+   for (const label of ["#<N>", "/issues/<N>", "bare number"]) assert.ok(header.includes(label), label);
+ });
++
++test("an issue with no text and a failed title lookup stops and creates no branch", () => {
++  const { dir, bare, other } = arrange();
++  try {
++    const before = branches(dir);
++    const lines = runEntry(ENTRY, ["feature", "#42"], dir);
++    assert.equal(lines.length, 1);
++    assert.match(lines[0], /^STOP: .*42/);
++    assert.equal(branches(dir), before);
++  } finally {
++    for (const each of [dir, bare, other]) removeDir(each);
++  }
++});
++
++test("an issue given to a type whose name has no {issue} stays out of the name and a last line says so", () => {
++  const { dir, bare, other, tip } = arrange();
++  try {
++    writeFiles(dir, { ".claude/viber.yml": YAML.replace("feature/{issue}-{slug}", "feature/{slug}") });
++    const lines = runEntry(ENTRY, ["feature", "#42", "Add login"], dir);
++    assert.deepEqual(lines.slice(0, 3), ["branch: feature/add-login", "base: origin/develop", `start: ${tip}`]);
++    assert.equal(lines.length, 4);
++    assert.match(lines[3], /^issue: .*no \{issue\}/);
++  } finally {
++    for (const each of [dir, bare, other]) removeDir(each);
++  }
++});
++
++test("the entry's Contract header states the title lookup and the no {issue} line", () => {
++  const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
++  for (const label of ["gh issue view <N> --json title", "no title is looked up", "failed lookup", "issue: <...>", "has no {issue}"]) assert.ok(header.includes(label), label);
++});
+diff --git a/tests/skills/branch/scripts/lib/branch-run.test.ts b/tests/skills/branch/scripts/lib/branch-run.test.ts
+index bde444c8..544e0af7 100644
+--- a/tests/skills/branch/scripts/lib/branch-run.test.ts
++++ b/tests/skills/branch/scripts/lib/branch-run.test.ts
+@@ -5,6 +5,7 @@ import { test } from "node:test";
+ import assert from "node:assert/strict";
+ import { runBranch } from "../../../../../viber/skills/branch/scripts/lib/branch-run.ts";
+ import type { Fs, Git } from "../../../../../viber/skills/branch/scripts/lib/ports.ts";
++import { fakeGh } from "../../../../fake-ports.ts";
+ 
+ const YAML = ["branching:", "  types:", "    feature:", "      base: develop", "      name: feature/{issue}-{slug}", "      target: develop", ""].join("\n");
+ const START = "a".repeat(40);
+@@ -51,7 +52,7 @@ const fakeFs = (yaml: string | null): Fs => ({ readText: (path) => (path === "/r
+ test("the remote is branch.<base>.remote and falls back to origin when it is empty or a dot", () => {
+   for (const [remote, expected] of [["upstream", "upstream"], ["", "origin"], [".", "origin"]]) {
+     const git = fakeGit(remote);
+-    const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add", "login"]);
++    const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add", "login"]);
+     assert.deepEqual(git.configKeys, ["branch.develop.remote"]);
+     assert.deepEqual(git.fetched, [[expected, "develop"]]);
+     assert.deepEqual(git.asked, [[expected, "feature/add-login"]]);
+@@ -62,12 +63,12 @@ test("the remote is branch.<base>.remote and falls back to origin when it is emp
+ 
+ test("the text words join into one slug", () => {
+   const git = fakeGit("");
+-  assert.equal(runBranch(fakeFs(YAML), git, "/r", ["feature", "Zażółć", "gęślą", "jaźń"])[0], "branch: feature/zazolc-gesla-jazn");
++  assert.equal(runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Zażółć", "gęślą", "jaźń"])[0], "branch: feature/zazolc-gesla-jazn");
+ });
+ 
+ test("a branch already on the remote is not created", () => {
+   const git = fakeGit("", 0);
+-  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
++  const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add login"]);
+   assert.deepEqual(git.created, []);
+   assert.match(lines[0], /^STOP: .*feature\/add-login/);
+   assert.equal(lines.length, 1);
+@@ -75,14 +76,14 @@ test("a branch already on the remote is not created", () => {
+ 
+ test("a failed existence check creates nothing", () => {
+   const git = fakeGit("", 128);
+-  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
++  const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add login"]);
+   assert.deepEqual(git.created, []);
+   assert.match(lines[0], /^STOP: /);
+ });
+ 
+ test("a failed fetch cuts the branch from the last known remote-tracking base, skips the remote check and says so", () => {
+   const git = fakeGit("upstream", 0, false);
+-  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
++  const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add login"]);
+   assert.deepEqual(git.asked, []);
+   assert.deepEqual(git.created, [["feature/add-login", "refs/remotes/upstream/develop"]]);
+   assert.deepEqual(lines.slice(0, 3), ["branch: feature/add-login", "base: upstream/develop", `start: ${START}`]);
+@@ -92,7 +93,7 @@ test("a failed fetch cuts the branch from the last known remote-tracking base, s
+ 
+ test("a failed fetch with no remote-tracking base stops and creates nothing", () => {
+   const git = fakeGit("", 2, false, [], false);
+-  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
++  const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add login"]);
+   assert.deepEqual(git.created, []);
+   assert.deepEqual(git.asked, []);
+   assert.equal(lines.length, 1);
+@@ -102,7 +103,7 @@ test("a failed fetch with no remote-tracking base stops and creates nothing", ()
+ test("a missing group, an unknown type or an empty slug stops before any git call that changes anything", () => {
+   for (const [yaml, args] of [[null, ["feature", "x"]], [YAML, ["hotfix", "x"]], [YAML, ["feature", "!!!"]]] as [string | null, string[]][]) {
+     const git = fakeGit("");
+-    const lines = runBranch(fakeFs(yaml), git, "/r", args);
++    const lines = runBranch(fakeFs(yaml), git, fakeGh(), "/r", args);
+     assert.match(lines[0], /^STOP: /);
+     assert.deepEqual([git.fetched, git.created], [[], []]);
+   }
+@@ -111,7 +112,7 @@ test("a missing group, an unknown type or an empty slug stops before any git cal
+ test("a missing group stops with a pointer to /viber:setup", () => {
+   for (const yaml of [null, "directories:\n  - a\n"]) {
+     const git = fakeGit("");
+-    const lines = runBranch(fakeFs(yaml), git, "/r", ["feature", "x"]);
++    const lines = runBranch(fakeFs(yaml), git, fakeGh(), "/r", ["feature", "x"]);
+     assert.equal(lines.length, 1);
+     assert.match(lines[0], /^STOP: .*\/viber:setup/);
+     assert.deepEqual([git.fetched, git.created], [[], []]);
+@@ -122,7 +123,7 @@ test("a chosen type lacking base, name or target stops and names the key", () =>
+   for (const key of ["base", "name", "target"]) {
+     const yaml = YAML.split("\n").filter((line) => !line.trim().startsWith(`${key}:`)).join("\n");
+     const git = fakeGit("");
+-    const lines = runBranch(fakeFs(yaml), git, "/r", ["feature", "x"]);
++    const lines = runBranch(fakeFs(yaml), git, fakeGh(), "/r", ["feature", "x"]);
+     assert.equal(lines.length, 1);
+     assert.match(lines[0], new RegExp(`^STOP: .*\\b${key}\\b`));
+     assert.deepEqual([git.fetched, git.created], [[], []]);
+@@ -131,7 +132,7 @@ test("a chosen type lacking base, name or target stops and names the key", () =>
+ 
+ test("a branch name already local stops and creates nothing", () => {
+   const git = fakeGit("", 2, true, ["feature/add-login"]);
+-  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
++  const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add login"]);
+   assert.equal(lines.length, 1);
+   assert.match(lines[0], /^STOP: .*feature\/add-login.*local/);
+   assert.deepEqual(git.created, []);
+@@ -143,14 +144,14 @@ test("git's refusal to create the branch is printed as it is and no other line f
+     git.created.push([name, start]);
+     return { ok: false, err: "error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt" };
+   };
+-  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
++  const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add login"]);
+   assert.deepEqual(lines, ["STOP: error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt"]);
+ });
+ 
+ test("an issue given as #N or as an issue link after the type fills {issue}; the rest is the text", () => {
+   for (const args of [["feature", "#42", "Add", "login"], ["feature", "#42 Add login"], ["feature", "https://github.com/acme/app/issues/42", "Add login"], ["feature", "https://git.example.com:8443/acme/app/issues/42", "Add", "login"]]) {
+     const git = fakeGit("");
+-    const lines = runBranch(fakeFs(YAML), git, "/r", args);
++    const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", args);
+     assert.deepEqual(git.created, [["feature/42-add-login", "refs/remotes/origin/develop"]]);
+     assert.equal(lines[0], "branch: feature/42-add-login");
+   }
+@@ -159,12 +160,63 @@ test("an issue given as #N or as an issue link after the type fills {issue}; the
+ test("a bare number after the type is text, not an issue", () => {
+   const git = fakeGit("");
+   const yaml = YAML.replace("feature/{issue}-{slug}", "feature/{slug}-{issue}");
+-  assert.equal(runBranch(fakeFs(yaml), git, "/r", ["feature", "42", "add", "login"])[0], "branch: feature/42-add-login-");
++  assert.equal(runBranch(fakeFs(yaml), git, fakeGh(), "/r", ["feature", "42", "add", "login"])[0], "branch: feature/42-add-login-");
+ });
+ 
+ test("a #N that is not first after the type, or a link that is not an issue link, stays text", () => {
+   const git = fakeGit("");
+-  assert.equal(runBranch(fakeFs(YAML), git, "/r", ["feature", "Add", "#42", "login"])[0], "branch: feature/add-42-login");
++  assert.equal(runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add", "#42", "login"])[0], "branch: feature/add-42-login");
+   const other = fakeGit("");
+-  assert.equal(runBranch(fakeFs(YAML), other, "/r", ["feature", "https://github.com/acme/app/pull/42", "x"])[0], "branch: feature/https-github-com-acme-app-pull-42-x");
++  assert.equal(runBranch(fakeFs(YAML), other, fakeGh(), "/r", ["feature", "https://github.com/acme/app/pull/42", "x"])[0], "branch: feature/https-github-com-acme-app-pull-42-x");
++});
++
++const TITLE = (title: string) => (args: string[]) => (args[0] === "issue" && args[1] === "view" && args[2] === "42" ? { out: `${title}\n` } : { exit: 1, err: "unexpected call" });
++
++test("an issue and no text take the slug from the issue's title, asked of gh", () => {
++  const git = fakeGit("");
++  const gh = fakeGh(TITLE("Add the login page!"));
++  const lines = runBranch(fakeFs(YAML), git, gh, "/r", ["feature", "#42"]);
++  assert.deepEqual(gh.calls, [["issue", "view", "42", "--json", "title", "--jq", ".title"]]);
++  assert.deepEqual(git.created, [["feature/42-add-the-login-page", "refs/remotes/origin/develop"]]);
++  assert.equal(lines[0], "branch: feature/42-add-the-login-page");
++});
++
++test("an issue and a text take the slug from the text and look no title up", () => {
++  const git = fakeGit("");
++  const gh = fakeGh(TITLE("Something else"));
++  assert.equal(runBranch(fakeFs(YAML), git, gh, "/r", ["feature", "#42", "Add", "login"])[0], "branch: feature/42-add-login");
++  assert.deepEqual(gh.calls, []);
++});
++
++test("a failed title lookup stops with a message and changes nothing", () => {
++  for (const answer of [{ exit: 1, err: "HTTP 404" }, { exit: 127 }, { out: "  \n" }]) {
++    const git = fakeGit("");
++    const lines = runBranch(fakeFs(YAML), git, fakeGh(() => answer), "/r", ["feature", "#42"]);
++    assert.equal(lines.length, 1);
++    assert.match(lines[0], /^STOP: .*42/);
++    assert.deepEqual([git.fetched, git.asked, git.created], [[], [], []]);
++  }
++});
++
++test("a type whose name has no {issue} keeps the number out, still takes the slug from the title and prints a line saying so", () => {
++  const yaml = YAML.replace("feature/{issue}-{slug}", "feature/{slug}");
++  for (const args of [["feature", "#42"], ["feature", "#42", "Add", "login"]]) {
++    const git = fakeGit("");
++    const gh = fakeGh(TITLE("Add login"));
++    const lines = runBranch(fakeFs(yaml), git, gh, "/r", args);
++    assert.deepEqual(git.created, [["feature/add-login", "refs/remotes/origin/develop"]]);
++    assert.deepEqual(lines.slice(0, 3), ["branch: feature/add-login", "base: origin/develop", `start: ${START}`]);
++    assert.equal(lines.length, 4);
++    assert.match(lines[3], /^issue: .*feature.*no \{issue\}/);
++  }
++  const plain = runBranch(fakeFs(yaml), fakeGit(""), fakeGh(), "/r", ["feature", "Add", "login"]);
++  assert.equal(plain.length, 3);
++});
++
++test("the no {issue} line follows the failed-fetch note", () => {
++  const yaml = YAML.replace("feature/{issue}-{slug}", "feature/{slug}");
++  const lines = runBranch(fakeFs(yaml), fakeGit("", 2, false), fakeGh(), "/r", ["feature", "#42", "Add", "login"]);
++  assert.equal(lines.length, 5);
++  assert.match(lines[3], /^note: /);
++  assert.match(lines[4], /^issue: /);
+ });
+diff --git a/viber/skills/branch/SKILL.md b/viber/skills/branch/SKILL.md
+index 98592812..25252933 100644
+--- a/viber/skills/branch/SKILL.md
++++ b/viber/skills/branch/SKILL.md
+@@ -10,6 +10,6 @@ user-invocable: true
+ 
+ One local branch of a type of `branching:` in `.claude/viber.yml`, cut from the freshly fetched remote base. Run the script on `/viber:branch` and on the user's explicit request in a sentence, never otherwise.
+ 
+-Run `"${CLAUDE_SKILL_DIR}/scripts/branch.sh" "<type>" "<text>"` as one Bash line: the type is the key of a branch type, the text what the branch is for. Never resolve the base, the remote or the name yourself.
++Run `"${CLAUDE_SKILL_DIR}/scripts/branch.sh" "<type>" ["<issue>"] ["<text>"]` as one Bash line: the type is the key of a branch type, the issue `#N` or an issue link (only that form, never a bare number) when the user gave one, the text what the branch is for. With an issue and no text the script takes the slug from the issue's title. Never resolve the base, the remote or the name yourself.
+ 
+-Report the script's lines: `branch:` the new name, `base:` the remote branch it was cut from, `start:` the commit it starts at. A `note:` line means the fetch failed: the branch was cut from the last known remote base. Tell the user plainly that the base was not refreshed and the remote was not checked for the name. A `STOP:` line is the reason nothing was created (no `branching:` group, a type lacking `base`, `name` or `target`, a name already taken locally or on the remote, and the others): relay its message to the user as it stands. Uncommitted changes go along to the new branch; when they conflict with the base, git's error follows `STOP:`: relay git's error as it is and tell the user that no branch was created and the changes are intact. Show no preview of the name before the run, and never push the branch.
++Report the script's lines: `branch:` the new name, `base:` the remote branch it was cut from, `start:` the commit it starts at. A `note:` line means the fetch failed: the branch was cut from the last known remote base. Tell the user plainly that the base was not refreshed and the remote was not checked for the name. An `issue:` line means the type has no `{issue}` in its `name`: tell the user that the type has no `{issue}`, so the issue number is not in the branch name. A `STOP:` line is the reason nothing was created (no `branching:` group, a failed lookup of the issue title, a type lacking `base`, `name` or `target`, a name already taken locally or on the remote, and the others): relay its message to the user as it stands. Uncommitted changes go along to the new branch; when they conflict with the base, git's error follows `STOP:`: relay git's error as it is and tell the user that no branch was created and the changes are intact. Show no preview of the name before the run, and never push the branch.
+diff --git a/viber/skills/branch/scripts/branch.ts b/viber/skills/branch/scripts/branch.ts
+index de591920..03277ec3 100644
+--- a/viber/skills/branch/scripts/branch.ts
++++ b/viber/skills/branch/scripts/branch.ts
+@@ -16,6 +16,13 @@
+ // is lowercase, diacritics folded to ASCII, a run outside a-z0-9 one
+ // hyphen, none at the edges, at most 40 characters cut at a word boundary); with
+ // no issue, `{issue}` removed together with one `-`, `_` or `.` after it.
++// With an issue and no text, the slug comes from the issue's title, read with
++// `gh issue view <N> --json title --jq .title` in the repository root; with an
++// issue and a text no title is looked up. A failed lookup (gh missing, not
++// signed in, no such issue, an empty title) stops the script before any change.
++// With an issue and a `name` without `{issue}` the number stays out of the name
++// and, after the other lines, `issue: ...` says so (the slug still follows the
++// rules above).
+ // The remote is `branch.<base>.remote` of the local branch <base>, `origin`
+ // when that is empty or `.`. It runs `git fetch <remote> <base>` for the base
+ // only, stops when the name exists locally, checks `git ls-remote --exit-code --heads <remote> <name>` (exit 2:
+@@ -36,12 +43,17 @@
+ // After a failed fetch a fourth line follows the three:
+ //   note: <...>                the base was not refreshed
+ //                              and the remote was not checked for the name
++// When the type's `name` has no `{issue}` and an issue was given, a last line
++// follows (after the `note:` line, if any):
++//   issue: <...>               the type has no {issue} in its name, so the
++//                              issue number is not in the branch name
+ // A refusal prints one `STOP:` line (git's own error may add lines after it)
+ // and creates nothing:
+ //   STOP: <reason>             no `branching:` group (it points to /viber:setup),
+ //                              an unknown type, a type with no `base`, `name` or
+ //                              `target` (the message names the key), an empty
+-//                              slug, a branch that exists locally or exists on
++//                              slug, a failed title lookup of the issue, a
++//                              branch that exists locally or exists on
+ //                              the remote, a failed fetch with no known
+ //                              remote-tracking base, a failed remote check, or
+ //                              git's own error
+@@ -50,12 +62,13 @@
+ 
+ import { nodeFs } from "./lib/adapters/fs.ts";
+ import { gitCommand } from "./lib/adapters/git.ts";
++import { ghCommand } from "../../spec-implementor/scripts/lib/adapters/gh.ts";
+ import { runBranch } from "./lib/branch-run.ts";
+ 
+ try {
+   const cwd = process.cwd().replaceAll("\\", "/");
+   const root = gitCommand.repoRoot(cwd);
+-  const lines = root === null ? ["STOP: not inside a git repository"] : runBranch(nodeFs, gitCommand, root, process.argv.slice(2));
++  const lines = root === null ? ["STOP: not inside a git repository"] : runBranch(nodeFs, gitCommand, ghCommand, root, process.argv.slice(2));
+   for (const line of lines) process.stdout.write(`${line}\n`);
+ } catch (error) {
+   process.stdout.write(`STOP: ${error instanceof Error ? error.message : "the script failed"}\n`);
+diff --git a/viber/skills/branch/scripts/lib/branch-run.ts b/viber/skills/branch/scripts/lib/branch-run.ts
+index a4a7d718..5ca235c4 100644
+--- a/viber/skills/branch/scripts/lib/branch-run.ts
++++ b/viber/skills/branch/scripts/lib/branch-run.ts
+@@ -2,12 +2,13 @@
+  * branch-run.ts - the branch skill's run: the type and the text of the call in,
+  * the lines of the entry out. It fetches the base, checks the remote for the
+  * name, and cuts a local branch from the remote-tracking base with no upstream.
+- * Every outside call goes through the Fs and Git ports.
++ * With an issue and no text the slug comes from the issue's title, asked of gh.
++ * Every outside call goes through the Fs, Git and Gh ports.
+  */
+ 
+ import { branchingRules } from "../../../../scripts/lib/branching-rules.ts";
+ import { nameOf, slugOf } from "./branch-slug.ts";
+-import type { Fs, Git } from "./ports.ts";
++import type { Fs, Gh, Git } from "./ports.ts";
+ 
+ const stop = (reason: string): string[] => [`STOP: ${reason}`];
+ 
+@@ -31,10 +32,11 @@ function parseRest(words: string[]): { issue?: string; text: string } {
+  * issue link), then the words of the text. On
+  * success `branch: <name>`, `base: <remote>/<base>`, `start: <commit>`, and
+  * after a failed fetch (the branch cut from the last known base, no remote
+- * check) a fourth line `note: ...`; any
++ * check) a fourth line `note: ...`, and, for an issue given to a type whose
++ * `name` has no `{issue}`, a last line `issue: ...`; any
+  * refusal (a missing group, type or key, a taken name, local or remote) is one `STOP: <reason>` line with nothing created.
+  */
+-export function runBranch(fs: Fs, git: Git, root: string, args: string[]): string[] {
++export function runBranch(fs: Fs, git: Git, gh: Gh, root: string, args: string[]): string[] {
+   const rules = branchingRules(fs.readText(`${root}/.claude/viber.yml`));
+   if (!rules.present) return stop("no branching group in .claude/viber.yml, run /viber:setup");
+   const type = rules.types.find((each) => each.type === args[0]);
+@@ -42,8 +44,14 @@ export function runBranch(fs: Fs, git: Git, root: string, args: string[]): strin
+   for (const key of ["base", "name", "target"] as const) if (!type[key]) return stop(`the type ${type.type} has no ${key} in .claude/viber.yml`);
+   const base = type.base as string;
+   const { issue, text } = parseRest(args.slice(1));
+-  const slug = slugOf(text);
+-  if (slug === "") return stop("the text holds no letter or digit, so the slug is empty");
++  let source = text;
++  if (issue !== undefined && text === "") {
++    const asked = gh.run(root, ["issue", "view", issue, "--json", "title", "--jq", ".title"]);
++    source = asked.exit === 0 ? asked.out.trim() : "";
++    if (source === "") return stop(`could not read the title of issue ${issue}${asked.exit === 0 ? "" : `: ${asked.err.trim() || `gh exited ${asked.exit}`}`}`);
++  }
++  const slug = slugOf(source);
++  if (slug === "") return stop(`${source === text ? "the text" : "the title of the issue"} holds no letter or digit, so the slug is empty`);
+   const name = nameOf(type.name as string, slug, issue);
+   if (git.localBranch(root, name)) return stop(`the branch ${name} already exists locally`);
+ 
+@@ -63,5 +71,6 @@ export function runBranch(fs: Fs, git: Git, root: string, args: string[]): strin
+   if (!made.ok) return stop(made.err || `git could not create ${name}`);
+   const lines = [`branch: ${name}`, `base: ${remote}/${base}`, `start: ${git.resolve(root, "HEAD") ?? ""}`];
+   if (!fetched) lines.push(`note: git fetch ${remote} ${base} failed, so the base ${remote}/${base} was not refreshed and the remote was not checked for ${name}`);
++  if (issue !== undefined && !(type.name as string).includes("{issue}")) lines.push(`issue: the type ${type.type} has no {issue} in its name, so the number of issue ${issue} is not in ${name}`);
+   return lines;
+ }
+diff --git a/viber/skills/branch/scripts/lib/ports.ts b/viber/skills/branch/scripts/lib/ports.ts
+index 9f9a163f..f0b72c46 100644
+--- a/viber/skills/branch/scripts/lib/ports.ts
++++ b/viber/skills/branch/scripts/lib/ports.ts
+@@ -1,9 +1,11 @@
+ /*
+  * ports.ts - the outside world as the branch core sees it: a file system and
+- * git. The core imports these types only; an adapter implements each against
+- * the real dependency.
++ * git, plus the Gh port of the build. The core imports these types only; an
++ * adapter implements each against the real dependency.
+  */
+ 
++export type { Gh } from "../../../spec-implementor/scripts/lib/ports.ts";
++
+ export interface Fs {
+   /** The file's text as UTF-8; null when the path is absent, a directory or unreadable. */
+   readText(path: string): string | null;

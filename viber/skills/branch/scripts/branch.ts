@@ -16,6 +16,13 @@
 // is lowercase, diacritics folded to ASCII, a run outside a-z0-9 one
 // hyphen, none at the edges, at most 40 characters cut at a word boundary); with
 // no issue, `{issue}` removed together with one `-`, `_` or `.` after it.
+// With an issue and no text, the slug comes from the issue's title, read with
+// `gh issue view <N> --json title --jq .title` in the repository root; with an
+// issue and a text no title is looked up. A failed lookup (gh missing, not
+// signed in, no such issue, an empty title) stops the script before any change.
+// With an issue and a `name` without `{issue}` the number stays out of the name
+// and, after the other lines, `issue: ...` says so (the slug still follows the
+// rules above).
 // The remote is `branch.<base>.remote` of the local branch <base>, `origin`
 // when that is empty or `.`. It runs `git fetch <remote> <base>` for the base
 // only, stops when the name exists locally, checks `git ls-remote --exit-code --heads <remote> <name>` (exit 2:
@@ -36,12 +43,17 @@
 // After a failed fetch a fourth line follows the three:
 //   note: <...>                the base was not refreshed
 //                              and the remote was not checked for the name
+// When the type's `name` has no `{issue}` and an issue was given, a last line
+// follows (after the `note:` line, if any):
+//   issue: <...>               the type has no {issue} in its name, so the
+//                              issue number is not in the branch name
 // A refusal prints one `STOP:` line (git's own error may add lines after it)
 // and creates nothing:
 //   STOP: <reason>             no `branching:` group (it points to /viber:setup),
 //                              an unknown type, a type with no `base`, `name` or
 //                              `target` (the message names the key), an empty
-//                              slug, a branch that exists locally or exists on
+//                              slug, a failed title lookup of the issue, a
+//                              branch that exists locally or exists on
 //                              the remote, a failed fetch with no known
 //                              remote-tracking base, a failed remote check, or
 //                              git's own error
@@ -50,12 +62,13 @@
 
 import { nodeFs } from "./lib/adapters/fs.ts";
 import { gitCommand } from "./lib/adapters/git.ts";
+import { ghCommand } from "../../spec-implementor/scripts/lib/adapters/gh.ts";
 import { runBranch } from "./lib/branch-run.ts";
 
 try {
   const cwd = process.cwd().replaceAll("\\", "/");
   const root = gitCommand.repoRoot(cwd);
-  const lines = root === null ? ["STOP: not inside a git repository"] : runBranch(nodeFs, gitCommand, root, process.argv.slice(2));
+  const lines = root === null ? ["STOP: not inside a git repository"] : runBranch(nodeFs, gitCommand, ghCommand, root, process.argv.slice(2));
   for (const line of lines) process.stdout.write(`${line}\n`);
 } catch (error) {
   process.stdout.write(`STOP: ${error instanceof Error ? error.message : "the script failed"}\n`);

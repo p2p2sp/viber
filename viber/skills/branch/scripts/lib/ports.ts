@@ -1,8 +1,10 @@
 /*
  * ports.ts - the outside world as the branch core sees it: a file system and
- * git. The core imports these types only; an adapter implements each against
- * the real dependency.
+ * git, plus the Gh port of the build. The core imports these types only; an
+ * adapter implements each against the real dependency.
  */
+
+export type { Gh } from "../../../spec-implementor/scripts/lib/ports.ts";
 
 export interface Fs {
   /** The file's text as UTF-8; null when the path is absent, a directory or unreadable. */

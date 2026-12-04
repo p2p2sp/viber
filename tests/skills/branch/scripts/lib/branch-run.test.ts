@@ -5,6 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runBranch } from "../../../../../viber/skills/branch/scripts/lib/branch-run.ts";
 import type { Fs, Git } from "../../../../../viber/skills/branch/scripts/lib/ports.ts";
+import { fakeGh } from "../../../../fake-ports.ts";
 
 const YAML = ["branching:", "  types:", "    feature:", "      base: develop", "      name: feature/{issue}-{slug}", "      target: develop", ""].join("\n");
 const START = "a".repeat(40);
@@ -51,7 +52,7 @@ const fakeFs = (yaml: string | null): Fs => ({ readText: (path) => (path === "/r
 test("the remote is branch.<base>.remote and falls back to origin when it is empty or a dot", () => {
   for (const [remote, expected] of [["upstream", "upstream"], ["", "origin"], [".", "origin"]]) {
     const git = fakeGit(remote);
-    const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add", "login"]);
+    const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add", "login"]);
     assert.deepEqual(git.configKeys, ["branch.develop.remote"]);
     assert.deepEqual(git.fetched, [[expected, "develop"]]);
     assert.deepEqual(git.asked, [[expected, "feature/add-login"]]);
@@ -62,12 +63,12 @@ test("the remote is branch.<base>.remote and falls back to origin when it is emp
 
 test("the text words join into one slug", () => {
   const git = fakeGit("");
-  assert.equal(runBranch(fakeFs(YAML), git, "/r", ["feature", "Zażółć", "gęślą", "jaźń"])[0], "branch: feature/zazolc-gesla-jazn");
+  assert.equal(runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Zażółć", "gęślą", "jaźń"])[0], "branch: feature/zazolc-gesla-jazn");
 });
 
 test("a branch already on the remote is not created", () => {
   const git = fakeGit("", 0);
-  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
+  const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add login"]);
   assert.deepEqual(git.created, []);
   assert.match(lines[0], /^STOP: .*feature\/add-login/);
   assert.equal(lines.length, 1);
@@ -75,14 +76,14 @@ test("a branch already on the remote is not created", () => {
 
 test("a failed existence check creates nothing", () => {
   const git = fakeGit("", 128);
-  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
+  const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add login"]);
   assert.deepEqual(git.created, []);
   assert.match(lines[0], /^STOP: /);
 });
 
 test("a failed fetch cuts the branch from the last known remote-tracking base, skips the remote check and says so", () => {
   const git = fakeGit("upstream", 0, false);
-  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
+  const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add login"]);
   assert.deepEqual(git.asked, []);
   assert.deepEqual(git.created, [["feature/add-login", "refs/remotes/upstream/develop"]]);
   assert.deepEqual(lines.slice(0, 3), ["branch: feature/add-login", "base: upstream/develop", `start: ${START}`]);
@@ -92,7 +93,7 @@ test("a failed fetch cuts the branch from the last known remote-tracking base, s
 
 test("a failed fetch with no remote-tracking base stops and creates nothing", () => {
   const git = fakeGit("", 2, false, [], false);
-  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
+  const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add login"]);
   assert.deepEqual(git.created, []);
   assert.deepEqual(git.asked, []);
   assert.equal(lines.length, 1);
@@ -102,7 +103,7 @@ test("a failed fetch with no remote-tracking base stops and creates nothing", ()
 test("a missing group, an unknown type or an empty slug stops before any git call that changes anything", () => {
   for (const [yaml, args] of [[null, ["feature", "x"]], [YAML, ["hotfix", "x"]], [YAML, ["feature", "!!!"]]] as [string | null, string[]][]) {
     const git = fakeGit("");
-    const lines = runBranch(fakeFs(yaml), git, "/r", args);
+    const lines = runBranch(fakeFs(yaml), git, fakeGh(), "/r", args);
     assert.match(lines[0], /^STOP: /);
     assert.deepEqual([git.fetched, git.created], [[], []]);
   }
@@ -111,7 +112,7 @@ test("a missing group, an unknown type or an empty slug stops before any git cal
 test("a missing group stops with a pointer to /viber:setup", () => {
   for (const yaml of [null, "directories:\n  - a\n"]) {
     const git = fakeGit("");
-    const lines = runBranch(fakeFs(yaml), git, "/r", ["feature", "x"]);
+    const lines = runBranch(fakeFs(yaml), git, fakeGh(), "/r", ["feature", "x"]);
     assert.equal(lines.length, 1);
     assert.match(lines[0], /^STOP: .*\/viber:setup/);
     assert.deepEqual([git.fetched, git.created], [[], []]);
@@ -122,7 +123,7 @@ test("a chosen type lacking base, name or target stops and names the key", () =>
   for (const key of ["base", "name", "target"]) {
     const yaml = YAML.split("\n").filter((line) => !line.trim().startsWith(`${key}:`)).join("\n");
     const git = fakeGit("");
-    const lines = runBranch(fakeFs(yaml), git, "/r", ["feature", "x"]);
+    const lines = runBranch(fakeFs(yaml), git, fakeGh(), "/r", ["feature", "x"]);
     assert.equal(lines.length, 1);
     assert.match(lines[0], new RegExp(`^STOP: .*\\b${key}\\b`));
     assert.deepEqual([git.fetched, git.created], [[], []]);
@@ -131,7 +132,7 @@ test("a chosen type lacking base, name or target stops and names the key", () =>
 
 test("a branch name already local stops and creates nothing", () => {
   const git = fakeGit("", 2, true, ["feature/add-login"]);
-  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
+  const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add login"]);
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^STOP: .*feature\/add-login.*local/);
   assert.deepEqual(git.created, []);
@@ -143,14 +144,14 @@ test("git's refusal to create the branch is printed as it is and no other line f
     git.created.push([name, start]);
     return { ok: false, err: "error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt" };
   };
-  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
+  const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add login"]);
   assert.deepEqual(lines, ["STOP: error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt"]);
 });
 
 test("an issue given as #N or as an issue link after the type fills {issue}; the rest is the text", () => {
   for (const args of [["feature", "#42", "Add", "login"], ["feature", "#42 Add login"], ["feature", "https://github.com/acme/app/issues/42", "Add login"], ["feature", "https://git.example.com:8443/acme/app/issues/42", "Add", "login"]]) {
     const git = fakeGit("");
-    const lines = runBranch(fakeFs(YAML), git, "/r", args);
+    const lines = runBranch(fakeFs(YAML), git, fakeGh(), "/r", args);
     assert.deepEqual(git.created, [["feature/42-add-login", "refs/remotes/origin/develop"]]);
     assert.equal(lines[0], "branch: feature/42-add-login");
   }
@@ -159,12 +160,63 @@ test("an issue given as #N or as an issue link after the type fills {issue}; the
 test("a bare number after the type is text, not an issue", () => {
   const git = fakeGit("");
   const yaml = YAML.replace("feature/{issue}-{slug}", "feature/{slug}-{issue}");
-  assert.equal(runBranch(fakeFs(yaml), git, "/r", ["feature", "42", "add", "login"])[0], "branch: feature/42-add-login-");
+  assert.equal(runBranch(fakeFs(yaml), git, fakeGh(), "/r", ["feature", "42", "add", "login"])[0], "branch: feature/42-add-login-");
 });
 
 test("a #N that is not first after the type, or a link that is not an issue link, stays text", () => {
   const git = fakeGit("");
-  assert.equal(runBranch(fakeFs(YAML), git, "/r", ["feature", "Add", "#42", "login"])[0], "branch: feature/add-42-login");
+  assert.equal(runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add", "#42", "login"])[0], "branch: feature/add-42-login");
   const other = fakeGit("");
-  assert.equal(runBranch(fakeFs(YAML), other, "/r", ["feature", "https://github.com/acme/app/pull/42", "x"])[0], "branch: feature/https-github-com-acme-app-pull-42-x");
+  assert.equal(runBranch(fakeFs(YAML), other, fakeGh(), "/r", ["feature", "https://github.com/acme/app/pull/42", "x"])[0], "branch: feature/https-github-com-acme-app-pull-42-x");
+});
+
+const TITLE = (title: string) => (args: string[]) => (args[0] === "issue" && args[1] === "view" && args[2] === "42" ? { out: `${title}\n` } : { exit: 1, err: "unexpected call" });
+
+test("an issue and no text take the slug from the issue's title, asked of gh", () => {
+  const git = fakeGit("");
+  const gh = fakeGh(TITLE("Add the login page!"));
+  const lines = runBranch(fakeFs(YAML), git, gh, "/r", ["feature", "#42"]);
+  assert.deepEqual(gh.calls, [["issue", "view", "42", "--json", "title", "--jq", ".title"]]);
+  assert.deepEqual(git.created, [["feature/42-add-the-login-page", "refs/remotes/origin/develop"]]);
+  assert.equal(lines[0], "branch: feature/42-add-the-login-page");
+});
+
+test("an issue and a text take the slug from the text and look no title up", () => {
+  const git = fakeGit("");
+  const gh = fakeGh(TITLE("Something else"));
+  assert.equal(runBranch(fakeFs(YAML), git, gh, "/r", ["feature", "#42", "Add", "login"])[0], "branch: feature/42-add-login");
+  assert.deepEqual(gh.calls, []);
+});
+
+test("a failed title lookup stops with a message and changes nothing", () => {
+  for (const answer of [{ exit: 1, err: "HTTP 404" }, { exit: 127 }, { out: "  \n" }]) {
+    const git = fakeGit("");
+    const lines = runBranch(fakeFs(YAML), git, fakeGh(() => answer), "/r", ["feature", "#42"]);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^STOP: .*42/);
+    assert.deepEqual([git.fetched, git.asked, git.created], [[], [], []]);
+  }
+});
+
+test("a type whose name has no {issue} keeps the number out, still takes the slug from the title and prints a line saying so", () => {
+  const yaml = YAML.replace("feature/{issue}-{slug}", "feature/{slug}");
+  for (const args of [["feature", "#42"], ["feature", "#42", "Add", "login"]]) {
+    const git = fakeGit("");
+    const gh = fakeGh(TITLE("Add login"));
+    const lines = runBranch(fakeFs(yaml), git, gh, "/r", args);
+    assert.deepEqual(git.created, [["feature/add-login", "refs/remotes/origin/develop"]]);
+    assert.deepEqual(lines.slice(0, 3), ["branch: feature/add-login", "base: origin/develop", `start: ${START}`]);
+    assert.equal(lines.length, 4);
+    assert.match(lines[3], /^issue: .*feature.*no \{issue\}/);
+  }
+  const plain = runBranch(fakeFs(yaml), fakeGit(""), fakeGh(), "/r", ["feature", "Add", "login"]);
+  assert.equal(plain.length, 3);
+});
+
+test("the no {issue} line follows the failed-fetch note", () => {
+  const yaml = YAML.replace("feature/{issue}-{slug}", "feature/{slug}");
+  const lines = runBranch(fakeFs(yaml), fakeGit("", 2, false), fakeGh(), "/r", ["feature", "#42", "Add", "login"]);
+  assert.equal(lines.length, 5);
+  assert.match(lines[3], /^note: /);
+  assert.match(lines[4], /^issue: /);
 });
