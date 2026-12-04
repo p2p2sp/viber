@@ -26,6 +26,12 @@ test("a first word over 40 characters is cut hard at 40", () => {
   assert.equal(slugOf(`${"x".repeat(50)} tail`), "x".repeat(40));
 });
 
+test("a cut that falls on a hyphen leaves no hyphen at the end", () => {
+  assert.equal(slugOf(`${"a".repeat(39)} bbb`), "a".repeat(39));
+  assert.equal(slugOf(`${"a".repeat(40)} bbb`), "a".repeat(40));
+  assert.equal(slugOf(`${"a".repeat(45)}-bbb`), "a".repeat(40));
+});
+
 test("the name replaces {slug} and {issue}", () => {
   assert.equal(nameOf("feature/{issue}-{slug}", "add-login", "123"), "feature/123-add-login");
   assert.equal(nameOf("fix/{slug}", "add-login"), "fix/add-login");
