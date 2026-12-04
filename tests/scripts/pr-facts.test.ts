@@ -96,6 +96,21 @@ test("a branch matching no type, or a repository with no settings file, still as
   }
 });
 
+test("a longer matching type lacking base is skipped and the shorter complete type gives the target", () => {
+  const yaml = group(type("feature", "feature/{slug}", "develop"), ["    sub:", "      name: feature/ui/{slug}", "      target: main"]);
+  const lines = run("feature/ui/button", yaml);
+  assert.ok(lines.includes("TARGET=develop"));
+  assert.equal(lines.includes("ASK=target"), false);
+});
+
+test("the only matching type lacking base gives no target, so the target is asked", () => {
+  const lines = run("feature/x", group(["    feature:", "      name: feature/{slug}", "      target: develop"]));
+  assert.ok(lines.includes("TARGET="));
+  assert.ok(lines.includes("CLOSES="));
+  assert.ok(lines.includes("ASK=target"));
+  assert.ok(lines.some((line) => line.startsWith("RERUN=")));
+});
+
 test("a pattern with no literal prefix matches no branch, so the target is asked", () => {
   const lines = run("anything", group(type("any", "{slug}", "develop")));
   assert.ok(lines.includes("TARGET="));

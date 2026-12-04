@@ -2,7 +2,8 @@
  * pr-branch.ts - matches a branch to a type of the `branching:` group of
  * .claude/viber.yml, for pr-facts.sh. The pattern of a type's `name` matches a
  * branch by its literal text before the first `{`; the longest one wins and a
- * pattern with no literal text matches nothing. It touches no port: the entry
+ * pattern with no literal text matches nothing. A type lacking `base`, `name`
+ * or `target` is skipped before matching. It touches no port: the entry
  * pr-branch.ts reads the file.
  */
 import { branchingRules } from "./branching-rules.ts";
@@ -14,12 +15,13 @@ const prefixOf = (name: string): string => {
   return at < 0 ? name : name.slice(0, at);
 };
 
-/** The type whose literal prefix the branch starts with, the longest prefix first; null when none. */
+/** The type whose literal prefix the branch starts with, the longest prefix first, among the types holding `base`, `name` and `target`; null when none. */
 export function matchType(types: BranchType[], branch: string): BranchType | null {
   let best: BranchType | null = null;
   let bestLength = 0;
   for (const type of types) {
-    const prefix = type.name === undefined ? "" : prefixOf(type.name);
+    if (type.base === undefined || type.name === undefined || type.target === undefined) continue;
+    const prefix = prefixOf(type.name);
     if (prefix.length > bestLength && branch.startsWith(prefix)) {
       best = type;
       bestLength = prefix.length;

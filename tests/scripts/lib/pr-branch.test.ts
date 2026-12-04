@@ -36,6 +36,22 @@ test("a type without a name never matches", () => {
   assert.equal(matchType([{ type: "x", target: "main" }], "x/1"), null);
 });
 
+test("a type lacking base, name or target is skipped: no match when it is the only one", () => {
+  const lacking: Array<[string, { type: string; base?: string; name?: string; target?: string }]> = [
+    ["base", { type: "x", name: "x/{slug}", target: "main" }],
+    ["target", { type: "x", base: "main", name: "x/{slug}" }],
+    ["name", { type: "x", base: "main", target: "main" }],
+  ];
+  for (const [, incomplete] of lacking) assert.equal(matchType([incomplete], "x/1"), null);
+});
+
+test("an incomplete type with the longer prefix gives way to a complete one with the shorter prefix", () => {
+  const complete = type("feature", "feature/{slug}", "develop");
+  const incomplete = { type: "sub", name: "feature/ui/{slug}", target: "ui" };
+  assert.equal(matchType([incomplete, complete], "feature/ui/button"), complete);
+  assert.equal(matchType([complete, incomplete], "feature/ui/button"), complete);
+});
+
 test("targetOf reads the group of the text and answers the target of the matching type", () => {
   const yaml = ["branching:", "  types:", "    feature:", "      base: develop", "      name: feature/{slug}", "      target: develop"].join("\n");
   assert.equal(targetOf(yaml, "feature/login"), "develop");
