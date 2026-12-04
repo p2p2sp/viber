@@ -27,8 +27,9 @@
 #   gh     : `gh repo view` (repository URL and default branch), `gh pr list
 #            --head <branch> --state open` (url), `gh issue view <n> --json
 #            state` (the state of the number in the branch name: it joins ISSUE
-#            only when OPEN; a failed call, no such issue or a closed one leaves
-#            it out, with no message) and `gh issue view <first ISSUE>` (its
+#            only when OPEN, unless a Resolves footer names it, which asks no
+#            call; a failed call, no such issue or a closed one leaves it out,
+#            with no message) and `gh issue view <first ISSUE>` (its
 #            title). Never a create, never a push.
 #   git    : read-only. The target is resolved as the remote-tracking ref of
 #            the local target branch's own upstream (`branch.<target>.remote`
@@ -77,7 +78,8 @@
 #            branch name holds at the place of `{issue}` in the `name` of the
 #            matched type (the whole name must match the pattern: literal text
 #            literally, `{slug}` any text, `{issue}` digits; read also with
-#            --target), only when `gh` finds that issue open; then the `Resolves
+#            --target), when `gh` finds that issue open or a footer below
+#            already names it, whatever its state; then the `Resolves
 #            #<n>[, resolves #<n>]...` footers of the listed commits, ascending;
 #            a duplicate stands once, at its first place. The first ISSUE gives
 #            ISSUE_TITLE and TITLE, and FOOTER= follows the order. TEMPLATE:
@@ -205,10 +207,15 @@ if [ -n "$tref" ]; then
   issues=$(git log --format=%B "$tref..HEAD" 2>/dev/null | grep -E '^Resolves[[:space:]]+#[0-9]+' | grep -o -E '#[0-9]+' | tr -d '#' | sort -n -u)
 fi
 
-# The number of the branch name leads the list, and only while its issue is open:
-# a failed call, a missing or a closed issue leaves it out, silently.
+# The number of the branch name leads the list. One a Resolves footer already
+# names is kept without a state check; any other joins only while its issue is
+# open: a failed call, a missing or a closed issue leaves it out, silently.
 if [ -n "$branch_issue" ]; then
-  issue_state=$(gh issue view "$branch_issue" --json state --jq '.state' 2>/dev/null | tr -d '\r' | sed -n '1p')
+  if printf '%s\n' "$issues" | grep -q -x "$branch_issue"; then
+    issue_state=OPEN
+  else
+    issue_state=$(gh issue view "$branch_issue" --json state --jq '.state' 2>/dev/null | tr -d '\r' | sed -n '1p')
+  fi
   if [ "$issue_state" = OPEN ]; then
     rest=$(printf '%s\n' "$issues" | grep -v -x "$branch_issue")
     issues=$(printf '%s\n%s\n' "$branch_issue" "$rest" | grep -v '^$')

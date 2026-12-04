@@ -46,6 +46,7 @@ function setup(branch: string, yaml: string | null, issues: Issues = {}, message
     `${bin}/gh`,
     [
       "#!/bin/sh",
+      'echo "$*" >> "$(dirname "$0")/calls.log"',
       'case "$1 $2" in',
       '  "repo view") printf "https://github.com/o/r\\nmain\\n" ;;',
       '  "pr list") ;;',
@@ -186,4 +187,21 @@ test("--target wins over the type's target, CLOSES follows it and the number of 
   assert.ok(lines.includes("CLOSES=yes"));
   assert.deepEqual(issueLines(lines), ["ISSUE=20", "ISSUE=3"]);
   assert.ok(lines.includes("FOOTER=Closes #20"));
+});
+
+test("a number of the branch name standing in a Resolves footer stays first, once, with no state check, whatever its state", () => {
+  const { dir, bin } = setup("feature/20-login", FEATURE, { "20": { state: "CLOSED", title: "Twenty" }, "3": open("Three") }, "work\n\nResolves #20\nResolves #3");
+  try {
+    const lines = facts(dir, bin);
+    assert.deepEqual(issueLines(lines), ["ISSUE=20", "ISSUE=3"]);
+    assert.deepEqual(
+      lines.filter((line) => line.startsWith("FOOTER=")),
+      ["FOOTER=Refs #20", "FOOTER=Refs #3"],
+    );
+    const calls = fs.readFileSync(`${bin}/calls.log`, "utf-8").split("\n");
+    assert.equal(calls.some((call) => /^issue view 20 --json state/.test(call)), false);
+  } finally {
+    removeDir(dir);
+    removeDir(bin);
+  }
 });
