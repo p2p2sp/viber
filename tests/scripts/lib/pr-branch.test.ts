@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchType, targetOf } from "../../../viber/scripts/lib/pr-branch.ts";
+import { issueOf, matchType, targetOf } from "../../../viber/scripts/lib/pr-branch.ts";
 
 const type = (key: string, name: string, target: string) => ({ type: key, base: target, name, target });
 
@@ -57,4 +57,26 @@ test("targetOf reads the group of the text and answers the target of the matchin
   assert.equal(targetOf(yaml, "feature/login"), "develop");
   assert.equal(targetOf(yaml, "chore/login"), "");
   assert.equal(targetOf(null, "feature/login"), "");
+});
+
+const feature = (name: string) =>
+  ["branching:", "  types:", "    feature:", "      base: develop", `      name: ${name}`, "      target: develop"].join("\n");
+
+test("issueOf reads the digits at the place of {issue} whether it stands before or after {slug}", () => {
+  assert.equal(issueOf(feature("feature/{issue}-{slug}"), "feature/12-login"), "12");
+  assert.equal(issueOf(feature("feature/{slug}-{issue}"), "feature/login-34"), "34");
+});
+
+test("issueOf answers none unless the whole branch name matches the pattern", () => {
+  assert.equal(issueOf(feature("feature/{issue}-{slug}"), "feature/12"), "");
+  assert.equal(issueOf(feature("feature/{issue}-{slug}"), "feature/x12-login"), "");
+  assert.equal(issueOf(feature("feature/{slug}-{issue}"), "feature/login-34-more"), "");
+  assert.equal(issueOf(feature("feature/{issue}-{slug}"), "chore/12-login"), "");
+  assert.equal(issueOf(feature("feature/{slug}"), "feature/login"), "");
+  assert.equal(issueOf(null, "feature/12-login"), "");
+});
+
+test("issueOf takes literal text of the name literally, regex characters included", () => {
+  assert.equal(issueOf(feature("feat.ure/{issue}-{slug}"), "featXure/12-login"), "");
+  assert.equal(issueOf(feature("feat.ure/{issue}-{slug}"), "feat.ure/12-login"), "12");
 });

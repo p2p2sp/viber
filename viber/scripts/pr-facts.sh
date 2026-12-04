@@ -21,11 +21,15 @@
 #   env    : none of its own; gh reads its usual auth and host config.
 #   file   : the sibling plugin-root.sh (sourced); the sibling pr-branch.ts,
 #            run by `node` with the current branch (it reads the `branching:`
-#            group of .claude/viber.yml under the repository root);
+#            group of .claude/viber.yml under the repository root: the target
+#            of the matching type and the issue number of the branch name);
 #            .github/pull_request_template.md.
 #   gh     : `gh repo view` (repository URL and default branch), `gh pr list
-#            --head <branch> --state open` (url) and `gh issue view <first
-#            ISSUE>` (its title). Never a create, never a push.
+#            --head <branch> --state open` (url), `gh issue view <n> --json
+#            state` (the state of the number in the branch name: it joins ISSUE
+#            only when OPEN; a failed call, no such issue or a closed one leaves
+#            it out, with no message) and `gh issue view <first ISSUE>` (its
+#            title). Never a create, never a push.
 #   git    : read-only. The target is resolved as the remote-tracking ref of
 #            the local target branch's own upstream (`branch.<target>.remote`
 #            and `.merge`), else that of the head branch's remote
@@ -42,7 +46,7 @@
 #              TARGET=<branch or empty>            (--target, else the target of the type the branch matches, else empty)
 #              CLOSES=yes|no|                      (empty while TARGET is empty)
 #              TYPE=feat|fix
-#              ISSUE=<n>                           (0+, ascending, unique)
+#              ISSUE=<n>                           (0+, unique: the open issue number of the branch name first, then the numbers of the Resolves footers ascending)
 #              ISSUE_TITLE=<title of the first ISSUE, empty with no ISSUE or a failed lookup>
 #              TEMPLATE=<repo-relative path or empty>
 #              COMMIT=<short sha> <subject>        (0+, TARGET..HEAD oldest first)
@@ -69,8 +73,14 @@
 #            no text before its first `{` matches nothing); else empty. For a
 #            branch matching a type the block has no ASK=target and no RERUN=
 #            line. TYPE: fix when BRANCH starts with
-#            fix/ or hotfix/; feat otherwise. ISSUE: the `Resolves #<n>[,
-#            resolves #<n>]...` footers of the listed commits. TEMPLATE:
+#            fix/ or hotfix/; feat otherwise. ISSUE: first the number the
+#            branch name holds at the place of `{issue}` in the `name` of the
+#            matched type (the whole name must match the pattern: literal text
+#            literally, `{slug}` any text, `{issue}` digits; read also with
+#            --target), only when `gh` finds that issue open; then the `Resolves
+#            #<n>[, resolves #<n>]...` footers of the listed commits, ascending;
+#            a duplicate stands once, at its first place. The first ISSUE gives
+#            ISSUE_TITLE and TITLE, and FOOTER= follows the order. TEMPLATE:
 #            .github/pull_request_template.md when it exists, else empty.
 #            CLOSES: yes when TARGET equals DEFAULT.
 #   exit   : 0 with the block (a stop included); 1 with `ERROR pr-facts.sh: gh pr
@@ -173,12 +183,16 @@ fi
 prs=$(printf '%s\n' "$pr_raw" | tr -d '\r' | sed -n 1p)
 [ -z "$prs" ] || stop pr-exists "$prs"
 
-# With no --target the target is the one of the type of the `branching:` group the
-# branch matches, read by the node part; empty when none matches, the group or
-# the file is missing, or node fails.
+# The node part reads the `branching:` group for the branch: line 1 the target of
+# the type it matches, line 2 the issue number its name holds. Both stay empty when
+# none matches, the group or the file is missing, or node fails. An explicit
+# --target wins over the type's target; the number is read all the same.
+branch_out=$(node "$branch_ts" "$branch" 2>/dev/null | tr -d '\r')
 if [ -z "$target" ]; then
-  target=$(node "$branch_ts" "$branch" 2>/dev/null | tr -d '\r' | sed -n 1p)
+  target=$(printf '%s\n' "$branch_out" | sed -n 1p)
 fi
+branch_issue=$(printf '%s\n' "$branch_out" | sed -n 2p)
+case $branch_issue in *[!0-9]*) branch_issue="" ;; esac
 
 resolve_tref "$target"
 
@@ -189,6 +203,16 @@ if [ -n "$tref" ]; then
   [ "${ahead:-0}" -gt 0 ] || stop no-commits
   commits=$(git log --reverse --format='%h %s' "$tref..HEAD" 2>/dev/null | tr -d '\r')
   issues=$(git log --format=%B "$tref..HEAD" 2>/dev/null | grep -E '^Resolves[[:space:]]+#[0-9]+' | grep -o -E '#[0-9]+' | tr -d '#' | sort -n -u)
+fi
+
+# The number of the branch name leads the list, and only while its issue is open:
+# a failed call, a missing or a closed issue leaves it out, silently.
+if [ -n "$branch_issue" ]; then
+  issue_state=$(gh issue view "$branch_issue" --json state --jq '.state' 2>/dev/null | tr -d '\r' | sed -n '1p')
+  if [ "$issue_state" = OPEN ]; then
+    rest=$(printf '%s\n' "$issues" | grep -v -x "$branch_issue")
+    issues=$(printf '%s\n%s\n' "$branch_issue" "$rest" | grep -v '^$')
+  fi
 fi
 
 type=feat

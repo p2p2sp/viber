@@ -3,8 +3,8 @@
 ## Tasks
 
 - T1 - Take TARGET from the branch's matching type in pr-facts.sh: done 15d7e34
-- T2 - Skip an incomplete type when matching the branch: done
-- T3 - Join the open issue number of the branch name to ISSUE: todo
+- T2 - Skip an incomplete type when matching the branch: done e9541e4
+- T3 - Join the open issue number of the branch name to ISSUE: done
 - T4 - Keep a branch number found in a Resolves footer unchecked: todo
 - T5 - Ask for the target when the type's target resolves to no ref: todo
 - T6 - Print today's block when no type matches or node fails: todo

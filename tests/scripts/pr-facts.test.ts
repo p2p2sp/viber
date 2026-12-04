@@ -26,15 +26,21 @@ const type = (key: string, name: string, target: string) =>
   [`    ${key}:`, `      base: ${target}`, `      name: ${name}`, `      target: ${target}`];
 const group = (...types: string[][]) => ["branching:", "  types:", ...types.flat(), ""].join("\n");
 
-/** A repository on `main` with `develop` cut from it, then `branch` with one commit ahead of both; a `gh` that finds the repository on `main` and no pull request. */
-function setup(branch: string, yaml: string | null): { dir: string; bin: string } {
+/** What the substituted `gh` answers for an issue number: its state and title, `fail` for a failed call. An absent number does not exist. */
+type Issues = Record<string, { state: string; title: string } | "fail">;
+
+/**
+ * A repository on `main` with `develop` cut from it, then `branch` with one commit ahead of both, its message `message`;
+ * a `gh` that finds the repository on `main` and no pull request and answers `issue view` from `issues`.
+ */
+function setup(branch: string, yaml: string | null, issues: Issues = {}, message = "work"): { dir: string; bin: string } {
   const dir = tempDir(true);
   const bin = tempDir();
   git(dir, "checkout", "-q", "-b", "main");
   git(dir, "commit", "-q", "--allow-empty", "-m", "base");
   git(dir, "branch", "develop");
   git(dir, "checkout", "-q", "-b", branch);
-  git(dir, "commit", "-q", "--allow-empty", "-m", "work");
+  git(dir, "commit", "-q", "--allow-empty", "-m", message);
   if (yaml !== null) writeFiles(dir, { ".claude/viber.yml": yaml });
   fs.writeFileSync(
     `${bin}/gh`,
@@ -43,6 +49,15 @@ function setup(branch: string, yaml: string | null): { dir: string; bin: string 
       'case "$1 $2" in',
       '  "repo view") printf "https://github.com/o/r\\nmain\\n" ;;',
       '  "pr list") ;;',
+      '  "issue view")',
+      '    case "$3" in',
+      ...Object.entries(issues).map(([n, issue]) =>
+        issue === "fail"
+          ? `      ${n}) exit 1 ;;`
+          : `      ${n}) case "$5" in state) echo ${issue.state} ;; *) echo '${issue.title}' ;; esac ;;`,
+      ),
+      "      *) exit 1 ;;",
+      "    esac ;;",
       "esac",
       "exit 0",
       "",
@@ -57,8 +72,8 @@ function facts(dir: string, bin: string, args: string[] = []): string[] {
   return done.stdout.split("\n").filter((line) => line !== "");
 }
 
-function run(branch: string, yaml: string | null, args: string[] = []): string[] {
-  const { dir, bin } = setup(branch, yaml);
+function run(branch: string, yaml: string | null, args: string[] = [], issues: Issues = {}, message = "work"): string[] {
+  const { dir, bin } = setup(branch, yaml, issues, message);
   try {
     return facts(dir, bin, args);
   } finally {
@@ -115,4 +130,60 @@ test("a pattern with no literal prefix matches no branch, so the target is asked
   const lines = run("anything", group(type("any", "{slug}", "develop")));
   assert.ok(lines.includes("TARGET="));
   assert.ok(lines.includes("ASK=target"));
+});
+
+const FEATURE = group(type("feature", "feature/{issue}-{slug}", "develop"));
+const open = (title: string) => ({ state: "OPEN", title });
+const issueLines = (lines: string[]) => lines.filter((line) => line.startsWith("ISSUE="));
+
+test("an open issue standing in the branch name is the ISSUE, its title leads the TITLE and the footer follows CLOSES", () => {
+  const lines = run("feature/12-login", FEATURE, [], { "12": open("Login") });
+  assert.deepEqual(
+    lines.filter((line) => /^(ISSUE=|ISSUE_TITLE=|TITLE=|FOOTER=)/.test(line)),
+    ["ISSUE=12", "ISSUE_TITLE=Login", "TITLE=[12] Login", "FOOTER=Refs #12"],
+  );
+  const main = run("feature/12-login", group(type("feature", "feature/{issue}-{slug}", "main")), [], { "12": open("Login") });
+  assert.ok(main.includes("FOOTER=Closes #12"));
+});
+
+test("a closed, absent or failing issue of the branch name is left out with a silent exit 0", () => {
+  const cases: Issues[] = [{ "12": { state: "CLOSED", title: "Login" } }, {}, { "12": "fail" }];
+  for (const issues of cases) {
+    const { dir, bin } = setup("feature/12-login", FEATURE, issues);
+    try {
+      const done = spawnSync("sh", [SCRIPT], { cwd: dir, env: { ...ENV, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf-8" });
+      assert.equal(done.status, 0);
+      assert.equal(done.stderr, "");
+      assert.ok(done.stdout.includes("STATUS=ready"));
+      assert.equal(issueLines(done.stdout.split("\n")).length, 0);
+    } finally {
+      removeDir(dir);
+      removeDir(bin);
+    }
+  }
+});
+
+test("the number of the branch name leads the ISSUE lines, then the footer numbers ascending, and title and footers follow that order", () => {
+  const message = "work\n\nResolves #30, resolves #5\nResolves #12";
+  const lines = run("feature/20-login", FEATURE, [], { "20": open("Twenty"), "5": open("Five"), "12": open("Twelve"), "30": open("Thirty") }, message);
+  assert.deepEqual(issueLines(lines), ["ISSUE=20", "ISSUE=5", "ISSUE=12", "ISSUE=30"]);
+  assert.ok(lines.includes("ISSUE_TITLE=Twenty"));
+  assert.ok(lines.includes("TITLE=[20] Twenty"));
+  assert.deepEqual(
+    lines.filter((line) => line.startsWith("FOOTER=")),
+    ["FOOTER=Refs #20", "FOOTER=Refs #5", "FOOTER=Refs #12", "FOOTER=Refs #30"],
+  );
+});
+
+test("a footer repeating the number of the branch name appears once, at the first place", () => {
+  const lines = run("feature/20-login", FEATURE, [], { "20": open("Twenty") }, "work\n\nResolves #20");
+  assert.deepEqual(issueLines(lines), ["ISSUE=20"]);
+});
+
+test("--target wins over the type's target, CLOSES follows it and the number of the branch name still leads", () => {
+  const lines = run("feature/20-login", FEATURE, ["--target", "main"], { "20": open("Twenty"), "3": open("Three") }, "work\n\nResolves #3");
+  assert.ok(lines.includes("TARGET=main"));
+  assert.ok(lines.includes("CLOSES=yes"));
+  assert.deepEqual(issueLines(lines), ["ISSUE=20", "ISSUE=3"]);
+  assert.ok(lines.includes("FOOTER=Closes #20"));
 });
