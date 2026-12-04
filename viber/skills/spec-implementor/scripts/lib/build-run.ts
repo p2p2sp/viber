@@ -76,7 +76,10 @@ export function runBuild(argv: string[], rawCwd: string, refs: string, ports: Po
   };
   const whole = readable(argv[0]);
   const arg = whole === undefined ? planArgument(argv[0]) : argv[0];
-  const planPath = whole ?? readable(arg);
+  // Bare paths with no field (`<spec> <plan>`): the word that reads as a landed plan, one holding a `Spec:` line.
+  const landedWord = (): string | undefined =>
+    argv[0].split(/\s+/).map(readable).find((path) => path !== undefined && /^Spec:/m.test(fs.readText(path) ?? ""));
+  const planPath = whole ?? readable(arg) ?? landedWord();
   if (planPath === undefined) return refuse(`build.sh: cannot read the plan ${arg}`);
   const landed = fs.readText(planPath) ?? "";
   const specLine = /^Spec:[ \t]*(\S.*?)\s*$/m.exec(landed);

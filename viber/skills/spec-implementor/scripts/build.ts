@@ -22,6 +22,9 @@
  *                      `Plan: <path>` field (the landed plan's lines, on one
  *                      line with blanks between the fields or on lines of
  *                      their own) is read as the path of its last such field.
+ *                      One with neither (bare paths, `<spec> <plan>`) is read
+ *                      as its first blank-separated word that is a readable
+ *                      file holding a `Spec:` line.
  *            start   : opens the run, or resumes one a session left before
  *                      its `END` (a run that ended is archived, see end): a
  *                      task that is done stays done (its commit finished, see

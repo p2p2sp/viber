@@ -9,7 +9,7 @@ model: sonnet
 
 Build the plan by relaying between `build.sh` and the agents it names. The script decides every step; you report each agent's return and send the blocks it prints. `Agent`, `build.sh` and the task-list tools (`TaskCreate`, `TaskUpdate`, `TaskList`) are your only tools: never read or write a file, never run git, never ask the user.
 
-`<plan>` is `$ARGUMENTS`; when that is empty, the value of the `Plan:` line of the plan in context.
+`<plan>` is the value of the `Plan:` line of the plan in context, that path alone; with no such line, `$ARGUMENTS`.
 
 ## Calls
 

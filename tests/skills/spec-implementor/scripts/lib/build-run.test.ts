@@ -40,6 +40,13 @@ describe("runBuild", () => {
     assert.equal(run("Spec: docs/_specs/run1/spec.md\nPlan: plan.md\nIssue: #7"), read);
   });
 
+  // A session once passed the spec and plan paths bare, with no field: the plan is the word holding a `Spec:` line.
+  it("reads the plan from bare paths with no 'Plan:' field", () => {
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: "Spec: docs/_specs/run1/spec.md\n\n# Plan\n", [`${ROOT}/docs/_specs/run1/spec.md`]: "spec" });
+    const result = runBuild(["docs/_specs/run1/spec.md plan.md", "start"], ROOT, "/refs", { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
+    assert.doesNotMatch(result.stderr, /cannot read the plan|no landed plan/);
+  });
+
   it("keeps the whole argument when it reads as a file, though it holds ' Plan:'", () => {
     const fs = fakeFs({ [`${ROOT}/My Plan: v2/plan.md`]: "Spec: docs/_specs/run1/spec.md\n\n# Plan\n" });
     const result = runBuild(["My Plan: v2/plan.md", "start"], ROOT, "/refs", { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
