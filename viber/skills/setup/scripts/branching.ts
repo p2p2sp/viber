@@ -11,11 +11,24 @@
 // here, the cwd itself outside a repository. env: none.
 // Reads <root>/.claude/viber.yml; writes nothing. It hands lib/branching-detect.ts
 // the gh command adapter (ghCommand), and a group that is present starts no gh.
+// With no group (or no file) it runs `gh pr list --state merged --limit 100
+// --json headRefName,baseRefName,mergedAt,author` and, only when no type is
+// found, `gh repo view --json defaultBranchRef`.
 //
 // Output (stdout):
 //   branching: present (left untouched)    the file carries a `branching:` group,
 //                                          with or without a type
-//   nothing                                no file, or no group
+//   branching: detected <type> base=<b> name=<n> target=<t> | <type> base=<b> ...
+//                                          no group, gh answering: every detected
+//                                          type, most pull requests first, with its
+//                                          base, name and target. A prefix of the
+//                                          head branch with at least 3 merged pull
+//                                          requests not authored by a bot is a type;
+//                                          with none, `feature` (name
+//                                          feature/{slug}) and `fix` (name fix/{slug})
+//                                          on the repository's default branch.
+//   nothing                                no group and gh missing, failing or
+//                                          answering nothing usable
 //
 // Exit code: always 0.
 

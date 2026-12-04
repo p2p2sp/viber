@@ -89,9 +89,10 @@ export interface FakeGh extends Gh {
   calls: string[][];
 }
 
-export function fakeGh(): FakeGh {
+/** A gh recording its calls; `answer` sets the exit code and output a call returns (exit 0 and no output by default). */
+export function fakeGh(answer: (args: string[]) => Partial<GhDone> = () => ({})): FakeGh {
   const calls: string[][] = [];
-  return { calls, run: (_root, args): GhDone => (calls.push(args), { exit: 0, out: "", err: "" }) };
+  return { calls, run: (_root, args): GhDone => (calls.push(args), { exit: 0, out: "", err: "", ...answer(args) }) };
 }
 
 export const ROOT = "/r";

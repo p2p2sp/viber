@@ -34,9 +34,12 @@
 #            <root>/CLAUDE.md         (existence only, never read, never written -
 #                                      the skill reads its content through the
 #                                      absolute path printed below)
-#            gh on PATH               (existence only - never run, never
-#                                      installed; viber talks to GitHub
-#                                      through it)
+#            gh on PATH               (existence checked here, never installed;
+#                                      viber talks to GitHub through it. gh is
+#                                      run only by branching.sh, when viber.yml
+#                                      carries no `branching:` group: the list
+#                                      of merged pull requests, and the default
+#                                      branch when no type is found)
 #   stdout : one result line per item - the skill carries them into its report
 #            verbatim and never re-verifies them. The settings line is
 #            exactly "settings.json: absent", "settings.json: matches the template
@@ -49,8 +52,13 @@
 #            repository) or "CLAUDE.md: missing".
 #            After the gh line, the branching line, what branching.sh prints:
 #            "branching: present (left untouched)" when viber.yml carries a
-#            `branching:` group, no line otherwise or when branching.sh cannot
-#            be started (it starts no gh; the script exits 0 either way).
+#            `branching:` group (no gh is run), or, with no group and gh
+#            answering, "branching: detected <type> base=<b> name=<n>
+#            target=<t> | <type> base=<b> ..." naming every detected type
+#            (merged pull requests, bots left out; `feature` and `fix` on the
+#            default branch when no prefix reaches 3 of them); no line when gh
+#            fails or branching.sh cannot be started (the script exits 0 either
+#            way).
 #            Then the refs line `refs: <plugin root>/references`,
 #            the plugin's shared references directory, then the directive
 #            lines, in this order, <plugin root> being the directory three

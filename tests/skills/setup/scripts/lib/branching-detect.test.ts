@@ -21,3 +21,104 @@ test("a group holding no type is present too", () => {
   assert.deepEqual(branchingLines("build:\n  qa: true\nbranching:\n", gh, "/r"), [PRESENT]);
   assert.deepEqual(gh.calls, []);
 });
+
+interface Pr {
+  head: string;
+  base?: string;
+  at?: string;
+  bot?: boolean;
+}
+
+/** A gh answering the pull request list with these pull requests and the repository with `main` as default branch. */
+function ghWith(prs: Pr[], defaultBranch = "main") {
+  return fakeGh((args) => {
+    if (args[0] === "pr") {
+      const rows = prs.map((pr, i) => ({
+        headRefName: pr.head,
+        baseRefName: pr.base ?? "develop",
+        mergedAt: pr.at ?? `2026-01-${String(i + 1).padStart(2, "0")}T00:00:00Z`,
+        author: { login: "u", is_bot: pr.bot ?? false },
+      }));
+      return { out: JSON.stringify(rows) };
+    }
+    return { out: JSON.stringify({ defaultBranchRef: { name: defaultBranch } }) };
+  });
+}
+
+const many = (head: string, n: number, extra: Partial<Pr> = {}): Pr[] => Array.from({ length: n }, (_, i) => ({ head: head.replace("#", String(i + 1)), ...extra }));
+
+test("a text with no group asks gh for the 100 most recent merged pull requests and names each detected type", () => {
+  const gh = ghWith([...many("feature/#-thing", 3, { base: "develop" }), ...many("fix/thing-#", 3, { base: "main" })]);
+  const lines = branchingLines("schema: 1\n", gh, "/r");
+  assert.deepEqual(lines, ["branching: detected feature base=develop name=feature/{issue}-{slug} target=develop | fix base=main name=fix/{slug} target=main"]);
+  const list = gh.calls.find((call) => call[0] === "pr");
+  assert.ok(list);
+  assert.deepEqual(list.slice(0, 6), ["pr", "list", "--state", "merged", "--limit", "100"]);
+  assert.ok(list.join(" ").includes("headRefName"));
+  assert.ok(list.join(" ").includes("baseRefName"));
+  assert.ok(list.join(" ").includes("mergedAt"));
+  assert.ok(list.join(" ").includes("author"));
+});
+
+test("a prefix heading 3 pull requests is a type, one heading 2 is none, a head with no slash gives no type", () => {
+  const gh = ghWith([...many("feature/#-a", 3), ...many("fix/#", 2), ...many("plain-branch", 5), ...many("hotfix/x", 2)]);
+  const line = branchingLines(null, gh, "/r")[0];
+  assert.match(line, /^branching: detected feature base=develop /);
+  assert.ok(!line.includes("fix base"));
+  assert.ok(!line.includes("plain-branch"));
+  assert.ok(!line.includes("hotfix"));
+});
+
+test("a pull request authored by a bot counts for nothing", () => {
+  const gh = ghWith([...many("feature/#-a", 2), ...many("feature/#-b", 5, { bot: true }), ...many("fix/#-x", 3)]);
+  const line = branchingLines("", gh, "/r")[0];
+  assert.ok(!line.includes("feature base"));
+  assert.ok(line.includes("fix base"));
+});
+
+test("a prefix reached only with bot-authored pull requests is no type and the fallback applies", () => {
+  const gh = ghWith([...many("feature/#-a", 5, { bot: true }), ...many("fix/#", 2)], "trunk");
+  assert.deepEqual(branchingLines("", gh, "/r"), ["branching: detected feature base=trunk name=feature/{slug} target=trunk | fix base=trunk name=fix/{slug} target=trunk"]);
+});
+
+test("target is the most frequent target branch of the prefix and base equals it", () => {
+  const gh = ghWith([
+    { head: "feature/a", base: "main" },
+    { head: "feature/b", base: "develop" },
+    { head: "feature/c", base: "develop" },
+    { head: "feature/d", base: "main" },
+    { head: "feature/e", base: "develop" },
+  ]);
+  assert.match(branchingLines("", gh, "/r")[0], /base=develop name=feature\/\{slug\} target=develop$/);
+});
+
+test("on a tie the target of the most recently merged pull request among the tied ones wins, the default branch included", () => {
+  const prs: Pr[] = [
+    { head: "feature/a", base: "main", at: "2026-03-01T00:00:00Z" },
+    { head: "feature/b", base: "develop", at: "2026-02-01T00:00:00Z" },
+    { head: "feature/c", base: "develop", at: "2026-01-01T00:00:00Z" },
+    { head: "feature/d", base: "main", at: "2026-01-15T00:00:00Z" },
+    { head: "feature/e", base: "other", at: "2026-04-01T00:00:00Z" },
+  ];
+  // develop and main tie at 2 (other has 1); main merged last among them, develop is not the default here.
+  assert.match(branchingLines("", ghWith(prs, "develop"), "/r")[0], /target=main$/);
+  const flipped = prs.map((pr) => (pr.head === "feature/b" ? { ...pr, at: "2026-05-01T00:00:00Z" } : pr));
+  assert.match(branchingLines("", ghWith(flipped, "main"), "/r")[0], /target=develop$/);
+});
+
+test("name takes {issue}-{slug} for more than half, {slug} for exactly half or fewer", () => {
+  const more = ghWith([{ head: "feature/12-a" }, { head: "feature/13-b" }, { head: "feature/c" }]);
+  assert.match(branchingLines("", more, "/r")[0], /name=feature\/\{issue\}-\{slug\} /);
+  const half = ghWith([{ head: "feature/12-a" }, { head: "feature/13-b" }, { head: "feature/c" }, { head: "feature/d" }]);
+  assert.match(branchingLines("", half, "/r")[0], /name=feature\/\{slug\} /);
+});
+
+test("a prefix holding a brace never yields a name with a token beyond issue and slug", () => {
+  const gh = ghWith(many("we{ird}/#-a", 4));
+  assert.deepEqual(branchingLines("", gh, "/r"), ["branching: detected feature base=main name=feature/{slug} target=main | fix base=main name=fix/{slug} target=main"]);
+});
+
+test("no prefix reaching 3 names the two fallback types on the default branch", () => {
+  const gh = ghWith([...many("feature/#", 2), ...many("fix/#", 2)], "develop");
+  assert.deepEqual(branchingLines("", gh, "/r"), ["branching: detected feature base=develop name=feature/{slug} target=develop | fix base=develop name=fix/{slug} target=develop"]);
+});
