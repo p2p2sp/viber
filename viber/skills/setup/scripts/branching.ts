@@ -5,13 +5,16 @@
 //
 // Contract:
 // Usage:
-//   branching.sh
+//   branching.sh [<plugin root>]
 //   branching.sh write <type> <base> <name> <target> [<type> <base> <name> <target> ...]
 //
-// argv: none (the detection lines below), or `write` followed by the types to
-// write, each as four arguments `<type> <base> <name> <target>`, taken as
-// literal text, in the order to write them; a trailing incomplete group is
-// dropped.
+// argv: none or the plugin root (the detection lines below), or `write`
+// followed by the types to write, each as four arguments
+// `<type> <base> <name> <target>`, taken as literal text, in the order to write
+// them; a trailing incomplete group is dropped. The plugin root is the
+// directory the write command of the directive line is spelled under:
+// bootstrap.sh passes it as `plugin_root_of` spells it; without it, the
+// directory three levels above this entry's own.
 // cwd: any directory inside the host project; the repository root is resolved
 // here, the cwd itself outside a repository. env: none.
 // Without `write` it reads <root>/.claude/viber.yml and writes nothing. It hands lib/branching-detect.ts
@@ -31,14 +34,25 @@
 //                                          requests not authored by a bot is a type;
 //                                          with none, `feature` (name
 //                                          feature/{slug}) and `fix` (name fix/{slug})
-//                                          on the repository's default branch.
+//                                          on the repository's default branch. A pull
+//                                          request whose head or target holds a blank
+//                                          or a control character counts for nothing.
+//   ASK: branching | write -> "<plugin root>/skills/setup/scripts/branching.sh" write '<type>' '<base>' '<name>' '<target>' ... | keep
+//                                          the directive line, always and only right
+//                                          after the detected line (R6): its write
+//                                          command carries the detected types in the
+//                                          order of that line, each value one
+//                                          single-quoted argument (an apostrophe in it
+//                                          as '\''), so a shell runs the script and
+//                                          nothing else and passes every value as
+//                                          literal text.
 //   branching: not detected (<reason>)     no group and gh cannot answer: <reason> is
 //                                          `gh is missing on PATH` (no gh on PATH),
 //                                          `no network`, `no GitHub repository` (the
 //                                          directory is no GitHub repository) or
 //                                          `gh failed` (any other failure or an
 //                                          unusable answer). No type is named, nothing
-//                                          is asked about branching.
+//                                          is asked about branching: no ASK line.
 //
 // The write call appends at the end of <root>/.claude/viber.yml (created when
 // absent) the group
@@ -57,6 +71,7 @@
 //
 // Exit code: always 0, the write call too.
 
+import { resolve } from "node:path";
 import { ghCommand } from "../../spec-implementor/scripts/lib/adapters/gh.ts";
 import { nodeFs } from "./lib/adapters/fs.ts";
 import { gitCommand } from "./lib/adapters/git.ts";
@@ -74,7 +89,7 @@ try {
   const root = gitCommand.repoRoot(cwd) ?? cwd;
   const lines = process.argv[2] === "write"
     ? writeBranching(nodeFs, root, typesOf(process.argv.slice(3)))
-    : branchingLines(nodeFs.readText(`${root}/.claude/viber.yml`), ghCommand, root);
+    : branchingLines(nodeFs.readText(`${root}/.claude/viber.yml`), ghCommand, root, process.argv[2] ?? resolve(import.meta.dirname, "../../..").replaceAll("\\", "/"));
   for (const line of lines) process.stdout.write(`${line}\n`);
 } catch {
   // A failed read prints no line: setup never stops on branching.

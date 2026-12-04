@@ -60,6 +60,7 @@
 #            cannot answer, "branching: not detected (<reason>)" with <reason>
 #            "gh is missing on PATH", "no network", "no GitHub repository" or
 #            "gh failed" (no type is named, nothing is asked about branching);
+#            its directive line is printed among the directive lines below;
 #            no line when branching.sh cannot be started (the script exits 0
 #            either way).
 #            Then the refs line `refs: <plugin root>/references`,
@@ -82,7 +83,14 @@
 #            root>/skills/setup/templates/settings.json" | reset -> "<plugin
 #            root>/skills/setup/scripts/merge-settings.sh" --reset "<plugin
 #            root>/skills/setup/templates/settings.json" | keep`; for
-#            "settings.json: absent", the merge command alone as `RUN: ...`.
+#            "settings.json: absent", the merge command alone as `RUN: ...`;
+#            last, after a "branching: detected ..." line, the directive line
+#            branching.sh prints, handed <plugin root> as plugin_root_of
+#            spells it: `ASK: branching | write -> "<plugin
+#            root>/skills/setup/scripts/branching.sh" write '<type>' '<base>'
+#            '<name>' '<target>' ... | keep`, the detected types in the order
+#            of the branching line, each value one single-quoted argument (an
+#            apostrophe as '\''); none after a present or not-detected line.
 #            No line for a file matching its template, or one whose template
 #            is missing (settings.json excepted).
 #   exit   : ALWAYS 0. A preload that exits non-zero aborts the whole skill load,
@@ -195,8 +203,18 @@ merge_cmd="\"$plugin_root/skills/setup/scripts/merge-settings.sh\""
 reset_cmd="\"$plugin_root/skills/setup/scripts/reset-file.sh\""
 settings_tpl="\"$plugin_root/skills/setup/templates/settings.json\""
 # Reported by branching.sh, which reads viber.yml and never writes it; a failed
-# start prints nothing and never stops the script.
-bash "$here/branching.sh" 2>/dev/null || true
+# start prints nothing and never stops the script. Its result lines go before
+# the refs line, its directive line (`ASK: branching ...`) after the others.
+branching="$(bash "$here/branching.sh" "$plugin_root" 2>/dev/null || true)"
+branching_ask=
+while IFS= read -r line; do
+  case $line in
+    "ASK: branching |"*) branching_ask=$line ;;
+    ?*) printf '%s\n' "$line" ;;
+  esac
+done <<EOF_BRANCHING
+$branching
+EOF_BRANCHING
 echo "refs: $plugin_root/references"
 if [ "$ask_cfg" = 1 ]; then
   echo "ASK: viber.yml | reset -> $reset_cmd viber.yml | keep"
@@ -208,5 +226,8 @@ case $settings in
   present) echo "ASK: settings.json | merge -> $merge_cmd $settings_tpl | reset -> $merge_cmd --reset $settings_tpl | keep" ;;
   absent) echo "RUN: $merge_cmd $settings_tpl" ;;
 esac
+if [ -n "$branching_ask" ]; then
+  printf '%s\n' "$branching_ask"
+fi
 
 exit 0

@@ -88,7 +88,7 @@
       "extra": [
         "viber/skills/setup/scripts/branching.sh"
       ],
-      "sha": null,
+      "sha": "153c0fce592b74307ea4d8b2a9ba4c01a533be3c",
       "fix": null,
       "previous": null,
       "report": "review/T5-2.md",
@@ -98,11 +98,11 @@
       ]
     },
     "6": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         2,
@@ -110,11 +110,13 @@
         4,
         5
       ],
-      "extra": [],
+      "extra": [
+        "viber/skills/setup/scripts/branching.sh"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T6-2.md",
       "why": "",
       "notes": []
     },

@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { branchingRules } from "../../../../viber/scripts/lib/branching-rules.ts";
+import { branchingLines } from "../../../../viber/skills/setup/scripts/lib/branching-detect.ts";
+import { fakeGh } from "../../../fake-ports.ts";
 import { REPO, removeDir, runEntry, tempDir, writeFiles } from "../../../temp-repo.ts";
 
 const ENTRY = "viber/skills/setup/scripts/branching.ts";
@@ -85,6 +87,76 @@ test("a file that already carries the group is left untouched, the line says so 
     assert.equal(done.status, 0);
     assert.equal(file(dir), YAML);
     assert.equal(done.stdout.trim(), "branching: present (left untouched)");
+  } finally {
+    removeDir(dir);
+  }
+});
+
+// The write command of the directive line of setup, built by branchingLines and run by a shell as the model runs it.
+const PLUGIN = `${REPO}/viber`;
+const ASK = "ASK: branching | write -> ";
+
+/** A gh answering the merged pull request list with these heads and targets, none by a bot. */
+const ghOf = (prs: Array<[string, string]>) =>
+  fakeGh((args) => ({ out: JSON.stringify(prs.map(([head, base]) => ({ headRefName: head, baseRefName: base, mergedAt: "2026-01-01T00:00:00Z", author: { login: "u", is_bot: false } }))) }));
+const three = (head: string, base: string): Array<[string, string]> => [1, 2, 3].map((i) => [head.replace("#", String(i)), base]);
+
+/** The `<command>` of the directive line among the lines. */
+function commandOf(lines: string[]): string {
+  const line = lines.find((l) => l.startsWith(ASK));
+  assert.ok(line, `no directive line in ${JSON.stringify(lines)}`);
+  assert.ok(line.endsWith(" | keep"));
+  return line.slice(ASK.length, -" | keep".length);
+}
+
+/** Runs the command as one line of a shell in dir. */
+const shell = (dir: string, command: string) => spawnSync("bash", ["-c", command], { cwd: dir, encoding: "utf-8" });
+
+test("the write command of the directive line writes exactly the detected types, in the order of the branching line", () => {
+  const dir = tempDir(true);
+  try {
+    writeFiles(dir, { ".claude/viber.yml": BARE });
+    const lines = branchingLines(BARE, ghOf([...three("fix/#-a", "main"), ...three("feature/#-a", "develop"), ["feature/b", "develop"]]), dir, PLUGIN);
+    assert.equal(lines[0], "branching: detected feature base=develop name=feature/{issue}-{slug} target=develop | fix base=main name=fix/{issue}-{slug} target=main");
+    const done = shell(dir, commandOf(lines));
+    assert.equal(done.status, 0);
+    assert.equal(done.stdout, "branching: written feature, fix\n");
+    assert.equal(file(dir), BARE + GROUP + "    fix:\n      base: main\n      name: fix/{issue}-{slug}\n      target: main\n");
+  } finally {
+    removeDir(dir);
+  }
+});
+
+test("shell metacharacters and an apostrophe in a type key or branch reach the write call as literal text, running nothing", () => {
+  const dir = tempDir(true);
+  try {
+    writeFiles(dir, { ".claude/viber.yml": BARE });
+    // No blank and no brace: a git branch name holds no blank and a brace makes no type, so each `>p<n>` would create a file if run.
+    const type = "a$(>p1);>p2&>p3|d`>p4`e'f";
+    const base = "dev'$(>p5)";
+    const done = shell(dir, commandOf(branchingLines(BARE, ghOf(three(`${type}/#-x`, base)), dir, PLUGIN)));
+    assert.equal(done.status, 0);
+    assert.equal(file(dir), `${BARE}branching:\n  types:\n    ${type}:\n      base: ${base}\n      name: ${type}/{issue}-{slug}\n      target: ${base}\n`);
+    assert.deepEqual(fs.readdirSync(dir).sort(), [".claude", ".git"]);
+    assert.equal(done.stdout, `branching: written ${type}\n`);
+  } finally {
+    removeDir(dir);
+  }
+});
+
+test("detection writes and remembers nothing: the same directive line on a second run, and again once a written group is deleted", () => {
+  const dir = tempDir(true);
+  try {
+    writeFiles(dir, { ".claude/viber.yml": BARE });
+    const gh = ghOf(three("feature/#-a", "develop"));
+    const first = branchingLines(file(dir), gh, dir, PLUGIN);
+    assert.equal(file(dir), BARE);
+    assert.deepEqual(branchingLines(file(dir), gh, dir, PLUGIN), first);
+    shell(dir, commandOf(first));
+    assert.deepEqual(branchingLines(file(dir), gh, dir, PLUGIN), ["branching: present (left untouched)"]);
+    fs.writeFileSync(`${dir}/.claude/viber.yml`, file(dir).replace(GROUP, ""));
+    assert.equal(file(dir), BARE);
+    assert.deepEqual(branchingLines(file(dir), gh, dir, PLUGIN), first);
   } finally {
     removeDir(dir);
   }

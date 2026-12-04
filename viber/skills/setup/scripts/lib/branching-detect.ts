@@ -43,7 +43,10 @@ function reasonOf(done: GhDone): string {
   return "gh failed";
 }
 
-/** The merged pull requests of the repository without the bot-authored ones; the reason when gh fails or answers no list. */
+/** A blank or a control character: no git branch name holds one, and in a printed value it would split the line. */
+const BLANK = /[\s\x00-\x1f\x7f]/;
+
+/** The merged pull requests of the repository without the bot-authored ones and those whose head or target holds a blank; the reason when gh fails or answers no list. */
 function mergedPullRequests(gh: Gh, root: string): Merged[] | Failed {
   const done = gh.run(root, ["pr", "list", "--state", "merged", "--limit", String(LIMIT), "--json", "headRefName,baseRefName,mergedAt,author"]);
   if (done.exit !== 0) return { reason: reasonOf(done) };
@@ -59,6 +62,7 @@ function mergedPullRequests(gh: Gh, root: string): Merged[] | Failed {
     const author = row?.author as { is_bot?: unknown } | null | undefined;
     if (author?.is_bot === true) continue;
     if (typeof row?.headRefName !== "string" || typeof row?.baseRefName !== "string") continue;
+    if (BLANK.test(row.headRefName) || BLANK.test(row.baseRefName)) continue;
     list.push({ head: row.headRefName, base: row.baseRefName, at: typeof row.mergedAt === "string" ? row.mergedAt : "" });
   }
   return list;
@@ -70,7 +74,7 @@ function defaultBranch(gh: Gh, root: string): string | Failed {
   if (done.exit !== 0) return { reason: reasonOf(done) };
   try {
     const name = (JSON.parse(done.out) as { defaultBranchRef?: { name?: unknown } | null }).defaultBranchRef?.name;
-    return typeof name === "string" && name !== "" ? name : { reason: "gh failed" };
+    return typeof name === "string" && name !== "" && !BLANK.test(name) ? name : { reason: "gh failed" };
   } catch {
     return { reason: "gh failed" };
   }
@@ -110,30 +114,44 @@ function detectTypes(prs: Merged[]): Detected[] {
 
 const describe = (types: Detected[]): string => `branching: detected ${types.map((t) => `${t.type} base=${t.base} name=${t.name} target=${t.target}`).join(" | ")}`;
 
+/** The value as one single-quoted shell argument: nothing inside is expanded, an apostrophe is closed, escaped and reopened (`'\''`). */
+const quoted = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
+
+/** The directive line of R6: its write command carries every type as four single-quoted arguments, in the order of the detected line. */
+const directive = (types: Detected[], pluginRoot: string): string =>
+  `ASK: branching | write -> "${pluginRoot}/skills/setup/scripts/branching.sh" write ${types.flatMap((t) => [t.type, t.base, t.name, t.target]).map(quoted).join(" ")} | keep`;
+
+/** The detected line and the directive line of these types. */
+const offer = (types: Detected[], pluginRoot: string): string[] => [describe(types), directive(types, pluginRoot)];
+
 /**
  * The lines setup prints for branching, from the text of viber.yml (`null`
- * when the file is absent), the gh port and the repository root. A present
+ * when the file is absent), the gh port, the repository root and the plugin
+ * root the write command is spelled under. A present
  * group gives the one line `branching: present (left untouched)` and runs no
  * gh. No group gives, when gh answers, the one line
  * `branching: detected <type> base=<b> name=<n> target=<t> | <type> ...`: the
  * types of the merged pull requests, or `feature` and `fix` on the default
- * branch when no prefix reaches 3. When gh cannot answer, the one line
+ * branch when no prefix reaches 3, followed by the directive line of R6
+ * `ASK: branching | write -> "<pluginRoot>/skills/setup/scripts/branching.sh"
+ * write '<type>' '<base>' '<name>' '<target>' ... | keep`, every value one
+ * single-quoted shell argument. When gh cannot answer, the one line
  * `branching: not detected (<reason>)` (R9): `gh is missing on PATH`,
  * `no network`, `no GitHub repository`, or `gh failed` for any other failure;
  * no type is named and no fallback is used.
  */
-export function branchingLines(yaml: string | null, gh: Gh, root: string): string[] {
+export function branchingLines(yaml: string | null, gh: Gh, root: string, pluginRoot: string): string[] {
   if (branchingRules(yaml).present) return ["branching: present (left untouched)"];
   const prs = mergedPullRequests(gh, root);
   if (!Array.isArray(prs)) return notDetected(prs);
   const types = detectTypes(prs);
-  if (types.length > 0) return [describe(types)];
+  if (types.length > 0) return offer(types, pluginRoot);
   const main = defaultBranch(gh, root);
   if (typeof main !== "string") return notDetected(main);
-  return [describe([
+  return offer([
     { type: "feature", base: main, name: "feature/{slug}", target: main },
     { type: "fix", base: main, name: "fix/{slug}", target: main },
-  ])];
+  ], pluginRoot);
 }
 
 /** A branch type the write call carries: its key and the three keys of R1. */

@@ -19,5 +19,4 @@ Nic nie zostało: wszystko z tej listy jest przeniesione.
 - `memory` i `rules`: mapa kandydatów katalogów, osobni audytorzy, ślad `failures.md`, podkatalogi obszarów i prefiks `_` w regułach.
 
 ## Nierozstrzygnięte
-- Branching (własna gałąź runu, `run-branch.sh`): krok builda czy konfiguracja.
-- Martwy klucz `branching` w `skills/setup/templates/viber.yml`: nic go nie czyta.
+Nic nie zostało. Branching rozstrzygnięty jako konfiguracja: grupa `branching:` w `.claude/viber.yml` (typy gałęzi z `base`, `name`, `target`), wykrywana przez `setup` z historii scalonych pull requestów i zapisywana na wybór użytkownika; szablon `viber.yml` z `setup` nie ma klucza `branching`.
