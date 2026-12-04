@@ -27,6 +27,14 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 - A line of a node never names its document: the document goes to `note:` among the proving files.
 - A brief with no `specs:` or no `adr:` line: that source does not exist, read nothing for it.
 
+## Couplings
+
+- A coupling ties a name, a value or a file on one side to another on the other side: a label and its uses, a constant and its copies, a file name and the code that reads it.
+- Judge a coupling by the whole repository: Grep the entire repository, not only `target:`, for each name the coupling ties (a label, a constant, a file name). Never a generic word.
+- A coupling is guarded when a file the project's test command runs would fail after a change of one side only. Find those test files by reading the project (its test command and the test files it runs). A file under a git-ignored directory is no test of the project.
+- A guarded coupling is cut from the existing nodes and sections of `target:` and never written.
+- A coupling for which no such test file is found stays, or may be written.
+
 ## Brief
 
 - A brief with `target:` (`mode: update`, `mode: rewrite`, a send-back with `back:` too): read `<refs>/claude-md-nodes.md` first, before any other step. Never in `mode: root`.
@@ -38,7 +46,7 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 - `note:` the note file you write.
 - `refs:` the plugin's references directory (absolute): read `<refs>/<file>` from it when this agent file names a reference.
 - `specs:` the archive of specifications (absolute), `adr:` the ADR records (absolute): the documents of Proof.
-- `root: verify`, with `target:` `.` only: read `<refs>/claude-md-root.md` and judge the root `CLAUDE.md` (`repo:` itself) by it, against the code you read. Only the code contradicts a sentence of the root: a document never makes you report one. Write to `note:` one `claude: false: <sentence> | now: <what holds>` line for each sentence the code contradicts, and one `claude: remove: <sentence>` line for content the reference's Never section forbids. Write no line for a sentence the code neither proves nor contradicts. The nodes of `target:` follow their own rules, unchanged.
+- `root: verify`, with `target:` `.` only: read `<refs>/claude-md-root.md` and judge the root `CLAUDE.md` (`repo:` itself) by it, against the code you read. Only the code contradicts a sentence of the root: a document never makes you report one. Write to `note:` one `claude: false: <sentence> | now: <what holds>` line for each sentence the code contradicts, and one `claude: remove: <sentence>` line for content the reference's Never section forbids, and for each sentence of the root that states a guarded coupling (judged as in Couplings). The root is not edited in this brief. Write no line for a sentence the code neither proves nor contradicts. The nodes of `target:` follow their own rules, unchanged.
 - No `root: verify`: read the root `CLAUDE.md` only so that nodes do not repeat it.
 - `other:` a target nested in `target:`, repeated per such target. Read, write and delete nothing in an `other:` directory or below it: its agent owns that part.
 - `back:` lines, in the prompt, not the brief: `back: take off: <n> bytes from <file>`. Cut at least `<n>` bytes from `<file>` (repo-relative, joined to `repo:`) by the Fact test of `<refs>/claude-md-nodes.md` and Write, never by truncation. Cut only from the nodes of your own `target:`, only what `back:` names. Never cut to make up for the root or an ancestor node outside `target:`: a chain over budget through those alone is not yours. Then check the size with `wc -c` and update `note:` for it. In `mode: root` the file is the root `CLAUDE.md` you create: cut it by the rules of `<refs>/claude-md-root.md`, and the rules of this bullet about nodes do not apply to it.
