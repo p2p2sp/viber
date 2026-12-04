@@ -287,3 +287,21 @@ test("a type alone creates no branch and prints the missing-text line; the Contr
   const skill = fs.readFileSync(`${REPO}/viber/skills/branch/SKILL.md`, "utf-8");
   for (const label of ["ask: text", "in prose", "what the branch is for", "again"]) assert.ok(skill.includes(label), label);
 });
+
+test("a text with no a-z0-9 character stops with the no-slug line and creates no branch; the Contract header and SKILL.md carry it", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    const before = branches(dir);
+    const lines = runEntry(ENTRY, ["feature", "!!! ---"], dir);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^STOP: no slug came out of the text/);
+    assert.equal(branches(dir), before);
+    assert.equal(git(dir, "rev-parse", "--abbrev-ref", "HEAD").out, "develop");
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+  const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
+  for (const label of ["no slug came out of the text", "no a-z0-9"]) assert.ok(header.includes(label), label);
+  const skill = fs.readFileSync(`${REPO}/viber/skills/branch/SKILL.md`, "utf-8");
+  for (const label of ["no slug came out of the text", "another text", "in prose", "again"]) assert.ok(skill.includes(label), label);
+});

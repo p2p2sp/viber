@@ -109,6 +109,23 @@ test("a missing group or an empty slug stops before any git call that changes an
   }
 });
 
+test("a text with no a-z0-9 character stops with a line saying no slug came out of the text", () => {
+  const git = fakeGit("");
+  const gh = fakeGh();
+  const lines = runBranch(fakeFs(YAML), git, gh, "/r", ["feature", "!!!", "---"]);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^STOP: no slug came out of the text/);
+  assert.deepEqual([git.fetched, git.asked, git.created, gh.calls], [[], [], [], []]);
+});
+
+test("an issue, no text and a title with no a-z0-9 character stops the same way", () => {
+  const git = fakeGit("");
+  const lines = runBranch(fakeFs(YAML), git, fakeGh(TITLE("!!! ---")), "/r", ["feature", "#42"]);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^STOP: no slug came out of the text/);
+  assert.deepEqual([git.fetched, git.asked, git.created], [[], [], []]);
+});
+
 test("a missing group stops with a pointer to /viber:setup", () => {
   for (const yaml of [null, "directories:\n  - a\n"]) {
     const git = fakeGit("");

@@ -32,6 +32,12 @@ test("a cut that falls on a hyphen leaves no hyphen at the end", () => {
   assert.equal(slugOf(`${"a".repeat(45)}-bbb`), "a".repeat(40));
 });
 
+test("a text with no a-z0-9 character after folding gives an empty slug", () => {
+  assert.equal(slugOf("!!! ---"), "");
+  assert.equal(slugOf(""), "");
+  assert.equal(slugOf("  \u00b7\u2014 "), "");
+});
+
 test("the name replaces {slug} and {issue}", () => {
   assert.equal(nameOf("feature/{issue}-{slug}", "add-login", "123"), "feature/123-add-login");
   assert.equal(nameOf("fix/{slug}", "add-login"), "fix/add-login");

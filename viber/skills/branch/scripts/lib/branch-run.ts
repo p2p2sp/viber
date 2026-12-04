@@ -59,7 +59,7 @@ export function runBranch(fs: Fs, git: Git, gh: Gh, root: string, args: string[]
     if (source === "") return stop(`could not read the title of issue ${issue}${asked.exit === 0 ? "" : `: ${asked.err.trim() || `gh exited ${asked.exit}`}`}`);
   }
   const slug = slugOf(source);
-  if (slug === "") return stop(`${source === text ? "the text" : "the title of the issue"} holds no letter or digit, so the slug is empty`);
+  if (slug === "") return stop(`no slug came out of the text${source === text ? "" : ` (the title of issue ${issue})`}: it holds no a-z0-9 character after folding`);
   const name = nameOf(type.name as string, slug, issue);
   if (git.localBranch(root, name)) return stop(`the branch ${name} already exists locally`);
 

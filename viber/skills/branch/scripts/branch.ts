@@ -36,6 +36,13 @@
 // `refs/remotes/<remote>/<base>` with no `ls-remote` check; with no such ref
 // nothing is created.
 //
+// A text, or an issue title taken as the text, with no a-z0-9 character after
+// folding gives an empty slug: nothing is created, no git call that changes
+// anything runs, and the script prints one line:
+//   STOP: no slug came out of the text: ...
+// The skill asks the user in prose for another text and runs the script again
+// with it.
+//
 // The type is the first word of the whole argument (the argv joined by a blank),
 // taken only on an exact match of a key (`Feature` is text when the key is
 // `feature`). When the first word equals no key, or there is no argument,
