@@ -11,7 +11,7 @@
 - T7 - Take the slug from the issue title when no text is given: done 37e78bc
 - T8 - Ask for the type when the first word names none: done 6fc3dae
 - T9 - Ask what the branch is for when no text or issue is given: done 4ff3569
-- T10 - Ask for another text when no slug comes out: done
+- T10 - Ask for another text when no slug comes out: done 20e832a
 - T11 - Document /viber:branch in the README: done abbea35
 - T12 - Name the shared branching code in the plugin's CLAUDE.md: done a229305
 
