@@ -205,3 +205,16 @@ test("a number of the branch name standing in a Resolves footer stays first, onc
     removeDir(bin);
   }
 });
+
+test("a type's target resolving to no ref is asked for as with no match, and the number of the branch name still joins", () => {
+  const yaml = group(type("feature", "feature/{issue}-{slug}", "nowhere"));
+  const lines = run("feature/12-login", yaml, [], { "12": open("Login") });
+  assert.ok(lines.includes("STATUS=ready"));
+  assert.ok(lines.includes("TARGET="));
+  assert.ok(lines.includes("CLOSES="));
+  assert.equal(lines.some((line) => line.startsWith("COMMIT=")), false);
+  assert.ok(lines.includes("ASK=target"));
+  assert.ok(lines.some((line) => line.startsWith("RERUN=")));
+  assert.deepEqual(issueLines(lines), ["ISSUE=12"]);
+  assert.ok(lines.includes("FOOTER=Refs #12"));
+});

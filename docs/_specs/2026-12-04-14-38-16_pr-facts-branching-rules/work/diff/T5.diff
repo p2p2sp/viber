@@ -1,0 +1,81 @@
+diff --git a/tests/scripts/pr-facts.test.ts b/tests/scripts/pr-facts.test.ts
+index b18e026f..3e69c9c3 100644
+--- a/tests/scripts/pr-facts.test.ts
++++ b/tests/scripts/pr-facts.test.ts
+@@ -205,3 +205,16 @@ test("a number of the branch name standing in a Resolves footer stays first, onc
+     removeDir(bin);
+   }
+ });
++
++test("a type's target resolving to no ref is asked for as with no match, and the number of the branch name still joins", () => {
++  const yaml = group(type("feature", "feature/{issue}-{slug}", "nowhere"));
++  const lines = run("feature/12-login", yaml, [], { "12": open("Login") });
++  assert.ok(lines.includes("STATUS=ready"));
++  assert.ok(lines.includes("TARGET="));
++  assert.ok(lines.includes("CLOSES="));
++  assert.equal(lines.some((line) => line.startsWith("COMMIT=")), false);
++  assert.ok(lines.includes("ASK=target"));
++  assert.ok(lines.some((line) => line.startsWith("RERUN=")));
++  assert.deepEqual(issueLines(lines), ["ISSUE=12"]);
++  assert.ok(lines.includes("FOOTER=Refs #12"));
++});
+diff --git a/viber/scripts/pr-facts.sh b/viber/scripts/pr-facts.sh
+index aaabae9b..be0024c6 100755
+--- a/viber/scripts/pr-facts.sh
++++ b/viber/scripts/pr-facts.sh
+@@ -44,7 +44,7 @@
+ #              REPO=<repository url>
+ #              BRANCH=<current branch>
+ #              DEFAULT=<default branch>
+-#              TARGET=<branch or empty>            (--target, else the target of the type the branch matches, else empty)
++#              TARGET=<branch or empty>            (--target, else the target of the type the branch matches, else empty; empty too when that target resolves to no ref)
+ #              CLOSES=yes|no|                      (empty while TARGET is empty)
+ #              TYPE=feat|fix
+ #              ISSUE=<n>                           (0+, unique: the open issue number of the branch name first, then the numbers of the Resolves footers ascending)
+@@ -54,7 +54,7 @@
+ #              TITLE=<[<first ISSUE>] <ISSUE_TITLE> | empty>
+ #              FOOTER=Closes #<n> | Refs #<n>      (one per ISSUE=, same order; Closes when CLOSES=yes)
+ #              BODY_FILE=<root>/.temp/viber/pr-create/body-<yyyy-mm-dd-HH-MM-SS>.md   (only named, never created here)
+-#              ASK=target                          (only with TARGET empty: never for a branch matching a type)
++#              ASK=target                          (only with TARGET empty: never for a branch matching a type whose target resolves)
+ #              RERUN="<plugin root>/scripts/pr-facts.sh" --target "<branch>"   (with ASK=)
+ #            <plugin root> is the invoked path cut before /scripts/ by the sibling
+ #            plugin-root.sh, as text (never pwd): C:/... for a C:\ or C:/ path;
+@@ -71,10 +71,13 @@
+ #            TARGET: --target; with none, the `target` of the type of the
+ #            `branching:` group whose `name` the branch starts with, up to the
+ #            first `{` of the name (the longest such prefix wins; a name with
+-#            no text before its first `{` matches nothing); else empty. For a
+-#            branch matching a type the block has no ASK=target and no RERUN=
+-#            line. TYPE: fix when BRANCH starts with
+-#            fix/ or hotfix/; feat otherwise. ISSUE: first the number the
++#            no text before its first `{` matches nothing); else empty. A type's
++#            `target` that resolves to no ref (by the rule of `git` above) leaves
++#            TARGET empty: the block has ASK=target and RERUN= as with no match,
++#            and the number of the branch name still joins ISSUE. A --target that
++#            resolves nowhere stays TARGET. For a branch matching a type with a
++#            resolving target the block has no ASK=target and no RERUN= line.
++#            TYPE: fix when BRANCH starts with fix/ or hotfix/; feat otherwise. ISSUE: first the number the
+ #            branch name holds at the place of `{issue}` in the `name` of the
+ #            matched type (the whole name must match the pattern: literal text
+ #            literally, `{slug}` any text, `{issue}` digits; read also with
+@@ -190,13 +193,18 @@ prs=$(printf '%s\n' "$pr_raw" | tr -d '\r' | sed -n 1p)
+ # none matches, the group or the file is missing, or node fails. An explicit
+ # --target wins over the type's target; the number is read all the same.
+ branch_out=$(node "$branch_ts" "$branch" 2>/dev/null | tr -d '\r')
++type_target=""
+ if [ -z "$target" ]; then
+-  target=$(printf '%s\n' "$branch_out" | sed -n 1p)
++  type_target=$(printf '%s\n' "$branch_out" | sed -n 1p)
++  target=$type_target
+ fi
+ branch_issue=$(printf '%s\n' "$branch_out" | sed -n 2p)
+ case $branch_issue in *[!0-9]*) branch_issue="" ;; esac
+ 
+ resolve_tref "$target"
++# A type's target that resolves to no ref is no target: it is asked for. An
++# explicit --target that resolves nowhere stays as given.
++if [ -n "$type_target" ] && [ -z "$tref" ]; then target=""; fi
+ 
+ commits=""
+ issues=""
