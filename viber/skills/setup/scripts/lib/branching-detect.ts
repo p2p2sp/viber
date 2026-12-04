@@ -6,6 +6,7 @@
  */
 import { branchingRules } from "../../../../scripts/lib/branching-rules.ts";
 import type { Gh, GhDone } from "../../../spec-implementor/scripts/lib/ports.ts";
+import type { Fs } from "./ports.ts";
 
 /** The pull requests the detection reads: the most recently merged ones. */
 const LIMIT = 100;
@@ -133,4 +134,35 @@ export function branchingLines(yaml: string | null, gh: Gh, root: string): strin
     { type: "feature", base: main, name: "feature/{slug}", target: main },
     { type: "fix", base: main, name: "fix/{slug}", target: main },
   ])];
+}
+
+/** A branch type the write call carries: its key and the three keys of R1. */
+export interface WriteType {
+  type: string;
+  base: string;
+  name: string;
+  target: string;
+}
+
+/** The text of viber.yml with the `branching:` group of these types appended on lines of their own at its end (R7). */
+function withGroup(text: string, types: WriteType[]): string {
+  const lines = ["branching:", "  types:"];
+  for (const t of types) lines.push(`    ${t.type}:`, `      base: ${t.base}`, `      name: ${t.name}`, `      target: ${t.target}`);
+  return `${text === "" || text.endsWith("\n") ? text : `${text}\n`}${lines.join("\n")}\n`;
+}
+
+/**
+ * The write call of setup: appends the `branching:` group holding these types,
+ * in this order, at the end of <root>/.claude/viber.yml, every earlier byte
+ * kept. A file that carries the group is not changed (R5). Returns the one
+ * line the call prints.
+ */
+export function writeBranching(fs: Fs, root: string, types: WriteType[]): string[] {
+  const path = `${root}/.claude/viber.yml`;
+  const text = fs.readText(path);
+  if (branchingRules(text).present) return ["branching: present (left untouched)"];
+  if (types.length === 0) return ["branching: not written (no type given)"];
+  fs.makeDir(`${root}/.claude`);
+  if (!fs.writeBytes(path, new TextEncoder().encode(withGroup(text ?? "", types)))) return ["branching: not written (viber.yml cannot be written)"];
+  return [`branching: written ${types.map((t) => t.type).join(", ")}`];
 }

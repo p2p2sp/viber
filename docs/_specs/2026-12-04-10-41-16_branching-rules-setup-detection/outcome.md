@@ -5,10 +5,16 @@
 - T1 - Read the branching types of viber.yml: done 8bc6624
 - T2 - Report a present branching group in setup: done d8d065f
 - T3 - Detect branch types from merged pull requests: done fd5cdac
-- T4 - Report a branching detection that cannot run: done
-- T5 - Append the branching group to viber.yml on write: todo
+- T4 - Report a branching detection that cannot run: done 7ddb3f3
+- T5 - Append the branching group to viber.yml on write: done
 - T6 - Offer write or keep for the detected branch types: todo
 - T7 - Leave the branching group out of the viber.yml comparison: todo
+
+## Notes
+
+### T5
+
+- Minor | tests/skills/setup/scripts/lib/branching-detect.test.ts:155 | Leftover: the test "writeBranching creates viber.yml when it is absent, and writes nothing for no type" proves no DoD clause (DoD.1-5 name an existing viber.yml and at least one type)
 
 ## Phases
 

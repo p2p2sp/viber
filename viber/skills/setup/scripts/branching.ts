@@ -1,15 +1,20 @@
 // branching.ts - prints the branching lines of setup for the host project's
-// .claude/viber.yml. The entry holds no logic: lib/branching-detect.ts does all
-// of it, and bootstrap.sh runs it through the wrapper branching.sh.
+// .claude/viber.yml, and with `write` appends the branching group to it. The
+// entry holds no logic: lib/branching-detect.ts does all of it, and
+// bootstrap.sh runs it through the wrapper branching.sh.
 //
 // Contract:
 // Usage:
 //   branching.sh
+//   branching.sh write <type> <base> <name> <target> [<type> <base> <name> <target> ...]
 //
-// argv: none.
+// argv: none (the detection lines below), or `write` followed by the types to
+// write, each as four arguments `<type> <base> <name> <target>`, taken as
+// literal text, in the order to write them; a trailing incomplete group is
+// dropped.
 // cwd: any directory inside the host project; the repository root is resolved
 // here, the cwd itself outside a repository. env: none.
-// Reads <root>/.claude/viber.yml; writes nothing. It hands lib/branching-detect.ts
+// Without `write` it reads <root>/.claude/viber.yml and writes nothing. It hands lib/branching-detect.ts
 // the gh command adapter (ghCommand), and a group that is present starts no gh.
 // With no group (or no file) it runs `gh pr list --state merged --limit 100
 // --json headRefName,baseRefName,mergedAt,author` and, only when no type is
@@ -35,17 +40,41 @@
 //                                          unusable answer). No type is named, nothing
 //                                          is asked about branching.
 //
-// Exit code: always 0.
+// The write call appends at the end of <root>/.claude/viber.yml (created when
+// absent) the group
+//   branching:
+//     types:
+//       <type>:
+//         base: <base>
+//         name: <name>
+//         target: <target>
+// with the types in the order given, a newline first when the file does not end
+// in one, every earlier byte kept. A file that already carries a `branching:`
+// group is not changed: a present group is never updated. It prints one line:
+//   branching: written <type>, <type>      the group was appended
+//   branching: present (left untouched)    the file carries a group: nothing written
+//   branching: not written (<reason>)      no type given, or viber.yml cannot be written
+//
+// Exit code: always 0, the write call too.
 
 import { ghCommand } from "../../spec-implementor/scripts/lib/adapters/gh.ts";
 import { nodeFs } from "./lib/adapters/fs.ts";
 import { gitCommand } from "./lib/adapters/git.ts";
-import { branchingLines } from "./lib/branching-detect.ts";
+import { branchingLines, writeBranching, type WriteType } from "./lib/branching-detect.ts";
+
+/** The types of the write call: the arguments in groups of four, `<type> <base> <name> <target>`; a trailing incomplete group is dropped. */
+function typesOf(args: string[]): WriteType[] {
+  const types: WriteType[] = [];
+  for (let i = 0; i + 3 < args.length; i += 4) types.push({ type: args[i], base: args[i + 1], name: args[i + 2], target: args[i + 3] });
+  return types;
+}
 
 try {
   const cwd = process.cwd().replaceAll("\\", "/");
   const root = gitCommand.repoRoot(cwd) ?? cwd;
-  const lines = branchingLines(nodeFs.readText(`${root}/.claude/viber.yml`), ghCommand, root);
+  const lines = process.argv[2] === "write"
+    ? writeBranching(nodeFs, root, typesOf(process.argv.slice(3)))
+    : branchingLines(nodeFs.readText(`${root}/.claude/viber.yml`), ghCommand, root);
   for (const line of lines) process.stdout.write(`${line}\n`);
 } catch {
   // A failed read prints no line: setup never stops on branching.

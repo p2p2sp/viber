@@ -4,7 +4,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { branchingLines } from "../../../../../viber/skills/setup/scripts/lib/branching-detect.ts";
+import { branchingLines, writeBranching } from "../../../../../viber/skills/setup/scripts/lib/branching-detect.ts";
+import type { Fs } from "../../../../../viber/skills/setup/scripts/lib/ports.ts";
 import { fakeGh } from "../../../../fake-ports.ts";
 
 const PRESENT = "branching: present (left untouched)";
@@ -150,4 +151,20 @@ test("a failure in none of the three cases is still reported with its reason and
 test("the default branch lookup failing in the fallback gives the not-detected line, no type", () => {
   const gh = fakeGh((args) => (args[0] === "pr" ? { out: "[]" } : { exit: 127 }));
   assert.deepEqual(branchingLines("", gh, "/r"), ["branching: not detected (gh is missing on PATH)"]);
+});
+
+test("writeBranching creates viber.yml when it is absent, and writes nothing for no type", () => {
+  const files = new Map<string, string>();
+  const fs = {
+    readText: (path: string) => files.get(path) ?? null,
+    makeDir: () => true,
+    writeBytes: (path: string, bytes: Uint8Array) => {
+      files.set(path, new TextDecoder().decode(bytes));
+      return true;
+    },
+  } as unknown as Fs;
+  assert.deepEqual(writeBranching(fs, "/r", []), ["branching: not written (no type given)"]);
+  assert.equal(files.size, 0);
+  assert.deepEqual(writeBranching(fs, "/r", [{ type: "fix", base: "main", name: "fix/{slug}", target: "main" }]), ["branching: written fix"]);
+  assert.equal(files.get("/r/.claude/viber.yml"), "branching:\n  types:\n    fix:\n      base: main\n      name: fix/{slug}\n      target: main\n");
 });
