@@ -1,5 +1,12 @@
 # Outcome: Branching rules in viber.yml and their detection in setup (phase P1)
 
+## Summary
+
+Delivered: all of phase P1, tasks T1-T7 done and the tests PASS. A shared reader returns the `branching:` types of `viber.yml` in file order with the keys each carries (R1-R4). Setup prints `branching: present (left untouched)` for an existing group and makes no network call (R5). With the group absent, setup detects types from the merged pull requests through `gh` and asks `ASK: branching | write -> <command> | keep` (R6, R11-R15). Write appends the group at the end of `viber.yml`, and keep writes nothing (R7, R8, R10). Setup prints `branching: not detected (<reason>)` when detection cannot run (R9). The setup skill text and the documentation were corrected (R16, R17). The `viber.yml` comparison leaves the group out, so a file that differs from the template only by the group prints no `ASK: viber.yml` line (R18).
+Not delivered: none
+Spec drift: R11 "the 100 most recently merged pull requests": the build runs one `gh pr list --state merged --limit 100`, which gh orders by creation. It does not re-sort by merge time, and it drops bot authors after the fetch, so fewer than 100 may count. R9 names three causes: any other `gh` failure also prints `branching: not detected (gh failed)`. The `author.is_bot` field under Assumed was not verified. Failure classes are matched on a best guess at gh's messages.
+Next: the P2 phase (`viber:branch` skill) and the P3 phase (`pr-facts.sh` with the rules), started with `/viber:intent` on this outcome. Two Minor findings from the final review stand: `viber/CLAUDE.md:21` (the `## Cross-skill code` list lacks the new imports of `linesOf`, `ghCommand` and the `Gh` port) and `viber/CLAUDE.md:8` (`scripts/` does not name `viber/scripts/lib/branching-rules.ts`). One Minor leftover stands in T5: the test at `tests/skills/setup/scripts/lib/branching-detect.test.ts:155` proves no DoD clause.
+
 ## Tasks
 
 - T1 - Read the branching types of viber.yml: done 8bc6624
@@ -32,7 +39,7 @@ Shared by the phases:
 - Unchanged: the setup template `viber.yml`, `TYPE` in `pr-facts.sh`, and the behaviour of intent, spec, planner, simple-plan and both implementors.
 - Out of scope: clean-up after a merge, the double merge of git-flow, a `Resolves` footer from the branch name in `commit`.
 
-### P1 - Branching rules in viber.yml and their detection in setup
+### P1 - Branching rules in viber.yml and their detection in setup (built)
 
 - The reader returns the types of the `branching:` group.
 - With the group present, setup prints `branching: present (left untouched)` and makes no network call.
