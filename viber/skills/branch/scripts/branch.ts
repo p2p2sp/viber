@@ -1,0 +1,46 @@
+// branch.ts - creates a local git branch of a branch type of the host
+// project's .claude/viber.yml. The entry holds no logic: lib/branch-run.ts does
+// all of it, and the skill runs it through the wrapper branch.sh.
+//
+// Contract:
+// Usage:
+//   branch.sh <type> [<text> ...]
+//
+// argv: the key of a type under `branching:` > `types:`, then the words of the
+// text the slug is made from, joined by a blank. cwd: any directory inside the
+// host project; the repository root is resolved here. env: none.
+// The branch is named from the type's `name` with `{slug}` replaced by the slug
+// of the text (lowercase, diacritics folded to ASCII, a run outside a-z0-9 one
+// hyphen, none at the edges, at most 40 characters cut at a word boundary) and,
+// with no issue, `{issue}` removed together with one `-`, `_` or `.` after it.
+// The remote is `branch.<base>.remote` of the local branch <base>, `origin`
+// when that is empty or `.`. It runs `git fetch <remote> <base>` for the base
+// only, checks `git ls-remote --exit-code --heads <remote> <name>` (exit 2:
+// absent), and creates the branch at `refs/remotes/<remote>/<base>` with
+// `--no-track`: no upstream, no push. Uncommitted changes stay in the work tree.
+//
+// Output (stdout), on success three lines:
+//   branch: <name>             the new branch, now checked out
+//   base: <remote>/<base>      the remote-tracking branch it was cut from
+//   start: <commit>            the commit it starts at
+// A refusal prints one line and creates nothing:
+//   STOP: <reason>             no `branching:` group (it points to /viber:setup),
+//                              an unknown type, a type with no `base` or `name`,
+//                              an empty slug, a failed fetch, a failed or
+//                              positive remote check, or git's own error
+//
+// Exit code: always 0, a stop included.
+
+import { nodeFs } from "./lib/adapters/fs.ts";
+import { gitCommand } from "./lib/adapters/git.ts";
+import { runBranch } from "./lib/branch-run.ts";
+
+try {
+  const cwd = process.cwd().replaceAll("\\", "/");
+  const root = gitCommand.repoRoot(cwd);
+  const lines = root === null ? ["STOP: not inside a git repository"] : runBranch(nodeFs, gitCommand, root, process.argv.slice(2));
+  for (const line of lines) process.stdout.write(`${line}\n`);
+} catch (error) {
+  process.stdout.write(`STOP: ${error instanceof Error ? error.message : "the script failed"}\n`);
+}
+process.exitCode = 0;

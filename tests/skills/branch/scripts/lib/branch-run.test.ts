@@ -1,0 +1,90 @@
+/*
+ * The run of the branch skill, over a fake file system and a fake git.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { runBranch } from "../../../../../viber/skills/branch/scripts/lib/branch-run.ts";
+import type { Fs, Git } from "../../../../../viber/skills/branch/scripts/lib/ports.ts";
+
+const YAML = ["branching:", "  types:", "    feature:", "      base: develop", "      name: feature/{issue}-{slug}", "      target: develop", ""].join("\n");
+const START = "a".repeat(40);
+
+interface Fake extends Git {
+  fetched: string[][];
+  asked: string[][];
+  created: string[][];
+  configKeys: string[];
+}
+
+/** A git whose `branch.develop.remote` is `remote`, the remote head of the new name absent unless `lsExit` says otherwise. */
+function fakeGit(remote: string, lsExit = 2, fetchOk = true): Fake {
+  const fake: Fake = {
+    fetched: [],
+    asked: [],
+    created: [],
+    configKeys: [],
+    repoRoot: () => "/r",
+    config(_root, key) {
+      fake.configKeys.push(key);
+      return key === "branch.develop.remote" ? remote : "";
+    },
+    fetch(_root, rem, branch) {
+      fake.fetched.push([rem, branch]);
+      return fetchOk;
+    },
+    lsRemote(_root, rem, name) {
+      fake.asked.push([rem, name]);
+      return lsExit;
+    },
+    resolve: (_root, ref) => (ref === "refs/remotes/origin/develop" || ref === "refs/remotes/upstream/develop" || ref === "HEAD" ? START : null),
+    createBranch(_root, name, start) {
+      fake.created.push([name, start]);
+      return { ok: true, err: "" };
+    },
+  };
+  return fake;
+}
+
+const fakeFs = (yaml: string | null): Fs => ({ readText: (path) => (path === "/r/.claude/viber.yml" ? yaml : null) });
+
+test("the remote is branch.<base>.remote and falls back to origin when it is empty or a dot", () => {
+  for (const [remote, expected] of [["upstream", "upstream"], ["", "origin"], [".", "origin"]]) {
+    const git = fakeGit(remote);
+    const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add", "login"]);
+    assert.deepEqual(git.configKeys, ["branch.develop.remote"]);
+    assert.deepEqual(git.fetched, [[expected, "develop"]]);
+    assert.deepEqual(git.asked, [[expected, "feature/add-login"]]);
+    assert.deepEqual(git.created, [["feature/add-login", `refs/remotes/${expected}/develop`]]);
+    assert.deepEqual(lines, ["branch: feature/add-login", `base: ${expected}/develop`, `start: ${START}`]);
+  }
+});
+
+test("the text words join into one slug", () => {
+  const git = fakeGit("");
+  assert.equal(runBranch(fakeFs(YAML), git, "/r", ["feature", "Zażółć", "gęślą", "jaźń"])[0], "branch: feature/zazolc-gesla-jazn");
+});
+
+test("a branch already on the remote is not created", () => {
+  const git = fakeGit("", 0);
+  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
+  assert.deepEqual(git.created, []);
+  assert.match(lines[0], /^STOP: .*feature\/add-login/);
+  assert.equal(lines.length, 1);
+});
+
+test("a failed existence check or fetch creates nothing", () => {
+  for (const git of [fakeGit("", 128), fakeGit("", 2, false)]) {
+    const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
+    assert.deepEqual(git.created, []);
+    assert.match(lines[0], /^STOP: /);
+  }
+});
+
+test("a missing group, an unknown type or an empty slug stops before any git call that changes anything", () => {
+  for (const [yaml, args] of [[null, ["feature", "x"]], [YAML, ["hotfix", "x"]], [YAML, ["feature", "!!!"]]] as [string | null, string[]][]) {
+    const git = fakeGit("");
+    const lines = runBranch(fakeFs(yaml), git, "/r", args);
+    assert.match(lines[0], /^STOP: /);
+    assert.deepEqual([git.fetched, git.created], [[], []]);
+  }
+});

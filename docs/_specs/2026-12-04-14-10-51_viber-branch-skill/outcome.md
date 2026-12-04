@@ -2,7 +2,7 @@
 
 ## Tasks
 
-- T1 - Create a branch of a type from a text: coder
+- T1 - Create a branch of a type from a text: done
 - T2 - Cut a first slug word over 40 characters hard: todo
 - T3 - Stop on a missing group, an incomplete type or a taken name: todo
 - T4 - Cut from the last known base when the fetch fails: todo
@@ -12,7 +12,7 @@
 - T8 - Ask for the type when the first word names none: todo
 - T9 - Ask what the branch is for when no text or issue is given: todo
 - T10 - Ask for another text when no slug comes out: todo
-- T11 - Document /viber:branch in the README: done
+- T11 - Document /viber:branch in the README: done abbea35
 - T12 - Name the shared branching code in the plugin's CLAUDE.md: todo
 
 ## Phases

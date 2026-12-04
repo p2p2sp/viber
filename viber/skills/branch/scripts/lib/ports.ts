@@ -1,0 +1,25 @@
+/*
+ * ports.ts - the outside world as the branch core sees it: a file system and
+ * git. The core imports these types only; an adapter implements each against
+ * the real dependency.
+ */
+
+export interface Fs {
+  /** The file's text as UTF-8; null when the path is absent, a directory or unreadable. */
+  readText(path: string): string | null;
+}
+
+export interface Git {
+  /** The top level of the work tree holding cwd, forward slashes; null outside a repository. */
+  repoRoot(cwd: string): string | null;
+  /** The value of a local git config key, trimmed; empty when the key is unset. */
+  config(root: string, key: string): string;
+  /** `git fetch <remote> <branch>`; true when it succeeded. */
+  fetch(root: string, remote: string, branch: string): boolean;
+  /** The exit code of `git ls-remote --exit-code --heads <remote> <name>`: 0 present, 2 absent, another code a failure; 127 when git cannot start. */
+  lsRemote(root: string, remote: string, name: string): number;
+  /** The commit a ref names; null when it names none. */
+  resolve(root: string, ref: string): string | null;
+  /** Creates the branch at the start ref, switches to it and sets no upstream; ok false with git's error text when git refuses, nothing then created. */
+  createBranch(root: string, name: string, start: string): { ok: boolean; err: string };
+}

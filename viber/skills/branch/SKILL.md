@@ -1,0 +1,15 @@
+---
+name: branch
+description: Creates a local git branch of a viber.yml branch type. Only on the user's explicit request.
+argument-hint: <type> [#issue] [text]
+allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/branch.sh:*)
+user-invocable: true
+---
+
+# branch
+
+One local branch of a type of `branching:` in `.claude/viber.yml`, cut from the freshly fetched remote base. Run the script on `/viber:branch` and on the user's explicit request in a sentence, never otherwise.
+
+Run `"${CLAUDE_SKILL_DIR}/scripts/branch.sh" "<type>" "<text>"` as one Bash line: the type is the key of a branch type, the text what the branch is for. Never resolve the base, the remote or the name yourself.
+
+Report the script's lines: `branch:` the new name, `base:` the remote branch it was cut from, `start:` the commit it starts at. A `STOP:` line is the reason nothing was created: say it as it stands. Show no preview of the name before the run, and never push the branch.
