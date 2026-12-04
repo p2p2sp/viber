@@ -1,5 +1,12 @@
 # Outcome: pr-facts.sh with the branching rules (phase P3)
 
+## Summary
+
+Delivered: a user of `/viber:pr-create` with branching rules in `viber.yml` now gets `TARGET` from the matching type with no `ASK=target` (R1, R2, R4, R5); incomplete types are skipped (R3); `--target` still wins (R6); a type target resolving to no ref falls back to `ASK=target` (R7); an open issue number read from the branch name joins `ISSUE=` first, and one already in a `Resolves` footer stays unchecked (R8 to R13); no match, a missing group or any `node` failure gives today's block (R14, R15); the `Contract:` header and the `CLAUDE.md` section follow (R16); the `branch.sh` argv line names the optional issue (R17). All 7 tasks done, tests PASS.
+Not delivered: none
+Spec drift: none
+Next: nothing
+
 ## Tasks
 
 - T1 - Take TARGET from the branch's matching type in pr-facts.sh: done 15d7e34
@@ -7,8 +14,15 @@
 - T3 - Join the open issue number of the branch name to ISSUE: done e121c88
 - T4 - Keep a branch number found in a Resolves footer unchecked: done 51d259f
 - T5 - Ask for the target when the type's target resolves to no ref: done 62bc5c6
-- T6 - Print today's block when no type matches or node fails: done
+- T6 - Print today's block when no type matches or node fails: done a9694c7
 - T7 - Name the optional issue in the argv line of branch.sh: done 7c44103
+
+## Notes
+
+### Close
+
+- rules | notes:
+  - .claude/rules/viber/windows-paths.md | checked: the new pr-branch scripts take a branch name, no path; rule still holds
 
 ## Phases
 
@@ -46,7 +60,7 @@ Shared by the phases:
 - Without text and issue the skill asks in prose what the branch is for.
 - Documentation: the README's skill table and its sentence "never creates one".
 
-### P3 - pr-facts.sh with the rules
+### P3 - pr-facts.sh with the rules (built)
 
 - For a branch matching a type, `TARGET` is that type's `target`, with no question about the target.
 - A number standing in the branch name at the place of `{issue}` joins the `ISSUE=` list.
