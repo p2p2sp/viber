@@ -56,9 +56,12 @@
 #            answering, "branching: detected <type> base=<b> name=<n>
 #            target=<t> | <type> base=<b> ..." naming every detected type
 #            (merged pull requests, bots left out; `feature` and `fix` on the
-#            default branch when no prefix reaches 3 of them); no line when gh
-#            fails or branching.sh cannot be started (the script exits 0 either
-#            way).
+#            default branch when no prefix reaches 3 of them), or, when gh
+#            cannot answer, "branching: not detected (<reason>)" with <reason>
+#            "gh is missing on PATH", "no network", "no GitHub repository" or
+#            "gh failed" (no type is named, nothing is asked about branching);
+#            no line when branching.sh cannot be started (the script exits 0
+#            either way).
 #            Then the refs line `refs: <plugin root>/references`,
 #            the plugin's shared references directory, then the directive
 #            lines, in this order, <plugin root> being the directory three

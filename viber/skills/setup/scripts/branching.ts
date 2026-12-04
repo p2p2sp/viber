@@ -27,8 +27,13 @@
 //                                          with none, `feature` (name
 //                                          feature/{slug}) and `fix` (name fix/{slug})
 //                                          on the repository's default branch.
-//   nothing                                no group and gh missing, failing or
-//                                          answering nothing usable
+//   branching: not detected (<reason>)     no group and gh cannot answer: <reason> is
+//                                          `gh is missing on PATH` (no gh on PATH),
+//                                          `no network`, `no GitHub repository` (the
+//                                          directory is no GitHub repository) or
+//                                          `gh failed` (any other failure or an
+//                                          unusable answer). No type is named, nothing
+//                                          is asked about branching.
 //
 // Exit code: always 0.
 

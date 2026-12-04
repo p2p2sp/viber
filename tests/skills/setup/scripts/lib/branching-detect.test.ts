@@ -122,3 +122,32 @@ test("no prefix reaching 3 names the two fallback types on the default branch", 
   const gh = ghWith([...many("feature/#", 2), ...many("fix/#", 2)], "develop");
   assert.deepEqual(branchingLines("", gh, "/r"), ["branching: detected feature base=develop name=feature/{slug} target=develop | fix base=develop name=fix/{slug} target=develop"]);
 });
+
+const failing = (exit: number, err: string) => fakeGh(() => ({ exit, err }));
+
+test("gh missing on PATH (exit 127) gives the one not-detected line naming gh, and no type", () => {
+  const gh = failing(127, "");
+  assert.deepEqual(branchingLines("schema: 1\n", gh, "/r"), ["branching: not detected (gh is missing on PATH)"]);
+  assert.equal(gh.calls.length, 1);
+});
+
+test("a gh call that fails for want of a network gives the not-detected line saying so", () => {
+  for (const err of ["error connecting to api.github.com", "dial tcp: lookup api.github.com: no such host", "Post \"https://api.github.com/graphql\": dial tcp 140.82.0.1:443: i/o timeout"]) {
+    assert.deepEqual(branchingLines(null, failing(1, err), "/r"), ["branching: not detected (no network)"]);
+  }
+});
+
+test("a gh call that fails because the directory is no GitHub repository gives the not-detected line saying so", () => {
+  for (const err of ["none of the git remotes configured for this repository point to a known GitHub host. To tell gh about a new GitHub host, please use `gh auth login`", "fatal: not a git repository (or any of the parent directories): .git", "no git remotes found"]) {
+    assert.deepEqual(branchingLines("", failing(1, err), "/r"), ["branching: not detected (no GitHub repository)"]);
+  }
+});
+
+test("a failure in none of the three cases is still reported with its reason and names no type", () => {
+  assert.deepEqual(branchingLines("", failing(1, "HTTP 500"), "/r"), ["branching: not detected (gh failed)"]);
+});
+
+test("the default branch lookup failing in the fallback gives the not-detected line, no type", () => {
+  const gh = fakeGh((args) => (args[0] === "pr" ? { out: "[]" } : { exit: 127 }));
+  assert.deepEqual(branchingLines("", gh, "/r"), ["branching: not detected (gh is missing on PATH)"]);
+});

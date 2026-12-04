@@ -5,7 +5,7 @@
  * requests (R11-R15) through gh.
  */
 import { branchingRules } from "../../../../scripts/lib/branching-rules.ts";
-import type { Gh } from "../../../spec-implementor/scripts/lib/ports.ts";
+import type { Gh, GhDone } from "../../../spec-implementor/scripts/lib/ports.ts";
 
 /** The pull requests the detection reads: the most recently merged ones. */
 const LIMIT = 100;
@@ -25,17 +25,34 @@ interface Detected {
   target: string;
 }
 
-/** The merged pull requests of the repository without the bot-authored ones; null when gh fails or answers no list. */
-function mergedPullRequests(gh: Gh, root: string): Merged[] | null {
+/** Why detection cannot run: the text of the reason in `branching: not detected (<reason>)`. */
+interface Failed {
+  reason: string;
+}
+
+const NO_NETWORK = /error connecting to|could not resolve host|no such host|dial tcp|network is unreachable|i\/o timeout|timed out|connection refused|ENOTFOUND|EAI_AGAIN|unable to connect/i;
+const NO_REPOSITORY = /none of the git remotes|not a git repository|no git remotes|not a known github host|unable to determine base repo|could not resolve to a repository/i;
+
+/** The reason of a gh call that failed: exit 127 is no gh on PATH, else its message tells the network, the repository, or neither. */
+function reasonOf(done: GhDone): string {
+  if (done.exit === 127) return "gh is missing on PATH";
+  const text = `${done.err}\n${done.out}`;
+  if (NO_NETWORK.test(text)) return "no network";
+  if (NO_REPOSITORY.test(text)) return "no GitHub repository";
+  return "gh failed";
+}
+
+/** The merged pull requests of the repository without the bot-authored ones; the reason when gh fails or answers no list. */
+function mergedPullRequests(gh: Gh, root: string): Merged[] | Failed {
   const done = gh.run(root, ["pr", "list", "--state", "merged", "--limit", String(LIMIT), "--json", "headRefName,baseRefName,mergedAt,author"]);
-  if (done.exit !== 0) return null;
+  if (done.exit !== 0) return { reason: reasonOf(done) };
   let rows: unknown;
   try {
     rows = JSON.parse(done.out);
   } catch {
-    return null;
+    return { reason: "gh failed" };
   }
-  if (!Array.isArray(rows)) return null;
+  if (!Array.isArray(rows)) return { reason: "gh failed" };
   const list: Merged[] = [];
   for (const row of rows as Array<Record<string, unknown>>) {
     const author = row?.author as { is_bot?: unknown } | null | undefined;
@@ -46,17 +63,19 @@ function mergedPullRequests(gh: Gh, root: string): Merged[] | null {
   return list;
 }
 
-/** The repository's default branch; null when gh fails or names none. */
-function defaultBranch(gh: Gh, root: string): string | null {
+/** The repository's default branch; the reason when gh fails or names none. */
+function defaultBranch(gh: Gh, root: string): string | Failed {
   const done = gh.run(root, ["repo", "view", "--json", "defaultBranchRef"]);
-  if (done.exit !== 0) return null;
+  if (done.exit !== 0) return { reason: reasonOf(done) };
   try {
     const name = (JSON.parse(done.out) as { defaultBranchRef?: { name?: unknown } | null }).defaultBranchRef?.name;
-    return typeof name === "string" && name !== "" ? name : null;
+    return typeof name === "string" && name !== "" ? name : { reason: "gh failed" };
   } catch {
-    return null;
+    return { reason: "gh failed" };
   }
 }
+
+const notDetected = (failed: Failed): string[] => [`branching: not detected (${failed.reason})`];
 
 /** The most frequent target of the pull requests; on a tie the target of the most recently merged one among the tied. */
 function targetOf(prs: Merged[]): string {
@@ -97,16 +116,19 @@ const describe = (types: Detected[]): string => `branching: detected ${types.map
  * gh. No group gives, when gh answers, the one line
  * `branching: detected <type> base=<b> name=<n> target=<t> | <type> ...`: the
  * types of the merged pull requests, or `feature` and `fix` on the default
- * branch when no prefix reaches 3. When gh fails there is no line.
+ * branch when no prefix reaches 3. When gh cannot answer, the one line
+ * `branching: not detected (<reason>)` (R9): `gh is missing on PATH`,
+ * `no network`, `no GitHub repository`, or `gh failed` for any other failure;
+ * no type is named and no fallback is used.
  */
 export function branchingLines(yaml: string | null, gh: Gh, root: string): string[] {
   if (branchingRules(yaml).present) return ["branching: present (left untouched)"];
   const prs = mergedPullRequests(gh, root);
-  if (prs === null) return [];
+  if (!Array.isArray(prs)) return notDetected(prs);
   const types = detectTypes(prs);
   if (types.length > 0) return [describe(types)];
   const main = defaultBranch(gh, root);
-  if (main === null) return [];
+  if (typeof main !== "string") return notDetected(main);
   return [describe([
     { type: "feature", base: main, name: "feature/{slug}", target: main },
     { type: "fix", base: main, name: "fix/{slug}", target: main },
