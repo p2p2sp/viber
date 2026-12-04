@@ -23,6 +23,7 @@ It is all the sub-agent will know. Carry these lines:
 - `assumed:` every fact the understanding lists under `Assumed` that touches it, never among `decisions:`.
 - `changed:` the files the earlier stages changed.
 - `refs:` the `refs:` line `direct.sh start` printed, verbatim.
+- `mockup:` the path of the last `Mockup: <path>` line of the conversation, as it is, in every stage prompt; no `mockup:` line when the conversation has none.
 
 It returns `STATUS: DONE` or `STATUS: BLOCKED`, with `FILES:`, `CHECK:`, a `DEVIATION:` line for each assumed fact it broke and each choice it made where the prompt left one open and, for `BLOCKED`, `REASON:`.
 
