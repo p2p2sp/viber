@@ -190,9 +190,11 @@ prs=$(printf '%s\n' "$pr_raw" | tr -d '\r' | sed -n 1p)
 
 # The node part reads the `branching:` group for the branch: line 1 the target of
 # the type it matches, line 2 the issue number its name holds. Both stay empty when
-# none matches, the group or the file is missing, or node fails. An explicit
+# none matches, the group or the file is missing, or node fails (no message). An explicit
 # --target wins over the type's target; the number is read all the same.
-branch_out=$(node "$branch_ts" "$branch" 2>/dev/null | tr -d '\r')
+# Any failure of node (missing, too old for .ts, non-zero exit) gives no output at all.
+branch_out=$(node "$branch_ts" "$branch" 2>/dev/null) || branch_out=""
+branch_out=$(printf '%s' "$branch_out" | tr -d '\r')
 type_target=""
 if [ -z "$target" ]; then
   type_target=$(printf '%s\n' "$branch_out" | sed -n 1p)

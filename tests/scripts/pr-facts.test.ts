@@ -218,3 +218,87 @@ test("a type's target resolving to no ref is asked for as with no match, and the
   assert.deepEqual(issueLines(lines), ["ISSUE=12"]);
   assert.ok(lines.includes("FOOTER=Refs #12"));
 });
+
+/** The block of a branch with no usable node part: no target, no number of the branch name, the question about the target. */
+const NO_NODE_BLOCK = [
+  "STATUS=ready",
+  "REPO=https://github.com/o/r",
+  "BRANCH=feature/12-login",
+  "DEFAULT=main",
+  "TARGET=",
+  "CLOSES=",
+  "TYPE=feat",
+  "ISSUE_TITLE=",
+  "TEMPLATE=",
+  "TITLE=",
+];
+const withoutVolatile = (lines: string[]) => lines.filter((line) => !/^(BODY_FILE|RERUN)=/.test(line));
+const closedBlock = (lines: string[]) => {
+  assert.ok(lines.some((line) => line.startsWith("RERUN=")));
+  const [ask, ...rest] = [...withoutVolatile(lines)].reverse();
+  assert.equal(ask, "ASK=target");
+  return rest.reverse();
+};
+
+/** Runs the script in the repository of `setup` with `bin` holding a `node` of `nodeScript`, or with a PATH of sh, git and the basic tools and no node at all. */
+function runWithNode(nodeScript: string | null): { status: number | null; stderr: string; lines: string[] } {
+  const { dir, bin } = setup("feature/12-login", FEATURE, { "12": open("Login") });
+  try {
+    let path = `${bin}:${process.env.PATH}`;
+    if (nodeScript === null) {
+      const tools = tempDir();
+      const dirs = (process.env.PATH ?? "").split(":");
+      for (const tool of ["sh", "git", "dirname", "tr", "sed", "grep", "sort", "date", "pwd"]) {
+        const found = dirs.map((d) => `${d}/${tool}`).find((p) => fs.existsSync(p));
+        if (found) fs.symlinkSync(found, `${tools}/${tool}`);
+      }
+      fs.symlinkSync(`${bin}/gh`, `${tools}/gh`);
+      path = tools;
+    } else {
+      fs.writeFileSync(`${bin}/node`, `#!/bin/sh\n${nodeScript}\n`, { mode: 0o755 });
+    }
+    const done = spawnSync("/bin/sh", [SCRIPT], { cwd: dir, env: { ...ENV, PATH: path }, encoding: "utf-8" });
+    return { status: done.status, stderr: done.stderr, lines: done.stdout.split("\n").filter((line) => line !== "") };
+  } finally {
+    removeDir(dir);
+    removeDir(bin);
+  }
+}
+
+test("with no node on the PATH the block is today's: no target, no number from the branch name, the question about the target, no message", () => {
+  const { status, stderr, lines } = runWithNode(null);
+  assert.equal(status, 0);
+  assert.equal(stderr, "");
+  assert.deepEqual(closedBlock(lines).filter((line) => !line.startsWith("COMMIT=")), NO_NODE_BLOCK);
+  assert.equal(lines.some((line) => line.startsWith("ISSUE=")), false);
+});
+
+test("a node that writes to stderr and exits non-zero, as one older than 22.18 does on a .ts file, gives the same block with no message", () => {
+  const { status, stderr, lines } = runWithNode('echo "SyntaxError: Unexpected token" >&2\nexit 9');
+  assert.equal(status, 0);
+  assert.equal(stderr, "");
+  assert.deepEqual(closedBlock(lines).filter((line) => !line.startsWith("COMMIT=")), NO_NODE_BLOCK);
+});
+
+test("a node that prints a target and a number and then exits non-zero is a failed node part: the same block", () => {
+  const { status, stderr, lines } = runWithNode("echo develop\necho 12\nexit 1");
+  assert.equal(status, 0);
+  assert.equal(stderr, "");
+  assert.deepEqual(closedBlock(lines).filter((line) => !line.startsWith("COMMIT=")), NO_NODE_BLOCK);
+});
+
+test("a node that exits 0 with an empty output gives the same block with no message", () => {
+  const { status, stderr, lines } = runWithNode("exit 0");
+  assert.equal(status, 0);
+  assert.equal(stderr, "");
+  assert.deepEqual(closedBlock(lines).filter((line) => !line.startsWith("COMMIT=")), NO_NODE_BLOCK);
+});
+
+test("a group whose types the branch does not match, a settings file with no branching group, and no settings file give the same block", () => {
+  const yamls = [group(type("hotfix", "hotfix/{issue}-{slug}", "main")), "other:\n  key: value\n", null];
+  for (const yaml of yamls) {
+    const lines = run("feature/12-login", yaml, [], { "12": open("Login") });
+    assert.deepEqual(closedBlock(lines).filter((line) => !line.startsWith("COMMIT=")), NO_NODE_BLOCK);
+    assert.equal(lines.some((line) => line.startsWith("ISSUE=")), false);
+  }
+});
