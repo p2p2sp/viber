@@ -146,3 +146,25 @@ test("git's refusal to create the branch is printed as it is and no other line f
   const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
   assert.deepEqual(lines, ["STOP: error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt"]);
 });
+
+test("an issue given as #N or as an issue link after the type fills {issue}; the rest is the text", () => {
+  for (const args of [["feature", "#42", "Add", "login"], ["feature", "#42 Add login"], ["feature", "https://github.com/acme/app/issues/42", "Add login"], ["feature", "https://git.example.com:8443/acme/app/issues/42", "Add", "login"]]) {
+    const git = fakeGit("");
+    const lines = runBranch(fakeFs(YAML), git, "/r", args);
+    assert.deepEqual(git.created, [["feature/42-add-login", "refs/remotes/origin/develop"]]);
+    assert.equal(lines[0], "branch: feature/42-add-login");
+  }
+});
+
+test("a bare number after the type is text, not an issue", () => {
+  const git = fakeGit("");
+  const yaml = YAML.replace("feature/{issue}-{slug}", "feature/{slug}-{issue}");
+  assert.equal(runBranch(fakeFs(yaml), git, "/r", ["feature", "42", "add", "login"])[0], "branch: feature/42-add-login-");
+});
+
+test("a #N that is not first after the type, or a link that is not an issue link, stays text", () => {
+  const git = fakeGit("");
+  assert.equal(runBranch(fakeFs(YAML), git, "/r", ["feature", "Add", "#42", "login"])[0], "branch: feature/add-42-login");
+  const other = fakeGit("");
+  assert.equal(runBranch(fakeFs(YAML), other, "/r", ["feature", "https://github.com/acme/app/pull/42", "x"])[0], "branch: feature/https-github-com-acme-app-pull-42-x");
+});

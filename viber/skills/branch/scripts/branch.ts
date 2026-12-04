@@ -4,15 +4,18 @@
 //
 // Contract:
 // Usage:
-//   branch.sh <type> [<text> ...]
+//   branch.sh <type> [#<N> | <issue link>] [<text> ...]
 //
-// argv: the key of a type under `branching:` > `types:`, then the words of the
-// text the slug is made from, joined by a blank. cwd: any directory inside the
+// argv: the key of a type under `branching:` > `types:`, then optionally the
+// issue as its first word, `#<N>` or an issue link
+// `https://<host>/<owner>/<repo>/issues/<N>` (a bare number is text, never an
+// issue), then the words of the text the slug is made from, joined by a blank. cwd: any directory inside the
 // host project; the repository root is resolved here. env: none.
 // The branch is named from the type's `name` with `{slug}` replaced by the slug
-// of the text (lowercase, diacritics folded to ASCII, a run outside a-z0-9 one
-// hyphen, none at the edges, at most 40 characters cut at a word boundary) and,
-// with no issue, `{issue}` removed together with one `-`, `_` or `.` after it.
+// of the text and `{issue}` by the issue number, digits only (the text
+// is lowercase, diacritics folded to ASCII, a run outside a-z0-9 one
+// hyphen, none at the edges, at most 40 characters cut at a word boundary); with
+// no issue, `{issue}` removed together with one `-`, `_` or `.` after it.
 // The remote is `branch.<base>.remote` of the local branch <base>, `origin`
 // when that is empty or `.`. It runs `git fetch <remote> <base>` for the base
 // only, stops when the name exists locally, checks `git ls-remote --exit-code --heads <remote> <name>` (exit 2:

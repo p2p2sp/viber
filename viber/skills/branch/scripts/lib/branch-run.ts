@@ -11,8 +11,24 @@ import type { Fs, Git } from "./ports.ts";
 
 const stop = (reason: string): string[] => [`STOP: ${reason}`];
 
+/** `#N` or an issue link `https://<host>/<owner>/<repo>/issues/<N>` (a trailing slash, query or fragment allowed). */
+const ISSUE = /^(?:#(\d+)|https?:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/issues\/(\d+)\/?(?:[?#]\S*)?)$/;
+
 /**
- * The lines of one call: `args` is the type, then the words of the text. On
+ * The words after the type: an issue only as the first word, in the form of
+ * `ISSUE` (a bare number is text), the rest the text.
+ */
+function parseRest(words: string[]): { issue?: string; text: string } {
+  const all = words.join(" ").trim();
+  const first = all.split(/\s+/)[0] ?? "";
+  const found = ISSUE.exec(first);
+  if (found === null) return { text: all };
+  return { issue: found[1] ?? found[2], text: all.slice(first.length).trim() };
+}
+
+/**
+ * The lines of one call: `args` is the type, then an optional issue (`#N` or an
+ * issue link), then the words of the text. On
  * success `branch: <name>`, `base: <remote>/<base>`, `start: <commit>`, and
  * after a failed fetch (the branch cut from the last known base, no remote
  * check) a fourth line `note: ...`; any
@@ -25,9 +41,10 @@ export function runBranch(fs: Fs, git: Git, root: string, args: string[]): strin
   if (type === undefined) return stop(`no branch type ${args[0] ?? ""} in .claude/viber.yml`);
   for (const key of ["base", "name", "target"] as const) if (!type[key]) return stop(`the type ${type.type} has no ${key} in .claude/viber.yml`);
   const base = type.base as string;
-  const slug = slugOf(args.slice(1).join(" "));
+  const { issue, text } = parseRest(args.slice(1));
+  const slug = slugOf(text);
   if (slug === "") return stop("the text holds no letter or digit, so the slug is empty");
-  const name = nameOf(type.name as string, slug);
+  const name = nameOf(type.name as string, slug, issue);
   if (git.localBranch(root, name)) return stop(`the branch ${name} already exists locally`);
 
   // The remote of the local base branch; empty or `.` (a local upstream) means origin.

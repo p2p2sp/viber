@@ -1,0 +1,130 @@
+diff --git a/tests/skills/branch/scripts/branch.test.ts b/tests/skills/branch/scripts/branch.test.ts
+index 87de794e..6aaced1a 100644
+--- a/tests/skills/branch/scripts/branch.test.ts
++++ b/tests/skills/branch/scripts/branch.test.ts
+@@ -200,3 +200,23 @@ test("the entry's Contract header states git's error line and the kept changes",
+   const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
+   for (const label of ["git's own error", "uncommitted changes", "conflict"]) assert.ok(header.toLowerCase().includes(label.toLowerCase()), label);
+ });
++
++test("an issue #N before the text puts its number into the branch name", () => {
++  const { dir, bare, other, tip } = arrange();
++  try {
++    const lines = runEntry(ENTRY, ["feature", "#42", "Add login"], dir);
++    assert.deepEqual(lines, ["branch: feature/42-add-login", "base: origin/develop", `start: ${tip}`]);
++    assert.equal(git(dir, "rev-parse", "--abbrev-ref", "HEAD").out, "feature/42-add-login");
++    // With the number last, a number taken as text would give another name.
++    git(dir, "switch", "-q", "develop");
++    writeFiles(dir, { ".claude/viber.yml": YAML.replace("feature/{issue}-{slug}", "feature/{slug}-{issue}") });
++    assert.equal(runEntry(ENTRY, ["feature", "#42", "Add login"], dir)[0], "branch: feature/add-login-42");
++  } finally {
++    for (const each of [dir, bare, other]) removeDir(each);
++  }
++});
++
++test("the entry's Contract header states the issue forms", () => {
++  const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
++  for (const label of ["#<N>", "/issues/<N>", "bare number"]) assert.ok(header.includes(label), label);
++});
+diff --git a/tests/skills/branch/scripts/lib/branch-run.test.ts b/tests/skills/branch/scripts/lib/branch-run.test.ts
+index 0aeae47e..bde444c8 100644
+--- a/tests/skills/branch/scripts/lib/branch-run.test.ts
++++ b/tests/skills/branch/scripts/lib/branch-run.test.ts
+@@ -146,3 +146,25 @@ test("git's refusal to create the branch is printed as it is and no other line f
+   const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
+   assert.deepEqual(lines, ["STOP: error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt"]);
+ });
++
++test("an issue given as #N or as an issue link after the type fills {issue}; the rest is the text", () => {
++  for (const args of [["feature", "#42", "Add", "login"], ["feature", "#42 Add login"], ["feature", "https://github.com/acme/app/issues/42", "Add login"], ["feature", "https://git.example.com:8443/acme/app/issues/42", "Add", "login"]]) {
++    const git = fakeGit("");
++    const lines = runBranch(fakeFs(YAML), git, "/r", args);
++    assert.deepEqual(git.created, [["feature/42-add-login", "refs/remotes/origin/develop"]]);
++    assert.equal(lines[0], "branch: feature/42-add-login");
++  }
++});
++
++test("a bare number after the type is text, not an issue", () => {
++  const git = fakeGit("");
++  const yaml = YAML.replace("feature/{issue}-{slug}", "feature/{slug}-{issue}");
++  assert.equal(runBranch(fakeFs(yaml), git, "/r", ["feature", "42", "add", "login"])[0], "branch: feature/42-add-login-");
++});
++
++test("a #N that is not first after the type, or a link that is not an issue link, stays text", () => {
++  const git = fakeGit("");
++  assert.equal(runBranch(fakeFs(YAML), git, "/r", ["feature", "Add", "#42", "login"])[0], "branch: feature/add-42-login");
++  const other = fakeGit("");
++  assert.equal(runBranch(fakeFs(YAML), other, "/r", ["feature", "https://github.com/acme/app/pull/42", "x"])[0], "branch: feature/https-github-com-acme-app-pull-42-x");
++});
+diff --git a/viber/skills/branch/scripts/branch.ts b/viber/skills/branch/scripts/branch.ts
+index 8b683baf..de591920 100644
+--- a/viber/skills/branch/scripts/branch.ts
++++ b/viber/skills/branch/scripts/branch.ts
+@@ -4,15 +4,18 @@
+ //
+ // Contract:
+ // Usage:
+-//   branch.sh <type> [<text> ...]
++//   branch.sh <type> [#<N> | <issue link>] [<text> ...]
+ //
+-// argv: the key of a type under `branching:` > `types:`, then the words of the
+-// text the slug is made from, joined by a blank. cwd: any directory inside the
++// argv: the key of a type under `branching:` > `types:`, then optionally the
++// issue as its first word, `#<N>` or an issue link
++// `https://<host>/<owner>/<repo>/issues/<N>` (a bare number is text, never an
++// issue), then the words of the text the slug is made from, joined by a blank. cwd: any directory inside the
+ // host project; the repository root is resolved here. env: none.
+ // The branch is named from the type's `name` with `{slug}` replaced by the slug
+-// of the text (lowercase, diacritics folded to ASCII, a run outside a-z0-9 one
+-// hyphen, none at the edges, at most 40 characters cut at a word boundary) and,
+-// with no issue, `{issue}` removed together with one `-`, `_` or `.` after it.
++// of the text and `{issue}` by the issue number, digits only (the text
++// is lowercase, diacritics folded to ASCII, a run outside a-z0-9 one
++// hyphen, none at the edges, at most 40 characters cut at a word boundary); with
++// no issue, `{issue}` removed together with one `-`, `_` or `.` after it.
+ // The remote is `branch.<base>.remote` of the local branch <base>, `origin`
+ // when that is empty or `.`. It runs `git fetch <remote> <base>` for the base
+ // only, stops when the name exists locally, checks `git ls-remote --exit-code --heads <remote> <name>` (exit 2:
+diff --git a/viber/skills/branch/scripts/lib/branch-run.ts b/viber/skills/branch/scripts/lib/branch-run.ts
+index 5b324a86..a4a7d718 100644
+--- a/viber/skills/branch/scripts/lib/branch-run.ts
++++ b/viber/skills/branch/scripts/lib/branch-run.ts
+@@ -11,8 +11,24 @@ import type { Fs, Git } from "./ports.ts";
+ 
+ const stop = (reason: string): string[] => [`STOP: ${reason}`];
+ 
++/** `#N` or an issue link `https://<host>/<owner>/<repo>/issues/<N>` (a trailing slash, query or fragment allowed). */
++const ISSUE = /^(?:#(\d+)|https?:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/issues\/(\d+)\/?(?:[?#]\S*)?)$/;
++
++/**
++ * The words after the type: an issue only as the first word, in the form of
++ * `ISSUE` (a bare number is text), the rest the text.
++ */
++function parseRest(words: string[]): { issue?: string; text: string } {
++  const all = words.join(" ").trim();
++  const first = all.split(/\s+/)[0] ?? "";
++  const found = ISSUE.exec(first);
++  if (found === null) return { text: all };
++  return { issue: found[1] ?? found[2], text: all.slice(first.length).trim() };
++}
++
+ /**
+- * The lines of one call: `args` is the type, then the words of the text. On
++ * The lines of one call: `args` is the type, then an optional issue (`#N` or an
++ * issue link), then the words of the text. On
+  * success `branch: <name>`, `base: <remote>/<base>`, `start: <commit>`, and
+  * after a failed fetch (the branch cut from the last known base, no remote
+  * check) a fourth line `note: ...`; any
+@@ -25,9 +41,10 @@ export function runBranch(fs: Fs, git: Git, root: string, args: string[]): strin
+   if (type === undefined) return stop(`no branch type ${args[0] ?? ""} in .claude/viber.yml`);
+   for (const key of ["base", "name", "target"] as const) if (!type[key]) return stop(`the type ${type.type} has no ${key} in .claude/viber.yml`);
+   const base = type.base as string;
+-  const slug = slugOf(args.slice(1).join(" "));
++  const { issue, text } = parseRest(args.slice(1));
++  const slug = slugOf(text);
+   if (slug === "") return stop("the text holds no letter or digit, so the slug is empty");
+-  const name = nameOf(type.name as string, slug);
++  const name = nameOf(type.name as string, slug, issue);
+   if (git.localBranch(root, name)) return stop(`the branch ${name} already exists locally`);
+ 
+   // The remote of the local base branch; empty or `.` (a local upstream) means origin.

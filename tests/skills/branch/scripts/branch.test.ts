@@ -200,3 +200,23 @@ test("the entry's Contract header states git's error line and the kept changes",
   const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
   for (const label of ["git's own error", "uncommitted changes", "conflict"]) assert.ok(header.toLowerCase().includes(label.toLowerCase()), label);
 });
+
+test("an issue #N before the text puts its number into the branch name", () => {
+  const { dir, bare, other, tip } = arrange();
+  try {
+    const lines = runEntry(ENTRY, ["feature", "#42", "Add login"], dir);
+    assert.deepEqual(lines, ["branch: feature/42-add-login", "base: origin/develop", `start: ${tip}`]);
+    assert.equal(git(dir, "rev-parse", "--abbrev-ref", "HEAD").out, "feature/42-add-login");
+    // With the number last, a number taken as text would give another name.
+    git(dir, "switch", "-q", "develop");
+    writeFiles(dir, { ".claude/viber.yml": YAML.replace("feature/{issue}-{slug}", "feature/{slug}-{issue}") });
+    assert.equal(runEntry(ENTRY, ["feature", "#42", "Add login"], dir)[0], "branch: feature/add-login-42");
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("the entry's Contract header states the issue forms", () => {
+  const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
+  for (const label of ["#<N>", "/issues/<N>", "bare number"]) assert.ok(header.includes(label), label);
+});
