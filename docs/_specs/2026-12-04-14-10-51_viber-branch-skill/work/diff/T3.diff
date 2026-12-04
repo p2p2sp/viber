@@ -1,0 +1,205 @@
+diff --git a/tests/skills/branch/scripts/branch.test.ts b/tests/skills/branch/scripts/branch.test.ts
+index bd232239..816054bd 100644
+--- a/tests/skills/branch/scripts/branch.test.ts
++++ b/tests/skills/branch/scripts/branch.test.ts
+@@ -77,7 +77,55 @@ test("a name already on the remote stops the script and creates nothing", () =>
+   }
+ });
+ 
++/** The branch list and the checked-out branch of dir. */
++const branches = (dir: string): string => `${git(dir, "branch", "--list").out}|${git(dir, "rev-parse", "--abbrev-ref", "HEAD").out}`;
++
++test("no viber.yml or no branching group stops with a pointer to /viber:setup and creates nothing", () => {
++  const { dir, bare, other } = arrange();
++  try {
++    const before = branches(dir);
++    fs.rmSync(`${dir}/.claude`, { recursive: true });
++    for (const setup of [() => {}, () => writeFiles(dir, { ".claude/viber.yml": "directories:\n  - a\n" })]) {
++      setup();
++      const lines = runEntry(ENTRY, ["feature", "Add login"], dir);
++      assert.equal(lines.length, 1);
++      assert.match(lines[0], /^STOP: .*\/viber:setup/);
++      assert.equal(branches(dir), before);
++    }
++  } finally {
++    for (const each of [dir, bare, other]) removeDir(each);
++  }
++});
++
++test("a type lacking a key stops and names it", () => {
++  const { dir, bare, other } = arrange();
++  try {
++    const before = branches(dir);
++    writeFiles(dir, { ".claude/viber.yml": YAML.replace("      target: develop\n", "") });
++    const lines = runEntry(ENTRY, ["feature", "Add login"], dir);
++    assert.equal(lines.length, 1);
++    assert.match(lines[0], /^STOP: .*\btarget\b/);
++    assert.equal(branches(dir), before);
++  } finally {
++    for (const each of [dir, bare, other]) removeDir(each);
++  }
++});
++
++test("a name already a local branch stops and leaves the current branch and the list as they were", () => {
++  const { dir, bare, other } = arrange();
++  try {
++    git(dir, "branch", "feature/add-login");
++    const before = branches(dir);
++    const lines = runEntry(ENTRY, ["feature", "Add login"], dir);
++    assert.equal(lines.length, 1);
++    assert.match(lines[0], /^STOP: .*feature\/add-login/);
++    assert.equal(branches(dir), before);
++  } finally {
++    for (const each of [dir, bare, other]) removeDir(each);
++  }
++});
++
+ test("the entry's Contract header states the three lines it prints", () => {
+   const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
+-  for (const label of ["branch: <name>", "base: <remote>/<base>", "start: <commit>"]) assert.ok(header.includes(label), label);
++  for (const label of ["branch: <name>", "base: <remote>/<base>", "start: <commit>", "/viber:setup", "`target`", "exists locally"]) assert.ok(header.includes(label), label);
+ });
+diff --git a/tests/skills/branch/scripts/lib/branch-run.test.ts b/tests/skills/branch/scripts/lib/branch-run.test.ts
+index 3a12bedc..dc0e1db8 100644
+--- a/tests/skills/branch/scripts/lib/branch-run.test.ts
++++ b/tests/skills/branch/scripts/lib/branch-run.test.ts
+@@ -17,13 +17,14 @@ interface Fake extends Git {
+ }
+ 
+ /** A git whose `branch.develop.remote` is `remote`, the remote head of the new name absent unless `lsExit` says otherwise. */
+-function fakeGit(remote: string, lsExit = 2, fetchOk = true): Fake {
++function fakeGit(remote: string, lsExit = 2, fetchOk = true, local: string[] = []): Fake {
+   const fake: Fake = {
+     fetched: [],
+     asked: [],
+     created: [],
+     configKeys: [],
+     repoRoot: () => "/r",
++    localBranch: (_root, name) => local.includes(name),
+     config(_root, key) {
+       fake.configKeys.push(key);
+       return key === "branch.develop.remote" ? remote : "";
+@@ -88,3 +89,32 @@ test("a missing group, an unknown type or an empty slug stops before any git cal
+     assert.deepEqual([git.fetched, git.created], [[], []]);
+   }
+ });
++
++test("a missing group stops with a pointer to /viber:setup", () => {
++  for (const yaml of [null, "directories:\n  - a\n"]) {
++    const git = fakeGit("");
++    const lines = runBranch(fakeFs(yaml), git, "/r", ["feature", "x"]);
++    assert.equal(lines.length, 1);
++    assert.match(lines[0], /^STOP: .*\/viber:setup/);
++    assert.deepEqual([git.fetched, git.created], [[], []]);
++  }
++});
++
++test("a chosen type lacking base, name or target stops and names the key", () => {
++  for (const key of ["base", "name", "target"]) {
++    const yaml = YAML.split("\n").filter((line) => !line.trim().startsWith(`${key}:`)).join("\n");
++    const git = fakeGit("");
++    const lines = runBranch(fakeFs(yaml), git, "/r", ["feature", "x"]);
++    assert.equal(lines.length, 1);
++    assert.match(lines[0], new RegExp(`^STOP: .*\\b${key}\\b`));
++    assert.deepEqual([git.fetched, git.created], [[], []]);
++  }
++});
++
++test("a branch name already local stops and creates nothing", () => {
++  const git = fakeGit("", 2, true, ["feature/add-login"]);
++  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
++  assert.equal(lines.length, 1);
++  assert.match(lines[0], /^STOP: .*feature\/add-login.*local/);
++  assert.deepEqual(git.created, []);
++});
+diff --git a/viber/skills/branch/SKILL.md b/viber/skills/branch/SKILL.md
+index 7fb9bc88..c7d6fca7 100644
+--- a/viber/skills/branch/SKILL.md
++++ b/viber/skills/branch/SKILL.md
+@@ -12,4 +12,4 @@ One local branch of a type of `branching:` in `.claude/viber.yml`, cut from the
+ 
+ Run `"${CLAUDE_SKILL_DIR}/scripts/branch.sh" "<type>" "<text>"` as one Bash line: the type is the key of a branch type, the text what the branch is for. Never resolve the base, the remote or the name yourself.
+ 
+-Report the script's lines: `branch:` the new name, `base:` the remote branch it was cut from, `start:` the commit it starts at. A `STOP:` line is the reason nothing was created: say it as it stands. Show no preview of the name before the run, and never push the branch.
++Report the script's lines: `branch:` the new name, `base:` the remote branch it was cut from, `start:` the commit it starts at. A `STOP:` line is the reason nothing was created (no `branching:` group, a type lacking `base`, `name` or `target`, a name already taken locally or on the remote, and the others): relay its message to the user as it stands. Show no preview of the name before the run, and never push the branch.
+diff --git a/viber/skills/branch/scripts/branch.ts b/viber/skills/branch/scripts/branch.ts
+index 4c3a625f..a5d08185 100644
+--- a/viber/skills/branch/scripts/branch.ts
++++ b/viber/skills/branch/scripts/branch.ts
+@@ -15,7 +15,7 @@
+ // with no issue, `{issue}` removed together with one `-`, `_` or `.` after it.
+ // The remote is `branch.<base>.remote` of the local branch <base>, `origin`
+ // when that is empty or `.`. It runs `git fetch <remote> <base>` for the base
+-// only, checks `git ls-remote --exit-code --heads <remote> <name>` (exit 2:
++// only, stops when the name exists locally, checks `git ls-remote --exit-code --heads <remote> <name>` (exit 2:
+ // absent), and creates the branch at `refs/remotes/<remote>/<base>` with
+ // `--no-track`: no upstream, no push. Uncommitted changes stay in the work tree.
+ //
+@@ -25,9 +25,11 @@
+ //   start: <commit>            the commit it starts at
+ // A refusal prints one line and creates nothing:
+ //   STOP: <reason>             no `branching:` group (it points to /viber:setup),
+-//                              an unknown type, a type with no `base` or `name`,
+-//                              an empty slug, a failed fetch, a failed or
+-//                              positive remote check, or git's own error
++//                              an unknown type, a type with no `base`, `name` or
++//                              `target` (the message names the key), an empty
++//                              slug, a branch that exists locally or exists on
++//                              the remote, a failed fetch, a failed remote
++//                              check, or git's own error
+ //
+ // Exit code: always 0, a stop included.
+ 
+diff --git a/viber/skills/branch/scripts/lib/adapters/git.ts b/viber/skills/branch/scripts/lib/adapters/git.ts
+index 54369350..87a17ded 100644
+--- a/viber/skills/branch/scripts/lib/adapters/git.ts
++++ b/viber/skills/branch/scripts/lib/adapters/git.ts
+@@ -22,6 +22,9 @@ export const gitCommand: Git = {
+     const done = git(root, ["config", "--get", key]);
+     return done.status === 0 ? done.out.trim() : "";
+   },
++  localBranch(root, name) {
++    return git(root, ["show-ref", "--verify", "--quiet", `refs/heads/${name}`]).status === 0;
++  },
+   fetch(root, remote, branch) {
+     return git(root, ["fetch", remote, branch]).status === 0;
+   },
+diff --git a/viber/skills/branch/scripts/lib/branch-run.ts b/viber/skills/branch/scripts/lib/branch-run.ts
+index 98c6c340..120626de 100644
+--- a/viber/skills/branch/scripts/lib/branch-run.ts
++++ b/viber/skills/branch/scripts/lib/branch-run.ts
+@@ -14,18 +14,19 @@ const stop = (reason: string): string[] => [`STOP: ${reason}`];
+ /**
+  * The lines of one call: `args` is the type, then the words of the text. On
+  * success `branch: <name>`, `base: <remote>/<base>`, `start: <commit>`; any
+- * refusal is one `STOP: <reason>` line with nothing created.
++ * refusal (a missing group, type or key, a taken name, local or remote) is one `STOP: <reason>` line with nothing created.
+  */
+ export function runBranch(fs: Fs, git: Git, root: string, args: string[]): string[] {
+   const rules = branchingRules(fs.readText(`${root}/.claude/viber.yml`));
+   if (!rules.present) return stop("no branching group in .claude/viber.yml, run /viber:setup");
+   const type = rules.types.find((each) => each.type === args[0]);
+   if (type === undefined) return stop(`no branch type ${args[0] ?? ""} in .claude/viber.yml`);
+-  for (const key of ["base", "name"] as const) if (!type[key]) return stop(`the type ${type.type} has no ${key} in .claude/viber.yml`);
++  for (const key of ["base", "name", "target"] as const) if (!type[key]) return stop(`the type ${type.type} has no ${key} in .claude/viber.yml`);
+   const base = type.base as string;
+   const slug = slugOf(args.slice(1).join(" "));
+   if (slug === "") return stop("the text holds no letter or digit, so the slug is empty");
+   const name = nameOf(type.name as string, slug);
++  if (git.localBranch(root, name)) return stop(`the branch ${name} already exists locally`);
+ 
+   // The remote of the local base branch; empty or `.` (a local upstream) means origin.
+   const configured = git.config(root, `branch.${base}.remote`);
+diff --git a/viber/skills/branch/scripts/lib/ports.ts b/viber/skills/branch/scripts/lib/ports.ts
+index e67004e6..9f9a163f 100644
+--- a/viber/skills/branch/scripts/lib/ports.ts
++++ b/viber/skills/branch/scripts/lib/ports.ts
+@@ -14,6 +14,8 @@ export interface Git {
+   repoRoot(cwd: string): string | null;
+   /** The value of a local git config key, trimmed; empty when the key is unset. */
+   config(root: string, key: string): string;
++  /** Whether the local branch `refs/heads/<name>` exists. */
++  localBranch(root: string, name: string): boolean;
+   /** `git fetch <remote> <branch>`; true when it succeeded. */
+   fetch(root: string, remote: string, branch: string): boolean;
+   /** The exit code of `git ls-remote --exit-code --heads <remote> <name>`: 0 present, 2 absent, another code a failure; 127 when git cannot start. */

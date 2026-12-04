@@ -12,4 +12,4 @@ One local branch of a type of `branching:` in `.claude/viber.yml`, cut from the 
 
 Run `"${CLAUDE_SKILL_DIR}/scripts/branch.sh" "<type>" "<text>"` as one Bash line: the type is the key of a branch type, the text what the branch is for. Never resolve the base, the remote or the name yourself.
 
-Report the script's lines: `branch:` the new name, `base:` the remote branch it was cut from, `start:` the commit it starts at. A `STOP:` line is the reason nothing was created: say it as it stands. Show no preview of the name before the run, and never push the branch.
+Report the script's lines: `branch:` the new name, `base:` the remote branch it was cut from, `start:` the commit it starts at. A `STOP:` line is the reason nothing was created (no `branching:` group, a type lacking `base`, `name` or `target`, a name already taken locally or on the remote, and the others): relay its message to the user as it stands. Show no preview of the name before the run, and never push the branch.

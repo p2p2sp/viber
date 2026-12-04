@@ -14,6 +14,8 @@ export interface Git {
   repoRoot(cwd: string): string | null;
   /** The value of a local git config key, trimmed; empty when the key is unset. */
   config(root: string, key: string): string;
+  /** Whether the local branch `refs/heads/<name>` exists. */
+  localBranch(root: string, name: string): boolean;
   /** `git fetch <remote> <branch>`; true when it succeeded. */
   fetch(root: string, remote: string, branch: string): boolean;
   /** The exit code of `git ls-remote --exit-code --heads <remote> <name>`: 0 present, 2 absent, another code a failure; 127 when git cannot start. */

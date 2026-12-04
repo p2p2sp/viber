@@ -17,13 +17,14 @@ interface Fake extends Git {
 }
 
 /** A git whose `branch.develop.remote` is `remote`, the remote head of the new name absent unless `lsExit` says otherwise. */
-function fakeGit(remote: string, lsExit = 2, fetchOk = true): Fake {
+function fakeGit(remote: string, lsExit = 2, fetchOk = true, local: string[] = []): Fake {
   const fake: Fake = {
     fetched: [],
     asked: [],
     created: [],
     configKeys: [],
     repoRoot: () => "/r",
+    localBranch: (_root, name) => local.includes(name),
     config(_root, key) {
       fake.configKeys.push(key);
       return key === "branch.develop.remote" ? remote : "";
@@ -87,4 +88,33 @@ test("a missing group, an unknown type or an empty slug stops before any git cal
     assert.match(lines[0], /^STOP: /);
     assert.deepEqual([git.fetched, git.created], [[], []]);
   }
+});
+
+test("a missing group stops with a pointer to /viber:setup", () => {
+  for (const yaml of [null, "directories:\n  - a\n"]) {
+    const git = fakeGit("");
+    const lines = runBranch(fakeFs(yaml), git, "/r", ["feature", "x"]);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^STOP: .*\/viber:setup/);
+    assert.deepEqual([git.fetched, git.created], [[], []]);
+  }
+});
+
+test("a chosen type lacking base, name or target stops and names the key", () => {
+  for (const key of ["base", "name", "target"]) {
+    const yaml = YAML.split("\n").filter((line) => !line.trim().startsWith(`${key}:`)).join("\n");
+    const git = fakeGit("");
+    const lines = runBranch(fakeFs(yaml), git, "/r", ["feature", "x"]);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], new RegExp(`^STOP: .*\\b${key}\\b`));
+    assert.deepEqual([git.fetched, git.created], [[], []]);
+  }
+});
+
+test("a branch name already local stops and creates nothing", () => {
+  const git = fakeGit("", 2, true, ["feature/add-login"]);
+  const lines = runBranch(fakeFs(YAML), git, "/r", ["feature", "Add login"]);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^STOP: .*feature\/add-login.*local/);
+  assert.deepEqual(git.created, []);
 });

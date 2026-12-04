@@ -22,6 +22,9 @@ export const gitCommand: Git = {
     const done = git(root, ["config", "--get", key]);
     return done.status === 0 ? done.out.trim() : "";
   },
+  localBranch(root, name) {
+    return git(root, ["show-ref", "--verify", "--quiet", `refs/heads/${name}`]).status === 0;
+  },
   fetch(root, remote, branch) {
     return git(root, ["fetch", remote, branch]).status === 0;
   },

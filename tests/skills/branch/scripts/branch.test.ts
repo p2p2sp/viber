@@ -77,7 +77,55 @@ test("a name already on the remote stops the script and creates nothing", () => 
   }
 });
 
+/** The branch list and the checked-out branch of dir. */
+const branches = (dir: string): string => `${git(dir, "branch", "--list").out}|${git(dir, "rev-parse", "--abbrev-ref", "HEAD").out}`;
+
+test("no viber.yml or no branching group stops with a pointer to /viber:setup and creates nothing", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    const before = branches(dir);
+    fs.rmSync(`${dir}/.claude`, { recursive: true });
+    for (const setup of [() => {}, () => writeFiles(dir, { ".claude/viber.yml": "directories:\n  - a\n" })]) {
+      setup();
+      const lines = runEntry(ENTRY, ["feature", "Add login"], dir);
+      assert.equal(lines.length, 1);
+      assert.match(lines[0], /^STOP: .*\/viber:setup/);
+      assert.equal(branches(dir), before);
+    }
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("a type lacking a key stops and names it", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    const before = branches(dir);
+    writeFiles(dir, { ".claude/viber.yml": YAML.replace("      target: develop\n", "") });
+    const lines = runEntry(ENTRY, ["feature", "Add login"], dir);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^STOP: .*\btarget\b/);
+    assert.equal(branches(dir), before);
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("a name already a local branch stops and leaves the current branch and the list as they were", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    git(dir, "branch", "feature/add-login");
+    const before = branches(dir);
+    const lines = runEntry(ENTRY, ["feature", "Add login"], dir);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^STOP: .*feature\/add-login/);
+    assert.equal(branches(dir), before);
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
 test("the entry's Contract header states the three lines it prints", () => {
   const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
-  for (const label of ["branch: <name>", "base: <remote>/<base>", "start: <commit>"]) assert.ok(header.includes(label), label);
+  for (const label of ["branch: <name>", "base: <remote>/<base>", "start: <commit>", "/viber:setup", "`target`", "exists locally"]) assert.ok(header.includes(label), label);
 });

@@ -28,7 +28,7 @@
         1
       ],
       "extra": [],
-      "sha": null,
+      "sha": "aa9dfbc401727062a20c4a615ff9ed450426d782",
       "fix": null,
       "previous": null,
       "report": "review/T2-2.md",
@@ -36,12 +36,12 @@
       "notes": []
     },
     "3": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T3.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         1
       ],
@@ -49,7 +49,7 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T3-2.md",
       "why": "",
       "notes": []
     },

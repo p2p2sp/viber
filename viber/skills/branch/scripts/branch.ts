@@ -15,7 +15,7 @@
 // with no issue, `{issue}` removed together with one `-`, `_` or `.` after it.
 // The remote is `branch.<base>.remote` of the local branch <base>, `origin`
 // when that is empty or `.`. It runs `git fetch <remote> <base>` for the base
-// only, checks `git ls-remote --exit-code --heads <remote> <name>` (exit 2:
+// only, stops when the name exists locally, checks `git ls-remote --exit-code --heads <remote> <name>` (exit 2:
 // absent), and creates the branch at `refs/remotes/<remote>/<base>` with
 // `--no-track`: no upstream, no push. Uncommitted changes stay in the work tree.
 //
@@ -25,9 +25,11 @@
 //   start: <commit>            the commit it starts at
 // A refusal prints one line and creates nothing:
 //   STOP: <reason>             no `branching:` group (it points to /viber:setup),
-//                              an unknown type, a type with no `base` or `name`,
-//                              an empty slug, a failed fetch, a failed or
-//                              positive remote check, or git's own error
+//                              an unknown type, a type with no `base`, `name` or
+//                              `target` (the message names the key), an empty
+//                              slug, a branch that exists locally or exists on
+//                              the remote, a failed fetch, a failed remote
+//                              check, or git's own error
 //
 // Exit code: always 0, a stop included.
 

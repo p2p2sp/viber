@@ -3,8 +3,8 @@
 ## Tasks
 
 - T1 - Create a branch of a type from a text: done 440be4a
-- T2 - Cut a first slug word over 40 characters hard: done
-- T3 - Stop on a missing group, an incomplete type or a taken name: coder
+- T2 - Cut a first slug word over 40 characters hard: done aa9dfbc
+- T3 - Stop on a missing group, an incomplete type or a taken name: done
 - T4 - Cut from the last known base when the fetch fails: todo
 - T5 - Carry uncommitted changes to the new branch or create nothing: todo
 - T6 - Put an issue given as #N or a link into the branch name: todo
