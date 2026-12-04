@@ -20,8 +20,9 @@
 #   env    : none.
 #   writes : <root>/.claude/viber.yml (copied from templates/viber.yml
 #                                      only when absent; an existing one is
-#                                      never changed, only compared byte for
-#                                      byte with the template)
+#                                      never changed, only compared with the
+#                                      template by `branching.sh compare`: byte
+#                                      for byte, the `branching:` group left out)
 #            <root>/.gitignore        (seeded from templates/gitignore.txt when the
 #                                      project has none, otherwise ".temp/" is
 #                                      appended only when no rule ignores it;
@@ -71,7 +72,9 @@
 #            `/c/...`). An `ASK:` line reads
 #            `ASK: <file> | <option> -> <command> | ... | keep`, the last
 #            option carrying no command:
-#            for an existing viber.yml that differs from its template,
+#            for an existing viber.yml that differs from its template (its
+#            `branching:` group left out of the comparison: a file differing
+#            only by that group matches),
 #            `ASK: viber.yml | reset -> "<plugin
 #            root>/skills/setup/scripts/reset-file.sh" viber.yml | keep`;
 #            for a .gitignore that differs from its template after the append,
@@ -112,8 +115,16 @@ cfg="$root/.claude/viber.yml"
 ask_cfg=0
 if [ -f "$cfg" ]; then
   echo "viber.yml: already present (left untouched)"
-  if [ -f "$template" ] && ! cmp -s "$template" "$cfg"; then
-    ask_cfg=1
+  # Compared by branching.sh, which leaves the `branching:` group out: a file
+  # that differs from the template only by that group matches. When the
+  # comparison cannot be started or prints no verdict, the byte compare of old.
+  if [ -f "$template" ]; then
+    verdict="$(bash "$here/branching.sh" compare 2>/dev/null || true)"
+    case $verdict in
+      "viber.yml: matches") ;;
+      "viber.yml: differs") ask_cfg=1 ;;
+      *) cmp -s "$template" "$cfg" || ask_cfg=1 ;;
+    esac
   fi
 elif [ ! -f "$template" ]; then
   echo "viber.yml: template missing at $template - nothing written"

@@ -2,7 +2,8 @@
  * branching-detect.ts - the branching lines of setup. A `branching:` group
  * that is present, with or without a type, is never changed and costs no gh
  * call. With no group the types are read from the history of merged pull
- * requests (R11-R15) through gh.
+ * requests (R11-R15) through gh. The comparison of viber.yml with the setup
+ * template leaves the group out (R18).
  */
 import { branchingRules } from "../../../../scripts/lib/branching-rules.ts";
 import type { Gh, GhDone } from "../../../spec-implementor/scripts/lib/ports.ts";
@@ -183,4 +184,36 @@ export function writeBranching(fs: Fs, root: string, types: WriteType[]): string
   fs.makeDir(`${root}/.claude`);
   if (!fs.writeBytes(path, new TextEncoder().encode(withGroup(text ?? "", types)))) return ["branching: not written (viber.yml cannot be written)"];
   return [`branching: written ${types.map((t) => t.type).join(", ")}`];
+}
+
+/** The text without its top-level `branching:` group: the key line and the indented lines under it, a blank line inside the group with them, the blank lines after its last indented line kept. */
+function withoutGroup(text: string): string {
+  const lines = text.split("\n");
+  const start = lines.findIndex((line) => /^branching[ \t]*:/.test(line));
+  if (start < 0) return text;
+  let end = start;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^[ \t]+\S/.test(lines[i])) end = i;
+    else if (!/^\s*$/.test(lines[i])) break;
+  }
+  return [...lines.slice(0, start), ...lines.slice(end + 1)].join("\n");
+}
+
+/**
+ * The comparison call of setup (R18, D11): `viber.yml: matches` when
+ * <root>/.claude/viber.yml is byte-identical to the template, or carries a
+ * `branching:` group and is byte-identical to the template once that group is
+ * taken out; `viber.yml: differs` for every other difference. A file with no
+ * group matches only when byte-identical. No line when the file or the
+ * template cannot be read.
+ */
+export function compareViberYml(fs: Fs, root: string, template: string): string[] {
+  const file = fs.readBytes(`${root}/.claude/viber.yml`);
+  const wanted = fs.readBytes(template);
+  if (file === null || wanted === null) return [];
+  if (Buffer.compare(file, wanted) === 0) return ["viber.yml: matches"];
+  const text = fs.readText(`${root}/.claude/viber.yml`);
+  const wantedText = fs.readText(template);
+  if (text === null || wantedText === null || !branchingRules(text).present) return ["viber.yml: differs"];
+  return [withoutGroup(text) === wantedText ? "viber.yml: matches" : "viber.yml: differs"];
 }

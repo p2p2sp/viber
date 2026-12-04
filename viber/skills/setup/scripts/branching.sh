@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
 # branching.sh - prints the branching lines of setup: the wrapper that runs
-# branching.ts beside it (detection, and the write call `write <type> <base> <name> <target> ...`). The rules live in branching.ts and lib/branching-detect.ts.
+# branching.ts beside it (detection, the write call `write <type> <base> <name> <target> ...` and the comparison call `compare`). The rules live in branching.ts and lib/branching-detect.ts.
 #
 # Contract:
-#   argv   : none or the plugin root, or `write` and the types, passed on to branching.ts.
+#   argv   : none or the plugin root, or `write` and the types, or `compare`, passed on to branching.ts.
 #   cwd    : any directory inside the host project.
 #   env    : PATH; a `node` on it (22.18 or newer, which runs a .ts file).
 #   file   : branching.ts beside it, found from the invoked path with either

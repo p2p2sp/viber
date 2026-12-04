@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { branchingLines, writeBranching } from "../../../../../viber/skills/setup/scripts/lib/branching-detect.ts";
+import { branchingLines, compareViberYml, writeBranching } from "../../../../../viber/skills/setup/scripts/lib/branching-detect.ts";
 import type { Fs } from "../../../../../viber/skills/setup/scripts/lib/ports.ts";
 import { fakeGh } from "../../../../fake-ports.ts";
 
@@ -196,4 +196,35 @@ test("writeBranching creates viber.yml when it is absent, and writes nothing for
   assert.equal(files.size, 0);
   assert.deepEqual(writeBranching(fs, "/r", [{ type: "fix", base: "main", name: "fix/{slug}", target: "main" }]), ["branching: written fix"]);
   assert.equal(files.get("/r/.claude/viber.yml"), "branching:\n  types:\n    fix:\n      base: main\n      name: fix/{slug}\n      target: main\n");
+});
+
+// The comparison of viber.yml with the template, over a file system holding these two files.
+const TEMPLATE = "schema: 1\n\nbuild:\n  qa: false\n\ndirectories:\n  runs: _specs\n";
+const GROUP_TEXT = "branching:\n  types:\n    feature:\n      base: develop\n      name: feature/{issue}-{slug}\n      target: develop\n";
+function compared(file: string | null, template: string | null = TEMPLATE): string[] {
+  const files: Record<string, string | null> = { "/r/.claude/viber.yml": file, "/t/viber.yml": template };
+  const fs = { readText: (path: string) => files[path] ?? null, readBytes: (path: string) => (files[path] == null ? null : new TextEncoder().encode(files[path])) } as unknown as Fs;
+  return compareViberYml(fs, "/r", "/t/viber.yml");
+}
+
+test("a file that is the template plus the group matches, wherever the group stands", () => {
+  assert.deepEqual(compared(TEMPLATE + GROUP_TEXT), ["viber.yml: matches"]);
+  assert.deepEqual(compared(TEMPLATE.replace("directories:", `${GROUP_TEXT}directories:`)), ["viber.yml: matches"]);
+});
+
+test("a file that differs from the template elsewhere differs, with the group or without it", () => {
+  assert.deepEqual(compared(TEMPLATE.replace("qa: false", "qa: true")), ["viber.yml: differs"]);
+  assert.deepEqual(compared(TEMPLATE.replace("qa: false", "qa: true") + GROUP_TEXT), ["viber.yml: differs"]);
+  assert.deepEqual(compared(TEMPLATE + GROUP_TEXT + "extra: 1\n"), ["viber.yml: differs"]);
+});
+
+test("a file with no group matches only when byte-identical to the template", () => {
+  assert.deepEqual(compared(TEMPLATE), ["viber.yml: matches"]);
+  assert.deepEqual(compared(TEMPLATE + "\n"), ["viber.yml: differs"]);
+  assert.deepEqual(compared(TEMPLATE.replace("\n", "\r\n")), ["viber.yml: differs"]);
+});
+
+test("a file or a template that cannot be read gives no line", () => {
+  assert.deepEqual(compared(null), []);
+  assert.deepEqual(compared(TEMPLATE, null), []);
 });

@@ -1,0 +1,288 @@
+diff --git a/tests/skills/setup/scripts/branching.test.ts b/tests/skills/setup/scripts/branching.test.ts
+index bf449507..8d6491d2 100644
+--- a/tests/skills/setup/scripts/branching.test.ts
++++ b/tests/skills/setup/scripts/branching.test.ts
+@@ -161,3 +161,63 @@ test("detection writes and remembers nothing: the same directive line on a secon
+     removeDir(dir);
+   }
+ });
++
++const TEMPLATE_FILE = `${REPO}/viber/skills/setup/templates/viber.yml`;
++const compare = (dir: string) => spawnSync(process.execPath, [`${REPO}/${ENTRY}`, "compare"], { cwd: dir, encoding: "utf-8" });
++
++test("the comparison reports a match for the template given the group by the write call, and a difference elsewhere", () => {
++  const dir = tempDir(true);
++  try {
++    const template = fs.readFileSync(TEMPLATE_FILE, "utf-8");
++    writeFiles(dir, { ".claude/viber.yml": template });
++    assert.equal(compare(dir).stdout, "viber.yml: matches\n");
++    write(dir, FEATURE);
++    assert.ok(file(dir).includes("branching:"));
++    const done = compare(dir);
++    assert.equal(done.status, 0);
++    assert.equal(done.stdout, "viber.yml: matches\n");
++    fs.writeFileSync(`${dir}/.claude/viber.yml`, file(dir).replace("qa: false", "qa: true"));
++    assert.equal(compare(dir).stdout, "viber.yml: differs\n");
++    fs.writeFileSync(`${dir}/.claude/viber.yml`, template.replace("qa: false", "qa: true"));
++    assert.equal(compare(dir).stdout, "viber.yml: differs\n");
++  } finally {
++    removeDir(dir);
++  }
++});
++
++test("the comparison prints no line without a viber.yml and still exits 0", () => {
++  const dir = tempDir(true);
++  try {
++    const done = compare(dir);
++    assert.equal(done.status, 0);
++    assert.equal(done.stdout, "");
++  } finally {
++    removeDir(dir);
++  }
++});
++
++const BOOTSTRAP = `${REPO}/viber/skills/setup/scripts/bootstrap.sh`;
++const RESET_ASK = `ASK: viber.yml | reset -> "${REPO}/viber/skills/setup/scripts/reset-file.sh" viber.yml | keep`;
++/** The stdout lines of the setup preload script run in dir; viber.yml carries the group in every case, so no gh is run. */
++const bootstrap = (dir: string): string[] => {
++  const done = spawnSync("bash", [BOOTSTRAP], { cwd: dir, encoding: "utf-8" });
++  assert.equal(done.status, 0);
++  return done.stdout.split("\n").filter((line) => line !== "");
++};
++
++test("setup asks nothing about a viber.yml that differs from the template only by the group, and asks reset or keep in its place of today for any other difference", () => {
++  const dir = tempDir(true);
++  try {
++    writeFiles(dir, { ".claude/viber.yml": fs.readFileSync(TEMPLATE_FILE, "utf-8") });
++    write(dir, FEATURE);
++    const matching = bootstrap(dir);
++    assert.ok(matching.includes("viber.yml: already present (left untouched)"));
++    assert.ok(!matching.some((line) => line.startsWith("ASK: viber.yml")), JSON.stringify(matching));
++    fs.writeFileSync(`${dir}/.claude/viber.yml`, file(dir).replace("qa: false", "qa: true"));
++    const differing = bootstrap(dir);
++    const refs = differing.findIndex((line) => line.startsWith("refs: "));
++    assert.equal(differing[refs + 1], RESET_ASK);
++  } finally {
++    removeDir(dir);
++  }
++});
+diff --git a/tests/skills/setup/scripts/lib/branching-detect.test.ts b/tests/skills/setup/scripts/lib/branching-detect.test.ts
+index 44733b25..42e23acd 100644
+--- a/tests/skills/setup/scripts/lib/branching-detect.test.ts
++++ b/tests/skills/setup/scripts/lib/branching-detect.test.ts
+@@ -4,7 +4,7 @@
+  */
+ import { test } from "node:test";
+ import assert from "node:assert/strict";
+-import { branchingLines, writeBranching } from "../../../../../viber/skills/setup/scripts/lib/branching-detect.ts";
++import { branchingLines, compareViberYml, writeBranching } from "../../../../../viber/skills/setup/scripts/lib/branching-detect.ts";
+ import type { Fs } from "../../../../../viber/skills/setup/scripts/lib/ports.ts";
+ import { fakeGh } from "../../../../fake-ports.ts";
+ 
+@@ -197,3 +197,34 @@ test("writeBranching creates viber.yml when it is absent, and writes nothing for
+   assert.deepEqual(writeBranching(fs, "/r", [{ type: "fix", base: "main", name: "fix/{slug}", target: "main" }]), ["branching: written fix"]);
+   assert.equal(files.get("/r/.claude/viber.yml"), "branching:\n  types:\n    fix:\n      base: main\n      name: fix/{slug}\n      target: main\n");
+ });
++
++// The comparison of viber.yml with the template, over a file system holding these two files.
++const TEMPLATE = "schema: 1\n\nbuild:\n  qa: false\n\ndirectories:\n  runs: _specs\n";
++const GROUP_TEXT = "branching:\n  types:\n    feature:\n      base: develop\n      name: feature/{issue}-{slug}\n      target: develop\n";
++function compared(file: string | null, template: string | null = TEMPLATE): string[] {
++  const files: Record<string, string | null> = { "/r/.claude/viber.yml": file, "/t/viber.yml": template };
++  const fs = { readText: (path: string) => files[path] ?? null, readBytes: (path: string) => (files[path] == null ? null : new TextEncoder().encode(files[path])) } as unknown as Fs;
++  return compareViberYml(fs, "/r", "/t/viber.yml");
++}
++
++test("a file that is the template plus the group matches, wherever the group stands", () => {
++  assert.deepEqual(compared(TEMPLATE + GROUP_TEXT), ["viber.yml: matches"]);
++  assert.deepEqual(compared(TEMPLATE.replace("directories:", `${GROUP_TEXT}directories:`)), ["viber.yml: matches"]);
++});
++
++test("a file that differs from the template elsewhere differs, with the group or without it", () => {
++  assert.deepEqual(compared(TEMPLATE.replace("qa: false", "qa: true")), ["viber.yml: differs"]);
++  assert.deepEqual(compared(TEMPLATE.replace("qa: false", "qa: true") + GROUP_TEXT), ["viber.yml: differs"]);
++  assert.deepEqual(compared(TEMPLATE + GROUP_TEXT + "extra: 1\n"), ["viber.yml: differs"]);
++});
++
++test("a file with no group matches only when byte-identical to the template", () => {
++  assert.deepEqual(compared(TEMPLATE), ["viber.yml: matches"]);
++  assert.deepEqual(compared(TEMPLATE + "\n"), ["viber.yml: differs"]);
++  assert.deepEqual(compared(TEMPLATE.replace("\n", "\r\n")), ["viber.yml: differs"]);
++});
++
++test("a file or a template that cannot be read gives no line", () => {
++  assert.deepEqual(compared(null), []);
++  assert.deepEqual(compared(TEMPLATE, null), []);
++});
+diff --git a/viber/skills/setup/scripts/bootstrap.sh b/viber/skills/setup/scripts/bootstrap.sh
+index e5513140..8498359d 100755
+--- a/viber/skills/setup/scripts/bootstrap.sh
++++ b/viber/skills/setup/scripts/bootstrap.sh
+@@ -20,8 +20,9 @@
+ #   env    : none.
+ #   writes : <root>/.claude/viber.yml (copied from templates/viber.yml
+ #                                      only when absent; an existing one is
+-#                                      never changed, only compared byte for
+-#                                      byte with the template)
++#                                      never changed, only compared with the
++#                                      template by `branching.sh compare`: byte
++#                                      for byte, the `branching:` group left out)
+ #            <root>/.gitignore        (seeded from templates/gitignore.txt when the
+ #                                      project has none, otherwise ".temp/" is
+ #                                      appended only when no rule ignores it;
+@@ -71,7 +72,9 @@
+ #            `/c/...`). An `ASK:` line reads
+ #            `ASK: <file> | <option> -> <command> | ... | keep`, the last
+ #            option carrying no command:
+-#            for an existing viber.yml that differs from its template,
++#            for an existing viber.yml that differs from its template (its
++#            `branching:` group left out of the comparison: a file differing
++#            only by that group matches),
+ #            `ASK: viber.yml | reset -> "<plugin
+ #            root>/skills/setup/scripts/reset-file.sh" viber.yml | keep`;
+ #            for a .gitignore that differs from its template after the append,
+@@ -112,8 +115,16 @@ cfg="$root/.claude/viber.yml"
+ ask_cfg=0
+ if [ -f "$cfg" ]; then
+   echo "viber.yml: already present (left untouched)"
+-  if [ -f "$template" ] && ! cmp -s "$template" "$cfg"; then
+-    ask_cfg=1
++  # Compared by branching.sh, which leaves the `branching:` group out: a file
++  # that differs from the template only by that group matches. When the
++  # comparison cannot be started or prints no verdict, the byte compare of old.
++  if [ -f "$template" ]; then
++    verdict="$(bash "$here/branching.sh" compare 2>/dev/null || true)"
++    case $verdict in
++      "viber.yml: matches") ;;
++      "viber.yml: differs") ask_cfg=1 ;;
++      *) cmp -s "$template" "$cfg" || ask_cfg=1 ;;
++    esac
+   fi
+ elif [ ! -f "$template" ]; then
+   echo "viber.yml: template missing at $template - nothing written"
+diff --git a/viber/skills/setup/scripts/branching.sh b/viber/skills/setup/scripts/branching.sh
+index 6735e4dd..0da6286a 100755
+--- a/viber/skills/setup/scripts/branching.sh
++++ b/viber/skills/setup/scripts/branching.sh
+@@ -1,10 +1,10 @@
+ #!/usr/bin/env bash
+ #
+ # branching.sh - prints the branching lines of setup: the wrapper that runs
+-# branching.ts beside it (detection, and the write call `write <type> <base> <name> <target> ...`). The rules live in branching.ts and lib/branching-detect.ts.
++# branching.ts beside it (detection, the write call `write <type> <base> <name> <target> ...` and the comparison call `compare`). The rules live in branching.ts and lib/branching-detect.ts.
+ #
+ # Contract:
+-#   argv   : none or the plugin root, or `write` and the types, passed on to branching.ts.
++#   argv   : none or the plugin root, or `write` and the types, or `compare`, passed on to branching.ts.
+ #   cwd    : any directory inside the host project.
+ #   env    : PATH; a `node` on it (22.18 or newer, which runs a .ts file).
+ #   file   : branching.ts beside it, found from the invoked path with either
+diff --git a/viber/skills/setup/scripts/branching.ts b/viber/skills/setup/scripts/branching.ts
+index 23b1f43f..07be8339 100644
+--- a/viber/skills/setup/scripts/branching.ts
++++ b/viber/skills/setup/scripts/branching.ts
+@@ -7,6 +7,7 @@
+ // Usage:
+ //   branching.sh [<plugin root>]
+ //   branching.sh write <type> <base> <name> <target> [<type> <base> <name> <target> ...]
++//   branching.sh compare
+ //
+ // argv: none or the plugin root (the detection lines below), or `write`
+ // followed by the types to write, each as four arguments
+@@ -15,6 +16,9 @@
+ // directory the write command of the directive line is spelled under:
+ // bootstrap.sh passes it as `plugin_root_of` spells it; without it, the
+ // directory three levels above this entry's own.
++// With `compare`: the comparison call of bootstrap.sh, no further argument; it
++// compares <root>/.claude/viber.yml with the template beside this entry
++// (../templates/viber.yml) and writes nothing.
+ // cwd: any directory inside the host project; the repository root is resolved
+ // here, the cwd itself outside a repository. env: none.
+ // Without `write` it reads <root>/.claude/viber.yml and writes nothing. It hands lib/branching-detect.ts
+@@ -69,13 +73,23 @@
+ //   branching: present (left untouched)    the file carries a group: nothing written
+ //   branching: not written (<reason>)      no type given, or viber.yml cannot be written
+ //
+-// Exit code: always 0, the write call too.
++// The comparison call prints one line (R18, D11), none when either file cannot
++// be read:
++//   viber.yml: matches                     byte-identical to the template, or
++//                                          identical to it once its `branching:`
++//                                          group is taken out (a group the write
++//                                          call appended to a copy of the template)
++//   viber.yml: differs                     any other difference, a file with no
++//                                          group included (matching only when
++//                                          byte-identical)
++//
++// Exit code: always 0, the write and the comparison call too.
+ 
+ import { resolve } from "node:path";
+ import { ghCommand } from "../../spec-implementor/scripts/lib/adapters/gh.ts";
+ import { nodeFs } from "./lib/adapters/fs.ts";
+ import { gitCommand } from "./lib/adapters/git.ts";
+-import { branchingLines, writeBranching, type WriteType } from "./lib/branching-detect.ts";
++import { branchingLines, compareViberYml, writeBranching, type WriteType } from "./lib/branching-detect.ts";
+ 
+ /** The types of the write call: the arguments in groups of four, `<type> <base> <name> <target>`; a trailing incomplete group is dropped. */
+ function typesOf(args: string[]): WriteType[] {
+@@ -89,7 +103,9 @@ try {
+   const root = gitCommand.repoRoot(cwd) ?? cwd;
+   const lines = process.argv[2] === "write"
+     ? writeBranching(nodeFs, root, typesOf(process.argv.slice(3)))
+-    : branchingLines(nodeFs.readText(`${root}/.claude/viber.yml`), ghCommand, root, process.argv[2] ?? resolve(import.meta.dirname, "../../..").replaceAll("\\", "/"));
++    : process.argv[2] === "compare"
++      ? compareViberYml(nodeFs, root, resolve(import.meta.dirname, "../templates/viber.yml").replaceAll("\\", "/"))
++      : branchingLines(nodeFs.readText(`${root}/.claude/viber.yml`), ghCommand, root, process.argv[2] ?? resolve(import.meta.dirname, "../../..").replaceAll("\\", "/"));
+   for (const line of lines) process.stdout.write(`${line}\n`);
+ } catch {
+   // A failed read prints no line: setup never stops on branching.
+diff --git a/viber/skills/setup/scripts/lib/branching-detect.ts b/viber/skills/setup/scripts/lib/branching-detect.ts
+index c2728e0a..7bced92c 100644
+--- a/viber/skills/setup/scripts/lib/branching-detect.ts
++++ b/viber/skills/setup/scripts/lib/branching-detect.ts
+@@ -2,7 +2,8 @@
+  * branching-detect.ts - the branching lines of setup. A `branching:` group
+  * that is present, with or without a type, is never changed and costs no gh
+  * call. With no group the types are read from the history of merged pull
+- * requests (R11-R15) through gh.
++ * requests (R11-R15) through gh. The comparison of viber.yml with the setup
++ * template leaves the group out (R18).
+  */
+ import { branchingRules } from "../../../../scripts/lib/branching-rules.ts";
+ import type { Gh, GhDone } from "../../../spec-implementor/scripts/lib/ports.ts";
+@@ -184,3 +185,35 @@ export function writeBranching(fs: Fs, root: string, types: WriteType[]): string
+   if (!fs.writeBytes(path, new TextEncoder().encode(withGroup(text ?? "", types)))) return ["branching: not written (viber.yml cannot be written)"];
+   return [`branching: written ${types.map((t) => t.type).join(", ")}`];
+ }
++
++/** The text without its top-level `branching:` group: the key line and the indented lines under it, a blank line inside the group with them, the blank lines after its last indented line kept. */
++function withoutGroup(text: string): string {
++  const lines = text.split("\n");
++  const start = lines.findIndex((line) => /^branching[ \t]*:/.test(line));
++  if (start < 0) return text;
++  let end = start;
++  for (let i = start + 1; i < lines.length; i++) {
++    if (/^[ \t]+\S/.test(lines[i])) end = i;
++    else if (!/^\s*$/.test(lines[i])) break;
++  }
++  return [...lines.slice(0, start), ...lines.slice(end + 1)].join("\n");
++}
++
++/**
++ * The comparison call of setup (R18, D11): `viber.yml: matches` when
++ * <root>/.claude/viber.yml is byte-identical to the template, or carries a
++ * `branching:` group and is byte-identical to the template once that group is
++ * taken out; `viber.yml: differs` for every other difference. A file with no
++ * group matches only when byte-identical. No line when the file or the
++ * template cannot be read.
++ */
++export function compareViberYml(fs: Fs, root: string, template: string): string[] {
++  const file = fs.readBytes(`${root}/.claude/viber.yml`);
++  const wanted = fs.readBytes(template);
++  if (file === null || wanted === null) return [];
++  if (Buffer.compare(file, wanted) === 0) return ["viber.yml: matches"];
++  const text = fs.readText(`${root}/.claude/viber.yml`);
++  const wantedText = fs.readText(template);
++  if (text === null || wantedText === null || !branchingRules(text).present) return ["viber.yml: differs"];
++  return [withoutGroup(text) === wantedText ? "viber.yml: matches" : "viber.yml: differs"];
++}

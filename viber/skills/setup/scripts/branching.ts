@@ -7,6 +7,7 @@
 // Usage:
 //   branching.sh [<plugin root>]
 //   branching.sh write <type> <base> <name> <target> [<type> <base> <name> <target> ...]
+//   branching.sh compare
 //
 // argv: none or the plugin root (the detection lines below), or `write`
 // followed by the types to write, each as four arguments
@@ -15,6 +16,9 @@
 // directory the write command of the directive line is spelled under:
 // bootstrap.sh passes it as `plugin_root_of` spells it; without it, the
 // directory three levels above this entry's own.
+// With `compare`: the comparison call of bootstrap.sh, no further argument; it
+// compares <root>/.claude/viber.yml with the template beside this entry
+// (../templates/viber.yml) and writes nothing.
 // cwd: any directory inside the host project; the repository root is resolved
 // here, the cwd itself outside a repository. env: none.
 // Without `write` it reads <root>/.claude/viber.yml and writes nothing. It hands lib/branching-detect.ts
@@ -69,13 +73,23 @@
 //   branching: present (left untouched)    the file carries a group: nothing written
 //   branching: not written (<reason>)      no type given, or viber.yml cannot be written
 //
-// Exit code: always 0, the write call too.
+// The comparison call prints one line (R18, D11), none when either file cannot
+// be read:
+//   viber.yml: matches                     byte-identical to the template, or
+//                                          identical to it once its `branching:`
+//                                          group is taken out (a group the write
+//                                          call appended to a copy of the template)
+//   viber.yml: differs                     any other difference, a file with no
+//                                          group included (matching only when
+//                                          byte-identical)
+//
+// Exit code: always 0, the write and the comparison call too.
 
 import { resolve } from "node:path";
 import { ghCommand } from "../../spec-implementor/scripts/lib/adapters/gh.ts";
 import { nodeFs } from "./lib/adapters/fs.ts";
 import { gitCommand } from "./lib/adapters/git.ts";
-import { branchingLines, writeBranching, type WriteType } from "./lib/branching-detect.ts";
+import { branchingLines, compareViberYml, writeBranching, type WriteType } from "./lib/branching-detect.ts";
 
 /** The types of the write call: the arguments in groups of four, `<type> <base> <name> <target>`; a trailing incomplete group is dropped. */
 function typesOf(args: string[]): WriteType[] {
@@ -89,7 +103,9 @@ try {
   const root = gitCommand.repoRoot(cwd) ?? cwd;
   const lines = process.argv[2] === "write"
     ? writeBranching(nodeFs, root, typesOf(process.argv.slice(3)))
-    : branchingLines(nodeFs.readText(`${root}/.claude/viber.yml`), ghCommand, root, process.argv[2] ?? resolve(import.meta.dirname, "../../..").replaceAll("\\", "/"));
+    : process.argv[2] === "compare"
+      ? compareViberYml(nodeFs, root, resolve(import.meta.dirname, "../templates/viber.yml").replaceAll("\\", "/"))
+      : branchingLines(nodeFs.readText(`${root}/.claude/viber.yml`), ghCommand, root, process.argv[2] ?? resolve(import.meta.dirname, "../../..").replaceAll("\\", "/"));
   for (const line of lines) process.stdout.write(`${line}\n`);
 } catch {
   // A failed read prints no line: setup never stops on branching.

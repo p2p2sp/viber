@@ -7,8 +7,8 @@
 - T3 - Detect branch types from merged pull requests: done fd5cdac
 - T4 - Report a branching detection that cannot run: done 7ddb3f3
 - T5 - Append the branching group to viber.yml on write: done 153c0fc
-- T6 - Offer write or keep for the detected branch types: done
-- T7 - Leave the branching group out of the viber.yml comparison: todo
+- T6 - Offer write or keep for the detected branch types: done ce92fc1
+- T7 - Leave the branching group out of the viber.yml comparison: done
 
 ## Notes
 

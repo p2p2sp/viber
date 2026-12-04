@@ -161,3 +161,63 @@ test("detection writes and remembers nothing: the same directive line on a secon
     removeDir(dir);
   }
 });
+
+const TEMPLATE_FILE = `${REPO}/viber/skills/setup/templates/viber.yml`;
+const compare = (dir: string) => spawnSync(process.execPath, [`${REPO}/${ENTRY}`, "compare"], { cwd: dir, encoding: "utf-8" });
+
+test("the comparison reports a match for the template given the group by the write call, and a difference elsewhere", () => {
+  const dir = tempDir(true);
+  try {
+    const template = fs.readFileSync(TEMPLATE_FILE, "utf-8");
+    writeFiles(dir, { ".claude/viber.yml": template });
+    assert.equal(compare(dir).stdout, "viber.yml: matches\n");
+    write(dir, FEATURE);
+    assert.ok(file(dir).includes("branching:"));
+    const done = compare(dir);
+    assert.equal(done.status, 0);
+    assert.equal(done.stdout, "viber.yml: matches\n");
+    fs.writeFileSync(`${dir}/.claude/viber.yml`, file(dir).replace("qa: false", "qa: true"));
+    assert.equal(compare(dir).stdout, "viber.yml: differs\n");
+    fs.writeFileSync(`${dir}/.claude/viber.yml`, template.replace("qa: false", "qa: true"));
+    assert.equal(compare(dir).stdout, "viber.yml: differs\n");
+  } finally {
+    removeDir(dir);
+  }
+});
+
+test("the comparison prints no line without a viber.yml and still exits 0", () => {
+  const dir = tempDir(true);
+  try {
+    const done = compare(dir);
+    assert.equal(done.status, 0);
+    assert.equal(done.stdout, "");
+  } finally {
+    removeDir(dir);
+  }
+});
+
+const BOOTSTRAP = `${REPO}/viber/skills/setup/scripts/bootstrap.sh`;
+const RESET_ASK = `ASK: viber.yml | reset -> "${REPO}/viber/skills/setup/scripts/reset-file.sh" viber.yml | keep`;
+/** The stdout lines of the setup preload script run in dir; viber.yml carries the group in every case, so no gh is run. */
+const bootstrap = (dir: string): string[] => {
+  const done = spawnSync("bash", [BOOTSTRAP], { cwd: dir, encoding: "utf-8" });
+  assert.equal(done.status, 0);
+  return done.stdout.split("\n").filter((line) => line !== "");
+};
+
+test("setup asks nothing about a viber.yml that differs from the template only by the group, and asks reset or keep in its place of today for any other difference", () => {
+  const dir = tempDir(true);
+  try {
+    writeFiles(dir, { ".claude/viber.yml": fs.readFileSync(TEMPLATE_FILE, "utf-8") });
+    write(dir, FEATURE);
+    const matching = bootstrap(dir);
+    assert.ok(matching.includes("viber.yml: already present (left untouched)"));
+    assert.ok(!matching.some((line) => line.startsWith("ASK: viber.yml")), JSON.stringify(matching));
+    fs.writeFileSync(`${dir}/.claude/viber.yml`, file(dir).replace("qa: false", "qa: true"));
+    const differing = bootstrap(dir);
+    const refs = differing.findIndex((line) => line.startsWith("refs: "));
+    assert.equal(differing[refs + 1], RESET_ASK);
+  } finally {
+    removeDir(dir);
+  }
+});
