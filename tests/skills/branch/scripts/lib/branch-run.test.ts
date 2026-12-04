@@ -248,3 +248,13 @@ test("a first word equals a key only on an exact match", () => {
   assert.deepEqual(git.created, []);
   assert.equal(runBranch(fakeFs(YAML), fakeGit(""), fakeGh(), "/r", ["feature login"])[0], "branch: feature/login");
 });
+
+test("a type with neither text nor issue creates nothing and prints a line saying the text is missing", () => {
+  for (const args of [["feature"], ["feature", "  "]]) {
+    const git = fakeGit("");
+    const gh = fakeGh();
+    const lines = runBranch(fakeFs(YAML), git, gh, "/r", args);
+    assert.deepEqual(lines, ["ask: text"]);
+    assert.deepEqual([git.fetched, git.asked, git.created], [[], [], []]);
+  }
+});

@@ -46,6 +46,12 @@
 // The skill asks the user for the type and runs the script again with the
 // chosen type before the whole text.
 //
+// A type with neither text nor issue (the argument is the type alone) creates
+// nothing, runs no git call, and prints one line saying the text is missing:
+//   ask: text                  the text is missing
+// The skill asks the user in prose what the branch is for and runs the script
+// again with the type and the answer as text.
+//
 // Output (stdout), on success three lines:
 //   branch: <name>             the new branch, now checked out
 //   base: <remote>/<base>      the remote-tracking branch it was cut from

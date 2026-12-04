@@ -35,7 +35,8 @@ function parseRest(words: string[]): { issue?: string; text: string } {
  * check) a fourth line `note: ...`, and, for an issue given to a type whose
  * `name` has no `{issue}`, a last line `issue: ...`; a first word equal to no
  * key creates nothing and gives `ask: type`, a line `type: <key>` per type in
- * file order and `text: <whole argument>`; any
+ * file order and `text: <whole argument>`; a type with neither text nor issue
+ * creates nothing and gives `ask: text`; any
  * refusal (a missing group or key, a taken name, local or remote) is one `STOP: <reason>` line with nothing created.
  */
 export function runBranch(fs: Fs, git: Git, gh: Gh, root: string, args: string[]): string[] {
@@ -49,6 +50,8 @@ export function runBranch(fs: Fs, git: Git, gh: Gh, root: string, args: string[]
   for (const key of ["base", "name", "target"] as const) if (!type[key]) return stop(`the type ${type.type} has no ${key} in .claude/viber.yml`);
   const base = type.base as string;
   const { issue, text } = parseRest([whole.slice(first.length)]);
+  // A type with neither text nor issue: nothing is created, the skill asks what the branch is for.
+  if (issue === undefined && text === "") return ["ask: text"];
   let source = text;
   if (issue !== undefined && text === "") {
     const asked = gh.run(root, ["issue", "view", issue, "--json", "title", "--jq", ".title"]);

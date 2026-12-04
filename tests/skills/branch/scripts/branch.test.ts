@@ -271,3 +271,19 @@ test("the entry's Contract header states the type question and SKILL.md asks for
   const skill = fs.readFileSync(`${REPO}/viber/skills/branch/SKILL.md`, "utf-8");
   for (const label of ["AskUserQuestion", "ask: type", "first 4", "free text", "file order"]) assert.ok(skill.includes(label), label);
 });
+
+test("a type alone creates no branch and prints the missing-text line; the Contract header and SKILL.md carry it", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    const before = branches(dir);
+    assert.deepEqual(runEntry(ENTRY, ["feature"], dir), ["ask: text"]);
+    assert.equal(branches(dir), before);
+    assert.equal(git(dir, "rev-parse", "--abbrev-ref", "HEAD").out, "develop");
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+  const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
+  for (const label of ["ask: text", "the text is missing"]) assert.ok(header.includes(label), label);
+  const skill = fs.readFileSync(`${REPO}/viber/skills/branch/SKILL.md`, "utf-8");
+  for (const label of ["ask: text", "in prose", "what the branch is for", "again"]) assert.ok(skill.includes(label), label);
+});
