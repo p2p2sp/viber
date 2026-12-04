@@ -8,13 +8,18 @@
 - T4 - Report a branching detection that cannot run: done 7ddb3f3
 - T5 - Append the branching group to viber.yml on write: done 153c0fc
 - T6 - Offer write or keep for the detected branch types: done ce92fc1
-- T7 - Leave the branching group out of the viber.yml comparison: done
+- T7 - Leave the branching group out of the viber.yml comparison: done 1e00f16
 
 ## Notes
 
 ### T5
 
 - Minor | tests/skills/setup/scripts/lib/branching-detect.test.ts:155 | Leftover: the test "writeBranching creates viber.yml when it is absent, and writes nothing for no type" proves no DoD clause (DoD.1-5 name an existing viber.yml and at least one type)
+
+### Close
+
+- final review | Minor | viber/CLAUDE.md:21 | The `## Cross-skill code` list of imports from spec-implementor's `build-config.ts` and ports is now incomplete: `viber/scripts/lib/branching-rules.ts:7` imports `linesOf` from `../../skills/spec-implementor/scripts/lib/build-config.ts`, and `viber/skills/setup/scripts/branching.ts` / `lib/branching-detect.ts` import `ghCommand` and the `Gh` port of spec-implementor. The list does not name them.
+- final review | Minor | viber/CLAUDE.md:8 | "`scripts/` holds what several skills share (`arg-kind`, `pr-*`)" does not name the new shared reader `viber/scripts/lib/branching-rules.ts`.
 
 ## Phases
 

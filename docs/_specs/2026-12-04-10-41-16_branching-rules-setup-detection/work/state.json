@@ -137,7 +137,7 @@
       "extra": [
         "viber/skills/setup/scripts/branching.sh"
       ],
-      "sha": null,
+      "sha": "1e00f16e2bcbcd68fce4b421af03a24dc248d7fe",
       "fix": "fix/T7-1.md",
       "previous": "fix/T7-1.md",
       "report": "review/T7-4.md",
@@ -146,20 +146,23 @@
     }
   },
   "close": {
-    "step": "tasks",
+    "step": "writers",
     "open": [],
-    "seq": 0,
+    "seq": 4,
     "round": 0,
     "overruns": {
       "memory": 0,
       "rules": 0
     },
     "ext": 0,
-    "tests": "not run",
+    "tests": "PASS",
     "partial": false,
     "found": [],
     "left": [],
-    "notes": [],
+    "notes": [
+      "- final review | Minor | viber/CLAUDE.md:21 | The `## Cross-skill code` list of imports from spec-implementor's `build-config.ts` and ports is now incomplete: `viber/scripts/lib/branching-rules.ts:7` imports `linesOf` from `../../skills/spec-implementor/scripts/lib/build-config.ts`, and `viber/skills/setup/scripts/branching.ts` / `lib/branching-detect.ts` import `ghCommand` and the `Gh` port of spec-implementor. The list does not name them.",
+      "- final review | Minor | viber/CLAUDE.md:8 | \"`scripts/` holds what several skills share (`arg-kind`, `pr-*`)\" does not name the new shared reader `viber/scripts/lib/branching-rules.ts`."
+    ],
     "end": []
   },
   "before": []

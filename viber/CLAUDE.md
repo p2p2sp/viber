@@ -8,6 +8,7 @@
 - `scripts/` holds what several skills share (`arg-kind`, `pr-*`), reached through `${CLAUDE_PLUGIN_ROOT}`.
 - Hooks fail open, always exit 0: `plan-gate.sh` passes the call with no `node`; `session-start.sh` keeps `systemMessage` top-level (nested in `hookSpecificOutput` it is ignored).
 - `bootstrap.sh` exits 0 always: a non-zero `!` preload aborts the skill load.
+- Setup's branching detection drops a branch name from `gh` holding a blank or control character: printed in the `ASK: branching` command, a line break would forge a `RUN:` line.
 
 ## Config and temp files
 
