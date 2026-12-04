@@ -84,6 +84,7 @@ A bug goes through `/viber:fixer`, which finds the root cause, proves it with on
 | Write or tune your own Claude Code skills and agents | `/viber:skill-designer` |
 | Hold a screen to professional UI standards | `/viber:ui-designer` |
 | Commit the change with a message written for you | `/viber:commit` |
+| Start a local branch of one of your `viber.yml` branch types | `/viber:branch` |
 | Continue tomorrow in a fresh session | `/viber:handoff` |
 
 ## Install
@@ -110,7 +111,7 @@ Every step from an idea to an archived build, the short and the direct path incl
 
 - viber runs in Claude Code only, and its issue and pull request steps work with GitHub through the `gh` CLI.
 - It takes your build and test commands from your own `CLAUDE.md`, whatever language you work in.
-- It builds on the branch you are on and never creates one.
+- It builds on the branch you are on and creates one only through `/viber:branch`, on your request.
 - The full path commits each task and the short path each stage as it goes. The direct path commits once the tests pass. The short and the direct path name every file they left uncommitted: one you had changed before the build, or one no agent reported. `/viber:memory`, `/viber:rules`, `/viber:extension` and `/viber:e2e` leave their result in your work tree.
 - Its few switches live in `.claude/viber.yml`: `build.qa` (QA scenarios at the close of a build), `build.rules` (the rules step), `build.extensions` (your own agents), `directories` (where runs and archives live under `docs/`) and `branching` (the branch types: what each is cut from, how it is named, where its pull request goes; setup detects them from merged pull requests and writes them on your choice).
 - `--scope user` makes the plugin available in all your projects. Drop it to install for the current repository only.
