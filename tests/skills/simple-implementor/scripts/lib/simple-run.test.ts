@@ -313,4 +313,48 @@ describe("runSimple", () => {
     assert.match(failed.fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 did not finish after a second try\.\nNo reason was written\.\n\n## Phases\n\n### P1 - One\n/);
     assert.equal(end.split("\n").at(-2), `/viber:intent ${OUTCOME}`);
   });
+
+  it("a Mockup line: copied on start, handed to the stage and fix coders, not the test run, named to the review, archived and committed beside the outcome", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "Plan: x\nMockup: .temp\\viber\\ui-prototype\\m.html\n\n## 1. First\n");
+    fs.writeText(`${ROOT}/.temp/viber/ui-prototype/m.html`, "<main>M</main>\n");
+    const copy = `${DIR}/prototype.html`;
+    assert.ok(call("start").stdout.endsWith(`refs: /refs\nmockup: ${copy}\n`));
+    assert.equal(fs.readText(copy), "<main>M</main>\n");
+    assert.doesNotMatch(call("stage1.1", "DONE").stdout, /mockup:/);
+    assert.ok(
+      call("tests.2", "DONE").stdout.includes(
+        `(important, pre_existing or nit), check the diff against the mockup ${copy}: every element without data-mock binds its structure, order, texts, states and interactions, and return only`,
+      ),
+    );
+    assert.ok(call("review.3", "FOUND", "1 1").stdout.includes(`refs: /refs\nmockup: ${copy}\nfindings: `));
+    assert.match(call("fix.4", "DONE").stdout, /DISPATCH: viber:finalizer/);
+    const proto = OUTCOME.replace("outcome.md", "prototype.html");
+    assert.equal(fs.readText(`${ROOT}/${proto}`), "<main>M</main>\n");
+    assert.equal(call("finalize.5", "DONE").stdout.split("\n").at(-2), `${OUTCOME} ${proto}`);
+  });
+
+  it("a Mockup line that cannot be read fails the start, no build runs", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "Mockup: gone.html\n\n## 1. First\n");
+    assert.deepEqual(call("start"), { stdout: "", stderr: "cannot read the mockup: gone.html\n", exit: 2 });
+    assert.equal(fs.readText(`${DIR}/state.json`), null);
+  });
+
+  it("a run that did not finish archives the mockup beside its outcome too", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, `Mockup: ${ROOT}/m.html\n\n## 1. First\n`);
+    fs.writeText(`${ROOT}/m.html`, "<p>x</p>");
+    call("start");
+    call("stage1.1", "BLOCKED");
+    call("stage1.2", "BLOCKED");
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished/);
+    assert.equal(fs.readText(`${ROOT}/${OUTCOME.replace("outcome.md", "prototype.html")}`), "<p>x</p>");
+  });
+
+  it("no Mockup line: no mockup line, no copy, no prototype.html", () => {
+    const { fs, call } = run();
+    assert.doesNotMatch(call("start").stdout, /mockup/);
+    assert.equal(fs.exists(`${DIR}/prototype.html`), false);
+  });
 });

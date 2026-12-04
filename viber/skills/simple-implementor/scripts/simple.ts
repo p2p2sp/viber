@@ -19,7 +19,10 @@
  *                           repository); a relative path resolves against the
  *                           cwd. Read on every call. Its format: free lines (the
  *                           settled facts; a `Plan:` line among them is not
- *                           read, an `Issue: <#n, n or link>` line is; then
+ *                           read, an `Issue: <#n, n or link>` line is, a
+ *                           `Mockup: <path>` line is (the HTML mockup of the
+ *                           change; a relative path resolves against the
+ *                           repository root); then
  *                           optionally a `## Phases` section, its phases as
  *                           headings `### P<n> - <title>`, a built one ending in
  *                           ` (built)`), then one heading `## <n>. <goal>` per stage in
@@ -29,7 +32,12 @@
  *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
  *            start        : opens the run at stage 1, always: no resume, an
  *                           earlier state and work files of the session, and
- *                           its review file, are removed first.
+ *                           its review file, are removed first. With a
+ *                           `Mockup:` line the file is copied to
+ *                           <dir>/prototype.html; one that cannot be read
+ *                           (missing, no regular file) fails the start
+ *                           with the line `cannot read the mockup: <path>`
+ *                           and no build runs.
  *            <id>         : the `id:` of the block that sent the return.
  *            <WORD>       : a coder's return: the word of its `STATUS:` line
  *                           (`DONE`, `BLOCKED`), `LOST` when it held none.
@@ -49,7 +57,7 @@
  *            END again once the run ended.
  *   cwd    : any directory inside the host project, a git repository with a
  *            commit.
- *   reads  : the plan, git status, HEAD and HEAD sizes, the names `git diff`
+ *   reads  : the plan, its mockup on `start`, git status, HEAD and HEAD sizes, the names `git diff`
  *            gives from <base> to HEAD, the files below <dir>,
  *            .claude/viber.yml (`build.rules`, `build.extensions`,
  *            `specifications` of `directories:`, as lib/build-config.ts of
@@ -74,6 +82,8 @@
  *                      paths of the commit awaited and HEAD when it was sent,
  *                      every path a commit block named, the commits' lines,
  *                      the lines of a step that did not finish, the END lines.
+ *            <dir>/prototype.html : the copy of the plan's mockup, written on
+ *                      `start` when the plan has a `Mockup:` line.
  *            <dir>/kept/<path> : the content of each `kept` path present on
  *                      entering the writers step, written on that entry.
  *            <dir>/memory-changes.md, <dir>/rules-changes.md : each writer's
@@ -109,7 +119,10 @@
  *                      one `- T<n> - <goal>: done` or `: todo` line a stage,
  *                      `## Unfinished` with the lines of a step that did not
  *                      finish (see retry), then the plan's `## Phases` section
- *                      verbatim when it has one. The finalizer inserts
+ *                      verbatim when it has one. With a mockup copy,
+ *                      <dir>/prototype.html is copied beside it as
+ *                      prototype.html, a run with a step that did not
+ *                      finish too. The finalizer inserts
  *                      `## Summary`. On its return ` (built)` is appended to
  *                      the first `### P<n> - <title>` heading of that section
  *                      without it, never on a run with a step that did not
@@ -119,8 +132,8 @@
  *            <dir>/ext-changes.md : the extensions' change list, rewritten
  *                      before each extension step by the rule of the writers'
  *                      lists, read then: what the writers and the steps
- *                      before it left in the tree is listed, the outcome is
- *                      not.
+ *                      before it left in the tree is listed, the outcome and
+ *                      its prototype.html are not.
  *            <dir>/ext/<name>/ : not written by the script: the scratch
  *                      directory of the extension <name>.
  *            <dir>/changed.md : one repo-relative path a line: the FILES of
@@ -171,7 +184,8 @@
  *              deviations: <dir>/deviations.md
  *              refs: <the plugin's references directory, absolute,
  *                    forward slashes>
- *            the full test run, body:
+ *              [mockup: <dir>/prototype.html]
+ *            the full test run, body (never a `mockup:` line):
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/tests.md
  *              deviations: <dir>/deviations.md
@@ -184,6 +198,7 @@
  *              deviations: <dir>/deviations.md
  *              refs: <the plugin's references directory, absolute,
  *                    forward slashes>
+ *              [mockup: <dir>/prototype.html]
  *              findings: <review file>
  *              goal: fix every finding except the nit ones, then run the full test suite once
  *            or the writers, one block each, both in one printout when both
@@ -224,7 +239,10 @@
  *            commits of the run and the work tree), write the result to one
  *            markdown file at <review file>, each finding with its severity
  *            (important, pre_existing or nit), and return only the number of
- *            findings and the number of them that are not nit`;
+ *            findings and the number of them that are not nit`; with a mockup
+ *            copy, `, check the diff against the mockup <dir>/prototype.html:
+ *            every element without data-mock binds its structure, order,
+ *            texts, states and interactions` stands before `, and return`;
  *            or
  *              SKILL: viber:commit | id: <id>
  *              <one line: the arguments of the skill, verbatim>
@@ -391,7 +409,7 @@
  *                       files a writer changed since entering the writers
  *                       step and may write, none of `before`, then the paths
  *                       the extensions reported that differ from HEAD, then
- *                       the outcome. A path holding
+ *                       the outcome and its prototype.html. A path holding
  *                       a blank, a comma or an apostrophe is in none: the
  *                       commit skill cannot read it in a list. The script never reads what the skill
  *                       returned: a commit is made when HEAD moved.
@@ -399,7 +417,8 @@
  *            that matches no form.
  *   exit   : 0 with blocks on stdout; 2 on bad usage, a bad session id, an
  *            unreadable plan, a plan with no stage heading, a `start` outside a
- *            git repository with a commit, a return before `start`, or a
+ *            git repository with a commit, a `start` whose mockup cannot be
+ *            read, a return before `start`, or a
  *            state that cannot be read or written (stdout empty).
  */
 
