@@ -63,11 +63,11 @@ Keep the project memory of one directory true, critical and small. Read the `bri
   - Each section has one line in its node naming the file and the activity before which it must be read.
   - Delete each line of a node that points to a file which does not exist.
   - A section with no node in its directory: fold it into a new node, or delete it with `rm --`.
-- Create a section only when its node would exceed 6000 bytes.
+- Create a section only when its node would exceed 3000 bytes.
 
 ## Write
 
-- Budgets: a node or a section holds at most 6000 bytes. A chain (the root `CLAUDE.md`, every ancestor node, the node) holds at most 16000 bytes; sections count toward no chain. Check with `wc -c`.
+- Budgets: a node or a section holds at most 3000 bytes. A chain (the root `CLAUDE.md`, every ancestor node, the node) holds at most 8000 bytes; sections count toward no chain. Check with `wc -c`.
 - Extreme compression: one imperative or declarative line per fact, no example code.
 - Delete a section left empty with `rm --`.
 

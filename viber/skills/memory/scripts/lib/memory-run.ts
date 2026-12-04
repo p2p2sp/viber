@@ -25,8 +25,8 @@ const inside = (inner: string, outer: string): boolean => (outer === "" ? inner 
 /** A CLAUDE*.md file: the only tracked files an orphan directory may hold. */
 const CLAUDE_FILE = /^CLAUDE.*\.md$/;
 /** The byte budgets of R19: a node or a section, and a chain of the root, the ancestor nodes and the node. */
-const NODE_BUDGET = 6000;
-const CHAIN_BUDGET = 16000;
+const NODE_BUDGET = 3000;
+const CHAIN_BUDGET = 8000;
 /** The byte budget of R30: a root CLAUDE.md the run created. */
 const ROOT_BUDGET = 2000;
 /** A check violation: a file over its budget (size, excess in bytes) or a section its node does not name (unlinked). */
@@ -225,8 +225,8 @@ function deepest(dir: string, dirs: string[]): string | undefined {
 
 /**
  * The violations of R19 after the agents returned: one BACK line per target in brief order, or DONE. A node or
- * a section over 6000 bytes is a violation; so is a node whose chain is over 16000 bytes while the chain files
- * outside its target stay within 16000, its excess being the chain's. A file is named once per kind, by its larger
+ * a section over 3000 bytes is a violation; so is a node whose chain is over 8000 bytes while the chain files
+ * outside its target stay within 8000, its excess being the chain's. A file is named once per kind, by its larger
  * excess. A section its node does not name (a whole-word file name on a line of the CLAUDE.md of its directory; no
  * node names none) is an unlinked violation, no excess. A file belongs to its deepest target.
  * A root CLAUDE.md over 2000 bytes (R30) is a violation only when <work>/brief-root.md exists, prepare
@@ -235,7 +235,7 @@ function deepest(dir: string, dirs: string[]): string | undefined {
  * (R23); CLAUDE.local.md is never checked.
  * A target already in <work>/sent.txt (sent back by an earlier check) gets no BACK line: its violations go to
  * <work>/over.txt, as OVER lines or `unlinked: <file>`, for report. A chain whose files outside the target (the root and the ancestor nodes
- * outside it) alone exceed 16000 bytes costs the target nothing: each such file goes to over.txt by its size, once,
+ * outside it) alone exceed 8000 bytes costs the target nothing: each such file goes to over.txt by its size, once,
  * whatever the target's state. Every BACK target is added to sent.txt. Deletes and restores nothing.
  */
 function check(root: string, args: string[]): string[] {

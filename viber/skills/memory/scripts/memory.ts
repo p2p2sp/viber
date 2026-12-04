@@ -77,10 +77,10 @@
  *              no line holding its file name as a whole word, or has no node, is
  *              a violation `unlinked: <file>`. A violation is a node (a
  *              CLAUDE.md below the root) or a section (a CLAUDE.<topic>.md
- *              below the root) over 6000 bytes, or a node whose chain (the
- *              root CLAUDE.md, every ancestor node, the node) is over 16000
+ *              below the root) over 3000 bytes, or a node whose chain (the
+ *              root CLAUDE.md, every ancestor node, the node) is over 8000
  *              bytes while the chain files outside its target stay within
- *              16000 bytes; the excess is the chain's. A file is named once,
+ *              8000 bytes; the excess is the chain's. A file is named once,
  *              by its larger excess, under its deepest target. When prepare
  *              wrote <work>/brief-root.md (the root was missing), a root
  *              CLAUDE.md over 2000 bytes (R30) gets one more BACK line after
@@ -92,7 +92,7 @@
  *              to <work>/over.txt as `OVER: <file> <n> bytes` (n the excess) or `unlinked: <file>`,
  *              one per file. A chain whose files outside the target (the root
  *              CLAUDE.md and every ancestor node outside it) alone exceed
- *              16000 bytes costs the target nothing: each such file is written
+ *              8000 bytes costs the target nothing: each such file is written
  *              to over.txt as `OVER: <file> <n> bytes` (n its size), once per
  *              file, whatever the target's state; a file also named by a
  *              sent-back violation keeps that line's excess. Every target

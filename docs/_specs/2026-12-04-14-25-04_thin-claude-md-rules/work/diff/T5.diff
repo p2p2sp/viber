@@ -1,0 +1,80 @@
+diff --git a/viber/agents/memory-editor.md b/viber/agents/memory-editor.md
+index efc1b0c3..1b0d7f90 100644
+--- a/viber/agents/memory-editor.md
++++ b/viber/agents/memory-editor.md
+@@ -63,11 +63,11 @@ Keep the project memory of one directory true, critical and small. Read the `bri
+   - Each section has one line in its node naming the file and the activity before which it must be read.
+   - Delete each line of a node that points to a file which does not exist.
+   - A section with no node in its directory: fold it into a new node, or delete it with `rm --`.
+-- Create a section only when its node would exceed 6000 bytes.
++- Create a section only when its node would exceed 3000 bytes.
+ 
+ ## Write
+ 
+-- Budgets: a node or a section holds at most 6000 bytes. A chain (the root `CLAUDE.md`, every ancestor node, the node) holds at most 16000 bytes; sections count toward no chain. Check with `wc -c`.
++- Budgets: a node or a section holds at most 3000 bytes. A chain (the root `CLAUDE.md`, every ancestor node, the node) holds at most 8000 bytes; sections count toward no chain. Check with `wc -c`.
+ - Extreme compression: one imperative or declarative line per fact, no example code.
+ - Delete a section left empty with `rm --`.
+ 
+diff --git a/viber/skills/memory/scripts/lib/memory-run.ts b/viber/skills/memory/scripts/lib/memory-run.ts
+index 7eddf098..c2798f7f 100644
+--- a/viber/skills/memory/scripts/lib/memory-run.ts
++++ b/viber/skills/memory/scripts/lib/memory-run.ts
+@@ -25,8 +25,8 @@ const inside = (inner: string, outer: string): boolean => (outer === "" ? inner
+ /** A CLAUDE*.md file: the only tracked files an orphan directory may hold. */
+ const CLAUDE_FILE = /^CLAUDE.*\.md$/;
+ /** The byte budgets of R19: a node or a section, and a chain of the root, the ancestor nodes and the node. */
+-const NODE_BUDGET = 6000;
+-const CHAIN_BUDGET = 16000;
++const NODE_BUDGET = 3000;
++const CHAIN_BUDGET = 8000;
+ /** The byte budget of R30: a root CLAUDE.md the run created. */
+ const ROOT_BUDGET = 2000;
+ /** A check violation: a file over its budget (size, excess in bytes) or a section its node does not name (unlinked). */
+@@ -225,8 +225,8 @@ function deepest(dir: string, dirs: string[]): string | undefined {
+ 
+ /**
+  * The violations of R19 after the agents returned: one BACK line per target in brief order, or DONE. A node or
+- * a section over 6000 bytes is a violation; so is a node whose chain is over 16000 bytes while the chain files
+- * outside its target stay within 16000, its excess being the chain's. A file is named once per kind, by its larger
++ * a section over 3000 bytes is a violation; so is a node whose chain is over 8000 bytes while the chain files
++ * outside its target stay within 8000, its excess being the chain's. A file is named once per kind, by its larger
+  * excess. A section its node does not name (a whole-word file name on a line of the CLAUDE.md of its directory; no
+  * node names none) is an unlinked violation, no excess. A file belongs to its deepest target.
+  * A root CLAUDE.md over 2000 bytes (R30) is a violation only when <work>/brief-root.md exists, prepare
+@@ -235,7 +235,7 @@ function deepest(dir: string, dirs: string[]): string | undefined {
+  * (R23); CLAUDE.local.md is never checked.
+  * A target already in <work>/sent.txt (sent back by an earlier check) gets no BACK line: its violations go to
+  * <work>/over.txt, as OVER lines or `unlinked: <file>`, for report. A chain whose files outside the target (the root and the ancestor nodes
+- * outside it) alone exceed 16000 bytes costs the target nothing: each such file goes to over.txt by its size, once,
++ * outside it) alone exceed 8000 bytes costs the target nothing: each such file goes to over.txt by its size, once,
+  * whatever the target's state. Every BACK target is added to sent.txt. Deletes and restores nothing.
+  */
+ function check(root: string, args: string[]): string[] {
+diff --git a/viber/skills/memory/scripts/memory.ts b/viber/skills/memory/scripts/memory.ts
+index 6585f350..315402a3 100644
+--- a/viber/skills/memory/scripts/memory.ts
++++ b/viber/skills/memory/scripts/memory.ts
+@@ -77,10 +77,10 @@
+  *              no line holding its file name as a whole word, or has no node, is
+  *              a violation `unlinked: <file>`. A violation is a node (a
+  *              CLAUDE.md below the root) or a section (a CLAUDE.<topic>.md
+- *              below the root) over 6000 bytes, or a node whose chain (the
+- *              root CLAUDE.md, every ancestor node, the node) is over 16000
++ *              below the root) over 3000 bytes, or a node whose chain (the
++ *              root CLAUDE.md, every ancestor node, the node) is over 8000
+  *              bytes while the chain files outside its target stay within
+- *              16000 bytes; the excess is the chain's. A file is named once,
++ *              8000 bytes; the excess is the chain's. A file is named once,
+  *              by its larger excess, under its deepest target. When prepare
+  *              wrote <work>/brief-root.md (the root was missing), a root
+  *              CLAUDE.md over 2000 bytes (R30) gets one more BACK line after
+@@ -92,7 +92,7 @@
+  *              to <work>/over.txt as `OVER: <file> <n> bytes` (n the excess) or `unlinked: <file>`,
+  *              one per file. A chain whose files outside the target (the root
+  *              CLAUDE.md and every ancestor node outside it) alone exceed
+- *              16000 bytes costs the target nothing: each such file is written
++ *              8000 bytes costs the target nothing: each such file is written
+  *              to over.txt as `OVER: <file> <n> bytes` (n its size), once per
+  *              file, whatever the target's state; a file also named by a
+  *              sent-back violation keeps that line's excess. Every target
