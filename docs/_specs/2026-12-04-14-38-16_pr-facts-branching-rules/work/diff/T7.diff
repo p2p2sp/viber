@@ -1,0 +1,13 @@
+diff --git a/viber/skills/branch/scripts/branch.sh b/viber/skills/branch/scripts/branch.sh
+index 44cbf06f..035df99d 100755
+--- a/viber/skills/branch/scripts/branch.sh
++++ b/viber/skills/branch/scripts/branch.sh
+@@ -5,7 +5,7 @@
+ # lib/branch-run.ts.
+ #
+ # Contract:
+-#   argv   : the type, then the words of the text, passed on to branch.ts.
++#   argv   : the type, then an optional issue (#N or an issue link), then the words of the text, passed on to branch.ts.
+ #   cwd    : any directory inside the host project.
+ #   env    : PATH; a `node` on it (22.18 or newer, which runs a .ts file).
+ #   file   : branch.ts beside it, found from the invoked path with either

@@ -2,13 +2,13 @@
 
 ## Tasks
 
-- T1 - Take TARGET from the branch's matching type in pr-facts.sh: todo
+- T1 - Take TARGET from the branch's matching type in pr-facts.sh: coder
 - T2 - Skip an incomplete type when matching the branch: todo
 - T3 - Join the open issue number of the branch name to ISSUE: todo
 - T4 - Keep a branch number found in a Resolves footer unchecked: todo
 - T5 - Ask for the target when the type's target resolves to no ref: todo
 - T6 - Print today's block when no type matches or node fails: todo
-- T7 - Name the optional issue in the argv line of branch.sh: todo
+- T7 - Name the optional issue in the argv line of branch.sh: done
 
 ## Phases
 
