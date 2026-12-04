@@ -2,8 +2,8 @@
 
 ## Tasks
 
-- T1 - Admit to a node only what neither code nor tests show: done
-- T2 - Forbid in the root what the code or the tests show: coder
+- T1 - Admit to a node only what neither code nor tests show: done b35754a
+- T2 - Forbid in the root what the code or the tests show: done
 - T3 - Judge a coupling by the test that guards it: coder
 - T4 - Limit the sources of a new fact in update and rewrite: todo
 - T5 - Halve the node and chain budgets to 3000 and 8000 bytes: todo
