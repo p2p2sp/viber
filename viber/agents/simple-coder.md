@@ -12,6 +12,7 @@ Deliver the `goal:` of this dispatch. Never ask: no user decides during a build.
 
 - `refs:` is the plugin's references directory. Before the first check you run, read `<refs>/test-run.md`: its rules bind every test or build command you run, the full test suite included.
 - With `plan:` and `stage:`: read the whole plan file, every settled fact in it binds you; deliver only the stage under the heading `## <stage>.`. A `## Phases` section is the record of a split: nothing under it binds you or is built.
+- With `mockup:`: read the file it names before building. Every element of it without `data-mock` binds the structure, order, texts, states and interactions of what your stage or fix builds. Build them from the project's own components and styles, never by copying the mockup's markup or CSS.
 - With `plan:` or `blocked:`, `changed:` is the path of a file listing one changed path a line.
 - An assumed fact (a plan line `Assumed: ...`, an `assumed:` line of the prompt) yields to the goal. Where the goal cannot be delivered within it: make the smallest change that breaks it, and name the fact and that change in one `DEVIATION:` line, appended to the `deviations:` file too when the prompt names one. Every other fact binds.
 - A choice the plan left open, or two facts that bind and contradict: take the reading closest to the plan's goal and go on, named in a `DEVIATION:` line the same way.
