@@ -22,7 +22,11 @@
  *                           read, an `Issue: <#n, n or link>` line is, a
  *                           `Mockup: <path>` line is (the HTML mockup of the
  *                           change; a relative path resolves against the
- *                           repository root); then
+ *                           repository root, a Git Bash drive path `/x/...`
+ *                           is read as `X:/...` too when it does not read as
+ *                           it is; the line may be bulleted (`- `, `* `) and
+ *                           its value wrapped in one pair of backticks,
+ *                           quotes or angle brackets); then
  *                           optionally a `## Phases` section, its phases as
  *                           headings `### P<n> - <title>`, a built one ending in
  *                           ` (built)`), then one heading `## <n>. <goal>` per stage in

@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { runSimple } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-run.ts";
+import { mockupOf, mockupPaths, runSimple } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-run.ts";
 import { fakeFs, fakeGit, ROOT, type FakeFs, type FakeGit } from "../../../../fake-ports.ts";
 
 const PLAN = "/plans/plan.md";
@@ -352,9 +352,39 @@ describe("runSimple", () => {
     assert.equal(fs.readText(`${ROOT}/${OUTCOME.replace("outcome.md", "prototype.html")}`), "<p>x</p>");
   });
 
+  it("a Git Bash drive path that does not read as it is is read in its drive form", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "Mockup: /c/p/m.html\n\n## 1. First\n");
+    fs.writeText("C:/p/m.html", "<p>d</p>");
+    call("start");
+    assert.equal(fs.readText(`${DIR}/prototype.html`), "<p>d</p>");
+  });
+
   it("no Mockup line: no mockup line, no copy, no prototype.html", () => {
     const { fs, call } = run();
     assert.doesNotMatch(call("start").stdout, /mockup/);
     assert.equal(fs.exists(`${DIR}/prototype.html`), false);
+  });
+});
+
+describe("mockupOf", () => {
+  it("takes off a bullet and one pair of backticks, quotes or angle brackets", () => {
+    for (const line of ["Mockup: a/m.html", "- Mockup: a/m.html", "* Mockup: a/m.html", "Mockup: `a/m.html`", 'Mockup: "a/m.html"', "Mockup: 'a/m.html'", "Mockup: <a/m.html>", "- Mockup: `a\\m.html`"]) {
+      assert.equal(mockupOf(`Plan: x\n${line}\n\n## 1. First\n`), "a/m.html", line);
+    }
+  });
+
+  it("reads no line under a heading, and a value with one mark only as it is", () => {
+    assert.equal(mockupOf("## 1. First\nMockup: a.html\n"), null);
+    assert.equal(mockupOf("Mockup: `a.html\n"), "`a.html");
+  });
+});
+
+describe("mockupPaths", () => {
+  it("a relative path against the root, an absolute one as it is, a drive path in both forms", () => {
+    assert.deepEqual(mockupPaths("a/m.html", "/r"), ["/r/a/m.html"]);
+    assert.deepEqual(mockupPaths("C:/a/m.html", "/r"), ["C:/a/m.html"]);
+    assert.deepEqual(mockupPaths("/home/a/m.html", "/r"), ["/home/a/m.html"]);
+    assert.deepEqual(mockupPaths("/c/a/m.html", "/r"), ["/c/a/m.html", "C:/a/m.html"]);
   });
 });

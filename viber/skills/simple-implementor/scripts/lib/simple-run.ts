@@ -156,14 +156,24 @@ export function issueOf(text: string): string | null {
   return null;
 }
 
-/** The value of the plan's `Mockup:` line among its facts (above the first `## ` heading), `\` turned to `/`; null with none. */
+/** The value of the plan's `Mockup:` line among its facts (above the first `## ` heading), the line optionally bulleted (`- `, `* `), one surrounding pair of backticks, quotes or angle brackets taken off, `\` turned to `/`; null with none. */
 export function mockupOf(text: string): string | null {
   for (const line of text.split(/\r?\n/)) {
     if (line.startsWith("## ")) break;
-    const mockup = /^Mockup:\s*(\S.*?)\s*$/.exec(line);
-    if (mockup !== null) return mockup[1].replaceAll("\\", "/");
+    const mockup = /^\s*(?:[-*]\s+)?Mockup:\s*(\S.*?)\s*$/.exec(line);
+    if (mockup === null) continue;
+    const bare = /^(?:`(.+)`|"(.+)"|'(.+)'|<(.+)>)$/.exec(mockup[1]);
+    const value = bare === null ? mockup[1] : (bare[1] ?? bare[2] ?? bare[3] ?? bare[4]).trim();
+    return value.replaceAll("\\", "/");
   }
   return null;
+}
+
+/** The paths a mockup is looked for at, in order: the path itself (a relative one against the root), then, for a Git Bash drive path `/x/...`, its drive form `X:/...`. */
+export function mockupPaths(mockup: string, root: string): string[] {
+  if (!isAbsolute(mockup)) return [`${root}/${mockup}`];
+  const drive = /^\/([A-Za-z])\/(.*)$/.exec(mockup);
+  return drive === null ? [mockup] : [mockup, `${drive[1].toUpperCase()}:/${drive[2]}`];
 }
 
 /** The outcome before the finalizer's summary: the title, the `Issue:` line, the stages with their status, `## Unfinished` with the lines of a step that did not finish, the plan's `## Phases` section verbatim. */
@@ -587,10 +597,9 @@ export function runSimple(argv: string[], rawCwd: string, refs: string, ports: P
   if (starting) {
     const base = git.head(root);
     if (base === null) return refuse(`simple.sh: ${root} is no git repository with a commit`);
-    // The plan's mockup, read before the clearing below, so a copy under <dir> is read too; a relative path resolves against the root.
+    // The plan's mockup, read before the clearing below, so a copy under <dir> is read too; a relative path resolves against the root, a Git Bash drive path `/x/...` is read as `X:/...` too.
     const mockup = mockupOf(text);
-    const mockupPath = mockup === null ? null : isAbsolute(mockup) ? mockup : `${root}/${mockup}`;
-    const mockupText = mockupPath === null ? null : fs.readText(mockupPath);
+    const mockupText = mockup === null ? null : (mockupPaths(mockup, root).map((path) => fs.readText(path)).find((read) => read !== null) ?? null);
     if (mockup !== null && mockupText === null) return refuse(`cannot read the mockup: ${mockup}`);
     // No resume: a start clears what an earlier run of this session left.
     fs.remove(dir);
