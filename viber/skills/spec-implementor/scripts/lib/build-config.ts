@@ -20,7 +20,7 @@ interface Line {
 }
 
 /** The lines holding a setting: a trailing comment cut, empty and comment lines skipped. */
-function* linesOf(yaml: string | null): Generator<Line> {
+export function* linesOf(yaml: string | null): Generator<Line> {
   const raws = (yaml ?? "").split(/\r?\n/);
   for (let at = 0; at < raws.length; at++) {
     const line = raws[at].replace(/\s+#.*$/, "");
