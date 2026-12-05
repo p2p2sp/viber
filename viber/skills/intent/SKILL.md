@@ -18,7 +18,7 @@ The frontier is every decision whose prerequisites are settled: the questions yo
 2. Wait for the user's answers.
 3. Recompute the frontier from the answers: settled decisions unblock the questions that depended on them. Ask the next round.
 
-Number the questions, give each your recommended answer. "yes" accepts all recommended answers in round.
+Number the questions across the whole interview: the first round starts at 1, each later round (the split round too) continues from the last number asked, never restarting at 1. Give each your recommended answer. "yes" accepts all recommended answers in round.
 
 Each option is the final text of its decision, since "yes" settles it: every value with its unit and boundaries (a day: from when to when), every group by its members, never an example value.
 
