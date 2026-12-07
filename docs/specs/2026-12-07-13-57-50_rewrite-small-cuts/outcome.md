@@ -1,5 +1,12 @@
 # Outcome: Przeredagowanie promptów i drobne cięcia powtórzeń (faza P3)
 
+## Summary
+
+Delivered: R1-R11, wszystkie 11 zadań zrobione i zacommitowane. Prompty `simple-reviewer`, skilla `branch` (z 11 przypiętymi frazami), `qa-format` i kroków 3-4 `simple-plan` są przeredagowane bez powtórzeń; cztery punkty `spec-implementor` scalone w jeden; opis trybów zniknął ze skilla `rules`, punkt Scope z `rules-writer`, "never fails the task" pada raz w `task-reviewer`; `implementor` rozpoznaje zwrot cząstkowy po końcu notki i mówi zakaz ponaglania raz; zdanie wstępne `testing-strategy` usunięte.
+Not delivered: none
+Spec drift: none
+Next: pięć testów nadal czerwonych, wszystkie sprzed zmiany i z przyczyn środowiska Windows (spec je wymienia): cztery w `tests/scripts/pr-facts.test.ts` (EPERM przy symlinku, brak `/bin/sh`) i jeden w `tests/skills/setup/scripts/branching.test.ts` (ukośniki w ścieżce). Nowych czerwonych nie przybyło. Poza tym nic.
+
 ## Tasks
 
 - T1 - Przeredaguj agenta simple-reviewer na punkty: done 1e99e8a
@@ -11,8 +18,19 @@
 - T7 - Powiedz granicę zapisu rules-writer raz: done b36507a
 - T8 - Powiedz "never fails the task" raz w task-reviewer: done 0d181dc
 - T9 - Rozpoznawaj cząstkowy zwrot w implementor po końcu notki: done c6ace9f
-- T10 - Powiedz zakaz ponaglania w implementor raz: done
+- T10 - Powiedz zakaz ponaglania w implementor raz: done c7d6055
 - T11 - Usuń zdanie wstępne z referencji testing-strategy: done 9fba987
+
+## Notes
+
+### Close
+
+- tests | failing after 2 repair rounds:
+  - Critical | tests/scripts/pr-facts.test.ts | Test | with no node on the PATH the block is today's: no target, no number from the branch name, the question about the target, no message: EPERM operation not permitted, symlink (Windows symlink in runWithNode) | node --test tests/scripts/pr-facts.test.ts
+  - Critical | tests/scripts/pr-facts.test.ts | Test | a node that writes to stderr and exits non-zero, as one older than 22.18 does on a .ts file, gives the same block with no message: TypeError reading 'split' of undefined at runWithNode line 261 | node --test tests/scripts/pr-facts.test.ts
+  - Critical | tests/scripts/pr-facts.test.ts | Test | a node that prints a target and a number and then exits non-zero is a failed node part: the same block: TypeError reading 'split' of undefined at runWithNode line 261 | node --test tests/scripts/pr-facts.test.ts
+  - Critical | tests/scripts/pr-facts.test.ts | Test | a node that exits 0 with an empty output gives the same block with no message: TypeError reading 'split' of undefined at runWithNode line 261 | node --test tests/scripts/pr-facts.test.ts
+  - Critical | tests/skills/setup/scripts/branching.test.ts | Test | setup asks nothing about a viber.yml that differs from the template only by the group, and asks reset or keep in its place of today for any other difference: expected path "C:\\Projects\\viber/viber/..." but got "C:/Projects/viber/viber/..." (Windows path separator) | node --test tests/skills/setup/scripts/branching.test.ts
 
 ## Phases
 
