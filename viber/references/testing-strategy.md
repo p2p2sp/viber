@@ -4,8 +4,8 @@
 
 - Outside world: whatever leaves the test process or is not deterministic: a database, the network, the file system, the clock, randomness, a subprocess. Foreign: the part of it this repository does not control, such as a third-party API.
 - Unit: one function or class through its public interface, never the outside world. The base and the most numerous: every decision in the logic is proven here.
-- Composite: several units assembled and called through their public entry, in memory, every reach to the outside world replaced by a mock. Only for what no unit test shows: the wiring, the flow across units, error mapping.
-- Integration: the code against the real dependencies this repository controls. Slow, so the fewest. Before writing or editing one, read `integration-tests.md` beside this file.
+- Composite: several units assembled and called through their public entry, in memory, every reach to the outside world replaced by a mock. Only for what no unit test shows: the wiring between units, the flow across them, error mapping.
+- Integration: the code against the real dependencies this repository controls. It proves only that the code works with the real dependency, never a behaviour: unit and composite tests prove behaviour. Slow as well, so the fewest. Before writing or editing one, read `integration-tests.md` beside this file.
 - End-to-end: never write one.
 
 ## Layer choice

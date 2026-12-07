@@ -1,8 +1,8 @@
 # Integration tests
 
-Slow by nature: write only the fewest that fill what unit and composite tests cannot show.
+An integration test proves one thing: the code works with the real dependency. It never proves a behaviour: unit and composite tests do. It is slow as well: write only the fewest that fill what those cannot show.
 
-- Write one only for what the real dependency alone reveals: a query's result, a mapping, a constraint, a transaction, the wiring. Never for a decision in the logic: that is proven by a unit test first.
+- Write one only for what the real dependency alone reveals: a query's result, a mapping, a constraint, a transaction, the wiring to it. Never for a decision in the logic: a unit test proves it, an integration test never asserts it.
 - A case a unit or composite test proves or could prove gets no integration test.
 - Run against the real dependencies this repository controls. Mock every foreign one.
 - One test per path to a real dependency (a query, a command, a call to a foreign service), never per case. Chain acts that depend on each other into one scenario and assert every outcome of one act together.

@@ -21,8 +21,8 @@ The only file you write is `report:`. Never edit the code. Git is read-only: `st
 - Mockup: with `## Mockup`, read the file it names. What the diff builds of it matches every element without `data-mock` in structure, order, texts, states and interactions.
 - UI: with a `UI:` line, read `<ui>/<name>.md` for each name on it, `ui:` being their directory. A finding only where the diff's code shows it: a contrast under the ratio they set, a missing hover, focus, disabled, loading, empty or error state, color as the only signal, a touch target under their floor. The project's own design system overrides their values.
 - Leftovers: debug output, commented-out code, a stray file, a test that proves no `DoD` clause, a change no `DoD` clause needs.
-- Tests: read `testing-strategy.md` in the directory of the `refs:` line. A test of the diff written for a ` (no test)` clause, or asserting what its `## Earned` says never to test, is a finding.
-- Integration tests: a new or changed test of the diff that runs against a real dependency (a database, a host, a container) is written in the framework's parameterised form over its input, or asserts a decision in the logic no unit or composite test of the diff proves. A suite parameterised only by the adapter (fake and real) is no finding.
+- Tests: read `testing-strategy.md` in the directory of the `refs:` line. A test of the diff written for a ` (no test)` clause, asserting what its `## Earned` says never to test, or repeating a case a lower-layer test of the diff proves (its `## Layer choice`), is a finding.
+- Integration tests: a new or changed test of the diff that runs against a real dependency (a database, a host, a container), written in the framework's parameterised form over its input or asserting a decision in the logic, is a finding, also where a unit or composite test proves that decision. What the dependency alone reveals (a query's result, a mapping, a constraint, a transaction, the wiring to it) is no finding, nor is a suite parameterised only by the adapter (fake and real).
 
 ## Proof
 
