@@ -3,9 +3,9 @@
 ## Tasks
 
 - T1 - Przeredaguj agenta simple-reviewer na punkty: done 1e99e8a
-- T2 - Przeredaguj skill branch z zachowaniem przypiętych fraz: coder
+- T2 - Przeredaguj skill branch z zachowaniem przypiętych fraz: done
 - T3 - Przeredaguj prozę referencji qa-format na reguły: done 2cde14e
-- T4 - Usuń powtórzenia z kroków 3-4 skilla simple-plan: done
+- T4 - Usuń powtórzenia z kroków 3-4 skilla simple-plan: done cad07ea
 - T5 - Scal cztery punkty "sent like any other block" w jeden: done 5d71819
 - T6 - Usuń opis trybów update i rewrite ze skilla rules: done 8fc19e0
 - T7 - Powiedz granicę zapisu rules-writer raz: done b36507a
