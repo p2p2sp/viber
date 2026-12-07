@@ -38,7 +38,7 @@ const brief = (name: string): string[] => [`spec: ${PLAN}`, `plan: ${PLAN}`, `ou
 describe("runSimple extensions", () => {
   it("one extension: sent after the writers with the build's brief, the outcome written first; its file rides in the commit after the finalizer", () => {
     const { fs, git, call, write } = run("build:\n  extensions:\n    help-builder:\n", agent("help-builder"));
-    assert.match(call("start"), /\npending \| Update project rules\npending \| Run extensions\npending \| Write the outcome\n/);
+    assert.match(call("start"), /\npending \| Update project rules\npending \| Run extensions\npending \| Finalize\n/);
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
     assert.equal(
@@ -47,8 +47,8 @@ describe("runSimple extensions", () => {
     );
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^# Outcome: /);
     write("docs/help.md");
-    assert.equal(call("ext.help-builder.4", "WRITTEN", "docs/help.md"), `TASKS\ncompleted | Run extensions\nin_progress | Write the outcome\n\nDISPATCH: viber:finalizer | id: finalize.5\nplan: ${PLAN}\noutcome: ${ROOT}/${OUTCOME}\nchanges: ${DIR}/outcome-changes.md\ndeviations: ${DIR}/deviations.md\n`);
-    assert.equal(call("finalize.5", "DONE"), `TASKS\ncompleted | Write the outcome\nin_progress | Commit memory and rules\n\nSKILL: viber:commit | id: commit.6\ndocs/help.md ${OUTCOME}\n`);
+    assert.equal(call("ext.help-builder.4", "WRITTEN", "docs/help.md"), `TASKS\ncompleted | Run extensions\nin_progress | Finalize\n\nDISPATCH: viber:finalizer | id: finalize.5\nplan: ${PLAN}\noutcome: ${ROOT}/${OUTCOME}\nchanges: ${DIR}/outcome-changes.md\ndeviations: ${DIR}/deviations.md\n`);
+    assert.equal(call("finalize.5", "DONE"), `SKILL: viber:commit | id: commit.6\ndocs/help.md ${OUTCOME}\n`);
     git.dirtyPaths = [];
     git.head = () => "2222222bbbb";
     assert.match(call("commit.6", "DONE"), /^END\n(.*\n)*- extension help-builder \| written \| docs\/help\.md\nThe writers' files are committed: 2222222\.\n$/);
@@ -71,7 +71,7 @@ describe("runSimple extensions", () => {
   it("an entry that is no agent name or has no agent file is noted and not run; with none to run, straight to the finalizer", () => {
     const { call, close } = run('build:\n  extensions:\n    "quoted":\n    absent:\n');
     const out = close();
-    assert.match(out, /\ncompleted \| Run extensions\nin_progress \| Write the outcome\n\nDISPATCH: viber:finalizer \| id: finalize\.4\n/);
+    assert.match(out, /\ncompleted \| Run extensions\nin_progress \| Finalize\n\nDISPATCH: viber:finalizer \| id: finalize\.4\n/);
     call("finalize.4", "DONE");
     assert.match(call("commit.5", "DONE"), /\n- extensions \| no agent name, not run \| "quoted"\n- extensions \| no \.claude\/agents file, not run \| absent\n/);
   });
@@ -83,7 +83,7 @@ describe("runSimple extensions", () => {
     write("docs/two.md");
     call("ext.one.4", "FAIL");
     call("ext.two.5", "WRITTEN", "docs/two.md, mine.md, ../out.md");
-    assert.match(call("finalize.6", "DONE"), new RegExp(`\\nSKILL: viber:commit \\| id: commit\\.7\\ndocs/two\\.md ${OUTCOME}\\n$`));
+    assert.match(call("finalize.6", "DONE"), new RegExp(`^SKILL: viber:commit \\| id: commit\\.7\\ndocs/two\\.md ${OUTCOME}\\n$`));
     assert.match(
       call("commit.7", "DONE"),
       /\n- extension one \| returned FAIL\n- extension two \| written \| docs\/two\.md\n- extension two \| not committed, the user's file before the run \| mine\.md\n- extension two \| left in the tree, outside what this step may write \| \.\.\/out\.md\n/,

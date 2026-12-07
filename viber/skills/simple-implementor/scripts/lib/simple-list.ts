@@ -3,7 +3,7 @@
  * one entry a stage, one the full test run, one the code review, one the fix
  * of its findings, one the memory writer, one the rules writer unless
  * `build.rules` is `false`, one the extensions with a `build.extensions` step,
- * one the outcome, one the commit of the writers' and extensions' files and the outcome. A coder
+ * one the finalizer and the commit after it. A coder
  * step's entry stays `in_progress` through its own commit. simple-run.ts
  * prints the entries a call changed, the simple-implementor skill mirrors them
  * with the task-list tools.
@@ -18,8 +18,7 @@ export const FIX = "Fix review findings";
 export const MEMORY = "Update project memory";
 export const RULES = "Update project rules";
 export const EXTENSIONS = "Run extensions";
-export const OUTCOME = "Write the outcome";
-export const COMMIT = "Commit memory and rules";
+export const FINALIZE = "Finalize";
 
 const line = (done: boolean, now: boolean, subject: string): string => `${done ? "completed" : now ? "in_progress" : "pending"} | ${subject}`;
 
@@ -38,8 +37,7 @@ export function listOf(state: State, stages: Stage[], rules: boolean, extensions
   out.push(writer("memory.", MEMORY));
   if (rules) out.push(writer("rules.", RULES));
   if (extensions) out.push(line(closing, state.step === "extensions", EXTENSIONS));
-  out.push(line(state.step === "commit", state.step === "finalize", OUTCOME));
-  // Never completed: END, which follows that commit, prints no entry.
-  out.push(line(false, state.step === "commit", COMMIT));
+  // Never completed: END, which follows the commit, prints no entry.
+  out.push(line(false, closing, FINALIZE));
   return out;
 }

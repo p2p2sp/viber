@@ -26,7 +26,10 @@
  *                           is read as `X:/...` too when it does not read as
  *                           it is; the line may be bulleted (`- `, `* `) and
  *                           its value wrapped in one pair of backticks,
- *                           quotes or angle brackets); then
+ *                           quotes or angle brackets), a `Test: <path>` line
+ *                           is (the fixer's failing test, repo-relative, read
+ *                           as `Mockup:` is: left out of `before`, so a
+ *                           commit takes it); then
  *                           optionally a `## Phases` section, its phases as
  *                           headings `### P<n> - <title>`, a built one ending in
  *                           ` (built)`), then one heading `## <n>. <goal>` per stage in
@@ -169,10 +172,9 @@
  *            `Update project memory`; `Update project rules`, unless
  *            `build.rules` of .claude/viber.yml is `false`; `Run extensions`,
  *            only with a `build.extensions` step, `in_progress` while an
- *            extension is awaited; `Write the
- *            outcome`, `in_progress` while the finalizer is awaited; `Commit memory
- *            and rules`, `in_progress` while the commit of the writers' files
- *            is awaited, never `completed`. The entry of a stage, of the full
+ *            extension is awaited; `Finalize`,
+ *            `in_progress` while the finalizer or the commit after it is
+ *            awaited, never `completed`. The entry of a stage, of the full
  *            test run and of the review stays `in_progress` through the
  *            commit of its step. A writer's entry is `completed` once the writers
  *            step runs and no dispatch of its own is awaited, one never sent

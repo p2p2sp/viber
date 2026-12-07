@@ -117,7 +117,7 @@ describe("runSimple writers", () => {
     // Changed on purpose: no writer's file, the outcome alone is committed at the close.
     const last = call("memory.5", "NONE").stdout;
     assert.match(last, /DISPATCH: viber:finalizer \| id: finalize\.7\n/);
-    assert.equal(call("finalize.7", "DONE").stdout, `TASKS\ncompleted | Write the outcome\nin_progress | Commit memory and rules\n\nSKILL: viber:commit | id: commit.8\n${OUTCOME}\n`);
+    assert.equal(call("finalize.7", "DONE").stdout, `SKILL: viber:commit | id: commit.8\n${OUTCOME}\n`);
     assert.match(call("commit.8", "DONE").stdout, /^END\n(.*\n)*- memory \| nothing to update\nStage 1 is committed: 1111111\.\nThe writers' files are not committed\.\n$/);
   });
 
@@ -129,8 +129,8 @@ describe("runSimple writers", () => {
     assert.equal(call("memory.5", "UPDATED", "src/CLAUDE.md").stdout, "TASKS\ncompleted | Update project memory\n\nWAIT\n");
     assert.equal(call("memory.5", "UPDATED", "src/CLAUDE.md").stdout, "WAIT\n");
     // Changed on purpose: the finalizer writes the outcome before the close commits the writers' files and the outcome, the stage being committed already.
-    assert.match(call("rules.6", "NONE").stdout, /^TASKS\ncompleted \| Update project rules\nin_progress \| Write the outcome\n\nDISPATCH: viber:finalizer \| id: finalize\.7\n/);
-    assert.equal(call("finalize.7", "DONE").stdout, `TASKS\ncompleted | Write the outcome\nin_progress | Commit memory and rules\n\nSKILL: viber:commit | id: commit.8\nsrc/CLAUDE.md ${OUTCOME}\n`);
+    assert.match(call("rules.6", "NONE").stdout, /^TASKS\ncompleted \| Update project rules\nin_progress \| Finalize\n\nDISPATCH: viber:finalizer \| id: finalize\.7\n/);
+    assert.equal(call("finalize.7", "DONE").stdout, `SKILL: viber:commit | id: commit.8\nsrc/CLAUDE.md ${OUTCOME}\n`);
   });
 
   it("an overrun sends the writer once more with take off and W lines; a second restores its own files only", () => {
@@ -161,7 +161,7 @@ describe("runSimple writers", () => {
     const sent = call("finalize.7", "DONE").stdout;
     assert.deepEqual(git.restores, []);
     // Changed on purpose: the writers' commit holds the writer's node and the outcome alone: not the coder's untouched one, not the user's.
-    assert.match(sent, /\nSKILL: viber:commit \| id: commit\.8\nsrc\/CLAUDE\.md docs\/specs\/2026-11-28-15-04-05_only\/outcome\.md\n$/);
+    assert.match(sent, /^SKILL: viber:commit \| id: commit\.8\nsrc\/CLAUDE\.md docs\/specs\/2026-11-28-15-04-05_only\/outcome\.md\n$/);
     const out = end(sent);
     assert.match(
       out,
@@ -239,7 +239,7 @@ describe("runSimple writers", () => {
     write(RULE, "");
     // Changed on purpose: one commit at the close, the writers' files, the removed rule among them, and the outcome; the stage has its own.
     call("rules.6", "UPDATED", RULE);
-    assert.equal(call("finalize.7", "DONE").stdout, `TASKS\ncompleted | Write the outcome\nin_progress | Commit memory and rules\n\nSKILL: viber:commit | id: commit.8\nsrc/CLAUDE.md ${RULE} ${OUTCOME}\n`);
+    assert.equal(call("finalize.7", "DONE").stdout, `SKILL: viber:commit | id: commit.8\nsrc/CLAUDE.md ${RULE} ${OUTCOME}\n`);
     assert.ok(fs.removed.includes(`${ROOT}/${RULE}`));
     git.dirtyPaths = [];
     git.head = () => "2222222bbbb";

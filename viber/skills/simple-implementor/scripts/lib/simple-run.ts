@@ -156,18 +156,24 @@ export function issueOf(text: string): string | null {
   return null;
 }
 
-/** The value of the plan's `Mockup:` line among its facts (above the first `## ` heading), the line optionally bulleted (`- `, `* `), one surrounding pair of backticks, quotes or angle brackets taken off, `\` turned to `/`; null with none. */
-export function mockupOf(text: string): string | null {
+/** The value of the plan's `<key>:` line among its facts (above the first `## ` heading), the line optionally bulleted (`- `, `* `), one surrounding pair of backticks, quotes or angle brackets taken off, `\` turned to `/`; null with none. */
+function factOf(text: string, key: string): string | null {
   for (const line of text.split(/\r?\n/)) {
     if (line.startsWith("## ")) break;
-    const mockup = /^\s*(?:[-*]\s+)?Mockup:\s*(\S.*?)\s*$/.exec(line);
-    if (mockup === null) continue;
-    const bare = /^(?:`(.+)`|"(.+)"|'(.+)'|<(.+)>)$/.exec(mockup[1]);
-    const value = bare === null ? mockup[1] : (bare[1] ?? bare[2] ?? bare[3] ?? bare[4]).trim();
+    const fact = new RegExp(`^\\s*(?:[-*]\\s+)?${key}:\\s*(\\S.*?)\\s*$`).exec(line);
+    if (fact === null) continue;
+    const bare = /^(?:`(.+)`|"(.+)"|'(.+)'|<(.+)>)$/.exec(fact[1]);
+    const value = bare === null ? fact[1] : (bare[1] ?? bare[2] ?? bare[3] ?? bare[4]).trim();
     return value.replaceAll("\\", "/");
   }
   return null;
 }
+
+/** The plan's `Mockup:` line, as factOf reads it. */
+export const mockupOf = (text: string): string | null => factOf(text, "Mockup");
+
+/** The repo-relative path of the plan's `Test:` line (the fixer's failing test), a leading `./` cut; null with none. */
+export const testOf = (text: string): string | null => factOf(text, "Test")?.replace(/^\.\//, "") ?? null;
 
 /** The paths a mockup is looked for at, in order: the path itself (a relative one against the root), then, for a Git Bash drive path `/x/...`, its drive form `X:/...`. */
 export function mockupPaths(mockup: string, root: string): string[] {
@@ -605,7 +611,9 @@ export function runSimple(argv: string[], rawCwd: string, refs: string, ports: P
     fs.remove(dir);
     fs.remove(review);
     if (mockupText !== null && !fs.writeText(mockupFile(dir), mockupText)) return refuse(`simple.sh: cannot write ${mockupFile(dir)}`);
-    state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/")), base);
+    // The plan's failing test is the run's own: left out of `before`, the commit of its stage takes it.
+    const test = testOf(text);
+    state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test), base);
     if (!fs.writeText(`${dir}/changed.md`, "")) return refuse(`simple.sh: cannot write ${dir}/changed.md`);
   } else {
     try {

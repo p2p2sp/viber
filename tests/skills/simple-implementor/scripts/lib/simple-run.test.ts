@@ -46,10 +46,8 @@ describe("runSimple", () => {
         // Changed on purpose: the writers' entries are listed from the start.
         "pending | Update project memory",
         "pending | Update project rules",
-        // Changed on purpose: every completed run writes its outcome.
-        "pending | Write the outcome",
-        // Changed on purpose: each coder step is committed on its own, the entry is the commit of the writers' files.
-        "pending | Commit memory and rules",
+        // Changed on purpose: one entry for the finalizer and the commit after it, as in the build.
+        "pending | Finalize",
         "",
         "DISPATCH: viber:simple-coder | id: stage1.1",
         `plan: ${PLAN}`,
@@ -65,6 +63,14 @@ describe("runSimple", () => {
     );
     assert.deepEqual(state(fs).before, ["mine.ts"]);
     assert.equal(state(fs).base, "base000");
+  });
+
+  it("start: the plan's failing test is no file of before, so a commit takes it", () => {
+    const { fs, git, call } = run();
+    fs.writeText(PLAN, "Plan: x\n- Test: `./tests/bug.test.ts`\n\n## 1. First\nFiles: a.ts, tests/bug.test.ts\n");
+    git.dirtyPaths.push("tests/bug.test.ts");
+    call("start");
+    assert.deepEqual(state(fs).before, ["mine.ts"]);
   });
 
   it("a plan with no stage heading is refused", () => {
@@ -97,7 +103,7 @@ describe("runSimple", () => {
         "completed | Fix review findings",
         "completed | Update project memory",
         "completed | Update project rules",
-        "in_progress | Write the outcome",
+        "in_progress | Finalize",
         "",
         "DISPATCH: viber:finalizer | id: finalize.6",
         `plan: ${PLAN}`,
@@ -107,7 +113,7 @@ describe("runSimple", () => {
         "",
       ].join("\n"),
     );
-    assert.equal(call("finalize.6", "DONE").stdout, `TASKS\ncompleted | Write the outcome\nin_progress | Commit memory and rules\n\nSKILL: viber:commit | id: commit.7\n${OUTCOME}\n`);
+    assert.equal(call("finalize.6", "DONE").stdout, `SKILL: viber:commit | id: commit.7\n${OUTCOME}\n`);
     made(git, [], "4444444dddd");
     assert.equal(
       call("commit.7", "DONE").stdout,
