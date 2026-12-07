@@ -2,12 +2,12 @@
   "base": "67033ff34bae95a75fd4f44980048277e3b907c6",
   "tasks": {
     "1": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T1.coder.1",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
@@ -26,7 +26,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "f2505d0f63ff1e4942e88099f34d9bae50f59483",
       "fix": null,
       "previous": null,
       "report": null,
@@ -34,12 +34,12 @@
       "notes": []
     },
     "3": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T3.coder.1",
       "after": [
         2
       ],

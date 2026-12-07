@@ -1,6 +1,6 @@
 # Running a test or build command
 
-Read by the agents that run a test or build command: `final-tester`, `task-reviewer`, `task-coder` and `simple-coder`, through the `refs:` line of their brief. Each of them follows these rules for every such command it runs, a second run included. What an agent does after a second unread run is set by its own rule, not here.
+Follow these rules for every such command you run.
 
 ## Start and log
 
@@ -11,11 +11,11 @@ Read by the agents that run a test or build command: `final-tester`, `task-revie
 mkdir -p "<log dir>" && <command> > "<log>" 2>&1; echo "exit=$?" >> "<log>"
 ```
 
-- The log path is the one the agent's own rule names. The log is never cut: not on the command line and not when it is read.
+- The log path is the one the agent's own rule names.
 
 ## Command moved to the background
 
-A foreground call that reaches its timeout is not killed. The harness moves the command to the background, and the result says so. The agent waits for it in the same turn:
+A foreground call that reaches its timeout is not killed. The harness moves the command to the background, and the result says so. Wait for it in the same turn:
 
 - Each wait is a foreground Bash call that checks the log every 5 seconds and ends on its own after 590 seconds, before the call's 600000 ms timeout:
 
@@ -23,14 +23,14 @@ A foreground call that reaches its timeout is not killed. The harness moves the 
 for i in $(seq 1 118); do grep -q '^exit=' "<log>" && break; sleep 5; done; grep -c '^exit=' "<log>"
 ```
 
-- At most 5 wait calls. The first call's 10 minutes and the 5 waits make up to 60 minutes from the start of the command.
+- At most 5 wait calls.
 - A wait that prints `1` ends the wait. The run is then read as below.
 - After the fifth wait with no `exit=` line, the agent stops the command (see the next section). The run is unread and is not run once more. It ends as a second unread run does, by the reading agent's own rule.
 
 ## Never while a command runs
 
-- The agent never ends its turn while a command it started still runs. The waits above keep the turn open.
-- Before it returns, the agent stops every process it started, including the child processes that a test host or a build server left running.
+- Never end the turn while a command you started still runs.
+- Before returning, stop every process you started, including the child processes that a test host or a build server left running.
 
 ## Reading the result
 
