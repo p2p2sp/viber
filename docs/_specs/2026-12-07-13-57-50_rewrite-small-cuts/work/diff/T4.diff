@@ -1,0 +1,26 @@
+diff --git a/viber/skills/simple-plan/SKILL.md b/viber/skills/simple-plan/SKILL.md
+index c8584bc0..5fd8a342 100644
+--- a/viber/skills/simple-plan/SKILL.md
++++ b/viber/skills/simple-plan/SKILL.md
+@@ -21,16 +21,16 @@ Hand the confirmed understanding to a fresh context as a plan. Plan mode's own w
+    - After the facts, one heading `## <n>. <goal>` per stage, numbered from 1 in order, and under it a line `Files: <paths, comma-separated>` only when the conversation named the files of that stage. Nothing else goes under a heading.
+    - Each stage a part a sub-agent can finish and check alone, ordered so a stage needs only the stages before it. A plan that fits one stage gets one.
+    - No stage is only tests and no goal names a test, bar a test the conversation settled: an integration test is its own stage, and only then. The coder writes the unit tests its stage earns.
+-3. Dispatch `viber:simple-reviewer` exactly once for this plan, whichever skill invoked you. Its prompt holds these two lines, where `<session-id>` is the manifest's `<session-id>`:
++3. Dispatch `viber:simple-reviewer` exactly once for this plan, whichever skill invoked you. Dispatch no second review. Its prompt holds these two lines, where `<session-id>` is the manifest's `<session-id>`:
+    ```
+    plan: <the path of the plan file>
+    report: .temp/viber/<session-id>/simple-plan/review.md
+    ```
+    Its return holds `VERDICT: PASS | FAIL` and `REVIEW: <the path written>`.
+-   - On `VERDICT: PASS`: go to step 4 at once. Do not read the review file.
+-   - On `VERDICT: FAIL`: read the file the `REVIEW:` line names and fix the plan file once, then go to step 4. Dispatch no second review. Fix the critical problems only, and keep the format of step 2. Take from the review only:
++   - On `VERDICT: PASS`: continue with step 4 at once. Do not read the review file.
++   - On `VERDICT: FAIL`: read the file the `REVIEW:` line names and fix the plan file once, then continue with step 4. Fix the critical problems only, and keep the format of step 2. Take from the review only:
+      - a fact proven in the code with its path: a corrected path or a corrected fact about the code;
+      - a change of layout: reordering stages, or adding a stage for a behaviour the conversation already settled.
+      A finding whose fix needs a choice between behaviours stays unfixed: the plan stays as written at that place.
+-   - No `VERDICT:` line, or a failed dispatch: the plan stays unchanged. Dispatch no second review and go to step 4.
+-4. Call `ExitPlanMode`. Whatever the review returned, the skill asks the user nothing and ends no turn before this call. In the message that calls it, add one line of text that names the unfixed problems. On a return with no `VERDICT:` line, or on a failed dispatch, that one line says the plan review returned no verdict instead. A passing review adds no line.
++   - No `VERDICT:` line, or a failed dispatch: the plan stays unchanged, and the line of step 4 says the plan review returned no verdict instead.
++4. Call `ExitPlanMode`. Whatever the review returned, the skill asks the user nothing and ends no turn before this call. In the message that calls it, add one line of text: the unfixed problems, or, for the case of step 3's last bullet, that the plan review returned no verdict. A passing review adds no line.
