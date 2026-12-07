@@ -62,7 +62,7 @@
         3
       ],
       "extra": [],
-      "sha": null,
+      "sha": "0ba23deebe53d84dcb69e07d2fc7366ce30a0265",
       "fix": null,
       "previous": null,
       "report": null,
@@ -70,11 +70,11 @@
       "notes": []
     },
     "5": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [
         3,
