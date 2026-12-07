@@ -1,11 +1,31 @@
 # Outcome: Podziały według czytelnika (faza P2)
 
+## Summary
+
+Delivered: R1-R14. Skill `intent` czyta reguły `## Parts` i `## Next phase` z `references/parts.md` i `references/next-phase.md` tylko pod ich warunkiem (R2-R5). `plan-mapper` czyta reguły swojego trybu z pliku z linii `lens:` (`lens-code.md`, `lens-tests.md` w referencjach planera), a skill `planner` wysyła mappera ze ścieżkami tych plików (R6-R11). `qa-format.md` nie opisuje już sekcji `## Automation`, a `## Never write these` ma trzeci punkt o niej (R12-R14).
+Not delivered: none
+Spec drift: none
+Next: pięć testów nadal czerwonych, jak przed zmianą (D7), błędy środowiska Windows, niezwiązane z tą zmianą: cztery w `tests/scripts/pr-facts.test.ts` (`EPERM` przy symlinku i trzy następcze `TypeError`) oraz jeden w `tests/skills/setup/scripts/branching.test.ts` (ukośniki w ścieżce). Pamięć zasugerowała zmianę w głównym `CLAUDE.md` ("`planner` -> two `plan-mapper` (lens `code`, `tests`)" na wskazanie ścieżki pliku `lens-code.md` lub `lens-tests.md`), czeka na osobną zmianę po trzech fazach. Faza P3 (przeredagowanie i drobne cięcia) nie jest zbudowana: `/viber:intent <outcome>`.
+
 ## Tasks
 
 - T1 - Przenieś reguły Parts skilla intent do references/parts.md: done 71fd417
 - T2 - Przenieś reguły Next phase skilla intent do next-phase.md: done 7e7cbc0
-- T3 - Podaj mapperowi reguły trybu plikiem z linii lens: done
+- T3 - Podaj mapperowi reguły trybu plikiem z linii lens: done 5a946ec
 - T4 - Usuń sekcję Automation z qa-format.md: done 5fe7f79
+
+## Notes
+
+### Close
+
+- tests | failing after 2 repair rounds:
+  - Critical | tests/scripts/pr-facts.test.ts | Test | with no node on the PATH the block is today's: EPERM: operation not permitted, symlink (Windows, no symlink right) | node --test "tests/scripts/pr-facts.test.ts"
+  - Critical | tests/scripts/pr-facts.test.ts | Test | a node that writes to stderr and exits non-zero: TypeError: Cannot read properties of undefined (reading 'split') at runWithNode line 261 | node --test "tests/scripts/pr-facts.test.ts"
+  - Critical | tests/scripts/pr-facts.test.ts | Test | a node that prints a target and a number and then exits non-zero: TypeError: Cannot read properties of undefined (reading 'split') at runWithNode line 261 | node --test "tests/scripts/pr-facts.test.ts"
+  - Critical | tests/scripts/pr-facts.test.ts | Test | a node that exits 0 with an empty output: TypeError: Cannot read properties of undefined (reading 'split') at runWithNode line 261 | node --test "tests/scripts/pr-facts.test.ts"
+  - Critical | tests/skills/setup/scripts/branching.test.ts | Test | setup asks nothing about a viber.yml that differs only by the group: path mismatch, actual "C:/Projects/viber/viber/..." vs expected "C:\\Projects\\viber/viber/..." | node --test "tests/skills/setup/scripts/branching.test.ts"
+- memory | suggested for the root CLAUDE.md:
+  - "`planner` -> two `plan-mapper` (lens `code`, `tests`)" -> `planner` -> two `plan-mapper` (`lens:` is the path of `skills/planner/references/lens-code.md` or `lens-tests.md`)
 
 ## Phases
 
