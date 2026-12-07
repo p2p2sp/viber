@@ -1,7 +1,5 @@
 # CLAUDE.md nodes
 
-The rules of the `CLAUDE.md` nodes and sections below the root: the test a fact must pass, what a node never holds and when a node exists.
-
 ## Fact test
 
 A fact belongs in a node or a section only when all four hold:

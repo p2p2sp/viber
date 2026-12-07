@@ -1,11 +1,8 @@
 # Root CLAUDE.md
 
-The rules of a project's root `CLAUDE.md`: the principle it follows, what it holds, what it never holds, where its commands come from and its limit.
-
 ## Principle
 
 - A `CLAUDE.md` holds only knowledge that is not directly visible in the repository. Example: an external service that a module inherits and uses, which the code does not record.
-- Descriptions of the technology stack, of the directory structure and of standard import paths are superfluous: the code shows them, and they burden the context. Leave them out.
 - The project sentence and the three commands below are the only exceptions to this principle.
 
 ## Contents
