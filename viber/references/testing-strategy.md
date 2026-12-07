@@ -21,7 +21,7 @@ Which tests a change earns and at which layer. Unit tests carry the logic; each 
 - An edge case earns a test only where it flips a decision's outcome.
 - A bug fix earns one test that fails without the fix.
 - Never test what the compiler, type checker or linter rejects, framework or library behaviour, a constant, a default, a name, the shape of data, or what a user interface renders.
-- One regression, one test: variants of one input go in the framework's parameterised form.
+- One regression, one test: variants of one input go in the framework's parameterised form, in unit and composite tests only. An integration test is never parameterised (`integration-tests.md`).
 
 ## Tests worth keeping
 

@@ -10,7 +10,7 @@ Whether the tests would catch a real regression, and whether they cost more than
 - `untested-error-paths`: catch blocks, error returns, validation rejections and off-by-one limits on a critical flow that no test reaches.
 - `flaky-tests`: async waits, sleeps, the real clock, timezone or locale, randomness, unordered collections, the network; state a test leaves for the next (env vars, globals, fake timers, spies or patches never restored) or parallel workers share (ports, files, database rows); a retry setting masking any of these.
 - `dead-tests`: `skip`, `only`, `todo`, `xfail`, `@Disabled` or `#[ignore]` hiding a regression; a stray `.only` silently running nothing else; a test the runner never collects: outside the discovery pattern, a name the runner ignores, a duplicate name shadowing an earlier test, an `async` test under a synchronous runner, a JUnit 4 `@Test` on the JUnit 5 platform.
-- `wasteful-tests`: redundant: two tests failing on exactly the same regressions, or variants of one input outside a parameterised form. Trivial: a test that fails on a refactor keeping the observed behaviour, or catches no bug: it reaches a private member, uses reflection or tests an internal class on its own; it matches the source text of the code under test; it asserts what the compiler, type checker, linter or schema rejects, framework or third-party library behaviour, a value true by construction, the shape of data, a count of fields, members or entries, an export, a registration, a constant, default or name, or the markup a user interface renders. Misplaced: a decision only an integration test asserts, though a unit or component test could reach it; where integration tests exceed about a tenth of a suite, hunt their decisions first.
+- `wasteful-tests`: redundant: two tests failing on exactly the same regressions, or variants of one input outside a parameterised form in the unit or composite layer. Trivial: a test that fails on a refactor keeping the observed behaviour, or catches no bug: it reaches a private member, uses reflection or tests an internal class on its own; it matches the source text of the code under test; it asserts what the compiler, type checker, linter or schema rejects, framework or third-party library behaviour, a value true by construction, the shape of data, a count of fields, members or entries, an export, a registration, a constant, default or name, or the markup a user interface renders. Misplaced: a decision only an integration test asserts, though a unit or component test could reach it; an integration test parameterised by its input, every row one more run against the dependency; where integration tests exceed about a tenth of a suite, hunt their decisions first.
 
 ## Excluded
 
@@ -31,7 +31,7 @@ Whether the tests would catch a real regression, and whether they cost more than
 - `hollow-assertions`: the assertion quoted, and why it never runs or cannot fail.
 - `flaky-tests`: the source of nondeterminism, quoted with its line.
 - `dead-tests`: the skip marker, or the runner's collection rule quoted from its config and the reason the test falls outside it.
-- `wasteful-tests`: redundant: the second test, quoted, and why both fail on the same regressions. Trivial: a change keeping the observed behaviour that fails the test. Misplaced: the integration test's assertion quoted, and no unit or component test asserting the decision.
+- `wasteful-tests`: redundant: the second test, quoted, and why both fail on the same regressions. Trivial: a change keeping the observed behaviour that fails the test. Misplaced: the integration test's assertion quoted, and no unit or component test asserting the decision; for a parameterised one, its parameterising line quoted, its row count and the decision the rows vary.
 - Never claim a test result: no test was run.
 
 ## Severity
@@ -40,5 +40,5 @@ Set by how critical the behaviour escaping the tests is, not by the kind of smel
 
 - 9-10: a mutant survives or a flake hides in auth, security, money, data loss, migrations or concurrency safety; a stray `.only` or skip disables a critical suite.
 - 7-8: a mutant survives in core business logic that would cause user-facing errors; a flaky test gates merges on the main branch.
-- 4-6: an untested error path or boundary with limited impact; a skip hides a known regression in non-critical code; a core decision proven only in the integration layer, or redundant integration tests.
+- 4-6: an untested error path or boundary with limited impact; a skip hides a known regression in non-critical code; a core decision proven only in the integration layer, or redundant or parameterised integration tests.
 - 1-3: redundant or trivial tests in the fast tier.

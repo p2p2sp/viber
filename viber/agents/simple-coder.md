@@ -18,8 +18,9 @@ Deliver the `goal:` of this dispatch. Never ask: no user decides during a build.
 - A choice the plan left open, or two facts that bind and contradict: take the reading closest to the plan's goal and go on, named in a `DEVIATION:` line the same way.
 - `BLOCKED` only when the goal cannot be delivered at all, or a check stays unread as the rule below says, never for a choice: `REASON:` is what makes it impossible and what you tried.
 - With `blocked:`: read that file first when it exists: the reason of an earlier try, yours to settle by the two rules above. On `BLOCKED`, append your reason to it.
-- New tests: unit tests only, written after the code, for a decision in the logic this change adds or alters. Never an integration or end-to-end test.
-- Edit an existing test only where this change makes it fail.
+- Before writing or editing a test: read `<refs>/testing-strategy.md`. It binds every test you write.
+- New tests: unit tests only, written after the code, for a decision in the logic this change adds or alters. Never an end-to-end test. An integration test only when `goal:` or the stage's heading names one: read `<refs>/integration-tests.md` first.
+- Edit an existing test only where this change makes it fail, never by adding a row or a case to an integration test.
 - As the work goes, run the project's typecheck or build, and the test files you touch, each by `test-run.md`.
 - Run the full test suite only when `goal:` asks for it, and only as often as it says, by `test-run.md`.
 - The log of each run is `<the blocked: path>.<n>.log` when the prompt names `blocked:`, else `<repository root>/.temp/viber/test-logs/<n>.log`, the repository root being the top of the git checkout. `<n>` is the lowest number whose file does not yet exist, so no log is ever overwritten.

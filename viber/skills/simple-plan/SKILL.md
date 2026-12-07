@@ -20,6 +20,7 @@ Hand the confirmed understanding to a fresh context as a plan. Plan mode's own w
    - With parts: after the facts, `## Phases`: the facts shared by the phases, then every phase in build order as a heading `### P<n> - <title>`, ` (built)` appended to a built one, followed by its behaviours as `- ` lines. The facts and stages carry the current phase only, the first one not marked built.
    - After the facts, one heading `## <n>. <goal>` per stage, numbered from 1 in order, and under it a line `Files: <paths, comma-separated>` only when the conversation named the files of that stage. Nothing else goes under a heading.
    - Each stage a part a sub-agent can finish and check alone, ordered so a stage needs only the stages before it. A plan that fits one stage gets one.
+   - No stage is only tests and no goal names a test, bar a test the conversation settled: an integration test is its own stage, and only then. The coder writes the unit tests its stage earns.
 3. Dispatch `viber:simple-reviewer` exactly once for this plan, whichever skill invoked you. Its prompt holds these two lines, where `<session-id>` is the manifest's `<session-id>`:
    ```
    plan: <the path of the plan file>

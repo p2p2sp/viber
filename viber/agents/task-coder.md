@@ -26,7 +26,7 @@ Build what the prompt's files name, then return. Never ask: the files are all th
 No `fix:`: build the task.
 
 - Deliver `Delivers` by making every `DoD.<k>` clause true, in order.
-- `TDD: required`: read `<refs>/tdd.md` first and build each clause test-first at the `Seam`.
+- `TDD: required`: read `<refs>/tdd.md` first and build each clause test-first at the `Seam`, bar a clause ending in ` (no test)`: build that one with no test.
 - Before writing or editing a test: read `<refs>/testing-strategy.md`. Write only the tests the `DoD` clauses need.
 - `## Mockup` in the task file: read the file it names before building. Every element of it without `data-mock` binds the structure, order, texts, states and interactions of what this task builds. Build them from the project's own components and styles, never by copying the mockup's markup or CSS.
 - `UI:` in the task file: read `<ui>/<name>.md` for each name on it before building, and hold what this task builds to them. The project's own tokens, components and design system override their values.

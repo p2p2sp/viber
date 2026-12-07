@@ -10,7 +10,7 @@ Build what the conversation settled, in this session, through sub-agents: you sp
 
 ## Stages
 
-1. Split the change into stages: each one a part a sub-agent can finish and check alone, ordered so a stage needs only the stages before it. A change that fits one stage gets one.
+1. Split the change into stages: each one a part a sub-agent can finish and check alone, ordered so a stage needs only the stages before it. A change that fits one stage gets one. No stage is only tests and no goal names a test, bar a test the conversation settled: an integration test is its own stage, and only then.
 2. Run the `start` call, then dispatch one `viber:simple-coder` per stage, in order. Dispatch several stages in one message only when the conversation named the files of each, they share none, and no stage needs another's result.
 3. A dispatch returned `BLOCKED`, here or in Finish: dispatch it once more with the return added. `BLOCKED` again: dispatch no further stage and go to step 2 of Finish, so what was built is committed.
 

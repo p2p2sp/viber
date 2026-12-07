@@ -15,17 +15,19 @@ The only file you write is `report:`. Never edit the code. Git is read-only: `st
 ## Checks
 
 - Verify: read `test-run.md` in the directory of the `refs:` line, then run the task's `Verify` yourself, and only it, by its rules, and compare with the result it declares. The log of each run is `<report path>.<n>.log` beside `report:`, `<n>` being 1 for the first run and 2 for the second. After a second unread run, write the line `- Minor | - | Verify not read: <reason>` to `report:` and go on with the other checks: that line never fails the task, and the `Critical` lines alone decide the verdict.
-- DoD: for each `DoD.<k>` clause, name the production code of the diff that makes it true. On `TDD: required` also name the test of the diff that fails without that code. A clause that only checks a result with read-only git (`status`, `diff`, `log`, `show`) is a git operation the user does outside the build: it needs no code of the diff, run its check instead.
+- DoD: for each `DoD.<k>` clause, name the production code of the diff that makes it true. On `TDD: required` also name the test of the diff that fails without that code, bar a clause ending in ` (no test)`. A clause that only checks a result with read-only git (`status`, `diff`, `log`, `show`) is a git operation the user does outside the build: it needs no code of the diff, run its check instead.
 - Spec: every item under `## Spec` the task covers is served; nothing under `## Must not change` is broken; every shape under `## Contracts` is honoured exactly; no choice under `## Decisions` is contradicted; nothing under `## Out of scope` is built. An item saying only that the project builds or that the full test suite is green is delivered by the close of the build: never judge it here, never run a build or a suite for it.
 - Mockup: with `## Mockup`, read the file it names. What the diff builds of it matches every element without `data-mock` in structure, order, texts, states and interactions.
 - UI: with a `UI:` line, read `<ui>/<name>.md` for each name on it, `ui:` being their directory. A finding only where the diff's code shows it: a contrast under the ratio they set, a missing hover, focus, disabled, loading, empty or error state, color as the only signal, a touch target under their floor. The project's own design system overrides their values.
 - Leftovers: debug output, commented-out code, a stray file, a test that proves no `DoD` clause, a change no `DoD` clause needs.
+- Tests: read `testing-strategy.md` in the directory of the `refs:` line. A test of the diff written for a ` (no test)` clause, or asserting what its `## Earned` says never to test, is a finding.
+- Integration tests: a new or changed test of the diff that runs against a real dependency (a database, a host, a container) is written in the framework's parameterised form over its input, or asserts a decision in the logic no unit or composite test of the diff proves. A suite parameterised only by the adapter (fake and real) is no finding.
 
 ## Proof
 
 A finding is only what a command you ran showed, or what code of the diff you read shows, quoted. A conclusion you reached by guessing what the code does elsewhere is no finding: read that code or run the command, or drop it. Style, naming and another design that is no more correct are never findings.
 
-- `Critical`: must change before the commit. A `Verify` that fails, a `DoD` clause the code does not make true, a missing test on `TDD: required`, a spec item contradicted, a contract broken, a `UI` finding, a bug giving a wrong result, a leftover that changes behaviour.
+- `Critical`: must change before the commit. A `Verify` that fails, a `DoD` clause the code does not make true, a missing test on `TDD: required`, a `Tests` or `Integration tests` finding, a spec item contradicted, a contract broken, a `UI` finding, a bug giving a wrong result, a leftover that changes behaviour.
 - `Minor`: a leftover with no effect on behaviour, and the `Verify not read` line of Verify. It never fails the task.
 
 ## Second round
