@@ -93,3 +93,29 @@ describe("plan.sh adr", () => {
     assert.deepEqual({ stdout: missing.stdout, exit: missing.exit }, { stdout: "", exit: 0 });
   });
 });
+
+const OLD_SUPERSEDED = "# Use two queues\nStatus: superseded by docs/adr/20261207-queue.md (2026-12-07)\nWe used two queues. Old.\nRejected: none - n/a\n";
+const OLD_ADDENDUM = "# Workers\nStatus: accepted (2026-01-01)\nOne worker. Fine.\n\nAddendum (2026-12-07): see docs/adr/20261207-queue.md for the queue.\n";
+const OLD_MULTI = "# Many\n\n### First\nStatus: accepted (2026-01-01)\nA thing.\n\n### Second\nAnother thing.\n\nAddendum (2026-12-07): Second - superseded by docs/adr/20261207-queue.md\n";
+const OLD_MULTI_DEPRECATED = OLD_MULTI.replace("Second - superseded by docs/adr/20261207-queue.md", "Second - deprecated, replaced by docs/adr/20261207-queue.md");
+
+describe("plan.sh adr joined rewrites", () => {
+  it("lists a rewrite superseded by a staged record as an also line under that record, with no line of its own", () => {
+    const listed = adr({ "20261207-queue.md": RECORD, "0001-old.md": OLD_SUPERSEDED });
+    assert.equal(
+      listed.stdout,
+      "ADR: 20261207-queue.md | Use one queue | We need ordering. | Rejected: a queue per tenant - ordering across tenants breaks\n  also: 0001-old.md | superseded\n",
+    );
+  });
+
+  it("joins a rewrite naming the staged record in an Addendum paragraph, with its kind of change", () => {
+    const lines = adr({ "20261207-queue.md": RECORD, "0002-workers.md": OLD_ADDENDUM, "0003-many.md": OLD_MULTI, "0004-dep.md": OLD_MULTI_DEPRECATED }).stdout.trim().split("\n");
+    assert.deepEqual(lines.slice(1), ["  also: 0002-workers.md | addendum", "  also: 0003-many.md | superseded", "  also: 0004-dep.md | deprecated"]);
+    assert.equal(lines.length, 4);
+  });
+
+  it("prints one also line per rewrite under the one ADR line of the record", () => {
+    const lines = adr({ "20261207-queue.md": RECORD, "0001-old.md": OLD_SUPERSEDED, "0002-workers.md": OLD_ADDENDUM }).stdout.trim().split("\n");
+    assert.deepEqual(lines.map((line) => line.split(" | ")[0]), ["ADR: 20261207-queue.md", "  also: 0001-old.md", "  also: 0002-workers.md"]);
+  });
+});

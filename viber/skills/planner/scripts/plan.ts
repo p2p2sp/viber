@@ -130,8 +130,15 @@
  *             `# ` line, <decision sentence> the first sentence of the
  *             paragraph after the `Status:` line, <option> the text after
  *             `Rejected: `. A field the record does not hold is `?` and the
- *             record is still listed. An empty or missing <adr dir> prints
- *             nothing. Writes nothing.
+ *             record is still listed. A rewritten old record whose `Status:`
+ *             line reads `superseded by docs/adr/<new>`, or whose `Addendum`
+ *             paragraph names `docs/adr/<new>`, <new> being staged, prints no
+ *             line of its own: it is one line `  also: <old file> |
+ *             <superseded|deprecated|addendum>` under the `ADR:` line of
+ *             <new> (an addendum line reading `- superseded by
+ *             docs/adr/<new>` is `superseded`, one reading `- deprecated`
+ *             is `deprecated`), one per rewrite. An empty or missing <adr dir>
+ *             prints nothing. Writes nothing.
  *     order : for a landed plan, one `wave <k>: T<n> T<n>` line per wave, then
  *             per task `T<n> | model: <m> | tdd: <value> | integration:
  *             true|false | after: none | T<n>, T<n> (file)`, `(file)` marking

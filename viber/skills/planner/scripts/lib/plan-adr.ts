@@ -1,6 +1,7 @@
 /*
  * plan-adr.ts - what the user is shown of the decision records the adr agent
- * staged: one `ADR:` line per new record. The contract lives in the header of
+ * staged: one `ADR:` line per new record, and under it one `  also:` line per
+ * rewritten old record that names it. The contract lives in the header of
  * ../plan.ts.
  */
 
@@ -37,10 +38,43 @@ export function adrLine(file: string, text: string): string {
   return `ADR: ${file} | ${title} | ${decision} | Rejected: ${rejected}`;
 }
 
-/** The `ADR:` lines of every `.md` record in the adr directory; none when it is empty or absent. */
+/** The kind of change of a rewrite. */
+type Kind = "superseded" | "deprecated" | "addendum";
+
+/** A record name after `docs/adr/` in a line. */
+const NAMED = /docs\/adr\/([^\s)]+\.md)/g;
+
+/** The records a rewrite names in its `Status:` line or an `Addendum` paragraph, each with the kind of change that line states; none for a new record. */
+function namedBy(text: string): Map<string, Kind> {
+  const named = new Map<string, Kind>();
+  for (const line of text.replaceAll("\r", "").split("\n")) {
+    let kind: Kind | null = null;
+    if (/^Status:\s*superseded by /.test(line)) kind = "superseded";
+    else if (/^Addendum \(/.test(line)) kind = / - superseded by docs\/adr\//.test(line) ? "superseded" : / - deprecated\b/.test(line) ? "deprecated" : "addendum";
+    if (kind === null) continue;
+    for (const match of line.matchAll(NAMED)) if (!named.has(match[1])) named.set(match[1], kind);
+  }
+  return named;
+}
+
+/**
+ * The lines of every `.md` record in the adr directory; none when it is empty or absent. A rewrite naming a staged
+ * record is no line of its own: it is an `  also: <old file> | <kind>` line under the `ADR:` line of that record.
+ */
 export function adrLines(dir: string, fs: Fs): string[] {
-  return fs
+  const records = fs
     .list(dir)
     .filter((name) => name.endsWith(".md"))
-    .map((name) => adrLine(name, fs.readText(`${dir}/${name}`) ?? ""));
+    .map((name) => ({ name, text: fs.readText(`${dir}/${name}`) ?? "" }));
+  const staged = new Set(records.map((record) => record.name));
+  const joined = new Map<string, string[]>();
+  const rewrites = new Set<string>();
+  for (const { name, text } of records) {
+    for (const [target, kind] of namedBy(text)) {
+      if (target === name || !staged.has(target)) continue;
+      rewrites.add(name);
+      joined.set(target, [...(joined.get(target) ?? []), `  also: ${name} | ${kind}`]);
+    }
+  }
+  return records.flatMap(({ name, text }) => (rewrites.has(name) ? [] : [adrLine(name, text), ...(joined.get(name) ?? [])]));
 }
