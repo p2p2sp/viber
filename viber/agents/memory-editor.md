@@ -34,7 +34,7 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 
 ## Brief
 
-- A brief with `target:` (`mode: update`, `mode: rewrite`, a send-back with `back:` too): read `<refs>/claude-md-nodes.md` first, before any other step. Never in `mode: root`.
+- A brief with `target:` (`mode: update`, `mode: rewrite`, a send-back with `back:` too): read `<refs>/claude-md-nodes.md` first, before any other step. In `mode: root` read only its Couplings section.
 - `mode: update`: verify each existing node and section of `target:`, compress it. Take a new fact only from a `spec.md`, an `outcome.md` of the archive (`specs:`) or an ADR record (`adr:`): the reason of a decision, a constraint, a `Root cause`. From the code, take a new fact only as a coupling no test guards (Couplings section of `<refs>/claude-md-nodes.md`). Beyond those sources the code serves only to disprove a line.
 - `mode: rewrite`: `prepare` deleted the nodes and sections of `target:`. Write them anew by the same conditions and placement as in `update` (Nodes and sections, the Fact test and the New node section of `<refs>/claude-md-nodes.md`, Proof, Write), taking facts only from the sources `update` takes new facts from.
 - `mode: root` or `root: verify`: read `<refs>/memory-root.md` and follow it for the root `CLAUDE.md`.
