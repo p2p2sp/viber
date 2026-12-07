@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # plan.sh - names the work files of a plan, checks a plan draft, lands it as
-# the plan and orders its tasks: the wrapper that runs plan.ts beside it.
+# the plan, orders its tasks and lists the decision records staged for it: the
+# wrapper that runs plan.ts beside it.
 #
 # Every rule and every stdout line live in plan.ts and lib/, never here, so the
 # planner skill and the plan gate keep this call line.
@@ -12,7 +13,8 @@
 #   env    : PATH must resolve `node` (22.18 or newer, which runs a .ts file).
 #   file   : plan.ts beside it and lib/ beside it.
 #   writes : what plan.ts writes: the plan file of `land`; `paths` removes the
-#            staged decision records of the spec's run.
+#            staged decision records of the spec's run; `drop` removes the
+#            named files of <adr dir>.
 #   stdout : what plan.ts prints.
 #   stderr : what plan.ts prints when the exit is 2.
 #   exit   : that of plan.ts: 0, 1 or 2. 127 with no `node` on PATH.

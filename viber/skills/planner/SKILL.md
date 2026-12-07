@@ -16,8 +16,12 @@ Turn the spec at `$ARGUMENTS` into a checked, reviewed plan. Agents map the code
 
 1. Run `plan.sh paths "<spec>"`. Its `draft:`, `code-map:`, `tests-map:` and `review:` lines are the paths this run hands to its agents.
 2. Dispatch `viber:plan-mapper` twice in one message: `spec: <spec>`, `lens: ${CLAUDE_SKILL_DIR}/references/lens-code.md`, `map: <the code-map: path>`, and `spec: <spec>`, `lens: ${CLAUDE_SKILL_DIR}/references/lens-tests.md`, `map: <the tests-map: path>`. Each returns `MAP: <path>`.
-   - `paths` printed an `adr:` line: dispatch `viber:adr` in that same message with `spec: <spec>`, `out: <the adr: path>` and `stamp: <the stamp: value>`. Its return changes no step.
+   - `paths` printed an `adr:` line: dispatch `viber:adr` in that same message with `spec: <spec>`, `out: <the adr: path>` and `stamp: <the stamp: value>`.
 3. Run `plan.sh maps "<code-map>" "<tests-map>"`. On `CONFLICT:` lines ask the Conflict question with those lines, then on `OVER:` lines the Size question with those lines.
+4. Only when `paths` printed an `adr:` line and the run goes on: run `plan.sh adr "<the adr: path>"`. Its `ADR:`, `also:` and `CHANGE:` lines are the groups; no group, no question. Ask the ADR question per group, up to 4 groups in one `AskUserQuestion` call, the rest in the next call.
+   - "Save": the group stays staged.
+   - Any other answer (a dismissed dialog, Other, no answer): the group is dropped. Once every answer is in, run `plan.sh drop "<the adr: path>" "<file>" ...` once, if any group was dropped: one file per dropped group, the `ADR:` line's file for an `ADR:` group (its `also:` rewrites go with it), the group's own file for a `CHANGE:` group. Ask nothing more, ignore its `DROPPED:` and `MISSING:` lines.
+   - Then the Draft step.
 
 ## 2. Draft
 
@@ -65,6 +69,17 @@ options:
     description: "Stop here, cut the spec into smaller ones, plan each"
   - label: "Plan it whole"
     description: "Go on with one plan of this size"
+
+ADR (one per group; a `?` field shows verbatim, no added text)
+header: "ADR"
+question: "<title>: <decision sentence>. Rejected option: <rejected>. Save this record?"
+  - an ADR: group with `also:` lines adds one suffix: " Also changes docs/adr/<old1>: <kind1>; docs/adr/<old2>: <kind2>." (one line: " Also changes docs/adr/<old>: <kind>.")
+  - a CHANGE: group: question: "Change to docs/adr/<old>: <kind> - <sentence>. Apply?"
+options:
+  - label: "Save"
+    description: "The record lands in docs/adr/ when the build starts"
+  - label: "Drop"
+    description: "The record is removed, the plan is written without it"
 
 Refused
 header: "Plan"

@@ -2,7 +2,7 @@
 
 ## Tasks
 
-- T1 - Ask the user about each staged ADR group in the planner: todo
+- T1 - Ask the user about each staged ADR group in the planner: done
 
 ## Phases
 
