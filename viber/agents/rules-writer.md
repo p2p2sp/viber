@@ -16,7 +16,6 @@ Read `spec:` and `changes:`. `changes:` holds one `<status><tab><path>` line per
 ## Scope
 
 - Write only files under `.claude/rules/viber/` and the `rules notes:` file. A script leaves out every other path.
-- Never write a rule outside `.claude/rules/viber/`: those rules are the user's.
 - Never add a file or a line to any rule.
 - Never judge whether a rule should exist.
 - Hold the net growth of the files under `.claude/rules/viber/` to 200 bytes a build, a file the user changed before the build not counted: a corrected sentence may run longer, new text beyond that does not fit.
