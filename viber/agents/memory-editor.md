@@ -29,7 +29,7 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 
 ## Couplings
 
-- A guarded coupling is cut from the existing nodes and sections of `target:` and never written.
+- A guarded coupling (Couplings section of `<refs>/claude-md-nodes.md`) is cut from the existing nodes and sections of `target:` and never written.
 - A coupling for which no such test file is found stays, or may be written.
 
 ## Brief
