@@ -29,7 +29,7 @@ It returns `STATUS: DONE` or `STATUS: BLOCKED`, with `FILES:`, `CHECK:`, a `DEVI
 
 ## Returns
 
-A return is interim when its completion notification carries this harness note, verbatim: "This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports, and the same task-id notifies again if it does; the result below may be interim."
+A return is interim when the harness note in its completion notification ends with the sentence "the result below may be interim."
 
 - An interim return with a `STATUS:` line is final: take that word as the agent's return.
 - An interim return with no `STATUS:` line is not its return: wait for the agent's next return, which is its return. The wait has no time limit. Never time out, nudge or message a waiting agent, and never dispatch it again.

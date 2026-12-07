@@ -130,12 +130,12 @@
       "notes": []
     },
     "9": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T9.coder.1",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
@@ -172,7 +172,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "9fba9871b48a0788101ee78d850bffefa8448263",
       "fix": null,
       "previous": null,
       "report": null,
