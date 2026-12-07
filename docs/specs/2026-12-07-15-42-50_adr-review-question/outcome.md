@@ -1,8 +1,15 @@
 # Outcome: ADR review question in the planner (phase P2)
 
+## Summary
+
+Delivered: R1-R15. The planner now runs `plan.sh adr` when `plan.sh paths` printed an `adr:` line, asks one ADR question per staged group (at most 4 per call, `Save` or `Drop`, with the `also:` suffix and the `CHANGE:` form), and drops every group not saved with one `plan.sh drop` call. The "Its return changes no step" line is gone, and the `CLAUDE.md` entries and the `plan.sh` header are updated.
+Not delivered: none
+Spec drift: none
+Next: nothing
+
 ## Tasks
 
-- T1 - Ask the user about each staged ADR group in the planner: done
+- T1 - Ask the user about each staged ADR group in the planner: done 03db8d1
 
 ## Phases
 
@@ -21,7 +28,7 @@ Shared facts:
 - After `drop`, `land` writes no `ADR:` for a removed file.
 - Tests in `plan-run.test.ts`; the header of `plan.ts` and `CLAUDE.md` state both calls.
 
-### P2 - Question in the planner
+### P2 - Question in the planner (built)
 - Asked after `plan.sh maps` and the Conflict and Size questions, before the draft.
 - No question when nothing is staged; "Fix the spec" or "Split the spec" ends the run with no ADR question.
 - At most 4 groups per `AskUserQuestion` call (the tool's cap), one question per group, further groups in the next call.
