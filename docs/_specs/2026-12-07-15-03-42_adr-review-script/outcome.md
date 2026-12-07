@@ -4,8 +4,8 @@
 
 - T1 - List staged new ADR records with plan.sh adr: done 0383821
 - T2 - Join rewrites naming a staged record to its group: done 074c756
-- T3 - List rewrites naming no staged record as CHANGE groups: done
-- T4 - Remove a dropped ADR group with plan.sh drop: todo
+- T3 - List rewrites naming no staged record as CHANGE groups: done 005debd
+- T4 - Remove a dropped ADR group with plan.sh drop: done
 
 ## Phases
 

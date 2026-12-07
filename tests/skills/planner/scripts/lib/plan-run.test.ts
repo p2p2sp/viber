@@ -139,3 +139,78 @@ describe("plan.sh adr rewrite-only groups", () => {
     );
   });
 });
+
+const STAGED = `${ROOT}/.temp/viber/run1/adr`;
+
+/** A stateful fake file system holding the staged records, the spec, a draft and a map; calls share it. */
+function session(records: Record<string, string>): { run: (argv: string[]) => { stdout: string; exit: number }; staged: () => string[]; files: Map<string, string> } {
+  const files = new Map<string, string>([
+    [`${ROOT}/draft.md`, `# T\n\n${TASKS}`],
+    [SPEC, "# S\n\n## Requirements\n\n- R1: x\n\n## Decisions\n\n- D1: y\n"],
+    [`${ROOT}/map.md`, "src/a.ts | x | R1\n"],
+    ...Object.entries(records).map(([name, text]) => [`${STAGED}/${name}`, text] as [string, string]),
+  ]);
+  const fs = {
+    readText: (path: string) => files.get(path) ?? null,
+    writeText: (path: string, text: string) => {
+      files.set(path, text);
+      return true;
+    },
+    list: (dir: string) => [...files.keys()].filter((path) => path.startsWith(`${dir}/`) && !path.slice(dir.length + 1).includes("/")).map((path) => path.slice(dir.length + 1)).sort(),
+    remove: (path: string) => {
+      files.delete(path);
+    },
+  };
+  const ports = { fs, tree: { root: () => ROOT, files: () => ["src/a.ts", "tests/a.test.ts"] }, clock: { now: () => new Date(0) } };
+  return { run: (argv) => runPlan(argv, ROOT, ports), staged: () => fs.list(STAGED), files };
+}
+
+const ALL = { "20261207-queue.md": RECORD, "0001-old.md": OLD_SUPERSEDED, "0002-workers.md": OLD_ADDENDUM, "20261208-other.md": RECORD.replace("Use one queue", "Other") };
+
+describe("plan.sh drop", () => {
+  it("removes a staged new record and prints DROPPED", () => {
+    const s = session({ "20261207-queue.md": RECORD, "20261208-other.md": ALL["20261208-other.md"] });
+    const dropped = s.run(["drop", STAGED, "20261207-queue.md"]);
+    assert.deepEqual({ stdout: dropped.stdout, exit: dropped.exit }, { stdout: "DROPPED: 20261207-queue.md\n", exit: 0 });
+    assert.deepEqual(s.staged(), ["20261208-other.md"]);
+  });
+
+  it("removes the rewrites joined to a dropped new record and prints one DROPPED line per file", () => {
+    const s = session(ALL);
+    const dropped = s.run(["drop", STAGED, "20261207-queue.md"]);
+    assert.equal(dropped.exit, 0);
+    assert.deepEqual(dropped.stdout.trim().split("\n").sort(), ["DROPPED: 0001-old.md", "DROPPED: 0002-workers.md", "DROPPED: 20261207-queue.md"]);
+    assert.deepEqual(s.staged(), ["20261208-other.md"]);
+  });
+
+  it("prints MISSING for a file not staged, still removes the others and exits 0", () => {
+    const s = session(ALL);
+    const dropped = s.run(["drop", STAGED, "nope.md", "20261208-other.md"]);
+    assert.equal(dropped.exit, 0);
+    assert.deepEqual(dropped.stdout.trim().split("\n"), ["MISSING: nope.md", "DROPPED: 20261208-other.md"]);
+    assert.ok(!s.staged().includes("20261208-other.md"));
+    assert.equal(s.staged().length, 3);
+  });
+
+  it("removes only a named joined rewrite and leaves its new record staged", () => {
+    const s = session(ALL);
+    const dropped = s.run(["drop", STAGED, "0001-old.md"]);
+    assert.deepEqual({ stdout: dropped.stdout, exit: dropped.exit }, { stdout: "DROPPED: 0001-old.md\n", exit: 0 });
+    assert.deepEqual(s.staged(), ["0002-workers.md", "20261207-queue.md", "20261208-other.md"]);
+  });
+
+  it("prints DROPPED once for a file named with its own group", () => {
+    const s = session(ALL);
+    const dropped = s.run(["drop", STAGED, "20261207-queue.md", "0001-old.md"]);
+    assert.deepEqual(dropped.stdout.trim().split("\n").filter((line) => line.endsWith("0001-old.md")), ["DROPPED: 0001-old.md"]);
+  });
+
+  it("lets land write an ADR line only for each file still staged", () => {
+    const s = session(ALL);
+    s.run(["drop", STAGED, "20261207-queue.md"]);
+    const landed = s.run(["land", `${ROOT}/draft.md`, SPEC, `${ROOT}/map.md`, `${ROOT}/plan.md`]);
+    assert.equal(landed.exit, 0);
+    const adrLines = (s.files.get(`${ROOT}/plan.md`) ?? "").split("\n").filter((line) => line.startsWith("ADR:"));
+    assert.deepEqual(adrLines, ["ADR: .temp/viber/run1/adr/20261208-other.md"]);
+  });
+});

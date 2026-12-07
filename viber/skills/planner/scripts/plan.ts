@@ -15,16 +15,16 @@
  * Contract:
  *   argv   : paths <spec> | maps <code map> <tests map> | check <draft> <spec>
  *            <code map> | land <draft> <spec> <code map> <plan> [<issue>] |
- *            order <plan> | adr <adr dir>. <issue> is `#<n>`, `<n>` or a GitHub issue link.
+ *            order <plan> | adr <adr dir> | drop <adr dir> <file>... <issue> is `#<n>`, `<n>` or a GitHub issue link.
  *            A relative path resolves against the cwd, a backslash read as "/".
  *   cwd    : any directory inside the host project: the tree is the work tree
  *            git reports for it, the cwd itself outside a repository.
- *   reads  : the files named in argv (for `adr` the `.md` files of <adr dir>), the tree's file list (tracked and
+ *   reads  : the files named in argv (for `adr` and `drop` the `.md` files of <adr dir>), the tree's file list (tracked and
  *            untracked, ignored left out), and for `check` and `land` the
  *            names in <work>/adr,
  *            <work> being <root>/.temp/viber/<the spec's directory name>.
  *   writes : `land` only <plan>, its directories created; `paths` removes
- *            <work>/adr.
+ *            <work>/adr; `drop` removes the named files of <adr dir>.
  *   stdout :
  *     paths : `draft:`, `code-map:`, `tests-map:`, `review:`, each an absolute
  *             path under <work>/. On a spec holding a `- D<n>: ` item also
@@ -146,6 +146,13 @@
  *             `superseded by docs/adr/<X>`, and no `ADR:` line and no warning.
  *             Lines follow the file names in order. An empty or missing <adr dir>
  *             prints nothing. Writes nothing.
+ *     drop  : `drop <adr dir> <file>...` removes each named <file> of <adr dir>
+ *             together with every rewrite joined to it (the `  also:` lines of
+ *             its `adr` group) and prints `DROPPED: <file>` once per file
+ *             removed. A <file> that is not staged prints `MISSING: <file>`,
+ *             the other files are still removed. A <file> that is a rewrite
+ *             joined to another record removes only itself, that record
+ *             stays. After `drop`, `land` names only the files still staged.
  *     order : for a landed plan, one `wave <k>: T<n> T<n>` line per wave, then
  *             per task `T<n> | model: <m> | tdd: <value> | integration:
  *             true|false | after: none | T<n>, T<n> (file)`, `(file)` marking
@@ -154,7 +161,7 @@
  *             the same literal path of an earlier task.
  *   stderr : one line naming the cause when the exit is 2, the usage on a
  *            call that matches no subcommand.
- *   exit   : 0 on PASS, LANDED, for order, adr and paths; 1 with CONFLICT, OVER, OPEN or
+ *   exit   : 0 on PASS, LANDED, for order, adr, drop (also with a `MISSING:` line) and paths; 1 with CONFLICT, OVER, OPEN or
  *            FIX lines; 2 on bad usage, an <issue> that is none, an unreadable or unwritable file, a
  *            spec with no R item or a plan with no task (stdout empty).
  */

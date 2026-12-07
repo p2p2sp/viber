@@ -1,7 +1,7 @@
 /*
  * plan-adr.ts - what the user is shown of the decision records the adr agent
  * staged: one `ADR:` line per new record, and under it one `  also:` line per
- * rewritten old record that names it. The contract lives in the header of
+ * rewritten old record that names it; and the removal of a dropped group. The contract lives in the header of
  * ../plan.ts.
  */
 
@@ -76,30 +76,64 @@ function changeOf(text: string): { kind: Kind; sentence: string } | null {
   return { kind, sentence: addendum.replace(/^Addendum \([^)]*\):?\s*/, "").trim() || UNKNOWN };
 }
 
-/**
- * The lines of every `.md` record in the adr directory; none when it is empty or absent. A rewrite naming a staged
- * record is no line of its own: it is an `  also: <old file> | <kind>` line under the `ADR:` line of that record. A
- * rewrite naming no staged record is one `CHANGE: <file> | <kind> | <sentence>` line.
- */
-export function adrLines(dir: string, fs: Fs): string[] {
+/** The staged records of the adr directory, which of them are rewrites joined to a new record, and each new record's joined rewrites in file order. */
+function groups(dir: string, fs: Fs): { records: { name: string; text: string }[]; rewrites: Set<string>; joined: Map<string, string[]>; kinds: Map<string, string[]> } {
   const records = fs
     .list(dir)
     .filter((name) => name.endsWith(".md"))
     .map((name) => ({ name, text: fs.readText(`${dir}/${name}`) ?? "" }));
   const staged = new Set(records.map((record) => record.name));
   const joined = new Map<string, string[]>();
+  const kinds = new Map<string, string[]>();
   const rewrites = new Set<string>();
   for (const { name, text } of records) {
     for (const [target, kind] of namedBy(text)) {
       if (target === name || !staged.has(target)) continue;
       rewrites.add(name);
-      joined.set(target, [...(joined.get(target) ?? []), `  also: ${name} | ${kind}`]);
+      joined.set(target, [...(joined.get(target) ?? []), name]);
+      kinds.set(target, [...(kinds.get(target) ?? []), `  also: ${name} | ${kind}`]);
     }
   }
+  return { records, rewrites, joined, kinds };
+}
+
+/**
+ * The lines of every `.md` record in the adr directory; none when it is empty or absent. A rewrite naming a staged
+ * record is no line of its own: it is an `  also: <old file> | <kind>` line under the `ADR:` line of that record. A
+ * rewrite naming no staged record is one `CHANGE: <file> | <kind> | <sentence>` line.
+ */
+export function adrLines(dir: string, fs: Fs): string[] {
+  const { records, rewrites, kinds } = groups(dir, fs);
   return records.flatMap(({ name, text }) => {
     if (rewrites.has(name)) return [];
     const change = changeOf(text);
     if (change !== null) return [`CHANGE: ${name} | ${change.kind} | ${change.sentence}`];
-    return [adrLine(name, text), ...(joined.get(name) ?? [])];
+    return [adrLine(name, text), ...(kinds.get(name) ?? [])];
   });
+}
+
+/**
+ * Removes each named file of the adr directory with the rewrites joined to it, and returns the lines: `DROPPED: <file>`
+ * once per file removed, `MISSING: <file>` for a name that is not staged. A named rewrite joined to another record
+ * removes only itself.
+ */
+export function dropRecords(dir: string, names: string[], fs: Fs): string[] {
+  const { records, joined } = groups(dir, fs);
+  const staged = new Set(records.map((record) => record.name));
+  const lines: string[] = [];
+  const removed = new Set<string>();
+  for (const raw of names) {
+    const name = raw.replaceAll("\\", "/").split("/").pop() ?? raw;
+    if (!staged.has(name)) {
+      lines.push(`MISSING: ${name}`);
+      continue;
+    }
+    for (const file of [name, ...(joined.get(name) ?? [])]) {
+      if (removed.has(file)) continue;
+      removed.add(file);
+      fs.remove(`${dir}/${file}`);
+      lines.push(`DROPPED: ${file}`);
+    }
+  }
+  return lines;
 }
