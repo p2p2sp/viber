@@ -138,7 +138,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "c6ace9fc0e4ee85e5f9b40a6768b4ee0241c68b7",
       "fix": null,
       "previous": null,
       "report": null,
@@ -146,11 +146,11 @@
       "notes": []
     },
     "10": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [
         9

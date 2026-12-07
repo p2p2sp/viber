@@ -10,8 +10,8 @@
 - T6 - Usuń opis trybów update i rewrite ze skilla rules: done 8fc19e0
 - T7 - Powiedz granicę zapisu rules-writer raz: done b36507a
 - T8 - Powiedz "never fails the task" raz w task-reviewer: done 0d181dc
-- T9 - Rozpoznawaj cząstkowy zwrot w implementor po końcu notki: done
-- T10 - Powiedz zakaz ponaglania w implementor raz: todo
+- T9 - Rozpoznawaj cząstkowy zwrot w implementor po końcu notki: done c6ace9f
+- T10 - Powiedz zakaz ponaglania w implementor raz: done
 - T11 - Usuń zdanie wstępne z referencji testing-strategy: done 9fba987
 
 ## Phases
