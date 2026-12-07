@@ -57,7 +57,7 @@ Fakty wspólne faz:
 - Skill `planner`: linia wysyłki mappera podaje `lens: <ścieżka pliku>` zamiast `lens: code` i `lens: tests`.
 - `viber/references/qa-format.md`: sekcja `## Automation` znika, w `## Never write these` dochodzi jedna linia: sekcji `## Automation` nie pisze się nigdy, dodaje ją przebieg e2e.
 
-### P3 - Przeredagowanie i drobne cięcia
+### P3 - Przeredagowanie i drobne cięcia (built)
 - `viber/agents/simple-reviewer.md` przeredagowany: opis na rozkaz, proza na punkty, zdania mówiące to samo scalone.
 - `viber/skills/branch/SKILL.md` przeredagowany tak samo, z zachowaniem 11 fragmentów tekstu przypiętych przez `tests/skills/branch/scripts/branch.test.ts`.
 - Proza w `viber/references/qa-format.md` przeredagowana na reguły.
