@@ -1,7 +1,5 @@
 # Testing strategy
 
-Which tests a change earns and at which layer. Unit tests carry the logic; each layer above only fills what the layers below cannot show.
-
 ## Layers
 
 - Outside world: whatever leaves the test process or is not deterministic: a database, the network, the file system, the clock, randomness, a subprocess. Foreign: the part of it this repository does not control, such as a third-party API.

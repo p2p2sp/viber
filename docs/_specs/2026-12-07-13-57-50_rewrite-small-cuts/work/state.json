@@ -122,7 +122,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "0d181dc3c763e04ed99f58d602415228931bec68",
       "fix": null,
       "previous": null,
       "report": null,
@@ -164,12 +164,12 @@
       "notes": []
     },
     "11": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T11.coder.1",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,

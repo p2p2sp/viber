@@ -1,0 +1,12 @@
+diff --git a/viber/references/testing-strategy.md b/viber/references/testing-strategy.md
+index c358a4c5..d510e589 100644
+--- a/viber/references/testing-strategy.md
++++ b/viber/references/testing-strategy.md
+@@ -1,7 +1,5 @@
+ # Testing strategy
+ 
+-Which tests a change earns and at which layer. Unit tests carry the logic; each layer above only fills what the layers below cannot show.
+-
+ ## Layers
+ 
+ - Outside world: whatever leaves the test process or is not deterministic: a database, the network, the file system, the clock, randomness, a subprocess. Foreign: the part of it this repository does not control, such as a third-party API.
