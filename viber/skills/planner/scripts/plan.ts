@@ -1,6 +1,6 @@
 /*
  * plan.ts - names the work files of a plan, checks a plan draft, lands it as
- * the plan and orders its tasks. The entry holds no logic: lib/plan-run.ts
+ * the plan, orders its tasks and lists the decision records staged for it. The entry holds no logic: lib/plan-run.ts
  * runs the subcommand.
  *
  * It exists because everything it decides is a fact of the text and the tree:
@@ -15,11 +15,11 @@
  * Contract:
  *   argv   : paths <spec> | maps <code map> <tests map> | check <draft> <spec>
  *            <code map> | land <draft> <spec> <code map> <plan> [<issue>] |
- *            order <plan>. <issue> is `#<n>`, `<n>` or a GitHub issue link.
+ *            order <plan> | adr <adr dir>. <issue> is `#<n>`, `<n>` or a GitHub issue link.
  *            A relative path resolves against the cwd, a backslash read as "/".
  *   cwd    : any directory inside the host project: the tree is the work tree
  *            git reports for it, the cwd itself outside a repository.
- *   reads  : the files named in argv, the tree's file list (tracked and
+ *   reads  : the files named in argv (for `adr` the `.md` files of <adr dir>), the tree's file list (tracked and
  *            untracked, ignored left out), and for `check` and `land` the
  *            names in <work>/adr,
  *            <work> being <root>/.temp/viber/<the spec's directory name>.
@@ -124,6 +124,14 @@
  *             earlier task that a glob of it matches too; a task with Tests
  *             integration moves on to the first wave holding no other such
  *             task.
+ *     adr   : for each `.md` file of <adr dir>, a staged new record, one line
+ *             `ADR: <file> | <title> | <decision sentence> | Rejected:
+ *             <option>`: <file> the file name, <title> the text of the first
+ *             `# ` line, <decision sentence> the first sentence of the
+ *             paragraph after the `Status:` line, <option> the text after
+ *             `Rejected: `. A field the record does not hold is `?` and the
+ *             record is still listed. An empty or missing <adr dir> prints
+ *             nothing. Writes nothing.
  *     order : for a landed plan, one `wave <k>: T<n> T<n>` line per wave, then
  *             per task `T<n> | model: <m> | tdd: <value> | integration:
  *             true|false | after: none | T<n>, T<n> (file)`, `(file)` marking
@@ -132,7 +140,7 @@
  *             the same literal path of an earlier task.
  *   stderr : one line naming the cause when the exit is 2, the usage on a
  *            call that matches no subcommand.
- *   exit   : 0 on PASS, LANDED, for order and for paths; 1 with CONFLICT, OVER, OPEN or
+ *   exit   : 0 on PASS, LANDED, for order, adr and paths; 1 with CONFLICT, OVER, OPEN or
  *            FIX lines; 2 on bad usage, an <issue> that is none, an unreadable or unwritable file, a
  *            spec with no R item or a plan with no task (stdout empty).
  */

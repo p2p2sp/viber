@@ -2,18 +2,18 @@
   "base": "dce2c400bbdc62849cf2bacf47f36dcc77f7e578",
   "tasks": {
     "1": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [],
       "extra": [],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T1-2.md",
       "why": "",
       "notes": []
     },

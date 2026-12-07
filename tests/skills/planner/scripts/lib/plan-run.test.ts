@@ -48,3 +48,48 @@ describe("plan.sh land Dropped", () => {
     assert.equal(landed.plan, null);
   });
 });
+
+/** `plan.sh adr` over a fake adr directory: the names listed and the text of each. */
+function adr(files: Record<string, string>): { stdout: string; exit: number } {
+  const dir = `${ROOT}/.temp/viber/run1/adr`;
+  const result = runPlan(["adr", dir], ROOT, {
+    fs: {
+      readText: (path) => (path.startsWith(`${dir}/`) ? (files[path.slice(dir.length + 1)] ?? null) : null),
+      writeText: () => true,
+      list: (path) => (path === dir ? Object.keys(files).sort() : []),
+      remove: () => {},
+    },
+    tree: { root: () => ROOT, files: () => [] },
+    clock: { now: () => new Date(0) },
+  });
+  return { stdout: result.stdout, exit: result.exit };
+}
+
+const RECORD = "# Use one queue\nStatus: accepted (2026-12-07)\nWe need ordering. A single queue gives it, at the price of one worker. Simple wins.\nRejected: a queue per tenant - ordering across tenants breaks\nConsequences: none\n";
+
+describe("plan.sh adr", () => {
+  it("prints the ADR line of one staged record", () => {
+    const listed = adr({ "20261207-queue.md": RECORD });
+    assert.equal(listed.exit, 0);
+    assert.equal(listed.stdout, "ADR: 20261207-queue.md | Use one queue | We need ordering. | Rejected: a queue per tenant - ordering across tenants breaks\n");
+  });
+
+  it("prints one ADR line per record and leaves a file not ending in .md out", () => {
+    const listed = adr({ "1-a.md": RECORD, "2-b.md": RECORD.replace("Use one queue", "Second"), "notes.txt": RECORD });
+    assert.deepEqual(listed.stdout.trim().split("\n").map((line) => line.split(" | ")[0]), ["ADR: 1-a.md", "ADR: 2-b.md"]);
+  });
+
+  it("prints ? for a field it cannot read and still lists the record", () => {
+    const listed = adr({ "1-a.md": "Status: accepted (2026-12-07)\n" });
+    assert.equal(listed.exit, 0);
+    assert.equal(listed.stdout, "ADR: 1-a.md | ? | ? | Rejected: ?\n");
+    assert.equal(adr({ "1-a.md": "# T\nStatus: accepted (2026-12-07)\n\nRejected: x - y\n" }).stdout, "ADR: 1-a.md | T | ? | Rejected: x - y\n");
+    assert.equal(adr({ "1-a.md": "# T\nNo status here.\n" }).stdout, "ADR: 1-a.md | T | ? | Rejected: ?\n");
+  });
+
+  it("prints nothing and exits 0 for an empty or a missing directory", () => {
+    assert.deepEqual(adr({}), { stdout: "", exit: 0 });
+    const missing = runPlan(["adr", `${ROOT}/nowhere`], ROOT, { fs: { readText: () => null, writeText: () => true, list: () => [], remove: () => {} }, tree: { root: () => ROOT, files: () => [] }, clock: { now: () => new Date(0) } });
+    assert.deepEqual({ stdout: missing.stdout, exit: missing.exit }, { stdout: "", exit: 0 });
+  });
+});

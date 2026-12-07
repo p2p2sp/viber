@@ -1,0 +1,215 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index ba6b9277..7e6b4db8 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -29,7 +29,7 @@ No build, linter or dependencies. Tests: `node --test "tests/**/*.test.ts"` from
+ - `planner` -> two `plan-mapper` (lens `code`, `tests`) -> `plan-writer` -> `plan-reviewer`. `plan.sh` checks the draft, lands it in plan mode and derives each task's wave and model: no agent writes `Model:` or `## Order`.
+ - A code-map `conflict | ...` entry (the code contradicts an `R`) becomes a `CONFLICT:` line of `plan.sh maps` and the skill's Conflict question; `checkMap` skips it. Change the entry in `plan-mapper`, `plan-writer`, `lib/plan-run.ts` and `lib/plan-check.ts` together, the line in the skill too.
+ - A draft line `Dropped: <map path> | <Out of scope item>` takes a code-map entry out of `checkMap`; the script does not judge it, `plan.sh land` carries it into the plan and `plan-reviewer` holds its item to the spec's Out of scope. Change the line in `plan-writer`, `plan-reviewer`, `lib/plan-parse.ts`, `lib/plan-check.ts`, `lib/plan-run.ts` and the header of `plan.ts` together.
+-- `adr` runs beside the mappers, only when `plan.sh paths` prints `adr:` (a spec with a `D`), and stages its records in `.temp/viber/<run>/adr/`. `plan.sh land` names each in an `ADR:` line of the plan, `lib/build-adr.ts` moves them to `docs/adr/` and commits them on `build.sh <plan> start`. Change the line, the staging directory and `docs/adr` (the agent and the memory skill's `lib/memory-run.ts` read it too) together.
++- `adr` runs beside the mappers, only when `plan.sh paths` prints `adr:` (a spec with a `D`), and stages its records in `.temp/viber/<run>/adr/`. `plan.sh adr <adr dir>` lists each staged new record as an `ADR: <file> | <title> | <decision sentence> | Rejected: <option>` line (`lib/plan-adr.ts`, `?` for a field it cannot read), `plan.sh land` names each in an `ADR:` line of the plan, `lib/build-adr.ts` moves them to `docs/adr/` and commits them on `build.sh <plan> start`. Change the line, the staging directory and `docs/adr` (the agent and the memory skill's `lib/memory-run.ts` read it too) together.
+ - `plan-gate.sh` refuses `ExitPlanMode` without a `PASS` on the landed text; a `simple-plan` call after the planner's last arming event disarms it. It matches the `plan.sh land` call and its `LANDED:` line: change them together.
+ - The fields of `plan-template.md` must match `FIELDS` in `lib/plan-parse.ts` and the rules in the header of `plan.ts`.
+ - A task's optional `UI:` line names files of `skills/ui-designer/references/`: `UI_REFS` in `lib/plan-check.ts`, the template and the header of `plan.ts` list them. `build-tasks.ts` hands that directory to `task-coder` and `task-reviewer` as `ui:`.
+diff --git a/tests/skills/planner/scripts/lib/plan-run.test.ts b/tests/skills/planner/scripts/lib/plan-run.test.ts
+index 9aa34768..9569340d 100644
+--- a/tests/skills/planner/scripts/lib/plan-run.test.ts
++++ b/tests/skills/planner/scripts/lib/plan-run.test.ts
+@@ -48,3 +48,48 @@ describe("plan.sh land Dropped", () => {
+     assert.equal(landed.plan, null);
+   });
+ });
++
++/** `plan.sh adr` over a fake adr directory: the names listed and the text of each. */
++function adr(files: Record<string, string>): { stdout: string; exit: number } {
++  const dir = `${ROOT}/.temp/viber/run1/adr`;
++  const result = runPlan(["adr", dir], ROOT, {
++    fs: {
++      readText: (path) => (path.startsWith(`${dir}/`) ? (files[path.slice(dir.length + 1)] ?? null) : null),
++      writeText: () => true,
++      list: (path) => (path === dir ? Object.keys(files).sort() : []),
++      remove: () => {},
++    },
++    tree: { root: () => ROOT, files: () => [] },
++    clock: { now: () => new Date(0) },
++  });
++  return { stdout: result.stdout, exit: result.exit };
++}
++
++const RECORD = "# Use one queue\nStatus: accepted (2026-12-07)\nWe need ordering. A single queue gives it, at the price of one worker. Simple wins.\nRejected: a queue per tenant - ordering across tenants breaks\nConsequences: none\n";
++
++describe("plan.sh adr", () => {
++  it("prints the ADR line of one staged record", () => {
++    const listed = adr({ "20261207-queue.md": RECORD });
++    assert.equal(listed.exit, 0);
++    assert.equal(listed.stdout, "ADR: 20261207-queue.md | Use one queue | We need ordering. | Rejected: a queue per tenant - ordering across tenants breaks\n");
++  });
++
++  it("prints one ADR line per record and leaves a file not ending in .md out", () => {
++    const listed = adr({ "1-a.md": RECORD, "2-b.md": RECORD.replace("Use one queue", "Second"), "notes.txt": RECORD });
++    assert.deepEqual(listed.stdout.trim().split("\n").map((line) => line.split(" | ")[0]), ["ADR: 1-a.md", "ADR: 2-b.md"]);
++  });
++
++  it("prints ? for a field it cannot read and still lists the record", () => {
++    const listed = adr({ "1-a.md": "Status: accepted (2026-12-07)\n" });
++    assert.equal(listed.exit, 0);
++    assert.equal(listed.stdout, "ADR: 1-a.md | ? | ? | Rejected: ?\n");
++    assert.equal(adr({ "1-a.md": "# T\nStatus: accepted (2026-12-07)\n\nRejected: x - y\n" }).stdout, "ADR: 1-a.md | T | ? | Rejected: x - y\n");
++    assert.equal(adr({ "1-a.md": "# T\nNo status here.\n" }).stdout, "ADR: 1-a.md | T | ? | Rejected: ?\n");
++  });
++
++  it("prints nothing and exits 0 for an empty or a missing directory", () => {
++    assert.deepEqual(adr({}), { stdout: "", exit: 0 });
++    const missing = runPlan(["adr", `${ROOT}/nowhere`], ROOT, { fs: { readText: () => null, writeText: () => true, list: () => [], remove: () => {} }, tree: { root: () => ROOT, files: () => [] }, clock: { now: () => new Date(0) } });
++    assert.deepEqual({ stdout: missing.stdout, exit: missing.exit }, { stdout: "", exit: 0 });
++  });
++});
+diff --git a/viber/CLAUDE.md b/viber/CLAUDE.md
+index a3829d80..38aefdc2 100644
+--- a/viber/CLAUDE.md
++++ b/viber/CLAUDE.md
+@@ -22,7 +22,7 @@
+ - Beyond `build.ts`: `extension.ts` imports `AGENT_NAME`, `configPath`, `extensionMap` and `e2e-run.ts` imports `configPath`, `directoriesOf` from spec-implementor's `build-config.ts`; `rules-run.ts` imports `build-rules.ts`, the `Ctx` of `build-state.ts` and the planner's `globRegex`; `simple-run.ts` imports `removeEmptied`, `configPath`, `directoriesOf`, `extensionSteps`, `rulesOn`, the growth limits of `build-growth.ts`, `matchingRules`, `markBuilt`, `phasesOf`, `under`, `readFiles` and the ports of spec-implementor, the planner's `Tree` and the memory skill's `isMemoryFile`; the implementor's `direct-run.ts` imports simple-implementor's `simple-commit.ts`, the ports of spec-implementor and the planner's `Tree`.
+ - `linesOf` is imported only by `viber/scripts/lib/branching-rules.ts`, the shared reader of the `branching:` group, which setup's `branching-detect.ts`, the branch skill's `lib/branch-run.ts` and `viber/scripts/lib/pr-branch.ts` (run by `pr-facts.sh` through `pr-branch.ts`) import as `branchingRules`. The `Gh` port (spec-implementor's `lib/ports.ts`) is imported by setup's `branching-detect.ts`, by the branch skill's `lib/ports.ts` (a re-export that `lib/branch-run.ts` takes it through) and by spec-implementor's `build-run.ts`, `build-state.ts` and `adapters/gh.ts`; `ghCommand` (spec-implementor's `lib/adapters/gh.ts`) by setup's `branching.ts`, the branch skill's `branch.ts` and spec-implementor's `build.ts`. The branch skill imports from other skills only spec-implementor's `gh.ts` and `ports.ts`, and from `viber/scripts/lib/` only `branching-rules.ts`.
+ - `globRegex` (`planner/scripts/lib/plan-order.ts`) matches both plan `Files` globs and rule `paths:` globs: a change moves task order and rule matching together.
+-- A task never creates a record under `docs/adr/`: the `adr` agent runs beside the mappers and names it by its own stamp, so a mapper's `+docs/adr/...` guess is never the staged file and `treeCheck` holds the task. `checkPlan` refuses the entry, `checkMap` skips it, `plan-mapper` writes `none | ...` for that R.
++- `plan.sh adr` lists the staged records as `ADR:` lines for the user to review. A task never creates a record under `docs/adr/`: the `adr` agent runs beside the mappers and names it by its own stamp, so a mapper's `+docs/adr/...` guess is never the staged file and `treeCheck` holds the task. `checkPlan` refuses the entry, `checkMap` skips it, `plan-mapper` writes `none | ...` for that R.
+ - A `Files` entry never holds a placeholder for a name known only at creation (`<yyyyMMddHHmm>`): `treeCheck` takes the name literally and holds the task. `checkPlan` refuses it, `checkMap` skips it; the coder reports that file in `FILES:`.
+ - A map entry whose change the spec puts out of scope holds in no task's `Files`: `plan-writer` names it in a `Dropped: <path> | <item>` line above `## Tasks` (never `OPEN:`), `checkMap` skips it unjudged, `plan.sh land` carries the line into the plan, and `plan-reviewer` holds its item to the spec's Out of scope.
+ 
+diff --git a/viber/skills/planner/scripts/lib/plan-adr.ts b/viber/skills/planner/scripts/lib/plan-adr.ts
+new file mode 100644
+index 00000000..f4764143
+--- /dev/null
++++ b/viber/skills/planner/scripts/lib/plan-adr.ts
+@@ -0,0 +1,46 @@
++/*
++ * plan-adr.ts - what the user is shown of the decision records the adr agent
++ * staged: one `ADR:` line per new record. The contract lives in the header of
++ * ../plan.ts.
++ */
++
++import type { Fs } from "./ports.ts";
++
++/** A field the record does not hold. */
++const UNKNOWN = "?";
++
++/** The first sentence of a paragraph: up to the first `.`, `!` or `?` followed by a blank or the end. */
++function firstSentence(paragraph: string): string {
++  return /^.*?[.!?](?=\s|$)/.exec(paragraph)?.[0] ?? paragraph;
++}
++
++/** A line that opens a field of the record, no part of the decision paragraph. */
++const FIELD = /^(?:Rejected|Consequences):/;
++
++/** The paragraph right after the `Status:` line: its lines up to the next blank or field line, blank lines before it skipped. */
++function paragraphAfterStatus(lines: string[]): string {
++  const status = lines.findIndex((line) => /^Status:/.test(line));
++  if (status < 0) return "";
++  const rest = lines.slice(status + 1);
++  const start = rest.findIndex((line) => line.trim() !== "");
++  if (start < 0 || FIELD.test(rest[start])) return "";
++  const end = rest.findIndex((line, index) => index > start && (line.trim() === "" || FIELD.test(line)));
++  return rest.slice(start, end < 0 ? undefined : end).map((line) => line.trim()).join(" ");
++}
++
++/** The `ADR:` line of one new record: `ADR: <file> | <title> | <decision sentence> | Rejected: <option>`. */
++export function adrLine(file: string, text: string): string {
++  const lines = text.replaceAll("\r", "").split("\n");
++  const title = lines.find((line) => line.startsWith("# "))?.slice(2).trim() || UNKNOWN;
++  const decision = firstSentence(paragraphAfterStatus(lines)).trim() || UNKNOWN;
++  const rejected = lines.find((line) => line.startsWith("Rejected: "))?.slice("Rejected: ".length).trim() || UNKNOWN;
++  return `ADR: ${file} | ${title} | ${decision} | Rejected: ${rejected}`;
++}
++
++/** The `ADR:` lines of every `.md` record in the adr directory; none when it is empty or absent. */
++export function adrLines(dir: string, fs: Fs): string[] {
++  return fs
++    .list(dir)
++    .filter((name) => name.endsWith(".md"))
++    .map((name) => adrLine(name, fs.readText(`${dir}/${name}`) ?? ""));
++}
+diff --git a/viber/skills/planner/scripts/lib/plan-run.ts b/viber/skills/planner/scripts/lib/plan-run.ts
+index e7320ff0..bc5bddcf 100644
+--- a/viber/skills/planner/scripts/lib/plan-run.ts
++++ b/viber/skills/planner/scripts/lib/plan-run.ts
+@@ -1,8 +1,9 @@
+ /*
+- * plan-run.ts - the plan core: the five subcommands of plan.ts. The contract
++ * plan-run.ts - the plan core: the six subcommands of plan.ts. The contract
+  * lives in the header of ../plan.ts.
+  */
+ 
++import { adrLines } from "./plan-adr.ts";
+ import { LARGE_PLAN, checkMap, checkPlan, mapEntries } from "./plan-check.ts";
+ import { blockers, isIntegration, modelOf, orderOf, wavesOf } from "./plan-order.ts";
+ import { parsePlan, specIds, type Plan, type Task } from "./plan-parse.ts";
+@@ -20,6 +21,7 @@ const USAGE = [
+   "       plan.sh check <draft> <spec> <code map>",
+   "       plan.sh land <draft> <spec> <code map> <plan> [<issue>]",
+   "       plan.sh order <plan>",
++  "       plan.sh adr <adr dir>",
+ ].join("\n");
+ 
+ export interface Result {
+@@ -189,5 +191,10 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
+     return ok(lines);
+   }
+ 
++  if (command === "adr" && args.length === 1) {
++    const lines = adrLines(args[0], ports.fs);
++    return lines.length === 0 ? { stdout: "", stderr: "", exit: 0 } : ok(lines);
++  }
++
+   return refuse(USAGE);
+ }
+diff --git a/viber/skills/planner/scripts/plan.ts b/viber/skills/planner/scripts/plan.ts
+index 42acc894..472237e6 100644
+--- a/viber/skills/planner/scripts/plan.ts
++++ b/viber/skills/planner/scripts/plan.ts
+@@ -1,6 +1,6 @@
+ /*
+  * plan.ts - names the work files of a plan, checks a plan draft, lands it as
+- * the plan and orders its tasks. The entry holds no logic: lib/plan-run.ts
++ * the plan, orders its tasks and lists the decision records staged for it. The entry holds no logic: lib/plan-run.ts
+  * runs the subcommand.
+  *
+  * It exists because everything it decides is a fact of the text and the tree:
+@@ -15,11 +15,11 @@
+  * Contract:
+  *   argv   : paths <spec> | maps <code map> <tests map> | check <draft> <spec>
+  *            <code map> | land <draft> <spec> <code map> <plan> [<issue>] |
+- *            order <plan>. <issue> is `#<n>`, `<n>` or a GitHub issue link.
++ *            order <plan> | adr <adr dir>. <issue> is `#<n>`, `<n>` or a GitHub issue link.
+  *            A relative path resolves against the cwd, a backslash read as "/".
+  *   cwd    : any directory inside the host project: the tree is the work tree
+  *            git reports for it, the cwd itself outside a repository.
+- *   reads  : the files named in argv, the tree's file list (tracked and
++ *   reads  : the files named in argv (for `adr` the `.md` files of <adr dir>), the tree's file list (tracked and
+  *            untracked, ignored left out), and for `check` and `land` the
+  *            names in <work>/adr,
+  *            <work> being <root>/.temp/viber/<the spec's directory name>.
+@@ -124,6 +124,14 @@
+  *             earlier task that a glob of it matches too; a task with Tests
+  *             integration moves on to the first wave holding no other such
+  *             task.
++ *     adr   : for each `.md` file of <adr dir>, a staged new record, one line
++ *             `ADR: <file> | <title> | <decision sentence> | Rejected:
++ *             <option>`: <file> the file name, <title> the text of the first
++ *             `# ` line, <decision sentence> the first sentence of the
++ *             paragraph after the `Status:` line, <option> the text after
++ *             `Rejected: `. A field the record does not hold is `?` and the
++ *             record is still listed. An empty or missing <adr dir> prints
++ *             nothing. Writes nothing.
+  *     order : for a landed plan, one `wave <k>: T<n> T<n>` line per wave, then
+  *             per task `T<n> | model: <m> | tdd: <value> | integration:
+  *             true|false | after: none | T<n>, T<n> (file)`, `(file)` marking
+@@ -132,7 +140,7 @@
+  *             the same literal path of an earlier task.
+  *   stderr : one line naming the cause when the exit is 2, the usage on a
+  *            call that matches no subcommand.
+- *   exit   : 0 on PASS, LANDED, for order and for paths; 1 with CONFLICT, OVER, OPEN or
++ *   exit   : 0 on PASS, LANDED, for order, adr and paths; 1 with CONFLICT, OVER, OPEN or
+  *            FIX lines; 2 on bad usage, an <issue> that is none, an unreadable or unwritable file, a
+  *            spec with no R item or a plan with no task (stdout empty).
+  */

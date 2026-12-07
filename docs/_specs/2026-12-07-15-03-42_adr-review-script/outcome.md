@@ -2,7 +2,7 @@
 
 ## Tasks
 
-- T1 - List staged new ADR records with plan.sh adr: todo
+- T1 - List staged new ADR records with plan.sh adr: done
 - T2 - Join rewrites naming a staged record to its group: todo
 - T3 - List rewrites naming no staged record as CHANGE groups: todo
 - T4 - Remove a dropped ADR group with plan.sh drop: todo

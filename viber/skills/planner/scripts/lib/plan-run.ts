@@ -1,8 +1,9 @@
 /*
- * plan-run.ts - the plan core: the five subcommands of plan.ts. The contract
+ * plan-run.ts - the plan core: the six subcommands of plan.ts. The contract
  * lives in the header of ../plan.ts.
  */
 
+import { adrLines } from "./plan-adr.ts";
 import { LARGE_PLAN, checkMap, checkPlan, mapEntries } from "./plan-check.ts";
 import { blockers, isIntegration, modelOf, orderOf, wavesOf } from "./plan-order.ts";
 import { parsePlan, specIds, type Plan, type Task } from "./plan-parse.ts";
@@ -20,6 +21,7 @@ const USAGE = [
   "       plan.sh check <draft> <spec> <code map>",
   "       plan.sh land <draft> <spec> <code map> <plan> [<issue>]",
   "       plan.sh order <plan>",
+  "       plan.sh adr <adr dir>",
 ].join("\n");
 
 export interface Result {
@@ -187,6 +189,11 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
       );
     }
     return ok(lines);
+  }
+
+  if (command === "adr" && args.length === 1) {
+    const lines = adrLines(args[0], ports.fs);
+    return lines.length === 0 ? { stdout: "", stderr: "", exit: 0 } : ok(lines);
   }
 
   return refuse(USAGE);
