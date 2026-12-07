@@ -1,0 +1,121 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 466b9180..45df6eeb 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -29,7 +29,7 @@ No build, linter or dependencies. Tests: `node --test "tests/**/*.test.ts"` from
+ - `planner` -> two `plan-mapper` (lens `code`, `tests`) -> `plan-writer` -> `plan-reviewer`. `plan.sh` checks the draft, lands it in plan mode and derives each task's wave and model: no agent writes `Model:` or `## Order`.
+ - A code-map `conflict | ...` entry (the code contradicts an `R`) becomes a `CONFLICT:` line of `plan.sh maps` and the skill's Conflict question; `checkMap` skips it. Change the entry in `plan-mapper`, `plan-writer`, `lib/plan-run.ts` and `lib/plan-check.ts` together, the line in the skill too.
+ - A draft line `Dropped: <map path> | <Out of scope item>` takes a code-map entry out of `checkMap`; the script does not judge it, `plan.sh land` carries it into the plan and `plan-reviewer` holds its item to the spec's Out of scope. Change the line in `plan-writer`, `plan-reviewer`, `lib/plan-parse.ts`, `lib/plan-check.ts`, `lib/plan-run.ts` and the header of `plan.ts` together.
+-- `adr` runs beside the mappers, only when `plan.sh paths` prints `adr:` (a spec with a `D`), and stages its records in `.temp/viber/<run>/adr/`. `plan.sh adr <adr dir>` lists each staged new record as an `ADR: <file> | <title> | <decision sentence> | Rejected: <option>` line (`lib/plan-adr.ts`, `?` for a field it cannot read), a rewritten old record naming a staged one as an `  also: <old file> | <superseded|deprecated|addendum>` line under it, `plan.sh land` names each in an `ADR:` line of the plan, `lib/build-adr.ts` moves them to `docs/adr/` and commits them on `build.sh <plan> start`. Change the line, the staging directory and `docs/adr` (the agent and the memory skill's `lib/memory-run.ts` read it too) together.
++- `adr` runs beside the mappers, only when `plan.sh paths` prints `adr:` (a spec with a `D`), and stages its records in `.temp/viber/<run>/adr/`. `plan.sh adr <adr dir>` lists each staged new record as an `ADR: <file> | <title> | <decision sentence> | Rejected: <option>` line (`lib/plan-adr.ts`, `?` for a field it cannot read), a rewritten old record naming a staged one as an `  also: <old file> | <superseded|deprecated|addendum>` line under it, a rewrite naming no staged one as a `CHANGE: <file> | <superseded|deprecated|addendum> | <sentence>` line of its own, `plan.sh land` names each in an `ADR:` line of the plan, `lib/build-adr.ts` moves them to `docs/adr/` and commits them on `build.sh <plan> start`. Change the line, the staging directory and `docs/adr` (the agent and the memory skill's `lib/memory-run.ts` read it too) together.
+ - `plan-gate.sh` refuses `ExitPlanMode` without a `PASS` on the landed text; a `simple-plan` call after the planner's last arming event disarms it. It matches the `plan.sh land` call and its `LANDED:` line: change them together.
+ - The fields of `plan-template.md` must match `FIELDS` in `lib/plan-parse.ts` and the rules in the header of `plan.ts`.
+ - A task's optional `UI:` line names files of `skills/ui-designer/references/`: `UI_REFS` in `lib/plan-check.ts`, the template and the header of `plan.ts` list them. `build-tasks.ts` hands that directory to `task-coder` and `task-reviewer` as `ui:`.
+diff --git a/tests/skills/planner/scripts/lib/plan-run.test.ts b/tests/skills/planner/scripts/lib/plan-run.test.ts
+index 5a93dcaa..a642e371 100644
+--- a/tests/skills/planner/scripts/lib/plan-run.test.ts
++++ b/tests/skills/planner/scripts/lib/plan-run.test.ts
+@@ -119,3 +119,23 @@ describe("plan.sh adr joined rewrites", () => {
+     assert.deepEqual(lines.map((line) => line.split(" | ")[0]), ["ADR: 20261207-queue.md", "  also: 0001-old.md", "  also: 0002-workers.md"]);
+   });
+ });
++
++describe("plan.sh adr rewrite-only groups", () => {
++  it("prints a staged deprecated record as one CHANGE line and no ADR line", () => {
++    const listed = adr({ "0005-cache.md": "# Cache\nStatus: deprecated (2026-12-07)\nWe cached in memory.\nRejected: none - n/a\nReplaced by the shared store.\n" });
++    assert.equal(listed.stdout, "CHANGE: 0005-cache.md | deprecated | Replaced by the shared store.\n");
++  });
++
++  it("prints an addendum naming no staged record as one CHANGE line with the addendum text", () => {
++    const listed = adr({ "0002-workers.md": "# Workers\nStatus: accepted (2026-01-01)\nOne worker. Fine.\n\nAddendum (2026-12-07): Two workers now.\n" });
++    assert.equal(listed.stdout, "CHANGE: 0002-workers.md | addendum | Two workers now.\n");
++  });
++
++  it("prints a rewrite superseded by a record that is not staged as one CHANGE line and nothing else", () => {
++    const listed = adr({ "20261207-queue.md": RECORD, "0001-old.md": "# Use two queues\nStatus: superseded by docs/adr/9999-other.md (2026-12-07)\nOld.\n" });
++    assert.equal(
++      listed.stdout,
++      "CHANGE: 0001-old.md | superseded | superseded by docs/adr/9999-other.md\nADR: 20261207-queue.md | Use one queue | We need ordering. | Rejected: a queue per tenant - ordering across tenants breaks\n",
++    );
++  });
++});
+diff --git a/viber/CLAUDE.md b/viber/CLAUDE.md
+index a3c69765..a49d5bc7 100644
+--- a/viber/CLAUDE.md
++++ b/viber/CLAUDE.md
+@@ -22,7 +22,7 @@
+ - Beyond `build.ts`: `extension.ts` imports `AGENT_NAME`, `configPath`, `extensionMap` and `e2e-run.ts` imports `configPath`, `directoriesOf` from spec-implementor's `build-config.ts`; `rules-run.ts` imports `build-rules.ts`, the `Ctx` of `build-state.ts` and the planner's `globRegex`; `simple-run.ts` imports `removeEmptied`, `configPath`, `directoriesOf`, `extensionSteps`, `rulesOn`, the growth limits of `build-growth.ts`, `matchingRules`, `markBuilt`, `phasesOf`, `under`, `readFiles` and the ports of spec-implementor, the planner's `Tree` and the memory skill's `isMemoryFile`; the implementor's `direct-run.ts` imports simple-implementor's `simple-commit.ts`, the ports of spec-implementor and the planner's `Tree`.
+ - `linesOf` is imported only by `viber/scripts/lib/branching-rules.ts`, the shared reader of the `branching:` group, which setup's `branching-detect.ts`, the branch skill's `lib/branch-run.ts` and `viber/scripts/lib/pr-branch.ts` (run by `pr-facts.sh` through `pr-branch.ts`) import as `branchingRules`. The `Gh` port (spec-implementor's `lib/ports.ts`) is imported by setup's `branching-detect.ts`, by the branch skill's `lib/ports.ts` (a re-export that `lib/branch-run.ts` takes it through) and by spec-implementor's `build-run.ts`, `build-state.ts` and `adapters/gh.ts`; `ghCommand` (spec-implementor's `lib/adapters/gh.ts`) by setup's `branching.ts`, the branch skill's `branch.ts` and spec-implementor's `build.ts`. The branch skill imports from other skills only spec-implementor's `gh.ts` and `ports.ts`, and from `viber/scripts/lib/` only `branching-rules.ts`.
+ - `globRegex` (`planner/scripts/lib/plan-order.ts`) matches both plan `Files` globs and rule `paths:` globs: a change moves task order and rule matching together.
+-- `plan.sh adr` lists the staged records as `ADR:` lines for the user to review, each rewrite naming a staged record as an `  also: <old file> | <superseded|deprecated|addendum>` line under it. A task never creates a record under `docs/adr/`: the `adr` agent runs beside the mappers and names it by its own stamp, so a mapper's `+docs/adr/...` guess is never the staged file and `treeCheck` holds the task. `checkPlan` refuses the entry, `checkMap` skips it, `plan-mapper` writes `none | ...` for that R.
++- `plan.sh adr` lists the staged records as `ADR:` lines for the user to review, each rewrite naming a staged record as an `  also: <old file> | <superseded|deprecated|addendum>` line under it, each rewrite naming none as a `CHANGE: <file> | <superseded|deprecated|addendum> | <sentence>` line. A task never creates a record under `docs/adr/`: the `adr` agent runs beside the mappers and names it by its own stamp, so a mapper's `+docs/adr/...` guess is never the staged file and `treeCheck` holds the task. `checkPlan` refuses the entry, `checkMap` skips it, `plan-mapper` writes `none | ...` for that R.
+ - A `Files` entry never holds a placeholder for a name known only at creation (`<yyyyMMddHHmm>`): `treeCheck` takes the name literally and holds the task. `checkPlan` refuses it, `checkMap` skips it; the coder reports that file in `FILES:`.
+ - A map entry whose change the spec puts out of scope holds in no task's `Files`: `plan-writer` names it in a `Dropped: <path> | <item>` line above `## Tasks` (never `OPEN:`), `checkMap` skips it unjudged, `plan.sh land` carries the line into the plan, and `plan-reviewer` holds its item to the spec's Out of scope.
+ 
+diff --git a/viber/skills/planner/scripts/lib/plan-adr.ts b/viber/skills/planner/scripts/lib/plan-adr.ts
+index 0f60f444..050ed924 100644
+--- a/viber/skills/planner/scripts/lib/plan-adr.ts
++++ b/viber/skills/planner/scripts/lib/plan-adr.ts
+@@ -57,9 +57,29 @@ function namedBy(text: string): Map<string, Kind> {
+   return named;
+ }
+ 
++/** A heading or field line: never the deprecation sentence. */
++const NOT_SENTENCE = /^(?:#|Status:|Rejected:|Consequences:|Addendum \()/;
++
++/** The kind and sentence of a rewrite (a deprecated record, an addendum, a record superseded by an unstaged one), or null for a new record. */
++function changeOf(text: string): { kind: Kind; sentence: string } | null {
++  const lines = text.replaceAll("\r", "").split("\n");
++  const status = lines.find((line) => /^Status:\s*(?:superseded by |deprecated\b)/.test(line));
++  if (status !== undefined) {
++    const own = status.replace(/^Status:\s*/, "").replace(/\s*\([^)]*\)\s*/, " ").trim();
++    if (own.startsWith("superseded")) return { kind: "superseded", sentence: own };
++    const last = [...lines].reverse().find((line) => line.trim() !== "" && !NOT_SENTENCE.test(line))?.trim();
++    return { kind: "deprecated", sentence: own.replace(/^deprecated\s*/, "") || last || UNKNOWN };
++  }
++  const addendum = lines.find((line) => /^Addendum \(/.test(line));
++  if (addendum === undefined) return null;
++  const kind: Kind = / - superseded by docs\/adr\//.test(addendum) ? "superseded" : / - deprecated\b/.test(addendum) ? "deprecated" : "addendum";
++  return { kind, sentence: addendum.replace(/^Addendum \([^)]*\):?\s*/, "").trim() || UNKNOWN };
++}
++
+ /**
+  * The lines of every `.md` record in the adr directory; none when it is empty or absent. A rewrite naming a staged
+- * record is no line of its own: it is an `  also: <old file> | <kind>` line under the `ADR:` line of that record.
++ * record is no line of its own: it is an `  also: <old file> | <kind>` line under the `ADR:` line of that record. A
++ * rewrite naming no staged record is one `CHANGE: <file> | <kind> | <sentence>` line.
+  */
+ export function adrLines(dir: string, fs: Fs): string[] {
+   const records = fs
+@@ -76,5 +96,10 @@ export function adrLines(dir: string, fs: Fs): string[] {
+       joined.set(target, [...(joined.get(target) ?? []), `  also: ${name} | ${kind}`]);
+     }
+   }
+-  return records.flatMap(({ name, text }) => (rewrites.has(name) ? [] : [adrLine(name, text), ...(joined.get(name) ?? [])]));
++  return records.flatMap(({ name, text }) => {
++    if (rewrites.has(name)) return [];
++    const change = changeOf(text);
++    if (change !== null) return [`CHANGE: ${name} | ${change.kind} | ${change.sentence}`];
++    return [adrLine(name, text), ...(joined.get(name) ?? [])];
++  });
+ }
+diff --git a/viber/skills/planner/scripts/plan.ts b/viber/skills/planner/scripts/plan.ts
+index 979a24f6..31108ee1 100644
+--- a/viber/skills/planner/scripts/plan.ts
++++ b/viber/skills/planner/scripts/plan.ts
+@@ -137,7 +137,14 @@
+  *             <superseded|deprecated|addendum>` under the `ADR:` line of
+  *             <new> (an addendum line reading `- superseded by
+  *             docs/adr/<new>` is `superseded`, one reading `- deprecated`
+- *             is `deprecated`), one per rewrite. An empty or missing <adr dir>
++ *             is `deprecated`), one per rewrite. A rewrite naming no staged
++ *             record (a record whose `Status:` line is `deprecated`, an
++ *             `Addendum` naming no staged record, a `Status:` line
++ *             `superseded by docs/adr/<X>` with <X> not staged) prints one line
++ *             `CHANGE: <file> | <superseded|deprecated|addendum> | <sentence>`,
++ *             <sentence> being the deprecation sentence, the addendum text or
++ *             `superseded by docs/adr/<X>`, and no `ADR:` line and no warning.
++ *             Lines follow the file names in order. An empty or missing <adr dir>
+  *             prints nothing. Writes nothing.
+  *     order : for a landed plan, one `wave <k>: T<n> T<n>` line per wave, then
+  *             per task `T<n> | model: <m> | tdd: <value> | integration:

@@ -57,9 +57,29 @@ function namedBy(text: string): Map<string, Kind> {
   return named;
 }
 
+/** A heading or field line: never the deprecation sentence. */
+const NOT_SENTENCE = /^(?:#|Status:|Rejected:|Consequences:|Addendum \()/;
+
+/** The kind and sentence of a rewrite (a deprecated record, an addendum, a record superseded by an unstaged one), or null for a new record. */
+function changeOf(text: string): { kind: Kind; sentence: string } | null {
+  const lines = text.replaceAll("\r", "").split("\n");
+  const status = lines.find((line) => /^Status:\s*(?:superseded by |deprecated\b)/.test(line));
+  if (status !== undefined) {
+    const own = status.replace(/^Status:\s*/, "").replace(/\s*\([^)]*\)\s*/, " ").trim();
+    if (own.startsWith("superseded")) return { kind: "superseded", sentence: own };
+    const last = [...lines].reverse().find((line) => line.trim() !== "" && !NOT_SENTENCE.test(line))?.trim();
+    return { kind: "deprecated", sentence: own.replace(/^deprecated\s*/, "") || last || UNKNOWN };
+  }
+  const addendum = lines.find((line) => /^Addendum \(/.test(line));
+  if (addendum === undefined) return null;
+  const kind: Kind = / - superseded by docs\/adr\//.test(addendum) ? "superseded" : / - deprecated\b/.test(addendum) ? "deprecated" : "addendum";
+  return { kind, sentence: addendum.replace(/^Addendum \([^)]*\):?\s*/, "").trim() || UNKNOWN };
+}
+
 /**
  * The lines of every `.md` record in the adr directory; none when it is empty or absent. A rewrite naming a staged
- * record is no line of its own: it is an `  also: <old file> | <kind>` line under the `ADR:` line of that record.
+ * record is no line of its own: it is an `  also: <old file> | <kind>` line under the `ADR:` line of that record. A
+ * rewrite naming no staged record is one `CHANGE: <file> | <kind> | <sentence>` line.
  */
 export function adrLines(dir: string, fs: Fs): string[] {
   const records = fs
@@ -76,5 +96,10 @@ export function adrLines(dir: string, fs: Fs): string[] {
       joined.set(target, [...(joined.get(target) ?? []), `  also: ${name} | ${kind}`]);
     }
   }
-  return records.flatMap(({ name, text }) => (rewrites.has(name) ? [] : [adrLine(name, text), ...(joined.get(name) ?? [])]));
+  return records.flatMap(({ name, text }) => {
+    if (rewrites.has(name)) return [];
+    const change = changeOf(text);
+    if (change !== null) return [`CHANGE: ${name} | ${change.kind} | ${change.sentence}`];
+    return [adrLine(name, text), ...(joined.get(name) ?? [])];
+  });
 }

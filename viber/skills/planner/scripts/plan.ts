@@ -137,7 +137,14 @@
  *             <superseded|deprecated|addendum>` under the `ADR:` line of
  *             <new> (an addendum line reading `- superseded by
  *             docs/adr/<new>` is `superseded`, one reading `- deprecated`
- *             is `deprecated`), one per rewrite. An empty or missing <adr dir>
+ *             is `deprecated`), one per rewrite. A rewrite naming no staged
+ *             record (a record whose `Status:` line is `deprecated`, an
+ *             `Addendum` naming no staged record, a `Status:` line
+ *             `superseded by docs/adr/<X>` with <X> not staged) prints one line
+ *             `CHANGE: <file> | <superseded|deprecated|addendum> | <sentence>`,
+ *             <sentence> being the deprecation sentence, the addendum text or
+ *             `superseded by docs/adr/<X>`, and no `ADR:` line and no warning.
+ *             Lines follow the file names in order. An empty or missing <adr dir>
  *             prints nothing. Writes nothing.
  *     order : for a landed plan, one `wave <k>: T<n> T<n>` line per wave, then
  *             per task `T<n> | model: <m> | tdd: <value> | integration:

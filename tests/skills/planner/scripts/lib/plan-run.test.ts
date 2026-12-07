@@ -119,3 +119,23 @@ describe("plan.sh adr joined rewrites", () => {
     assert.deepEqual(lines.map((line) => line.split(" | ")[0]), ["ADR: 20261207-queue.md", "  also: 0001-old.md", "  also: 0002-workers.md"]);
   });
 });
+
+describe("plan.sh adr rewrite-only groups", () => {
+  it("prints a staged deprecated record as one CHANGE line and no ADR line", () => {
+    const listed = adr({ "0005-cache.md": "# Cache\nStatus: deprecated (2026-12-07)\nWe cached in memory.\nRejected: none - n/a\nReplaced by the shared store.\n" });
+    assert.equal(listed.stdout, "CHANGE: 0005-cache.md | deprecated | Replaced by the shared store.\n");
+  });
+
+  it("prints an addendum naming no staged record as one CHANGE line with the addendum text", () => {
+    const listed = adr({ "0002-workers.md": "# Workers\nStatus: accepted (2026-01-01)\nOne worker. Fine.\n\nAddendum (2026-12-07): Two workers now.\n" });
+    assert.equal(listed.stdout, "CHANGE: 0002-workers.md | addendum | Two workers now.\n");
+  });
+
+  it("prints a rewrite superseded by a record that is not staged as one CHANGE line and nothing else", () => {
+    const listed = adr({ "20261207-queue.md": RECORD, "0001-old.md": "# Use two queues\nStatus: superseded by docs/adr/9999-other.md (2026-12-07)\nOld.\n" });
+    assert.equal(
+      listed.stdout,
+      "CHANGE: 0001-old.md | superseded | superseded by docs/adr/9999-other.md\nADR: 20261207-queue.md | Use one queue | We need ordering. | Rejected: a queue per tenant - ordering across tenants breaks\n",
+    );
+  });
+});
