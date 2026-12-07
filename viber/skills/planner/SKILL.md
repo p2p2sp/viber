@@ -15,7 +15,7 @@ Turn the spec at `$ARGUMENTS` into a checked, reviewed plan. Agents map the code
 ## 1. Map
 
 1. Run `plan.sh paths "<spec>"`. Its `draft:`, `code-map:`, `tests-map:` and `review:` lines are the paths this run hands to its agents.
-2. Dispatch `viber:plan-mapper` twice in one message: `spec: <spec>`, `lens: code`, `map: <the code-map: path>`, and `spec: <spec>`, `lens: tests`, `map: <the tests-map: path>`. Each returns `MAP: <path>`.
+2. Dispatch `viber:plan-mapper` twice in one message: `spec: <spec>`, `lens: ${CLAUDE_SKILL_DIR}/references/lens-code.md`, `map: <the code-map: path>`, and `spec: <spec>`, `lens: ${CLAUDE_SKILL_DIR}/references/lens-tests.md`, `map: <the tests-map: path>`. Each returns `MAP: <path>`.
    - `paths` printed an `adr:` line: dispatch `viber:adr` in that same message with `spec: <spec>`, `out: <the adr: path>` and `stamp: <the stamp: value>`. Its return changes no step.
 3. Run `plan.sh maps "<code-map>" "<tests-map>"`. On `CONFLICT:` lines ask the Conflict question with those lines, then on `OVER:` lines the Size question with those lines.
 
