@@ -2,12 +2,12 @@
   "base": "886793a121a1812e214975830896e48a2e948ffa",
   "tasks": {
     "1": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T1.coder.1",
       "after": [],
       "extra": [],
       "sha": null,
@@ -18,12 +18,12 @@
       "notes": []
     },
     "2": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T2.coder.1",
       "after": [],
       "extra": [],
       "sha": null,
@@ -34,12 +34,12 @@
       "notes": []
     },
     "3": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T3.coder.1",
       "after": [],
       "extra": [],
       "sha": null,
@@ -50,12 +50,12 @@
       "notes": []
     },
     "4": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T4.coder.1",
       "after": [],
       "extra": [],
       "sha": null,
@@ -66,11 +66,11 @@
       "notes": []
     },
     "5": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [],
       "extra": [],

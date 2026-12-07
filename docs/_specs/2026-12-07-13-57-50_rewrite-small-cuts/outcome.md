@@ -2,11 +2,11 @@
 
 ## Tasks
 
-- T1 - Przeredaguj agenta simple-reviewer na punkty: todo
-- T2 - Przeredaguj skill branch z zachowaniem przypiętych fraz: todo
-- T3 - Przeredaguj prozę referencji qa-format na reguły: todo
-- T4 - Usuń powtórzenia z kroków 3-4 skilla simple-plan: todo
-- T5 - Scal cztery punkty "sent like any other block" w jeden: todo
+- T1 - Przeredaguj agenta simple-reviewer na punkty: coder
+- T2 - Przeredaguj skill branch z zachowaniem przypiętych fraz: coder
+- T3 - Przeredaguj prozę referencji qa-format na reguły: coder
+- T4 - Usuń powtórzenia z kroków 3-4 skilla simple-plan: coder
+- T5 - Scal cztery punkty "sent like any other block" w jeden: done
 - T6 - Usuń opis trybów update i rewrite ze skilla rules: todo
 - T7 - Powiedz granicę zapisu rules-writer raz: todo
 - T8 - Powiedz "never fails the task" raz w task-reviewer: todo

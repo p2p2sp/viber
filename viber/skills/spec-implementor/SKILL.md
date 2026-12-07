@@ -49,10 +49,7 @@ DISPATCH: <agent type> | id: <id> | model: <model>
   - `TaskList` gives the id of an entry by its subject.
 - Send every `DISPATCH` block the calls since the last dispatch printed, all in one message, each a new `Agent` call: `subagent_type` the agent type, `description` the id, `prompt` the body lines verbatim and nothing else.
 - Set `model` only on a block that carries `| model:`.
-- A `memory` block carrying a `take off: <n> bytes` line is the memory writer's second try: it is sent like any other block.
-- A `rules` block carrying a `take off: <n> bytes` line is the rules writer's second try: it is sent like any other block.
-- A `rules` block's `rules notes: <path>` line names the file the rules writer writes its notes to: it is sent like any other block.
-- A `qa` block's `out: <dir>` line names the directory the QA writer writes to: it is sent like any other block.
+- A `memory` block carrying a `take off: <n> bytes` line is the memory writer's second try, a `rules` block carrying a `take off: <n> bytes` line is the rules writer's second try, a `rules` block's `rules notes: <path>` line names the file the rules writer writes its notes to, and a `qa` block's `out: <dir>` line names the directory the QA writer writes to: it is sent like any other block.
 - The `memory`, `rules` and `qa` blocks of one printout run together: one call for each return as it arrives, a `take off:` block sent while the others still run.
 - `WAIT`: send nothing; the next return brings the next call.
 - `END`: clear the task list, then write the lines under it in the conversation's language, each path as it is, a `/viber:intent` line verbatim as the last line, nothing added, and stop.
