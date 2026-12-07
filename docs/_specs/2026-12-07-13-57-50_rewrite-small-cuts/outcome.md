@@ -4,13 +4,13 @@
 
 - T1 - Przeredaguj agenta simple-reviewer na punkty: done 1e99e8a
 - T2 - Przeredaguj skill branch z zachowaniem przypiętych fraz: coder
-- T3 - Przeredaguj prozę referencji qa-format na reguły: coder
+- T3 - Przeredaguj prozę referencji qa-format na reguły: done
 - T4 - Usuń powtórzenia z kroków 3-4 skilla simple-plan: coder
 - T5 - Scal cztery punkty "sent like any other block" w jeden: done 5d71819
 - T6 - Usuń opis trybów update i rewrite ze skilla rules: done 8fc19e0
-- T7 - Powiedz granicę zapisu rules-writer raz: done
+- T7 - Powiedz granicę zapisu rules-writer raz: done b36507a
 - T8 - Powiedz "never fails the task" raz w task-reviewer: coder
-- T9 - Rozpoznawaj cząstkowy zwrot w implementor po końcu notki: todo
+- T9 - Rozpoznawaj cząstkowy zwrot w implementor po końcu notki: coder
 - T10 - Powiedz zakaz ponaglania w implementor raz: todo
 - T11 - Usuń zdanie wstępne z referencji testing-strategy: todo
 
