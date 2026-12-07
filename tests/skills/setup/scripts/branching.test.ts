@@ -197,7 +197,7 @@ test("the comparison prints no line without a viber.yml and still exits 0", () =
 });
 
 const BOOTSTRAP = `${REPO}/viber/skills/setup/scripts/bootstrap.sh`;
-const RESET_ASK = `ASK: viber.yml | reset -> "${REPO}/viber/skills/setup/scripts/reset-file.sh" viber.yml | keep`;
+const RESET_ASK = `ASK: viber.yml | reset -> "${REPO.replaceAll("\\", "/")}/viber/skills/setup/scripts/reset-file.sh" viber.yml | keep`;
 /** The stdout lines of the setup preload script run in dir; viber.yml carries the group in every case, so no gh is run. */
 const bootstrap = (dir: string): string[] => {
   const done = spawnSync("bash", [BOOTSTRAP], { cwd: dir, encoding: "utf-8" });

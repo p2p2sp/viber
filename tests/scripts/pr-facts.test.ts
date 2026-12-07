@@ -240,6 +240,9 @@ const closedBlock = (lines: string[]) => {
   return rest.reverse();
 };
 
+/** `runWithNode` needs symlinks, `/bin/sh` and a `:`-separated PATH: on Windows its tests are skipped. */
+const NO_POSIX = process.platform === "win32" && "needs symlinks, /bin/sh and a POSIX PATH";
+
 /** Runs the script in the repository of `setup` with `bin` holding a `node` of `nodeScript`, or with a PATH of sh, git and the basic tools and no node at all. */
 function runWithNode(nodeScript: string | null): { status: number | null; stderr: string; lines: string[] } {
   const { dir, bin } = setup("feature/12-login", FEATURE, { "12": open("Login") });
@@ -265,7 +268,7 @@ function runWithNode(nodeScript: string | null): { status: number | null; stderr
   }
 }
 
-test("with no node on the PATH the block is today's: no target, no number from the branch name, the question about the target, no message", () => {
+test("with no node on the PATH the block is today's: no target, no number from the branch name, the question about the target, no message", { skip: NO_POSIX }, () => {
   const { status, stderr, lines } = runWithNode(null);
   assert.equal(status, 0);
   assert.equal(stderr, "");
@@ -273,21 +276,21 @@ test("with no node on the PATH the block is today's: no target, no number from t
   assert.equal(lines.some((line) => line.startsWith("ISSUE=")), false);
 });
 
-test("a node that writes to stderr and exits non-zero, as one older than 22.18 does on a .ts file, gives the same block with no message", () => {
+test("a node that writes to stderr and exits non-zero, as one older than 22.18 does on a .ts file, gives the same block with no message", { skip: NO_POSIX }, () => {
   const { status, stderr, lines } = runWithNode('echo "SyntaxError: Unexpected token" >&2\nexit 9');
   assert.equal(status, 0);
   assert.equal(stderr, "");
   assert.deepEqual(closedBlock(lines).filter((line) => !line.startsWith("COMMIT=")), NO_NODE_BLOCK);
 });
 
-test("a node that prints a target and a number and then exits non-zero is a failed node part: the same block", () => {
+test("a node that prints a target and a number and then exits non-zero is a failed node part: the same block", { skip: NO_POSIX }, () => {
   const { status, stderr, lines } = runWithNode("echo develop\necho 12\nexit 1");
   assert.equal(status, 0);
   assert.equal(stderr, "");
   assert.deepEqual(closedBlock(lines).filter((line) => !line.startsWith("COMMIT=")), NO_NODE_BLOCK);
 });
 
-test("a node that exits 0 with an empty output gives the same block with no message", () => {
+test("a node that exits 0 with an empty output gives the same block with no message", { skip: NO_POSIX }, () => {
   const { status, stderr, lines } = runWithNode("exit 0");
   assert.equal(status, 0);
   assert.equal(stderr, "");
