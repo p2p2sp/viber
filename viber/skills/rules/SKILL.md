@@ -15,7 +15,7 @@ One `viber:rules-editor` per target directory, the script around them. Never rea
 
 ## Arguments
 
-- `update` or `rewrite` is the mode. `update` verifies, compresses and completes the rules of each target; `rewrite` deletes the rules assigned to each target and writes them from zero.
+- `update` or `rewrite` is the mode.
 - Every other word is a target directory. None: the repository root.
 
 ## Ask
