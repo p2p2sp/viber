@@ -26,6 +26,9 @@ const reviewed = (task: Task): boolean => task.fields.get("TDD")?.value !== "non
 /** The `ui:` line of a task carrying `UI:`: the ui-designer skill's references, beside the plugin's shared ones, whose files that line names. */
 const uiLine = (ctx: Ctx, task: Task): string[] => (task.fields.has("UI") ? [`ui: ${ctx.refs.replace(/\/[^/]+$/, "")}/skills/ui-designer/references`] : []);
 
+/** The `red:` line of a `TDD: required` task: the log of its coder's red run (`references/tdd.md`), which its reviewer reads. */
+const redLine = (ctx: Ctx, task: Task): string[] => (task.fields.get("TDD")?.value === "required" ? [`red: ${ctx.work}/blocked/T${task.num}.md.red.log`] : []);
+
 /** What the task commits: its `Files`, a glob as the files it matches now, and the paths its coder reported. */
 export function taskPaths(ctx: Ctx, task: Task): string[] {
   return [...new Set([...ownedFiles(task, ctx.files()), ...runOf(ctx, task.num).extra])];
@@ -99,6 +102,7 @@ function sendCoder(ctx: Ctx, task: Task): void {
       `blocked: ${ctx.work}/blocked/T${task.num}.md`,
       `refs: ${ctx.refs}`,
       ...uiLine(ctx, task),
+      ...redLine(ctx, task),
     ],
   });
 }
@@ -121,6 +125,7 @@ function sendReviewer(ctx: Ctx, task: Task): void {
       `report: ${ctx.work}/${run.report}`,
       `refs: ${ctx.refs}`,
       ...uiLine(ctx, task),
+      ...redLine(ctx, task),
       ...(run.previous === null ? [] : [`previous: ${ctx.work}/${run.previous}`, `notes: ${ctx.work}/notes/T${task.num}.md`]),
     ],
   });

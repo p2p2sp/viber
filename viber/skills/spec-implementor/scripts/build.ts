@@ -190,6 +190,9 @@
  *                       task with a `UI:` line: the body of its coder and of
  *                       its reviewer has the line `ui: <dir>`, the references
  *                       of the ui-designer skill that line names files of.
+ *                       A `TDD: required` task: both bodies have the line
+ *                       `red: <work>/blocked/T<n>.md.red.log`, the log of the
+ *                       coder's red run, which the reviewer reads.
  *              coder  : after `DONE` the tree is held to `Files` (a `+` path
  *                       exists, a `-` path is gone, any other exists) and
  *                       `FILES` to files of the repository outside .temp/ (a

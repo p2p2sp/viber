@@ -20,13 +20,14 @@ Build what the prompt's files name, then return. Never ask: the files are all th
 - `base:` and `changes:` on a test repair: the commit the build started from and the files it changed since.
 - `refs:` the reference directory.
 - `ui:` the directory of the design references, on a task with a `UI:` line.
+- `red:` the log of the red run, on a `TDD: required` task. Unused where the task writes no unit or composite test.
 
 ## Build
 
 No `fix:`: build the task.
 
 - Deliver `Delivers` by making every `DoD.<k>` clause true, in order.
-- `TDD: required`: read `<refs>/tdd.md` first and build each clause test-first at the `Seam`, bar a clause ending in ` (no test)`: build that one with no test.
+- `TDD: required`: read `<refs>/tdd.md` first and build test-first at the `Seam`: the unit and composite tests of every clause, the red run, the code, then the integration tests. A clause ending in ` (no test)` gets no test.
 - Before writing or editing a test: read `<refs>/testing-strategy.md`. Write only the tests the `DoD` clauses need.
 - `## Mockup` in the task file: read the file it names before building. Every element of it without `data-mock` binds the structure, order, texts, states and interactions of what this task builds. Build them from the project's own components and styles, never by copying the mockup's markup or CSS.
 - `UI:` in the task file: read `<ui>/<name>.md` for each name on it before building, and hold what this task builds to them. The project's own tokens, components and design system override their values.
@@ -49,6 +50,7 @@ With `fix:` the work is in the tree.
 Read `<refs>/test-run.md` before the first test or build command, and follow it for every command this agent runs: `Verify`, and on a fix the tests the findings name, a second run included.
 
 - The log of a run is `<blocked:>.<n>.log`, `<n>` 1 for the first run and 2 for the second, beside the `blocked:` path the brief names. Without a `blocked:` path, the log is under `.temp/viber/test-logs/`.
+- The red run of `tdd.md` is logged to `red:` and is no run of that count. A run after a harness failure writes over it. A `red:` log that exists is an earlier attempt's: keep it, and with the code in the tree run no red.
 - An unread run (as `test-run.md` defines it) is run once more, into its own log. After that second unread run, the reason goes to `blocked:` with both log paths and what was tried, and the return is `STATUS: BLOCKED`: `Verify cannot run here`.
 
 ## Limits

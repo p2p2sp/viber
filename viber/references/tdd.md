@@ -1,14 +1,16 @@
 # TDD
 
-Build the behaviour test-first, in a red -> green loop, at the seams you were given.
+Build the behaviour test-first at the seams you were given: the unit and composite tests, one red run, the code, green. The layers are those of `testing-strategy.md`.
 
-## Loop
+## Order
 
-- One slice per cycle: one behaviour, one failing test, the least code that passes it. Shape the next slice by what the last one taught.
-- Red before green: run the new test and see it fail on an assertion about the missing behaviour before you write the code. A typo, import or harness failure is not red: fix it and rerun.
+- Tests first: write every unit and composite test the task needs from its `DoD` clauses, never from the code, before any production code. A stub that only lets the tests compile or import is not production code.
+- One red run before the code: run `Verify` and see each new test fail on an assertion about the missing behaviour. A typo, import or harness failure is not red: fix it and run again.
+- An integration test is written after the code and is never run for red: where `Verify` holds one, narrow the red run to the unit and composite tests. A task with no unit or composite test has no red run.
+- A new test that passes on the red run proves nothing: correct it until it fails, or drop it. Keep one only where its clause says a behaviour stays as it is.
+- The red run is logged where your brief names it. Never delete or rename that log.
 - Green comes from the code: never weaken, skip or delete a test to make it pass.
-- Never write the tests in bulk and the code after: bulk tests check imagined behaviour and lock the structure before you understand the implementation.
-- Write no code for a test that does not exist yet, and refactor nothing inside the loop.
+- Refactor nothing on the way.
 
 ## Seams
 
