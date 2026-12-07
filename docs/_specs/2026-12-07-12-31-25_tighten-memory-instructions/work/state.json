@@ -10,7 +10,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "3bcfaa10211f5ad831c97aa58b995948f5aadcb0",
       "fix": null,
       "previous": null,
       "report": null,
@@ -34,12 +34,12 @@
       "notes": []
     },
     "3": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T3.coder.1",
+      "open": null,
       "after": [
         2
       ],

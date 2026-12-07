@@ -2,9 +2,9 @@
 
 ## Tasks
 
-- T1 - Skróć referencję test-run.md bez powtórzeń i narracji: done
+- T1 - Skróć referencję test-run.md bez powtórzeń i narracji: done 3bcfaa1
 - T2 - Usuń zdania wstępne i powtórzenie z referencji claude-md: done f2505d0
-- T3 - Przenieś regułę couplingu do claude-md-nodes.md: coder
+- T3 - Przenieś regułę couplingu do claude-md-nodes.md: done
 - T4 - Przenieś reguły roota do referencji memory-root.md: todo
 - T5 - Usuń dwa powtórzenia wewnętrzne z memory-editor: todo
 

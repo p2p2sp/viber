@@ -22,3 +22,9 @@ No node or section holds:
 ## New node
 
 A node exists only for a directory that owns contracts of its own, never because a directory exists.
+
+## Couplings
+
+- A coupling ties a name, a value or a file on one side to another on the other side: a label and its uses, a constant and its copies, a file name and the code that reads it.
+- Judge a coupling by the whole repository: Grep the entire repository, not only the directory you cover, for each name the coupling ties (a label, a constant, a file name). Never a generic word.
+- A coupling is guarded when a file the project's test command runs would fail after a change of one side only. Find those test files by reading the project (its test command and the test files it runs). A file under a git-ignored directory is no test of the project.
