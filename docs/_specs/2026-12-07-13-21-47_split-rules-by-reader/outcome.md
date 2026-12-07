@@ -2,8 +2,8 @@
 
 ## Tasks
 
-- T1 - Przenieś reguły Parts skilla intent do references/parts.md: done
-- T2 - Przenieś reguły Next phase skilla intent do next-phase.md: todo
+- T1 - Przenieś reguły Parts skilla intent do references/parts.md: done 71fd417
+- T2 - Przenieś reguły Next phase skilla intent do next-phase.md: done
 - T3 - Podaj mapperowi reguły trybu plikiem z linii lens: coder
 - T4 - Usuń sekcję Automation z qa-format.md: done 5fe7f79
 

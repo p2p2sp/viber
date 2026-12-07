@@ -61,12 +61,7 @@ More than 10 required behaviours settled (edge cases count) and no outcome path 
 
 ## Next phase
 
-Invoked with the path of an `outcome.md`: read it before the first round. Its `## Phases` section is a split already settled.
-
-- The current phase is the first `### P<n> - <title>` heading without ` (built)`; interview its behaviours only. None left: say every phase is built and stop.
-- Never propose a new split: the understanding lists every phase of the section with its ` (built)` mark and its behaviours, and the shared facts, verbatim.
-- Its `Issue:` line: the understanding names that issue.
-- A `prototype.html` beside the outcome: the understanding ends with the line `Mockup: <its path>`.
+Invoked with the path of an `outcome.md`: before the first round, read `${CLAUDE_SKILL_DIR}/references/next-phase.md` whole and follow it.
 
 ## Confirmation
 
