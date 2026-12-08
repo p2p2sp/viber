@@ -1,0 +1,131 @@
+/*
+ * The split of a spec the maps proved too large: `plan.sh sizes` weighs each R
+ * in the code map, `plan.sh split` closes the id gaps the spec writer left and
+ * cuts the code map to the R's that stay. `plan.sh maps` tells a `met` entry
+ * without holding the run.
+ */
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { runPlan } from "../../../../../viber/skills/planner/scripts/lib/plan-run.ts";
+
+const ROOT = "/r";
+const SPEC = `${ROOT}/docs/_specs/run1/spec.md`;
+const CODE = `${ROOT}/map-code.md`;
+const TESTS = `${ROOT}/map-tests.md`;
+
+// R2 and D1 moved to P3: the writer left R1, R3 and D2 with their old ids.
+const SPLIT_SPEC = [
+  "# S",
+  "",
+  "## Requirements",
+  "",
+  "- R1: a",
+  "- R3: c, as in R1",
+  "",
+  "## Out of scope",
+  "",
+  "- x",
+  "",
+  "## Decisions",
+  "",
+  "- D2: for R3",
+  "",
+  "## Phases",
+  "",
+  "Shared: R9 stays as written.",
+  "",
+  "### P1 - one (built)",
+  "",
+  "### P2 - two",
+  "",
+  "- a",
+  "",
+  "### P3 - three",
+  "",
+  "- b",
+  "",
+].join("\n");
+const MAP = "src/a.ts | x | R1 | read\nsrc/b.ts | y | R2\nsrc/c.ts | z | R2 R3\n# src/d.ts | no entry\nmet | src/e.ts | does it | R3\n";
+
+function run(argv: string[], initial: Record<string, string>): { stdout: string; exit: number; files: Map<string, string>; written: string[] } {
+  const files = new Map(Object.entries(initial));
+  const written: string[] = [];
+  const result = runPlan(argv, ROOT, {
+    fs: {
+      readText: (path) => files.get(path) ?? null,
+      writeText: (path, text) => {
+        written.push(path);
+        files.set(path, text);
+        return true;
+      },
+      list: () => [],
+      remove: () => {},
+    },
+    tree: { root: () => ROOT, files: () => [] },
+    clock: { now: () => new Date(0) },
+  });
+  return { stdout: result.stdout, exit: result.exit, files, written };
+}
+
+describe("plan.sh sizes", () => {
+  // 4 entries carry 5 ids: the budget is the limit of 60 scaled by 5/4.
+  it("counts each entry, and each read entry, for every R it carries", () => {
+    const sized = run(["sizes", CODE], { [CODE]: MAP });
+    assert.equal(sized.exit, 0);
+    assert.equal(sized.stdout, "BUDGET: 75 entries | 8 read\nSIZE: R1 | 1 entries | 1 read\nSIZE: R2 | 2 entries | 0 read\nSIZE: R3 | 2 entries | 0 read\n");
+  });
+});
+
+describe("plan.sh split", () => {
+  it("numbers the kept R and D from 1, cuts the map to them and names the phases", () => {
+    const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC, [CODE]: MAP, [TESTS]: "layers: unit\n" });
+    assert.equal(split.exit, 0);
+    assert.equal(split.stdout, "PASS\nNOW: P2 - two\nLATER: P3 - three\n");
+    const spec = split.files.get(SPEC) ?? "";
+    assert.match(spec, /\n- R1: a\n- R2: c, as in R1\n/);
+    assert.match(spec, /\n- D1: for R2\n/);
+    // `## Phases` is copied text: no id of it follows.
+    assert.match(spec, /\nShared: R9 stays as written\.\n/);
+    assert.equal(split.files.get(CODE), "src/a.ts | x | R1 | read\nsrc/c.ts | z | R2\n# src/d.ts | no entry\nmet | src/e.ts | does it | R2\n");
+  });
+
+  it("changes nothing on its own result", () => {
+    const first = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC, [CODE]: MAP, [TESTS]: "" });
+    const second = run(["split", SPEC, CODE, TESTS], Object.fromEntries(first.files));
+    assert.equal(second.stdout, first.stdout);
+    assert.deepEqual(second.written, []);
+  });
+
+  it("writes nothing while a kept line names an R that went", () => {
+    const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC.replace("as in R1", "as in R2"), [CODE]: MAP, [TESTS]: "" });
+    assert.equal(split.exit, 1);
+    assert.equal(split.stdout, "FIX: line 6: names R2, which Requirements no longer holds: reword the line to stand without it\n");
+    assert.deepEqual(split.written, []);
+  });
+
+  it("refuses a split that put the moved R in no later phase", () => {
+    const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC.replace("### P3 - three\n\n- b\n", ""), [CODE]: MAP, [TESTS]: "" });
+    assert.equal(split.exit, 1);
+    assert.match(split.stdout, /^FIX: '## Phases' holds no phase after the current one/);
+    assert.deepEqual(split.written, []);
+  });
+
+  it("prints the OVER: lines when the cut map is still past a limit", () => {
+    const big = Array.from({ length: 61 }, (_, index) => `src/f${index}.ts | x | R1`).join("\n");
+    const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC, [CODE]: `${big}\nsrc/b.ts | y | R2\n`, [TESTS]: "" });
+    assert.equal(split.exit, 1);
+    assert.equal(split.stdout, "OVER: the code map holds 61 entries, the limit is 60\n");
+  });
+});
+
+describe("plan.sh maps", () => {
+  it("tells a met entry under PASS and holds the run on a conflict entry", () => {
+    const met = run(["maps", CODE, TESTS], { [CODE]: MAP, [TESTS]: "" });
+    assert.equal(met.exit, 0);
+    assert.equal(met.stdout, "PASS\nMET: src/e.ts | does it | R3\n");
+    const held = run(["maps", CODE, TESTS], { [CODE]: `${MAP}conflict | src/g.ts | breaks | R1\n`, [TESTS]: "" });
+    assert.equal(held.exit, 1);
+    assert.equal(held.stdout, "CONFLICT: src/g.ts | breaks | R1\nMET: src/e.ts | does it | R3\n");
+  });
+});

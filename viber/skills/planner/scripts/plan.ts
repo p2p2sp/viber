@@ -13,7 +13,8 @@
  * task block and the order have one reader.
  *
  * Contract:
- *   argv   : paths <spec> | maps <code map> <tests map> | check <draft> <spec>
+ *   argv   : paths <spec> | maps <code map> <tests map> | sizes <code map> |
+ *            split <spec> <code map> <tests map> | check <draft> <spec>
  *            <code map> | land <draft> <spec> <code map> <plan> [<issue>] |
  *            order <plan> | adr <adr dir> | drop <adr dir> <file>... <issue> is `#<n>`, `<n>` or a GitHub issue link.
  *            A relative path resolves against the cwd, a backslash read as "/".
@@ -23,7 +24,8 @@
  *            untracked, ignored left out), and for `check` and `land` the
  *            names in <work>/adr,
  *            <work> being <root>/.temp/viber/<the spec's directory name>.
- *   writes : `land` only <plan>, its directories created; `paths` removes
+ *   writes : `land` only <plan>, its directories created; `split` <spec> and
+ *            <code map>, in place; `paths` removes
  *            <work>/adr; `drop` removes the named files of <adr dir>.
  *   stdout :
  *     paths : `draft:`, `code-map:`, `tests-map:`, `review:`, each an absolute
@@ -37,7 +39,32 @@
  *             contradicts that R), then one `OVER:` line per map past its
  *             limit: 60 entries for the code map, 8 of them marked `read`, 20
  *             for the tests map. An entry is a written line that is no `#`
- *             comment.
+ *             comment. Last, under `PASS` too, one `MET: <path> | <what the
+ *             code does> | R<n>` line per `met | ...` entry (the code already
+ *             does that R): the user is told, nothing is asked.
+ *     sizes : `BUDGET: <e> entries | <r> read`, then one `SIZE: R<n> | <e>
+ *             entries | <r> read` line per R the code map names, in id order:
+ *             the entries carrying that R and those of them marked `read`, an
+ *             entry counted for each of its R's. The budget is what the sizes
+ *             of the R's a split keeps may sum to: each limit of `maps` times
+ *             the sum of the sizes over the entries of the map, rounded down,
+ *             never under the limit. Nothing on a map naming no R.
+ *             The ids of an entry are its last field that is nothing but
+ *             `R<n>` ids, separated by blanks or commas.
+ *     split : makes whole a spec from which the spec writer moved R's into a
+ *             later phase of `## Phases`. The R and D items still declared
+ *             are numbered from 1 in their order, every `R<n>`/`D<n>` outside
+ *             `## Phases` following; each code-map entry keeps the R's still
+ *             declared, renumbered, and goes when none is left. Then `PASS`,
+ *             `NOW: P<n> - <title>` (the first phase heading not ending in
+ *             ` (built)`) and one `LATER: P<n> - <title>` line per phase
+ *             after it; or the `OVER:` lines of `maps` when the cut maps are
+ *             still past a limit, both files written all the same. Or `FIX:`
+ *             lines, nothing written: Requirements holds no R item, an id is
+ *             declared twice, `## Phases` holds no phase after the current
+ *             one, or `line <n>` outside `## Phases` names an id that went
+ *             (an R the map still names or below the highest declared, a D
+ *             below the highest declared). A second call changes nothing.
  *     check : `PASS`, followed by `LARGE: <n> tasks, past 20` on a plan of
  *             more than 20 tasks; or one line per problem: `OPEN: line <n>:
  *             <text>` for an `OPEN:` line of the draft, `UNMAPPED: <path> |
@@ -94,7 +121,7 @@
  *                            typography.
  *               DoD        : `- ` clauses on the lines below, at least one.
  *               Verify     : one line, not wrapped in backticks.
- *               Code map   : every entry but `none` and `conflict` (its path before the
+ *               Code map   : every entry but `none`, `conflict` and `met` (its path before the
  *                            first `|`, `+` with its blanks and a ` (<n>
  *                            files)` tail left out) is a file some task's
  *                            Files holds, a glob as every tree file it
@@ -167,7 +194,7 @@
  *             the same literal path of an earlier task.
  *   stderr : one line naming the cause when the exit is 2, the usage on a
  *            call that matches no subcommand.
- *   exit   : 0 on PASS, LANDED, for order, adr, drop (also with a `MISSING:` line) and paths; 1 with CONFLICT, OVER, OPEN, UNMAPPED or
+ *   exit   : 0 on PASS, LANDED, for sizes, order, adr, drop (also with a `MISSING:` line) and paths; 1 with CONFLICT, OVER, OPEN, UNMAPPED or
  *            FIX lines; 2 on bad usage, an <issue> that is none, an unreadable or unwritable file, a
  *            spec with no R item or a plan with no task (stdout empty).
  */

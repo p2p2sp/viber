@@ -1,7 +1,7 @@
 ---
 name: planner
 description: Run only by the spec skill.
-allowed-tools: Agent, AskUserQuestion, EnterPlanMode, ExitPlanMode, Bash(${CLAUDE_SKILL_DIR}/scripts/plan.sh:*)
+allowed-tools: Agent, AskUserQuestion, EnterPlanMode, ExitPlanMode, Bash(${CLAUDE_SKILL_DIR}/scripts/plan.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/spec/scripts/spec-check.sh:*)
 ---
 
 # planner
@@ -11,18 +11,32 @@ Turn the spec at `$ARGUMENTS` into a checked, reviewed plan. Agents map the code
 - `plan.sh` below is `"${CLAUDE_SKILL_DIR}/scripts/plan.sh"`: run each call as that one line, every argument double-quoted, nothing chained.
 - Every dispatch is a new `Agent` call, never a `SendMessage` to an earlier agent: each starts on an empty context.
 - `<draft>` is the path of the writer's last `DRAFT:` line, `<code-map>` and `<tests-map>` those of each mapper's last `MAP:` line: in plan mode an agent writes to a file of its own.
-- A dispatch that fails or returns without its line (`MAP:`, `ADR:`, `DRAFT:`, `VERDICT:`): dispatch it once more with the same lines, asking the user nothing. A second one: name the agent to the user and stop.
+- A dispatch that fails or returns without its line (`MAP:`, `ADR:`, `DRAFT:`, `SPEC:`, `VERDICT:`): dispatch it once more with the same lines, asking the user nothing. A second one: name the agent to the user and stop.
 
 ## 1. Map
 
 1. Run `plan.sh paths "<spec>"`. Its `draft:`, `code-map:`, `tests-map:` and `review:` lines are the paths this run hands to its agents.
 2. Dispatch `viber:plan-mapper` twice in one message: `spec: <spec>`, `lens: ${CLAUDE_SKILL_DIR}/references/lens-code.md`, `map: <the code-map: path>`, and `spec: <spec>`, `lens: ${CLAUDE_SKILL_DIR}/references/lens-tests.md`, `map: <the tests-map: path>`. Each returns `MAP: <path>`.
    - `paths` printed an `adr:` line: dispatch `viber:adr` in that same message with `spec: <spec>`, `out: <the adr: path>` and `stamp: <the stamp: value>`.
-3. Run `plan.sh maps "<code-map>" "<tests-map>"`. On `CONFLICT:` lines ask the Conflict question with those lines, then on `OVER:` lines the Size question with those lines.
+3. Run `plan.sh maps "<code-map>" "<tests-map>"`. `MET:` lines: tell the user the code already does those `R`, ask nothing. On `CONFLICT:` lines ask the Conflict question with those lines, then on `OVER:` lines the Size question with those lines.
 4. Only when `paths` printed an `adr:` line and the run goes on: run `plan.sh adr "<the adr: path>"`. Its `ADR:`, `also:` and `CHANGE:` lines are the groups; no group, no question. Ask the ADR question per group, up to 4 groups in one `AskUserQuestion` call, the rest in the next call.
    - "Save": the group stays staged.
    - Any other answer (a dismissed dialog, Other, no answer): the group is dropped. Once every answer is in, run `plan.sh drop "<the adr: path>" "<file>" ...` once, if any group was dropped: one file per dropped group, the `ADR:` line's file for an `ADR:` group (its `also:` rewrites go with it), the group's own file for a `CHANGE:` group. Ask nothing more, ignore its `DROPPED:` and `MISSING:` lines.
    - Then the Draft step.
+
+## Split
+
+On "Split the spec": part of the spec moves to a later phase of its `## Phases`, the rest is planned now, with no new interview, spec or mapping.
+
+1. Run `plan.sh sizes "<code-map>"`.
+2. Dispatch `viber:spec-writer` with `spec: <spec>`, then `split:`, the `OVER:` or `LARGE:` lines and the lines of step 1. It returns `SPEC: <path>`.
+3. Run `plan.sh split "<spec>" "<code-map>" "<tests-map>"`.
+   - `FIX:` lines: dispatch the writer with `spec: <spec>`, `fix:` and those lines, then this step again.
+   - `OVER:` lines: steps 1 to 3 once more. `OVER:` after that: show the user the lines and stop.
+   - `PASS`: run `"${CLAUDE_PLUGIN_ROOT}/skills/spec/scripts/spec-check.sh" "<spec>"`. Lines other than `PASS`: the writer as for `FIX:` lines, then this step again.
+   - Third writer fix in a row: show the user the lines and stop.
+4. Tell the user in one line: the `NOW:` phase is planned now, each `LATER:` phase waits in the spec.
+5. Run `plan.sh paths "<spec>"` again; on an `adr:` line dispatch `viber:adr` as in step 2 of Map. Then go on from step 4 of Map: a draft written before the split is void, the Draft step starts with `draft: <the draft: path>`.
 
 ## 2. Draft
 
@@ -68,7 +82,7 @@ header: "Plan size"
 question: "<the OVER: or LARGE: lines>. Split the spec, or plan it whole?"
 options:
   - label: "Split the spec"
-    description: "Stop here, cut the spec into smaller ones, plan each"
+    description: "Move part of it to a later phase of this spec, plan the rest now"
   - label: "Plan it whole"
     description: "Go on with one plan of this size"
 
@@ -102,5 +116,6 @@ options:
     description: "End here, the plan stays unapproved at <plan>"
 ```
 
-- Fix the spec, Split the spec, or Stop: invoke nothing, end the turn.
+- Fix the spec or Stop: invoke nothing, end the turn.
+- Split the spec: the Split step.
 - Fix again: repeat the first-`FAIL` step once.

@@ -174,7 +174,7 @@ export function checkMap(plan: Plan, map: string, tree: string[], records: strin
   map.split(/\r?\n/).forEach((line, index) => {
     if (line.trim() === "" || line.trimStart().startsWith("#")) return;
     const path = mapPath(line.split("|")[0]);
-    if (path === "none" || path === "conflict" || path === "" || dropped.has(path)) return;
+    if (path === "none" || path === "conflict" || path === "met" || path === "" || dropped.has(path)) return;
     if (isPlaceholder(path)) return;
     if (!/[*?]/.test(path) && isStaged(path, records, tree)) return;
     const files = /[*?]/.test(path) ? tree.filter((file) => globRegex(path).test(file)) : [path];

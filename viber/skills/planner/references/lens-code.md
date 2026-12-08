@@ -15,8 +15,8 @@ One entry per file the change creates, changes or deletes, and per file that has
 - No entry for a file that only a change named in the spec's Out of scope would touch.
 - An R asking for a decision record: `+docs/adr/<14 digits>-<slug>.md | decision record | R<n>`, or the existing record's path. The check drops the entry when the planner's adr agent writes the record.
 - A file whose name is known only when it is made (a stamped migration): no entry; name the place in another entry's `why`, never a placeholder path (`<`, `>`, `{`, `}`, `yyyy`, `YYYY`).
+- An R that needs no code of its own (the code as it stands does it, or does it once another R's change is in): `met | <path> | <what the code does> | R<n>`, beside that R's other entries. Only what you read in the code.
 - An R the code proves wrong: `conflict | <path> | <what the code does> | R<n>`, beside that R's other entries. Only what you read in the code, never a doubt:
-  - the code as it stands already meets it;
   - its `was:` is not what the code does;
   - it presumes a thing the repository lacks;
   - an existing test asserts a behaviour it breaks that no `[CHANGED]` or `[REMOVES]` marker of the spec names (an old spec's `[REMOVED]` reads as `[REMOVES]`): `<path>` is that test.
