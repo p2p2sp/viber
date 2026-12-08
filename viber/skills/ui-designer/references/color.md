@@ -23,6 +23,7 @@ Text hierarchy (light mode), as offset from pure black:
 - Headings: ~11% white offset (near-black) - top scan priority.
 - Body: 15-20% white - optimal for long reading.
 - Metadata / labels: 30-40% white - low visual weight.
+- On a colored surface, tint secondary text from that hue or from the foreground - never neutral gray.
 
 Button surface hierarchy:
 - Primary: solid black (or brand) - max visual weight, conversion action.

@@ -31,7 +31,10 @@ Entropy meta-rule: any concrete recommendation repeated at scale becomes the nex
 - Icons picked by keyword match: rocket for launch, lightning for fast, shield for secure, brain or sparkles for anything AI. Sparkles in particular - as an icon, as a gradient "AI" badge, on an "Ask AI" button - is the current universal AI signifier and reads as generated on sight. Draw the icon from the product's own world, or ship the label alone.
 - A colored 3-4px bar on a card edge as the default way to signal "this one matters", and its variants: an accent-tinted 1px border around every card, or a different accent hue per card in a feature row. Rank cards by content, size, or position - a row of colored borders ranks nothing and turns the accent into decoration.
 - A single serif-italic word dropped inside an otherwise sans-serif H1 (and its sibling, an italic serif pull-quote in a sans page). Emphasize with weight or italic of the SAME family; a second face imported for one word is a costume, not a hierarchy.
-- Permanent dark mode adopted as a reflex, with no brief reason a dark-only surface serves the product.
+- Light or dark picked by category or reflex, permanent dark mode included. Pick it from the use scene: who, where, under what ambient light.
+- Monospace as a costume for "technical": mono belongs to code, data and measurement.
+- A system face (Impact, Arial Black, the platform sans) as the display voice of a surface that sets its own look. Source and self-host a face that fits; the closest installed font is a failure, not a fallback.
+- A circle, polygon or radial-gradient cutout approximating a photographed subject's edge. Derive the matte from the image, ship a cut-out asset, or drop the effect.
 - The gray-on-gray dark mode: a near-black canvas, mid-gray body text, borders at 5% white, every layer inside one narrow luminance band - so nothing has an edge, elevation is invisible, and few pairs clear AA. Dark mode is built from measured luminance steps (4-6% between layers) and a real text-contrast floor, never from dimming everything until it looks moody (-> color.md).
 - Emerald or green reached for as the safe escape from purple - still a reflex, just a newer one.
 
@@ -56,7 +59,9 @@ These survive every palette and font change, so they are what remains visible af
 
 ## Decoration tells - banned by default
 
-- Numbered section eyebrows ("01 / INDEX", "SECTION 02") on content that is not a sequence. Ration eyebrows to at most 1 per 3 sections - and prefer deleting them; the headline is enough.
+- An eyebrow or kicker above a heading, in a hero or a section. Banned outright, the one tell no brief earns back: delete the label, the heading carries its own weight.
+- Section numbers ("01 / INDEX", "SECTION 02") on content that is not a sequence.
+- Sparklines, progress rings and soft-shadowed rounded rectangles standing in for content.
 - Version labels in a hero ("V0.6", "BETA", "EARLY ACCESS") outside a genuine launch; version footers ("v1.4.2", "Build 0048") on marketing pages.
 - Decorative status dots and pulsing "live" indicators with no real state behind them - only for real semantic state, at most one per section.
 - Middle-dot spam: at most one "·" per metadata line, never the default everything-separator.
@@ -69,9 +74,9 @@ These survive every palette and font change, so they are what remains visible af
 ## Hero discipline
 
 - The H1 never exceeds 2-3 lines. A 4-line hero headline is a container-width or font-size error, not a copy problem: widen the heading container and clamp() the size down until the count holds - or cut words.
-- The hero stack holds at most 4 text elements: (eyebrow OR brand strip OR neither) + headline + subtext of at most ~20 words + CTAs (1 primary, at most 1 quiet secondary). If the value proposition needs more than 20 words, the proposition is unclear, not the limit too tight.
+- The hero stack holds at most 4 text elements: (brand strip OR nothing) + headline + subtext of at most ~20 words + CTAs (1 primary, at most 1 quiet secondary). If the value proposition needs more than 20 words, the proposition is unclear, not the limit too tight.
 - Banned inside the hero: pill tags, fake stats (the stat hero of big number + small label + supporting stats + gradient accent included), badges, trust micro-strips, pricing teasers, feature bullets, avatar rows. All of it moves below; a logo wall goes under the hero, never in it.
-- The badge above the headline is the default opener of every generated hero, in all its costumes: the eyebrow pill with a leading status dot ("dot + Now available", "dot + New"), the bordered chip announcing a release, the gradient "AI-powered" tag, the "Backed by X" strip. It is not a neutral container choice - it is the first thing that marks the page as templated. Ship it only when it carries real, current news, and then as plain text on the grid, not as a pill.
+- The badge above the headline is the default opener of every generated hero, in all its costumes: the eyebrow pill with a leading status dot ("dot + Now available", "dot + New"), the bordered chip announcing a release, the gradient "AI-powered" tag, the "Backed by X" strip. It is not a neutral container choice - it is the first thing that marks the page as templated. Never above the headline: real, current news goes below it, as plain text on the grid.
 - First-viewport test on a small laptop: headline, supporting text, one visible CTA, one focal point - without exposing the whole product in one crowded view.
 
 ## App and AI-surface tells

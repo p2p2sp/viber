@@ -70,6 +70,9 @@ Read when designing or reviewing component states (loading, empty, error, disabl
 - Screen transitions = cross-fade + horizontal slide; durations and easing for every transition -> motion.md.
 - Never remove the focus outline without a replacement (no bare outline: none) - recipe and contrast minimums in accessibility.md.
 
+## Browser surfaces
+- Text selection, the caret, scrollbars, focus rings and link underline offset ship with browser defaults that belong to no design system: theme them from the palette (`::selection`, `caret-color`, `scrollbar-color`, `text-underline-offset`). Color only - native behaviour stays.
+
 ## Depth and elevation
 - Give shadows a positive Y offset, never X:0 Y:0 - a symmetric halo exists under no real light source.
 - On colored backgrounds, tint the shadow with the background hue (darken + desaturate the background color) - pure black or neutral gray reads muddy.

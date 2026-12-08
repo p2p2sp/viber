@@ -120,7 +120,8 @@ Keep bounce 0.1-0.3 and avoid it in most UI - reserve for drag-to-dismiss and pl
 
 ## Performance
 
-- **Animate only `transform` and `opacity`** - they skip layout and paint. `width`/`height`/`margin`/`padding`/`top`/`left` trigger all three rendering steps (`clip-path` is the sanctioned fourth property; `height` is tolerated only for accordions).
+- **Never animate layout properties** - `width`/`height`/`margin`/`padding`/`top`/`left` trigger all three rendering steps (`height` is tolerated only for accordions).
+- `transform` and `opacity` are the foundation, not the whole palette. Pick the property by what the transition says: blur, `filter`, `backdrop-filter` and shadow for focus and depth; `clip-path` and masks for reveal. One material idea per sequence, never stacked for spectacle; bound each to an isolated region and measure on the target device instead of assuming it is fast.
 - Never drive a child's transform from a CSS variable on the parent - it recalculates styles for every child; set `transform` on the element directly.
 - Framer Motion shorthands (`x`, `y`, `scale`) are NOT hardware-accelerated - they run on the main thread and drop frames under load. Use the full string: `animate={{ transform: "translateX(100px)" }}`.
 - CSS animations beat JS under load (they run off the main thread) - CSS for predetermined motion, JS for dynamic/interruptible. WAAPI (`element.animate()`) gives JS control with CSS performance, no library.
