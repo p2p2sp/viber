@@ -1,7 +1,5 @@
 # Layout & Spacing
 
-Read when setting margins, padding, gaps, component sizes, grids, breakpoints, or container widths.
-
 ## Spacing token scale
 - Put every padding, margin, and gap on the 4/8px scale: 4, 8, 12, 16, 24, 32, 40, 48, 64; add 80, 96, 128 for page-level spacing. Never emit off-scale values (13px, 18px, 25px) - arbitrary per-element values are the top source of inconsistent generated layouts.
 - Define the scale once (CSS custom properties `--space-1: 4px` ... or a framework scale) and reference tokens everywhere. Base 4px = 0.25rem so spacing scales with user font-size settings.
@@ -28,7 +26,7 @@ Good: label -8px- input -24px- next label
 ## Containment discipline
 
 - One primary framing move per section: never cards inside cards inside a rounded section container - box-in-box-in-box nesting is the top structural tell of a generated layout (anti-slop.md). Flatten: open layout, whitespace, direct alignment.
-- A card exists only when elevation communicates hierarchy. Otherwise separate with section-header typography, border-top dividers, `divide-y` rules, or background shifts (-> saas-dashboards.md "Containers").
+- A card exists only when elevation communicates hierarchy. Otherwise separate with section-header typography, border-top dividers, `divide-y` rules, or background shifts (-> data-display.md "Dashboard layout").
 - Bento/asymmetric grids: exact cell count (N items = N cells, no filler tile), spans interlocking with no empty corner (`grid-auto-flow: dense` helps); collapse to a strict single column below the compact breakpoint.
 
 ## Alignment craft
@@ -40,10 +38,6 @@ Good: label -8px- input -24px- next label
 - Interactive control heights in 8px increments: 32px compact, 40px default, 48px large - same set for buttons and inputs so rows and toolbars align without nudges.
 - Icons at 16/20/24/32px; line-heights in multiples of 4px so text blocks stack on the grid.
 - Keep at least 8px gap between adjacent tap targets (Android guidance) - undersized targets packed tightly cause mis-taps.
-
-## Navigation structure
-- Separate global navigation (main menu) visually and spatially from local controls (filters, toolbars scoped to one section) - mixing them hides the app's structure.
-- Omit global nav on secondary full-workspace screens (e.g. map view) to maximize working area.
 
 ## Breakpoints (mobile-first, min-width)
 - Base unqueried styles must produce a working single-column layout below 600px; layer `min-width` queries upward. Compact width (<600dp) covers 99.96% of phones in portrait.

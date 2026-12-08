@@ -1,7 +1,5 @@
 # UX Psychology for Conversion and Onboarding
 
-Read when designing onboarding, forms, signup/paywall placement, progress indicators, personalization steps, or upgrade/pricing screens.
-
 ## Core thesis
 - Make the user's next action obvious, valuable, and worth finishing - apps fail on decision friction, not ugliness.
 - Four framing facts drive everything below: an empty form feels harder than a pre-filled one; 0% progress hurts more than 20%; a signup wall before value repels; the same price reads cheap or expensive depending on what was shown just before it.

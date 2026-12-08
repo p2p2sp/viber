@@ -6,13 +6,7 @@ Entropy meta-rule: any concrete recommendation repeated at scale becomes the nex
 
 ## Layout tells
 
-- The canonical section SEQUENCE is a tell in itself, even when every individual section passes every ban below: centered hero -> cards -> numbered steps -> feature grid -> centered CTA. A page that runs this order end to end reproduces the generic skeleton no matter how the sections are dressed. Minimums: at least one fully asymmetric or full-bleed section; at least one section of visibly different density or temperature than its neighbors; never two adjacent sections in the same card-on-slab language.
-- Centered hero + two CTAs over a dark mesh gradient - the single most common generated opening.
-- Three equal cards in a row as the feature section. Use a 2-column zig-zag, an asymmetric grid (e.g. 2fr 1fr 1fr), or a horizontal scroll instead.
 - The count reflex: 3 features, 3 steps, 3 tiers, 3 testimonials, 4 KPI tiles, all on one page. Item counts come from the content - when every section lands on the same number, nobody chose it. Break at least one group off the house count (2, 5, 7 items), or merge and cut until the count is the true one.
-- The centered section header stacked above every section: eyebrow, centered H2, centered 1-2 line subtitle. At most 2 centered section headers per page - elsewhere set the heading left, or fold it into the content instead of announcing the section.
-- The same left-text / right-image split repeated down the page. Never twice in a row; cap alternating zig-zag runs at 2; a layout family (3-col cards, full-width quote, split text+image) appears at most once per page, and an 8-section page needs at least 4 different families.
-- Uniform section rhythm: every section the same density, alignment, and scale. Vary density, image-to-text ratio, alignment, and tempo deliberately - calmer sections between denser ones, so the page reads as paced, not as repeated slabs. Constant section padding is its own tell: vertical rhythm changes deliberately too - a tight section right after a spacious one reads as paced, uniform padding down the whole page reads as templated.
 - Cardocalypse: at most ~50% of page content lives inside cards. The single most important feature gets a unique, non-card treatment - not the same rounded-rect-with-shadow as everything else. The rest can be a plain list or an editorial layout instead of another card grid. Icon-in-a-rounded-square sitting above a title is itself a named tell, independent of the card question.
 - Box-in-box-in-box: cards inside cards inside a giant rounded section container. One primary framing move per section (containment rules -> layout-spacing.md).
 - Bento grids with dead cells: N items = N cells, spans interlock, no blank filler tile and no empty corner. 3-5 intentional cells beat 8 messy ones.
@@ -40,11 +34,11 @@ Entropy meta-rule: any concrete recommendation repeated at scale becomes the nex
 
 ## Interaction and motion tells
 
-- Fade-up-on-scroll applied to every section - a reveal budget exists for a reason (-> motion.md).
-- Content invisible without JS: initial `opacity: 0` (or equivalent) on real content is a hard defect, not a motion choice - it breaks a static screenshot and a no-JS render alike (-> motion.md).
+- Fade-up-on-scroll applied to every section - a reveal budget exists for a reason (-> motion-patterns.md).
+- Content invisible without JS: initial `opacity: 0` (or equivalent) on real content is a hard defect, not a motion choice - it breaks a static screenshot and a no-JS render alike (-> motion-patterns.md).
 - Custom cursors, and the whole pointer-effect family: a beam or glow trailing the cursor, a spotlight tracking it across a hero, a gradient border chasing the pointer around a card, tilt-on-hover 3D cards, magnetic buttons. They run a frame budget for no information, do nothing at all on touch, and are the most recognizable "make it feel premium" move in generated UI. A pointer effect ships only when the pointer position is the content (a canvas, a map, a drawing tool).
 - Micro-animations scattered on everything, and `transition: all` as the house transition - it animates properties nobody chose, layout ones included, and it is why generated UI shimmers when anything changes. Name the properties (`transform`, `opacity`, `background-color`) and the duration per component (-> motion.md).
-- Buttons that only fade on hover (`hover:opacity-90`, `opacity: .8`): a translucent button is not a hovered button, it is a disabled-looking one - the label loses contrast along with the fill. Hover changes a real property: the next step on the accent scale, a background or border step, an elevation change - at full text contrast (state layers -> components-states.md).
+- Buttons that only fade on hover (`hover:opacity-90`, `opacity: .8`): a translucent button is not a hovered button, it is a disabled-looking one - the label loses contrast along with the fill. Hover changes a real property: the next step on the accent scale, a background or border step, an elevation change - at full text contrast (state layers -> states.md).
 - The uniform hover lift: every card rising `translateY(-4px)` with a bigger shadow, whether or not it is clickable. Hover feedback marks what is actionable; a whole grid lifting equally marks nothing.
 
 ## Craft tells - the execution giveaways
@@ -62,22 +56,9 @@ These survive every palette and font change, so they are what remains visible af
 - An eyebrow or kicker above a heading, in a hero or a section. Banned outright, the one tell no brief earns back: delete the label, the heading carries its own weight.
 - Section numbers ("01 / INDEX", "SECTION 02") on content that is not a sequence.
 - Sparklines, progress rings and soft-shadowed rounded rectangles standing in for content.
-- Version labels in a hero ("V0.6", "BETA", "EARLY ACCESS") outside a genuine launch; version footers ("v1.4.2", "Build 0048") on marketing pages.
 - Decorative status dots and pulsing "live" indicators with no real state behind them - only for real semantic state, at most one per section.
 - Middle-dot spam: at most one "·" per metadata line, never the default everything-separator.
 - Mono-caps decoration strips ("DESIGN · BUILD · SHIP"), vertical rotated text, decorative crosshairs and hairline grids that encode nothing.
-- Fake photo credits ("Field study no. 12"), weather/locale/time strips ("LIS 14:23 · 18°C"), mock-poetic section labels ("From the field", "On our desks").
-- Scroll cues of any kind ("Scroll to explore", bouncing chevrons, numbered scroll markers) - the bottom of the viewport does not need a label.
-- Fake div-built product screenshots (fake terminals, fake task lists, fake dashboards) - use a real screenshot, a real working mini component, or nothing.
-- Logo walls built from styled text wordmarks, category labels under logos, unreadable micro-logo tickers. Real logos, sized to read, or no logo wall.
-
-## Hero discipline
-
-- The H1 never exceeds 2-3 lines. A 4-line hero headline is a container-width or font-size error, not a copy problem: widen the heading container and clamp() the size down until the count holds - or cut words.
-- The hero stack holds at most 4 text elements: (brand strip OR nothing) + headline + subtext of at most ~20 words + CTAs (1 primary, at most 1 quiet secondary). If the value proposition needs more than 20 words, the proposition is unclear, not the limit too tight.
-- Banned inside the hero: pill tags, fake stats (the stat hero of big number + small label + supporting stats + gradient accent included), badges, trust micro-strips, pricing teasers, feature bullets, avatar rows. All of it moves below; a logo wall goes under the hero, never in it.
-- The badge above the headline is the default opener of every generated hero, in all its costumes: the eyebrow pill with a leading status dot ("dot + Now available", "dot + New"), the bordered chip announcing a release, the gradient "AI-powered" tag, the "Backed by X" strip. It is not a neutral container choice - it is the first thing that marks the page as templated. Never above the headline: real, current news goes below it, as plain text on the grid.
-- First-viewport test on a small laptop: headline, supporting text, one visible CTA, one focal point - without exposing the whole product in one crowded view.
 
 ## App and AI-surface tells
 
@@ -89,12 +70,6 @@ These survive every palette and font change, so they are what remains visible af
 - Banned filler vocabulary: Elevate, Seamless, Unleash, Next-Gen, Revolutionize, Transformative, Game-changer, Delve, Empower, Supercharge, Effortless, Streamline, Cutting-edge, Robust, Leverage, Harness, "unlock your potential", "powered by AI", "in seconds", "10x", "say goodbye to". Concrete verbs; specific beats clever (voice rules -> distinctiveness.md).
 - Banned cadences: the "It's not just X, it's Y" construction in any variant; adjective triads ("fast, simple, secure") as the default way to summarize a value proposition.
 - Em and en dashes anywhere in visible copy - headline, subtext, caption, tooltip, empty state, error message. The dash-as-default-connector is the strongest text tell there is and it arrives bundled with every other AI cadence, so a page full of them reads as generated even when the words are right. Use a plain hyphen, a comma, a colon, or two sentences.
-- Uniform sentence rhythm: every line the same medium length, every section closing on a one-line summary, bold-label bullets ("**Fast:** we do X") down a marketing page. Vary length, cut the closers, and let a fragment stand where a fragment is the point.
-- Banned headline formulas: "<Verb> your <noun> with AI", "The <adjective> way to <verb>", "Everything you need to <verb>", "Meet <Product>", "The future of <noun>", "<Noun>, reimagined", "Built for the modern <noun>", and paired two-word imperatives with full stops ("Ship faster. Scale smarter."). A headline says what the product does and for whom, in the subject's own vocabulary.
 - Banned fake brands and people: Acme, Nexus, Flowbit, Quantumly, NovaCore, SmartFlow; John Doe, Jane Smith. Invent contextual, realistic, locale-appropriate names; every person gets a distinct avatar, never an egg placeholder.
 - Round fake numbers read as fake: 50%, 99.99%, $100.00, 1234567. Use organic data: 47.2%, $99.40, +1 (312) 847-1928, non-uniform dates. Never Lorem Ipsum - write real draft copy.
-- One CTA label per intent per page: "Get in touch", "Contact us" and "Let's talk" are the same intent - pick one label and reuse it in nav, hero, and footer. CTA labels fit one line, at most ~3 words.
-- The default CTA tail: "Ready to get started?" or "Start building today" as the closing-section headline, with "No credit card required" under the button. Write the closing line from the actual next step the reader takes, and keep the reassurance only when it is a true fact about the offer.
-- Testimonials: at most ~3 lines of quote, attribution = name + role (+ company), never a bare name; real typographic quotes or none.
-- Stat rows and charts only where the domain logically needs them - no three identical stat columns ("99% satisfaction / 10x faster / infinite scale"). Otherwise keep proof human: quotes, real-workflow screenshots, timelines.
 - Before shipping, re-read every visible string: cute-but-wrong wordplay, unclear referents, and mock-poetic micro-copy are worse than boring copy.

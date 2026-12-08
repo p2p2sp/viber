@@ -1,7 +1,5 @@
 # Mobile UI Patterns
 
-Read when designing mobile app screens, bottom navigation, touch targets, or multi-step mobile flows.
-
 ## Bottom navigation: destinations
 - Use 3-5 top-level destinations. Material Design explicitly requires "three to five destinations of equal importance"; current Apple HIG says use "the appropriate number of tabs" and caps iPhone tab bars at 5 visible tabs.
 - Fewer than 3 destinations does not justify a nav bar; more than 5 shrinks tap targets and causes choice paralysis.

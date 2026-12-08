@@ -1,7 +1,5 @@
 # Typography
 
-Read when choosing font sizes, line-heights, weights, letter-spacing, or font families, or when styling text-heavy UI: headings, paragraphs, forms, cards, KPI/stat displays.
-
 ## Type ramp - fixed roles, never invented sizes
 
 - Pick every font-size from a fixed ramp with named roles. Never emit one-off sizes (13px, 15px, 17px, 19px) - snap to the nearest ramp step. Arbitrary px values are the most common tell of a generated UI.
@@ -58,7 +56,7 @@ Read when choosing font sizes, line-heights, weights, letter-spacing, or font fa
 - Weights on Operate/Read surfaces: 400 for display/headline/body; 500-600 for titles, labels, buttons. Don't bold everything; no heavy weights at display sizes. Persuade surfaces follow "Persuade surfaces - the display ramp" above.
 - One typeface family per UI by default; hard max 2. If pairing: contrast classification (serif headings + sans body), match x-heights; prefer a superfamily (Roboto + Roboto Serif + Roboto Mono, IBM Plex) or one variable family.
 - Align a leading icon to the adjacent text's cap-height and size it near that cap- or x-height, so icon and label share one optical line instead of sitting off-center (icon sizes on the grid -> layout-spacing.md).
-- Cards need 3-4 explicit hierarchy tiers - full card anatomy in components-states.md.
+- Cards need 3-4 explicit hierarchy tiers - full card anatomy in cards.md.
 
 ## Data display
 

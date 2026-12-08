@@ -87,9 +87,11 @@
  *                            optional ` (<note>)` behind it; each is a Files
  *                            entry, on repro at least one is in the tree.
  *               UI         : names of the ui-designer skill's references
- *                            separated by commas: accessibility, color,
- *                            components-states, forms, layout-spacing, mobile,
- *                            motion, saas-dashboards, tokens, typography.
+ *                            separated by commas: accessibility, app-shell,
+ *                            cards, color, data-display, forms, icons,
+ *                            landing, layout-spacing, mobile, motion,
+ *                            motion-patterns, overlays, states, tokens,
+ *                            typography.
  *               DoD        : `- ` clauses on the lines below, at least one.
  *               Verify     : one line, not wrapped in backticks.
  *               Code map   : every entry but `none` and `conflict` (its path before the

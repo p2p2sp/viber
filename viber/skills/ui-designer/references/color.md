@@ -1,7 +1,5 @@
 # Color: Programmatic Four-Layer Architecture
 
-Read when choosing a palette, assigning colors to surfaces, building dark mode, theming/white-labeling, coloring data viz, or auditing a screen that feels "loud", flat, or muddy in the dark.
-
 ## Start here
 
 - Do not default to a 60-30-10 split for product UI; it gives no rules for elevation, dark mode, or state steps. Apply the four layers below instead.

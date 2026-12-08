@@ -1,7 +1,5 @@
 # Design Process & Handoff
 
-Read when planning a design workflow, choosing wireframe fidelity, or writing a developer handoff spec.
-
 ## Problem framing
 
 - Anchor the work in ONE specific problem statement phrased as "How might we ...", grounded in a user need (e.g. "Independent creators need a safe way to reach a wider audience.") - never a feature request.

@@ -22,7 +22,7 @@ Write this out and show it to the user before any layout work. Six parts, 5-10 l
    (quieter returns are fine, but it must be present, not merely echoed in spirit).
 6. Section sequence - the ordered list of sections, each tagged with a layout family (3-col cards,
    full-width quote, split text+image, asymmetric grid, horizontal scroll, and peers - families ->
-   anti-slop.md).
+   landing.md).
 
 ## Skeleton critique
 

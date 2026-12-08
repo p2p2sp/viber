@@ -4,8 +4,9 @@
  */
 
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { checkMap, checkPlan } from "../../../../../viber/skills/planner/scripts/lib/plan-check.ts";
+import { checkMap, checkPlan, UI_REFS } from "../../../../../viber/skills/planner/scripts/lib/plan-check.ts";
 import { parsePlan } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 
 const TREE = ["src/a.ts", "tests/a.test.ts", "tests/b.test.ts", "app/(shop)/cart.test.ts"];
@@ -180,5 +181,20 @@ describe("checkMap dropped entry", () => {
     const checked = checkPlan(parsePlan(`# T\n\nUnmapped: src/c.ts | R1\n\n${tasks}`), new Set(["R1"]), TREE);
     assert.deepEqual(checked.fix.filter((line) => line.includes("only the title")), []);
     assert.deepEqual(checked.unmapped, ["UNMAPPED: src/c.ts | R1"]);
+  });
+});
+
+describe("UI_REFS", () => {
+  const dir = new URL("../../../../../viber/skills/ui-designer/references/", import.meta.url);
+  const index = readFileSync(new URL("index.md", dir), "utf8");
+  const named = (group: string): string[] => [...(index.split(/^## /m).find((part) => part.startsWith(group)) ?? "").matchAll(/^- `([^`]+)`/gm)].map((hit) => hit[1]);
+
+  it("is the Build group of the ui-designer index", () => {
+    assert.deepEqual(named("Build"), UI_REFS);
+  });
+
+  it("leaves no reference file out of the index, bar the two preloaded ones", () => {
+    const files = readdirSync(dir).map((name) => name.replace(/.md$/, "")).sort();
+    assert.deepEqual(files, [...named("Build"), ...named("Direction"), "anti-slop", "index"].sort());
   });
 });

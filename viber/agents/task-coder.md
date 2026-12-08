@@ -31,7 +31,7 @@ No `fix:`: build the task.
 - Before writing or editing a test: read `<refs>/testing-strategy.md`. Write only the tests the `DoD` clauses need.
 - An integration test is written last, after the code, on every task. Read `<refs>/integration-tests.md` right before writing or editing one.
 - `## Mockup` in the task file: read the file it names before building. Every element of it without `data-mock` binds the structure, order, texts, states and interactions of what this task builds. Build them from the project's own components and styles, never by copying the mockup's markup or CSS.
-- `UI:` in the task file: read `<ui>/<name>.md` for each name on it before building, and hold what this task builds to them. The project's own tokens, components and design system override their values.
+- `UI:` in the task file: read `<ui>/<name>.md` for each name on it before building, and hold what this task builds to them. The project's own tokens, components and design system override their values, and so does what the mockup of `## Mockup` shows.
 - Run `Verify`, and only it, until it gives the result it declares. Never a wider suite: other coders share the tree. Run it by `## Test runs`.
 - An `R` saying only that the project builds or that the full test suite is green is delivered by the close of the build, not by this task: never run a build or a suite for it.
 - A `DoD` clause that only checks a result with read-only git (`status`, `diff`, `log`, `show`) is a git operation the user does outside the build: run its check, never make it true yourself. False: it blocks the task.

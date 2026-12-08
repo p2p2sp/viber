@@ -15,8 +15,8 @@ const TDD_NONE = ["no-runtime", "refactor", "shape", "repro"];
 const TESTS = ["none", "unit", "composite", "integration"];
 // A directory named integration, integration-tests and the like, or a file name holding `.integration.`.
 const INTEGRATION_RE = /(^|\/)integration([-_.]?tests?)?(\/|$)|\.integration\./i;
-// The design references a `UI` line may name: files of the ui-designer skill's references/, the `.md` cut. The ones that choose a look (anti-slop, concepting, distinctiveness, process, ux-psychology) stay out: a coder builds in the host's look.
-const UI_REFS = ["accessibility", "color", "components-states", "forms", "layout-spacing", "mobile", "motion", "saas-dashboards", "tokens", "typography"];
+// The design references a `UI` line may name: files of the ui-designer skill's references/, the `.md` cut. They are the Build group of its references/index.md. The ones that choose a look (anti-slop, concepting, distinctiveness, process, qa, ux-psychology) stay out: a coder builds in the host's look.
+export const UI_REFS = ["accessibility", "app-shell", "cards", "color", "data-display", "forms", "icons", "landing", "layout-spacing", "mobile", "motion", "motion-patterns", "overlays", "states", "tokens", "typography"];
 // The fields every task carries; `Hard` and `UI` are optional and the script writes `Model`.
 const REQUIRED = FIELDS.filter((name) => name !== "Hard" && name !== "UI" && name !== "Model");
 // A decision record of docs/adr/ as the adr agent names a new one: `<stamp>-<slug>.md`.

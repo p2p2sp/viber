@@ -1,7 +1,5 @@
 # Distinctiveness - anti-generic direction
 
-Read when setting the aesthetic direction of a new surface (landing page, hero, marketing or brand-carrying screen), when a brief leaves look-and-feel open, or when reviewing UI that reads generic, templated, or AI-generated.
-
 Scope: direction-setting, not a decoration license. Every choice here still obeys the skill's non-negotiables (contrast, states, spacing scale, type ramp) - the signature risk lives inside the accessibility floor. A project design system binds as SKILL.md "Design-system precedence" states. The AI-default looks to refuse are catalogued in anti-slop.md, already loaded: where the brief leaves an axis free, never spend that freedom on one of them.
 
 ## Ground the direction in the subject
@@ -13,7 +11,7 @@ Scope: direction-setting, not a decoration license. Every choice here still obey
 
 ## Direction rules
 
-- The hero is a thesis: open with the most characteristic thing in the subject's world - a headline, an image, an animation, a live demo, an interactive moment - chosen deliberately, not defaulted (hero composition limits -> anti-slop.md).
+- The hero is a thesis: open with the most characteristic thing in the subject's world - a headline, an image, an animation, a live demo, an interactive moment - chosen deliberately, not defaulted (hero composition limits -> landing.md).
 - Typography carries the personality of the page: pair display and body faces deliberately for THIS brief, never the families reached for on every project. Reaching for the same face every time is itself a default - rotate among characterful families (Geist, Satoshi, Cabinet Grotesk, Outfit and peers for sans; a distinctive modern serif only when the brief is genuinely editorial, luxury, or heritage - "creative brief = serif" is a generated-look reflex, not a rule). Those names are a prompt to look wider, not a shortlist to reuse: the entropy rule applies to fonts first, which is why Space Grotesk + Instrument Serif now reads exactly as Inter did (-> anti-slop.md). A face is chosen when you can say what about the subject it carries. Emphasize a headline word with weight or italic of the SAME family, never by injecting a second face. Ramp and pairing mechanics stay in typography.md; this file governs the choice of voice.
 - Structure is information: numbering, dividers, and labels must encode something true about the content (a real sequence, a real taxonomy) - never decoration.
 - Motion is deliberate: one orchestrated moment (a page-load sequence, one scroll reveal) lands harder than scattered effects - and sometimes none is the right call.

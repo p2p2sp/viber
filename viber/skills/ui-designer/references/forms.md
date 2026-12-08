@@ -1,7 +1,5 @@
 # Forms: Validation Timing, Error Messages, Smart Defaults
 
-Read when designing or reviewing any form - sign-up, checkout, settings, search/booking - including its validation logic, error copy, and default values.
-
 ## Validation timing
 
 - Validate a field on blur (when the user leaves it) - never on first focus, on page load, or on every keystroke while the user is still typing a not-yet-erroneous field. In React: first validation pass in `onBlur`, not `onChange`.
@@ -62,3 +60,4 @@ Good: pre-filled "15 Oct - 20 Oct", "1 Adult", "Standard Room", auto code "AUTO1
 ## Choice reduction
 
 - Fewer visible options can help, never as a general law: evidence and caveats -> ux-psychology.md "Verified study numbers".
+- Hide advanced options by default behind a collapsed "Advanced" section - clean surface, full configurability retained.

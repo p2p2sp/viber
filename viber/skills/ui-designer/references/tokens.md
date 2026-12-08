@@ -1,6 +1,6 @@
 # Token Architecture: Primitive, Semantic, Component
 
-Read when building or reviewing a host project's own token system - CSS variables, a theming mechanism, dark-mode switching, or z-index layering - before writing the first token or `:root` block. Advisory for projects building their own system; an existing project token set wins (SKILL.md "Design-system precedence").
+Advisory for projects building their own system; an existing project token set wins (SKILL.md "Design-system precedence").
 
 ## Three layers
 

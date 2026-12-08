@@ -1,7 +1,5 @@
 # Accessibility: Contrast, Focus, Non-Color Signals, Targets
 
-Read when writing any CSS/HTML with colors, text, interactive elements, or touch targets - before emitting the first color value.
-
 ## Text contrast (WCAG 2.2 SC 1.4.3, Level AA)
 - Normal text: >= 4.5:1 against its background. Thresholds are exact - 4.499:1 fails; never round up.
 - Large text may drop to 3:1. "Large" = >= 18pt (~24px) regular OR >= 14pt (~18.5px) bold. Anything below 24px regular / 18.5px bold needs the full 4.5:1 - do not apply the 3:1 allowance to 16-20px headings.

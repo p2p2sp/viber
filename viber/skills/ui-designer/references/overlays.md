@@ -1,0 +1,17 @@
+# Page, drawer, modal or popover
+
+- Ask in order; the first "yes" decides:
+  1. Must the user stop: irreversible or high-impact action, loss of work, input a started process cannot continue without (log in to save)? -> modal.
+  2. A pick, a one-field edit or 1-3 sentences tied to one element? -> popover.
+  3. More than one step, many fields, full width, or worth a link (URL, back, refresh)? -> page.
+  4. Otherwise: a few fields needing nothing from the page -> compact modal; a sub-task of this screen (row detail, edit a record, filters, comments, history, help) -> drawer.
+- A non-blocking surface wins every tie. A task repeated many times a session gets inline edit or expansion - neither modal nor page.
+- Modal - short and direct. Never for field errors, announcements, onboarding, promotion, a decision needing data behind it, inside a checkout, auto-triggered, or nested. Steps inside a modal mean it is a page. Overused confirms breed click-through: for a reversible action prefer Undo (-> states.md "Optimistic UI").
+  - Destructive confirm: restate the exact consequence, put the verb in the button ("Delete account", not "OK"), default focus on the safe option, dismissive action left / affirmative right, and require typing a token (DELETE) for the most dangerous.
+- Drawer, overlay (scrim, focus trap) - the page may be covered and the task is one step.
+- Drawer, push (no scrim, page stays live) - the user reads or acts on the page during the task, or returns to the panel often. It gets no dialog role: add Esc and focus handling by hand.
+- Drawer never holds mandatory content or desktop primary navigation. One that grows to cover the page is a page.
+- Popover - opens on click, sized to its content, no scroll, never nested. Never a warning, a destructive decision, required or legal text: it is missed or dismissed by accident. Plain text naming a control is a tooltip; a tooltip holds no control and nothing essential.
+- Mobile - popover and short drawer become a bottom sheet, a long drawer a full-screen page, a confirm stays a dialog. A bottom sheet holds short interactions only (a swipe dismisses it), never a high-priority decision.
+- Keyboard/focus contract: a modal or overlay drawer traps focus inside, autofocuses its first meaningful control, closes on Esc, and returns focus to the trigger element on close. A menu or popover opens on Enter/Space, navigates its items with arrow keys, and closes on Esc.
+- Modal scrim: 40-60% black over the page - lighter fails to isolate the dialog from the background, darker reads as a full screen change rather than a layer on top.

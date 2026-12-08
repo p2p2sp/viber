@@ -22,6 +22,7 @@ Open with one line naming what you take as settled from the conversation and the
 ## 2. UI conversation
 
 - Ask only what the conversation and the code leave open about the screen: layout, hierarchy, content, states, flow between screens, style. Read the screen first: never spend a question on what the code states. A file under a git-ignored directory (`.temp/`, build output) is no part of the code.
+- Never ask which of page, drawer, modal or popover the change takes, nor which loading, empty and error states it shows: the writer settles both by fixed rules and the user changes them on the mockup. One the user named goes into the brief.
 - One question per message, never stacked in prose.
 - Data, logic, an API, persistence, performance or scope beyond the screen -> never pursue it: say in one line that it is parked as an open point outside UI, and keep it for the conclusions.
 - Nothing left open about the screen -> dispatch the writer.
@@ -33,6 +34,7 @@ The mockup path is `<root>/.temp/viber/ui-prototype/<slug>.html`, `<slug>` a sho
 `Agent` with `subagent_type: viber:prototype-writer`, one labelled line each and nothing else. Pass no `model:`.
 
 - `file: <the mockup path>`
+- `ui: ${CLAUDE_PLUGIN_ROOT}/skills/ui-designer/references`
 - `mode: one` or `mode: three` - what the file holds before this round: the first answer on `create`, always `three` on `narrow`, always `one` after a narrow.
 - `round: create`, `round: revise` or `round: narrow`
 - `variant: <A|B|C>` - on `narrow` only.
@@ -41,7 +43,7 @@ The mockup path is `<root>/.temp/viber/ui-prototype/<slug>.html`, `<slug>` a sho
 
 Branch on its `VERDICT:` line:
 
-- `PASS` -> name what the mockup shows, one line per `VARIANT:` line, and its basis in one plain line: `design-system` built from the project's design system, `code` styled from the project's code, `brief` no UI code found, so it follows the conversation alone.
+- `PASS` -> name what the mockup shows, one line per `VARIANT:` line with the surface and the states of its `SHAPE:` line, and its basis in one plain line: `design-system` built from the project's design system, `code` styled from the project's code, `brief` no UI code found, so it follows the conversation alone.
   - The run's first PASS -> run `"${CLAUDE_SKILL_DIR}/scripts/open-page.sh" "<FILE value>"` and show its line as it stands; any line but `opened in the browser` already tells the user where to open it by hand, and the conversation goes on.
   - Every later PASS -> remind the user to refresh the tab. Never run `open-page.sh` again.
   - Close on one `AskUserQuestion`; a change request travels through its free-text field:
@@ -63,7 +65,7 @@ Read the user's answer:
 
 ## 5. Exit
 
-Print the conclusions, in the user's language: the change, the chosen variant and why (a three-variant run), the UI decisions, `Mockup remarks:` the user's change requests verbatim, the open points outside UI, and one line `Mockup: <the mockup path>`.
+Print the conclusions, in the user's language: the change, the chosen variant and why (a three-variant run), the UI decisions, the surface and the states of the kept variant's last `SHAPE:` line, `Mockup remarks:` the user's change requests verbatim, the open points outside UI, and one line `Mockup: <the mockup path>`.
 
 - An interview in this conversation still awaits its confirmation -> fold the conclusions into its shared understanding and ask its confirmation question again.
 - No such interview -> one `AskUserQuestion`: hand off to `intent`, or stop.
