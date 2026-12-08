@@ -302,7 +302,9 @@ function finish(ctx: Ctx): void {
   const made = state.committed.length === 0 ? ["Nothing to commit."] : state.committed;
   const left = leftLines(runDirty(ctx.git.dirty(ctx.root, ["."])), state.before, lines(ctx.fs.readText(changedFile(ctx))), state.handed);
   // A phase left after the one this run built, or a step that did not finish: the line saying why, then the command that goes on from the outcome, last.
-  const next = state.next === true ? [state.lead ?? UNFINISHED_LINE, `/viber:intent ${state.outcome}`] : [];
+  // A state saved without `lead` (by a version before it): the line follows `failed`, never the unfinished one for a run closed in full.
+  const lead = state.lead ?? (state.failed !== undefined ? UNFINISHED_LINE : phaseLeftLine("", ""));
+  const next = state.next === true ? [lead, `/viber:intent ${state.outcome}`] : [];
   state.end = [...(state.failed ?? []), ...summary(ctx), ...made, ...left, ...next];
   state.step = "end";
   state.open = "";

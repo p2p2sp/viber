@@ -55,7 +55,7 @@ DISPATCH: <agent type> | id: <id>
 - `SKILL: viber:commit | id: <id>`: invoke the `viber:commit` skill with the block's body line as its arguments, verbatim.
 - The `memory` and `rules` blocks of one printout run together, the `ext.` blocks of one printout too: one call for each return as it arrives, a `take off:` block sent like any other while the other writer still runs.
 - `WAIT`: send nothing; the next return brings the next call.
-- `END`: clear the task list, then write the lines under it to the user in the conversation's language, each path as it is, a `/viber:intent` line verbatim as the last line, nothing added, and stop.
+- `END`: clear the task list, then write the lines under it to the user in the conversation's language, each path and each phase heading (`P<n> - <title>`) as it is, a `/viber:intent` line verbatim as the last line, nothing added, and stop.
 - Exit 2: clear the task list, then print its stderr line and stop.
 - Clear the task list: `TaskList`, then `TaskUpdate` to `deleted` every entry whose subject a `TASKS` line named.
 

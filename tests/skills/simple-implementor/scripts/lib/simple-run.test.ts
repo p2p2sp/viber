@@ -302,6 +302,22 @@ describe("runSimple", () => {
     assert.deepEqual(out.split("\n").slice(-3, -1), ["Phase P1 is built. Left to build: P2 - Two. Run:", `/viber:intent ${OUTCOME}`]);
   });
 
+  it("a state saved without the lead line: a run closed in full with a phase left does not say the build did not finish", () => {
+    const { fs, git, call } = run();
+    fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n### P2 - Two\n\n## 1. First\n");
+    call("start");
+    call("stage1.1", "DONE");
+    call("tests.2", "DONE");
+    call("review.3", "FOUND", "0 0");
+    git.dirtyPaths.push(OUTCOME);
+    const out = call("finalize.4", "DONE").stdout;
+    assert.match(out, /^SKILL: viber:commit \| id: commit\.5\n/);
+    const { lead, ...old } = state(fs);
+    assert.equal(lead, "Phase P1 is built. Left to build: P2 - Two. Run:");
+    fs.writeText(`${DIR}/state.json`, JSON.stringify(old));
+    assert.deepEqual(toEnd(call, out).split("\n").slice(-3, -1), ["A phase is left to build. Run:", `/viber:intent ${OUTCOME}`]);
+  });
+
   it("the last phase built: no intent command; a run whose step did not finish marks no phase and ends on the intent command", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, "## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n\n## 1. First\n");
