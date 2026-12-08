@@ -59,8 +59,8 @@ Plan mode starts here at the latest; its own workflow does not apply: explore no
    - The harness refuses the call: ask the Refused question, never write the plan yourself.
 3. Dispatch `viber:plan-reviewer` with `plan: <plan>`, `spec: <spec>` and `report: <review>`; from the second review on add `changed: <value>`. Once the user answered an `OPEN:` line in this run, add `answers:` and one line per answer so far, each `<the OPEN: text> -> <the answer>`. It returns `VERDICT: PASS` or `VERDICT: FAIL`, and `REVIEW: <path>`.
    - `PASS`: call `ExitPlanMode`.
-   - First `FAIL`: dispatch the writer with its five lines plus `review: <REVIEW path>`, land its draft, then review again.
-   - Second `FAIL`, or a landing that prints `changed: none` after a `FAIL`: ask the Failed question. Never call `ExitPlanMode` on a `FAIL`.
+   - `FAIL`, the first five of a run: dispatch the writer with its five lines plus `review: <REVIEW path>`, land its draft, then review again.
+   - Sixth `FAIL`, or a landing that prints `changed: none` after a `FAIL`: ask the Failed question. Never call `ExitPlanMode` on a `FAIL`.
 4. A hook guards `ExitPlanMode`: on a refusal do the step its reason names. The user rejects the plan and asks for a change: dispatch the writer with its five lines plus `fix:` and the user's words, land its draft, review with `changed:`, then call `ExitPlanMode` again.
 
 ## Questions
@@ -118,4 +118,4 @@ options:
 
 - Fix the spec or Stop: invoke nothing, end the turn.
 - Split the spec: the Split step.
-- Fix again: repeat the first-`FAIL` step once.
+- Fix again: do the `FAIL` step once more; a `FAIL` after it asks the Failed question again.

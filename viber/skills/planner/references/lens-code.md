@@ -13,6 +13,7 @@ One entry per file the change creates, changes or deletes, and per file that has
 - One mechanical change repeated across files (a rename, a changed call): one entry, `<glob> (<n> files) | <the change> | <R ids>`, never a line per file.
 - An R no code carries: `none | <why> | R<n>`.
 - No entry for a file that only a change named in the spec's Out of scope would touch.
+- The spec's `## Phases` is no work of this plan: only an `R` earns an entry or a `conflict`. Open no file that section alone names, and never write a `P<n>` as an id.
 - An R asking for a decision record: `+docs/adr/<14 digits>-<slug>.md | decision record | R<n>`, or the existing record's path. The check drops the entry when the planner's adr agent writes the record.
 - A file whose name is known only when it is made (a stamped migration): no entry; name the place in another entry's `why`, never a placeholder path (`<`, `>`, `{`, `}`, `yyyy`, `YYYY`).
 - An R that needs no code of its own (the code as it stands does it, or does it once another R's change is in): `met | <path> | <what the code does> | R<n>`, beside that R's other entries. Only what you read in the code.

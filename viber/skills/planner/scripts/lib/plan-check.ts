@@ -164,7 +164,7 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
  * `{`, `}`, `yyyy`), a name known only when the file is made, which `checkPlan`
  * refuses too. So is an entry whose path a `Dropped:` line of the draft names:
  * the spec puts its change out of scope, and the plan reviewer judges that
- * claim on the landed line.
+ * claim on the landed line. So is an entry of a later phase only (`phaseOnly`).
  */
 export function checkMap(plan: Plan, map: string, tree: string[], records: string[] = []): string[] {
   const owned = new Set<string>();
@@ -172,7 +172,7 @@ export function checkMap(plan: Plan, map: string, tree: string[], records: strin
   const dropped = new Set(plan.dropped.map((entry) => mapPath(entry.value.split("|")[0])));
   const fix: string[] = [];
   map.split(/\r?\n/).forEach((line, index) => {
-    if (line.trim() === "" || line.trimStart().startsWith("#")) return;
+    if (line.trim() === "" || line.trimStart().startsWith("#") || phaseOnly(line)) return;
     const path = mapPath(line.split("|")[0]);
     if (path === "none" || path === "conflict" || path === "met" || path === "" || dropped.has(path)) return;
     if (isPlaceholder(path)) return;
@@ -188,7 +188,20 @@ function mapPath(raw: string): string {
   return raw.trim().replace(/\\/g, "/").replace(/^\+\s*/, "").replace(/\s*\(\d+ files?\)$/, "").replace(/^\.\//, "");
 }
 
-/** The lines of a map file that carry an entry: written, and no `#` comment. */
+/**
+ * A map entry whose ids field (the last one, ` | read` left out) names a phase
+ * (`P<n>`) and no `R<n>`: work of a later phase of the spec's `## Phases`, which
+ * this plan does not hold.
+ */
+function phaseOnly(line: string): boolean {
+  const fields = line.split("|").map((field) => field.trim());
+  if (fields[fields.length - 1] === "read") fields.pop();
+  if (fields.length < 3) return false;
+  const ids = fields[fields.length - 1];
+  return /\bP\d+\b/.test(ids) && !/\bR\d+\b/.test(ids);
+}
+
+/** The lines of a map file that carry an entry: written, no `#` comment and no entry of a later phase only. */
 export function mapEntries(text: string): string[] {
-  return text.split(/\r?\n/).filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
+  return text.split(/\r?\n/).filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#") && !phaseOnly(line));
 }

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { checkMap, checkPlan, UI_REFS } from "../../../../../viber/skills/planner/scripts/lib/plan-check.ts";
+import { checkMap, checkPlan, mapEntries, UI_REFS } from "../../../../../viber/skills/planner/scripts/lib/plan-check.ts";
 import { parsePlan } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 
 const TREE = ["src/a.ts", "tests/a.test.ts", "tests/b.test.ts", "app/(shop)/cart.test.ts"];
@@ -156,6 +156,27 @@ describe("checkMap commented line", () => {
 
   it("skips a map line starting with '#'", () => {
     assert.deepEqual(checkMap(parsePlan(draft), "src/a.ts | x | R1\n#src/b.ts | out of scope | R1\n  # src/c.ts | out of scope | R1\n", TREE), []);
+  });
+});
+
+// The mapper indexed a file only a later phase of the spec's `## Phases` changes: no task holds it, no question is asked.
+describe("map entry of a later phase only", () => {
+  const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
+
+  it("checkMap skips an entry whose ids name a phase and no R", () => {
+    assert.deepEqual(checkMap(parsePlan(draft), "src/a.ts | x | R1\nsrc/b.ts | form | P2\nsrc/c.ts | form | P2 | read\n", TREE), []);
+  });
+
+  it("checkMap still asks for an entry naming an R beside a phase", () => {
+    assert.equal(checkMap(parsePlan(draft), "src/a.ts | x | R1\nsrc/b.ts | form | R1, P2\n", TREE).length, 1);
+  });
+
+  it("mapEntries leaves out a phase-only entry and conflict, keeps a seam line", () => {
+    assert.deepEqual(mapEntries("src/a.ts | x | R1\nsrc/b.ts | form | P2\nconflict | tests/a.test.ts | asserts the old text | P2\nconflict | src/a.ts | already does it | R1\nseam: run() | tests/a.test.ts\n"), [
+      "src/a.ts | x | R1",
+      "conflict | src/a.ts | already does it | R1",
+      "seam: run() | tests/a.test.ts",
+    ]);
   });
 });
 

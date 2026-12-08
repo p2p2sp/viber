@@ -39,7 +39,10 @@
  *             contradicts that R), then one `OVER:` line per map past its
  *             limit: 60 entries for the code map, 8 of them marked `read`, 20
  *             for the tests map. An entry is a written line that is no `#`
- *             comment. Last, under `PASS` too, one `MET: <path> | <what the
+ *             comment and whose ids field (the last, ` | read` left out) does
+ *             not name a phase (`P<n>`) with no `R<n>`: a later phase's work
+ *             is no entry, for `check` and `land` too. Last, under `PASS` too,
+ *             one `MET: <path> | <what the
  *             code does> | R<n>` line per `met | ...` entry (the code already
  *             does that R): the user is told, nothing is asked.
  *     sizes : `BUDGET: <e> entries | <r> read`, then one `SIZE: R<n> | <e>

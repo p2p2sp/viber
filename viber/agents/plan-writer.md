@@ -30,6 +30,7 @@ Write the result to `draft:`. When a plan-mode notice names a plan file as yours
 - A mechanical change the code map gives as groups: one task adding the new form beside the old, one task per group moving its files over, one last task deleting the old form, blocked by all of those.
 - A coder finishes a task in one context. A task carrying two behaviours: split it by behaviour. Never split one behaviour to make a task smaller.
 - Every `R` of the spec is delivered by the `DoD` of a task covering it. A task delivers nothing the spec lacks.
+- The spec's `## Phases` is no work of this plan: no task, clause or `Unmapped:` line for a behaviour only that section states. A `fix:` line on a map entry no `R` needs is answered by no task.
 - An `R` ending in `[REMOVES - reason: ...]` (in an old spec `[REMOVED - reason: ...]`) or in `[CHANGED - was: ...]` is work a task must deliver, never a requirement struck from the spec.
 - No task tells its coder to stage, commit, push or otherwise change git state: the build commits each task's files.
 - An `R` only a git operation can deliver: one `OPEN:` line. On an answer that the user does it outside the build, the `R` stays in the `Covers` of a task whose `DoD` clause only checks the result with read-only git (`status`, `diff`, `log`, `show`); when the operation is not there at build time the coder returns `BLOCKED` and the build holds that task and the ones behind it.
