@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { closeEvent, closeStep } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
+import { phaseLeftLine } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import { fakeCtx, fakeFs, fakeGit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
 const RUN_FILES = ["docs/_specs/run1/plan.md", "docs/_specs/run1/outcome.md", "docs/_specs/run1/work/state.json", "docs/_specs/run1/work/tasks"];
@@ -239,7 +240,8 @@ describe("phases at the end", () => {
   it("a full close marks the current phase built and ends on the intent command while a phase remains", () => {
     const { end, outcome } = ending("PASS", "## Phases\n\nShared\n\n### P1 - One (built)\n- a\n\n### P2 - Two\n- b\n\n### P3 - Three\n- c\n");
     assert.match(outcome ?? "", /^### P1 - One \(built\)$\n- a\n\n### P2 - Two \(built\)$\n- b\n\n### P3 - Three$/m);
-    assert.deepEqual(end.slice(-2), ["Outcome: docs/specs/run1/outcome.md", "/viber:intent docs/specs/run1/outcome.md"]);
+    // Changed on purpose: a line saying why stands before the intent command.
+    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", "Phase P2 is built. Left to build: P3 - Three. Run:", "/viber:intent docs/specs/run1/outcome.md"]);
   });
 
   it("the last phase built: no intent command", () => {
@@ -253,7 +255,7 @@ describe("phases at the end", () => {
     const phases = "## Phases\n\n### P1 - One\n\n### P2 - Two\n";
     const { end, outcome } = ending("FAIL", phases);
     assert.equal(outcome, `${OUTCOME}${phases}`);
-    assert.deepEqual(end.slice(-2), ["Outcome: docs/specs/run1/outcome.md", "/viber:intent docs/specs/run1/outcome.md"]);
+    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", "The build did not finish. To go on from its outcome, run:", "/viber:intent docs/specs/run1/outcome.md"]);
   });
 
   it("tests UNKNOWN: the sentence, no mark, the intent command last", () => {
@@ -262,7 +264,7 @@ describe("phases at the end", () => {
     assert.equal(outcome, `${OUTCOME}${phases}`);
     assert.ok(end.includes("The test result could not be read."));
     assert.ok(!end.includes("The tests fail."));
-    assert.deepEqual(end.slice(-2), ["Outcome: docs/specs/run1/outcome.md", "/viber:intent docs/specs/run1/outcome.md"]);
+    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", "The build did not finish. To go on from its outcome, run:", "/viber:intent docs/specs/run1/outcome.md"]);
   });
 
   // Changed on purpose: a run with a held or skipped task is archived like any other, so docs/_specs is left clean.
@@ -270,12 +272,19 @@ describe("phases at the end", () => {
     const phases = "## Phases\n\n### P1 - One\n\n### P2 - Two\n";
     const { end, outcome } = ending("not run", phases, true);
     assert.equal(outcome, `${OUTCOME}${phases}`);
-    assert.deepEqual(end.slice(-2), ["Outcome: docs/specs/run1/outcome.md", "/viber:intent docs/specs/run1/outcome.md"]);
+    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", "The build did not finish. To go on from its outcome, run:", "/viber:intent docs/specs/run1/outcome.md"]);
   });
 
   // Changed on purpose: a run that is not clean ends on the intent command, with phases or without.
   it("tests not run and no phases: ends on the intent command", () => {
-    assert.deepEqual(ending("not run", "").end.slice(-2), ["Outcome: docs/specs/run1/outcome.md", "/viber:intent docs/specs/run1/outcome.md"]);
+    assert.deepEqual(ending("not run", "").end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", "The build did not finish. To go on from its outcome, run:", "/viber:intent docs/specs/run1/outcome.md"]);
+  });
+});
+
+describe("phaseLeftLine", () => {
+  it("names neither phase when a heading is off `### P<n> - <title>`", () => {
+    assert.equal(phaseLeftLine("", "P3 - Three"), "A phase is left to build. Run:");
+    assert.equal(phaseLeftLine("P2", "P3 -"), "A phase is left to build. Run:");
   });
 });
 

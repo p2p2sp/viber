@@ -13,7 +13,7 @@ import { readFiles } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { commitRun, decisionsOf, inRepo, leftOf, markBuilt, named, rel, runOf, statusOf, under, type Ctx, type Step } from "./build-state.ts";
+import { commitRun, decisionsOf, inRepo, leftOf, markBuilt, named, nextPhase, phaseLeftLine, rel, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -155,8 +155,9 @@ function facts(ctx: Ctx): string {
  * lying elsewhere, or whose archive exists, stays in place), leaving no empty
  * docs/<runs>/, and is committed: no run stays behind for a user to resume. A
  * clean one (every task done, its tests PASS or SKIP) first marks its phase
- * built in the outcome. A phase left, or a run that is not clean, adds
- * `/viber:intent <outcome>` last: the next intent run goes on from the outcome.
+ * built in the outcome. A phase left, or a run that is not clean, adds a line
+ * saying why and `/viber:intent <outcome>` last: the next intent run goes on
+ * from the outcome.
  */
 function end(ctx: Ctx): void {
   const close = ctx.state.close;
@@ -188,7 +189,8 @@ function end(ctx: Ctx): void {
     if (ctx.git.commit(ctx.root, `chore(viber): archive ${ctx.name}`, paths).kind === "refused") close.end.push(refused());
   }
   close.end.push(`Outcome: ${rel(ctx, dir)}/outcome.md`);
-  if (!clean || built?.next === true) close.end.push(`/viber:intent ${rel(ctx, dir)}/outcome.md`);
+  const lead = !clean ? UNFINISHED_LINE : built?.next === true ? phaseLeftLine(built.phase, nextPhase(built.text)) : null;
+  if (lead !== null) close.end.push(lead, `/viber:intent ${rel(ctx, dir)}/outcome.md`);
 }
 
 /** Enters a step: sends its agents, or moves on when it has nothing to do. */

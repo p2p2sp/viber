@@ -224,6 +224,27 @@ export function markBuilt(text: string): { text: string; phase: string; next: bo
   return { text: lines.join("\n"), phase, next };
 }
 
+/** The first `### P<n> - <title>` heading outside a code block of the `## Phases` section of `text` that lacks ` (built)`, as `P<n> - <title>`; empty with none. */
+export function nextPhase(text: string): string {
+  const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
+  const range = phasesRange(lines);
+  if (range === null) return "";
+  const at = lines.findIndex((line, i) => i > range.start && i < range.stop && !range.fenced[i] && unbuilt(line));
+  return at < 0 ? "" : lines[at].slice("### ".length).trim();
+}
+
+/** The line END prints before `/viber:intent` for a run that did not close in full. */
+export const UNFINISHED_LINE = "The build did not finish. To go on from its outcome, run:";
+
+/**
+ * The line END prints before `/viber:intent` for a run closed in full with a
+ * phase left: `phase` the `P<n>` it marked built, `next` the `P<m> - <title>`
+ * left. A value off those shapes gives the line naming neither.
+ */
+export function phaseLeftLine(phase: string, next: string): string {
+  return /^P\d+$/.test(phase) && /^P\d+ - \S/.test(next) ? `Phase ${phase} is built. Left to build: ${next}. Run:` : "A phase is left to build. Run:";
+}
+
 /** Writes outcome.md, until the finalizer returned and its text stands, then state.json. False when the state could not be written. */
 export function save(ctx: Ctx): boolean {
   if (ctx.state.close.step !== "end") ctx.fs.writeText(`${ctx.specDir}/outcome.md`, renderOutcome(ctx));

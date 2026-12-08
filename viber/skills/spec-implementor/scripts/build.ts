@@ -180,7 +180,12 @@
  *            outcome.md>`, when that ` (built)` left a phase heading without
  *            it or the run is not clean (a held or skipped task, tests other
  *            than PASS or SKIP): the next intent run goes on from the outcome,
- *            no step is handed to the user.
+ *            no step is handed to the user. The line before it says why: `The
+ *            build did not finish. To go on from its outcome, run:` for a run
+ *            not clean, `Phase P<n> is built. Left to build: P<m> - <title>.
+ *            Run:` for a phase left (P<n> the phase marked built, P<m> the
+ *            first heading after it without ` (built)`), or `A phase is left
+ *            to build. Run:` when either heading is off `### P<n> - <title>`.
  *            The rules behind the blocks:
  *              start  : a task starts once every task it runs after is done
  *                       (its `Blocked-by`, each lower-numbered task sharing
