@@ -53,7 +53,7 @@ Format (never more than 3 options):
 
 ## Done
 
-The interview ends when the frontier is empty: every branch of the tree visited, no exploration still running, nothing silently assumed. Then state the shared understanding in prose and ask the user to confirm it through one `AskUserQuestion` call, every field in the conversation's language.
+The interview ends when the frontier is empty: every branch of the tree visited, no exploration still running, nothing silently assumed. Then print the shared understanding whole as message text and, after it, ask the user to confirm it through one `AskUserQuestion` call, every field in the conversation's language. No field of the call holds the understanding or a summary of it: `question` is the fixed sentence of the format.
 
 ## Parts
 
@@ -73,7 +73,7 @@ Format:
 
 ```
 header: "Intent"
-question: "<the change in one sentence>. Is this understanding correct?"
+question: "Is the understanding above correct? Which path?"
 multiSelect: false
 options:
   - label: "Spec -> Plan -> Build"
