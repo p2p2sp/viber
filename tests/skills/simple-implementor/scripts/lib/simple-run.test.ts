@@ -119,6 +119,8 @@ describe("runSimple", () => {
       call("commit.7", "DONE").stdout,
       [
         "END",
+        // Changed on purpose: END opens with the build time.
+        "Build time: 0 s.",
         "Stages done: 2 of 2.",
         "The full test suite ran once and what the change broke was fixed.",
         `Review findings: 5, not nit: 2. Review file: ${REVIEW}`,
@@ -167,7 +169,8 @@ describe("runSimple", () => {
     );
     assert.equal(
       toEnd(call, out),
-      `END\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\nStages done: 0 of 2.\nThe writers' files are not committed.\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
+      // Changed on purpose: END opens with the build time.
+      `END\nBuild time: 0 s.\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\nStages done: 0 of 2.\nThe writers' files are not committed.\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
     );
   });
 
@@ -239,6 +242,8 @@ describe("runSimple", () => {
       toEnd(call, call("memory.8", "NONE").stdout),
       [
         "END",
+        // Changed on purpose: END opens with the build time.
+        "Build time: 0 s.",
         "Stages done: 2 of 2.",
         "The full test suite ran once and what the change broke was fixed.",
         `Review findings: 0, not nit: 0. Review file: ${REVIEW}`,
@@ -283,7 +288,8 @@ describe("runSimple", () => {
     made(git, ["src/b.ts", "stray.log"], "2222222bbbb");
     assert.equal(
       toEnd(call, call("commit.5", "DONE").stdout),
-      `END\nStage 2 did not finish after a second try.\nNo reason was written.\nStages done: 1 of 2.\nStage 1 is committed: 1111111.\nThe step that did not finish is committed: 2222222.\nThe writers' files are not committed.\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
+      // Changed on purpose: END opens with the build time.
+      `END\nBuild time: 0 s.\nStage 2 did not finish after a second try.\nNo reason was written.\nStages done: 1 of 2.\nStage 1 is committed: 1111111.\nThe step that did not finish is committed: 2222222.\nThe writers' files are not committed.\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
     );
   });
 

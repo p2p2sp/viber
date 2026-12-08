@@ -63,9 +63,12 @@ export interface State {
   failed?: string[];
   /** The lines under END. */
   end: string[];
+  /** The time of `start`, ISO 8601. */
+  started?: string;
 }
 
-export const freshState = (before: string[], base: string): State => ({
+export const freshState = (before: string[], base: string, started: string): State => ({
+  started,
   step: "stage",
   stage: 0,
   open: "",

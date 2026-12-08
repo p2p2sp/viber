@@ -4,8 +4,19 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { decisionsOf, leftOf, markBuilt, phasesOf, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import { buildTimeLine, decisionsOf, leftOf, markBuilt, phasesOf, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import { fakeCtx, fakeFs, fakeGit, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+
+describe("buildTimeLine", () => {
+  const at = (s: number) => new Date(Date.UTC(2026, 0, 1) + s * 1000);
+  it("hours, minutes and seconds from started; none with no started", () => {
+    const started = at(0).toISOString();
+    assert.deepEqual(buildTimeLine(started, at(42)), ["Build time: 42 s."]);
+    assert.deepEqual(buildTimeLine(started, at(60)), ["Build time: 1 min 0 s."]);
+    assert.deepEqual(buildTimeLine(started, at(3605)), ["Build time: 1 h 0 min 5 s."]);
+    assert.deepEqual(buildTimeLine(undefined, at(5)), []);
+  });
+});
 
 describe("leftOf", () => {
   const dirty = ["src/a.ts", "src/user.ts", "docs/_specs/run1/outcome.md", ".temp/x"];

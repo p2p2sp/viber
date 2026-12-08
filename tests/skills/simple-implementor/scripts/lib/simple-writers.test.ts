@@ -247,6 +247,8 @@ describe("runSimple writers", () => {
       call("commit.8", "DONE").stdout,
       [
         "END",
+        // Changed on purpose: END opens with the build time.
+        "Build time: 0 s.",
         "Stages done: 1 of 1.",
         "The full test suite ran once and what the change broke was fixed.",
         `Review findings: 1, not nit: 0. Review file: ${ROOT}/.temp/viber/s1/code-review/review.md`,

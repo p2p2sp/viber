@@ -12,7 +12,7 @@ import { BaseUnreadable, closeEvent, closeStep } from "./build-close.ts";
 import { configPath, directoriesOf } from "./build-config.ts";
 import { cutTask, MOCKUP, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
-import { commitRun, freshClose, freshTask, inRepo, leftOf, rel, save, under, type Ctx, type State } from "./build-state.ts";
+import { buildTimeLine, commitRun, freshClose, freshTask, inRepo, leftOf, rel, save, under, type Ctx, type State } from "./build-state.ts";
 import { dispatchReady, finishCommits, taskEvent, tasksInFlight } from "./build-tasks.ts";
 import type { Fs, Gh, Git } from "./ports.ts";
 
@@ -34,6 +34,7 @@ interface Ports {
   git: Git;
   gh: Gh;
   tree: Tree;
+  now?: () => Date;
 }
 
 const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exit: 2 });
@@ -62,7 +63,7 @@ function printed(ctx: Ctx, list: string[]): Result {
 
 /** One call of build.ts. Never throws. */
 export function runBuild(argv: string[], rawCwd: string, refs: string, ports: Ports): Result {
-  const { fs, git, gh, tree } = ports;
+  const { fs, git, gh, tree, now = () => new Date() } = ports;
   const starting = argv.length === 2 && argv[1] === "start";
   if (!starting && argv.length !== 3 && argv.length !== 4) return refuse(USAGE);
   const cwd = rawCwd.replaceAll("\\", "/").replace(/\/$/, "");
@@ -150,6 +151,7 @@ export function runBuild(argv: string[], rawCwd: string, refs: string, ports: Po
         ctx.state.base = head;
         ctx.state.before = leftOf(ctx);
       }
+      ctx.state.started = now().toISOString();
 
       // A task that is done stays done (its commit finished below when its call died in it); every other starts over, which resumes a run and retries its held tasks.
       const order = orderOf(plan.tasks, ctx.files());
@@ -198,8 +200,11 @@ export function runBuild(argv: string[], rawCwd: string, refs: string, ports: Po
       else closeEvent(ctx, id, word, argv[3] ?? "");
     }
 
+    const wasEnd = ctx.state.close.step === "end";
     dispatchReady(ctx);
     if (ctx.out.length === 0 && !tasksInFlight(ctx)) closeStep(ctx);
+    // Timed once, as the run ends: a later call on a run kept outside the repository prints the same lines.
+    if (!wasEnd && ctx.state.close.step === "end") ctx.state.close.end.unshift(...buildTimeLine(ctx.state.started, now()));
 
     // A run closed inside the repository is cleaned and archived: a write would bring its work directory back.
     const archived = ctx.state.close.step === "end" && inRepo(ctx);

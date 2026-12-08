@@ -15,8 +15,9 @@ const STATE = `${ROOT}/.temp/viber/s1/direct/state.json`;
 function run() {
   const fs = fakeFs();
   const git = fakeGit(["mine.ts", ".temp/x"]);
-  const call = (...args: string[]) => runDirect(["s1", ...args], ROOT, REFS, { fs, git, tree: { root: () => ROOT, files: () => [] } });
-  return { fs, git, call };
+  const clock = { at: Date.UTC(2026, 0, 1) };
+  const call = (...args: string[]) => runDirect(["s1", ...args], ROOT, REFS, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: () => new Date(clock.at) });
+  return { fs, git, clock, call };
 }
 
 describe("runDirect", () => {
@@ -29,8 +30,9 @@ describe("runDirect", () => {
 
   // Changed on purpose: a file no coder reported is committed with the change.
   it("done: every file the build changed goes to the commit skill, reported or not; committed names the commit and the rest", () => {
-    const { git, call } = run();
+    const { git, clock, call } = run();
     call("start");
+    clock.at += 3_725_000;
     git.dirtyPaths.push("src/a.ts", "src/b.ts", "my file.ts", "stray.log");
     assert.equal(call("done", `src\\a.ts, ${ROOT}/src/b.ts, ./mine.ts, my file.ts, .temp/x, gone.ts`).stdout, "SKILL: viber:commit\nsrc/a.ts src/b.ts stray.log\n");
     git.dirtyPaths = ["mine.ts", ".temp/x", "my file.ts"];
@@ -39,6 +41,8 @@ describe("runDirect", () => {
       call("committed").stdout,
       [
         "END",
+        // Changed on purpose: END opens with the build time.
+        "Build time: 1 h 2 min 5 s.",
         "The change is committed: 1111111.",
         "Left uncommitted: my file.ts",
         "Left uncommitted, changed before the run too: mine.ts",
@@ -52,14 +56,14 @@ describe("runDirect", () => {
     call("start");
     git.dirtyPaths.push("src/a.ts");
     call("done", "src/a.ts");
-    assert.equal(call("committed").stdout, "END\nThe change is not committed.\nLeft uncommitted: src/a.ts\n");
+    assert.equal(call("committed").stdout, "END\nBuild time: 0 s.\nThe change is not committed.\nLeft uncommitted: src/a.ts\n");
   });
 
   it("done with no file that differs: END, nothing to commit", () => {
     const { call } = run();
     call("start");
-    assert.equal(call("done").stdout, "END\nNothing to commit.\n");
-    assert.equal(call("committed").stdout, "END\nNothing to commit.\n");
+    assert.equal(call("done").stdout, "END\nBuild time: 0 s.\nNothing to commit.\n");
+    assert.equal(call("committed").stdout, "END\nBuild time: 0 s.\nNothing to commit.\n");
   });
 
   it("no git repository with a commit: start succeeds, done ends with no commit", () => {
@@ -67,7 +71,7 @@ describe("runDirect", () => {
     git.head = () => null;
     // Changed on purpose: start prints the refs: line after STARTED.
     assert.equal(call("start").stdout, `STARTED\nrefs: ${REFS}\n`);
-    assert.equal(call("done", "src/a.ts").stdout, "END\nNo git repository with a commit: nothing is committed.\n");
+    assert.equal(call("done", "src/a.ts").stdout, "END\nBuild time: 0 s.\nNo git repository with a commit: nothing is committed.\n");
   });
 
   it("refused: a call before start, a bad session id, a call of no form", () => {

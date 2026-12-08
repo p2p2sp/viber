@@ -64,7 +64,7 @@
  *                      at the first start), `before` (the files that differed
  *                      from HEAD then), each task's state (todo, coder,
  *                      review, done, held, skipped) and counters, the close
- *                      step.
+ *                      step, `started` (the time of the last `start`).
  *            <work>/tasks/T<n>.md  : the cut of a task: its block without
  *                      `Model:` and `Blocked-by:`, each DoD clause as
  *                      `- DoD.<k>:`, the `R` items of the spec its `Covers`
@@ -169,7 +169,9 @@
  *              <body lines: the agent's prompt, verbatim>
  *            or the single line `WAIT` (agents are in flight, nothing to
  *            send), or `END` followed by the summary lines, plain sentences
- *            the skill writes in the conversation's language: `Tasks:
+ *            the skill writes in the conversation's language: first `Build
+ *            time: [<h> h ][<m> min ]<s> s.`, from the last `start` (none
+ *            from a state saved before that field), then `Tasks:
  *            <total>. With problems: <held and skipped>.`, `The tests fail.`
  *            on FAIL, `The test result could not be read.` on UNKNOWN,
  *            `The outcome has no summary.`, `Git refused the commit:

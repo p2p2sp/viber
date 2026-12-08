@@ -32,8 +32,8 @@
  *   writes : <dir> is <root>/.temp/viber/<session-id>/direct/, never committed.
  *            <dir>/state.json : `before` (the repo-relative paths that differed
  *                      from HEAD at `start`: the user's own files), the
- *                      reported paths, the paths handed to the commit skill and
- *                      HEAD at that moment.
+ *                      reported paths, the paths handed to the commit skill,
+ *                      HEAD at that moment and `started` (the time of `start`).
  *            git    : nothing: the commit skill commits.
  *   stdout : `start`: the line `STARTED`, then the line `refs: <the plugin's
  *            references directory, absolute, forward slashes>`.
@@ -46,6 +46,8 @@
  *            it in a list.
  *            Any other call: `END` followed by plain lines the caller shows the
  *            user, each path as it is, in this order:
+ *              `Build time: [<h> h ][<m> min ]<s> s.`, from `start` to this
+ *              call;
  *              one of `The change is committed: <short sha>.` (`committed`,
  *              HEAD moved since `done`), `The change is not committed.`
  *              (`committed`, HEAD did not move), `Nothing to commit.` (`done`

@@ -88,7 +88,8 @@
  *                      numbers, the
  *                      paths of the commit awaited and HEAD when it was sent,
  *                      every path a commit block named, the commits' lines,
- *                      the lines of a step that did not finish, the END lines.
+ *                      the lines of a step that did not finish, the END lines,
+ *                      `started` (the time of `start`).
  *            <dir>/prototype.html : the copy of the plan's mockup, written on
  *                      `start` when the plan has a `Mockup:` line.
  *            <dir>/kept/<path> : the content of each `kept` path present on
@@ -259,6 +260,8 @@
  *            extension returned and another of its step is awaited);
  *            or `END` followed by plain lines the caller shows the user, each
  *            path as it is, in this order:
+ *              `Build time: [<h> h ][<m> min ]<s> s.`, from `start` to the
+ *              end;
  *              `<Stage <n>|The full test run|The fix of the findings> did
  *              not finish after a second try.`, then each non-blank line of
  *              its blocked file or `No reason was written.` (only on a run

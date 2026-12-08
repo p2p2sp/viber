@@ -7,6 +7,7 @@
 
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { changePaths, commitLine, leftLines, pathsOf, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+import { buildTimeLine } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 
 const USAGE = ["usage: direct.sh <session-id> start", "       direct.sh <session-id> done [<FILES>]", "       direct.sh <session-id> committed"].join("\n");
@@ -21,6 +22,7 @@ interface Ports {
   fs: Fs;
   git: Git;
   tree: Tree;
+  now?: () => Date;
 }
 
 interface State {
@@ -32,6 +34,8 @@ interface State {
   paths: string[];
   /** HEAD when they were handed over. */
   head: string;
+  /** The time of `start`, ISO 8601. */
+  started?: string;
 }
 
 const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exit: 2 });
@@ -39,7 +43,7 @@ const print = (...out: string[]): Result => ({ stdout: `${out.join("\n")}\n`, st
 
 /** One call of direct.ts. Never throws. */
 export function runDirect(argv: string[], rawCwd: string, refs: string, ports: Ports): Result {
-  const { fs, git, tree } = ports;
+  const { fs, git, tree, now = () => new Date() } = ports;
   const word = argv[1] ?? "";
   if (!["start", "done", "committed"].includes(word) || argv.length > (word === "done" ? 3 : 2)) return refuse(USAGE);
   const session = argv[0].trim();
@@ -52,7 +56,7 @@ export function runDirect(argv: string[], rawCwd: string, refs: string, ports: P
 
   if (word === "start") {
     // No resume: a start replaces what an earlier build of this session kept.
-    const state: State = { before: git.head(root) === null ? null : dirty(), reported: [], paths: [], head: "" };
+    const state: State = { before: git.head(root) === null ? null : dirty(), reported: [], paths: [], head: "", started: now().toISOString() };
     return save(state) ? print("STARTED", `refs: ${refs}`) : unsaved();
   }
 
@@ -64,8 +68,9 @@ export function runDirect(argv: string[], rawCwd: string, refs: string, ports: P
   }
   if (state === null) return refuse(`direct.sh: no build of this session: call 'direct.sh <session-id> start' first`);
   const { before } = state;
-  if (before === null) return print("END", "No git repository with a commit: nothing is committed.");
-  const end = (made: string): Result => print("END", made, ...leftLines(dirty(), before, state.reported, state.paths));
+  const time = buildTimeLine(state.started, now());
+  if (before === null) return print("END", ...time, "No git repository with a commit: nothing is committed.");
+  const end = (made: string): Result => print("END", ...time, made, ...leftLines(dirty(), before, state.reported, state.paths));
 
   if (word === "committed") return end(state.paths.length === 0 ? "Nothing to commit." : commitLine("The change is", state.head, git.head(root)));
   state.reported = pathsOf(root, argv[2] ?? "");

@@ -73,6 +73,18 @@ export interface State {
   before?: string[];
   tasks: Record<string, TaskRun>;
   close: Close;
+  /** The time of the last `start`, ISO 8601: a resumed run is timed from its resume. A state written before this field has none. */
+  started?: string;
+}
+
+/** The line END opens with: the time from `started` (ISO 8601) to `now`, as `Build time: 1 h 2 min 5 s.`; none with no readable `started`. */
+export function buildTimeLine(started: string | undefined, now: Date): string[] {
+  const from = Date.parse(started ?? "");
+  if (Number.isNaN(from)) return [];
+  const s = Math.max(0, Math.round((now.getTime() - from) / 1000));
+  const [h, min, sec] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60];
+  const parts = [h > 0 ? `${h} h` : "", h > 0 || min > 0 ? `${min} min` : "", `${sec} s`].filter((part) => part !== "");
+  return [`Build time: ${parts.join(" ")}.`];
 }
 
 export interface Block {

@@ -10,7 +10,7 @@ import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close
 import { configPath, directoriesOf, extensionSteps, rulesOn } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
 import { VIBER_DIR, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
-import { markBuilt, nextPhase, phaseLeftLine, phasesOf, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
+import { buildTimeLine, markBuilt, nextPhase, phaseLeftLine, phasesOf, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
@@ -307,7 +307,7 @@ function finish(ctx: Ctx): void {
   // A state saved without `lead` (by a version before it): the line follows `failed`, never the unfinished one for a run closed in full.
   const lead = state.lead ?? (state.failed !== undefined ? UNFINISHED_LINE : phaseLeftLine("", ""));
   const next = state.next === true ? [lead, `/viber:intent ${state.outcome}`] : [];
-  state.end = [...(state.failed ?? []), ...summary(ctx), ...made, ...left, ...next];
+  state.end = [...buildTimeLine(state.started, ctx.now()), ...(state.failed ?? []), ...summary(ctx), ...made, ...left, ...next];
   state.step = "end";
   state.open = "";
 }
@@ -619,7 +619,7 @@ export function runSimple(argv: string[], rawCwd: string, refs: string, ports: P
     if (mockupText !== null && !fs.writeText(mockupFile(dir), mockupText)) return refuse(`simple.sh: cannot write ${mockupFile(dir)}`);
     // The plan's failing test is the run's own: left out of `before`, the commit of its stage takes it.
     const test = testOf(text);
-    state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test), base);
+    state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test), base, now().toISOString());
     if (!fs.writeText(`${dir}/changed.md`, "")) return refuse(`simple.sh: cannot write ${dir}/changed.md`);
   } else {
     try {
