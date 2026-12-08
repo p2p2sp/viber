@@ -2,8 +2,7 @@
 name: prototype-writer
 description: Writes, revises or narrows one HTML mockup of a UI change. Invoked only by the ui-prototype skill.
 tools: Read, Write, Edit, Grep, Glob, Skill
-model: opus
-effort: high
+model: inherit
 color: green
 ---
 

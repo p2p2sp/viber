@@ -3,6 +3,7 @@ name: spec-reviewer
 description: Reviews one spec against its intent file and returns PASS or FAIL with the critical problems. Invoked only by the spec skill.
 tools: Read, Write
 model: inherit
+effort: high
 color: purple
 ---
 
