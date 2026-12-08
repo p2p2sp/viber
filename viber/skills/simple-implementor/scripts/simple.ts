@@ -331,7 +331,14 @@
  *                commit block named (one a commit cannot name, see commits).
  *              A path of `before` no coder reported is never named.
  *              Last, when that ` (built)` left a phase heading without it,
- *              or a step did not finish: `/viber:intent <outcome>`.
+ *              or a step did not finish: the line saying why, then
+ *              `/viber:intent <outcome>`. That line is `The build did not
+ *              finish. To go on from its outcome, run:` for a step that did
+ *              not finish, `Phase P<n> is built. Left to build: P<m> -
+ *              <title>. Run:` for a phase left (P<n> the phase marked built,
+ *              P<m> the first heading after it without ` (built)`), or `A
+ *              phase is left to build. Run:` when either heading is off
+ *              `### P<n> - <title>`.
  *            <id> is `stage<n>.<seq>`, `tests.<seq>`, `review.<seq>`,
  *            `fix.<seq>`, `memory.<seq>`, `rules.<seq>`, `ext.<name>.<seq>`, `finalize.<seq>` or `commit.<seq>`,
  *            <seq> rising with every block of the run.
@@ -357,7 +364,8 @@
  *                       writer or extension runs, the outcome is written with `##
  *                       Unfinished` and no phase marked, the finalizer and
  *                       the commit of the outcome follow, and END ends on
- *                       `/viber:intent <outcome>`. The commits made before it
+ *                       `The build did not finish. To go on from its outcome,
+ *                       run:` and `/viber:intent <outcome>`. The commits made before it
  *                       stay.
  *              review : `FOUND` with two numbers records them; `LOST`, any
  *                       other word or a value that is not two numbers is a

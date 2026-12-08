@@ -167,7 +167,7 @@ describe("runSimple", () => {
     );
     assert.equal(
       toEnd(call, out),
-      `END\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\nStages done: 0 of 2.\nThe writers' files are not committed.\n/viber:intent ${OUTCOME}\n`,
+      `END\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\nStages done: 0 of 2.\nThe writers' files are not committed.\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
     );
   });
 
@@ -283,7 +283,7 @@ describe("runSimple", () => {
     made(git, ["src/b.ts", "stray.log"], "2222222bbbb");
     assert.equal(
       toEnd(call, call("commit.5", "DONE").stdout),
-      `END\nStage 2 did not finish after a second try.\nNo reason was written.\nStages done: 1 of 2.\nStage 1 is committed: 1111111.\nThe step that did not finish is committed: 2222222.\nThe writers' files are not committed.\n/viber:intent ${OUTCOME}\n`,
+      `END\nStage 2 did not finish after a second try.\nNo reason was written.\nStages done: 1 of 2.\nStage 1 is committed: 1111111.\nThe step that did not finish is committed: 2222222.\nThe writers' files are not committed.\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
     );
   });
 
@@ -298,7 +298,8 @@ describe("runSimple", () => {
     assert.equal(fs.readText(`${ROOT}/${OUTCOME}`), `# Outcome: 2026-11-28-15-04-05_first\n\nIssue: #42\n\n## Stages\n\n- T1 - First: done\n\n${phases}`);
     const out = toEnd(call, call("finalize.4", "DONE").stdout);
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^### P1 - One \(built\)\n- a\n\n### P2 - Two\n/m);
-    assert.equal(out.split("\n").at(-2), `/viber:intent ${OUTCOME}`);
+    // Changed on purpose: the line before the command names the phase built and the one left.
+    assert.deepEqual(out.split("\n").slice(-3, -1), ["Phase P1 is built. Left to build: P2 - Two. Run:", `/viber:intent ${OUTCOME}`]);
   });
 
   it("the last phase built: no intent command; a run whose step did not finish marks no phase and ends on the intent command", () => {
@@ -317,7 +318,8 @@ describe("runSimple", () => {
     failed.call("stage1.1", "BLOCKED");
     const end = toEnd(failed.call, failed.call("stage1.2", "BLOCKED").stdout);
     assert.match(failed.fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 did not finish after a second try\.\nNo reason was written\.\n\n## Phases\n\n### P1 - One\n/);
-    assert.equal(end.split("\n").at(-2), `/viber:intent ${OUTCOME}`);
+    // Changed on purpose: the line before the command says the build did not finish.
+    assert.deepEqual(end.split("\n").slice(-3, -1), ["The build did not finish. To go on from its outcome, run:", `/viber:intent ${OUTCOME}`]);
   });
 
   it("a Mockup line: copied on start, handed to the stage and fix coders, not the test run, named to the review, archived and committed beside the outcome", () => {

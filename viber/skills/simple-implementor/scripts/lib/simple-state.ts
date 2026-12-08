@@ -57,6 +57,8 @@ export interface State {
   outcome?: string;
   /** True once marking the outcome's phase built left a phase unbuilt, or a step did not finish: END names the command that goes on from the outcome. */
   next?: boolean;
+  /** With `next`: the line END prints before that command, saying why the run ends on it. */
+  lead?: string;
   /** The lines of the coder step that returned no `DONE` twice in a row: what did not finish, then its reason. They head END and the outcome's `## Unfinished`. */
   failed?: string[];
   /** The lines under END. */

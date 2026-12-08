@@ -10,7 +10,7 @@ import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close
 import { configPath, directoriesOf, extensionSteps, rulesOn } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
 import { VIBER_DIR, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
-import { markBuilt, phasesOf, under, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
+import { markBuilt, nextPhase, phaseLeftLine, phasesOf, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
@@ -291,6 +291,8 @@ function finalizeEvent(ctx: Ctx): void {
   const built = state.failed === undefined ? markBuilt(ctx.fs.readText(outcome) ?? "") : null;
   if (built !== null) ctx.fs.writeText(outcome, built.text);
   state.next = state.failed !== undefined || built?.next === true;
+  if (state.failed !== undefined) state.lead = UNFINISHED_LINE;
+  else if (built?.next === true) state.lead = phaseLeftLine(built.phase, nextPhase(built.text));
   commitWriters(ctx);
 }
 
@@ -299,8 +301,8 @@ function finish(ctx: Ctx): void {
   const { state } = ctx;
   const made = state.committed.length === 0 ? ["Nothing to commit."] : state.committed;
   const left = leftLines(runDirty(ctx.git.dirty(ctx.root, ["."])), state.before, lines(ctx.fs.readText(changedFile(ctx))), state.handed);
-  // A phase left after the one this run built, or a step that did not finish: the command that goes on from the outcome, last.
-  const next = state.next === true ? [`/viber:intent ${state.outcome}`] : [];
+  // A phase left after the one this run built, or a step that did not finish: the line saying why, then the command that goes on from the outcome, last.
+  const next = state.next === true ? [state.lead ?? UNFINISHED_LINE, `/viber:intent ${state.outcome}`] : [];
   state.end = [...(state.failed ?? []), ...summary(ctx), ...made, ...left, ...next];
   state.step = "end";
   state.open = "";
