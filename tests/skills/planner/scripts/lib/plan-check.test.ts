@@ -175,4 +175,10 @@ describe("checkMap dropped entry", () => {
     const checked = checkPlan(parsePlan(`# T\n\nDropped: src/b.ts | CSV export\n\n${tasks}`), new Set(["R1"]), TREE);
     assert.deepEqual(checked.fix.filter((line) => line.includes("only the title")), []);
   });
+
+  it("takes an Unmapped: line as no stray line of the draft and returns it as UNMAPPED:", () => {
+    const checked = checkPlan(parsePlan(`# T\n\nUnmapped: src/c.ts | R1\n\n${tasks}`), new Set(["R1"]), TREE);
+    assert.deepEqual(checked.fix.filter((line) => line.includes("only the title")), []);
+    assert.deepEqual(checked.unmapped, ["UNMAPPED: src/c.ts | R1"]);
+  });
 });

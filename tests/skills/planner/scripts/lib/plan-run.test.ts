@@ -49,6 +49,16 @@ describe("plan.sh land Dropped", () => {
   });
 });
 
+// The plan writer names a file an R needs that the code map lacks in an `Unmapped:` line: the planner sends it to the mapper.
+describe("plan.sh land Unmapped", () => {
+  it("prints each Unmapped: line of the draft as UNMAPPED: and lands nothing", () => {
+    const landed = land(`# T\n\nDropped: src/b.ts | CSV export\nUnmapped: src/c.ts | R1\n\n${TASKS}`);
+    assert.equal(landed.exit, 1);
+    assert.equal(landed.stdout, "UNMAPPED: src/c.ts | R1\n");
+    assert.equal(landed.plan, null);
+  });
+});
+
 /** `plan.sh adr` over a fake adr directory: the names listed and the text of each. */
 function adr(files: Record<string, string>): { stdout: string; exit: number } {
   const dir = `${ROOT}/.temp/viber/run1/adr`;

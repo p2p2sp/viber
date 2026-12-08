@@ -44,6 +44,8 @@ function isStaged(path: string, records: string[], held: string[]): boolean {
 export interface Checked {
   fix: string[];
   open: string[];
+  /** One `UNMAPPED:` line per `Unmapped:` line of the draft: the mapper's to answer, never the writer's. */
+  unmapped: string[];
 }
 
 /** Checks a parsed draft against its spec ids, the files of the tree and the decision records the adr agent staged (`docs/adr/<name>`). */
@@ -54,7 +56,7 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
 
   if (plan.title === null) fix.push("FIX: line 1: the first line must be the title: '# <title>'");
   if (plan.tasksLine === 0) fix.push("FIX: no '## Tasks' heading: put every task under it");
-  for (const line of plan.above) fix.push(`FIX: line ${line}: only the title, OPEN: lines, Dropped: lines and tasks belong in a draft: move it into a task or drop it`);
+  for (const line of plan.above) fix.push(`FIX: line ${line}: only the title, OPEN: lines, Dropped: lines, Unmapped: lines and tasks belong in a draft: move it into a task or drop it`);
   for (const heading of plan.headings) fix.push(`FIX: line ${heading.line}: heading '${heading.value}' opens no task: a task is '### T<n> - <title>', and the script writes every other section`);
   if (plan.tasksLine > 0 && plan.tasks.length === 0) fix.push("FIX: '## Tasks' holds no task");
 
@@ -150,7 +152,7 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
   for (const id of [...ids].filter((each) => each.startsWith("R"))) {
     if (!covered.has(id)) fix.push(`FIX: ${id} is covered by no task: add it to the Covers of the task that delivers it, or add that task`);
   }
-  return { fix, open };
+  return { fix, open, unmapped: plan.unmapped.map((entry) => `UNMAPPED: ${entry.value}`) };
 }
 
 /**

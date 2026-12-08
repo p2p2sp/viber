@@ -40,10 +40,14 @@
  *             comment.
  *     check : `PASS`, followed by `LARGE: <n> tasks, past 20` on a plan of
  *             more than 20 tasks; or one line per problem: `OPEN: line <n>:
- *             <text>` for an `OPEN:` line of the draft, `FIX: <T<n> | line
- *             <n> | R<n> | map line <n>>: <problem>` for a broken rule.
- *             A draft is `# <title>`, optional `OPEN:` lines and `Dropped:
- *             <map path> | <Out of scope item>` lines, `## Tasks`, then
+ *             <text>` for an `OPEN:` line of the draft, `UNMAPPED: <path> |
+ *             <R ids>` for an `Unmapped:` line of the draft (a file an R needs
+ *             that the code map lacks: the planner sends it to the mapper),
+ *             `FIX: <T<n> | line <n> | R<n> | map line <n>>: <problem>` for a
+ *             broken rule.
+ *             A draft is `# <title>`, optional `OPEN:` lines, `Dropped:
+ *             <map path> | <Out of scope item>` lines and `Unmapped: <path> |
+ *             <R ids>` lines, `## Tasks`, then
  *             `### T<n> - <title>` blocks numbered from 1, a title of at most
  *             64 characters (the subject of the task's commit). A block holds the
  *             fields Delivers, Covers, Files, Blocked-by, TDD, Tests, Seam,
@@ -161,7 +165,7 @@
  *             the same literal path of an earlier task.
  *   stderr : one line naming the cause when the exit is 2, the usage on a
  *            call that matches no subcommand.
- *   exit   : 0 on PASS, LANDED, for order, adr, drop (also with a `MISSING:` line) and paths; 1 with CONFLICT, OVER, OPEN or
+ *   exit   : 0 on PASS, LANDED, for order, adr, drop (also with a `MISSING:` line) and paths; 1 with CONFLICT, OVER, OPEN, UNMAPPED or
  *            FIX lines; 2 on bad usage, an <issue> that is none, an unreadable or unwritable file, a
  *            spec with no R item or a plan with no task (stdout empty).
  */

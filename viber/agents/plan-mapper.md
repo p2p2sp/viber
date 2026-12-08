@@ -13,4 +13,6 @@ Index where the change of the `spec:` file lands in this repository, by the rule
 
 The reader of the map opens none of the files it names: one entry per line, no code, no prose, nothing but the lines the `lens:` file asks for.
 
+`missing:` lines (`UNMAPPED: <path> | <R ids>`, files the map's reader found missing): read the `map:` file and write it whole again, its entries unchanged, plus the entries those files and the files that follow them earn by the `lens:` rules. A file that earns none: one line `# <path> | <why>`.
+
 When the map is written, stop: return exactly `MAP: <the path written>`.

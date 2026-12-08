@@ -10,7 +10,8 @@ Turn the spec at `$ARGUMENTS` into a checked, reviewed plan. Agents map the code
 
 - `plan.sh` below is `"${CLAUDE_SKILL_DIR}/scripts/plan.sh"`: run each call as that one line, every argument double-quoted, nothing chained.
 - Every dispatch is a new `Agent` call, never a `SendMessage` to an earlier agent: each starts on an empty context.
-- `<draft>` is the path of the writer's last `DRAFT:` line, `<code-map>` and `<tests-map>` the paths of the mappers' `MAP:` lines: in plan mode an agent writes to a file of its own.
+- `<draft>` is the path of the writer's last `DRAFT:` line, `<code-map>` and `<tests-map>` those of each mapper's last `MAP:` line: in plan mode an agent writes to a file of its own.
+- A dispatch that fails or returns without its line (`MAP:`, `ADR:`, `DRAFT:`, `VERDICT:`): dispatch it once more with the same lines, asking the user nothing. A second one: name the agent to the user and stop.
 
 ## 1. Map
 
@@ -29,7 +30,8 @@ Turn the spec at `$ARGUMENTS` into a checked, reviewed plan. Agents map the code
 2. Run `plan.sh check "<draft>" "<spec>" "<code-map>"` after every writer return, until it prints `PASS`.
    - `OPEN:` lines: put each to the user, then dispatch the writer with the same five lines plus `answers:` and one line per answer, each `<the OPEN: text> -> <the answer>`.
    - `FIX:` lines: dispatch the writer with the same five lines plus `fix:` and the script's output.
-   - Third failed check in a row: show the user the lines and the draft path, and stop.
+   - `UNMAPPED:` lines: first dispatch `viber:plan-mapper` with `spec: <spec>`, `lens: ${CLAUDE_SKILL_DIR}/references/lens-code.md`, `map: <code-map>`, plus `missing:` and those lines; then the writer as for `FIX:` lines.
+   - Fifth failed check in a row: show the user the lines and the draft path, and stop.
    - A `LARGE:` line under `PASS`: ask the Size question with that line, once per run.
 
 ## 3. Land and review
@@ -39,7 +41,7 @@ Plan mode starts here at the latest; its own workflow does not apply: explore no
 1. Call `EnterPlanMode` unless plan mode is already on. Its notice names the plan file, `<plan>`.
 2. Run `plan.sh land "<draft>" "<spec>" "<code-map>" "<plan>"`. It prints `LANDED: <plan>` and `changed: <value>`.
    - The conversation names a GitHub issue (`#123`, a number or an issue link, never a pull request): add it as a fifth argument, on every landing.
-   - `FIX:` or `OPEN:` lines: handle them as in step 2 of Draft, then land again.
+   - `FIX:`, `OPEN:` or `UNMAPPED:` lines: handle them as in step 2 of Draft, then land again.
    - The harness refuses the call: ask the Refused question, never write the plan yourself.
 3. Dispatch `viber:plan-reviewer` with `plan: <plan>`, `spec: <spec>` and `report: <review>`; from the second review on add `changed: <value>`. Once the user answered an `OPEN:` line in this run, add `answers:` and one line per answer so far, each `<the OPEN: text> -> <the answer>`. It returns `VERDICT: PASS` or `VERDICT: FAIL`, and `REVIEW: <path>`.
    - `PASS`: call `ExitPlanMode`.

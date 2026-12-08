@@ -10,6 +10,8 @@ Run `ExitPlanMode` first, if plan mode is active.
 
 Turn the confirmed understanding of one change into a checked, reviewed spec file. You write the intent file; agents write and review the spec. Never read the spec or the review yourself.
 
+A dispatch that fails or returns without its line (`SPEC:`, `VERDICT:`): dispatch it once more with the same lines, asking the user nothing. A second one: name the agent to the user and stop.
+
 ## Intent file
 
 1. Run `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh" <slug>`, the slug being 2-4 lowercase words joined by hyphens. Its `spec:`, `intent:` and `review:` lines are this run's paths: use them as printed, never remark on one. The spec lies with the open runs, finished runs in another directory under `docs/`. A `Mockup: <path>` line in the conversation: pass the last one's path, double-quoted, as the second argument; the script copies it beside the spec as `prototype.html`.
@@ -25,13 +27,13 @@ Turn the confirmed understanding of one change into a checked, reviewed spec fil
      - A question covers every `I` line using the term it asks about; the new `I` line names them.
      - An answer removing or changing what another `I` line or answer relies on: ask the user what replaces it, append that answer too.
    - Then dispatch the writer again with the same three lines plus `fix:`, the script's output and one `carry I<n>` line per appended `I` line.
-   - Third failed check in a row: show the user the lines and the spec path, and stop.
+   - Fifth failed check in a row: show the user the lines and the spec path, and stop.
 
 ## Review
 
 Dispatch `viber:spec-reviewer` with `spec: <path>`, `intent: <path>` and `report: <review path>`. It returns `VERDICT: PASS` or `VERDICT: FAIL`, and `REVIEW: <path>`.
 
-- `FAIL`: dispatch the writer with the same three lines plus `review: <path>`, then repeat the check from Write and check. Never dispatch the reviewer a second time.
+- `FAIL`: dispatch the writer with the same three lines plus `review: <path>`, then repeat the check from Write and check. Never dispatch the reviewer after a `VERDICT:`.
 
 ## Done
 
