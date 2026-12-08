@@ -6,4 +6,5 @@ Propose in one more round a split into parts, each of at most 10 behaviours.
 - Parts are numbered in build order; a part relies only on earlier parts.
 - Every behaviour belongs to exactly one part; every fact shared by parts is marked shared. Nothing later repairs the split.
 - The user rejects the split: there are no parts.
-- With parts, the shared understanding lists each part (number, title, its behaviours) and the shared facts.
+- Every decision, edge case and limit belongs to the part it shapes, or is shared.
+- With parts, the shared understanding lists each part (number, title, its behaviours and settled facts) and the shared facts.
