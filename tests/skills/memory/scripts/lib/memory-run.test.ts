@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { after, before, describe, it } from "node:test";
-import { REPO, removeDir, runEntry, tempDir, writeFiles } from "../../../../temp-repo.ts";
+import { removeDir, runEntry, tempDir, writeFiles } from "../../../../temp-repo.ts";
 
 // [path, a node or section of the memory skill today]
 const TABLE: Array<[string, boolean]> = [
@@ -44,40 +44,6 @@ describe("memory-run: the node or section pattern", () => {
       assert.equal(refused.includes(`REFUSED: ${path}`), expected);
     });
   }
-});
-
-describe("memory-run: the refs: line of every brief", () => {
-  const ENTRY = "viber/skills/memory/scripts/memory.ts";
-  const REFS = `${REPO.replaceAll("\\", "/")}/viber/references`;
-  let dir = "";
-  after(() => removeDir(dir));
-
-  const briefLines = (name: string): string[] => fs.readFileSync(`${dir}/.temp/viber/r1/memory/${name}`, "utf-8").split("\n");
-
-  it("a root brief with a present root CLAUDE.md names the plugin's references directory", () => {
-    dir = tempDir(true);
-    writeFiles(dir, { "CLAUDE.md": "x\n" });
-    assert.deepEqual(runEntry(ENTRY, ["prepare", "r1", "update"], dir), [`BRIEF: ${dir}/.temp/viber/r1/memory/brief-1.md`]);
-    assert.ok(briefLines("brief-1.md").includes(`refs: ${REFS}`));
-    assert.ok(fs.statSync(REFS).isDirectory());
-  });
-
-  it("every target brief carries it", () => {
-    removeDir(dir);
-    dir = tempDir(true);
-    writeFiles(dir, { "CLAUDE.md": "x\n", "a/f.txt": "x\n", "b/f.txt": "x\n" });
-    runEntry(ENTRY, ["prepare", "r1", "update", "a", "b", "."], dir);
-    for (const k of [1, 2, 3]) assert.ok(briefLines(`brief-${k}.md`).includes(`refs: ${REFS}`), `brief-${k}.md`);
-  });
-
-  it("the root brief of a repository with no root CLAUDE.md carries it too", () => {
-    removeDir(dir);
-    dir = tempDir(true);
-    writeFiles(dir, { "a/f.txt": "x\n" });
-    runEntry(ENTRY, ["prepare", "r1", "update", "a"], dir);
-    assert.ok(briefLines("brief-1.md").includes(`refs: ${REFS}`));
-    assert.ok(briefLines("brief-root.md").includes(`refs: ${REFS}`));
-  });
 });
 
 describe("memory-run: the specs: and adr: lines of the briefs", () => {

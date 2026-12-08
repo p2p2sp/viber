@@ -64,8 +64,7 @@
 #            its directive line is printed among the directive lines below;
 #            no line when branching.sh cannot be started (the script exits 0
 #            either way).
-#            Then the refs line `refs: <plugin root>/references`,
-#            the plugin's shared references directory, then the directive
+#            Then the directive
 #            lines, in this order, <plugin root> being the directory three
 #            levels above this script's own, spelled as the script was invoked
 #            (plugin-root.sh: `C:/...` for `C:\...` or `C:/...`, `/c/...` for
@@ -215,7 +214,7 @@ reset_cmd="\"$plugin_root/skills/setup/scripts/reset-file.sh\""
 settings_tpl="\"$plugin_root/skills/setup/templates/settings.json\""
 # Reported by branching.sh, which reads viber.yml and never writes it; a failed
 # start prints nothing and never stops the script. Its result lines go before
-# the refs line, its directive line (`ASK: branching ...`) after the others.
+# the directive lines, its directive line (`ASK: branching ...`) after the others.
 branching="$(bash "$here/branching.sh" "$plugin_root" 2>/dev/null || true)"
 branching_ask=
 while IFS= read -r line; do
@@ -226,7 +225,6 @@ while IFS= read -r line; do
 done <<EOF_BRANCHING
 $branching
 EOF_BRANCHING
-echo "refs: $plugin_root/references"
 if [ "$ask_cfg" = 1 ]; then
   echo "ASK: viber.yml | reset -> $reset_cmd viber.yml | keep"
 fi

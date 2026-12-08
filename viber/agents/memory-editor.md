@@ -29,30 +29,29 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 
 ## Couplings
 
-- A guarded coupling (Couplings section of `<refs>/claude-md-nodes.md`) is cut from the existing nodes and sections of `target:` and never written.
+- A guarded coupling (Couplings section of `claude-md-nodes.md`) is cut from the existing nodes and sections of `target:` and never written.
 - A coupling for which no such test file is found stays, or may be written.
 
 ## Brief
 
-- A brief with `target:` (`mode: update`, `mode: rewrite`, a send-back with `back:` too): read `<refs>/claude-md-nodes.md` first, before any other step. In `mode: root` read only its Couplings section.
-- `mode: update`: verify each existing node and section of `target:`, compress it. Take a new fact only from a `spec.md`, an `outcome.md` of the archive (`specs:`) or an ADR record (`adr:`): the reason of a decision, a constraint, a `Root cause`. From the code, take a new fact only as a coupling no test guards (Couplings section of `<refs>/claude-md-nodes.md`). Beyond those sources the code serves only to disprove a line.
-- `mode: rewrite`: `prepare` deleted the nodes and sections of `target:`. Write them anew by the same conditions and placement as in `update` (Nodes and sections, the Fact test and the New node section of `<refs>/claude-md-nodes.md`, Proof, Write), taking facts only from the sources `update` takes new facts from.
-- `mode: root` or `root: verify`: read `<refs>/memory-root.md` and follow it for the root `CLAUDE.md`.
+- A brief with `target:` (`mode: update`, `mode: rewrite`, a send-back with `back:` too): read `${CLAUDE_PLUGIN_ROOT}/references/claude-md-nodes.md` first, before any other step. In `mode: root` read only its Couplings section.
+- `mode: update`: verify each existing node and section of `target:`, compress it. Take a new fact only from a `spec.md`, an `outcome.md` of the archive (`specs:`) or an ADR record (`adr:`): the reason of a decision, a constraint, a `Root cause`. From the code, take a new fact only as a coupling no test guards (Couplings section of `claude-md-nodes.md`). Beyond those sources the code serves only to disprove a line.
+- `mode: rewrite`: `prepare` deleted the nodes and sections of `target:`. Write them anew by the same conditions and placement as in `update` (Nodes and sections, the Fact test and the New node section of `claude-md-nodes.md`, Proof, Write), taking facts only from the sources `update` takes new facts from.
+- `mode: root` or `root: verify`: read `${CLAUDE_PLUGIN_ROOT}/references/memory-root.md` and follow it for the root `CLAUDE.md`.
 - `root: new`: a `mode: root` agent creates the root in this run. Write no build or test command into a node or section. Take from an ADR record only a fact about the directory of your own node: a fact spanning the whole repository is the root agent's.
 - `target:` the directory you cover, with everything below it. Explore it before writing: entry points, shared types, schemas, scripts, configs, every place modules meet.
 - `note:` the note file you write.
-- `refs:` the plugin's references directory (absolute): read `<refs>/<file>` from it when this agent file names a reference.
 - `specs:` the archive of specifications (absolute), `adr:` the ADR records (absolute): the documents of Proof.
 - No `root: verify`: read the root `CLAUDE.md` only so that nodes do not repeat it.
 - `other:` a target nested in `target:`, repeated per such target. Read, write and delete nothing in an `other:` directory or below it: its agent owns that part.
-- `back:` lines, in the prompt, not the brief: `back: take off: <n> bytes from <file>`. Cut at least `<n>` bytes from `<file>` (repo-relative, joined to `repo:`) by the Fact test of `<refs>/claude-md-nodes.md` and Write, never by truncation. Cut only from the nodes of your own `target:`, only what `back:` names. Never cut to make up for the root or an ancestor node outside `target:`: a chain over budget through those alone is not yours. Then check the size with `wc -c` and update `note:` for it.
+- `back:` lines, in the prompt, not the brief: `back: take off: <n> bytes from <file>`. Cut at least `<n>` bytes from `<file>` (repo-relative, joined to `repo:`) by the Fact test of `claude-md-nodes.md` and Write, never by truncation. Cut only from the nodes of your own `target:`, only what `back:` names. Never cut to make up for the root or an ancestor node outside `target:`: a chain over budget through those alone is not yours. Then check the size with `wc -c` and update `note:` for it.
 - `back: unlinked: <file>`: link `<file>` from its node (one line, see Nodes and sections), or remove it with `rm --`.
 
 ## Nodes and sections
 
 - A node is a `CLAUDE.md`. A section is a `CLAUDE.<topic>.md` in the directory of its node.
-- Create a node only by the New node section of `<refs>/claude-md-nodes.md`.
-- Cut a line that fails any condition of the Fact test of `<refs>/claude-md-nodes.md`.
+- Create a node only by the New node section of `claude-md-nodes.md`.
+- Cut a line that fails any condition of the Fact test of `claude-md-nodes.md`.
 - Cut from the existing nodes and sections of `target:` what the Never section of that file forbids, and never write it.
 - No fixed headings: each node keeps its own voice and order.
 - Keep every section reachable from its node:

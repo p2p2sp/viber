@@ -42,7 +42,7 @@ const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exi
 const print = (...out: string[]): Result => ({ stdout: `${out.join("\n")}\n`, stderr: "", exit: 0 });
 
 /** One call of direct.ts. Never throws. */
-export function runDirect(argv: string[], rawCwd: string, refs: string, ports: Ports): Result {
+export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, tree, now = () => new Date() } = ports;
   const word = argv[1] ?? "";
   if (!["start", "done", "committed"].includes(word) || argv.length > (word === "done" ? 3 : 2)) return refuse(USAGE);
@@ -57,7 +57,7 @@ export function runDirect(argv: string[], rawCwd: string, refs: string, ports: P
   if (word === "start") {
     // No resume: a start replaces what an earlier build of this session kept.
     const state: State = { before: git.head(root) === null ? null : dirty(), reported: [], paths: [], head: "", started: now().toISOString() };
-    return save(state) ? print("STARTED", `refs: ${refs}`) : unsaved();
+    return save(state) ? print("STARTED") : unsaved();
   }
 
   let state: State | null = null;

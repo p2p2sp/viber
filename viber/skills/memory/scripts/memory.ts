@@ -41,9 +41,6 @@
  *                target: <dir>              repo-relative, `.` for the root
  *                note: <work>/note-<k>.md   the note file the agent writes,
  *                                           repo-relative
- *                refs: <absolute path>      the plugin's references directory,
- *                                           forward slashes; the agent reads
- *                                           <refs>/<file> from it
  *                specs: <absolute path>     docs/<specifications> (the
  *                                           `directories:` group of
  *                                           .claude/viber.yml, default
@@ -60,7 +57,6 @@
  *                mode: root
  *                repo: <absolute repository root>
  *                note: <work>/note-root.md
- *                refs: <absolute path>      as in a target brief
  *                adr: <absolute path>       as in a target brief; never a
  *                                           `specs:` line
  *              whose agent creates the root (R26).

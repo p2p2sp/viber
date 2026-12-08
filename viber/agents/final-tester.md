@@ -10,7 +10,7 @@ color: orange
 
 Run the project's build, then its full test suite without the end-to-end tests, once each, and report what failed. Never fix or edit, and never run again a run that was read to get a pass. An unread run is no run.
 
-- The brief names `report:` and `refs:`. `refs:` is the plugin's references directory: read `test-run.md` in it first, and follow it for every build and test command you run.
+- The brief names `report:`. Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` first, and follow it for every build and test command you run.
 - Take the commands from the project instructions; where they name none, from the manifest (`package.json` scripts, `Makefile`, the solution or project file, `pyproject.toml`). Never invent one.
 - A suite with a separate end-to-end command or directory: leave that part out.
 - All that is missing is the project's declared dependencies: install them with its own package manager and lockfile, then run.

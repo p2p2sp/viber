@@ -35,8 +35,7 @@
  *                      reported paths, the paths handed to the commit skill,
  *                      HEAD at that moment and `started` (the time of `start`).
  *            git    : nothing: the commit skill commits.
- *   stdout : `start`: the line `STARTED`, then the line `refs: <the plugin's
- *            references directory, absolute, forward slashes>`.
+ *   stdout : `start`: the line `STARTED`.
  *            `done` with a path to commit:
  *              SKILL: viber:commit
  *              <one line: the arguments of the skill, verbatim>
@@ -68,14 +67,12 @@
  *            empty).
  */
 
-import path from "node:path";
 import { projectTree } from "../../planner/scripts/lib/adapters/tree.ts";
 import { nodeFs } from "../../spec-implementor/scripts/lib/adapters/fs.ts";
 import { gitCommand } from "../../spec-implementor/scripts/lib/adapters/git.ts";
 import { runDirect } from "./lib/direct-run.ts";
 
-const refs = path.resolve(import.meta.dirname, "../../../references").replaceAll("\\", "/");
-const result = runDirect(process.argv.slice(2), process.cwd(), refs, { fs: nodeFs, git: gitCommand, tree: projectTree });
+const result = runDirect(process.argv.slice(2), process.cwd(), { fs: nodeFs, git: gitCommand, tree: projectTree });
 process.stdout.write(result.stdout);
 process.stderr.write(result.stderr);
 process.exitCode = result.exit;

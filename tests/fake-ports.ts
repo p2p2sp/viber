@@ -111,7 +111,6 @@ export function fakeCtx(opts: { fs?: FakeFs; git?: FakeGit; before?: string[]; s
     name: NAME,
     work: WORK,
     specDir: SPEC_DIR,
-    refs: "/refs",
     title: "Run",
     issue: null,
     tasks: [],

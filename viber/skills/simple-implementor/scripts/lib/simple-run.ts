@@ -48,8 +48,6 @@ interface Block {
 interface Ctx {
   root: string;
   plan: string;
-  /** The plugin's references directory, absolute, forward slashes: the `refs:` of the memory writer and of the coder. */
-  refs: string;
   /** The plan's text, read on this call. */
   text: string;
   stages: Stage[];
@@ -98,7 +96,7 @@ function send(ctx: Ctx): void {
     });
     return;
   }
-  const common = [`changed: ${changedFile(ctx)}`, `blocked: ${blockedFile(ctx)}`, `deviations: ${deviationsFile(ctx)}`, `refs: ${ctx.refs}`];
+  const common = [`changed: ${changedFile(ctx)}`, `blocked: ${blockedFile(ctx)}`, `deviations: ${deviationsFile(ctx)}`];
   // The stage and fix coders build against the mockup; the full test run does not.
   const copy = mockupOfRun(ctx);
   const mockup = copy === null ? [] : [`mockup: ${copy}`];
@@ -340,7 +338,7 @@ const MEMORY: Writer = {
   notes: "suggest.md",
   header: "- memory | suggested for the root CLAUDE.md:",
   what: "nodes",
-  brief: (ctx) => [`spec: ${ctx.plan}`, `changes: ${ctx.dir}/memory-changes.md`, `suggest: ${ctx.dir}/suggest.md`, `refs: ${ctx.refs}`],
+  brief: (ctx) => [`spec: ${ctx.plan}`, `changes: ${ctx.dir}/memory-changes.md`, `suggest: ${ctx.dir}/suggest.md`],
   may: (_ctx, path) => isMemoryFile(path),
 };
 
@@ -586,7 +584,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
 }
 
 /** One call of simple.ts. Never throws. */
-export function runSimple(argv: string[], rawCwd: string, refs: string, ports: Ports): Result {
+export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, tree, now = () => new Date() } = ports;
   const starting = argv.length === 3 && argv[2] === "start";
   if (!starting && argv.length !== 4 && argv.length !== 5) return refuse(USAGE);
@@ -630,7 +628,7 @@ export function runSimple(argv: string[], rawCwd: string, refs: string, ports: P
     if (state === null) return refuse(`simple.sh: no run of this session: call 'simple.sh <plan> <session-id> start' first`);
   }
 
-  const ctx: Ctx = { root, plan, refs, text, stages, dir, review, state, fs, git, files: () => tree.files(root), now, out: [] };
+  const ctx: Ctx = { root, plan, text, stages, dir, review, state, fs, git, files: () => tree.files(root), now, out: [] };
   // A start lists every entry: the session holds none of them.
   const yaml = fs.readText(configPath(root));
   const rules = rulesOn(yaml);

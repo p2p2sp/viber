@@ -74,7 +74,7 @@ describe("memory writer", () => {
         agent: "viber:memory-writer",
         id: "memory.3",
         model: "",
-        lines: [`spec: ${SPEC_DIR}/spec.md`, `notes: ${WORK}/notes`, `changes: ${WORK}/memory-changes.md`, `suggest: ${WORK}/suggest.md`, "refs: /refs", "take off: 400 bytes"],
+        lines: [`spec: ${SPEC_DIR}/spec.md`, `notes: ${WORK}/notes`, `changes: ${WORK}/memory-changes.md`, `suggest: ${WORK}/suggest.md`, "take off: 400 bytes"],
       },
     ]);
     // The retry lists its earlier writes as W, none of before.
@@ -304,12 +304,12 @@ describe("entering the close", () => {
 });
 
 describe("final tester", () => {
-  it("the step tests sends the tester a brief with the report and the references directory", () => {
+  it("the step tests sends the tester a brief with the report alone", () => {
     const ctx = fakeCtx({ step: "tests" });
     closeStep(ctx);
     assert.equal(ctx.out.length, 1);
     assert.equal(ctx.out[0].agent, "viber:final-tester");
-    assert.deepEqual(ctx.out[0].lines, [`report: ${WORK}/review/tests.md`, "refs: /refs"]);
+    assert.deepEqual(ctx.out[0].lines, [`report: ${WORK}/review/tests.md`]);
   });
 
   it("the word UNKNOWN: tests UNKNOWN, the reason noted, no repair round, the writers entered", () => {

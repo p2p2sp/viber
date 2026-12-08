@@ -83,7 +83,7 @@ const MEMORY: Limited = {
   notes: "suggest.md",
   // The suggestions reach the outcome whatever becomes of the writes.
   header: "- memory | suggested for the root CLAUDE.md:",
-  brief: (ctx) => [`spec: ${ctx.specDir}/spec.md`, `notes: ${ctx.work}/notes`, `changes: ${ctx.work}/${LIST.memory}`, `suggest: ${ctx.work}/suggest.md`, `refs: ${ctx.refs}`],
+  brief: (ctx) => [`spec: ${ctx.specDir}/spec.md`, `notes: ${ctx.work}/notes`, `changes: ${ctx.work}/${LIST.memory}`, `suggest: ${ctx.work}/suggest.md`],
   message: "docs(viber): project memory",
   what: "nodes",
   keep: (_ctx, path) => isMemoryFile(path),
@@ -207,10 +207,10 @@ function enter(ctx: Ctx, step: Step): void {
     send(ctx, "viber:final-reviewer", "final-review", [spec, plan, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `report: ${work}/review/final.md`]);
   } else if (step === "final-fix") {
     close.left = leftOf(ctx);
-    send(ctx, "viber:task-coder", "final-fix", [spec, `fix: ${work}/fix/final-review.md`, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`, `refs: ${ctx.refs}`], "opus");
+    send(ctx, "viber:task-coder", "final-fix", [spec, `fix: ${work}/fix/final-review.md`, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus");
   } else if (step === "tests") {
     ctx.fs.remove(`${work}/review/tests.md`);
-    send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`, `refs: ${ctx.refs}`]);
+    send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`]);
   } else if (step === "test-fix") {
     changes(ctx);
     close.left = leftOf(ctx);
@@ -219,7 +219,7 @@ function enter(ctx: Ctx, step: Step): void {
       ctx,
       "viber:task-coder",
       "test-fix",
-      [spec, `fix: ${work}/fix/tests-${close.round}.md`, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `notes: ${work}/notes/test-fix.md`, `blocked: ${work}/blocked/test-fix.md`, `refs: ${ctx.refs}`],
+      [spec, `fix: ${work}/fix/tests-${close.round}.md`, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `notes: ${work}/notes/test-fix.md`, `blocked: ${work}/blocked/test-fix.md`],
       "opus",
     );
   } else if (step === "writers") {
@@ -232,7 +232,7 @@ function enter(ctx: Ctx, step: Step): void {
     if (rulesOn(yaml) && matchingRules(ctx, listed).length > 0) sendLimited(ctx, RULES);
     if (qaOn(yaml)) {
       changes(ctx, LIST.qa);
-      send(ctx, "viber:qa-writer", "qa", [spec, `notes: ${work}/notes`, `changes: ${work}/${LIST.qa}`, `refs: ${ctx.refs}`, `out: ${ctx.specDir}`]);
+      send(ctx, "viber:qa-writer", "qa", [spec, `notes: ${work}/notes`, `changes: ${work}/${LIST.qa}`, `out: ${ctx.specDir}`]);
     }
     if (close.open.length === 0) enter(ctx, "extensions");
   } else if (step === "extensions") {

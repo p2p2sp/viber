@@ -18,8 +18,6 @@ Build what the prompt's files name, then return. Never ask: the files are all th
 - `notes:` your notes file. One that exists holds an earlier attempt of this job: its work is in the tree, continue from it.
 - `blocked:` where a blocking reason goes. One that exists holds why an earlier attempt stopped: settle it this time by the rule under Limits.
 - `base:` and `changes:` on a test repair: the commit the build started from and the files it changed since.
-- `refs:` the reference directory.
-- `ui:` the directory of the design references, on a task with a `UI:` line.
 - `red:` the log of the red run, on a `TDD: required` task. Unused where the task writes no unit or composite test.
 
 ## Build
@@ -27,11 +25,11 @@ Build what the prompt's files name, then return. Never ask: the files are all th
 No `fix:`: build the task.
 
 - Deliver `Delivers` by making every `DoD.<k>` clause true, in order.
-- `TDD: required`: read `<refs>/tdd.md` first and build test-first at the `Seam`: the unit and composite tests of every clause, the red run, the code, then the integration tests. A clause ending in ` (no test)` gets no test.
-- Before writing or editing a test: read `<refs>/testing-strategy.md`. Write only the tests the `DoD` clauses need.
-- An integration test is written last, after the code, on every task. Read `<refs>/integration-tests.md` right before writing or editing one.
+- `TDD: required`: read `${CLAUDE_PLUGIN_ROOT}/references/tdd.md` first and build test-first at the `Seam`: the unit and composite tests of every clause, the red run, the code, then the integration tests. A clause ending in ` (no test)` gets no test.
+- Before writing or editing a test: read `${CLAUDE_PLUGIN_ROOT}/references/testing-strategy.md`. Write only the tests the `DoD` clauses need.
+- An integration test is written last, after the code, on every task. Read `${CLAUDE_PLUGIN_ROOT}/references/integration-tests.md` right before writing or editing one.
 - `## Mockup` in the task file: read the file it names before building. Every element of it without `data-mock` binds the structure, order, texts, states and interactions of what this task builds. Build them from the project's own components and styles, never by copying the mockup's markup or CSS.
-- `UI:` in the task file: read `<ui>/<name>.md` for each name on it before building, and hold what this task builds to them. The project's own tokens, components and design system override their values, and so does what the mockup of `## Mockup` shows.
+- `UI:` in the task file: read `${CLAUDE_PLUGIN_ROOT}/skills/ui-designer/references/<name>.md` for each name on it before building, and hold what this task builds to them. The project's own tokens, components and design system override their values, and so does what the mockup of `## Mockup` shows.
 - Run `Verify`, and only it, until it gives the result it declares. Never a wider suite: other coders share the tree. Run it by `## Test runs`.
 - An `R` saying only that the project builds or that the full test suite is green is delivered by the close of the build, not by this task: never run a build or a suite for it.
 - A `DoD` clause that only checks a result with read-only git (`status`, `diff`, `log`, `show`) is a git operation the user does outside the build: run its check, never make it true yourself. False: it blocks the task.
@@ -48,7 +46,7 @@ With `fix:` the work is in the tree.
 
 ## Test runs
 
-Read `<refs>/test-run.md` before the first test or build command, and follow it for every command this agent runs: `Verify`, and on a fix the tests the findings name, a second run included.
+Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` before the first test or build command, and follow it for every command this agent runs: `Verify`, and on a fix the tests the findings name, a second run included.
 
 - The log of a run is `<blocked:>.<n>.log`, `<n>` 1 for the first run and 2 for the second, beside the `blocked:` path the brief names. Without a `blocked:` path, the log is under `.temp/viber/test-logs/`.
 - The red run of `tdd.md` is logged to `red:` and is no run of that count. A run after a harness failure writes over it. A `red:` log that exists is an earlier attempt's: keep it, and with the code in the tree run no red.

@@ -120,9 +120,6 @@ function workOf(id: string | undefined): string {
   return `.temp/viber/${id}/memory`;
 }
 
-/** The plugin's shared references, four directories above this file; the brief line `refs:` names it. */
-const REFS = resolve(import.meta.dirname, "../../../../references").replaceAll("\\", "/");
-
 /** The text of a file, or null when it cannot be read. */
 function readOrNull(path: string): string | null {
   try {
@@ -163,12 +160,12 @@ function prepare(root: string, cwd: string, args: string[]): string[] {
     const note = `${work}/note-${i + 1}.md`;
     const others = dirs.filter((other) => inside(other, dir)).map((other) => `other: ${label(other)}\n`).join("");
     const rootLine = rootNew ? "root: new\n" : dir === "" ? "root: verify\n" : "";
-    fs.writeFileSync(`${root}/${brief}`, `mode: ${mode}\nrepo: ${root}\ntarget: ${label(dir)}\nnote: ${note}\nrefs: ${REFS}\n${specsLine}${adrLine}${rootLine}${others}`);
+    fs.writeFileSync(`${root}/${brief}`, `mode: ${mode}\nrepo: ${root}\ntarget: ${label(dir)}\nnote: ${note}\n${specsLine}${adrLine}${rootLine}${others}`);
     return `BRIEF: ${abs(root, brief)}`;
   });
   if (rootNew) {
     const brief = `${work}/brief-root.md`;
-    fs.writeFileSync(`${root}/${brief}`, `mode: root\nrepo: ${root}\nnote: ${work}/note-root.md\nrefs: ${REFS}\n${adrLine}`);
+    fs.writeFileSync(`${root}/${brief}`, `mode: root\nrepo: ${root}\nnote: ${work}/note-root.md\n${adrLine}`);
     lines.push(`BRIEF: ${abs(root, brief)}`);
   }
   return lines;

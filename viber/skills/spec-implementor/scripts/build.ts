@@ -196,10 +196,7 @@
  *                       of an earlier task that a glob of it matches too),
  *                       at most 5 agents at once, one `Tests:
  *                       integration` task at a time. Its coder runs on its
- *                       `Model:`, every later coder of the task on opus. A
- *                       task with a `UI:` line: the body of its coder and of
- *                       its reviewer has the line `ui: <dir>`, the references
- *                       of the ui-designer skill that line names files of.
+ *                       `Model:`, every later coder of the task on opus.
  *                       A `TDD: required` task: both bodies have the line
  *                       `red: <work>/blocked/T<n>.md.red.log`, the log of the
  *                       coder's red run, which the reviewer reads.
@@ -240,8 +237,7 @@
  *                       review, post-test repair) takes the files it reported
  *                       and each file that differs from HEAD after it and did
  *                       not when it was sent: a missing `FILES:` loses nothing.
- *                       The brief of `final-tester` names `report:` and `refs:`
- *                       (the plugin's references directory). At the step
+ *                       The brief of `final-tester` names `report:`. At the step
  *                       `tests` its word `UNKNOWN` (the run stayed unread
  *                       after a second try) sets the close's `tests` to
  *                       `UNKNOWN`, notes `- tests | the tester could not read
@@ -250,8 +246,7 @@
  *                       run is not clean, no ` (built)`, and `END` says `The
  *                       test result could not be read.`.
  *              memory : sent when the run changed a file. The body names
- *                       `spec:`, `notes:`, `changes:`, `suggest:` and `refs:`
- *                       (the plugin's references directory). The net growth in
+ *                       `spec:`, `notes:`, `changes:` and `suggest:`. The net growth in
  *                       bytes of the nodes and sections below the root against
  *                       HEAD, a deleted file negative, a new one whole (lib/
  *                       build-growth.ts), is held to 300 bytes a build. Over
@@ -289,7 +284,7 @@
  *                       noted as not committed. The notes reach the outcome on
  *                       every return.
  *              qa     : beside memory, only with `build.qa: true`. The body
- *                       names `spec:`, `notes:`, `changes:`, `refs:` and `out:`
+ *                       names `spec:`, `notes:`, `changes:` and `out:`
  *                       (<spec dir>). On `WRITTEN`, the reported <spec dir>/qa.md
  *                       and qa.e2e.md are committed; on `NONE` nothing; any
  *                       other word is noted in the outcome. Never sent back.
@@ -316,16 +311,13 @@
  *            directories to commit.
  */
 
-import path from "node:path";
 import { projectTree } from "../../planner/scripts/lib/adapters/tree.ts";
 import { nodeFs } from "./lib/adapters/fs.ts";
 import { ghCommand } from "./lib/adapters/gh.ts";
 import { gitCommand } from "./lib/adapters/git.ts";
 import { runBuild } from "./lib/build-run.ts";
 
-// The plugin's shared references, three directories above this file.
-const refs = path.resolve(import.meta.dirname, "../../../references").replaceAll("\\", "/");
-const result = runBuild(process.argv.slice(2), process.cwd(), refs, { fs: nodeFs, git: gitCommand, gh: ghCommand, tree: projectTree });
+const result = runBuild(process.argv.slice(2), process.cwd(), { fs: nodeFs, git: gitCommand, gh: ghCommand, tree: projectTree });
 process.stdout.write(result.stdout);
 process.stderr.write(result.stderr);
 process.exitCode = result.exit;

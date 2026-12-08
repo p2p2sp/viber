@@ -19,7 +19,7 @@ const agent = (name: string): Record<string, string> => ({ [`${ROOT}/.claude/age
 function run(yaml: string, disk: Record<string, string> = {}, before: string[] = []) {
   const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n", [`${ROOT}/.claude/viber.yml`]: yaml, ...disk });
   const git = fakeGit([...before]);
-  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, "/refs", { fs, git, tree: { root: () => ROOT, files: () => [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
+  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
   const write = (path: string, text = "x") => {
     fs.writeText(`${ROOT}/${path}`, text);
     if (!git.dirtyPaths.includes(path)) git.dirtyPaths.push(path);

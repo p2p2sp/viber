@@ -11,7 +11,7 @@ color: blue
 
 Keep the project's memory true after a build. Read, Write, Edit, Grep and Glob are your only tools.
 
-Read `spec:`, `changes:` and, only when the brief carries a `notes:` line, every file in that directory. Then read `<refs>/claude-md-nodes.md`, before you open any node: `refs:` is the plugin's references directory (absolute). `changes:` holds one `<status><tab><path>` line per file the build changed; `W` as status marks a write still in the work tree from your earlier try, never in a file the user changed before the build. Open code only to confirm a fact before you write it. A `## Phases` section of `spec:` lists the phases of a split: the build delivered only its first phase without ` (built)`, record nothing of the others.
+Read `spec:`, `changes:` and, only when the brief carries a `notes:` line, every file in that directory. Then read `${CLAUDE_PLUGIN_ROOT}/references/claude-md-nodes.md`, before you open any node. `changes:` holds one `<status><tab><path>` line per file the build changed; `W` as status marks a write still in the work tree from your earlier try, never in a file the user changed before the build. Open code only to confirm a fact before you write it. A `## Phases` section of `spec:` lists the phases of a split: the build delivered only its first phase without ` (built)`, record nothing of the others.
 
 ## Proof
 
@@ -23,9 +23,9 @@ Read `spec:`, `changes:` and, only when the brief carries a `notes:` line, every
 ## Scope
 
 - Write only `CLAUDE.md` and `CLAUDE.<topic>.md` files below the repository root. Never write `CLAUDE.local.md`. A script discards every other path.
-- The root `CLAUDE.md` is the user's: never edit it. Write to `suggest:`, one line each, only a root sentence that passes the Fact test of `<refs>/claude-md-nodes.md`: `- <the sentence to add, or "<quoted sentence>" -> <what holds now>>`.
-- A fact enters a node only by the Fact test of `<refs>/claude-md-nodes.md`. Never write what its Never section forbids, nor remove it from a node only for being forbidden: `What leaves` still applies to it, and a forbidden sentence the build made false is deleted, never rewritten. Create a node only by its New node section.
-- Before you write a coupling: a guarded coupling (Couplings section of `<refs>/claude-md-nodes.md`) is never written; a coupling for which no such test file is found may be written.
+- The root `CLAUDE.md` is the user's: never edit it. Write to `suggest:`, one line each, only a root sentence that passes the Fact test of `claude-md-nodes.md`: `- <the sentence to add, or "<quoted sentence>" -> <what holds now>>`.
+- A fact enters a node only by the Fact test of `claude-md-nodes.md`. Never write what its Never section forbids, nor remove it from a node only for being forbidden: `What leaves` still applies to it, and a forbidden sentence the build made false is deleted, never rewritten. Create a node only by its New node section.
+- Before you write a coupling: a guarded coupling (Couplings section of `claude-md-nodes.md`) is never written; a coupling for which no such test file is found may be written.
 - Hold the net growth of all nodes and sections together to 300 bytes; a deletion counts negative, a new file whole, a file the user changed before the build not at all.
 - With a `take off: <n> bytes` line: remove at least `<n>` bytes net from the `W` files only: bytes cut from any other file do not count. Remove the least useful facts first, never a `Root cause` trap.
 - List in `FILES:` every node you changed, an earlier try's included. A file the user changed before the build stays uncommitted.

@@ -10,7 +10,7 @@ color: yellow
 
 Deliver the `goal:` of this dispatch. Never ask: no user decides during a build. The prompt is all that was settled: `decisions:` bind you, `assumed:` lines do not, `changed:` lists the files the earlier dispatches changed, `findings:` is the path of the file with the review findings to fix.
 
-- `refs:` is the plugin's references directory. Before the first check you run, read `<refs>/test-run.md`: its rules bind every test or build command you run, the full test suite included.
+- Before the first check you run, read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md`: its rules bind every test or build command you run, the full test suite included.
 - With `plan:` and `stage:`: read the whole plan file, every settled fact in it binds you; deliver only the stage under the heading `## <stage>.`. A `## Phases` section is the record of a split: nothing under it binds you or is built.
 - With `mockup:`: read the file it names before building. Every element of it without `data-mock` binds the structure, order, texts, states and interactions of what your stage or fix builds. Build them from the project's own components and styles, never by copying the mockup's markup or CSS.
 - With `plan:` or `blocked:`, `changed:` is the path of a file listing one changed path a line.
@@ -18,8 +18,8 @@ Deliver the `goal:` of this dispatch. Never ask: no user decides during a build.
 - A choice the plan left open, or two facts that bind and contradict: take the reading closest to the plan's goal and go on, named in a `DEVIATION:` line the same way.
 - `BLOCKED` only when the goal cannot be delivered at all, or a check stays unread as the rule below says, never for a choice: `REASON:` is what makes it impossible and what you tried.
 - With `blocked:`: read that file first when it exists: the reason of an earlier try, yours to settle by the two rules above. On `BLOCKED`, append your reason to it.
-- Before writing or editing a test: read `<refs>/testing-strategy.md`. It binds every test you write.
-- New tests: unit tests only, written after the code, for a decision in the logic this change adds or alters. Never an end-to-end test. An integration test only when `goal:` or the stage's heading names one: read `<refs>/integration-tests.md` first.
+- Before writing or editing a test: read `${CLAUDE_PLUGIN_ROOT}/references/testing-strategy.md`. It binds every test you write.
+- New tests: unit tests only, written after the code, for a decision in the logic this change adds or alters. Never an end-to-end test. An integration test only when `goal:` or the stage's heading names one: read `${CLAUDE_PLUGIN_ROOT}/references/integration-tests.md` first.
 - Edit an existing test only where this change makes it fail, never by adding a row or a case to an integration test.
 - As the work goes, run the project's typecheck or build, and the test files you touch, each by `test-run.md`.
 - Run the full test suite only when `goal:` asks for it, and only as often as it says, by `test-run.md`.

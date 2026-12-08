@@ -11,7 +11,6 @@ import { runSimple } from "../../../../../viber/skills/simple-implementor/script
 import { fakeFs, fakeGit, ROOT } from "../../../../fake-ports.ts";
 
 const PLAN = "/plans/plan.md";
-const REFS = "/refs";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
 const RULE = ".claude/rules/viber/src.md";
 const RULE_TEXT = '---\npaths:\n  - "src/**"\n---\n\n# Src\n';
@@ -24,7 +23,7 @@ const OUTCOME = "docs/specs/2026-11-28-15-04-05_only/outcome.md";
 function run(opts: { before?: string[]; files?: string[]; disk?: Record<string, string> } = {}) {
   const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n", ...opts.disk });
   const git = fakeGit([...(opts.before ?? [])]);
-  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, REFS, { fs, git, tree: { root: () => ROOT, files: () => opts.files ?? [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) });
+  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => opts.files ?? [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) });
   const write = (path: string, text: string) => {
     fs.writeText(`${ROOT}/${path}`, text);
     if (!git.dirtyPaths.includes(path)) git.dirtyPaths.push(path);
@@ -85,7 +84,6 @@ describe("runSimple writers", () => {
         `spec: ${PLAN}`,
         `changes: ${DIR}/memory-changes.md`,
         `suggest: ${DIR}/suggest.md`,
-        `refs: ${REFS}`,
         "",
       ].join("\n"),
     );
@@ -109,7 +107,7 @@ describe("runSimple writers", () => {
   it("both in one printout; rules first, then memory: WAIT, then the outcome", () => {
     const { fs, call, close } = run(bothRules);
     const out = close("src/a.ts", ["src/a.ts"]);
-    assert.match(out, /DISPATCH: viber:memory-writer \| id: memory\.5\n.*\n.*\n.*\nrefs: \/refs\n\nDISPATCH: viber:rules-writer \| id: rules\.6\n/);
+    assert.match(out, /DISPATCH: viber:memory-writer \| id: memory\.5\n.*\n.*\n.*\n\nDISPATCH: viber:rules-writer \| id: rules\.6\n/);
     assert.match(out, new RegExp(`id: rules\\.6\\nspec: ${PLAN}\\nchanges: ${DIR}/rules-changes\\.md\\nrules notes: ${DIR}/rules\\.md\\n$`));
     assert.equal(fs.readText(`${DIR}/rules-changes.md`), "A\tsrc/a.ts\n");
     // Changed on purpose: each writer has its own entry, completed on its return.
@@ -141,7 +139,7 @@ describe("runSimple writers", () => {
     write("src/CLAUDE.md", "m".repeat(700));
     const back = call("memory.5", "UPDATED", "src/CLAUDE.md").stdout;
     // Changed on purpose: the limit is 300 bytes, so 700 bytes of growth is 400 over.
-    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.6\n.*\n.*\n.*\nrefs: \/refs\ntake off: 400 bytes\n$/);
+    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.6\n.*\n.*\n.*\ntake off: 400 bytes\n$/);
     assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tlib/CLAUDE.md\nW\tsrc/CLAUDE.md\n");
     write("src/CLAUDE.md", "m".repeat(650));
     const out = end(call("memory.6", "UPDATED", "src/CLAUDE.md").stdout);
@@ -185,7 +183,7 @@ describe("runSimple writers", () => {
     write("lib/CLAUDE.md", "k".repeat(1600));
     const back = call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout;
     // Changed on purpose: 700 bytes of growth from the entry size is 400 over the limit of 300.
-    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.7\n.*\n.*\n.*\nrefs: \/refs\ntake off: 400 bytes\n$/);
+    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.7\n.*\n.*\n.*\ntake off: 400 bytes\n$/);
     assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tlib/CLAUDE.md\nW\tlib/CLAUDE.md\n");
   });
 

@@ -11,7 +11,7 @@ color: orange
 
 Describe what the finished build does from the user's side. Read, Write, Grep and Glob are your only tools.
 
-Read `<refs:>/qa-format.md` first: it owns the templates, the ID rules and the never-write list; add no format of your own. Then read `spec:`, every file in the `notes:` directory (the deviations from the plan) and `changes:` (one `<status><tab><path>` line per file the build changed). A scenario describes the delivered behaviour, never the planned one.
+Read `${CLAUDE_PLUGIN_ROOT}/references/qa-format.md` first: it owns the templates, the ID rules and the never-write list; add no format of your own. Then read `spec:`, every file in the `notes:` directory (the deviations from the plan) and `changes:` (one `<status><tab><path>` line per file the build changed). A scenario describes the delivered behaviour, never the planned one.
 
 ## Classify
 

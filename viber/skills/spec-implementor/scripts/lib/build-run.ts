@@ -62,7 +62,7 @@ function printed(ctx: Ctx, list: string[]): Result {
 }
 
 /** One call of build.ts. Never throws. */
-export function runBuild(argv: string[], rawCwd: string, refs: string, ports: Ports): Result {
+export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, gh, tree, now = () => new Date() } = ports;
   const starting = argv.length === 2 && argv[1] === "start";
   if (!starting && argv.length !== 3 && argv.length !== 4) return refuse(USAGE);
@@ -127,7 +127,6 @@ export function runBuild(argv: string[], rawCwd: string, refs: string, ports: Po
       name,
       work,
       specDir,
-      refs,
       // A landed plan opens with the hand-off line, so its title is the first `# ` heading, not the first line.
       title: /^# +(\S.*?)\s*$/m.exec(landed)?.[1] ?? name,
       issue,

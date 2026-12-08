@@ -215,8 +215,7 @@ test("setup asks nothing about a viber.yml that differs from the template only b
     assert.ok(!matching.some((line) => line.startsWith("ASK: viber.yml")), JSON.stringify(matching));
     fs.writeFileSync(`${dir}/.claude/viber.yml`, file(dir).replace("qa: false", "qa: true"));
     const differing = bootstrap(dir);
-    const refs = differing.findIndex((line) => line.startsWith("refs: "));
-    assert.equal(differing[refs + 1], RESET_ASK);
+    assert.equal(differing.find((line) => line.startsWith("ASK: ")), RESET_ASK);
   } finally {
     removeDir(dir);
   }

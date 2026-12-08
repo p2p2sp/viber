@@ -103,7 +103,6 @@ export interface Ctx {
   work: string;
   /** The run directory: the one holding the spec. */
   specDir: string;
-  refs: string;
   title: string;
   /** The run's issue from the plan's `Issue:` line, as gh takes it (a number or an issue link); null with none. */
   issue: string | null;

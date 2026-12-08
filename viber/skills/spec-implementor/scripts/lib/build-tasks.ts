@@ -23,9 +23,6 @@ const flying = (ctx: Ctx): Task[] => ctx.tasks.filter((task) => ["coder", "revie
 /** A task that changes no runtime behaviour has nothing a review could prove. */
 const reviewed = (task: Task): boolean => task.fields.get("TDD")?.value !== "none (no-runtime)";
 
-/** The `ui:` line of a task carrying `UI:`: the ui-designer skill's references, beside the plugin's shared ones, whose files that line names. */
-const uiLine = (ctx: Ctx, task: Task): string[] => (task.fields.has("UI") ? [`ui: ${ctx.refs.replace(/\/[^/]+$/, "")}/skills/ui-designer/references`] : []);
-
 /** The `red:` line of a `TDD: required` task: the log of its coder's red run (`references/tdd.md`), which its reviewer reads. */
 const redLine = (ctx: Ctx, task: Task): string[] => (task.fields.get("TDD")?.value === "required" ? [`red: ${ctx.work}/blocked/T${task.num}.md.red.log`] : []);
 
@@ -100,8 +97,6 @@ function sendCoder(ctx: Ctx, task: Task): void {
       ...(run.fix === null ? [] : [`fix: ${ctx.work}/${run.fix}`]),
       `notes: ${ctx.work}/notes/T${task.num}.md`,
       `blocked: ${ctx.work}/blocked/T${task.num}.md`,
-      `refs: ${ctx.refs}`,
-      ...uiLine(ctx, task),
       ...redLine(ctx, task),
     ],
   });
@@ -123,8 +118,6 @@ function sendReviewer(ctx: Ctx, task: Task): void {
       `task: ${ctx.work}/tasks/T${task.num}.md`,
       `diff: ${ctx.work}/diff/T${task.num}.diff`,
       `report: ${ctx.work}/${run.report}`,
-      `refs: ${ctx.refs}`,
-      ...uiLine(ctx, task),
       ...redLine(ctx, task),
       ...(run.previous === null ? [] : [`previous: ${ctx.work}/${run.previous}`, `notes: ${ctx.work}/notes/T${task.num}.md`]),
     ],

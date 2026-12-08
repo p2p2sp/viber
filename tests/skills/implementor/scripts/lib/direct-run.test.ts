@@ -9,22 +9,20 @@ import { describe, it } from "node:test";
 import { runDirect } from "../../../../../viber/skills/implementor/scripts/lib/direct-run.ts";
 import { fakeFs, fakeGit, ROOT } from "../../../../fake-ports.ts";
 
-const REFS = "/plugin/references";
 const STATE = `${ROOT}/.temp/viber/s1/direct/state.json`;
 
 function run() {
   const fs = fakeFs();
   const git = fakeGit(["mine.ts", ".temp/x"]);
   const clock = { at: Date.UTC(2026, 0, 1) };
-  const call = (...args: string[]) => runDirect(["s1", ...args], ROOT, REFS, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: () => new Date(clock.at) });
+  const call = (...args: string[]) => runDirect(["s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: () => new Date(clock.at) });
   return { fs, git, clock, call };
 }
 
 describe("runDirect", () => {
   it("start keeps what differs from HEAD as the user's files, .temp/ dropped", () => {
     const { fs, call } = run();
-    // Changed on purpose: start prints the refs: line after STARTED.
-    assert.deepEqual(call("start"), { stdout: `STARTED\nrefs: ${REFS}\n`, stderr: "", exit: 0 });
+    assert.deepEqual(call("start"), { stdout: "STARTED\n", stderr: "", exit: 0 });
     assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "null").before, ["mine.ts"]);
   });
 
@@ -69,19 +67,18 @@ describe("runDirect", () => {
   it("no git repository with a commit: start succeeds, done ends with no commit", () => {
     const { git, call } = run();
     git.head = () => null;
-    // Changed on purpose: start prints the refs: line after STARTED.
-    assert.equal(call("start").stdout, `STARTED\nrefs: ${REFS}\n`);
+    assert.equal(call("start").stdout, "STARTED\n");
     assert.equal(call("done", "src/a.ts").stdout, "END\nBuild time: 0 s.\nNo git repository with a commit: nothing is committed.\n");
   });
 
   it("refused: a call before start, a bad session id, a call of no form", () => {
     const { fs, git, call } = run();
     assert.deepEqual(call("done"), { stdout: "", stderr: "direct.sh: no build of this session: call 'direct.sh <session-id> start' first\n", exit: 2 });
-    assert.equal(runDirect(["..", "start"], ROOT, REFS, { fs, git, tree: { root: () => ROOT, files: () => [] } }).stderr, "direct.sh: .. is no session id\n");
+    assert.equal(runDirect(["..", "start"], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).stderr, "direct.sh: .. is no session id\n");
     assert.equal(call("start", "x").exit, 2);
     assert.equal(call("finish").exit, 2);
     // Changed on purpose: a build that could not finish is closed by `done` too, so its files are committed.
     assert.equal(call("stopped").exit, 2);
-    assert.equal(runDirect([], ROOT, REFS, { fs, git, tree: { root: () => ROOT, files: () => [] } }).exit, 2);
+    assert.equal(runDirect([], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).exit, 2);
   });
 });
