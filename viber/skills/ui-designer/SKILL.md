@@ -75,7 +75,7 @@ A token set binds palette, typography, radii and spacing - it is not a compositi
 - Headings, body text, data/number display, form text conventions -> `${CLAUDE_SKILL_DIR}/references/typography.md`
 - Page layout, spacing, responsive breakpoints, grids, navigation structure -> `${CLAUDE_SKILL_DIR}/references/layout-spacing.md`
 - Contrast, focus states, non-color cues, target sizes -> `${CLAUDE_SKILL_DIR}/references/accessibility.md`
-- Cards, badges, shadows, loading/empty/error/disabled states, optimistic UI, overlays (modal/drawer/popover) -> `${CLAUDE_SKILL_DIR}/references/components-states.md`
+- Cards, badges, shadows, loading/empty/error/disabled states, optimistic UI, page vs drawer vs modal vs popover -> `${CLAUDE_SKILL_DIR}/references/components-states.md`
 - Adding or reviewing animation, making a static page or component feel alive, micro-interactions, enter/exit transitions, easing/duration/springs, gestures, scroll reveals, animation performance -> `${CLAUDE_SKILL_DIR}/references/motion.md`
 - Any form: fields, validation, error copy, smart defaults -> `${CLAUDE_SKILL_DIR}/references/forms.md`
 - Dashboards, KPI tiles, data tables, charts, SaaS app chrome, sidebar, billing, landing pages and hero layouts -> `${CLAUDE_SKILL_DIR}/references/saas-dashboards.md`

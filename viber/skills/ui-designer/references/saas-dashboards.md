@@ -63,7 +63,7 @@ Read when designing SaaS dashboards, KPI tiles, app navigation/sidebars, billing
 - Match icon style to context: outlined with a ~2px stroke for dense app UI, filled for mobile nav bars and toolbars, duotone for marketing surfaces. Hold one style per product (-> distinctiveness.md consistency lock) unless an existing product icon set already dictates otherwise.
 
 ## Modals and Forms
-- Prefer compact modals over flyouts and loose inline forms.
+- Page, drawer, modal or popover -> components-states.md "Surface". A short create form (a few fields) takes a compact modal, not a loose inline form.
 - Hide advanced options by default behind a collapsed "Advanced" section - clean surface, full configurability retained.
 
 ## Billing and Pricing
