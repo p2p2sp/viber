@@ -50,7 +50,10 @@
  *            <spec dir>/plan.md    : the plan as started.
  *            <spec dir>/outcome.md : the state of each task and the notes of
  *                      the run, rewritten on every call until the finalizer
- *                      returned; the line `Issue: <#n or link>` under its
+ *                      returned; each `DECISION | <open> | <chosen>` line of
+ *                      a coder's notes file as the note `- decision | <open>
+ *                      | <chosen>`, once, read when that coder returns `DONE`
+ *                      (a final-review fix coder: on any return); the line `Issue: <#n or link>` under its
  *                      title when the run has an issue; the spec's `## Phases`
  *                      section verbatim at its end when the spec has one. A
  *                      run whose every task is done and whose tests are PASS

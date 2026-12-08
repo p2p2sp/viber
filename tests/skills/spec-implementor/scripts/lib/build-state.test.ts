@@ -4,8 +4,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { leftOf, markBuilt, phasesOf, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
-import { fakeCtx, fakeFs, fakeGit, SPEC_DIR } from "../../../../fake-ports.ts";
+import { decisionsOf, leftOf, markBuilt, phasesOf, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import { fakeCtx, fakeFs, fakeGit, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
 describe("leftOf", () => {
   const dirty = ["src/a.ts", "src/user.ts", "docs/_specs/run1/outcome.md", ".temp/x"];
@@ -66,5 +66,16 @@ describe("phasesOf", () => {
   it("skips a Phases heading inside a code block and runs past a fenced `## ` line", () => {
     assert.equal(phasesOf("## Contracts\n```\n## Phases\n### P1 - A\n```\n"), null);
     assert.deepEqual(phasesOf("```\n## Phases\n```\n## Phases\n### P1 - A\n```\n## X\n```\n## Next\n"), ["## Phases", "### P1 - A", "```", "## X", "```"]);
+  });
+});
+
+describe("decisionsOf", () => {
+  it("takes each DECISION line of the notes file once, as a decision note, and leaves out a known one", () => {
+    const fs = fakeFs({ [`${WORK}/notes/T1.md`]: "tried x\nDECISION | the sort key | name, then id\r\n- DECISION | the cache | none \nDECISION | the sort key | name, then id\nDECISION | old | kept\n" });
+    assert.deepEqual(decisionsOf(fakeCtx({ fs }), "notes/T1.md", ["- decision | old | kept"]), ["- decision | the sort key | name, then id", "- decision | the cache | none"]);
+  });
+
+  it("no notes file: none", () => {
+    assert.deepEqual(decisionsOf(fakeCtx(), "notes/T1.md", []), []);
   });
 });

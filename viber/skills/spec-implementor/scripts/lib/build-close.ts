@@ -13,7 +13,7 @@ import { readFiles } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { commitRun, inRepo, leftOf, markBuilt, named, rel, runOf, statusOf, under, type Ctx, type Step } from "./build-state.ts";
+import { commitRun, decisionsOf, inRepo, leftOf, markBuilt, named, rel, runOf, statusOf, under, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -295,6 +295,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     // One fix and no second review: the findings stay in the outcome either way.
     note(ctx, `- final review | ${word === "DONE" ? "fixed, not reviewed again" : `not fixed, the coder returned ${word}`}:`, ...close.found.flatMap((finding) => under(finding)));
     close.found = [];
+    note(ctx, ...decisionsOf(ctx, "notes/final-fix.md", close.notes));
     if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, fresh(ctx));
     enter(ctx, "tests");
   } else if (close.step === "tests") {
@@ -326,6 +327,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
       note(ctx, `- tests | failing, the repair coder returned ${word}:`, ...under(ctx.fs.readText(`${work}/fix/tests-${close.round}.md`) ?? ""));
       return enter(ctx, "writers");
     }
+    note(ctx, ...decisionsOf(ctx, "notes/test-fix.md", close.notes));
     commitFiles(ctx, "tests", "fix(viber): post-test repair", readFiles(ctx, files), named("review/tests.md", `fix/tests-${close.round}.md`, "notes/test-fix.md", "blocked/test-fix.md"), () => true, fresh(ctx));
     enter(ctx, "tests");
   } else if (close.step === "extensions") {

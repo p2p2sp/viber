@@ -7,7 +7,7 @@
 import { fileEntries, isIntegration, modelOf, ownedFiles } from "../../../planner/scripts/lib/plan-order.ts";
 import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import { fixText, readFindings } from "./build-findings.ts";
-import { commitRun, runOf, under, type Ctx } from "./build-state.ts";
+import { commitRun, decisionsOf, runOf, under, type Ctx } from "./build-state.ts";
 
 // Agents at once: past it their returns pile up in the one context that routes them.
 const MAX_FLIGHT = 5;
@@ -236,6 +236,8 @@ function coderBack(ctx: Ctx, task: Task, word: string, files: string): void {
     return retry(ctx, task, "tree check");
   }
   run.attempt = 0;
+  // The work directory is removed at the end: what the coder settled reaches the outcome here.
+  run.notes.push(...decisionsOf(ctx, `notes/T${task.num}.md`, run.notes));
   ctx.fs.remove(`${ctx.work}/blocked/T${task.num}.md`);
   ctx.fs.writeText(`${ctx.work}/diff/T${task.num}.diff`, ctx.git.diff(ctx.root, taskPaths(ctx, task)));
   if (reviewed(task)) sendReviewer(ctx, task);

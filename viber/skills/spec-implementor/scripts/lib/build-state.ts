@@ -140,6 +140,17 @@ export function statusOf(run: TaskRun): string {
 /** Text as lines indented under a list item, the blank ones dropped. */
 export const under = (text: string): string[] => text.split(/\r?\n/).filter((line) => line.trim() !== "").map((line) => `  ${line}`);
 
+/** The `DECISION | ...` lines of a coder's notes file under <work> as outcome notes, each once and none that `known` holds. */
+export const decisionsOf = (ctx: Ctx, file: string, known: string[]): string[] => [
+  ...new Set(
+    (ctx.fs.readText(`${ctx.work}/${file}`) ?? "")
+      .split(/\r?\n/)
+      .flatMap((line) => /^\s*(?:-\s*)?DECISION\s*\|\s*(.*\S)/.exec(line)?.[1] ?? [])
+      .map((rest) => `- decision | ${rest}`)
+      .filter((note) => !known.includes(note)),
+  ),
+];
+
 export function renderOutcome(ctx: Ctx): string {
   // The issue travels in the outcome: the agent of the next phase reads it from there.
   const issue = ctx.issue === null ? [] : ["", `Issue: ${/^\d+$/.test(ctx.issue) ? `#${ctx.issue}` : ctx.issue}`];
