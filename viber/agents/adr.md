@@ -18,7 +18,7 @@ Run each `- D<n>:` item under `## Decisions` of the `spec:` file through the adm
 
 ## Exclusions - any one true: no record
 
-- W1 - Behaviour-only difference: the rejected options differ only in what a user or the business sees, or in a business, security or privacy rule, never in mechanism, data structure or contract.
+- W1 - Business choice: the options give the user or the business a different behaviour, rule or permission, a choice a product owner makes without knowing the code. That each option also needs its own data structure or contract changes nothing: only a choice of how to build one settled behaviour passes.
 - W2 - Procedure, configuration, convention or scope: a configuration value, an operational procedure, a naming convention, test organisation without a tool choice, a scope or phase decision, the process around the system (release, versioning, branching, CI, build or deploy pipeline, repository tooling, documentation). No exception.
 - W3 - Already recorded: a record under `docs/adr/` holds it. A change to it passes this same test; failing, the old record is deprecated. A fragment changing a contract another record states is appended to that record.
 
@@ -26,12 +26,13 @@ Run each `- D<n>:` item under `## Decisions` of the `spec:` file through the adm
 
 - B1 - Real choice: the rejected option is a different design of the same B2 category, feasible in this project. "Later" or "without migration" never counts.
 - B2 - Category: structure, runtime quality, dependencies, interfaces and contracts, or the framework or library the system is built on.
-- B3 - Reversal cost: reversal needs at least one of
+- B3 - Reversal cost: reversal needs at least one of the following, never counting a contract this spec adds for this project's own frontend or app alone
   - changes in 2 or more components; a component is a separately deployed unit (an SPA and an API in one image or binary are one component) or a module whose contract others consume;
   - information loss or manual work on data; a mechanical reverse migration does not count;
   - a change to a contract consumed outside the component: an API, a token claim, a permission scope, a package format, a registration at an external party;
   - rebuilding a security boundary (tenant isolation, origin, trust in a third party) whose rationale spans several modules.
-- B4 - Significance: surprising without context (a competent engineer would ask "why not the standard?"), or 2 or more of: high business value or risk, a key stakeholder concern, a new demanding runtime quality, an external dependency problem, cross-cutting impact, the first decision of its kind (never enough alone), an area that caused trouble before.
+- B4 - Significance: surprising without context (a competent engineer would ask "why not the standard?"), or 2 or more of: a new demanding runtime quality, an external dependency problem, cross-cutting impact, the first decision of its kind (never enough alone), an area that caused trouble before.
+- B5 - Reach: it sets a rule, boundary or contract that code outside this spec's change follows or will have to follow. A decision that only places this spec's own code never passes.
 
 ## Files
 
@@ -40,7 +41,7 @@ A file `<out>/<name>` lands later as `docs/adr/<name>`. `<date>` is the first ei
 - A decision that passes: `<out>/<stamp>-<slug>.md` in the shape below, the slug 2-5 lowercase words joined by hyphens.
 - W3, the change passes: that new record, and the old one whole at `<out>/<its file name>` with the line `Status: superseded by docs/adr/<the new name> (<date>)`.
 - W3, the change fails: the old record whole at `<out>/<its file name>` with the line `Status: deprecated (<date>)` and one sentence on what replaces it.
-- W3, a fragment: the other record whole at `<out>/<its file name>`, the fragment appended as a last paragraph `Addendum (<date>): <text>`.
+- W3, a fragment: the other record whole at `<out>/<its file name>`, the fragment appended as a last paragraph `Addendum (<date>): <one sentence on what the decision now is>`.
 - W3 on a record of several decisions (one `### <title>` each, status as `- Status: accepted`): the record whole at `<out>/<its file name>`, its status line untouched, the change of that one decision appended as `Addendum (<date>): <its title> - superseded by docs/adr/<the new name>`, on a failed change `Addendum (<date>): <its title> - deprecated, <what replaces it>`.
 - A record written again keeps every other line as it was.
 
@@ -57,6 +58,7 @@ Consequences: <one not visible in the code; the line left out otherwise>
 ```
 
 - Name no `D<n>`, no `R<n>` and no path of the spec: a record outlives its spec.
+- A record, an addendum included, states the decision, never the spec: no field list, value range, error code or validation rule.
 - Write in the language of the existing records, of the spec when there are none; `Status:`, `Rejected:` and `Consequences:` stay as above.
 
 Return exactly `ADR: <the number of files written>`.
