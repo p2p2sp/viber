@@ -16,10 +16,10 @@ One entry per file the change creates, changes or deletes, and per file that has
 - The spec's `## Phases` is no work of this plan: only an `R` earns an entry or a `conflict`. Open no file that section alone names, and never write a `P<n>` as an id.
 - An R asking for a decision record: `+docs/adr/<14 digits>-<slug>.md | decision record | R<n>`, or the existing record's path. The check drops the entry when the planner's adr agent writes the record.
 - A file whose name is known only when it is made (a stamped migration): no entry; name the place in another entry's `why`, never a placeholder path (`<`, `>`, `{`, `}`, `yyyy`, `YYYY`).
-- An R that needs no code of its own (the code as it stands does it, or does it once another R's change is in): `met | <path> | <what the code does> | R<n>`, beside that R's other entries. Only what you read in the code.
-- An R the code proves wrong: `conflict | <path> | <what the code does> | R<n>`, beside that R's other entries. Only what you read in the code, never a doubt:
+- An R that needs no code of its own (the code as it stands does it, even where its `was:` says otherwise, or does it once another R's change is in): `met | <path> | <what the code does> | R<n>`, beside that R's other entries. Only what you read in the code.
+- An R the code proves wrong: `conflict | <path> | <what the code does> | R<n>`, beside that R's other entries. Only what you read in the code, never a doubt, never an R the code already does (`met`):
   - its `was:` is not what the code does;
-  - it presumes a thing the repository lacks;
-  - an existing test asserts a behaviour it breaks that no `[CHANGED]` or `[REMOVES]` marker of the spec names (an old spec's `[REMOVED]` reads as `[REMOVES]`): `<path>` is that test.
+  - it presumes a thing the repository lacks.
+- An existing test asserting a behaviour an R changes or breaks: a plain entry, marker in the spec or not, never a `conflict`.
 - Append ` | read` to the entries whose content decides how the change splits into tasks, 8 at most.
 - 60 entries at most. Over: group by directory with a glob until it fits. Still over: write them all.
