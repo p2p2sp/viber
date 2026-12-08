@@ -118,8 +118,9 @@
  *            <root>/<outcome> : <outcome> is docs/<specifications>/<stamp>_<slug>/outcome.md,
  *                      <stamp> the local time to the second as
  *                      `YYYY-MM-DD-HH-MM-SS`, <slug> the first four words of
- *                      stage 1's goal, lowercased, joined by `-` (`change`
- *                      with none); written once, before the first extension
+ *                      stage 1's goal, lowercased, diacritics folded to
+ *                      ASCII, joined by `-` (`change` with none); written
+ *                      once, before the first extension
  *                      sent, else on entering the finalize step:
  *                      `# Outcome: <stamp>_<slug>`, `Issue: <#n or link>`
  *                      when the plan has an `Issue:` line, `## Stages` with

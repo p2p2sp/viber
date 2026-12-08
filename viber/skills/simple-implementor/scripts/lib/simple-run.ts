@@ -142,7 +142,9 @@ const pad = (n: number): string => String(n).padStart(2, "0");
 function outcomeName(ctx: Ctx): string {
   const at = ctx.now();
   const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}-${pad(at.getMinutes())}-${pad(at.getSeconds())}`;
-  const words = ctx.stages[0].goal.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word !== "");
+  // Diacritics fold to their ASCII letter (`ł` has no decomposition, so by name): the slug stays the `[a-z0-9-]` of spec-paths.sh.
+  const goal = ctx.stages[0].goal.toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/\p{M}+/gu, "");
+  const words = goal.split(/[^a-z0-9]+/).filter((word) => word !== "");
   return `${stamp}_${words.length === 0 ? "change" : words.slice(0, 4).join("-")}`;
 }
 

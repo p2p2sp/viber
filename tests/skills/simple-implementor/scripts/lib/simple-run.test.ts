@@ -302,6 +302,16 @@ describe("runSimple", () => {
     assert.deepEqual(out.split("\n").slice(-3, -1), ["Phase P1 is built. Left to build: P2 - Two. Run:", `/viber:intent ${OUTCOME}`]);
   });
 
+  it("the outcome directory: the goal's diacritics fold to ASCII letters", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "## 1. Przepływ pełny: Zażółć gęślą jaźń\n");
+    call("start");
+    call("stage1.1", "DONE");
+    call("tests.2", "DONE");
+    call("review.3", "FOUND", "0 0");
+    assert.equal(state(fs).outcome, "docs/specs/2026-11-28-15-04-05_przeplyw-pelny-zazolc-gesla/outcome.md");
+  });
+
   it("a state saved without the lead line: a run closed in full with a phase left does not say the build did not finish", () => {
     const { fs, git, call } = run();
     fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n### P2 - Two\n\n## 1. First\n");
