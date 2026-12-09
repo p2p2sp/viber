@@ -15,7 +15,7 @@
  *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
  *            start        : before the first dispatch. No resume: it replaces
  *                           the state an earlier build of the session kept.
- *            done         : the build ended: every stage and the full test
+ *            done         : the build ended: every stage and the final test
  *                           run returned `DONE`, or a dispatch returned
  *                           `BLOCKED` twice. What it left is committed either
  *                           way.

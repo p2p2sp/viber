@@ -37,7 +37,7 @@ A return is interim when the harness note in its completion notification ends wi
 
 After the last stage returned `DONE`:
 
-1. Dispatch one `viber:simple-coder` with `changed:` and `goal:` run the full test suite once and fix what the change broke.
+1. Dispatch one `viber:simple-coder` with `changed:` and `goal:` set to `run the project's build or typecheck once, then the test files present in changed: once, and fix what the change broke`.
 2. Run the `done` call. It prints `SKILL: viber:commit`: invoke the `viber:commit` skill with the line under it as its arguments, verbatim, then run the `committed` call.
 3. Clear the task list, then tell the user what was built, which checks passed, every `DEVIATION:` and the `REASON:` of a stage left `BLOCKED`, from the returns alone, then the lines under `END`, each path as it is.
 
@@ -58,6 +58,6 @@ After the last stage returned `DONE`:
 
 Mirror the build in the task list, every subject in the conversation's language:
 
-- After the split, before the first dispatch, `TaskCreate` in one message an entry per stage, in order, then one for the full test run and one for the commit. A stage's subject is `T<n> - <its goal in a few words>`; `description` repeats the subject.
+- After the split, before the first dispatch, `TaskCreate` in one message an entry per stage, in order, then one `Final test run` and one for the commit. A stage's subject is `T<n> - <its goal in a few words>`; `description` repeats the subject.
 - `TaskUpdate` an entry to `in_progress` in the message that starts its step, to `completed` once the step returned `DONE`. An entry dispatched again stays `in_progress`.
 - Clear the task list: `TaskList`, then `TaskUpdate` to `deleted` every entry you created.

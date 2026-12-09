@@ -3,10 +3,10 @@
 ## Tasks
 
 - T1 - Add the shared final test run module with the list subject: done d8e8b65
-- T2 - Send the touched-tests goal in the Simple flow: done
-- T3 - Name the final test run in the Simple flow's END lines: todo
+- T2 - Send the touched-tests goal in the Simple flow: done 39a5b82
+- T3 - Name the final test run in the Simple flow's END lines: coder
 - T4 - Hand the tasks' Verify commands to final-tester: done 4a5655f
-- T5 - Give the Direct flow's Finish step the touched-tests goal: todo
+- T5 - Give the Direct flow's Finish step the touched-tests goal: done
 - T6 - Reword the full test suite to the tests of the change: done 850e737
 - T7 - State the touched-tests rule in the README and CLAUDE.md: todo
 
