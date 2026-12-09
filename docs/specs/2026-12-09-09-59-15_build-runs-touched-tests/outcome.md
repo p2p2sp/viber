@@ -1,5 +1,12 @@
 # Outcome: Build runs only the tests it touches
 
+## Summary
+
+Delivered: all 21 requirements, 7 of 7 tasks done, tests PASS. A build of any of the three flows now runs only the tests it touches (R1, R2, R21): the Full flow's `final-tester` gets the tasks' `Verify` commands in a `commands:` file, each once, and runs them after the build, again after a repair round (R3-R8); the Simple flow's `tests` step and the Direct flow's Finish step run the build or typecheck, then the test files of `changed:` (R9-R11, R14, R16); the subject `Final test run`, the goal sentence, the `END` sentences and the two commit and failure lines come from one shared module, `viber/scripts/lib/final-test-run.ts` (R12, R13, R15, R17, R18); the agent, skill and reference texts say "the tests of the change" (R19, R20).
+Not delivered: none
+Spec drift: R12 and R13 "`END` and `outcome.md` say ..." - only `END` prints the two sentences; `outcome.md` does not gain them (as settled in plan T3). The sentence of R20 on an `R` asking for a green full suite was not added to `spec-writer` or the parts reference, which only define a vertical slice.
+Next: two Minor findings of the final review stand: `viber/CLAUDE.md` (line 8 and the "Cross-skill code" list at line 22) does not name the new shared `final-test-run.ts` nor that `build-list.ts`, `simple-list.ts` and `simple-run.ts` import it; the wording of R12 and R13 in `spec.md` is stale against the build.
+
 ## Tasks
 
 - T1 - Add the shared final test run module with the list subject: done d8e8b65
@@ -8,7 +15,7 @@
 - T4 - Hand the tasks' Verify commands to final-tester: done 4a5655f
 - T5 - Give the Direct flow's Finish step the touched-tests goal: done 46d4855
 - T6 - Reword the full test suite to the tests of the change: done 850e737
-- T7 - State the touched-tests rule in the README and CLAUDE.md: done
+- T7 - State the touched-tests rule in the README and CLAUDE.md: done 93f6d92
 
 ## Notes
 
@@ -43,3 +50,8 @@
 - decision | the README has no line naming "full test run" (DoD.3 open) | the build step row of the "How a change goes" table now says it runs a final test run of the tests it touched; the part-split line "the full test suite passes" became "the tests of the change pass" (R21, R19 wording)
 - decision | where the shared module's change-together line goes in CLAUDE.md | a sentence after the Simple flow bullet's list, naming final-test-run.ts and the three files that import it with the lines it holds
 - decision | the final-tester text of the flow diagram (DoD.5) | "Runs your build, then each Verify command of the plan, once." (R6, R7)
+
+### Close
+
+- final review | Minor | viber/CLAUDE.md:8 | Stale: "`scripts/` holds what several skills share (`arg-kind`, `branching-rules.ts`, `pr-*`)" does not name the new shared `viber/scripts/lib/final-test-run.ts`, and the "Cross-skill code" list at line 22 ("`simple-run.ts` imports ...") leaves out that `build-list.ts`, `simple-list.ts` and `simple-run.ts` now import it.
+- final review | Minor | docs/_specs/2026-12-09-09-59-15_build-runs-touched-tests/spec.md:22 | R12 and R13 say "`END` and `outcome.md` say ...", but only `END` prints the sentences: `summary()` feeds `state.end` (simple-run.ts:309), and `outcome.md` gets only `## Unfinished` (simple-run.ts:191). This is what plan T3 settled ("of R12 the user settled `END` alone, as today: `outcome.md` does not gain the sentence"), so only the spec wording is stale.
