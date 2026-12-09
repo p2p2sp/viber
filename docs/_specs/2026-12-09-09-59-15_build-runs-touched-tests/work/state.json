@@ -2,20 +2,22 @@
   "base": "d909a58f318b4455283d3cc40547d711fe6cea64",
   "tasks": {
     "1": {
-      "state": "todo",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 2,
+      "open": "T1.review.2",
       "after": [],
       "extra": [],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T1-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the export's name, which the DoD leaves open (it says only \"exports the subject\") | FINAL_TEST_RUN, in viber/scripts/lib/final-test-run.ts; simple-list.ts keeps its TESTS export as an alias of it, since simple-run.ts imports TESTS"
+      ]
     },
     "2": {
       "state": "todo",
@@ -55,12 +57,12 @@
       "notes": []
     },
     "4": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T4.coder.1",
       "after": [],
       "extra": [],
       "sha": null,
@@ -89,20 +91,25 @@
       "notes": []
     },
     "6": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [],
-      "extra": [],
+      "extra": [
+        "docs/_specs/2026-12-09-09-59-15_build-runs-touched-tests/work/blocked/T6.md.1.log"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the set of 'the tests of the change' in each of the six texts | a parenthetical in each text, once, naming the Full set (the Verify commands of the tasks) and the Simple and Direct set (the test files of changed:)",
+        "- decision | R20 sentence in spec-writer and parts.md | not added there: both define a vertical slice and do not say how an R is delivered"
+      ]
     },
     "7": {
       "state": "todo",

@@ -31,7 +31,7 @@ No `fix:`: build the task.
 - `## Mockup` in the task file: read the file it names before building. Every element of it without `data-mock` binds the structure, order, texts, states and interactions of what this task builds. Build them from the project's own components and styles, never by copying the mockup's markup or CSS.
 - `UI:` in the task file: read `${CLAUDE_PLUGIN_ROOT}/skills/ui-designer/references/<name>.md` for each name on it before building, and hold what this task builds to them. The project's own tokens, components and design system override their values, and so does what the mockup of `## Mockup` shows.
 - Run `Verify`, and only it, until it gives the result it declares. Never a wider suite: other coders share the tree. Run it by `## Test runs`.
-- An `R` saying only that the project builds or that the full test suite is green is delivered by the close of the build, not by this task: never run a build or a suite for it.
+- An `R` saying only that the project builds or that the tests of the change are green (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`) is delivered by the close of the build only within those tests, not by this task; the full test suite is left to CI and the user: never run a build or the tests of the change for it.
 - A `DoD` clause that only checks a result with read-only git (`status`, `diff`, `log`, `show`) is a git operation the user does outside the build: run its check, never make it true yourself. False: it blocks the task.
 
 ## Fix

@@ -2,7 +2,7 @@
 
 Propose in one more round a split into parts, each of at most 10 behaviours.
 
-- A part is a vertical slice: once it is closed, the project builds, the full test suite is green and at least one new behaviour is observable.
+- A part is a vertical slice: once it is closed, the project builds, the tests of the change (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`) are green and at least one new behaviour is observable.
 - Parts are numbered in build order; a part relies only on earlier parts.
 - Every behaviour belongs to exactly one part; every fact shared by parts is marked shared. Nothing later repairs the split.
 - The user rejects the split: there are no parts.

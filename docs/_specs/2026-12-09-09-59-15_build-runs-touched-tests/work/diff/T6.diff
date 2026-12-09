@@ -1,0 +1,78 @@
+diff --git a/viber/agents/plan-reviewer.md b/viber/agents/plan-reviewer.md
+index afb59d40..64abec83 100644
+--- a/viber/agents/plan-reviewer.md
++++ b/viber/agents/plan-reviewer.md
+@@ -12,7 +12,7 @@ Judge whether coders would together deliver the `spec:` file, each seeing only:
+ 
+ ## Checks
+ 
+-- Coverage: every `R` is delivered by a `DoD` clause of a task covering it, not only listed in `Covers`. An `R` asking for a decision record is delivered by an `ADR:` line of the plan when it holds one: a task covering it needs no clause and no file for the record. No task delivers behaviour the spec lacks or puts out of scope, none contradicts an `R` or a `D`. An `R` ending in `[REMOVES - reason: ...]` (in an old spec `[REMOVED - reason: ...]`) or in `[CHANGED - was: ...]` is work a task must deliver, never a requirement struck from the spec. An `R`, or the part of one, saying only that the project builds or that the full test suite is green is delivered by the close of the build and needs no `DoD` clause and no `Verify`; a narrower condition in that `R` (a named project within a time limit) still needs its clause.
++- Coverage: every `R` is delivered by a `DoD` clause of a task covering it, not only listed in `Covers`. An `R` asking for a decision record is delivered by an `ADR:` line of the plan when it holds one: a task covering it needs no clause and no file for the record. No task delivers behaviour the spec lacks or puts out of scope, none contradicts an `R` or a `D`. An `R` ending in `[REMOVES - reason: ...]` (in an old spec `[REMOVED - reason: ...]`) or in `[CHANGED - was: ...]` is work a task must deliver, never a requirement struck from the spec. An `R`, or the part of one, saying only that the project builds or that the tests of the change are green (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`) is delivered by the close of the build only within those tests, the full test suite left to CI and the user, and needs no `DoD` clause and no `Verify`; a narrower condition in that `R` (a named project within a time limit) still needs its clause.
+ - Cut: each task delivers one behaviour a person can observe. A task that is one layer of a behaviour (all the data, all the interface), or that carries two behaviours, is a finding.
+ - DoD: each clause states an outcome a caller observes, can be false on the code as it stands, and is provable inside its own task. A clause that needs another task's work or restates the title is a finding.
+ - TDD: `required` wherever the task adds or changes a decision in the logic; the reason of a `none` is true of that task. On a `required` task a clause ends in ` (no test)` exactly when it holds no decision in the logic: a decision marked so, or a clause without one left unmarked, is a finding.
+diff --git a/viber/agents/plan-writer.md b/viber/agents/plan-writer.md
+index 6aa2d9f8..3221f0a0 100644
+--- a/viber/agents/plan-writer.md
++++ b/viber/agents/plan-writer.md
+@@ -34,7 +34,7 @@ Write the result to `draft:`. When a plan-mode notice names a plan file as yours
+ - An `R` ending in `[REMOVES - reason: ...]` (in an old spec `[REMOVED - reason: ...]`) or in `[CHANGED - was: ...]` is work a task must deliver, never a requirement struck from the spec.
+ - No task tells its coder to stage, commit, push or otherwise change git state: the build commits each task's files.
+ - An `R` only a git operation can deliver: one `OPEN:` line. On an answer that the user does it outside the build, the `R` stays in the `Covers` of a task whose `DoD` clause only checks the result with read-only git (`status`, `diff`, `log`, `show`); when the operation is not there at build time the coder returns `BLOCKED` and the build holds that task and the ones behind it.
+-- An `R`, or the part of one, saying only that the project builds or that the full test suite is green is delivered by the close of the build: it stays in the `Covers` of the last task with no clause and no `Verify` for it. A narrower condition in that `R` (a named project within a time limit) still needs its clause.
++- An `R`, or the part of one, saying only that the project builds or that the tests of the change are green (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`) is delivered by the close of the build only within those tests; the full test suite is left to CI and the user. It stays in the `Covers` of the last task with no clause and no `Verify` for it. A narrower condition in that `R` (a named project within a time limit) still needs its clause.
+ 
+ ## Order
+ 
+diff --git a/viber/agents/spec-writer.md b/viber/agents/spec-writer.md
+index ab485524..aeeabe18 100644
+--- a/viber/agents/spec-writer.md
++++ b/viber/agents/spec-writer.md
+@@ -34,7 +34,7 @@ Write the spec of one change: what and why, never how. The `intent:` file is you
+ 
+ The spec is too large to plan as one. The `OVER:` and `LARGE:` lines say by how much, each `SIZE: R<n> | <entries> entries | <read> read` line what one `R` weighs in the code, the `BUDGET:` line what the kept `R` may weigh together. Move part of it to a later phase, rewording nothing but what a rule below names.
+ 
+-- Requirements keeps a vertical slice: once it is built, the project builds, the full test suite is green and at least one new behaviour is observable, and no kept line relies on a moved `R`.
++- Requirements keeps a vertical slice: once it is built, the project builds, the tests of the change (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`) are green and at least one new behaviour is observable, and no kept line relies on a moved `R`.
+ - Under `OVER:`, the `entries` of the kept `R` sum to no more than those of `BUDGET:`, and so do their `read`. Under `LARGE:` alone, keep about half the `R`.
+ - Every other `R` moves to `## Phases`, into a new phase right after the current one (the first `### P<n> - <title>` not ending in ` (built)`), the phases behind it numbered on. No `## Phases` yet: append it as the last section, `### P1 - <title>` with the kept `R` as `- ` lines without ids, then the new phase.
+ - The new phase holds, as `- ` lines without ids: each moved `R` whole, then each `D` (with its rejected option and reason) and each line of the other sections that concerns moved `R` only, taken out of its section. A line of the current phase that concerns moved `R` only moves there too. It states no fact twice.
+diff --git a/viber/agents/task-coder.md b/viber/agents/task-coder.md
+index b2948084..31646996 100644
+--- a/viber/agents/task-coder.md
++++ b/viber/agents/task-coder.md
+@@ -31,7 +31,7 @@ No `fix:`: build the task.
+ - `## Mockup` in the task file: read the file it names before building. Every element of it without `data-mock` binds the structure, order, texts, states and interactions of what this task builds. Build them from the project's own components and styles, never by copying the mockup's markup or CSS.
+ - `UI:` in the task file: read `${CLAUDE_PLUGIN_ROOT}/skills/ui-designer/references/<name>.md` for each name on it before building, and hold what this task builds to them. The project's own tokens, components and design system override their values, and so does what the mockup of `## Mockup` shows.
+ - Run `Verify`, and only it, until it gives the result it declares. Never a wider suite: other coders share the tree. Run it by `## Test runs`.
+-- An `R` saying only that the project builds or that the full test suite is green is delivered by the close of the build, not by this task: never run a build or a suite for it.
++- An `R` saying only that the project builds or that the tests of the change are green (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`) is delivered by the close of the build only within those tests, not by this task; the full test suite is left to CI and the user: never run a build or the tests of the change for it.
+ - A `DoD` clause that only checks a result with read-only git (`status`, `diff`, `log`, `show`) is a git operation the user does outside the build: run its check, never make it true yourself. False: it blocks the task.
+ 
+ ## Fix
+diff --git a/viber/agents/task-reviewer.md b/viber/agents/task-reviewer.md
+index 034c2bdf..bd0bd75a 100644
+--- a/viber/agents/task-reviewer.md
++++ b/viber/agents/task-reviewer.md
+@@ -17,7 +17,7 @@ The only file you write is `report:`. Never edit the code. Git is read-only: `st
+ - Verify: read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md`, then run the task's `Verify` yourself, and only it, by its rules, and compare with the result it declares. The log of each run is `<report path>.<n>.log` beside `report:`, `<n>` being 1 for the first run and 2 for the second. After a second unread run, write the line `- Minor | - | Verify not read: <reason>` to `report:` and go on with the other checks.
+ - DoD: for each `DoD.<k>` clause, name the production code of the diff that makes it true. On `TDD: required` also name the test of the diff that fails without that code, bar a clause ending in ` (no test)`. A clause that only checks a result with read-only git (`status`, `diff`, `log`, `show`) is a git operation the user does outside the build: it needs no code of the diff, run its check instead.
+ - Red: with `red:` and a unit or composite test in the diff, read that log: the coder's run before the code. A unit or composite test of the diff failing in it on an assertion is proven to fail without the code. An integration test is never in it and is judged by reading. No log, `exit=0`, or no test of the diff failing in it: write the line `- Minor | - | No red run: <reason>` to `report:` and judge each test by reading it against the code.
+-- Spec: every item under `## Spec` the task covers is served; nothing under `## Must not change` is broken; every shape under `## Contracts` is honoured exactly; no choice under `## Decisions` is contradicted; nothing under `## Out of scope` is built. An item saying only that the project builds or that the full test suite is green is delivered by the close of the build: never judge it here, never run a build or a suite for it.
++- Spec: every item under `## Spec` the task covers is served; nothing under `## Must not change` is broken; every shape under `## Contracts` is honoured exactly; no choice under `## Decisions` is contradicted; nothing under `## Out of scope` is built. An item saying only that the project builds or that the tests of the change are green (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`) is delivered by the close of the build only within those tests; the full test suite is left to CI and the user: never judge it here, never run a build or the tests of the change for it.
+ - Mockup: with `## Mockup`, read the file it names. What the diff builds of it matches every element without `data-mock` in structure, order, texts, states and interactions.
+ - UI: with a `UI:` line, read `${CLAUDE_PLUGIN_ROOT}/skills/ui-designer/references/<name>.md` for each name on it. A finding only where the diff's code shows it: a contrast under the ratio they set, a missing hover, focus, disabled, loading, empty or error state, color as the only signal, a touch target under their floor. The project's own design system and what the mockup of `## Mockup` shows override their values.
+ - Leftovers: debug output, commented-out code, a stray file, a test that proves no `DoD` clause, a change no `DoD` clause needs.
+diff --git a/viber/skills/intent/references/parts.md b/viber/skills/intent/references/parts.md
+index 157b397f..c2bdd5d7 100644
+--- a/viber/skills/intent/references/parts.md
++++ b/viber/skills/intent/references/parts.md
+@@ -2,7 +2,7 @@
+ 
+ Propose in one more round a split into parts, each of at most 10 behaviours.
+ 
+-- A part is a vertical slice: once it is closed, the project builds, the full test suite is green and at least one new behaviour is observable.
++- A part is a vertical slice: once it is closed, the project builds, the tests of the change (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`) are green and at least one new behaviour is observable.
+ - Parts are numbered in build order; a part relies only on earlier parts.
+ - Every behaviour belongs to exactly one part; every fact shared by parts is marked shared. Nothing later repairs the split.
+ - The user rejects the split: there are no parts.

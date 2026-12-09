@@ -2,10 +2,21 @@
 
 ## Tasks
 
-- T1 - Add the shared final test run module with the list subject: todo
+- T1 - Add the shared final test run module with the list subject: review
 - T2 - Send the touched-tests goal in the Simple flow: todo
 - T3 - Name the final test run in the Simple flow's END lines: todo
-- T4 - Hand the tasks' Verify commands to final-tester: todo
+- T4 - Hand the tasks' Verify commands to final-tester: coder
 - T5 - Give the Direct flow's Finish step the touched-tests goal: todo
-- T6 - Reword the full test suite to the tests of the change: todo
+- T6 - Reword the full test suite to the tests of the change: done
 - T7 - State the touched-tests rule in the README and CLAUDE.md: todo
+
+## Notes
+
+### T1
+
+- decision | the export's name, which the DoD leaves open (it says only "exports the subject") | FINAL_TEST_RUN, in viber/scripts/lib/final-test-run.ts; simple-list.ts keeps its TESTS export as an alias of it, since simple-run.ts imports TESTS
+
+### T6
+
+- decision | the set of 'the tests of the change' in each of the six texts | a parenthetical in each text, once, naming the Full set (the Verify commands of the tasks) and the Simple and Direct set (the test files of changed:)
+- decision | R20 sentence in spec-writer and parts.md | not added there: both define a vertical slice and do not say how an R is delivered
