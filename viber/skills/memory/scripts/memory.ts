@@ -37,8 +37,14 @@
  *              CLAUDE.<topic>.md sections in each target and below it (never
  *              the root directory, never CLAUDE.local.md), from the work tree
  *              only: the index is not touched, so the deletions stay unstaged.
+ *              Then splits each target whose own files (tracked text files,
+ *              CLAUDE*.md left out, in no target nested in it) are over 250
+ *              files or 1000000 bytes: its heaviest subdirectory becomes a
+ *              target, placed after it and split the same way, until what it
+ *              keeps fits or only files of its own directory are left.
  *              Then writes <work>/brief-<k>.md for target k (1, 2, ... in
- *              argument order), one `<label>: <value>` a line:
+ *              argument order, each target followed by those split off it),
+ *              one `<label>: <value>` a line:
  *                mode: update | rewrite
  *                repo: <absolute repository root>
  *                target: <dir>              repo-relative, `.` for the root

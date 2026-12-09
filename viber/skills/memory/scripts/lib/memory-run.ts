@@ -29,6 +29,9 @@ const NODE_BUDGET = 3000;
 const CHAIN_BUDGET = 8000;
 /** The byte budget of a root CLAUDE.md the run wrote. */
 const ROOT_BUDGET = 1000;
+/** The work of one agent: a target holding more tracked text files or bytes of its own is split. */
+const SPLIT_FILES = 250;
+const SPLIT_BYTES = 1_000_000;
 /** A check violation: a file over its budget (size, excess in bytes) or a section its node does not name (unlinked). */
 type Violation = { path: string; kind: "size" | "unlinked"; excess: number };
 /** The BACK item of a violation, or with over, its over.txt line. */
@@ -134,6 +137,55 @@ function dirLine(name: string, dir: string): string {
   return fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() ? `${name}: ${dir}\n` : "";
 }
 
+type Weighed = { path: string; bytes: number };
+
+/** The tracked text files in the work tree with their sizes, CLAUDE*.md left out. */
+function workload(root: string): Weighed[] {
+  const listed = git(root, ["ls-files", "-z", "--eol"]);
+  if (listed.exit !== 0) throw new Usage("git ls-files failed");
+  return listed.out.split("\0").flatMap((entry) => {
+    const tab = entry.indexOf("\t");
+    if (tab < 0 || entry.startsWith("i/-text")) return [];
+    const path = entry.slice(tab + 1);
+    if (CLAUDE_FILE.test(path.slice(path.lastIndexOf("/") + 1))) return [];
+    const stat = fs.statSync(`${root}/${path}`, { throwIfNoEntry: false });
+    return stat?.isFile() ? [{ path, bytes: stat.size }] : [];
+  });
+}
+
+const overWork = (files: Weighed[]): boolean => files.length > SPLIT_FILES || files.reduce((sum, f) => sum + f.bytes, 0) > SPLIT_BYTES;
+
+/**
+ * The targets, each one whose own files (those in no target nested in it) are over a budget followed by the
+ * subdirectories carved out of it: the heaviest first, each split the same way, until what it keeps fits or
+ * only files of its own directory are left.
+ */
+function split(dirs: string[], files: Weighed[]): string[] {
+  const out: string[] = [];
+  const carve = (dir: string): void => {
+    out.push(dir);
+    let own = files.filter((f) => inside(f.path, dir) && !dirs.some((t) => inside(t, dir) && inside(f.path, t)));
+    while (overWork(own)) {
+      const groups = new Map<string, Weighed[]>();
+      for (const f of own) {
+        const rest = dir === "" ? f.path : f.path.slice(dir.length + 1);
+        if (!rest.includes("/")) continue;
+        const name = rest.slice(0, rest.indexOf("/"));
+        const child = dir === "" ? name : `${dir}/${name}`;
+        groups.set(child, [...(groups.get(child) ?? []), f]);
+      }
+      const weight = (list: Weighed[]): number => Math.max(list.length / SPLIT_FILES, list.reduce((sum, f) => sum + f.bytes, 0) / SPLIT_BYTES);
+      const heaviest = [...groups].sort((a, b) => weight(b[1]) - weight(a[1]))[0];
+      if (heaviest === undefined) break;
+      dirs = [...dirs, heaviest[0]];
+      carve(heaviest[0]);
+      own = own.filter((f) => !inside(f.path, heaviest[0]));
+    }
+  };
+  for (const dir of [...dirs]) carve(dir);
+  return out;
+}
+
 function prepare(root: string, cwd: string, args: string[]): string[] {
   const work = workOf(args[0]);
   const mode = args[1];
@@ -156,10 +208,11 @@ function prepare(root: string, cwd: string, args: string[]): string[] {
   const specsLine = dirLine("specs", `${root}/docs/${directoriesOf(readOrNull(configPath(root))).specifications}`);
   const adrLine = dirLine("adr", `${root}/docs/adr`);
   const rootStep = rootNew || rootRewrite;
-  const lines = dirs.map((dir, i) => {
+  const targets = split(dirs, workload(root));
+  const lines = targets.map((dir, i) => {
     const brief = `${work}/brief-${i + 1}.md`;
     const note = `${work}/note-${i + 1}.md`;
-    const others = dirs.filter((other) => inside(other, dir)).map((other) => `other: ${label(other)}\n`).join("");
+    const others = targets.filter((other) => inside(other, dir)).map((other) => `other: ${label(other)}\n`).join("");
     fs.writeFileSync(`${root}/${brief}`, `mode: ${mode}\nrepo: ${root}\ntarget: ${label(dir)}\nnote: ${note}\n${specsLine}${adrLine}${rootStep ? "root: new\n" : ""}${others}`);
     return `BRIEF: ${abs(root, brief)}`;
   });

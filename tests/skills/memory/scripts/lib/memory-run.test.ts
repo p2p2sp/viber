@@ -179,3 +179,38 @@ describe("memory-run: the root the run writes", () => {
     assert.deepEqual(call("report", "r1"), ["## Over budget", "OVER: CLAUDE.md 91 bytes"]);
   });
 });
+
+describe("memory-run: a target over the work of one agent is split", () => {
+  const ENTRY = "viber/skills/memory/scripts/memory.ts";
+  let dir = "";
+  after(() => removeDir(dir));
+
+  const many = (prefix: string, n: number): Record<string, string> =>
+    Object.fromEntries(Array.from({ length: n }, (_, i) => [`${prefix}/f${i}.txt`, "x\n"]));
+  const targets = (): string[] => {
+    const work = `${dir}/.temp/viber/r1/memory`;
+    return fs.readdirSync(work).filter((name) => /^brief-\d+\.md$/.test(name)).sort((a, b) => Number(a.slice(6, -3)) - Number(b.slice(6, -3)))
+      .map((name) => fs.readFileSync(`${work}/${name}`, "utf-8").split("\n").filter((line) => /^(target|other): /.test(line)).join(" "));
+  };
+
+  before(() => {
+    dir = tempDir(true);
+    writeFiles(dir, { "CLAUDE.md": "x\n", ...many("big/a", 200), ...many("big/b", 100), ...many("big/c", 10), "big/x.txt": "x\n", "huge/d/one.txt": "x".repeat(1_100_000), "huge/e.txt": "x\n" });
+    commitAll(dir);
+  });
+
+  it("the heaviest subdirectory is carved off until the rest fits, named after its parent and as its other:", () => {
+    runEntry(ENTRY, ["prepare", "r1", "update", "big"], dir);
+    assert.deepEqual(targets(), ["target: big other: big/a", "target: big/a"]);
+  });
+
+  it("a target the user named nested in another counts no more for it", () => {
+    runEntry(ENTRY, ["prepare", "r1", "update", "big", "big/b"], dir);
+    assert.deepEqual(targets(), ["target: big other: big/b", "target: big/b"]);
+  });
+
+  it("bytes split as files do; a directory with no subdirectory left stays one target", () => {
+    runEntry(ENTRY, ["prepare", "r1", "update", "huge"], dir);
+    assert.deepEqual(targets(), ["target: huge other: huge/d", "target: huge/d"]);
+  });
+});

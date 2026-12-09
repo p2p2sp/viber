@@ -43,13 +43,13 @@ Run `<memory> prepare <id> <mode> "<dir>"...`, the mode and each directory taken
 
 ## Edit
 
-Dispatch one `viber:memory-editor` per `BRIEF:` line, all in one message, prompt `brief: <path>`. Each returns `STATUS: DONE`.
+Dispatch one `viber:memory-editor` per `BRIEF:` line, prompt `brief: <path>`, in line order, at most 8 in one message; send the next 8 once those returned. Each returns `STATUS: DONE`.
 
 ## Check
 
 Once every agent has returned, run `<memory> check <id>`, until it prints `DONE`:
 
-- Per `BACK: <brief> | <violation>...` line, dispatch `viber:memory-editor` with prompt `brief: <brief>` and one `back: <violation>` line per violation, all in one message. Each returns `STATUS: DONE`.
+- Per `BACK: <brief> | <violation>...` line, dispatch `viber:memory-editor` with prompt `brief: <brief>` and one `back: <violation>` line per violation, at most 8 in one message, as in Edit. Each returns `STATUS: DONE`.
 - Then run `<memory> check <id>` again. The script prints one target's `BACK:` once only and reports what stays over budget: never send an agent back on your own, never restore or delete.
 
 ## Report
