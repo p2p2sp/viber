@@ -12,7 +12,7 @@
 import type { Stage } from "./simple-stages.ts";
 import type { State } from "./simple-state.ts";
 
-export const TESTS = "Full test run";
+export const TESTS = "Final test run";
 export const REVIEW = "Code review";
 export const FIX = "Fix review findings";
 export const MEMORY = "Update project memory";

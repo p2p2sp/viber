@@ -40,7 +40,7 @@ describe("runSimple", () => {
         "TASKS",
         "in_progress | T1 - First",
         "pending | T2 - Second",
-        "pending | Full test run",
+        "pending | Final test run",
         "pending | Code review",
         "pending | Fix review findings",
         // Changed on purpose: the writers' entries are listed from the start.
@@ -85,7 +85,7 @@ describe("runSimple", () => {
     assert.equal(
       call("tests.3", "DONE").stdout,
       // Changed on purpose: the stages are committed by now, so the review is told where the change starts.
-      `TASKS\ncompleted | Full test run\nin_progress | Code review\n\nSKILL: code-review | id: review.4\nreview the diff that git diff base000 prints (the commits of the run and the work tree), write the result to one markdown file at ${REVIEW}, each finding with its severity (important, pre_existing or nit), and return only the number of findings and the number of them that are not nit\n`,
+      `TASKS\ncompleted | Final test run\nin_progress | Code review\n\nSKILL: code-review | id: review.4\nreview the diff that git diff base000 prints (the commits of the run and the work tree), write the result to one markdown file at ${REVIEW}, each finding with its severity (important, pre_existing or nit), and return only the number of findings and the number of them that are not nit\n`,
     );
     assert.equal(
       call("review.4", "FOUND", "5 2").stdout,
@@ -231,7 +231,7 @@ describe("runSimple", () => {
     assert.match(call("commit.4", "LOST").stdout, /DISPATCH: viber:simple-coder \| id: tests\.5\n/);
     assert.equal(call("tests.5", "DONE").stdout, "SKILL: viber:commit | id: commit.6\nsrc/b.ts\n");
     made(git, ["src/b.ts"], "2222222bbbb");
-    assert.match(call("commit.6", "DONE").stdout, /^TASKS\ncompleted \| Full test run\nin_progress \| Code review\n\nSKILL: code-review \| id: review\.7\n/);
+    assert.match(call("commit.6", "DONE").stdout, /^TASKS\ncompleted \| Final test run\nin_progress \| Code review\n\nSKILL: code-review \| id: review\.7\n/);
     git.changesText = "A\tsrc/a.ts\nA\tsrc/b.ts";
     assert.match(call("review.7", "FOUND", "0 0").stdout, /DISPATCH: viber:memory-writer \| id: memory\.8\n/);
     assert.equal(
