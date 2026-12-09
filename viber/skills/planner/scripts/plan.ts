@@ -83,8 +83,9 @@
  *             A draft is `# <title>`, optional `OPEN:` lines, `Dropped:
  *             <map path> | <Out of scope item>` lines and `Unmapped: <path> |
  *             <R ids>` lines, `## Tasks`, then
- *             `### T<n> - <title>` blocks numbered from 1, a title of at most
- *             64 characters (the subject of the task's commit). A block holds the
+ *             `### T<n> - <title>` blocks numbered from 1; the title is the
+ *             subject of the task's commit, the template asks for at most 64
+ *             characters and no rule holds it to that. A block holds the
  *             fields Delivers, Covers, Files, Blocked-by, TDD, Tests, Seam,
  *             DoD and Verify once each, Hard and UI optionally, Model never, and
  *             nothing else. The rules:

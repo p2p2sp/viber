@@ -23,7 +23,7 @@ Write the spec of one change: what and why, never how. The `intent:` file is you
 - Keep headings and markers as the template has them; write the rest in the language of the intent file.
 - State each fact once; elsewhere refer to its `R<n>` or `D<n>`.
 - The spec alone must be enough to plan the change: carry every `I` line.
-- Add no behaviour, decision or constraint the intent file lacks. Where it leaves a gap, end the line with `[?]` and the question, never your own answer.
+- Add no behaviour, decision or constraint the intent file lacks. Where it leaves a gap, end the line with `[?]` and the question, never your own answer. A decision whose `I` line gives no reason or no rejected option is no gap: write the `D` with what that line gives, no `[?]`.
 - The `was:` of a `[CHANGED - was: ...]` and the `reason:` of a `[REMOVES - reason: ...]` repeat an `I` line. No `I` line states it: write `?` in its place and end the line with `[?]` and the question.
 - No file paths, tasks, steps, code or anything a reader gets from the code; a code block only in Contracts.
 - An `I` line naming the mockup `prototype.html` becomes one `R` that keeps that name.
@@ -37,7 +37,7 @@ The spec is too large to plan as one. The `OVER:` and `LARGE:` lines say by how 
 - Requirements keeps a vertical slice: once it is built, the project builds, the tests of the change (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`) are green and at least one new behaviour is observable, and no kept line relies on a moved `R`.
 - Under `OVER:`, the `entries` of the kept `R` sum to no more than those of `BUDGET:`, and so do their `read`. Under `LARGE:` alone, keep about half the `R`.
 - Every other `R` moves to `## Phases`, into a new phase right after the current one (the first `### P<n> - <title>` not ending in ` (built)`), the phases behind it numbered on. No `## Phases` yet: append it as the last section, `### P1 - <title>` with the kept `R` as `- ` lines without ids, then the new phase.
-- The new phase holds, as `- ` lines without ids: each moved `R` whole, then each `D` (with its rejected option and reason) and each line of the other sections that concerns moved `R` only, taken out of its section. A line of the current phase that concerns moved `R` only moves there too. It states no fact twice.
+- The new phase holds, as `- ` lines without ids: each moved `R` whole, then each `D` (with the rejected option and reason it has) and each line of the other sections that concerns moved `R` only, taken out of its section. A line of the current phase that concerns moved `R` only moves there too. It states no fact twice.
 - Title the current and the new phase by what each builds. Reword the spec's `# ` title, Goal and Tests to the kept `R`.
 - Renumber no `R` and no `D`: a script closes the gaps. A kept line naming a moved one: reword it to stand without that id.
 - A section left with no content loses its heading, bar Goal, Requirements and Out of scope.

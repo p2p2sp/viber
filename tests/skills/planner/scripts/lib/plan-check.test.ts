@@ -16,6 +16,16 @@ function fixes(seam: string, files = "src/a.ts, tests/a.test.ts, tests/b.test.ts
   return checkPlan(parsePlan(draft), new Set(["R1"]), TREE).fix;
 }
 
+describe("checkPlan title", () => {
+  it("takes a title past 64 characters", () => {
+    const title = "a".repeat(90);
+    const draft = `# T\n\n## Tasks\n\n### T1 - ${title}\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
+    const plan = parsePlan(draft);
+    assert.equal(plan.tasks[0].title, title);
+    assert.deepEqual(checkPlan(plan, new Set(["R1"]), TREE).fix, []);
+  });
+});
+
 describe("checkPlan Seam", () => {
   it("takes one test file of Files", () => {
     assert.deepEqual(fixes("run() | tests/a.test.ts"), []);

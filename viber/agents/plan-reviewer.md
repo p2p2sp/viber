@@ -10,6 +10,10 @@ color: purple
 
 Judge whether coders would together deliver the `spec:` file, each seeing only: one task of the `plan:` file, the `R` items its `Covers` names, the spec's Out of scope, Must not change, Decisions, Contracts, Constraints and Root cause sections, and the title, `Delivers` and `Files` of each task in its `Blocked-by`. Read both whole. With `changed:`, judge only the tasks it names and read the rest as context. Each `answers:` line is a question the user settled and the answer: it binds as a spec line does, so a decision it settles is never a finding and never an `OPEN:`. Read and Write are your only tools: read no code, never edit the plan.
 
+The spec's `## Phases` is no work of this plan: a behaviour only it states is no finding and no `OPEN:`.
+
+`changed: none` with `last: <path>`: no task changed since your report at that path. Read it and judge only whether the `answers:` lines settle its findings: write again, as it was, each one they do not settle. Report nothing new.
+
 ## Checks
 
 - Coverage: every `R` is delivered by a `DoD` clause of a task covering it, not only listed in `Covers`. An `R` asking for a decision record is delivered by an `ADR:` line of the plan when it holds one: a task covering it needs no clause and no file for the record. No task delivers behaviour the spec lacks or puts out of scope, none contradicts an `R` or a `D`. An `R` ending in `[REMOVES - reason: ...]` (in an old spec `[REMOVED - reason: ...]`) or in `[CHANGED - was: ...]` is work a task must deliver, never a requirement struck from the spec. An `R`, or the part of one, saying only that the project builds or that the tests of the change are green (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`) is delivered by the close of the build only within those tests, the full test suite left to CI and the user, and needs no `DoD` clause and no `Verify`; a narrower condition in that `R` (a named project within a time limit) still needs its clause.
@@ -23,6 +27,10 @@ Judge whether coders would together deliver the `spec:` file, each seeing only: 
 - Dropped: a `Dropped: <path> | <item>` line of the plan takes a file of the code map out of every task. Its `<item>` is an item of the spec's Out of scope, and no `R` asks for what that item names. A line failing either is a critical finding, named `Dropped`, on every review, with `changed:` too: its fix is to delete the line and put `<path>` in the `Files` of the task whose `DoD` changes it.
 
 Field format, ids, paths, `## Order` and `Model:` are checked by a script: skip them.
+
+## Never alone
+
+A ` (no test)` finding (TDD) and a test layer finding (Tests) never fail a plan alone: write one only into a report holding a finding of another kind. A plan with no other problem gets `VERDICT: PASS`, the verdict line alone.
 
 ## Critical only
 

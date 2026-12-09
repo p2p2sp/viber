@@ -6,8 +6,6 @@
 import { blockers, fileEntries, globRegex, isIntegration, isPlaceholder, ownedFiles } from "./plan-order.ts";
 import { FIELDS, type Plan } from "./plan-parse.ts";
 
-// A task's title is the subject of its commit, behind `T<n> - `.
-const MAX_TITLE = 64;
 // Past this many tasks one plan is too much for one build: the user decides whether to split the spec.
 export const LARGE_PLAN = 20;
 
@@ -68,7 +66,6 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
     const say = (text: string) => fix.push(`FIX: ${id}: ${text}`);
     const value = (name: string) => task.fields.get(name)?.value ?? "";
 
-    if (task.title.length > MAX_TITLE) say(`the title holds ${task.title.length} characters, the limit is ${MAX_TITLE}: it is the subject of the task's commit`);
     if (task.num !== index + 1) say(`id must be T${index + 1}, the task's place in the plan: renumber the tasks and every Blocked-by`);
     for (const line of task.stray) fix.push(`FIX: line ${line}: ${id} holds a line that is no field and no DoD clause: fold it into Delivers or a DoD clause, or drop it`);
     for (const name of task.repeated) say(`${name} is written twice: keep one`);

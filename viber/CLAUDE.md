@@ -15,7 +15,7 @@
 
 - `globRegex` (`planner/scripts/lib/plan-order.ts`) matches plan `Files` globs and rule `paths:` globs (`build-rules.ts`, `rules-run.ts`): a change moves task order and rule matching together.
 - The placeholder marks of `isPlaceholder` (`plan-order.ts`: `<`, `>`, `{`, `}`, `yyyy`, `YYYY`) are listed in `lens-code.md` and `plan-writer`: change them together.
-- The spec's `## Phases` is no work of a plan: `lens-code.md`, `plan-writer` and `phaseOnly` (`plan-check.ts`: a map entry naming a `P<n>` and no `R<n>`) hold it. Change them together.
+- The spec's `## Phases` is no work of a plan: `lens-code.md`, `plan-writer`, `plan-reviewer` and `phaseOnly` (`plan-check.ts`: a map entry naming a `P<n>` and no `R<n>`) hold it. Change them together.
 - The `adr` agent's record shape (the first `# ` line, the paragraph after `Status:`, the `Rejected:`, `superseded by docs/adr/<name>` and `Addendum (` lines) is read by `planner/scripts/lib/plan-adr.ts` and `memory-editor`: change them together.
 
 ## Pull request feedback

@@ -17,7 +17,7 @@ Judge whether a plan built from the `spec:` file alone would deliver what the `i
 - Consistency: no statement of the spec contradicts another one or the intent file.
 - Structure: Goal states the problem, not the solution; each requirement is one condition a person can observe as met or not; changed or removed behaviour carries its marker; Contracts holds only outward-facing shapes; nothing says how to build.
 
-Headings, numbering, placeholders, file paths and code blocks are checked elsewhere: skip them.
+Headings, numbering, placeholders, file paths and code blocks are checked elsewhere: skip them. A `D` with no reason or no rejected option is no finding: both are optional.
 
 ## Critical only
 

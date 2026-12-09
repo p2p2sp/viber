@@ -61,7 +61,8 @@ Plan mode starts here at the latest; its own workflow does not apply: explore no
 3. Dispatch `viber:plan-reviewer` with `plan: <plan>`, `spec: <spec>` and `report: <review>`; from the second review on add `changed: <value>`. Once the user answered an `OPEN:` line in this run, add `answers:` and one line per answer so far, each `<the OPEN: text> -> <the answer>`. It returns `VERDICT: PASS` or `VERDICT: FAIL`, and `REVIEW: <path>`.
    - `PASS`: call `ExitPlanMode`.
    - `FAIL`, the first five of a run: dispatch the writer with its five lines plus `review: <REVIEW path>`, land its draft, then review again.
-   - Sixth `FAIL`, or a landing that prints `changed: none` after a `FAIL`: ask the Failed question. Never call `ExitPlanMode` on a `FAIL`.
+   - A landing after a `FAIL` that prints `changed: none`: when the user answered an `OPEN:` line since that review, review again with `changed: none`, the `answers:` lines and `last: <the REVIEW path of that review>`; a `FAIL` of this review asks the Failed question. With no answer since that review: ask the Failed question.
+   - Sixth `FAIL`: ask the Failed question. Never call `ExitPlanMode` on a `FAIL`.
 4. A hook guards `ExitPlanMode`: on a refusal do the step its reason names. The user rejects the plan and asks for a change: dispatch the writer with its five lines plus `fix:` and the user's words, land its draft, review with `changed:`, then call `ExitPlanMode` again.
 
 ## Questions

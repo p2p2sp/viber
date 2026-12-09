@@ -20,7 +20,7 @@
 
 ## Decisions
 
-- D1: {{Conditional. The choice, the strongest rejected option, the reason. A decision the agent made, not the user, ends with `[agent]`.}}
+- D1: {{Conditional. The choice; the strongest rejected option and the reason only where the intent file gives them. A decision the agent made, not the user, ends with `[agent]`.}}
 
 ## Contracts
 

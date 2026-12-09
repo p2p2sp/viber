@@ -24,7 +24,7 @@ Run each `- D<n>:` item under `## Decisions` of the `spec:` file through the adm
 
 ## Gates - all hold
 
-- B1 - Real choice: the rejected option is a different design of the same B2 category, feasible in this project. "Later" or "without migration" never counts.
+- B1 - Real choice: the rejected option is a different design of the same B2 category, feasible in this project. "Later" or "without migration" never counts. A `D` naming no rejected option fails this gate.
 - B2 - Category: structure, runtime quality, dependencies, interfaces and contracts, or the framework or library the system is built on.
 - B3 - Reversal cost: reversal needs at least one of the following, never counting a contract this spec adds for this project's own frontend or app alone
   - changes in 2 or more components; a component is a separately deployed unit (an SPA and an API in one image or binary are one component) or a module whose contract others consume;
