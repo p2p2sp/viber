@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 2850" width="1640" height="2850" role="img" aria-labelledby="svgTitle svgDesc">
   <title id="svgTitle">viber - from an idea to committed code</title>
-  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis. The interview ends in one of three paths. The full path writes a spec with the spec-writer and spec-reviewer agents, then a plan with two plan-mapper agents, the plan-writer and the plan-reviewer, and stops at the gate where you approve the plan. The short path writes a short plan, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the memory and rules writers. The direct path builds in the same session through implementor. The short and the direct path leave the change uncommitted. After the full path's gate, spec-implementor relays between a script and the agents: task-coder, task-reviewer and one commit per task, tasks in parallel where they share no file, a task past its fix rounds held while the rest goes on. The build closes with the final review, the full test run, the memory, rules and QA writers together, the project's own extension agents, the finalizer and the archive of the run, followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
+  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis. The interview ends in one of three paths. The full path writes a spec with the spec-writer and spec-reviewer agents, then a plan with two plan-mapper agents, the plan-writer and the plan-reviewer, and stops at the gate where you approve the plan. The short path writes a short plan, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the memory and rules writers. The direct path builds in the same session through implementor. The short and the direct path leave the change uncommitted. After the full path's gate, spec-implementor relays between a script and the agents: task-coder, task-reviewer and one commit per task, tasks in parallel where they share no file, a task past its fix rounds held while the rest goes on. The build closes with the final review, the final test run, the memory, rules and QA writers together, the project's own extension agents, the finalizer and the archive of the run, followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
 
   <style>
     :root {
@@ -235,7 +235,7 @@
   <text x="724" y="706" class="mono-t">implementor</text>
   <text x="724" y="732" class="desc">Builds in this session, stage by stage,</text>
   <text x="724" y="750" class="desc">one simple-coder agent per stage.</text>
-  <text x="724" y="768" class="desc">Then one full test run, with repairs.</text>
+  <text x="724" y="768" class="desc">Then one final test run, with repairs.</text>
   <text x="724" y="792" class="desc-s">no plan, no review: picking this path approves the edits</text>
 
   <path d="M915 806 L915 1106" class="link l-b" marker-end="url(#ar-b)"/>
@@ -267,7 +267,7 @@
   <text x="1551" y="934" class="badge-t" text-anchor="middle">skill</text>
   <text x="1194" y="942" class="mono-t">simple-implementor</text>
   <text x="1194" y="968" class="desc">A script runs the stages one at a time, one simple-coder</text>
-  <text x="1194" y="986" class="desc">agent each, then one full test run.</text>
+  <text x="1194" y="986" class="desc">agent each, then one final test run.</text>
   <text x="1194" y="1004" class="desc">A code review follows, its findings fixed once.</text>
   <text x="1194" y="1028" class="desc-s">a failed stage is tried once more, then the run stops</text>
   <text x="1194" y="1046" class="desc-s">then the memory and rules writers update the project</text>
@@ -378,7 +378,7 @@
   <rect x="1002" y="2178" width="58" height="16" rx="8" class="badge"/>
   <text x="1031" y="2190" class="badge-t" text-anchor="middle">agent</text>
   <text x="584" y="2198" class="mono-t">final-tester</text>
-  <text x="584" y="2220" class="desc">Runs your build and the full test suite, without end-to-end tests.</text>
+  <text x="584" y="2220" class="desc">Runs your build, then each Verify command of the plan, once.</text>
   <text x="584" y="2240" class="desc-s">a failure goes to a repair coder, at most 2 rounds</text>
 
   <path d="M820 2254 L820 2280" class="link l-n"/>

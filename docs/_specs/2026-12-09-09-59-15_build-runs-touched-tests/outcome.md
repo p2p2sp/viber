@@ -4,11 +4,11 @@
 
 - T1 - Add the shared final test run module with the list subject: done d8e8b65
 - T2 - Send the touched-tests goal in the Simple flow: done 39a5b82
-- T3 - Name the final test run in the Simple flow's END lines: done
+- T3 - Name the final test run in the Simple flow's END lines: done b26cddf
 - T4 - Hand the tasks' Verify commands to final-tester: done 4a5655f
 - T5 - Give the Direct flow's Finish step the touched-tests goal: done 46d4855
 - T6 - Reword the full test suite to the tests of the change: done 850e737
-- T7 - State the touched-tests rule in the README and CLAUDE.md: todo
+- T7 - State the touched-tests rule in the README and CLAUDE.md: done
 
 ## Notes
 
@@ -36,3 +36,10 @@
 
 - decision | the set of 'the tests of the change' in each of the six texts | a parenthetical in each text, once, naming the Full set (the Verify commands of the tasks) and the Simple and Direct set (the test files of changed:)
 - decision | R20 sentence in spec-writer and parts.md | not added there: both define a vertical slice and do not say how an R is delivered
+
+### T7
+
+- decision | where the one sentence of R1 goes in the README (no section named it) | a bullet at the end of "Good to know", the same sentence as the root CLAUDE.md
+- decision | the README has no line naming "full test run" (DoD.3 open) | the build step row of the "How a change goes" table now says it runs a final test run of the tests it touched; the part-split line "the full test suite passes" became "the tests of the change pass" (R21, R19 wording)
+- decision | where the shared module's change-together line goes in CLAUDE.md | a sentence after the Simple flow bullet's list, naming final-test-run.ts and the three files that import it with the lines it holds
+- decision | the final-tester text of the flow diagram (DoD.5) | "Runs your build, then each Verify command of the plan, once." (R6, R7)

@@ -34,7 +34,7 @@ Not every change needs a spec. When the interview ends, you pick the path:
 
 ### It splits a big change into parts
 
-When the interview settles more than 10 required behaviours, viber proposes splitting the change into parts of at most 10 each. Each part is a vertical slice: once it is built, the project builds, the full test suite passes and at least one new behaviour can be seen. Only the current part gets a spec or a short plan, which records every part in a `## Phases` section. The build copies that section into `outcome.md`, and a build closed in full marks the part `(built)`. While a part is left, the build ends with `/viber:intent <path of outcome.md>`, which you run in a new session to plan the next part: its own interview, its own choice of Spec > Plan > Build or Short plan > Build. Build now is not offered for a split change.
+When the interview settles more than 10 required behaviours, viber proposes splitting the change into parts of at most 10 each. Each part is a vertical slice: once it is built, the project builds, the tests of the change pass and at least one new behaviour can be seen. Only the current part gets a spec or a short plan, which records every part in a `## Phases` section. The build copies that section into `outcome.md`, and a build closed in full marks the part `(built)`. While a part is left, the build ends with `/viber:intent <path of outcome.md>`, which you run in a new session to plan the next part: its own interview, its own choice of Spec > Plan > Build or Short plan > Build. Build now is not offered for a split change.
 
 ### It runs without you
 
@@ -61,7 +61,7 @@ The full path, step by step:
 | 1. Describe | Say what you want with `/viber:intent`, or report a bug with `/viber:fixer` | Asks a few questions at a time, each with options and its recommendation |
 | 2. Confirm | Confirm the understanding, then the spec | Writes the spec from what you settled, checks it with a script and has an agent review it |
 | 3. Approve | Read the plan and say yes | Maps your code and tests, writes the tasks and has the plan reviewed before you see it |
-| 4. Build | Nothing. Go do something else | Builds task by task, reviews and commits each one, reviews the whole build, runs your tests |
+| 4. Build | Nothing. Go do something else | Builds task by task, reviews and commits each one, reviews the whole build, runs a final test run of the tests it touched |
 | 5. Learn | Nothing | Updates the project memory and rules, writes the summary and archives the run |
 
 The plan is reviewed before you see it and reports critical problems only, and a hook refuses to leave plan mode on a plan that did not pass. Each task is checked against its own definition of done before its commit. The run's state is committed as the build goes, so an interrupted build picks up in a new session or on another machine.
@@ -111,6 +111,7 @@ Every step from an idea to an archived build, the short and the direct path incl
 
 - viber runs in Claude Code only, and its issue and pull request steps work with GitHub through the `gh` CLI.
 - It takes your build and test commands from your own `CLAUDE.md`, whatever language you work in.
+- A build runs only the tests it touches: no agent of the three flows runs the full test suite, which is left to CI.
 - It builds on the branch you are on and creates one only through `/viber:branch`, on your request.
 - The full path commits each task and the short path each stage as it goes. The direct path commits once the tests pass. The short and the direct path name every file they left uncommitted: one you had changed before the build, or one no agent reported. `/viber:memory`, `/viber:rules`, `/viber:extension` and `/viber:e2e` leave their result in your work tree.
 - Its few switches live in `.claude/viber.yml`: `build.qa` (QA scenarios at the close of a build), `build.rules` (the rules step), `build.extensions` (your own agents), `directories` (where runs and archives live under `docs/`) and `branching` (the branch types: what each is cut from, how it is named, where its pull request goes; setup detects them from merged pull requests and writes them on your choice).
