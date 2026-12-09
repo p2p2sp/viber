@@ -89,7 +89,7 @@ function send(ctx: Ctx): void {
   state.open = `${state.step === "stage" ? `stage${stage.num}` : state.step}.${state.seq}`;
   if (state.step === "review") {
     const copy = mockupOfRun(ctx);
-    const against = copy === null ? "" : `, check the diff against the mockup ${copy}: every element without data-mock binds its structure, order, texts, states and interactions`;
+    const against = copy === null ? "" : `, check the diff against the mockup ${copy}, its viber:notes comment first when it has one: every element without data-mock binds its structure, order, texts, states, interactions, layout, proportions and visual hierarchy, not its exact sizes and colours; a Keep: item of the notes binds as shown, a Free: item nothing; the plan wins over the notes, the notes over the markup`;
     ctx.out.push({
       head: `SKILL: code-review | id: ${state.open}`,
       // The stages are committed by now: the review is told where the change starts.

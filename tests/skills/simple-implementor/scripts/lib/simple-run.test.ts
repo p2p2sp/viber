@@ -378,9 +378,10 @@ describe("runSimple", () => {
     assert.ok(call("start").stdout.endsWith(`deviations: ${DIR}/deviations.md\nmockup: ${copy}\n`));
     assert.equal(fs.readText(copy), "<main>M</main>\n");
     assert.doesNotMatch(call("stage1.1", "DONE").stdout, /mockup:/);
+    // Changed on purpose: the review line names the notes comment and the wider binding list.
     assert.ok(
       call("tests.2", "DONE").stdout.includes(
-        `(important, pre_existing or nit), check the diff against the mockup ${copy}: every element without data-mock binds its structure, order, texts, states and interactions, and return only`,
+        `(important, pre_existing or nit), check the diff against the mockup ${copy}, its viber:notes comment first when it has one: every element without data-mock binds its structure, order, texts, states, interactions, layout, proportions and visual hierarchy, not its exact sizes and colours; a Keep: item of the notes binds as shown, a Free: item nothing; the plan wins over the notes, the notes over the markup, and return only`,
       ),
     );
     assert.ok(call("review.3", "FOUND", "1 1").stdout.includes(`deviations: ${DIR}/deviations.md\nmockup: ${copy}\nfindings: `));

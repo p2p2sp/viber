@@ -47,7 +47,7 @@ export function readSpec(text: string): SpecCut {
   return { items, sections };
 }
 
-/** The file of one task. `Model` and `Blocked-by` are the script's, so they stay out; each DoD clause gets the number a finding cites. `mockup` is the path of the run's mockup, null when it has none: a task covering the `R` that names it is handed the path. */
+/** The file of one task. `Model` and `Blocked-by` are the script's, so they stay out; each DoD clause gets the number a finding cites. `mockup` is the path of the run's mockup, null when it has none: while an `R` of the spec names it, a task covering that `R` or carrying `UI` is handed the path. */
 export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string | null): string {
   const out = [`# T${task.num} - ${task.title}`];
   let inDod = false;
@@ -62,7 +62,9 @@ export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string
 
   const covered = (task.fields.get("Covers")?.value ?? "").split(",").flatMap((id) => spec.items.get(id.trim()) ?? []);
   if (covered.length > 0) out.push("", "## Spec", "", ...covered);
-  if (mockup !== null && covered.some((line) => line.includes(MOCKUP))) out.push("", "## Mockup", "", mockup);
+  const named = (line: string): boolean => line.includes(MOCKUP);
+  const ui = task.fields.has("UI") && [...spec.items.values()].some((lines) => lines.some(named));
+  if (mockup !== null && (ui || covered.some(named))) out.push("", "## Mockup", "", mockup);
   for (const name of WHOLE) {
     const body = spec.sections.get(name) ?? [];
     if (body.length > 0) out.push("", `## ${name}`, "", ...body);

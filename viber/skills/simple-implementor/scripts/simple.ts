@@ -240,9 +240,13 @@
  *            markdown file at <review file>, each finding with its severity
  *            (important, pre_existing or nit), and return only the number of
  *            findings and the number of them that are not nit`; with a mockup
- *            copy, `, check the diff against the mockup <dir>/prototype.html:
- *            every element without data-mock binds its structure, order,
- *            texts, states and interactions` stands before `, and return`;
+ *            copy, `, check the diff against the mockup <dir>/prototype.html,
+ *            its viber:notes comment first when it has one: every element
+ *            without data-mock binds its structure, order, texts, states,
+ *            interactions, layout, proportions and visual hierarchy, not its
+ *            exact sizes and colours; a Keep: item of the notes binds as
+ *            shown, a Free: item nothing; the plan wins over the notes, the
+ *            notes over the markup` stands before `, and return`;
  *            or
  *              SKILL: viber:commit | id: <id>
  *              <one line: the arguments of the skill, verbatim>

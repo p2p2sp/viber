@@ -69,7 +69,8 @@
  *                      `Model:` and `Blocked-by:`, each DoD clause as
  *                      `- DoD.<k>:`, the `R` items of the spec its `Covers`
  *                      names, `## Mockup` with the path of <spec dir>/prototype.html
- *                      when that file exists and one of those items names it,
+ *                      when that file exists, an `R` of the spec names it and
+ *                      the task covers that `R` or carries `UI:`,
  *                      the spec's Out of scope, Must not change,
  *                      Decisions, Contracts, Constraints and Root cause
  *                      sections whole, and the title, `Delivers` and `Files`

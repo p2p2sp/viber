@@ -22,6 +22,7 @@ A block of labelled lines running to the end of the prompt:
 - `brief:` on `create` only, the settled UI conclusions, multi-line
 - `remarks:` on `revise` only, the user's change requests, multi-line
 - `tweaks:` on `settle` only, the panel's `Tweaks:` line or `as opened`
+- `notes:` on `settle` only, the user's context for the build, multi-line
 
 A `revise`, `narrow` or `settle` whose `file:` does not exist, a `narrow` with `mode: one`, a `settle` with `mode: three`, or a `variant:` the file does not hold -> `VERDICT: FAIL`, nothing written.
 
@@ -30,7 +31,7 @@ A `revise`, `narrow` or `settle` whose `file:` does not exist, a `narrow` with `
 - Write nothing but the `file:` path. Host code, configs and assets are read-only: never edit, move or create anything else.
 - The mockup is one HTML file with its CSS and script inline and no external request: no CDN, no remote font, no remote image, no `fetch`. Images are inline SVG or data URIs; fonts are the host's font-family names over a system fallback.
 - It works: navigation, tabs, dialogs, form states and hover states the brief names respond to clicks, driven by the inline script over fake local data.
-- Mark every element that only fakes the screen (a sample value, a placeholder, the A/B/C switcher, the tweak panel) with a `data-mock` attribute: every unmarked element binds the build's structure, order, texts, states and interactions.
+- Mark every element that only fakes the screen (a sample value, a placeholder, the A/B/C switcher, the tweak panel) with a `data-mock` attribute: every unmarked element binds the build's structure, order, texts, states, interactions, layout, proportions and visual hierarchy.
 
 ## Shape
 
@@ -67,9 +68,29 @@ Before writing on a `create` or `revise` round, invoke `impeccable` through Skil
 - `create` with `mode: three` - variants A, B and C, each a distinct answer to the brief, behind a switcher that shows one at a time; each carries its title and a one-line trade-off on screen.
 - `revise` - apply the remarks to the same file in place through `Edit`; under `mode: three` a remark that names no variant applies to all three.
 - `narrow` - rewrite the file to the chosen variant alone: no switcher, no other variant, the chosen label, title and trade-off kept.
-- `settle` - set each tweak to its value in `tweaks:` (one it does not name, and every one on `as opened`, keeps its opening value), then remove the panel with every other value, its CSS and its script. No panel in the file -> change nothing.
+- `settle` - set each tweak to its value in `tweaks:` (one it does not name, and every one on `as opened`, keeps its opening value), then remove the panel with every other value, its CSS and its script, then write the notes block. No panel in the file -> only the notes block.
 
 Keep the basis and each variant's label, title, trade-off and surface in the file (a `<meta>` or a comment), so a later round reads them back instead of guessing.
+
+## Notes
+
+On `settle` only: one HTML comment right after `<!DOCTYPE html>`, replacing one already there, in the language of `notes:`. It holds what `notes:` says and the settled tweak values, nothing of your own. Each label is followed by `- ` lines; leave out a label with nothing under it.
+
+```
+<!-- viber:notes
+Goal:
+- <what the user wants to reach with the change>
+Decided:
+- <a UI decision>[ | rejected: <option> | <reason>, only where notes: gives them]
+- <tweak name>=<settled value>
+Keep:
+- <a look detail the user asked for or stressed>
+Free:
+- <what the user called unimportant or left to the build>
+Remarks:
+- <a change request, verbatim>
+-->
+```
 
 ## Output
 

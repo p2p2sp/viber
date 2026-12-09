@@ -42,6 +42,7 @@ The mockup path is `<root>/.temp/viber/ui-prototype/<slug>.html`, `<slug>` a sho
 - `brief:` - on `create` only, the settled UI conclusions on the lines below it.
 - `remarks:` - on `revise` only, the user's change requests on the lines below it.
 - `tweaks:` - on `settle` only: the `Tweaks:` line the user pasted last since the last `revise`, else `as opened`.
+- `notes:` - on `settle` only, on the lines below it, in the user's language and only what the user said: the change and its goal, the chosen variant and why, the UI decisions, each option the user rejected with the reason they gave, the look details they asked for or stressed, what they called unimportant or left to the build, their change requests verbatim.
 
 Branch on its `VERDICT:` line:
 
@@ -65,8 +66,8 @@ Read the user's answer:
 - `Add tweaks` -> one multi-select `AskUserQuestion`, one option per `OFFER:` line, then `round: revise` with one remark `add tweak: <name> - <values>` per pick and the `Tweaks:` line pasted last; no pick -> the closing question again.
 - A variant picked while the mockup holds three -> `round: narrow` with that `variant:`. A pick when it holds one, or a variant it does not hold -> say so and ask again.
 - Anything outside the screen -> park it as in step 2.
-- Ready while three variants remain -> ask through one `AskUserQuestion` which one to keep; the pick runs the narrow round first.
-- Ready -> the last PASS held a `TWEAK:` line: `round: settle`; else step 5.
+- Ready while three variants remain -> ask through one `AskUserQuestion` which one to keep; the pick runs the narrow round, its PASS the settle round.
+- Ready -> `round: settle`.
 
 ## 5. Exit
 
