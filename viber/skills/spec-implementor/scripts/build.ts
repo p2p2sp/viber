@@ -237,11 +237,14 @@
  *                       review, post-test repair) takes the files it reported
  *                       and each file that differs from HEAD after it and did
  *                       not when it was sent: a missing `FILES:` loses nothing.
- *                       The brief of `final-tester` names `report:` and
+ *                       The brief of `final-tester` names `report:`,
  *                       `commands:`, the file `verify-commands.md` of the work
  *                       directory, written on each entry of the step: the
  *                       `Verify` command of every task, each once, whatever its
- *                       `Tests`. The tester runs the build, then each of them,
+ *                       `Tests`, and `changes:`, the file `changes.md` of the
+ *                       changed paths, written on each entry too. The tester
+ *                       builds the packages holding those paths, never the
+ *                       whole repository, then runs each command,
  *                       and no other test command. At the step
  *                       `tests` its word `UNKNOWN` (the run stayed unread
  *                       after a second try) sets the close's `tests` to

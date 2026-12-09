@@ -15,11 +15,11 @@ One `viber:memory-editor` per target directory, the script around them. Never re
 
 ## Arguments
 
-- `update` or `rewrite` is the mode. Every other word is a target directory.
+- `update` or `rewrite` is the mode. Every other word is a target directory. The root `CLAUDE.md` is written anew when `.` is a target, created when it is missing.
 
 ## Ask
 
-Ask only for a missing argument, before Prepare, never otherwise:
+Ask only for a missing argument, before Prepare, and the `ASK:` lines of Root, never otherwise:
 
 1. No mode: one `AskUserQuestion`, options `update` and `rewrite`.
 2. No directory: one `AskUserQuestion`, multiSelect, options `.` (the working directory) and up to 3 of its directories; a typed answer names directories separated by spaces.
@@ -31,11 +31,19 @@ Never ask for approval before writing, nor for confirmation of `rewrite`: everyt
 Run `<memory> prepare <id> <mode> "<dir>"...`, the mode and each directory taken from the arguments or the answers. Each chosen option and each typed directory is one `"<dir>"`.
 
 - Any `REFUSED: <path>` line: show every such line to the user and stop. Dispatch nothing.
-- Else one `BRIEF: <path>` line per target, plus one for the root when it is missing.
+- A `ROOT: <path>` line: go to Root.
+- Else one `BRIEF: <path>` line per target: go to Edit.
+
+## Root
+
+1. Dispatch one `viber:memory-editor`, prompt `brief: <path>` of the `ROOT:` line. It returns `STATUS: DONE`.
+2. Run `<memory> root <id>`. It prints the `BRIEF:` lines of Edit, or `ASK: <n> | <dir> | <sentence>` lines: sentences of the root nothing settles.
+3. Per `ASK:` line one `AskUserQuestion` question, at most 4 a call, in line order: it quotes `<sentence>` whole; options `move` (to `<dir>`; none when `<dir>` is `-`), `delete`, `keep` (it stays in the root). Any other answer is `keep`.
+4. Run `<memory> answer <id> "<n>=<move|delete|keep>"...`, one argument per `ASK:` line. It prints the `BRIEF:` lines of Edit.
 
 ## Edit
 
-Dispatch one `viber:memory-editor` per `BRIEF:` line, the root one included, all in one message, prompt `brief: <path>`. Each returns `STATUS: DONE`.
+Dispatch one `viber:memory-editor` per `BRIEF:` line, all in one message, prompt `brief: <path>`. Each returns `STATUS: DONE`.
 
 ## Check
 

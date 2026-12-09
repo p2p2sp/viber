@@ -2,18 +2,21 @@
 
 ## Principle
 
+- The harness loads the root into every session: every byte is paid each time. No build edits it.
 - A `CLAUDE.md` holds only knowledge that is not directly visible in the repository. Example: an external service that a module inherits and uses, which the code does not record.
-- The project sentence and the three commands below are the only exceptions to this principle.
+- The project sentence and the command items below are the only exceptions to this principle.
 
 ## Contents
 
 A root holds, in this order:
 
 1. One sentence naming what the project is.
-2. The build command.
-3. The command of the whole test suite.
-4. The command of a single test file.
-5. At most 5 traps spanning the whole repository that neither the code nor the tests show.
+2. The line `Run only the targeted commands for the code you change.`
+3. The targeted test: the command of a single test file or of a filter by test name. In a repository of several packages, the command of the tests of one package too.
+4. The targeted build: the build command of one package. In a repository of one package, its build or typecheck command.
+5. The integration tests, only where the project has them: the command that starts their Docker environment and the command of the integration tests of one package.
+6. One line `CI only, or on the user's request: <the whole test suite>, <the full build>`, naming only a command that differs from the targeted ones.
+7. At most 3 traps spanning the whole repository that neither the code nor the tests show.
 
 ## Never
 
@@ -28,18 +31,11 @@ A root never holds:
 
 ## Commands
 
-- Take each command from the project's own scripts and configuration: package manifests, Makefile, CI workflows, task runners.
-- Copy each command literally. Never guess or derive a command.
-- An item with no command found is left out. Write no placeholder in its place.
+- Take each command from the project's own scripts and configuration: package manifests, Makefile, CI workflows, task runners, compose files.
+- Copy literally the commands of item 6 and the command of the Docker environment. Never guess or derive one.
+- A targeted command may be composed of the runner the project's scripts or CI already use and a placeholder `<file>`, `<package>`, `<project>` or `<name>`: `node --test <file>`, `pnpm --filter <package> build`, `dotnet test <project> --filter <name>`.
+- An item with no command found and no runner to compose it from is left out. Write no placeholder in its place.
 
 ## Limit
 
-A root the run creates holds at most 2000 bytes.
-
-## Setup prompt
-
-Make sure CLAUDE.md states each of these as the exact command, taken from this project's own scripts and config. Never guess: ask me about any you cannot find.
-- the build command
-- the command that runs the whole test suite
-- how to run a single test file
-Add only what is missing and keep the rest of the file as it is.
+A root the run writes holds at most 1000 bytes.

@@ -18,9 +18,12 @@
  *              <dir>  : a target directory; none is the root. A repeat is
  *                       dropped; the order is kept.
  *              Everything is validated before any file changes. Clears <work>.
- *              In `rewrite`, first: when a CLAUDE.md node or CLAUDE.<topic>.md
+ *              The run writes the root CLAUDE.md when it is missing (created)
+ *              or when `.` is a target (written anew), in both modes.
+ *              First: in `rewrite`, when a CLAUDE.md node or CLAUDE.<topic>.md
  *              section in a target or below it is untracked, staged, modified
- *              or deleted, prints `REFUSED: <repo-relative path>` per such
+ *              or deleted, and in both modes when the root CLAUDE.md to write
+ *              anew is, prints `REFUSED: <repo-relative path>` per such
  *              file, in path order, for all targets, and stops: nothing is
  *              deleted, no brief is written.
  *              Then deletes each orphan of the whole repository below the root,
@@ -48,21 +51,39 @@
  *                                           when that directory exists
  *                adr: <absolute path>       docs/adr, forward slashes; only
  *                                           when that directory exists
- *                root: verify              only for the target `.`, and only
- *                                           while the root CLAUDE.md exists: the
- *                                           agent verifies the root (R24)
- *                root: new                  while the root CLAUDE.md is missing,
- *                                           in every brief of a target (R27)
- *              While the root CLAUDE.md is missing, also writes <work>/brief-root.md:
+ *                root: new                  when the run writes the root, in
+ *                                           every brief of a target
+ *                other: <dir>               per target nested in this one
+ *              When the run writes the root, also writes <work>/brief-root.md:
  *                mode: root
  *                repo: <absolute repository root>
  *                note: <work>/note-root.md
- *                adr: <absolute path>       as in a target brief; never a
- *                                           `specs:` line
- *              whose agent creates the root (R26).
- *              Prints `BRIEF: <absolute path of brief-<k>.md>` per target, in
- *              order, then the BRIEF line of brief-root.md when written: one
- *              memory-editor each, in parallel.
+ *                root: rewrite              only for a root written anew
+ *                specs: <absolute path>     as in a target brief, only with
+ *                                           `root: rewrite`
+ *                adr: <absolute path>       as in a target brief
+ *              and prints only `ROOT: <absolute path of brief-root.md>`: one
+ *              memory-editor, alone, before `root`. Else prints
+ *              `BRIEF: <absolute path of brief-<k>.md>` per target, in order:
+ *              one memory-editor each, in parallel.
+ *   root <id>
+ *              After the root agent. Reads <work>/note-root.md. Each line
+ *              `move: <dir> | <sentence>` (a sentence taken out of the root,
+ *              <dir> repo-relative) is appended to <work>/moved-<k>.md of the
+ *              deepest target k holding <dir>, and that brief gains
+ *              `moved: <work>/moved-<k>.md` once; no target holds it: dropped.
+ *              Each line `ask: <dir> | <sentence>` (<dir> `-` or `.` for none)
+ *              goes to <work>/asks.txt. Prints `ASK: <n> | <dir> | <sentence>`
+ *              per ask line, n from 1 in note order, <dir> `-` for none; with
+ *              no ask line prints the `BRIEF:` lines of the targets.
+ *   answer <id> <n>=<move|delete|keep>...
+ *              One argument per ASK line, each n once, all answered; `move`
+ *              never for a <dir> `-`. `keep` appends `- <sentence>` to the root
+ *              CLAUDE.md and to <work>/kept.txt, and brief-root.md gains
+ *              `kept: <work>/kept.txt` once; `move` appends
+ *              `user: <dir> | <sentence>` to the moved file of its target, as
+ *              `root` does; `delete` writes nothing. Removes asks.txt and
+ *              prints the `BRIEF:` lines of the targets.
  *   check <id>
  *              Reads the briefs of prepare <id>. Prints one
  *              `BACK: <brief> | take off: <n> bytes from <file> | unlinked: <file>...`
@@ -78,10 +99,13 @@
  *              bytes while the chain files outside its target stay within
  *              8000 bytes; the excess is the chain's. A file is named once,
  *              by its larger excess, under its deepest target. When prepare
- *              wrote <work>/brief-root.md (the root was missing), a root
- *              CLAUDE.md over 2000 bytes (R30) gets one more BACK line after
+ *              wrote <work>/brief-root.md (the run writes the root), a root
+ *              CLAUDE.md over 1000 bytes gets one more BACK line after
  *              the target lines, `BACK: <brief-root.md> | take off: <n> bytes
- *              from CLAUDE.md`, sent back once like a target. Any other root
+ *              from CLAUDE.md`, sent back once like a target, n counted
+ *              without the bytes of <work>/kept.txt: an excess those lines
+ *              alone make is never sent back and goes to over.txt as
+ *              `OVER: CLAUDE.md <n> bytes`. Any other root
  *              CLAUDE.md is never named by BACK; CLAUDE.local.md is never checked.
  *              A target already sent back (listed in <work>/sent.txt by an
  *              earlier check) prints no BACK line: its violations are written
@@ -95,9 +119,7 @@
  *              given a BACK line is added to sent.txt. Deletes and restores
  *              nothing.
  *   report <id>
- *              Prints `## CLAUDE.md`, an empty line, then the `claude: ` lines
- *              of the note of the target `.` (its brief's note) in note order;
- *              prints `## Missing in CLAUDE.md`, an empty line, then the
+ *              Prints `## Missing in CLAUDE.md`, an empty line, then the
  *              `missing: ` lines of <work>/note-root.md in note order;
  *              prints `## Orphan nodes`, an empty line, then the lines of
  *              <work>/orphans.txt; prints `## Over budget`, an empty line, then
@@ -106,9 +128,10 @@
  *   cwd    : any directory inside the host project, a git repository.
  *   exit   : 0 done, or refused (REFUSED lines on stdout); 2 with one `error: memory.sh: ...` line on stderr on a bad
  *            argument (an unknown subcommand or mode, a bad id, a target
- *            outside the repository, a target that is no directory), outside
- *            a repository, a report or check with no prepare for <id>, or on a failed
- *            file operation.
+ *            outside the repository, a target that is no directory, a bad,
+ *            repeated or missing answer, an answer with no ASK line open),
+ *            outside a repository, a root, answer, report or check with no
+ *            prepare for <id>, or on a failed file operation.
  */
 
 import { run } from "./lib/memory-run.ts";

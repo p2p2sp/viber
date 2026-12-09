@@ -7,11 +7,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { after, before, describe, it } from "node:test";
-import { removeDir, runEntry, tempDir, writeFiles } from "../../../../temp-repo.ts";
+import { commitAll, removeDir, runEntry, tempDir, writeFiles } from "../../../../temp-repo.ts";
 
 // [path, a node or section of the memory skill today]
+// Changed on purpose: no root CLAUDE.md here, an uncommitted one is refused on its own (below).
 const TABLE: Array<[string, boolean]> = [
-  ["CLAUDE.md", false],
   ["CLAUDE.api.md", false],
   ["CLAUDE.local.md", false],
   ["sub/CLAUDE.md", true],
@@ -52,10 +52,12 @@ describe("memory-run: the specs: and adr: lines of the briefs", () => {
   after(() => removeDir(dir));
 
   const briefLines = (name: string): string[] => fs.readFileSync(`${dir}/.temp/viber/r1/memory/${name}`, "utf-8").split("\n");
+  // Changed on purpose: the files are committed, an uncommitted root to write anew is refused.
   const fresh = (files: Record<string, string>): void => {
     if (dir !== "") removeDir(dir);
     dir = tempDir(true);
     writeFiles(dir, files);
+    commitAll(dir);
   };
   const labelled = (name: string, label: string): string[] => briefLines(name).filter((line) => line.startsWith(`${label}: `));
 
@@ -92,5 +94,88 @@ describe("memory-run: the specs: and adr: lines of the briefs", () => {
     fresh({ "a/f.txt": "x\n" });
     runEntry(ENTRY, ["prepare", "r1", "update", "a"], dir);
     assert.deepEqual(labelled("brief-root.md", "adr"), []);
+  });
+});
+
+describe("memory-run: the root the run writes", () => {
+  const ENTRY = "viber/skills/memory/scripts/memory.ts";
+  let dir = "";
+  after(() => removeDir(dir));
+
+  const work = (): string => `${dir}/.temp/viber/r1/memory`;
+  const text = (name: string): string => fs.readFileSync(`${work()}/${name}`, "utf-8");
+  const call = (...args: string[]): string[] => runEntry(ENTRY, args, dir);
+  const fresh = (files: Record<string, string>, commit = true): void => {
+    if (dir !== "") removeDir(dir);
+    dir = tempDir(true);
+    writeFiles(dir, files);
+    if (commit) commitAll(dir);
+  };
+
+  it("a missing root: only the ROOT line, root: new in the target brief, no root: rewrite", () => {
+    fresh({ "a/f.txt": "x\n" });
+    assert.deepEqual(call("prepare", "r1", "update", "a"), [`ROOT: ${work()}/brief-root.md`]);
+    assert.ok(text("brief-1.md").includes("\nroot: new\n"));
+    assert.ok(!text("brief-root.md").includes("root: rewrite"));
+  });
+
+  it("a committed root and the target .: written anew, with specs: and adr:", () => {
+    fresh({ "CLAUDE.md": "x\n", "a/f.txt": "x\n", "docs/specs/s/spec.md": "x\n", "docs/adr/0001.md": "x\n" });
+    assert.deepEqual(call("prepare", "r1", "update", "."), [`ROOT: ${work()}/brief-root.md`]);
+    assert.equal(text("brief-root.md"), `mode: root\nrepo: ${dir}\nnote: .temp/viber/r1/memory/note-root.md\nroot: rewrite\nspecs: ${dir}/docs/specs\nadr: ${dir}/docs/adr\n`);
+    assert.ok(text("brief-1.md").includes("\nroot: new\n"));
+  });
+
+  it("a committed root and no target .: the root is left alone", () => {
+    fresh({ "CLAUDE.md": "x\n", "a/f.txt": "x\n" });
+    assert.deepEqual(call("prepare", "r1", "update", "a"), [`BRIEF: ${work()}/brief-1.md`]);
+    assert.ok(!text("brief-1.md").includes("root:"));
+    assert.ok(!fs.existsSync(`${work()}/brief-root.md`));
+  });
+
+  it("an uncommitted root is refused when . is a target, in update too, and only then", () => {
+    fresh({ "CLAUDE.md": "x\n", "a/f.txt": "x\n" }, false);
+    assert.deepEqual(call("prepare", "r1", "update", "a", "."), ["REFUSED: CLAUDE.md"]);
+    assert.ok(!fs.existsSync(work()));
+    assert.deepEqual(call("prepare", "r1", "update", "a"), [`BRIEF: ${work()}/brief-1.md`]);
+  });
+
+  it("root: move lines go to the deepest target, ask lines are printed; answer applies them", () => {
+    fresh({ "CLAUDE.md": "# P\n", "a/b/f.txt": "x\n" });
+    call("prepare", "r1", "update", ".", "a");
+    writeFiles(dir, {
+      ".temp/viber/r1/memory/note-root.md": "file: CLAUDE.md | x\nmove: a/b | one | two\nmove: ./c/ | three\nask: a | four\nask: - | five\nask: . | six\n",
+    });
+    assert.deepEqual(call("root", "r1"), ["ASK: 1 | a | four", "ASK: 2 | - | five", "ASK: 3 | - | six"]);
+    assert.equal(text("moved-2.md"), "move: a/b | one | two\n");
+    assert.equal(text("moved-1.md"), "move: c | three\n");
+    assert.ok(text("brief-2.md").endsWith("moved: .temp/viber/r1/memory/moved-2.md\n"));
+    assert.deepEqual(call("answer", "r1", "1=move", "2=keep"), []);
+    assert.deepEqual(call("answer", "r1", "1=move", "2=move", "3=delete"), []);
+    assert.deepEqual(call("answer", "r1", "1=move", "2=keep", "3=delete"), [`BRIEF: ${work()}/brief-1.md`, `BRIEF: ${work()}/brief-2.md`]);
+    assert.equal(text("moved-2.md"), "move: a/b | one | two\nuser: a | four\n");
+    assert.equal(fs.readFileSync(`${dir}/CLAUDE.md`, "utf-8"), "# P\n- five\n");
+    assert.equal(text("kept.txt"), "- five\n");
+    assert.ok(text("brief-root.md").endsWith("kept: .temp/viber/r1/memory/kept.txt\n"));
+    assert.deepEqual(call("answer", "r1", "1=move", "2=keep", "3=delete"), []);
+  });
+
+  it("root with no ask line prints the BRIEF lines", () => {
+    fresh({ "a/f.txt": "x\n" });
+    call("prepare", "r1", "update", "a");
+    assert.deepEqual(call("root", "r1"), [`BRIEF: ${work()}/brief-1.md`]);
+  });
+
+  it("check: the root over 1000 bytes is sent back once for its own lines, never for the kept ones", () => {
+    fresh({ "CLAUDE.md": "x\n", "a/f.txt": "x\n" });
+    call("prepare", "r1", "update", ".");
+    writeFiles(dir, { "CLAUDE.md": "x".repeat(1010), ".temp/viber/r1/memory/note-root.md": `ask: - | ${"k".repeat(97)}\n` });
+    call("root", "r1");
+    call("answer", "r1", "1=keep");
+    assert.deepEqual(call("check", "r1"), [`BACK: ${work()}/brief-root.md | take off: 11 bytes from CLAUDE.md`]);
+    writeFiles(dir, { "CLAUDE.md": `${"x".repeat(990)}\n- ${"k".repeat(97)}\n` });
+    fs.rmSync(`${work()}/sent.txt`);
+    assert.deepEqual(call("check", "r1"), ["DONE"]);
+    assert.deepEqual(call("report", "r1"), ["## Over budget", "OVER: CLAUDE.md 91 bytes"]);
   });
 });

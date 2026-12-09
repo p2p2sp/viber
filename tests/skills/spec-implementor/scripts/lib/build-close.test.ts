@@ -314,13 +314,13 @@ describe("entering the close", () => {
 });
 
 describe("final tester", () => {
-  // Changed on purpose: the brief gains the `commands:` line, the file of the tasks' Verify commands.
+  // Changed on purpose: the brief gains the `commands:` line, the file of the tasks' Verify commands, and the `changes:` line, the changed paths.
   it("the step tests sends the tester a brief with the report and its commands: line", () => {
     const ctx = fakeCtx({ step: "tests" });
     closeStep(ctx);
     assert.equal(ctx.out.length, 1);
     assert.equal(ctx.out[0].agent, "viber:final-tester");
-    assert.deepEqual(ctx.out[0].lines, [`report: ${WORK}/review/tests.md`, `commands: ${WORK}/verify-commands.md`]);
+    assert.deepEqual(ctx.out[0].lines, [`report: ${WORK}/review/tests.md`, `commands: ${WORK}/verify-commands.md`, `changes: ${WORK}/changes.md`]);
   });
 
   it("the commands file holds the Verify command of every task, once each, whatever its Tests", () => {
@@ -348,7 +348,7 @@ describe("final tester", () => {
     assert.equal(ctx.state.close.step, "test-fix");
     closeEvent(ctx, "test-fix.2", "DONE", "");
     assert.equal(ctx.state.close.step, "tests");
-    assert.deepEqual(ctx.out[ctx.out.length - 1].lines, [`report: ${WORK}/review/tests.md`, `commands: ${WORK}/verify-commands.md`]);
+    assert.deepEqual(ctx.out[ctx.out.length - 1].lines, [`report: ${WORK}/review/tests.md`, `commands: ${WORK}/verify-commands.md`, `changes: ${WORK}/changes.md`]);
     assert.equal(fs.readText(`${WORK}/verify-commands.md`), first);
     assert.deepEqual(Object.keys(ctx.state.close).sort(), keys);
   });

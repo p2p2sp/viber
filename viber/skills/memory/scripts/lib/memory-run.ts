@@ -1,6 +1,6 @@
 /*
- * memory-run.ts - the prepare and report subcommands of memory.ts, whose header
- * is their contract. Reads and writes the work tree only; asks git for the
+ * memory-run.ts - the subcommands of memory.ts, whose header is their
+ * contract. Reads and writes the work tree only; asks git for the
  * repository root, the tracked files and the status, never for a write, so the
  * index is never touched.
  */
@@ -27,8 +27,8 @@ const CLAUDE_FILE = /^CLAUDE.*\.md$/;
 /** The byte budgets of R19: a node or a section, and a chain of the root, the ancestor nodes and the node. */
 const NODE_BUDGET = 3000;
 const CHAIN_BUDGET = 8000;
-/** The byte budget of R30: a root CLAUDE.md the run created. */
-const ROOT_BUDGET = 2000;
+/** The byte budget of a root CLAUDE.md the run wrote. */
+const ROOT_BUDGET = 1000;
 /** A check violation: a file over its budget (size, excess in bytes) or a section its node does not name (unlinked). */
 type Violation = { path: string; kind: "size" | "unlinked"; excess: number };
 /** The BACK item of a violation, or with over, its over.txt line. */
@@ -142,43 +142,127 @@ function prepare(root: string, cwd: string, args: string[]): string[] {
   if (dirs.length === 0) dirs.push("");
   for (const dir of dirs) if (!fs.statSync(abs(root, dir), { throwIfNoEntry: false })?.isDirectory()) throw new Usage(`no directory: ${label(dir)}`);
   const status = statusPaths(root);
-  if (mode === "rewrite") {
-    const refused = status.filter((path) => nodeBelow(path, dirs)).sort();
-    if (refused.length > 0) return refused.map((path) => `REFUSED: ${path}`);
-  }
+  const rootNew = !fs.existsSync(`${root}/CLAUDE.md`);
+  // An existing root is written anew only when the root directory is a target.
+  const rootRewrite = !rootNew && dirs.includes("");
+  const refused = status.filter((path) => (mode === "rewrite" && nodeBelow(path, dirs)) || (rootRewrite && path === "CLAUDE.md")).sort();
+  if (refused.length > 0) return refused.map((path) => `REFUSED: ${path}`);
 
   fs.rmSync(`${root}/${work}`, { recursive: true, force: true });
   fs.mkdirSync(`${root}/${work}`, { recursive: true });
   fs.writeFileSync(`${root}/${work}/orphans.txt`, orphans(root, status).map((line) => `${line}\n`).join(""));
   if (mode === "rewrite") for (const path of committedBelow(root, dirs)) fs.rmSync(`${root}/${path}`, { force: true });
-  const rootNew = !fs.existsSync(`${root}/CLAUDE.md`);
   // The archive of finished runs and the ADR records, each named only when it exists.
   const specsLine = dirLine("specs", `${root}/docs/${directoriesOf(readOrNull(configPath(root))).specifications}`);
   const adrLine = dirLine("adr", `${root}/docs/adr`);
+  const rootStep = rootNew || rootRewrite;
   const lines = dirs.map((dir, i) => {
     const brief = `${work}/brief-${i + 1}.md`;
     const note = `${work}/note-${i + 1}.md`;
     const others = dirs.filter((other) => inside(other, dir)).map((other) => `other: ${label(other)}\n`).join("");
-    const rootLine = rootNew ? "root: new\n" : dir === "" ? "root: verify\n" : "";
-    fs.writeFileSync(`${root}/${brief}`, `mode: ${mode}\nrepo: ${root}\ntarget: ${label(dir)}\nnote: ${note}\n${specsLine}${adrLine}${rootLine}${others}`);
+    fs.writeFileSync(`${root}/${brief}`, `mode: ${mode}\nrepo: ${root}\ntarget: ${label(dir)}\nnote: ${note}\n${specsLine}${adrLine}${rootStep ? "root: new\n" : ""}${others}`);
     return `BRIEF: ${abs(root, brief)}`;
   });
-  if (rootNew) {
-    const brief = `${work}/brief-root.md`;
-    fs.writeFileSync(`${root}/${brief}`, `mode: root\nrepo: ${root}\nnote: ${work}/note-root.md\n${adrLine}`);
-    lines.push(`BRIEF: ${abs(root, brief)}`);
-  }
-  return lines;
+  if (!rootStep) return lines;
+  // The root agent runs alone, before the targets: `root` hands them what it took out of the root.
+  const brief = `${work}/brief-root.md`;
+  fs.writeFileSync(`${root}/${brief}`, `mode: root\nrepo: ${root}\nnote: ${work}/note-root.md\n${rootRewrite ? `root: rewrite\n${specsLine}` : ""}${adrLine}`);
+  return [`ROOT: ${abs(root, brief)}`];
 }
 
-/** The sections CLAUDE.md, Missing in CLAUDE.md, Orphan nodes and Over budget from the lines prepare, check and the root agent wrote; a section with no line is left out. */
+/** `<dir> | <sentence>` after a note or ask label: the directory repo-relative, "" the root, `-` none. */
+function placed(text: string): { dir: string; sentence: string } | null {
+  const cut = text.indexOf(" | ");
+  if (cut < 0) return null;
+  const sentence = text.slice(cut + 3).trim();
+  const dir = text.slice(0, cut).trim().replaceAll("\\", "/").replace(/^(\.\/)+/, "").replace(/\/+$/, "");
+  return sentence === "" ? null : { dir: dir === "." ? "" : dir, sentence };
+}
+
+/** Adds `line` to a brief, once. */
+function addLine(brief: string, line: string): void {
+  const text = fs.readFileSync(brief, "utf-8");
+  if (!text.split("\n").includes(line)) fs.writeFileSync(brief, `${text}${line}\n`);
+}
+
+/** Appends `line` to the moved file of the deepest target holding dir and names that file in the target's brief; no target holds it: dropped. */
+function hand(root: string, id: string | undefined, dir: string, line: string): void {
+  const briefs = briefsOf(root, id);
+  const target = deepest(dir, briefs.map((brief) => brief.dir));
+  const k = briefs.findIndex((brief) => brief.dir === target);
+  if (k < 0) return;
+  const moved = `${workOf(id)}/moved-${k + 1}.md`;
+  fs.appendFileSync(`${root}/${moved}`, `${line}\n`);
+  addLine(briefs[k].brief, `moved: ${moved}`);
+}
+
+const briefLines = (root: string, id: string | undefined): string[] => briefsOf(root, id).map(({ brief }) => `BRIEF: ${brief}`);
+
+/**
+ * After the root agent: hands each `move:` line of its note to the target holding its directory and lists the
+ * `ask:` lines in <work>/asks.txt. Prints them as ASK lines, or the BRIEF lines of the targets when there is none.
+ */
+function afterRoot(root: string, args: string[]): string[] {
+  const work = `${root}/${workOf(args[0])}`;
+  const briefs = briefsOf(root, args[0]);
+  briefs.forEach((_, k) => fs.rmSync(`${work}/moved-${k + 1}.md`, { force: true }));
+  const note = (readOrNull(`${work}/note-root.md`) ?? "").split("\n");
+  const of = (name: string): { dir: string; sentence: string }[] =>
+    note.flatMap((line) => {
+      const entry = line.startsWith(`${name}: `) ? placed(line.slice(name.length + 2)) : null;
+      return entry === null ? [] : [entry];
+    });
+  for (const { dir, sentence } of of("move")) if (dir !== "-") hand(root, args[0], dir, `move: ${label(dir)} | ${sentence}`);
+  // A sentence with no directory below the root has nowhere to move: `-`.
+  const asks = of("ask").map(({ dir, sentence }) => `${dir === "" ? "-" : dir} | ${sentence}`);
+  fs.writeFileSync(`${work}/asks.txt`, asks.map((line) => `${line}\n`).join(""));
+  return asks.length > 0 ? asks.map((line, i) => `ASK: ${i + 1} | ${line}`) : briefLines(root, args[0]);
+}
+
+/**
+ * The user's answers to the ASK lines, one `<n>=<move|delete|keep>` each: `keep` appends the sentence to the root
+ * and to <work>/kept.txt, `move` hands it to its target as a `user:` line, `delete` drops it. Then the BRIEF lines.
+ */
+function answer(root: string, args: string[]): string[] {
+  const work = `${root}/${workOf(args[0])}`;
+  briefsOf(root, args[0]);
+  const asks = (readOrNull(`${work}/asks.txt`) ?? "").split("\n").filter((line) => line !== "").map((line) => placed(line));
+  if (asks.length === 0) throw new Usage("no question open");
+  const words = new Map<number, string>();
+  for (const arg of args.slice(1)) {
+    const found = /^(\d+)=(move|delete|keep)$/.exec(arg);
+    const n = Number(found?.[1]);
+    if (found === null || n < 1 || n > asks.length || words.has(n)) throw new Usage(`bad answer: ${arg}`);
+    if (found[2] === "move" && asks[n - 1]?.dir === "-") throw new Usage(`no directory to move to: ${arg}`);
+    words.set(n, found[2]);
+  }
+  const open = asks.map((_, i) => i + 1).filter((n) => !words.has(n));
+  if (open.length > 0) throw new Usage(`unanswered: ${open.join(", ")}`);
+  const kept: string[] = [];
+  asks.forEach((ask, i) => {
+    if (ask === null) return;
+    const word = words.get(i + 1);
+    if (word === "keep") kept.push(`- ${ask.sentence}\n`);
+    if (word === "move") hand(root, args[0], ask.dir, `user: ${label(ask.dir)} | ${ask.sentence}`);
+  });
+  if (kept.length > 0) {
+    const file = `${root}/CLAUDE.md`;
+    const text = readOrNull(file) ?? "";
+    fs.writeFileSync(file, `${text}${text === "" || text.endsWith("\n") ? "" : "\n"}${kept.join("")}`);
+    fs.appendFileSync(`${work}/kept.txt`, kept.join(""));
+    addLine(`${work}/brief-root.md`, `kept: ${workOf(args[0])}/kept.txt`);
+  }
+  fs.rmSync(`${work}/asks.txt`, { force: true });
+  return briefLines(root, args[0]);
+}
+
+/** The sections Missing in CLAUDE.md, Orphan nodes and Over budget from the lines prepare, check and the root agent wrote; a section with no line is left out. */
 function report(root: string, args: string[]): string[] {
   const work = workOf(args[0]);
   const file = `${root}/${work}/orphans.txt`;
   if (!fs.existsSync(file)) throw new Usage(`no prepare for ${args[0]}`);
   const lines = (path: string): string[] => (fs.existsSync(path) ? fs.readFileSync(path, "utf-8").split("\n").filter((line) => line !== "") : []);
   const sections = [
-    ["## CLAUDE.md", "", ...claudeLines(root, args[0])],
     ["## Missing in CLAUDE.md", "", ...missingLines(root, args[0])],
     ["## Orphan nodes", "", ...lines(file)],
     ["## Over budget", "", ...lines(`${root}/${work}/over.txt`)],
@@ -201,13 +285,6 @@ function briefsOf(root: string, id: string | undefined): { brief: string; note: 
   return found;
 }
 
-/** The claude: lines of the note of the root target's brief, in note order; none when no target is the root or its note is missing. */
-function claudeLines(root: string, id: string | undefined): string[] {
-  const rootBrief = briefsOf(root, id).find((brief) => brief.dir === "");
-  if (rootBrief === undefined || !fs.existsSync(rootBrief.note)) return [];
-  return fs.readFileSync(rootBrief.note, "utf-8").split("\n").filter((line) => line.startsWith("claude: "));
-}
-
 /** The missing: lines of the note of the mode root brief, in note order; none when the root brief wrote no note. */
 function missingLines(root: string, id: string | undefined): string[] {
   const note = `${root}/${workOf(id)}/note-root.md`;
@@ -226,10 +303,11 @@ function deepest(dir: string, dirs: string[]): string | undefined {
  * outside its target stay within 8000, its excess being the chain's. A file is named once per kind, by its larger
  * excess. A section its node does not name (a whole-word file name on a line of the CLAUDE.md of its directory; no
  * node names none) is an unlinked violation, no excess. A file belongs to its deepest target.
- * A root CLAUDE.md over 2000 bytes (R30) is a violation only when <work>/brief-root.md exists, prepare
- * writing it only while the root was missing: its BACK line, `take off: <n> bytes from CLAUDE.md`, comes
- * after the target lines, its brief being brief-root.md. Any other root CLAUDE.md is never named by BACK
- * (R23); CLAUDE.local.md is never checked.
+ * A root CLAUDE.md over 1000 bytes is a violation only when <work>/brief-root.md exists, prepare writing it
+ * only for a root the run writes: its BACK line, `take off: <n> bytes from CLAUDE.md`, comes after the target
+ * lines, its brief being brief-root.md, its excess counted without the lines of <work>/kept.txt (the sentences
+ * the user kept), which alone send nothing back and go to over.txt. Any other root CLAUDE.md is never named by
+ * BACK; CLAUDE.local.md is never checked.
  * A target already in <work>/sent.txt (sent back by an earlier check) gets no BACK line: its violations go to
  * <work>/over.txt, as OVER lines or `unlinked: <file>`, for report. A chain whose files outside the target (the root and the ancestor nodes
  * outside it) alone exceed 8000 bytes costs the target nothing: each such file goes to over.txt by its size, once,
@@ -294,16 +372,15 @@ function check(root: string, args: string[]): string[] {
     sent.add(label(dir));
     return [`BACK: ${brief} | ${list.map((v) => item(v, false)).join(" | ")}`];
   });
-  // The created root (R30): prepare wrote brief-root.md, so the run created the root; it is keyed in sent.txt by that brief path.
+  // The root the run wrote: prepare wrote brief-root.md for it; it is keyed in sent.txt by that brief path.
   const rootKey = `${workOf(args[0])}/brief-root.md`;
   const rootExcess = fs.existsSync(`${root}/${rootKey}`) && fs.existsSync(`${root}/CLAUDE.md`) ? size("CLAUDE.md") - ROOT_BUDGET : 0;
-  if (rootExcess > 0) {
-    if (sent.has(rootKey)) over.set("size CLAUDE.md", { path: "CLAUDE.md", kind: "size", line: `OVER: CLAUDE.md ${rootExcess} bytes` });
-    else {
-      sent.add(rootKey);
-      lines.push(`BACK: ${abs(root, rootKey)} | ${item({ path: "CLAUDE.md", kind: "size", excess: rootExcess }, false)}`);
-    }
-  }
+  // The agent is sent back only for its own lines: what the user kept is never cut.
+  const ownExcess = rootExcess - (fs.statSync(`${work}/kept.txt`, { throwIfNoEntry: false })?.size ?? 0);
+  if (ownExcess > 0 && !sent.has(rootKey)) {
+    sent.add(rootKey);
+    lines.push(`BACK: ${abs(root, rootKey)} | ${item({ path: "CLAUDE.md", kind: "size", excess: ownExcess }, false)}`);
+  } else if (rootExcess > 0) over.set("size CLAUDE.md", { path: "CLAUDE.md", kind: "size", line: `OVER: CLAUDE.md ${rootExcess} bytes` });
   fs.writeFileSync(sentFile, [...sent].map((line) => `${line}\n`).join(""));
   const sorted = [...over.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
   fs.writeFileSync(`${work}/over.txt`, sorted.map(({ line }) => `${line}\n`).join(""));
@@ -319,9 +396,11 @@ export function run(args: string[], cwd: string): number {
     const [command, ...rest] = args;
     let out: string[];
     if (command === "prepare") out = prepare(root, cwd, rest);
+    else if (command === "root") out = afterRoot(root, rest);
+    else if (command === "answer") out = answer(root, rest);
     else if (command === "check") out = check(root, rest);
     else if (command === "report") out = report(root, rest);
-    else throw new Usage("usage: memory.sh prepare <id> update|rewrite [<dir>...] | check <id> | report <id>");
+    else throw new Usage("usage: memory.sh prepare <id> update|rewrite [<dir>...] | root <id> | answer <id> <n>=<move|delete|keep>... | check <id> | report <id>");
     if (out.length > 0) process.stdout.write(`${out.join("\n")}\n`);
     return 0;
   } catch (error) {

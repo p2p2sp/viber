@@ -60,7 +60,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` before the first test or bui
 - Nothing under `Must not change` breaks; every `Contracts` shape is honoured exactly; every choice under `Decisions` is followed.
 - Never build what `Out of scope` lists, nor a feature, test, doc or refactor the task does not name. Mention one in `notes:`.
 - Git is read-only: `status`, `diff`, `log`, `show`. Never stage, commit, stash, restore or checkout.
-- Stop every process you started before you return.
+- Stop every process you started before you return, bar the environment of the integration tests (`test-run.md`).
 
 Append to `notes:` what the next reader cannot see in the diff: a decision the task left open and how you settled it, a trap of the code. Nothing else.
 

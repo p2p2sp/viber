@@ -223,7 +223,9 @@ function enter(ctx: Ctx, step: Step): void {
     ctx.fs.remove(`${work}/review/tests.md`);
     // The commands are written afresh on every entry, a repair round's too: the plan fixes the list.
     ctx.fs.writeText(`${work}/${COMMANDS}`, commandsOf(ctx));
-    send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`, `commands: ${work}/${COMMANDS}`]);
+    // The changed paths name the packages the tester builds: never the whole repository.
+    changes(ctx);
+    send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`, `commands: ${work}/${COMMANDS}`, `changes: ${work}/changes.md`]);
   } else if (step === "test-fix") {
     changes(ctx);
     close.left = leftOf(ctx);

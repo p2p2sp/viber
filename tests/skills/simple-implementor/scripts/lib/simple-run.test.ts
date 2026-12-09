@@ -81,8 +81,8 @@ describe("runSimple", () => {
     const { git, call } = run();
     call("start");
     assert.match(call("stage1.1", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.2\n/);
-    // Changed on purpose: the final test run is the build or typecheck, then the test files of changed:.
-    assert.match(call("stage2.2", "DONE").stdout, /DISPATCH: viber:simple-coder \| id: tests\.3\nchanged: .*\nblocked: .*\/blocked\/tests\.md\ndeviations: .*\ngoal: run the project's build or typecheck once, then the test files present in changed: once, and fix what the change broke\n$/);
+    // Changed on purpose: the final test run is the build or typecheck of the changed packages, then the test files of changed:.
+    assert.match(call("stage2.2", "DONE").stdout, /DISPATCH: viber:simple-coder \| id: tests\.3\nchanged: .*\nblocked: .*\/blocked\/tests\.md\ndeviations: .*\ngoal: run the build or typecheck of the packages holding the files of changed: once, then the test files present in changed: once, and fix what the change broke\n$/);
     assert.equal(
       call("tests.3", "DONE").stdout,
       // Changed on purpose: the stages are committed by now, so the review is told where the change starts.
@@ -91,7 +91,7 @@ describe("runSimple", () => {
     assert.equal(
       call("review.4", "FOUND", "5 2").stdout,
       // Changed on purpose: the fix has an entry of its own.
-      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then run the project's build or typecheck once, then the test files present in changed: once, and fix what the change broke\n`,
+      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then run the build or typecheck of the packages holding the files of changed: once, then the test files present in changed: once, and fix what the change broke\n`,
     );
     // Changed on purpose: every completed run ends with the finalizer of its outcome, then the commit of that outcome.
     assert.equal(

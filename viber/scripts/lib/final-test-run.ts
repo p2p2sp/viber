@@ -10,8 +10,8 @@
 
 export const FINAL_TEST_RUN = "Final test run";
 
-/** The goal of the Simple flow's test run, after `goal: `: the build or typecheck, then the test files of `changed:`. */
-export const TEST_RUN_GOAL = "run the project's build or typecheck once, then the test files present in changed: once, and fix what the change broke";
+/** The goal of the Simple flow's test run, after `goal: `: the build or typecheck of the changed packages, then the test files of `changed:`. */
+export const TEST_RUN_GOAL = "run the build or typecheck of the packages holding the files of changed: once, then the test files present in changed: once, and fix what the change broke";
 
 /** The END sentence once the step `tests` closed, the same whether or not `changed:` names a test file. */
 export const TESTS_DONE = "The final test run is done: the test files the change touched ran once and what the change broke was fixed.";

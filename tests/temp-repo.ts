@@ -42,6 +42,12 @@ export function writeFiles(dir: string, files: Record<string, string>): void {
   }
 }
 
+/** Commits every file of the repository dir. */
+export function commitAll(dir: string): void {
+  spawnSync("git", ["add", "-A"], { cwd: dir, env: ENV });
+  spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "x"], { cwd: dir, env: ENV });
+}
+
 /** Runs the repo-relative .ts entry with the args in cwd; its stdout lines, the empty ones left out. */
 export function runEntry(entry: string, args: string[], cwd: string): string[] {
   const done = spawnSync(process.execPath, [`${REPO}/${entry}`, ...args], { cwd, env: ENV, encoding: "utf-8" });

@@ -32,11 +32,11 @@ Run each command once, as printed, one Bash call per command. Its output line re
 
 Never edit `CLAUDE.md`. Act on the preload's `CLAUDE.md:` line:
 
-- `CLAUDE.md: present - <path>` - read that file with `Read`, fresh, never from session context. The items come from the reference: read `${CLAUDE_PLUGIN_ROOT}/references/claude-md-root.md` with `Read`. The items are the items 2 to 4 of its `## Contents`; each is named only when the file contains its literal command.
-  - All three named - the line is `CLAUDE.md: names the build, test and single-test-file commands`.
-  - Any item not named - the line is `CLAUDE.md: missing <the missing items> - paste this prompt:`, followed by the text of the reference's `## Setup prompt` section, verbatim in a code block.
-- `CLAUDE.md: missing` - read no `CLAUDE.md`; the line is `CLAUDE.md: missing - run /viber:memory, which writes it`, with no prompt block.
+- `CLAUDE.md: present - <path>` - read that file with `Read`, fresh, never from session context. The items come from the reference: read `${CLAUDE_PLUGIN_ROOT}/references/claude-md-root.md` with `Read`. The items are the items 3 and 4 of its `## Contents`; each is named only when the file contains a command for it.
+  - Both named - the line is `CLAUDE.md: names the targeted test and build commands`.
+  - Any item not named - the line is `CLAUDE.md: missing <the missing items> - run /viber:memory update .`.
+- `CLAUDE.md: missing` - read no `CLAUDE.md`; the line is `CLAUDE.md: missing - run /viber:memory, which writes it`.
 
 ## Close
 
-One line per item, nothing else: the preload's lines except its `CLAUDE.md:`, `ASK:` and `RUN:` ones, each replaced by the output line of the command run for its file, the `CLAUDE.md:` line with its prompt block when it has one. A `branching:` line is carried as printed (`present`, `not detected`, or `detected` after keep); after write the output line of the write command replaces it.
+One line per item, nothing else: the preload's lines except its `CLAUDE.md:`, `ASK:` and `RUN:` ones, each replaced by the output line of the command run for its file, then the `CLAUDE.md:` line. A `branching:` line is carried as printed (`present`, `not detected`, or `detected` after keep); after write the output line of the write command replaces it.

@@ -37,7 +37,7 @@ A return is interim when the harness note in its completion notification ends wi
 
 After the last stage returned `DONE`:
 
-1. Dispatch one `viber:simple-coder` with `changed:` and `goal:` set to `run the project's build or typecheck once, then the test files present in changed: once, and fix what the change broke`.
+1. Dispatch one `viber:simple-coder` with `changed:` and `goal:` set to `run the build or typecheck of the packages holding the files of changed: once, then the test files present in changed: once, and fix what the change broke`.
 2. Run the `done` call. It prints `SKILL: viber:commit`: invoke the `viber:commit` skill with the line under it as its arguments, verbatim, then run the `committed` call.
 3. Clear the task list, then tell the user what was built, which checks passed, every `DEVIATION:` and the `REASON:` of a stage left `BLOCKED`, from the returns alone, then the lines under `END`, each path as it is.
 

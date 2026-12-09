@@ -30,7 +30,12 @@ for i in $(seq 1 118); do grep -q '^exit=' "<log>" && break; sleep 5; done; grep
 ## Never while a command runs
 
 - Never end the turn while a command you started still runs.
-- Before returning, stop every process you started, including the child processes that a test host or a build server left running.
+- Before returning, stop every process you started, including the child processes that a test host or a build server left running, bar the environment below.
+
+## Environment of the integration tests
+
+- Before a command that runs integration tests: start their environment by the command the project instructions name, once, when it is not up. They name none: start nothing, never guess one.
+- Never stop that environment: the other agents of the build share it.
 
 ## Reading the result
 

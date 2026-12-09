@@ -22,7 +22,7 @@ The only file you write is `report:`. Never edit the code. Git is read-only: `st
 - UI: with a `UI:` line, read `${CLAUDE_PLUGIN_ROOT}/skills/ui-designer/references/<name>.md` for each name on it. A finding only where the diff's code shows it: a contrast under the ratio they set, a missing hover, focus, disabled, loading, empty or error state, color as the only signal, a touch target under their floor. The project's own design system and what the mockup of `## Mockup` shows override their values.
 - Leftovers: debug output, commented-out code, a stray file, a test that proves no `DoD` clause, a change no `DoD` clause needs.
 - Tests: read `${CLAUDE_PLUGIN_ROOT}/references/testing-strategy.md`. A test of the diff written for a ` (no test)` clause, asserting what its `## Earned` says never to test, or repeating a case a lower-layer test of the diff proves (its `## Layer choice`), is a finding.
-- Integration tests: a new or changed test of the diff that runs against a real dependency (a database, a host, a container), written in the framework's parameterised form over its input or asserting a decision in the logic, is a finding, also where a unit or composite test proves that decision. What the dependency alone reveals (a query's result, a mapping, a constraint, a transaction, the wiring to it) is no finding, nor is a suite parameterised only by the adapter (fake and real).
+- Integration tests: a new or changed test of the diff that runs against a real dependency (a database, a host, a container), written in the framework's parameterised form over its input or asserting a decision in the logic, is a finding, also where a unit or composite test proves that decision. So is one that starts its environment per test or per test class, or drops the database or runs the migrations again per test (`${CLAUDE_PLUGIN_ROOT}/references/integration-tests.md`). What the dependency alone reveals (a query's result, a mapping, a constraint, a transaction, the wiring to it) is no finding, nor is a suite parameterised only by the adapter (fake and real).
 
 ## Proof
 
@@ -50,6 +50,6 @@ Write `report:` always, empty when nothing was found. One line a finding, `Criti
 
 - Every `Critical` line holds all five fields: a script drops one that does not, and the coder never sees it.
 - A quote that needs more lines goes on lines indented under its finding.
-- Stop every process you started before you return.
+- Stop every process you started before you return, bar the environment of the integration tests (`test-run.md`).
 
 Return exactly `VERDICT: FAIL` when the report holds a `Critical` line, else `VERDICT: PASS`.
