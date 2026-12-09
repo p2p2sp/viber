@@ -73,7 +73,7 @@ describe("plan.sh maps FIX", () => {
 
   it("prints only the FIX: lines of an entry naming two files", () => {
     assert.deepEqual(maps("src/a.ts and src/b.ts | x | R1\nconflict | src/a.ts | does z | R1\n"), {
-      stdout: "FIX: map line 1: 'src/a.ts and src/b.ts' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..'\n",
+      stdout: "FIX: map line 1: 'src/a.ts and src/b.ts' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..', no glob on a created file\n",
       exit: 1,
     });
   });

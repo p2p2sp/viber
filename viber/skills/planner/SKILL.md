@@ -36,15 +36,16 @@ On "Split the spec": part of the spec moves to a later phase of its `## Phases`,
    - `PASS`: run `"${CLAUDE_PLUGIN_ROOT}/skills/spec/scripts/spec-check.sh" "<spec>"`. Lines other than `PASS`: the writer as for `FIX:` lines, then this step again.
    - Third writer fix in a row: show the user the lines and stop.
 4. Tell the user in one line: the `NOW:` phase is planned now, each `LATER:` phase waits in the spec.
-5. Run `plan.sh paths "<spec>"` again; on an `adr:` line dispatch `viber:adr` as in step 2 of Map. Then go on from step 4 of Map: a draft written before the split is void, the Draft step starts with `draft: <the draft: path>`.
+5. Run `plan.sh paths "<spec>"` again; dispatch the tests mapper of step 2 of Map, on an `adr:` line `viber:adr` beside it. Then go on from step 4 of Map: a draft written before the split is void, the Draft step starts with `draft: <the draft: path>`.
 
 ## 2. Draft
 
 1. Dispatch `viber:plan-writer` with `spec: <spec>`, `code-map: <path>`, `tests-map: <path>`, `template: ${CLAUDE_SKILL_DIR}/references/plan-template.md` and `draft: <the draft: path, then the last DRAFT: path>`. It returns `DRAFT: <path>`.
 2. Run `plan.sh check "<draft>" "<spec>" "<code-map>"` after every writer return, until it prints `PASS`.
    - `OPEN:` lines: put each to the user, then dispatch the writer with the same five lines plus `answers:` and one line per answer, each `<the OPEN: text> -> <the answer>`.
-   - `FIX:` lines: dispatch the writer with the same five lines plus `fix:` and the script's output.
-   - `UNMAPPED:` lines: first dispatch `viber:plan-mapper` with `spec: <spec>`, `lens: ${CLAUDE_SKILL_DIR}/references/lens-code.md`, `map: <code-map>`, plus `missing:` and those lines; then the writer as for `FIX:` lines.
+   - `FIX: map line <n>: '<path>' is not one repo-relative path` lines: dispatch `viber:plan-mapper` as for `UNMAPPED:` lines, with `fix:` and those lines.
+   - Other `FIX:` lines: dispatch the writer with the same five lines plus `fix:` and the script's output.
+   - `UNMAPPED:` lines: first dispatch `viber:plan-mapper` with `spec: <spec>`, `lens: ${CLAUDE_SKILL_DIR}/references/lens-code.md`, `map: <code-map>`, plus `missing:` and those lines; then step 3 of Map, then the writer as for `FIX:` lines.
    - Fifth failed check in a row: show the user the lines and the draft path, and stop.
    - A `LARGE:` line under `PASS`: ask the Size question with that line, once per run.
 

@@ -38,7 +38,7 @@ The spec is too large to plan as one. The `OVER:` and `LARGE:` lines say by how 
 - Under `OVER:`, the `entries` of the kept `R` sum to no more than those of `BUDGET:`, and so do their `read`. Under `LARGE:` alone, keep about half the `R`.
 - Every other `R` moves to `## Phases`, into a new phase right after the current one (the first `### P<n> - <title>` not ending in ` (built)`), the phases behind it numbered on. No `## Phases` yet: append it as the last section, `### P1 - <title>` with the kept `R` as `- ` lines without ids, then the new phase.
 - The new phase holds, as `- ` lines without ids: each moved `R` whole, then each `D` (with its rejected option and reason) and each line of the other sections that concerns moved `R` only, taken out of its section. A line of the current phase that concerns moved `R` only moves there too. It states no fact twice.
-- Title the current and the new phase by what each builds.
+- Title the current and the new phase by what each builds. Reword the spec's `# ` title, Goal and Tests to the kept `R`.
 - Renumber no `R` and no `D`: a script closes the gaps. A kept line naming a moved one: reword it to stand without that id.
 - A section left with no content loses its heading, bar Goal, Requirements and Out of scope.
 

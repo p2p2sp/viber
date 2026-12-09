@@ -207,10 +207,23 @@ describe("mapFix", () => {
 
   it("names an entry holding two files or no path", () => {
     assert.deepEqual(mapFix("src/a.ts | x | R1\nsrc/a.ts and tests/a.test.ts | x | R1\nsrc/a.ts, src/b.ts | x | R1\n| x | R1\n"), [
-      "FIX: map line 2: 'src/a.ts and tests/a.test.ts' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..'",
-      "FIX: map line 3: 'src/a.ts, src/b.ts' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..'",
-      "FIX: map line 4: '' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..'",
+      "FIX: map line 2: 'src/a.ts and tests/a.test.ts' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..', no glob on a created file",
+      "FIX: map line 3: 'src/a.ts, src/b.ts' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..', no glob on a created file",
+      "FIX: map line 4: '' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..', no glob on a created file",
     ]);
+  });
+});
+
+describe("map entry that is not one path", () => {
+  const draft = "## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n";
+  const tail = "is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..', no glob on a created file";
+
+  it("mapFix names a glob of created files", () => {
+    assert.deepEqual(mapFix("+ src/new/*.test.ts (7 files) | moved tests | R1\n"), [`FIX: map line 1: 'src/new/*.test.ts' ${tail}`]);
+  });
+
+  it("checkMap names a brace group instead of skipping it as a placeholder", () => {
+    assert.deepEqual(checkMap(parsePlan(draft), "src/a.ts | x | R1\ntests/{a,b}.test.ts (2 files) | x | R1\n", TREE), [`FIX: map line 2: 'tests/{a,b}.test.ts' ${tail}`]);
   });
 });
 

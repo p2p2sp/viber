@@ -162,7 +162,8 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
 /**
  * One `FIX:` line per code-map entry no task's Files holds: the writer sees no
  * file the map leaves out, so a dropped entry is a file the build never touches.
- * A glob entry counts as the tree files it matches. An entry naming a decision
+ * A glob entry counts as the tree files it matches. An entry that is not one
+ * path (`notOnePath`) is named as `mapFix` names it, never skipped. An entry naming a decision
  * record the adr agent writes is skipped, whatever its mark: `checkPlan`
  * refuses a task holding it. So is an entry holding a placeholder (`<`, `>`,
  * `{`, `}`, `yyyy`), a name known only when the file is made, which `checkPlan`
@@ -178,7 +179,9 @@ export function checkMap(plan: Plan, map: string, tree: string[], records: strin
   map.split(/\r?\n/).forEach((line, index) => {
     if (line.trim() === "" || line.trimStart().startsWith("#") || phaseOnly(line)) return;
     const path = mapPath(line.split("|")[0]);
-    if (path === "none" || path === "conflict" || path === "met" || path === "" || dropped.has(path)) return;
+    if (path === "none" || path === "conflict" || path === "met" || dropped.has(path)) return;
+    const problem = notOnePath(line);
+    if (problem !== null) return void fix.push(`FIX: map line ${index + 1}: ${problem}`);
     if (isPlaceholder(path)) return;
     if (!/[*?]/.test(path) && isStaged(path, records, tree)) return;
     const files = /[*?]/.test(path) ? tree.filter((file) => globRegex(path).test(file)) : [path];
@@ -196,12 +199,19 @@ export function mapFix(map: string): string[] {
   const fix: string[] = [];
   map.split(/\r?\n/).forEach((line, index) => {
     if (line.trim() === "" || line.trimStart().startsWith("#") || phaseOnly(line)) return;
-    const path = mapPath(line.split("|")[0]);
-    if (path === "none" || path === "conflict" || path === "met") return;
-    const { entries, bad } = fileEntries(path);
-    if (entries.length !== 1 || bad.length > 0) fix.push(`FIX: map line ${index + 1}: '${path}' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..'`);
+    const problem = notOnePath(line);
+    if (problem !== null) fix.push(`FIX: map line ${index + 1}: ${problem}`);
   });
   return fix;
+}
+
+/** The problem of a map entry whose first field is not one path Files takes (a created glob included), `null` for one that is or for `none`, `conflict`, `met`. */
+function notOnePath(line: string): string | null {
+  const raw = line.split("|")[0];
+  const path = mapPath(raw);
+  if (path === "none" || path === "conflict" || path === "met") return null;
+  const { entries, bad } = fileEntries(/^\s*\+/.test(raw) ? `+${path}` : path);
+  return entries.length !== 1 || bad.length > 0 ? `'${path}' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..', no glob on a created file` : null;
 }
 
 /** The path of a map entry's first field: `+` with its blanks, a ` (<n> files)` tail and a leading `./` cut, `\` read as `/`. */

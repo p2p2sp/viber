@@ -36,7 +36,8 @@
  *             records an earlier run of the spec staged.
  *     maps  : one `FIX: map line <n>: <problem>` line per code-map entry
  *             whose first field (read as for `check`) is not one path Files
- *             takes and is not `none`, `conflict` or `met`, and nothing else:
+ *             takes (a `+` glob neither) and is not `none`, `conflict` or
+ *             `met`, and nothing else:
  *             the mapper rewrites it. Else
  *             `PASS`, or one `CONFLICT: <path> | <what the code does> | R<n>`
  *             line per `conflict | ...` entry of the code map (the code
@@ -140,6 +141,8 @@
  *                            adr agent writes (as in Files), or holding a
  *                            placeholder (as in Files), or whose path a
  *                            `Dropped:` line of the draft names, is skipped.
+ *                            An entry that is not one path gets the
+ *                            `FIX: map line` line of `maps`, never skipped.
  *                            The script does not judge a `Dropped:` line:
  *                            `land` carries it into the plan, where the plan
  *                            reviewer holds its item to the spec's Out of
