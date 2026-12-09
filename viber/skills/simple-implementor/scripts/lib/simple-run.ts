@@ -14,13 +14,14 @@ import { buildTimeLine, markBuilt, nextPhase, phaseLeftLine, phasesOf, under, UN
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
+import { TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import { listOf } from "./simple-list.ts";
 import { parseStages, type Stage } from "./simple-stages.ts";
 import { freshState, type State } from "./simple-state.ts";
 
 const CODER = "viber:simple-coder";
-const TESTS_GOAL = "goal: run the full test suite once and fix what the change broke";
-const FIX_GOAL = "goal: fix every finding except the nit ones, then run the full test suite once";
+const TESTS_GOAL = `goal: ${TEST_RUN_GOAL}`;
+const FIX_GOAL = `goal: fix every finding except the nit ones, then ${TEST_RUN_GOAL}`;
 // Returns of one coder step that may be no `DONE` in a row: the second try reads the first one's reason and settles it.
 const MAX_TRIES = 2;
 

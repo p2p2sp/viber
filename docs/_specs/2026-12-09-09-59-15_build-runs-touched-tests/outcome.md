@@ -3,9 +3,9 @@
 ## Tasks
 
 - T1 - Add the shared final test run module with the list subject: done d8e8b65
-- T2 - Send the touched-tests goal in the Simple flow: coder
+- T2 - Send the touched-tests goal in the Simple flow: done
 - T3 - Name the final test run in the Simple flow's END lines: todo
-- T4 - Hand the tasks' Verify commands to final-tester: done
+- T4 - Hand the tasks' Verify commands to final-tester: done 4a5655f
 - T5 - Give the Direct flow's Finish step the touched-tests goal: todo
 - T6 - Reword the full test suite to the tests of the change: done 850e737
 - T7 - State the touched-tests rule in the README and CLAUDE.md: todo
@@ -15,6 +15,12 @@
 ### T1
 
 - decision | the export's name, which the DoD leaves open (it says only "exports the subject") | FINAL_TEST_RUN, in viber/scripts/lib/final-test-run.ts; simple-list.ts keeps its TESTS export as an alias of it, since simple-run.ts imports TESTS
+
+### T2
+
+- decision | R10 no test file in changed: does the build or typecheck still run | it runs; only the test-file run is skipped, the coder returns DONE
+- decision | which files of changed: are test files | the coder judges by the path's name or directory marking a test; no list is given
+- decision | goal line form in the shared module | TEST_RUN_GOAL holds the sentence without `goal: `; simple-run.ts prefixes it, and the fix goal composes it after `fix every finding except the nit ones, then`
 
 ### T4
 

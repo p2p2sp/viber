@@ -195,14 +195,14 @@
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/tests.md
  *              deviations: <dir>/deviations.md
- *              goal: run the full test suite once and fix what the change broke
+ *              goal: run the project's build or typecheck once, then the test files present in changed: once, and fix what the change broke
  *            the fix of the findings, body:
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/fix.md
  *              deviations: <dir>/deviations.md
  *              [mockup: <dir>/prototype.html]
  *              findings: <review file>
- *              goal: fix every finding except the nit ones, then run the full test suite once
+ *              goal: fix every finding except the nit ones, then run the project's build or typecheck once, then the test files present in changed: once, and fix what the change broke
  *            or the writers, one block each, both in one printout when both
  *            are sent:
  *              DISPATCH: viber:memory-writer | id: memory.<seq>
