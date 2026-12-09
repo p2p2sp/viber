@@ -112,10 +112,17 @@ describe("plan.sh split", () => {
   });
 
   it("prints the OVER: lines when the cut map is still past a limit", () => {
-    const big = Array.from({ length: 61 }, (_, index) => `src/f${index}.ts | x | R1`).join("\n");
+    // Changed on purpose: up to a quarter past the limit of 60 passes, so 76 is the first count over.
+    const big = Array.from({ length: 76 }, (_, index) => `src/f${index}.ts | x | R1`).join("\n");
     const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC, [CODE]: `${big}\nsrc/b.ts | y | R2\n`, [TESTS]: "" });
     assert.equal(split.exit, 1);
-    assert.equal(split.stdout, "OVER: the code map holds 61 entries, the limit is 60\n");
+    assert.equal(split.stdout, "OVER: the code map holds 76 entries, the limit is 60\n");
+  });
+
+  it("passes a cut map up to a quarter past a limit", () => {
+    const big = Array.from({ length: 75 }, (_, index) => `src/f${index}.ts | x | R1`).join("\n");
+    const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC, [CODE]: `${big}\nsrc/b.ts | y | R2\n`, [TESTS]: "" });
+    assert.equal(split.exit, 0);
   });
 });
 

@@ -15,6 +15,8 @@ const MAX_CODE_MAP = 60;
 const MAX_TESTS_MAP = 20;
 // The files a writer may open on top of the maps.
 const MAX_READ = 8;
+// Up to a quarter past a limit is planned whole, with no question.
+const past = (value: number, limit: number): boolean => value > Math.floor(limit * 1.25);
 
 const USAGE = [
   "usage: plan.sh paths <spec>",
@@ -116,9 +118,9 @@ function overLines(code: string, tests: string): string[] {
   const entries = mapEntries(code);
   const read = entries.filter((line) => /\|\s*read\s*$/.test(line)).length;
   const over: string[] = [];
-  if (entries.length > MAX_CODE_MAP) over.push(`OVER: the code map holds ${entries.length} entries, the limit is ${MAX_CODE_MAP}`);
-  if (read > MAX_READ) over.push(`OVER: the code map marks ${read} files 'read', the limit is ${MAX_READ}`);
-  if (mapEntries(tests).length > MAX_TESTS_MAP) over.push(`OVER: the tests map holds ${mapEntries(tests).length} entries, the limit is ${MAX_TESTS_MAP}`);
+  if (past(entries.length, MAX_CODE_MAP)) over.push(`OVER: the code map holds ${entries.length} entries, the limit is ${MAX_CODE_MAP}`);
+  if (past(read, MAX_READ)) over.push(`OVER: the code map marks ${read} files 'read', the limit is ${MAX_READ}`);
+  if (past(mapEntries(tests).length, MAX_TESTS_MAP)) over.push(`OVER: the tests map holds ${mapEntries(tests).length} entries, the limit is ${MAX_TESTS_MAP}`);
   return over;
 }
 
@@ -188,7 +190,7 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     if ("exit" in result) return result;
     if (result.lines.length > 0) return ok(result.lines, 1);
     const count = result.plan.tasks.length;
-    return ok(count > LARGE_PLAN ? ["PASS", `LARGE: ${count} tasks, past ${LARGE_PLAN}`] : ["PASS"]);
+    return ok(past(count, LARGE_PLAN) ? ["PASS", `LARGE: ${count} tasks, past ${LARGE_PLAN}`] : ["PASS"]);
   }
 
   if (command === "land" && (args.length === 4 || args.length === 5)) {

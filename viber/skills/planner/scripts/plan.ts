@@ -41,9 +41,9 @@
  *             the mapper rewrites it. Else
  *             `PASS`, or one `CONFLICT: <path> | <what the code does> | R<n>`
  *             line per `conflict | ...` entry of the code map (the code
- *             contradicts that R), then one `OVER:` line per map past its
- *             limit: 60 entries for the code map, 8 of them marked `read`, 20
- *             for the tests map. An entry is a written line that is no `#`
+ *             contradicts that R), then one `OVER:` line per map more than a
+ *             quarter past its limit (rounded down): 60 entries for the code
+ *             map, 8 of them marked `read`, 20 for the tests map. An entry is a written line that is no `#`
  *             comment and whose ids field (the last, ` | read` left out) does
  *             not name a phase (`P<n>`) with no `R<n>`: a later phase's work
  *             is no entry, for `check` and `land` too. Last, under `PASS` too,
@@ -74,7 +74,7 @@
  *             (an R the map still names or below the highest declared, a D
  *             below the highest declared). A second call changes nothing.
  *     check : `PASS`, followed by `LARGE: <n> tasks, past 20` on a plan of
- *             more than 20 tasks; or one line per problem: `OPEN: line <n>:
+ *             more than 25 tasks; or one line per problem: `OPEN: line <n>:
  *             <text>` for an `OPEN:` line of the draft, `UNMAPPED: <path> |
  *             <R ids>` for an `Unmapped:` line of the draft (a file an R needs
  *             that the code map lacks: the planner sends it to the mapper),
