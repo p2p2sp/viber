@@ -67,7 +67,8 @@
  *     split : makes whole a spec from which the spec writer moved R's into a
  *             later phase of `## Phases`. The R and D items still declared
  *             are numbered from 1 in their order, every `R<n>`/`D<n>` outside
- *             `## Phases` following; each code-map entry keeps the R's still
+ *             `## Phases` following (of a `## Code` line only those of its
+ *             ids field); each code-map entry keeps the R's still
  *             declared, renumbered, and goes when none is left. Then `PASS`,
  *             `NOW: P<n> - <title>` (the first phase heading not ending in
  *             ` (built)`) and one `LATER: P<n> - <title>` line per phase
@@ -98,7 +99,8 @@
  *                            spec is covered by some task. Every sub-item
  *                            `R<n>.<k>` of the spec is named in a DoD clause
  *                            of a task covering `R<n>`, unless the code map
- *                            names it in `met` or `none` lines alone.
+ *                            names it only in `met` or `none` lines and
+ *                            entries a `Dropped:` line names.
  *               Files      : repo-relative paths separated by commas. `+`
  *                            marks a file the task creates (absent from the
  *                            tree), `-` one it deletes; an unmarked or `-`

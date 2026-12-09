@@ -43,6 +43,13 @@ describe("spec-check.sh Code", () => {
     assert.deepEqual(done.lines, ["FAIL: line 17: line of Code must be '- <path>[:<lines>] | <what is there today> | <R ids>'"]);
   });
 
+  it("refuses a line of Code whose last field is no R id of the spec", () => {
+    const line = "FAIL: line 17: line of Code must be '- <path>[:<lines>] | <what is there today> | <R ids>'";
+    assert.deepEqual(check(`${REQ}\n## Code\n\n- src/a.ts | x | \n`).lines, [line]);
+    assert.deepEqual(check(`${REQ}\n## Code\n\n- src/a.ts | x | whatever\n`).lines, [line]);
+    assert.deepEqual(check(`${REQ}\n## Code\n\n- src/a.ts | x | R1, R2.1\n`).lines, ["FAIL: line 17: Code names R2, which Requirements does not hold"]);
+  });
+
   it("refuses Code behind Phases", () => {
     const done = check(`${REQ}\n## Phases\n\n### P1 - a\n\n## Code\n\n- src/c.ts | the caller | R1\n`);
     assert.equal(done.status, 1);
@@ -61,6 +68,12 @@ describe("spec-check.sh sub-items", () => {
     assert.deepEqual(check(spec("  - R2.1: the list\n  - R2.3: the feed\n")).lines, ["FAIL: line 12: expected R2.2, found R2.3: number the sub-items of an R from 1 without gaps"]);
     assert.deepEqual(check(spec("  - R1.1: the list\n")).lines, ["FAIL: line 11: expected R2.1, found R1.1: number the sub-items of an R from 1 without gaps"]);
   });
+
+  it("refuses an indented line that opens like a sub-item and is none", () => {
+    assert.deepEqual(check(spec("  - R2.1: the list\n  - R2.3 the feed\n  - R2.2: the export\n")).lines, ["FAIL: line 12: sub-item must be '  - R<n>.<k>: <place or case>'"]);
+    assert.deepEqual(check(spec("  - R2.1:\n")).lines, ["FAIL: line 11: sub-item must be '  - R<n>.<k>: <place or case>'"]);
+    assert.deepEqual(check(spec("  Given a list, R2.1 holds.\n")), { lines: ["PASS"], status: 0 });
+  });
 });
 
 describe("spec-check.sh gap marker", () => {
@@ -72,5 +85,11 @@ describe("spec-check.sh gap marker", () => {
   it("takes the marker named in backticks as a mention", () => {
     assert.deepEqual(check("## Requirements\n\n- R1: The writer ends no line with `[?]`.\n\n## Out of scope\n\n- Nothing.\n"), { lines: ["PASS"], status: 0 });
     assert.equal(check("## Requirements\n\n- R1: The writer ends no line with `[?]`. [?] Which lines?\n\n## Out of scope\n\n- Nothing.\n").status, 1);
+  });
+
+  it("prints a marker in backticks with a question behind it as OPEN", () => {
+    const done = check("## Requirements\n\n- R1: It works. `[?]` How fast?\n\n## Out of scope\n\n- Nothing.\n");
+    assert.deepEqual(done, { lines: ["OPEN: line 9: - R1: It works. `[?]` How fast?"], status: 1 });
+    assert.deepEqual(check(`${REQ}\n## Code\n\n- src/a.ts | does it work? | R1\n`), { lines: ["PASS"], status: 0 });
   });
 });

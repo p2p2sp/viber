@@ -74,7 +74,7 @@ Keep the basis and each variant's label, title, trade-off and surface in the fil
 
 ## Notes
 
-On `settle` only: one HTML comment right after `<!DOCTYPE html>`, replacing one already there, in the language of `notes:`. It holds what `notes:` says and the settled tweak values, nothing of your own. Each label is followed by `- ` lines; leave out a label with nothing under it.
+On `settle` only: one HTML comment right after `<!DOCTYPE html>`, replacing one already there, in the language of `notes:`. It holds what `notes:` says and the settled tweak values, nothing of your own. Write a `-->` of its text as `->`: it would end the comment. Each label is followed by `- ` lines; leave out a label with nothing under it.
 
 ```
 <!-- viber:notes

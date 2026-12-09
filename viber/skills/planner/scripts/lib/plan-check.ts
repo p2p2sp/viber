@@ -260,14 +260,15 @@ export function placeFix(places: string[], map: string): string[] {
 /**
  * One `FIX:` line per sub-item of the spec that no DoD clause of a task
  * covering its R names. A sub-item the map settles with `met` or `none` lines
- * alone needs no clause.
+ * or with entries a `Dropped:` line of the draft names, alone, needs no clause.
  */
 export function checkPlaces(plan: Plan, places: string[], map: string): string[] {
   const plain = new Set<string>();
   const settled = new Set<string>();
+  const dropped = new Set(plan.dropped.map((entry) => mapPath(entry.value.split("|")[0])));
   for (const line of mapEntries(map)) {
-    const kind = line.split("|")[0].trim();
-    for (const id of idsOf(line)) (kind === "met" || kind === "none" ? settled : plain).add(id);
+    const kind = mapPath(line.split("|")[0]);
+    for (const id of idsOf(line)) (kind === "met" || kind === "none" || dropped.has(kind) ? settled : plain).add(id);
   }
   return places.filter((place) => plain.has(place) || !settled.has(place)).flatMap((place) => {
     const named = new RegExp(`(?<![\\w.])${place.replace(".", "\\.")}(?!\\d)`);

@@ -52,6 +52,13 @@ describe("sub-items of an R", () => {
     const map = "src/a.ts | list | R1.1\nmet | src/a.ts | half of it | R1.1\nmet | src/b.ts | all | R1.2\nnone | no code | R1.3\n";
     assert.deepEqual(checkPlaces(plan("R1", "done"), PLACES, map), ["FIX: R1.1 is named in no DoD clause of a task covering R1: name it in the clause that delivers it"]);
   });
+
+  it("wants no clause for a sub-item whose only entries the draft dropped", () => {
+    const map = "src/a.ts | list | R1.1\n+ ./src/b.ts | export | R1.2\nnone | no code | R1.3\n";
+    const dropped = parsePlan("# T\n\nDropped: src/b.ts | the export\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: none (shape)\nTests: none\nSeam: none\nDoD:\n- the list (R1.1)\nVerify: true\n");
+    assert.deepEqual(checkPlaces(dropped, PLACES, map), []);
+    assert.deepEqual(checkPlaces(dropped, PLACES, `${map}src/c.ts | export too | R1.2\n`), ["FIX: R1.2 is named in no DoD clause of a task covering R1: name it in the clause that delivers it"]);
+  });
 });
 
 describe("checkPlan Seam", () => {

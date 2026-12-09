@@ -54,7 +54,8 @@ export interface Split {
 /**
  * A split spec and its code map made whole again. The R and D items the spec
  * still declares are numbered from 1 in their order, every `R<n>`/`D<n>` of
- * the text outside `## Phases` following; a map entry keeps the R's the spec
+ * the text outside `## Phases` following, of a `## Code` line only those of
+ * its ids field (its path and its text are the code's); a map entry keeps the R's the spec
  * still holds and goes when it holds none. `fix` instead, nothing changed,
  * when the split is not one: no R left, an id declared twice, no phase after
  * the current one, or a line outside `## Phases` naming an id that went (an R
@@ -64,6 +65,7 @@ export interface Split {
 export function splitSpec(specText: string, mapText: string): Split | { fix: string[] } {
   const lines = specText.split("\n");
   const inPhases: boolean[] = [];
+  const inCode: boolean[] = [];
   const declared = { R: [] as string[], D: [] as string[] };
   const phases: string[] = [];
   let section = "";
@@ -75,6 +77,7 @@ export function splitSpec(specText: string, mapText: string): Split | { fix: str
     if (fence) fenced = !fenced;
     if (heading) section = heading[1];
     inPhases[index] = section === "Phases";
+    inCode[index] = section === "Code";
     if (fenced || fence) return;
     const item = section === "Requirements" ? /^- (R\d+): /.exec(line) : section === "Decisions" ? /^- (D\d+): /.exec(line) : null;
     if (item) declared[item[1][0] as "R" | "D"].push(item[1]);
@@ -95,14 +98,21 @@ export function splitSpec(specText: string, mapText: string): Split | { fix: str
   const highest = { R: Math.max(0, ...declared.R.map(num)), D: Math.max(0, ...declared.D.map(num)) };
   const gone = (id: string): boolean => num(id) < highest[id[0] as "R" | "D"] || mapped.has(id);
 
-  const spec = lines.map((raw, index) => {
-    if (inPhases[index]) return raw;
-    return raw.replace(/\b[RD]\d+\b/g, (id) => {
+  const renumber = (text: string, index: number): string =>
+    text.replace(/\b[RD]\d+\b/g, (id) => {
       const next = to.get(id);
       if (next !== undefined) return next;
       if (gone(id)) fix.push(`FIX: line ${index + 1}: names ${id}, which ${id[0] === "R" ? "Requirements" : "Decisions"} no longer holds: reword the line to stand without it`);
       return id;
     });
+  const spec = lines.map((raw, index) => {
+    if (inPhases[index]) return raw;
+    if (!inCode[index]) return renumber(raw, index);
+    const fields = bare(raw).split("|");
+    const at = idsField(fields);
+    if (at < 0) return raw;
+    fields[at] = renumber(fields[at], index);
+    return `${fields.join("|")}${raw.endsWith("\r") ? "\r" : ""}`;
   });
   if (fix.length > 0) return { fix };
 

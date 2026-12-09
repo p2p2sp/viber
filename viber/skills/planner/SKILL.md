@@ -30,7 +30,7 @@ Ask the Conflict question once per `CONFLICT:` line, up to 4 in one `AskUserQues
 
 1. Dispatch `viber:spec-writer` with `spec: <spec>`, `fix:` and one line per other answer, `<the CONFLICT: line> -> <Follow the code, or the user's own text>`. It returns `SPEC: <path>`.
 2. Run `"${CLAUDE_PLUGIN_ROOT}/skills/spec/scripts/spec-check.sh" "<spec>"`. Lines other than `PASS`: the writer with `spec: <spec>`, `fix:` and those lines, then this step again. Third writer fix in a row: show the user the lines and stop.
-3. Run `plan.sh paths "<spec>"` again. Dispatch `viber:plan-mapper` with `spec: <spec>`, `lens: ${CLAUDE_SKILL_DIR}/references/lens-code.md`, `map: <code-map>`, plus `respec:` and the ids of the `R` those lines name; on an `adr:` line `viber:adr` beside it, as in step 2 of Map. Then step 3 of Map again.
+3. Run `plan.sh paths "<spec>"` again. Dispatch in one message `viber:plan-mapper` with `spec: <spec>`, `lens: ${CLAUDE_SKILL_DIR}/references/lens-code.md`, `map: <code-map>`, plus `respec:` and the ids of the `R` those lines name, and the tests mapper of step 2 of Map; on an `adr:` line `viber:adr` beside them. Then step 3 of Map again and on from there (step 4, then the Draft step), also when this step began in Draft or Land: the ADR answers and a draft written before it are void, the Draft step starts with `draft: <the draft: path>`.
 
 A `CONFLICT:` line on an `R` this step reworded twice: show the user the lines and stop.
 

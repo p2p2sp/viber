@@ -90,6 +90,15 @@ describe("plan.sh split", () => {
     assert.equal(split.files.get(CODE), "src/a.ts | x | R1 | read\nsrc/c.ts | z | R2\n# src/d.ts | no entry\nmet | src/e.ts | does it | R2\n");
   });
 
+  it("renumbers only the ids field of a line of Code", () => {
+    const coded = SPLIT_SPEC.replace("## Phases", "## Code\n\n- src/R3.ts:10 | the client of D2 | R1, R3\n\n## Phases");
+    const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: coded, [CODE]: MAP, [TESTS]: "" });
+    assert.equal(split.exit, 0);
+    assert.match(split.files.get(SPEC) ?? "", /\n- src\/R3\.ts:10 \| the client of D2 \| R1, R2\n/);
+    const gone = run(["split", SPEC, CODE, TESTS], { [SPEC]: coded.replace("R1, R3\n", "R2\n"), [CODE]: MAP, [TESTS]: "" });
+    assert.equal(gone.stdout, "FIX: line 18: names R2, which Requirements no longer holds: reword the line to stand without it\n");
+  });
+
   it("changes nothing on its own result", () => {
     const first = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC, [CODE]: MAP, [TESTS]: "" });
     const second = run(["split", SPEC, CODE, TESTS], Object.fromEntries(first.files));

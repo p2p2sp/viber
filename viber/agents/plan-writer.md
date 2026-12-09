@@ -30,7 +30,7 @@ Write the result to `draft:`. When a plan-mode notice names a plan file as yours
 - A mechanical change the code map gives as groups: one task adding the new form beside the old, one task per group moving its files over, one last task deleting the old form, blocked by all of those.
 - A coder finishes a task in one context. A task carrying two behaviours: split it by behaviour. Never split one behaviour to make a task smaller.
 - Every `R` of the spec is delivered by the `DoD` of a task covering it. A task delivers nothing the spec lacks.
-- An `R` with sub-items (`R<n>.<k>`): `Covers` names `R<n>`, and the `DoD` clause delivering a sub-item names it as `R<n>.<k>`. A sub-item the code map gives only `met` or `none` lines needs no clause.
+- An `R` with sub-items (`R<n>.<k>`): `Covers` names `R<n>`, and the `DoD` clause delivering a sub-item names it as `R<n>.<k>`. A sub-item the code map gives only `met` or `none` lines, or entries a `Dropped:` line names, needs no clause of its own.
 - The spec's `## Phases` is no work of this plan: no task, clause or `Unmapped:` line for a behaviour only that section states. A `fix:` line on a map entry no `R` needs is answered by no task.
 - An `R` ending in `[REMOVES - reason: ...]` (in an old spec `[REMOVED - reason: ...]`) or in `[CHANGED - was: ...]` is work a task must deliver, never a requirement struck from the spec.
 - No task tells its coder to stage, commit, push or otherwise change git state: the build commits each task's files.
@@ -54,6 +54,6 @@ Write the result to `draft:`. When a plan-mode notice names a plan file as yours
 - A decision record an `R` asks for is a file like any other, until a `fix:` line says the planner's adr agent writes it: then drop its entry and any clause on it, and keep the `R` in `Covers`.
 - A decision the spec does not settle: one `OPEN: <question>` line above `## Tasks`, never your own answer.
 - A `conflict` entry of the code map is settled by the user: plan the spec as written, no `OPEN:` line for it.
-- A `met` entry of the code map: the code already does that `R`, so no task changes code for it. The `R` stays in the `Covers` of the task whose behaviour reaches it, delivered by one `DoD` clause a test of that task proves.
+- A `met` entry of the code map: the code already does that `R`, so no task changes code for it. The `R` stays in the `Covers` of the task whose behaviour reaches it, delivered by one `DoD` clause a test of that task proves; an `R` whose sub-items are all `met` gets that one clause too, naming none.
 - A code-map entry whose change the spec puts out of scope: no task holds its file, and one line `Dropped: <its path, as the map writes it> | <the Out of scope item, in the spec's words>` above `## Tasks`. The line stays in the plan and the reviewer holds it to the spec: never write one for an entry an `R` needs, and never to silence a `fix:` line on the map. Never an `OPEN:` line for it, never an edit of the map. A map line starting with `#` is no entry.
 - A file an `R` needs that the code map lacks: one line `Unmapped: <its path> | <R ids>` above `## Tasks`, and the rest planned as the map stands. The planner's mapper answers it: never an `OPEN:` line for it, never an edit of the map, never a return other than `DRAFT:`, and never a line for a path a `#` line of the map names.

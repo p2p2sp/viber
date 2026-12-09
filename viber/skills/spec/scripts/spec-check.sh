@@ -5,7 +5,8 @@
 #   stdout : "PASS", or one line per problem:
 #              "FAIL: line <n>: <problem>"   a structural defect
 #              "OPEN: line <n>: <text>"      a line carrying the gap marker [?];
-#                                            written in backticks it is a mention
+#                                            in backticks, with no "?" behind
+#                                            it, it is a mention
 #   exit   : 0 pass, 1 problems found, 2 bad usage or unreadable file
 # Dependencies: bash 3.2+ only.
 
@@ -38,13 +39,15 @@ req_re='^- R([0-9]+): [^[:space:]]'
 dec_re='^- D([0-9]+): [^[:space:]]'
 # A place or case of an R: an indented sub-item under it.
 sub_re='^[[:space:]]+- R([0-9]+)[.]([0-9]+): [^[:space:]]'
+# An indented line that opens like a sub-item: one that is none reaches no place gate.
+sub_like_re='^[[:space:]]+- R[0-9]+[.]'
 phase_re='^### P([0-9]+) - [^[:space:]]'
 h3_re='^###'
 # directory/.../name.ext, the extension starting with a letter so "1/2.5" passes.
 path_re='^(~|\.{1,2})?/?([A-Za-z0-9_.@-]+/)+[A-Za-z0-9_.-]*\.[A-Za-z][A-Za-z0-9]*$'
 # A line of Code: a path, what is there today, the R ids.
-code_re='^- [^|]+[|].+[|][^|]+$'
-# The gap marker in backticks: a spec naming the marker, not a gap.
+code_re='^- [^|]+[|].+[|] *R[0-9]+([.][0-9]+)?([ ,]+R[0-9]+([.][0-9]+)?)* *$'
+# The gap marker in backticks: a spec naming the marker, not a gap, unless a question follows it.
 mention='`[?]`'
 
 problems=0
@@ -160,12 +163,16 @@ while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in *"{{"* | *"}}"*) fail "$n" "template placeholder left" ;; esac
 
   plain=${line//"$mention"/}
-  case "$plain" in
-  *"[?]"*)
+  behind=""
+  case "$line" in *"$mention"*) behind=${line#*"$mention"} ;; esac
+  behind=${behind//"$mention"/}
+  gap=0
+  case "$plain" in *"[?]"*) gap=1 ;; esac
+  case "$behind" in *"?"*) gap=1 ;; esac
+  if [ "$gap" -eq 1 ]; then
     echo "OPEN: line $n: $line"
     problems=$((problems + 1))
-    ;;
-  esac
+  fi
 
   if [[ "$line" =~ $item_re ]]; then
     if [ "$section" = "Requirements" ]; then
@@ -180,6 +187,8 @@ while IFS= read -r line || [ -n "$line" ]; do
     want="R$((next_r - 1)).$next_s"
     [ "R${BASH_REMATCH[1]}.${BASH_REMATCH[2]}" = "$want" ] || fail "$n" "expected $want, found R${BASH_REMATCH[1]}.${BASH_REMATCH[2]}: number the sub-items of an R from 1 without gaps"
     next_s=$((next_s + 1))
+  elif [ "$section" = "Requirements" ] && [[ "$line" =~ $sub_like_re ]]; then
+    fail "$n" "sub-item must be '  - R<n>.<k>: <place or case>'"
   elif [[ ! "$line" =~ $indent_re ]]; then
     # The plan and the build read these two sections by item: any other line reaches no task.
     case "$section" in
@@ -190,7 +199,16 @@ while IFS= read -r line || [ -n "$line" ]; do
 
   # Code is the one section that names files: the mapper starts from its lines.
   if [ "$section" = "Code" ]; then
-    [[ "$line" =~ $code_re ]] || fail "$n" "line of Code must be '- <path>[:<lines>] | <what is there today> | <R ids>'"
+    if [[ "$line" =~ $code_re ]]; then
+      ids=${line##*|}
+      for id in ${ids//,/ }; do
+        r=${id#R}
+        r=$((10#${r%%.*}))
+        [ "$r" -ge 1 ] && [ "$r" -lt "$next_r" ] || fail "$n" "Code names R$r, which Requirements does not hold"
+      done
+    else
+      fail "$n" "line of Code must be '- <path>[:<lines>] | <what is there today> | <R ids>'"
+    fi
     continue
   fi
 
