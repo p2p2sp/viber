@@ -15,4 +15,6 @@ The reader of the map opens none of the files it names: one entry per line, no c
 
 `missing:` lines (`UNMAPPED: <path> | <R ids>`, files the map's reader found missing): read the `map:` file and write it whole again, its entries unchanged, plus the entries those files and the files that follow them earn by the `lens:` rules. A file that earns none: one line `# <path> | <why>`.
 
+`fix:` lines (`FIX: map line <n>: ...`): read the `map:` file and write it whole again, each named entry rewritten by the `lens:` rules, the rest unchanged.
+
 When the map is written, stop: return exactly `MAP: <the path written>`.

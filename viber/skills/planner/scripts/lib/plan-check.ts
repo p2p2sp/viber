@@ -128,9 +128,13 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
       const parts = seam.split("|").map((part) => part.trim());
       // The test side takes several files separated by commas, each with an optional ` (<note>)` behind it: a path holds no blank, so the note is never part of one.
       const testFiles = (parts[1] ?? "").replace(/\s+\([^()]*\)(?=\s*(,|$))/g, "").split(",").map((part) => part.trim().replace(/^\.\//, ""));
-      const unlisted = testFiles.filter((file) => !files.entries.some((entry) => entry.kind !== "glob" && entry.path === file));
-      if (parts.length !== 2 || parts[0] === "" || testFiles.includes("")) say("Seam must be '<public entry> | <test file>' or 'none'");
-      else if (unlisted.length > 0) for (const file of unlisted) say(`Seam names the test file '${file}', which Files does not list`);
+      const listed = (file: string): boolean => files.entries.some((entry) => entry.kind !== "glob" && entry.path === file);
+      // A test the task only runs is no Files entry: the tree holds it or an earlier task creates it.
+      const unlisted = testFiles.filter((file) => !listed(file) && !held.has(file) && !created.has(file));
+      if (parts.length > 2) say(`Seam holds ${parts.length - 1} '|': write every public entry before one '|' and every test file after it, each separated by commas`);
+      else if (parts.length !== 2 || parts[0] === "" || testFiles.includes("")) say("Seam must be '<public entry> | <test file>' or 'none'");
+      else if (unlisted.length > 0) for (const file of unlisted) say(`Seam names the test file '${file}', which Files does not list and the tree does not hold: add it to Files as '+${file}' or correct the path`);
+      else if (required && !testFiles.some(listed)) say("TDD required writes a test, and Files lists no test file of Seam: add the one this task writes or changes");
       else if (reason === "repro" && !testFiles.some((file) => held.has(file))) say(`TDD none (repro) needs the failing test in the tree, and '${testFiles.join(", ")}' is not there`);
     }
 
@@ -179,6 +183,23 @@ export function checkMap(plan: Plan, map: string, tree: string[], records: strin
     if (!/[*?]/.test(path) && isStaged(path, records, tree)) return;
     const files = /[*?]/.test(path) ? tree.filter((file) => globRegex(path).test(file)) : [path];
     if (files.some((file) => !owned.has(file))) fix.push(`FIX: map line ${index + 1}: no task's Files holds '${path}': add it to the task whose DoD changes it`);
+  });
+  return fix;
+}
+
+/**
+ * One `FIX:` line per code-map entry whose first field is not one repo-relative
+ * path, as `Files` takes one: no task could hold it. `none`, `conflict` and
+ * `met` are no path.
+ */
+export function mapFix(map: string): string[] {
+  const fix: string[] = [];
+  map.split(/\r?\n/).forEach((line, index) => {
+    if (line.trim() === "" || line.trimStart().startsWith("#") || phaseOnly(line)) return;
+    const path = mapPath(line.split("|")[0]);
+    if (path === "none" || path === "conflict" || path === "met") return;
+    const { entries, bad } = fileEntries(path);
+    if (entries.length !== 1 || bad.length > 0) fix.push(`FIX: map line ${index + 1}: '${path}' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..'`);
   });
   return fix;
 }

@@ -4,7 +4,7 @@
  */
 
 import { adrLines, dropRecords } from "./plan-adr.ts";
-import { LARGE_PLAN, checkMap, checkPlan, mapEntries } from "./plan-check.ts";
+import { LARGE_PLAN, checkMap, checkPlan, mapEntries, mapFix } from "./plan-check.ts";
 import { blockers, isIntegration, modelOf, orderOf, wavesOf } from "./plan-order.ts";
 import { parsePlan, specIds, type Plan, type Task } from "./plan-parse.ts";
 import { sizeLines, splitSpec } from "./plan-split.ts";
@@ -156,6 +156,9 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     if (tests === null) return refuse(`plan.sh: cannot read ${args[1]}`);
     // A `conflict` entry is the mapper's proof that the code contradicts an R: the user's to settle before any task is cut.
     // A `met` entry is its proof that the code already does an R: nothing to settle, the user is only told.
+    // An entry that is no path is the mapper's to rewrite, before the user is asked anything.
+    const fix = mapFix(code);
+    if (fix.length > 0) return ok(fix, 1);
     const held = [...marked(code, "conflict", "CONFLICT"), ...overLines(code, tests)];
     const met = marked(code, "met", "MET");
     return held.length > 0 ? ok([...held, ...met], 1) : ok(["PASS", ...met]);

@@ -34,7 +34,11 @@
  *             decision records in, and `stamp: <yyyyMMddHHmmss>`, the local
  *             time that names them. Creates nothing; removes <work>/adr, the
  *             records an earlier run of the spec staged.
- *     maps  : `PASS`, or one `CONFLICT: <path> | <what the code does> | R<n>`
+ *     maps  : one `FIX: map line <n>: <problem>` line per code-map entry
+ *             whose first field (read as for `check`) is not one path Files
+ *             takes and is not `none`, `conflict` or `met`, and nothing else:
+ *             the mapper rewrites it. Else
+ *             `PASS`, or one `CONFLICT: <path> | <what the code does> | R<n>`
  *             line per `conflict | ...` entry of the code map (the code
  *             contradicts that R), then one `OVER:` line per map past its
  *             limit: 60 entries for the code map, 8 of them marked `read`, 20
@@ -112,10 +116,14 @@
  *                            integration-tests and the like) or holds
  *                            `.integration.`.
  *               Seam       : `<public entry> | <test file>` or `none`; not
- *                            none on TDD required or none (repro). Several
- *                            test files go separated by commas, each with an
- *                            optional ` (<note>)` behind it; each is a Files
- *                            entry, on repro at least one is in the tree.
+ *                            none on TDD required or none (repro). One `|`:
+ *                            several entries go before it, several test files
+ *                            after it, separated by commas, each file with an
+ *                            optional ` (<note>)` behind it. Each file is a
+ *                            Files entry, in the tree or created by an earlier
+ *                            task (a test the task only runs); on TDD
+ *                            required at least one is a Files entry, on repro
+ *                            at least one is in the tree.
  *               UI         : names of the ui-designer skill's references
  *                            separated by commas: accessibility, app-shell,
  *                            cards, color, data-display, forms, icons,
@@ -198,7 +206,7 @@
  *   stderr : one line naming the cause when the exit is 2, the usage on a
  *            call that matches no subcommand.
  *   exit   : 0 on PASS, LANDED, for sizes, order, adr, drop (also with a `MISSING:` line) and paths; 1 with CONFLICT, OVER, OPEN, UNMAPPED or
- *            FIX lines; 2 on bad usage, an <issue> that is none, an unreadable or unwritable file, a
+ *            FIX lines (of `maps` too); 2 on bad usage, an <issue> that is none, an unreadable or unwritable file, a
  *            spec with no R item or a plan with no task (stdout empty).
  */
 

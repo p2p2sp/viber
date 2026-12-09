@@ -59,6 +59,30 @@ describe("plan.sh land Unmapped", () => {
   });
 });
 
+// A map entry that is no path goes back to the mapper before the user is asked about a conflict.
+describe("plan.sh maps FIX", () => {
+  const maps = (code: string) => {
+    const files = new Map([[`${ROOT}/code.md`, code], [`${ROOT}/tests.md`, ""]]);
+    const result = runPlan(["maps", `${ROOT}/code.md`, `${ROOT}/tests.md`], ROOT, {
+      fs: { readText: (path) => files.get(path) ?? null, writeText: () => true, list: () => [], remove: () => {} },
+      tree: { root: () => ROOT, files: () => [] },
+      clock: { now: () => new Date(0) },
+    });
+    return { stdout: result.stdout, exit: result.exit };
+  };
+
+  it("prints only the FIX: lines of an entry naming two files", () => {
+    assert.deepEqual(maps("src/a.ts and src/b.ts | x | R1\nconflict | src/a.ts | does z | R1\n"), {
+      stdout: "FIX: map line 1: 'src/a.ts and src/b.ts' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..'\n",
+      exit: 1,
+    });
+  });
+
+  it("passes a map of paths", () => {
+    assert.deepEqual(maps("src/a.ts | x | R1\nmet | src/a.ts | does it | R1\n"), { stdout: "PASS\nMET: src/a.ts | does it | R1\n", exit: 0 });
+  });
+});
+
 /** `plan.sh adr` over a fake adr directory: the names listed and the text of each. */
 function adr(files: Record<string, string>): { stdout: string; exit: number } {
   const dir = `${ROOT}/.temp/viber/run1/adr`;

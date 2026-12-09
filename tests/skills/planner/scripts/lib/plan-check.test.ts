@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { checkMap, checkPlan, mapEntries, UI_REFS } from "../../../../../viber/skills/planner/scripts/lib/plan-check.ts";
+import { checkMap, checkPlan, mapEntries, mapFix, UI_REFS } from "../../../../../viber/skills/planner/scripts/lib/plan-check.ts";
 import { parsePlan } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 
 const TREE = ["src/a.ts", "tests/a.test.ts", "tests/b.test.ts", "app/(shop)/cart.test.ts"];
@@ -35,11 +35,24 @@ describe("checkPlan Seam", () => {
     assert.deepEqual(fixes("run() | app/(shop)/cart.test.ts (real side)", "src/a.ts, app/(shop)/cart.test.ts"), []);
   });
 
-  it("names each test file Files does not list", () => {
+  // Changed on purpose: a test the task only runs is no Files entry, so only a file neither listed nor in the tree is named.
+  it("names each test file neither Files nor the tree holds", () => {
     assert.deepEqual(fixes("run() | tests/a.test.ts (fake side), tests/c.test.ts, tests/d.test.ts"), [
-      "FIX: T1: Seam names the test file 'tests/c.test.ts', which Files does not list",
-      "FIX: T1: Seam names the test file 'tests/d.test.ts', which Files does not list",
+      "FIX: T1: Seam names the test file 'tests/c.test.ts', which Files does not list and the tree does not hold: add it to Files as '+tests/c.test.ts' or correct the path",
+      "FIX: T1: Seam names the test file 'tests/d.test.ts', which Files does not list and the tree does not hold: add it to Files as '+tests/d.test.ts' or correct the path",
     ]);
+  });
+
+  it("takes a test file the task only runs: in the tree, or created by an earlier task", () => {
+    assert.deepEqual(fixes("run() | tests/a.test.ts, tests/b.test.ts", "src/a.ts, tests/a.test.ts"), []);
+    assert.deepEqual(fixes("run() | tests/b.test.ts", "src/a.ts", "none (refactor)"), []);
+    const task = (num: number, files: string, seam: string) => `### T${num} - a\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: none (refactor)\nTests: unit\nSeam: ${seam}\nDoD:\n- done\nVerify: true\n`;
+    const draft = `# T\n\n## Tasks\n\n${task(1, "src/a.ts, +tests/new.test.ts", "run() | tests/new.test.ts")}\n${task(2, "src/a.ts", "run() | tests/new.test.ts")}`;
+    assert.deepEqual(checkPlan(parsePlan(draft), new Set(["R1"]), TREE).fix, []);
+  });
+
+  it("on TDD required wants one Seam test file in Files", () => {
+    assert.deepEqual(fixes("run() | tests/b.test.ts", "src/a.ts"), ["FIX: T1: TDD required writes a test, and Files lists no test file of Seam: add the one this task writes or changes"]);
   });
 
   it("refuses a missing side or an empty test file", () => {
@@ -47,7 +60,13 @@ describe("checkPlan Seam", () => {
     assert.deepEqual(fixes("tests/a.test.ts"), shape);
     assert.deepEqual(fixes("| tests/a.test.ts"), shape);
     assert.deepEqual(fixes("run() | tests/a.test.ts,"), shape);
-    assert.deepEqual(fixes("run() | a | tests/a.test.ts"), shape);
+  });
+
+  // Changed on purpose: a second '|' gets its own line, the pairs a writer makes of several entries.
+  it("refuses a second '|', naming the one form", () => {
+    const pipes = (n: number) => [`FIX: T1: Seam holds ${n} '|': write every public entry before one '|' and every test file after it, each separated by commas`];
+    assert.deepEqual(fixes("run() | a | tests/a.test.ts"), pipes(2));
+    assert.deepEqual(fixes("run() | tests/a.test.ts, stop() | tests/b.test.ts"), pipes(2));
   });
 
   it("on repro wants one of the test files in the tree", () => {
@@ -181,6 +200,20 @@ describe("map entry of a later phase only", () => {
 });
 
 // The plan writer names a map entry whose change the spec puts out of scope in a `Dropped:` line: no task holds that file.
+describe("mapFix", () => {
+  it("passes a path, a created path, a glob group and the entries that are no path", () => {
+    assert.deepEqual(mapFix("# Code map\nsrc/a.ts | x | R1 | read\n+ src/new.ts | y | R1\nsrc/*.ts (3 files) | rename | R1\nnone | no code | R2\nconflict | src/a.ts | does z | R1\nmet | src/a.ts | does it | R1\nsrc/a b.ts | later | P2\n"), []);
+  });
+
+  it("names an entry holding two files or no path", () => {
+    assert.deepEqual(mapFix("src/a.ts | x | R1\nsrc/a.ts and tests/a.test.ts | x | R1\nsrc/a.ts, src/b.ts | x | R1\n| x | R1\n"), [
+      "FIX: map line 2: 'src/a.ts and tests/a.test.ts' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..'",
+      "FIX: map line 3: 'src/a.ts, src/b.ts' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..'",
+      "FIX: map line 4: '' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..'",
+    ]);
+  });
+});
+
 describe("checkMap dropped entry", () => {
   const tasks = `## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
   const map = "src/a.ts | x | R1\n+src/b.ts | out of scope | R1\n";
