@@ -5,13 +5,14 @@
  * call changed, the spec-implementor skill mirrors them with the task-list tools.
  */
 
+import { FINAL_TEST_RUN } from "../../../../scripts/lib/final-test-run.ts";
 import { configPath, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
 import { runOf, type Ctx, type Step } from "./build-state.ts";
 
 // The close steps in run order. A fix step belongs to the check it repairs. The writers of one step have an entry each, told by the prefix of their ids.
 const CLOSE: Array<{ subject: string; steps: Step[]; id?: string }> = [
   { subject: "Final review", steps: ["final-review", "final-fix"] },
-  { subject: "Final test run", steps: ["tests", "test-fix"] },
+  { subject: FINAL_TEST_RUN, steps: ["tests", "test-fix"] },
   { subject: "Update project memory", steps: ["writers"], id: "memory." },
   { subject: "Update project rules", steps: ["writers"], id: "rules." },
   { subject: "Write QA scenarios", steps: ["writers"], id: "qa." },

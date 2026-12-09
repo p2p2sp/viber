@@ -5,12 +5,19 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { FINAL_TEST_RUN } from "../../../../../viber/scripts/lib/final-test-run.ts";
 import { listOf } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-list.ts";
 import { fakeCtx, fakeFs, ROOT } from "../../../../fake-ports.ts";
 
 const list = (yaml: string | null): string[] => listOf(fakeCtx({ fs: fakeFs(yaml === null ? {} : { [`${ROOT}/.claude/viber.yml`]: yaml }) }));
 
 describe("listOf", () => {
+  it("prints the final test run entry under the subject of the shared module", () => {
+    assert.equal(FINAL_TEST_RUN, "Final test run");
+    assert.ok(listOf(fakeCtx({ fs: fakeFs({}), step: "tests" })).includes(`in_progress | ${FINAL_TEST_RUN}`));
+    assert.ok(listOf(fakeCtx({ fs: fakeFs({}), step: "test-fix" })).includes(`in_progress | ${FINAL_TEST_RUN}`));
+  });
+
   it("no config: the rules writer, no QA writer, no extensions", () => {
     assert.deepEqual(list(null), ["pending | Final review", "pending | Final test run", "pending | Update project memory", "pending | Update project rules", "pending | Finalize"]);
   });

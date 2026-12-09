@@ -1,6 +1,6 @@
 /*
  * simple-list.ts - the session's task list as a function of the run's state:
- * one entry a stage, one the full test run, one the code review, one the fix
+ * one entry a stage, one the final test run, one the code review, one the fix
  * of its findings, one the memory writer, one the rules writer unless
  * `build.rules` is `false`, one the extensions with a `build.extensions` step,
  * one the finalizer and the commit after it. A coder
@@ -9,10 +9,11 @@
  * with the task-list tools.
  */
 
+import { FINAL_TEST_RUN } from "../../../../scripts/lib/final-test-run.ts";
 import type { Stage } from "./simple-stages.ts";
 import type { State } from "./simple-state.ts";
 
-export const TESTS = "Final test run";
+export const TESTS = FINAL_TEST_RUN;
 export const REVIEW = "Code review";
 export const FIX = "Fix review findings";
 export const MEMORY = "Update project memory";

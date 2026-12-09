@@ -2,12 +2,12 @@
   "base": "d909a58f318b4455283d3cc40547d711fe6cea64",
   "tasks": {
     "1": {
-      "state": "review",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 2,
-      "open": "T1.review.2",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
@@ -57,20 +57,22 @@
       "notes": []
     },
     "4": {
-      "state": "coder",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T4.coder.1",
+      "seq": 2,
+      "open": "T4.review.2",
       "after": [],
       "extra": [],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T4-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the file holds the command alone, not the Verify field with its result | each line is the text before the first \" => \" of the Verify field, trimmed; a task with no Verify adds none"
+      ]
     },
     "5": {
       "state": "todo",
@@ -101,7 +103,7 @@
       "extra": [
         "docs/_specs/2026-12-09-09-59-15_build-runs-touched-tests/work/blocked/T6.md.1.log"
       ],
-      "sha": null,
+      "sha": "850e737d2afdc7c32b39eb98ee46e0df6c4776f4",
       "fix": null,
       "previous": null,
       "report": null,

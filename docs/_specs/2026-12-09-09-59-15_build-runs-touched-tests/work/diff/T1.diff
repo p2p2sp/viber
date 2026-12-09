@@ -1,0 +1,82 @@
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-list.test.ts b/tests/skills/spec-implementor/scripts/lib/build-list.test.ts
+index 99b0f857..4abe03e7 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-list.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-list.test.ts
+@@ -5,12 +5,19 @@
+ 
+ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
++import { FINAL_TEST_RUN } from "../../../../../viber/scripts/lib/final-test-run.ts";
+ import { listOf } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-list.ts";
+ import { fakeCtx, fakeFs, ROOT } from "../../../../fake-ports.ts";
+ 
+ const list = (yaml: string | null): string[] => listOf(fakeCtx({ fs: fakeFs(yaml === null ? {} : { [`${ROOT}/.claude/viber.yml`]: yaml }) }));
+ 
+ describe("listOf", () => {
++  it("prints the final test run entry under the subject of the shared module", () => {
++    assert.equal(FINAL_TEST_RUN, "Final test run");
++    assert.ok(listOf(fakeCtx({ fs: fakeFs({}), step: "tests" })).includes(`in_progress | ${FINAL_TEST_RUN}`));
++    assert.ok(listOf(fakeCtx({ fs: fakeFs({}), step: "test-fix" })).includes(`in_progress | ${FINAL_TEST_RUN}`));
++  });
++
+   it("no config: the rules writer, no QA writer, no extensions", () => {
+     assert.deepEqual(list(null), ["pending | Final review", "pending | Final test run", "pending | Update project memory", "pending | Update project rules", "pending | Finalize"]);
+   });
+diff --git a/viber/scripts/lib/final-test-run.ts b/viber/scripts/lib/final-test-run.ts
+new file mode 100644
+index 00000000..e65cb863
+--- /dev/null
++++ b/viber/scripts/lib/final-test-run.ts
+@@ -0,0 +1,7 @@
++/*
++ * final-test-run.ts - the subject of the final test run in the task lists of
++ * the Full and the Simple flow. build-list.ts and simple-list.ts print it, so
++ * both lists name the step the same way. No import: the module is a constant.
++ */
++
++export const FINAL_TEST_RUN = "Final test run";
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-list.ts b/viber/skills/simple-implementor/scripts/lib/simple-list.ts
+index f4849b0e..b8cfc646 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-list.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-list.ts
+@@ -1,6 +1,6 @@
+ /*
+  * simple-list.ts - the session's task list as a function of the run's state:
+- * one entry a stage, one the full test run, one the code review, one the fix
++ * one entry a stage, one the final test run, one the code review, one the fix
+  * of its findings, one the memory writer, one the rules writer unless
+  * `build.rules` is `false`, one the extensions with a `build.extensions` step,
+  * one the finalizer and the commit after it. A coder
+@@ -9,10 +9,11 @@
+  * with the task-list tools.
+  */
+ 
++import { FINAL_TEST_RUN } from "../../../../scripts/lib/final-test-run.ts";
+ import type { Stage } from "./simple-stages.ts";
+ import type { State } from "./simple-state.ts";
+ 
+-export const TESTS = "Final test run";
++export const TESTS = FINAL_TEST_RUN;
+ export const REVIEW = "Code review";
+ export const FIX = "Fix review findings";
+ export const MEMORY = "Update project memory";
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-list.ts b/viber/skills/spec-implementor/scripts/lib/build-list.ts
+index b7276c5f..8218e55c 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-list.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-list.ts
+@@ -5,13 +5,14 @@
+  * call changed, the spec-implementor skill mirrors them with the task-list tools.
+  */
+ 
++import { FINAL_TEST_RUN } from "../../../../scripts/lib/final-test-run.ts";
+ import { configPath, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
+ import { runOf, type Ctx, type Step } from "./build-state.ts";
+ 
+ // The close steps in run order. A fix step belongs to the check it repairs. The writers of one step have an entry each, told by the prefix of their ids.
+ const CLOSE: Array<{ subject: string; steps: Step[]; id?: string }> = [
+   { subject: "Final review", steps: ["final-review", "final-fix"] },
+-  { subject: "Final test run", steps: ["tests", "test-fix"] },
++  { subject: FINAL_TEST_RUN, steps: ["tests", "test-fix"] },
+   { subject: "Update project memory", steps: ["writers"], id: "memory." },
+   { subject: "Update project rules", steps: ["writers"], id: "rules." },
+   { subject: "Write QA scenarios", steps: ["writers"], id: "qa." },

@@ -2,12 +2,12 @@
 
 ## Tasks
 
-- T1 - Add the shared final test run module with the list subject: review
+- T1 - Add the shared final test run module with the list subject: done
 - T2 - Send the touched-tests goal in the Simple flow: todo
 - T3 - Name the final test run in the Simple flow's END lines: todo
-- T4 - Hand the tasks' Verify commands to final-tester: coder
+- T4 - Hand the tasks' Verify commands to final-tester: review
 - T5 - Give the Direct flow's Finish step the touched-tests goal: todo
-- T6 - Reword the full test suite to the tests of the change: done
+- T6 - Reword the full test suite to the tests of the change: done 850e737
 - T7 - State the touched-tests rule in the README and CLAUDE.md: todo
 
 ## Notes
@@ -15,6 +15,10 @@
 ### T1
 
 - decision | the export's name, which the DoD leaves open (it says only "exports the subject") | FINAL_TEST_RUN, in viber/scripts/lib/final-test-run.ts; simple-list.ts keeps its TESTS export as an alias of it, since simple-run.ts imports TESTS
+
+### T4
+
+- decision | the file holds the command alone, not the Verify field with its result | each line is the text before the first " => " of the Verify field, trimmed; a task with no Verify adds none
 
 ### T6
 
