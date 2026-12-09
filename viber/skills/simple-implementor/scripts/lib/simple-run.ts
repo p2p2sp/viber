@@ -14,7 +14,7 @@ import { buildTimeLine, markBuilt, nextPhase, phaseLeftLine, phasesOf, under, UN
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
-import { TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
+import { FIXED_AND_RAN, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import { listOf } from "./simple-list.ts";
 import { parseStages, type Stage } from "./simple-stages.ts";
 import { freshState, type State } from "./simple-state.ts";
@@ -98,7 +98,7 @@ function send(ctx: Ctx): void {
     return;
   }
   const common = [`changed: ${changedFile(ctx)}`, `blocked: ${blockedFile(ctx)}`, `deviations: ${deviationsFile(ctx)}`];
-  // The stage and fix coders build against the mockup; the full test run does not.
+  // The stage and fix coders build against the mockup; the final test run does not.
   const copy = mockupOfRun(ctx);
   const mockup = copy === null ? [] : [`mockup: ${copy}`];
   const body =
@@ -123,12 +123,12 @@ function summary(ctx: Ctx): string[] {
   const out = [`Stages done: ${state.stage} of ${ctx.stages.length}.`];
   const broken = lines(ctx.fs.readText(deviationsFile(ctx)));
   if (broken.length > 0) out.push("Settled by the build, off the plan:", ...broken.map((line) => `  ${line.trim()}`));
-  if (state.tested) out.push("The full test suite ran once and what the change broke was fixed.");
+  if (state.tested) out.push(TESTS_DONE);
   if (state.review === "lost") out.push(`The review gave no numbers, so no finding was fixed. Review file: ${ctx.review}`);
   else if (state.review !== null) {
     out.push(`Review findings: ${state.review.count}, not nit: ${state.review.notNit}. Review file: ${ctx.review}`);
     if (state.review.notNit === 0) out.push("No finding needed a fix.");
-    else if (state.fixed) out.push("The findings were fixed, except the nit ones, and the full test suite ran once more.");
+    else if (state.fixed) out.push(FIXED_AND_RAN);
     else out.push("The findings were not fixed.");
   }
   out.push(...state.notes);
@@ -481,7 +481,7 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
   if (state.waiting.length === 0) extensions(ctx);
 }
 
-const SUBJECT = { tests: "The fixes of the full test run are", fix: "The fix of the findings is", commit: "The writers' files are" };
+const SUBJECT = { tests: TESTS_COMMIT, fix: "The fix of the findings is", commit: "The writers' files are" };
 
 /** Asks the commit skill for the commit of the step in flight, the paths as the skill's arguments. */
 function sendCommit(ctx: Ctx, paths: string[]): void {
@@ -526,7 +526,7 @@ function commitEvent(ctx: Ctx): void {
   else advance(ctx);
 }
 
-/** A coder step is closed, its commit returned or not needed: the next stage, the full test run, the review, or after the fix the writers; after a step that did not finish, the outcome. */
+/** A coder step is closed, its commit returned or not needed: the next stage, the final test run, the review, or after the fix the writers; after a step that did not finish, the outcome. */
 function advance(ctx: Ctx): void {
   const { state } = ctx;
   if (state.failed !== undefined) return finalize(ctx);
@@ -550,9 +550,9 @@ function advance(ctx: Ctx): void {
  */
 function fail(ctx: Ctx): void {
   const { state } = ctx;
-  const what = state.step === "stage" ? `Stage ${ctx.stages[state.stage].num}` : state.step === "tests" ? "The full test run" : "The fix of the findings";
+  const what = state.step === "stage" ? `Stage ${ctx.stages[state.stage].num} did not finish after a second try.` : state.step === "tests" ? TESTS_FAILED : "The fix of the findings did not finish after a second try.";
   const reason = lines(ctx.fs.readText(blockedFile(ctx)));
-  state.failed = [`${what} did not finish after a second try.`, ...(reason.length === 0 ? ["No reason was written."] : reason)];
+  state.failed = [what, ...(reason.length === 0 ? ["No reason was written."] : reason)];
   commitStep(ctx);
 }
 

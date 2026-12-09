@@ -81,7 +81,7 @@ describe("runSimple", () => {
     const { git, call } = run();
     call("start");
     assert.match(call("stage1.1", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.2\n/);
-    // Changed on purpose: the test run is the build or typecheck, then the test files of changed:, not the full test suite.
+    // Changed on purpose: the final test run is the build or typecheck, then the test files of changed:.
     assert.match(call("stage2.2", "DONE").stdout, /DISPATCH: viber:simple-coder \| id: tests\.3\nchanged: .*\nblocked: .*\/blocked\/tests\.md\ndeviations: .*\ngoal: run the project's build or typecheck once, then the test files present in changed: once, and fix what the change broke\n$/);
     assert.equal(
       call("tests.3", "DONE").stdout,
@@ -120,9 +120,10 @@ describe("runSimple", () => {
         // Changed on purpose: END opens with the build time.
         "Build time: 0 s.",
         "Stages done: 2 of 2.",
-        "The full test suite ran once and what the change broke was fixed.",
+        // Changed on purpose: the sentence after the final test run, and the one after the fix of the findings.
+        "The final test run is done: the test files the change touched ran once and what the change broke was fixed.",
         `Review findings: 5, not nit: 2. Review file: ${REVIEW}`,
-        "The findings were fixed, except the nit ones, and the full test suite ran once more.",
+        "The findings were fixed, except the nit ones, and the final test run ran once more.",
         "The writers' files are committed: 4444444.",
         "",
       ].join("\n"),
@@ -242,13 +243,14 @@ describe("runSimple", () => {
         // Changed on purpose: END opens with the build time.
         "Build time: 0 s.",
         "Stages done: 2 of 2.",
-        "The full test suite ran once and what the change broke was fixed.",
+        // Changed on purpose: the final test run's sentence and its commit line.
+        "The final test run is done: the test files the change touched ran once and what the change broke was fixed.",
         `Review findings: 0, not nit: 0. Review file: ${REVIEW}`,
         "No finding needed a fix.",
         "- memory | nothing to update",
         "Stage 1 is committed: 1111111.",
         "Stage 2 is not committed.",
-        "The fixes of the full test run are committed: 2222222.",
+        "The fixes of the final test run are committed: 2222222.",
         // Changed on purpose: the outcome is committed at the close.
         "The writers' files are not committed.",
         "Left uncommitted: my file.ts",
@@ -268,7 +270,24 @@ describe("runSimple", () => {
     git.dirtyPaths.push("src/a.ts");
     assert.equal(call("fix.5", "DONE", "src/a.ts").stdout, "SKILL: viber:commit | id: commit.6\nsrc/a.ts\n");
     made(git, ["src/a.ts"], "3333333cccc");
-    assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The findings were fixed, except the nit ones, and the full test suite ran once more\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\n$/);
+    assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The findings were fixed, except the nit ones, and the final test run ran once more\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\n$/);
+  });
+
+  // Changed on purpose: a final test run that returned no DONE twice heads END and ## Unfinished with its own failed-step line.
+  it("the final test run that did not finish twice: its line heads END and ## Unfinished, the outcome gets no sentence of the run", () => {
+    const { fs, call } = run();
+    call("start");
+    call("stage1.1", "DONE");
+    call("stage2.2", "DONE");
+    fs.writeText(`${DIR}/blocked/tests.md`, "The build tool is missing.\n");
+    assert.match(call("tests.3", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: tests\.4\n/);
+    const out = call("tests.4", "BLOCKED").stdout;
+    assert.match(out, /DISPATCH: viber:finalizer \| id: finalize\.5\n/);
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nThe final test run did not finish after a second try\.\nThe build tool is missing\.\n$/);
+    assert.equal(
+      toEnd(call, out),
+      `END\nBuild time: 0 s.\nThe final test run did not finish after a second try.\nThe build tool is missing.\nStages done: 2 of 2.\nThe writers' files are not committed.\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
+    );
   });
 
   // Changed on purpose: what a step that did not finish left in the tree is committed too, then the outcome.

@@ -20,7 +20,7 @@ export interface State {
   before: string[];
   /** HEAD at `start`: the review reads the change from it, the writers' change list too. */
   base: string;
-  /** True once the full test run returned `DONE`. */
+  /** True once the final test run returned `DONE`. */
   tested: boolean;
   /** The numbers the review gave, `lost` when it gave none, null before it returned. */
   review: { count: number; notNit: number } | "lost" | null;

@@ -191,7 +191,7 @@
  *              blocked: <dir>/blocked/stage<n>.md
  *              deviations: <dir>/deviations.md
  *              [mockup: <dir>/prototype.html]
- *            the full test run, body (never a `mockup:` line):
+ *            the final test run, body (never a `mockup:` line):
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/tests.md
  *              deviations: <dir>/deviations.md
@@ -254,7 +254,7 @@
  *            path as it is, in this order:
  *              `Build time: [<h> h ][<m> min ]<s> s.`, from `start` to the
  *              end;
- *              `<Stage <n>|The full test run|The fix of the findings> did
+ *              `<Stage <n>|The final test run|The fix of the findings> did
  *              not finish after a second try.`, then each non-blank line of
  *              its blocked file or `No reason was written.` (only on a run
  *              with such a step);
@@ -262,11 +262,13 @@
  *              `Settled by the build, off the plan:` then each
  *              non-blank line of deviations.md indented by two spaces (only
  *              when it holds one);
- *              `The full test suite ran once and what the change broke was
- *              fixed.` (once the test run returned DONE);
+ *              `The final test run is done: the test files the change touched
+ *              ran once and what the change broke was fixed.` (once the test
+ *              run returned DONE, the same with or without a test file in
+ *              `changed:`);
  *              `Review findings: <n>, not nit: <m>. Review file: <review
  *              file>` and then `No finding needed a fix.`, `The findings were
- *              fixed, except the nit ones, and the full test suite ran once
+ *              fixed, except the nit ones, and the final test run ran once
  *              more.` or `The findings were not fixed.`; or `The review gave
  *              no numbers, so no finding was fixed. Review file: <review
  *              file>` (once the review returned);
@@ -313,7 +315,7 @@
  *              order: `<subject> committed: <short sha>.` when HEAD moved
  *              between its block and its return, `<subject> not committed.`
  *              when it did not; <subject> is `Stage <n> is`, `The fixes of
- *              the full test run are`, `The fix of the findings is`, `The
+ *              the final test run are`, `The fix of the findings is`, `The
  *              step that did not finish is` or `The writers' files are`; or
  *              `Nothing to commit.` alone (no commit block sent);
  *              what still differs from HEAD, none under .temp/, paths
@@ -340,14 +342,14 @@
  *            <seq> rising with every block of the run.
  *            The rules behind the blocks:
  *              order  : the stages one at a time in plan order, never two
- *                       together; after the last stage's `DONE` the full test
+ *                       together; after the last stage's `DONE` the final test
  *                       run; after its `DONE` the review; with <not nit> above
  *                       0 the fix, else the writers; after the fix's `DONE`
  *                       the writers; after the writers the extensions; after
  *                       them the finalizer, any
  *                       return of it taken as done; after it the commit of
  *                       the writers' and extensions' files and the outcome. Each
- *                       stage, the full test run and the fix is followed by
+ *                       stage, the final test run and the fix is followed by
  *                       its own commit before the next step. Never a second
  *                       review.
  *              retry  : a coder's return that is no `DONE` (`BLOCKED`,
@@ -408,7 +410,7 @@
  *                       at HEAD. Any other reported path is left in the
  *                       tree and noted.
  *              commits: one block at a time, each only when it holds a
- *                       path. After the `DONE` of a stage, of the full test
+ *                       path. After the `DONE` of a stage, of the final test
  *                       run and of the fix, and after a step that did not
  *                       finish: every path that differs from HEAD and is none
  *                       of `before`, whatever the coders reported, so a file a

@@ -4,9 +4,9 @@
 
 - T1 - Add the shared final test run module with the list subject: done d8e8b65
 - T2 - Send the touched-tests goal in the Simple flow: done 39a5b82
-- T3 - Name the final test run in the Simple flow's END lines: coder
+- T3 - Name the final test run in the Simple flow's END lines: done
 - T4 - Hand the tasks' Verify commands to final-tester: done 4a5655f
-- T5 - Give the Direct flow's Finish step the touched-tests goal: done
+- T5 - Give the Direct flow's Finish step the touched-tests goal: done 46d4855
 - T6 - Reword the full test suite to the tests of the change: done 850e737
 - T7 - State the touched-tests rule in the README and CLAUDE.md: todo
 
@@ -21,6 +21,12 @@
 - decision | R10 no test file in changed: does the build or typecheck still run | it runs; only the test-file run is skipped, the coder returns DONE
 - decision | which files of changed: are test files | the coder judges by the path's name or directory marking a test; no list is given
 - decision | goal line form in the shared module | TEST_RUN_GOAL holds the sentence without `goal: `; simple-run.ts prefixes it, and the fix goal composes it after `fix every finding except the nit ones, then`
+
+### T3
+
+- decision | names of the R18 constants, which the DoD leaves open (it says only "the END sentences and the two lines of R15") | TESTS_DONE (R12), FIXED_AND_RAN (R13), TESTS_COMMIT (the commit line's subject, R15) and TESTS_FAILED (the failed-step line, R15), all in viber/scripts/lib/final-test-run.ts beside FINAL_TEST_RUN and TEST_RUN_GOAL
+- decision | the failed-step line of the step tests, which fail() built from a label and a suffix | the module's whole line TESTS_FAILED; the stage and fix lines keep their form, so the stage and fix failed-step lines are unchanged
+- decision | R21 names the agents, README, root CLAUDE.md and flow diagram, none in Files and none needed by a DoD clause | not edited here: their wording (simple-coder, final-tester, implementor, README, CLAUDE.md, diagram) still names the full test suite until the task that carries R21 for them
 
 ### T4
 

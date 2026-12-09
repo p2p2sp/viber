@@ -163,7 +163,7 @@ describe("runSimple writers", () => {
     const out = end(sent);
     assert.match(
       out,
-      /\n- memory \| updated \| src\/CLAUDE\.md, lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the full test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md, src\/CLAUDE\.md\n$/,
+      /\n- memory \| updated \| src\/CLAUDE\.md, lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the final test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md, src\/CLAUDE\.md\n$/,
     );
   });
 
@@ -174,7 +174,7 @@ describe("runSimple writers", () => {
     write("lib/CLAUDE.md", "k".repeat(1100));
     const out = end(call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout);
     // Changed on purpose: a node both a coder and the writer changed is the writers' commit.
-    assert.match(out, /\n- memory \| updated \| lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the full test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md\n$/);
+    assert.match(out, /\n- memory \| updated \| lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the final test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md\n$/);
   });
 
   it("over the limit only through a coder's file: sent back with take off and that file as W", () => {
@@ -248,7 +248,8 @@ describe("runSimple writers", () => {
         // Changed on purpose: END opens with the build time.
         "Build time: 0 s.",
         "Stages done: 1 of 1.",
-        "The full test suite ran once and what the change broke was fixed.",
+        // Changed on purpose: the sentence after the final test run.
+        "The final test run is done: the test files the change touched ran once and what the change broke was fixed.",
         `Review findings: 1, not nit: 0. Review file: ${ROOT}/.temp/viber/s1/code-review/review.md`,
         "No finding needed a fix.",
         "- memory | suggested for the root CLAUDE.md:",
