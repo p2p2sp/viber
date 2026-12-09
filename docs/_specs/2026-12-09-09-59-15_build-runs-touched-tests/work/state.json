@@ -10,7 +10,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "d8e8b65cb27846fc584f62509d70bfcda34f7b0e",
       "fix": null,
       "previous": null,
       "report": "review/T1-2.md",
@@ -20,12 +20,12 @@
       ]
     },
     "2": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T2.coder.1",
       "after": [
         1
       ],
@@ -57,12 +57,12 @@
       "notes": []
     },
     "4": {
-      "state": "review",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 2,
-      "open": "T4.review.2",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,

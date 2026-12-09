@@ -237,7 +237,12 @@
  *                       review, post-test repair) takes the files it reported
  *                       and each file that differs from HEAD after it and did
  *                       not when it was sent: a missing `FILES:` loses nothing.
- *                       The brief of `final-tester` names `report:`. At the step
+ *                       The brief of `final-tester` names `report:` and
+ *                       `commands:`, the file `verify-commands.md` of the work
+ *                       directory, written on each entry of the step: the
+ *                       `Verify` command of every task, each once, whatever its
+ *                       `Tests`. The tester runs the build, then each of them,
+ *                       and no other test command. At the step
  *                       `tests` its word `UNKNOWN` (the run stayed unread
  *                       after a second try) sets the close's `tests` to
  *                       `UNKNOWN`, notes `- tests | the tester could not read

@@ -9,10 +9,20 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { closeEvent, closeStep } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
 import { phaseLeftLine } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 import { fakeCtx, fakeFs, fakeGit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
 const RUN_FILES = ["docs/_specs/run1/plan.md", "docs/_specs/run1/outcome.md", "docs/_specs/run1/work/state.json", "docs/_specs/run1/work/tasks"];
 const V = ".claude/rules/viber";
+
+/** A plan task with a `Tests` and a `Verify` field. */
+function task(num: number, verify: string, tests: string): Task {
+  const fields = new Map([
+    ["Tests", { value: tests, line: 0 }],
+    ["Verify", { value: verify, line: 0 }],
+  ]);
+  return { num, title: `t${num}`, line: 0, fields, repeated: [], dod: [], stray: [], block: [] };
+}
 
 /** A context awaiting the writer `id` of the joint step, with a QA writer still open so the step does not move on. */
 function awaiting(id: string, files: Record<string, string>, dirty: string[], heads: Record<string, number>, before?: string[]) {
@@ -304,12 +314,43 @@ describe("entering the close", () => {
 });
 
 describe("final tester", () => {
-  it("the step tests sends the tester a brief with the report alone", () => {
+  // Changed on purpose: the brief gains the `commands:` line, the file of the tasks' Verify commands.
+  it("the step tests sends the tester a brief with the report and its commands: line", () => {
     const ctx = fakeCtx({ step: "tests" });
     closeStep(ctx);
     assert.equal(ctx.out.length, 1);
     assert.equal(ctx.out[0].agent, "viber:final-tester");
-    assert.deepEqual(ctx.out[0].lines, [`report: ${WORK}/review/tests.md`]);
+    assert.deepEqual(ctx.out[0].lines, [`report: ${WORK}/review/tests.md`, `commands: ${WORK}/verify-commands.md`]);
+  });
+
+  it("the commands file holds the Verify command of every task, once each, whatever its Tests", () => {
+    const fs = fakeFs();
+    const ctx = fakeCtx({ fs, step: "tests" });
+    ctx.tasks = [
+      task(1, "node --test a.test.ts => passes", "unit"),
+      task(2, "node --test b.test.ts => passes", "composite"),
+      task(3, "node --test a.test.ts => every test passes", "unit"),
+      task(4, "grep -q x file => exit 0", "none"),
+    ];
+    closeStep(ctx);
+    assert.equal(fs.readText(`${WORK}/verify-commands.md`), "node --test a.test.ts\nnode --test b.test.ts\ngrep -q x file\n");
+  });
+
+  it("a repair round: the brief names the file again, holding the same list, no new field in the state", () => {
+    const fs = fakeFs();
+    const ctx = fakeCtx({ fs, step: "tests" });
+    ctx.tasks = [task(1, "node --test a.test.ts => passes", "unit"), task(2, "tsc --noEmit => exit 0", "none")];
+    closeStep(ctx);
+    const first = fs.readText(`${WORK}/verify-commands.md`);
+    const keys = Object.keys(ctx.state.close).sort();
+    fs.writeText(`${WORK}/review/tests.md`, "- Critical | x | Test | t: e | c\n");
+    closeEvent(ctx, "tests.1", "FAIL", "");
+    assert.equal(ctx.state.close.step, "test-fix");
+    closeEvent(ctx, "test-fix.2", "DONE", "");
+    assert.equal(ctx.state.close.step, "tests");
+    assert.deepEqual(ctx.out[ctx.out.length - 1].lines, [`report: ${WORK}/review/tests.md`, `commands: ${WORK}/verify-commands.md`]);
+    assert.equal(fs.readText(`${WORK}/verify-commands.md`), first);
+    assert.deepEqual(Object.keys(ctx.state.close).sort(), keys);
   });
 
   it("the word UNKNOWN: tests UNKNOWN, the reason noted, no repair round, the writers entered", () => {

@@ -112,6 +112,17 @@ function sendLimited(ctx: Ctx, writer: Limited, over = 0): void {
   send(ctx, writer.agent, writer.name, [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])]);
 }
 
+// The file of the tasks' `Verify` commands handed to the tester.
+const COMMANDS = "verify-commands.md";
+
+/** The `Verify` command of every task of the plan, one a line, each once: the text before ` => `, whatever the task's `Tests` says. */
+function commandsOf(ctx: Ctx): string {
+  const commands = ctx.tasks
+    .map((task) => (task.fields.get("Verify")?.value ?? "").split(" => ")[0].trim())
+    .filter((command) => command !== "");
+  return commands.length === 0 ? "" : `${[...new Set(commands)].join("\n")}\n`;
+}
+
 /** The files a fix coder changed, whatever its `FILES:` line holds: those that differ from HEAD now and did not when it was sent. */
 const fresh = (ctx: Ctx): string[] => leftOf(ctx).filter((path) => !ctx.state.close.left.includes(path));
 
@@ -210,7 +221,9 @@ function enter(ctx: Ctx, step: Step): void {
     send(ctx, "viber:task-coder", "final-fix", [spec, `fix: ${work}/fix/final-review.md`, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus");
   } else if (step === "tests") {
     ctx.fs.remove(`${work}/review/tests.md`);
-    send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`]);
+    // The commands are written afresh on every entry, a repair round's too: the plan fixes the list.
+    ctx.fs.writeText(`${work}/${COMMANDS}`, commandsOf(ctx));
+    send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`, `commands: ${work}/${COMMANDS}`]);
   } else if (step === "test-fix") {
     changes(ctx);
     close.left = leftOf(ctx);

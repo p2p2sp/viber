@@ -1,0 +1,154 @@
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+index 818407cc..e6e48743 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+@@ -9,11 +9,21 @@ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+ import { closeEvent, closeStep } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
+ import { phaseLeftLine } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
++import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
+ import { fakeCtx, fakeFs, fakeGit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+ 
+ const RUN_FILES = ["docs/_specs/run1/plan.md", "docs/_specs/run1/outcome.md", "docs/_specs/run1/work/state.json", "docs/_specs/run1/work/tasks"];
+ const V = ".claude/rules/viber";
+ 
++/** A plan task with a `Tests` and a `Verify` field. */
++function task(num: number, verify: string, tests: string): Task {
++  const fields = new Map([
++    ["Tests", { value: tests, line: 0 }],
++    ["Verify", { value: verify, line: 0 }],
++  ]);
++  return { num, title: `t${num}`, line: 0, fields, repeated: [], dod: [], stray: [], block: [] };
++}
++
+ /** A context awaiting the writer `id` of the joint step, with a QA writer still open so the step does not move on. */
+ function awaiting(id: string, files: Record<string, string>, dirty: string[], heads: Record<string, number>, before?: string[]) {
+   const fs = fakeFs(Object.fromEntries(Object.entries(files).map(([path, text]) => [path.startsWith("/") ? path : `${ROOT}/${path}`, text])));
+@@ -304,12 +314,43 @@ describe("entering the close", () => {
+ });
+ 
+ describe("final tester", () => {
+-  it("the step tests sends the tester a brief with the report alone", () => {
++  // Changed on purpose: the brief gains the `commands:` line, the file of the tasks' Verify commands.
++  it("the step tests sends the tester a brief with the report and its commands: line", () => {
+     const ctx = fakeCtx({ step: "tests" });
+     closeStep(ctx);
+     assert.equal(ctx.out.length, 1);
+     assert.equal(ctx.out[0].agent, "viber:final-tester");
+-    assert.deepEqual(ctx.out[0].lines, [`report: ${WORK}/review/tests.md`]);
++    assert.deepEqual(ctx.out[0].lines, [`report: ${WORK}/review/tests.md`, `commands: ${WORK}/verify-commands.md`]);
++  });
++
++  it("the commands file holds the Verify command of every task, once each, whatever its Tests", () => {
++    const fs = fakeFs();
++    const ctx = fakeCtx({ fs, step: "tests" });
++    ctx.tasks = [
++      task(1, "node --test a.test.ts => passes", "unit"),
++      task(2, "node --test b.test.ts => passes", "composite"),
++      task(3, "node --test a.test.ts => every test passes", "unit"),
++      task(4, "grep -q x file => exit 0", "none"),
++    ];
++    closeStep(ctx);
++    assert.equal(fs.readText(`${WORK}/verify-commands.md`), "node --test a.test.ts\nnode --test b.test.ts\ngrep -q x file\n");
++  });
++
++  it("a repair round: the brief names the file again, holding the same list, no new field in the state", () => {
++    const fs = fakeFs();
++    const ctx = fakeCtx({ fs, step: "tests" });
++    ctx.tasks = [task(1, "node --test a.test.ts => passes", "unit"), task(2, "tsc --noEmit => exit 0", "none")];
++    closeStep(ctx);
++    const first = fs.readText(`${WORK}/verify-commands.md`);
++    const keys = Object.keys(ctx.state.close).sort();
++    fs.writeText(`${WORK}/review/tests.md`, "- Critical | x | Test | t: e | c\n");
++    closeEvent(ctx, "tests.1", "FAIL", "");
++    assert.equal(ctx.state.close.step, "test-fix");
++    closeEvent(ctx, "test-fix.2", "DONE", "");
++    assert.equal(ctx.state.close.step, "tests");
++    assert.deepEqual(ctx.out[ctx.out.length - 1].lines, [`report: ${WORK}/review/tests.md`, `commands: ${WORK}/verify-commands.md`]);
++    assert.equal(fs.readText(`${WORK}/verify-commands.md`), first);
++    assert.deepEqual(Object.keys(ctx.state.close).sort(), keys);
+   });
+ 
+   it("the word UNKNOWN: tests UNKNOWN, the reason noted, no repair round, the writers entered", () => {
+diff --git a/viber/agents/final-tester.md b/viber/agents/final-tester.md
+index 2acb3d0c..11be119e 100644
+--- a/viber/agents/final-tester.md
++++ b/viber/agents/final-tester.md
+@@ -1,6 +1,6 @@
+ ---
+ name: final-tester
+-description: Runs the project's build and its full test suite once and reports the failures. Invoked only by the spec-implementor skill.
++description: Runs the project's build and the test commands it is handed once each and reports the failures. Invoked only by the spec-implementor skill.
+ model: sonnet
+ effort: medium
+ color: orange
+@@ -8,13 +8,13 @@ color: orange
+ 
+ # final-tester
+ 
+-Run the project's build, then its full test suite without the end-to-end tests, once each, and report what failed. Never fix or edit, and never run again a run that was read to get a pass. An unread run is no run.
++Run the project's build once, then each command of the handed `commands:` file once, and report what failed. Never fix or edit, and never run again a run that was read to get a pass. An unread run is no run.
+ 
+-- The brief names `report:`. Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` first, and follow it for every build and test command you run.
+-- Take the commands from the project instructions; where they name none, from the manifest (`package.json` scripts, `Makefile`, the solution or project file, `pyproject.toml`). Never invent one.
+-- A suite with a separate end-to-end command or directory: leave that part out.
++- The brief names `report:` and `commands:`. Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` first, and follow it for every build and test command you run.
++- Build first: take its command from the project instructions; where they name none, from the manifest (`package.json` scripts, `Makefile`, the solution or project file, `pyproject.toml`). No build command is no error. Never invent one.
++- Then run each line of the `commands:` file once, as written. Run no other test command and never look for one.
+ - All that is missing is the project's declared dependencies: install them with its own package manager and lockfile, then run.
+-- No build and no test command found, or none can start here: write the reason to `report:` and return `VERDICT: SKIP`.
++- No command to run, or none can start here: write the reason to `report:` and return `VERDICT: SKIP`.
+ - The files you write are `report:` and your logs: one log per run, named `<the report: path>.<n>.log`, n counting the runs in turn from 1 (the build's log is the first). Stop every process you started before you return.
+ 
+ On a failure write `report:`, one line per failing test or build error:
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index 87f78ae5..c4e5579e 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -237,7 +237,12 @@
+  *                       review, post-test repair) takes the files it reported
+  *                       and each file that differs from HEAD after it and did
+  *                       not when it was sent: a missing `FILES:` loses nothing.
+- *                       The brief of `final-tester` names `report:`. At the step
++ *                       The brief of `final-tester` names `report:` and
++ *                       `commands:`, the file `verify-commands.md` of the work
++ *                       directory, written on each entry of the step: the
++ *                       `Verify` command of every task, each once, whatever its
++ *                       `Tests`. The tester runs the build, then each of them,
++ *                       and no other test command. At the step
+  *                       `tests` its word `UNKNOWN` (the run stayed unread
+  *                       after a second try) sets the close's `tests` to
+  *                       `UNKNOWN`, notes `- tests | the tester could not read
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-close.ts b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+index de80a77b..33f4cde4 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+@@ -112,6 +112,17 @@ function sendLimited(ctx: Ctx, writer: Limited, over = 0): void {
+   send(ctx, writer.agent, writer.name, [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])]);
+ }
+ 
++// The file of the tasks' `Verify` commands handed to the tester.
++const COMMANDS = "verify-commands.md";
++
++/** The `Verify` command of every task of the plan, one a line, each once: the text before ` => `, whatever the task's `Tests` says. */
++function commandsOf(ctx: Ctx): string {
++  const commands = ctx.tasks
++    .map((task) => (task.fields.get("Verify")?.value ?? "").split(" => ")[0].trim())
++    .filter((command) => command !== "");
++  return commands.length === 0 ? "" : `${[...new Set(commands)].join("\n")}\n`;
++}
++
+ /** The files a fix coder changed, whatever its `FILES:` line holds: those that differ from HEAD now and did not when it was sent. */
+ const fresh = (ctx: Ctx): string[] => leftOf(ctx).filter((path) => !ctx.state.close.left.includes(path));
+ 
+@@ -210,7 +221,9 @@ function enter(ctx: Ctx, step: Step): void {
+     send(ctx, "viber:task-coder", "final-fix", [spec, `fix: ${work}/fix/final-review.md`, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus");
+   } else if (step === "tests") {
+     ctx.fs.remove(`${work}/review/tests.md`);
+-    send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`]);
++    // The commands are written afresh on every entry, a repair round's too: the plan fixes the list.
++    ctx.fs.writeText(`${work}/${COMMANDS}`, commandsOf(ctx));
++    send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`, `commands: ${work}/${COMMANDS}`]);
+   } else if (step === "test-fix") {
+     changes(ctx);
+     close.left = leftOf(ctx);
