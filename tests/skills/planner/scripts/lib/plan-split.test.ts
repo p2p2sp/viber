@@ -136,3 +136,26 @@ describe("plan.sh maps", () => {
     assert.equal(held.stdout, "CONFLICT: src/g.ts | breaks | R1\nMET: src/e.ts | does it | R3\n");
   });
 });
+
+describe("sub-items in the maps", () => {
+  const PLACES_SPEC = "# S\n\n## Requirements\n\n- R1: a\n- R3: every place:\n  - R3.1: the list\n  - R3.2: the feed\n\n## Out of scope\n\n- x\n\n## Phases\n\n### P1 - one\n\n### P2 - two\n\n- b\n";
+  const PLACES_MAP = "src/a.ts | x | R1\nsrc/b.ts | y | R2\nsrc/c.ts | z | R3.1, R3.2\nmet | src/d.ts | does it | R3.2\n";
+
+  it("holds the maps on a sub-item no line names", () => {
+    const held = run(["maps", CODE, TESTS, SPEC], { [CODE]: "src/a.ts | x | R1\nsrc/c.ts | z | R3.1\n", [TESTS]: "", [SPEC]: PLACES_SPEC });
+    assert.equal(held.exit, 1);
+    assert.equal(held.stdout, "FIX: R3.2 has no map line: add the entry it earns, or a 'met' or 'none' line naming it\n");
+    assert.equal(run(["maps", CODE, TESTS, SPEC], { [CODE]: PLACES_MAP, [TESTS]: "", [SPEC]: PLACES_SPEC }).stdout, "PASS\nMET: src/d.ts | does it | R3.2\n");
+  });
+
+  it("weighs a sub-item for its R", () => {
+    assert.equal(run(["sizes", CODE], { [CODE]: PLACES_MAP }).stdout, "BUDGET: 60 entries | 8 read\nSIZE: R1 | 1 entries | 0 read\nSIZE: R2 | 1 entries | 0 read\nSIZE: R3 | 2 entries | 0 read\n");
+  });
+
+  it("renumbers a sub-item with its R", () => {
+    const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: PLACES_SPEC, [CODE]: PLACES_MAP, [TESTS]: "" });
+    assert.equal(split.exit, 0);
+    assert.match(split.files.get(SPEC) ?? "", /- R2: every place:\n  - R2\.1: the list\n  - R2\.2: the feed/);
+    assert.equal(split.files.get(CODE), "src/a.ts | x | R1\nsrc/c.ts | z | R2.1, R2.2\nmet | src/d.ts | does it | R2.2\n");
+  });
+});

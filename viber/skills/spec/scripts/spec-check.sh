@@ -12,7 +12,7 @@ set -u
 set -f # a token of a spec line must never glob against the filesystem
 
 # Section headings in template order.
-SECTIONS=("Goal" "Requirements" "Out of scope" "Must not change" "Decisions" "Contracts" "Constraints" "Tests" "Root cause" "Phases")
+SECTIONS=("Goal" "Requirements" "Out of scope" "Must not change" "Decisions" "Contracts" "Constraints" "Tests" "Root cause" "Code" "Phases")
 # The first MANDATORY entries of SECTIONS must exist in every spec.
 MANDATORY=3
 
@@ -35,10 +35,14 @@ item_re='^- '
 indent_re='^[[:space:]]'
 req_re='^- R([0-9]+): [^[:space:]]'
 dec_re='^- D([0-9]+): [^[:space:]]'
+# A place or case of an R: an indented sub-item under it.
+sub_re='^[[:space:]]+- R([0-9]+)[.]([0-9]+): [^[:space:]]'
 phase_re='^### P([0-9]+) - [^[:space:]]'
 h3_re='^###'
 # directory/.../name.ext, the extension starting with a letter so "1/2.5" passes.
 path_re='^(~|\.{1,2})?/?([A-Za-z0-9_.@-]+/)+[A-Za-z0-9_.-]*\.[A-Za-z][A-Za-z0-9]*$'
+# A line of Code: a path, what is there today, the R ids.
+code_re='^- [^|]+[|].+[|][^|]+$'
 
 problems=0
 fail() {
@@ -55,6 +59,7 @@ last_index=-1
 seen="" # "|Goal||Requirements|..."
 in_fence=0
 next_r=1
+next_s=1
 next_d=1
 next_p=1
 req_line=0
@@ -162,16 +167,27 @@ while IFS= read -r line || [ -n "$line" ]; do
     if [ "$section" = "Requirements" ]; then
       check_item R "$req_re" "$next_r"
       next_r=$next
+      next_s=1
     elif [ "$section" = "Decisions" ]; then
       check_item D "$dec_re" "$next_d"
       next_d=$next
     fi
+  elif [ "$section" = "Requirements" ] && [[ "$line" =~ $sub_re ]]; then
+    want="R$((next_r - 1)).$next_s"
+    [ "R${BASH_REMATCH[1]}.${BASH_REMATCH[2]}" = "$want" ] || fail "$n" "expected $want, found R${BASH_REMATCH[1]}.${BASH_REMATCH[2]}: number the sub-items of an R from 1 without gaps"
+    next_s=$((next_s + 1))
   elif [[ ! "$line" =~ $indent_re ]]; then
     # The plan and the build read these two sections by item: any other line reaches no task.
     case "$section" in
     Requirements) fail "$n" "line is no '- R<n>: ' item: make it one, or indent it under its item" ;;
     Decisions) fail "$n" "line is no '- D<n>: ' item: make it one, or indent it under its item" ;;
     esac
+  fi
+
+  # Code is the one section that names files: the mapper starts from its lines.
+  if [ "$section" = "Code" ]; then
+    [[ "$line" =~ $code_re ]] || fail "$n" "line of Code must be '- <path>[:<lines>] | <what is there today> | <R ids>'"
+    continue
   fi
 
   if [ "$section" != "Contracts" ]; then
@@ -186,7 +202,7 @@ while IFS= read -r line || [ -n "$line" ]; do
         esac
       done
       if [[ "$tok" =~ $path_re ]]; then
-        fail "$n" "file path '$tok': a spec names no files"
+        fail "$n" "file path '$tok': a spec names files only in '## Code'"
         break
       fi
     done

@@ -4,9 +4,9 @@
  */
 
 import { adrLines, dropRecords } from "./plan-adr.ts";
-import { LARGE_PLAN, checkMap, checkPlan, mapEntries, mapFix } from "./plan-check.ts";
+import { LARGE_PLAN, checkMap, checkPlaces, checkPlan, mapEntries, mapFix, placeFix } from "./plan-check.ts";
 import { blockers, isIntegration, modelOf, orderOf, wavesOf } from "./plan-order.ts";
-import { parsePlan, specIds, type Plan, type Task } from "./plan-parse.ts";
+import { parsePlan, specIds, specPlaces, type Plan, type Task } from "./plan-parse.ts";
 import { sizeLines, splitSpec } from "./plan-split.ts";
 import type { Clock, Fs, Tree } from "./ports.ts";
 
@@ -20,7 +20,7 @@ const past = (value: number, limit: number): boolean => value > Math.floor(limit
 
 const USAGE = [
   "usage: plan.sh paths <spec>",
-  "       plan.sh maps <code map> <tests map>",
+  "       plan.sh maps <code map> <tests map> [<spec>]",
   "       plan.sh sizes <code map>",
   "       plan.sh split <spec> <code map> <tests map>",
   "       plan.sh check <draft> <spec> <code map>",
@@ -110,7 +110,7 @@ function checked(draft: string, spec: string, map: string, cwd: string, ports: P
   // The records the adr agent staged, as the build lands them: no task and no map entry holds one.
   const records = staged(spec, ports.tree.root(cwd), ports.fs).map((path) => `docs/adr/${path.split("/").pop()}`);
   const result = checkPlan(plan, ids, tree, records);
-  return { plan, tree, lines: [...result.open, ...result.unmapped, ...result.fix, ...checkMap(plan, mapText, tree, records)] };
+  return { plan, tree, lines: [...result.open, ...result.unmapped, ...result.fix, ...checkMap(plan, mapText, tree, records), ...checkPlaces(plan, specPlaces(specText), mapText)] };
 }
 
 /** One `OVER:` line per map past its limit. */
@@ -151,7 +151,7 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     return ok(lines);
   }
 
-  if (command === "maps" && args.length === 2) {
+  if (command === "maps" && (args.length === 2 || args.length === 3)) {
     const code = ports.fs.readText(args[0]);
     if (code === null) return refuse(`plan.sh: cannot read ${args[0]}`);
     const tests = ports.fs.readText(args[1]);
@@ -159,7 +159,10 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     // A `conflict` entry is the mapper's proof that the code contradicts an R: the user's to settle before any task is cut.
     // A `met` entry is its proof that the code already does an R: nothing to settle, the user is only told.
     // An entry that is no path is the mapper's to rewrite, before the user is asked anything.
-    const fix = mapFix(code);
+    const spec = args.length === 3 ? ports.fs.readText(args[2]) : "";
+    if (spec === null) return refuse(`plan.sh: cannot read ${args[2]}`);
+    // A sub-item of an R the map names in no line is the mapper's too.
+    const fix = [...mapFix(code), ...placeFix(specPlaces(spec), code)];
     if (fix.length > 0) return ok(fix, 1);
     const held = [...marked(code, "conflict", "CONFLICT"), ...overLines(code, tests)];
     const met = marked(code, "met", "MET");

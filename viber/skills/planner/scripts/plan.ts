@@ -13,7 +13,7 @@
  * task block and the order have one reader.
  *
  * Contract:
- *   argv   : paths <spec> | maps <code map> <tests map> | sizes <code map> |
+ *   argv   : paths <spec> | maps <code map> <tests map> [<spec>] | sizes <code map> |
  *            split <spec> <code map> <tests map> | check <draft> <spec>
  *            <code map> | land <draft> <spec> <code map> <plan> [<issue>] |
  *            order <plan> | adr <adr dir> | drop <adr dir> <file>... <issue> is `#<n>`, `<n>` or a GitHub issue link.
@@ -34,7 +34,11 @@
  *             decision records in, and `stamp: <yyyyMMddHHmmss>`, the local
  *             time that names them. Creates nothing; removes <work>/adr, the
  *             records an earlier run of the spec staged.
- *     maps  : one `FIX: map line <n>: <problem>` line per code-map entry
+ *     maps  : with <spec>, one `FIX: R<n>.<k> has no map line` line per
+ *             sub-item of an R (an indented `- R<n>.<k>: ` line of
+ *             Requirements) that no entry, `met` or `none` line of the code
+ *             map names in its ids. Also
+ *             one `FIX: map line <n>: <problem>` line per code-map entry
  *             whose first field (read as for `check`) is not one path Files
  *             takes (a `+` glob neither) and is not `none`, `conflict` or
  *             `met`, and nothing else:
@@ -58,7 +62,8 @@
  *             the sum of the sizes over the entries of the map, rounded down,
  *             never under the limit. Nothing on a map naming no R.
  *             The ids of an entry are its last field that is nothing but
- *             `R<n>` ids, separated by blanks or commas.
+ *             `R<n>` and `R<n>.<k>` ids, separated by blanks or commas; a
+ *             sub-item counts for its R, here and in `split`.
  *     split : makes whole a spec from which the spec writer moved R's into a
  *             later phase of `## Phases`. The R and D items still declared
  *             are numbered from 1 in their order, every `R<n>`/`D<n>` outside
@@ -90,7 +95,10 @@
  *             DoD and Verify once each, Hard and UI optionally, Model never, and
  *             nothing else. The rules:
  *               Covers     : `R<n>`/`D<n>` ids of the spec; every R of the
- *                            spec is covered by some task.
+ *                            spec is covered by some task. Every sub-item
+ *                            `R<n>.<k>` of the spec is named in a DoD clause
+ *                            of a task covering `R<n>`, unless the code map
+ *                            names it in `met` or `none` lines alone.
  *               Files      : repo-relative paths separated by commas. `+`
  *                            marks a file the task creates (absent from the
  *                            tree), `-` one it deletes; an unmarked or `-`

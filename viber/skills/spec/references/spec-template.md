@@ -8,7 +8,7 @@
 
 ## Requirements
 
-- R1: {{One observable, checkable condition per requirement; an edge case is a requirement too. A change to existing behaviour ends with `[CHANGED - was: ...]`, a removed behaviour with `[REMOVES - reason: ...]`. Given/When/Then, indented under the requirement, only where one sentence is not enough.}}
+- R1: {{One observable, checkable condition per requirement; an edge case is a requirement too. A change to existing behaviour ends with `[CHANGED - was: ...]`, a removed behaviour with `[REMOVES - reason: ...]`. An `R` that holds in 2 or more named places or cases lists each as an indented sub-item `  - R1.1: <place or case>`, numbered from 1. Given/When/Then, indented under the requirement, only where one sentence is not enough.}}
 
 ## Out of scope
 
@@ -37,6 +37,10 @@
 ## Root cause
 
 {{Conditional, bugs only. 1-3 sentences on the cause, not the symptom.}}
+
+## Code
+
+- {{Conditional. One line per code place the intent file names: `<repo-relative path>[:<lines>] | <what is there today> | <ids of the R it concerns>`.}}
 
 ## Phases
 

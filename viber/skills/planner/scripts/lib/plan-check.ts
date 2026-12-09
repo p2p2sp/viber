@@ -233,3 +233,45 @@ function phaseOnly(line: string): boolean {
 export function mapEntries(text: string): string[] {
   return text.split(/\r?\n/).filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#") && !phaseOnly(line));
 }
+
+const IDS_RE = /^R\d+(?:\.\d+)?(?:[\s,]+R\d+(?:\.\d+)?)*$/;
+
+/** The R of an id: `R<n>` of a sub-item `R<n>.<k>`, the id itself otherwise. */
+export const baseOf = (id: string): string => id.replace(/\.\d+$/, "");
+
+/** The field of a code-map entry that holds its ids: the last one that is nothing but `R<n>` and `R<n>.<k>` ids, -1 when it has none. */
+export function idsField(fields: string[]): number {
+  return fields.findLastIndex((field) => IDS_RE.test(field.trim()));
+}
+
+/** The ids a code-map entry carries. */
+export function idsOf(line: string): string[] {
+  const fields = line.split("|");
+  const at = idsField(fields);
+  return at < 0 ? [] : fields[at].trim().split(/[\s,]+/);
+}
+
+/** One `FIX:` line per sub-item of the spec that no line of the code map names: the mapper accounts for every place an R lists. */
+export function placeFix(places: string[], map: string): string[] {
+  const named = new Set(mapEntries(map).flatMap(idsOf));
+  return places.filter((place) => !named.has(place)).map((place) => `FIX: ${place} has no map line: add the entry it earns, or a 'met' or 'none' line naming it`);
+}
+
+/**
+ * One `FIX:` line per sub-item of the spec that no DoD clause of a task
+ * covering its R names. A sub-item the map settles with `met` or `none` lines
+ * alone needs no clause.
+ */
+export function checkPlaces(plan: Plan, places: string[], map: string): string[] {
+  const plain = new Set<string>();
+  const settled = new Set<string>();
+  for (const line of mapEntries(map)) {
+    const kind = line.split("|")[0].trim();
+    for (const id of idsOf(line)) (kind === "met" || kind === "none" ? settled : plain).add(id);
+  }
+  return places.filter((place) => plain.has(place) || !settled.has(place)).flatMap((place) => {
+    const named = new RegExp(`(?<![\\w.])${place.replace(".", "\\.")}(?!\\d)`);
+    const covering = plan.tasks.filter((task) => (task.fields.get("Covers")?.value ?? "").split(",").some((token) => token.trim() === baseOf(place)));
+    return covering.some((task) => task.dod.some((clause) => named.test(clause))) ? [] : [`FIX: ${place} is named in no DoD clause of a task covering ${baseOf(place)}: name it in the clause that delivers it`];
+  });
+}

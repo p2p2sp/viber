@@ -6,8 +6,8 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { checkMap, checkPlan, mapEntries, mapFix, UI_REFS } from "../../../../../viber/skills/planner/scripts/lib/plan-check.ts";
-import { parsePlan } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
+import { checkMap, checkPlaces, checkPlan, mapEntries, mapFix, placeFix, UI_REFS } from "../../../../../viber/skills/planner/scripts/lib/plan-check.ts";
+import { parsePlan, specPlaces } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 
 const TREE = ["src/a.ts", "tests/a.test.ts", "tests/b.test.ts", "app/(shop)/cart.test.ts"];
 
@@ -23,6 +23,34 @@ describe("checkPlan title", () => {
     const plan = parsePlan(draft);
     assert.equal(plan.tasks[0].title, title);
     assert.deepEqual(checkPlan(plan, new Set(["R1"]), TREE).fix, []);
+  });
+});
+
+describe("sub-items of an R", () => {
+  const SPEC = "# S\n\n## Requirements\n\n- R1: every place:\n  - R1.1: the list\n  - R1.2: the export\n  - R1.3: the feed\n- R2: b\n\n## Out of scope\n\n- R9.1: no item\n";
+  const PLACES = ["R1.1", "R1.2", "R1.3"];
+  const plan = (covers: string, clause: string) => parsePlan(`# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: ${covers}\nFiles: src/a.ts\nBlocked-by: none\nTDD: none (shape)\nTests: none\nSeam: none\nDoD:\n- ${clause}\nVerify: true\n`);
+
+  it("reads the indented sub-items of Requirements", () => {
+    assert.deepEqual(specPlaces(SPEC), PLACES);
+  });
+
+  it("names each sub-item no map line carries", () => {
+    const map = "src/a.ts | list | R1.1\nmet | src/b.ts | does it | R1.2\n# src/c.ts | R1.3 no entry\n";
+    assert.deepEqual(placeFix(PLACES, map), ["FIX: R1.3 has no map line: add the entry it earns, or a 'met' or 'none' line naming it"]);
+    assert.deepEqual(placeFix(PLACES, `${map}none | no code | R1.3\n`), []);
+  });
+
+  it("wants each sub-item with an entry named in a DoD clause of a task covering its R", () => {
+    const map = "src/a.ts | list | R1.1, R1.2\nnone | no code | R1.3\n";
+    assert.deepEqual(checkPlaces(plan("R1", "the list (R1.1) and the export (R1.2) use it"), PLACES, map), []);
+    assert.deepEqual(checkPlaces(plan("R1", "the list uses it (R1.1), see R1.21"), PLACES, map), ["FIX: R1.2 is named in no DoD clause of a task covering R1: name it in the clause that delivers it"]);
+    assert.deepEqual(checkPlaces(plan("R2", "R1.1 and R1.2"), PLACES, map).length, 2);
+  });
+
+  it("wants a clause for a sub-item the map gives an entry beside its met line", () => {
+    const map = "src/a.ts | list | R1.1\nmet | src/a.ts | half of it | R1.1\nmet | src/b.ts | all | R1.2\nnone | no code | R1.3\n";
+    assert.deepEqual(checkPlaces(plan("R1", "done"), PLACES, map), ["FIX: R1.1 is named in no DoD clause of a task covering R1: name it in the clause that delivers it"]);
   });
 });
 

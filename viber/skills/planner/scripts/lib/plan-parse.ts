@@ -142,3 +142,8 @@ export function specIds(spec: string): Set<string> {
   }
   return ids;
 }
+
+/** The sub-items a spec declares under its R items: the indented `- R<n>.<k>: ` lines of Requirements, in order. */
+export function specPlaces(spec: string): string[] {
+  return (specSections(spec).get("Requirements") ?? []).flatMap((line) => /^\s+- (R\d+\.\d+): /.exec(line)?.[1] ?? []);
+}

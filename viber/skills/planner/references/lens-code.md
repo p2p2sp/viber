@@ -6,10 +6,12 @@ One entry per file the change creates, changes or deletes, and per file that has
 <path> | <its role in the change> | <R ids>
 ```
 
+- Start from the spec's `## Code`: each of its lines earns an entry by the rules below, or one line `# <path> | <why not>`. It is a start, never the whole map.
 - A path is whole and repo-relative, one per entry: two files are two entries. Confirm every existing path with Glob before writing it.
 - No entry for the spec's `prototype.html`: tasks read the mockup, none changes it.
 - Never a path under a git-ignored directory (`.temp/`, build output): it is no part of the code, even when the spec names it.
 - `<R ids>`: every R the file carries, an R the spec defines by reference to another (`as in R6`) included wherever that other R lands.
+- An `R` with sub-items (`R<n>.<k>`): an entry names the sub-items it carries, never the bare `R<n>`, and every sub-item has an entry, a `met` or a `none` line.
 - A file to create: `+<path>`, placed and named as its neighbours are.
 - One mechanical change repeated across files (a rename, a changed call): one entry, `<glob> (<n> files) | <the change> | <R ids>`, never a line per file, never a `{a,b}` list. Files the change creates: one line each, no glob.
 - An R no code carries: `none | <why> | R<n>`.

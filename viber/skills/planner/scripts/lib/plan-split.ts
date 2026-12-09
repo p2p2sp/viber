@@ -6,24 +6,12 @@
  * contract lives in the header of ../plan.ts.
  */
 
-import { mapEntries } from "./plan-check.ts";
+import { baseOf, idsField, idsOf, mapEntries } from "./plan-check.ts";
 
-const IDS_RE = /^R\d+(?:[\s,]+R\d+)*$/;
 const BUILT = " (built)";
 
 const num = (id: string): number => Number(id.slice(1));
 const bare = (line: string): string => line.replace(/\r$/, "");
-
-/** The field of a code-map entry that holds its R ids: the last one that is nothing but ids, -1 when it has none. */
-function idsField(fields: string[]): number {
-  return fields.findLastIndex((field) => IDS_RE.test(field.trim()));
-}
-
-function idsOf(line: string): string[] {
-  const fields = line.split("|");
-  const at = idsField(fields);
-  return at < 0 ? [] : fields[at].trim().split(/[\s,]+/);
-}
 
 /**
  * One `SIZE: R<n> | <e> entries | <r> read` line per R of a code map, in id
@@ -38,7 +26,7 @@ export function sizeLines(map: string, maxEntries: number, maxRead: number): str
     const read = /\|\s*read\s*$/.test(line);
     all.entries++;
     if (read) all.read++;
-    for (const id of new Set(idsOf(line))) {
+    for (const id of new Set(idsOf(line).map(baseOf))) {
       const size = sizes.get(id) ?? { entries: 0, read: 0 };
       size.entries++;
       if (read) size.read++;
@@ -103,7 +91,7 @@ export function splitSpec(specText: string, mapText: string): Split | { fix: str
   const to = new Map<string, string>();
   declared.R.forEach((id, index) => to.set(id, `R${index + 1}`));
   declared.D.forEach((id, index) => to.set(id, `D${index + 1}`));
-  const mapped = new Set(mapEntries(mapText).flatMap(idsOf));
+  const mapped = new Set(mapEntries(mapText).flatMap(idsOf).map(baseOf));
   const highest = { R: Math.max(0, ...declared.R.map(num)), D: Math.max(0, ...declared.D.map(num)) };
   const gone = (id: string): boolean => num(id) < highest[id[0] as "R" | "D"] || mapped.has(id);
 
@@ -125,7 +113,8 @@ export function splitSpec(specText: string, mapText: string): Split | { fix: str
     const at = idsField(fields);
     if (at < 0) return [raw];
     const old = fields[at].trim().split(/[\s,]+/);
-    const kept = [...new Set(old.flatMap((id) => to.get(id) ?? []))];
+    // A sub-item `R<n>.<k>` follows its R.
+    const kept = [...new Set(old.flatMap((id) => { const next = to.get(baseOf(id)); return next === undefined ? [] : [`${next}${id.slice(baseOf(id).length)}`]; }))];
     if (kept.length === 0) return [];
     if (kept.join() === old.join()) return [raw];
     fields[at] = ` ${kept.join(", ")}${at === fields.length - 1 ? "" : " "}`;

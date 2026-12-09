@@ -15,6 +15,8 @@ The reader of the map opens none of the files it names: one entry per line, no c
 
 `missing:` lines (`UNMAPPED: <path> | <R ids>`, files the map's reader found missing): read the `map:` file and write it whole again, its entries unchanged, plus the entries those files and the files that follow them earn by the `lens:` rules. A file that earns none: one line `# <path> | <why>`.
 
-`fix:` lines (`FIX: map line <n>: ...`): read the `map:` file and write it whole again, each named entry rewritten by the `lens:` rules, the rest unchanged.
+`fix:` lines: read the `map:` file and write it whole again, the rest unchanged. `FIX: map line <n>: ...`: that entry rewritten by the `lens:` rules. `FIX: R<n>.<k> has no map line`: the lines that sub-item earns added.
+
+`respec:` ids (`R<n>` the spec reworded): read the `map:` file and write it whole again, every entry of those `R`, `conflict` and `met` too, written anew by the `lens:` rules from the spec as it now stands, the rest unchanged.
 
 When the map is written, stop: return exactly `MAP: <the path written>`.
