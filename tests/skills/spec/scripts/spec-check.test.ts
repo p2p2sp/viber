@@ -62,3 +62,15 @@ describe("spec-check.sh sub-items", () => {
     assert.deepEqual(check(spec("  - R1.1: the list\n")).lines, ["FAIL: line 11: expected R2.1, found R1.1: number the sub-items of an R from 1 without gaps"]);
   });
 });
+
+describe("spec-check.sh gap marker", () => {
+  it("prints a line carrying the marker as OPEN", () => {
+    const done = check("## Requirements\n\n- R1: It works. [?] How fast?\n\n## Out of scope\n\n- Nothing.\n");
+    assert.deepEqual(done, { lines: ["OPEN: line 9: - R1: It works. [?] How fast?"], status: 1 });
+  });
+
+  it("takes the marker named in backticks as a mention", () => {
+    assert.deepEqual(check("## Requirements\n\n- R1: The writer ends no line with `[?]`.\n\n## Out of scope\n\n- Nothing.\n"), { lines: ["PASS"], status: 0 });
+    assert.equal(check("## Requirements\n\n- R1: The writer ends no line with `[?]`. [?] Which lines?\n\n## Out of scope\n\n- Nothing.\n").status, 1);
+  });
+});

@@ -68,7 +68,7 @@ Shared facts:
 - The limits of the code map stay as they are. The Simple and Direct flows stay unchanged. A missing `Hard:` line stays a critical finding of the plan review.
 - Build order: P1, P2, P3, P4.
 
-### P1 - Bugs and gates
+### P1 - Bugs and gates (built)
 - `plan-reviewer` reports no finding and no `Fix: OPEN:` for a behaviour only the spec's `## Phases` states.
 - `changed: none` after a `FAIL`, with an `answers:` line added since the last review: the reviewer runs again with `answers:` and `changed: none` and judges only whether the answers settle its findings; the Failed question comes only with no new answer or after another `FAIL`. Rejected (user): `ExitPlanMode` with no review.
 - A phase that builds no screen of the mockup gets no `I` line about it; `prototype.html` is still copied. Rejected (user): writing it under Out of scope.
@@ -76,7 +76,7 @@ Shared facts:
 - The reason and the rejected option of a `D` are optional: only when an `I` line gives them; no `[?]` from `spec-writer`, no finding from `spec-reviewer`; a decision with no rejected option gets no ADR record. Rejected (user): collecting reasons in the interview.
 - A title over 64 characters gives no `FIX:`; it lands and reaches the commit as written; the template still asks for 64. Rejected (user): cutting it automatically.
 
-### P2 - Code anchors
+### P2 - Code anchors (built)
 - A spec section `## Code` before `## Phases`: lines `<path>[:<lines>] | <what is there today> | <R ids>`, written by `spec-writer` only from `I` lines. An `R` still names no path. Rejected (user): lifting the path ban in the whole spec.
 - `spec-check.sh` exempts `## Code` from the ban on file paths.
 - `spec-reviewer` checks that every `## Code` line comes from an `I` line.
@@ -84,7 +84,7 @@ Shared facts:
 - The section is read by `plan-mapper`, `plan-writer` and `plan-reviewer`; a coder does not get it.
 - On Split the `## Code` lines of the moved `R` go to the new phase.
 
-### P3 - Conflict and review with the code
+### P3 - Conflict and review with the code (built)
 - The Conflict question is asked once per `CONFLICT:` line (up to 4 per call): "Follow the code", "Keep the spec", and the user's own text as the new wording. Rejected (user): mapping in the spec skill before "Confirm -> Planner".
 - The planner dispatches `spec-writer` with `spec:`, `fix:` and the answers, then runs `spec-check.sh`; no second `spec-reviewer` review.
 - The mapper rewrites the entries of the changed `R`; a third conflict of the same `R` stops the planner with the lines shown.
@@ -93,7 +93,7 @@ Shared facts:
 - A place the map marks `met` is no gap in coverage.
 - The reviewer reads the files the map and the tasks' `Files` name and greps for the callers of what a `DoD` clause changes; a finding from the code needs the path with its line and a quote; with `changed:` it reads only for those tasks.
 
-### P4 - Place ids
+### P4 - Place ids (built)
 - An `R` that holds in 2 or more named places or cases lists them as indented sub-items `  - R<n>.<k>: ...`. Rejected (user): a threshold of 3; one `R` per place.
 - `spec-check.sh` holds the sub-items to a numbering from 1 without gaps.
 - An `R` naming its places inside a sentence is a critical finding of `spec-reviewer`.

@@ -4,7 +4,8 @@
 # Structural check of one specification file, no model involved.
 #   stdout : "PASS", or one line per problem:
 #              "FAIL: line <n>: <problem>"   a structural defect
-#              "OPEN: line <n>: <text>"      a line carrying the gap marker [?]
+#              "OPEN: line <n>: <text>"      a line carrying the gap marker [?];
+#                                            written in backticks it is a mention
 #   exit   : 0 pass, 1 problems found, 2 bad usage or unreadable file
 # Dependencies: bash 3.2+ only.
 
@@ -43,6 +44,8 @@ h3_re='^###'
 path_re='^(~|\.{1,2})?/?([A-Za-z0-9_.@-]+/)+[A-Za-z0-9_.-]*\.[A-Za-z][A-Za-z0-9]*$'
 # A line of Code: a path, what is there today, the R ids.
 code_re='^- [^|]+[|].+[|][^|]+$'
+# The gap marker in backticks: a spec naming the marker, not a gap.
+mention='`[?]`'
 
 problems=0
 fail() {
@@ -156,7 +159,8 @@ while IFS= read -r line || [ -n "$line" ]; do
 
   case "$line" in *"{{"* | *"}}"*) fail "$n" "template placeholder left" ;; esac
 
-  case "$line" in
+  plain=${line//"$mention"/}
+  case "$plain" in
   *"[?]"*)
     echo "OPEN: line $n: $line"
     problems=$((problems + 1))
