@@ -17,12 +17,13 @@ Every script run is one literal Bash line spelled as in this skill: never prefix
 
 ## 1. First question
 
-Open with one line naming what you take as settled from the conversation and the argument. Then ask one `AskUserQuestion`: one proposal, or three alternative scenarios to choose from?
+Open with one line naming what you take as settled from the conversation and the argument. Then ask one `AskUserQuestion`: one proposal with tweaks (live controls on the mockup for the choices left open; first, recommended), or three alternative scenarios to choose from?
 
 ## 2. UI conversation
 
 - Ask only what the conversation and the code leave open about the screen: layout, hierarchy, content, states, flow between screens, style. Read the screen first: never spend a question on what the code states. A file under a git-ignored directory (`.temp/`, build output) is no part of the code.
 - Never ask which of page, drawer, modal or popover the change takes, nor which loading, empty and error states it shows: the writer settles both by fixed rules and the user changes them on the mockup. One the user named goes into the brief.
+- One proposal: never ask a choice between options that each hold up (a layout, a density, an order, a component's form): write it into the brief as open, with its options, and the writer makes it a tweak.
 - One question per message, never stacked in prose.
 - Data, logic, an API, persistence, performance or scope beyond the screen -> never pursue it: say in one line that it is parked as an open point outside UI, and keep it for the conclusions.
 - Nothing left open about the screen -> dispatch the writer.
@@ -36,18 +37,21 @@ The mockup path is `<root>/.temp/viber/ui-prototype/<slug>.html`, `<slug>` a sho
 - `file: <the mockup path>`
 - `ui: ${CLAUDE_PLUGIN_ROOT}/skills/ui-designer/references`
 - `mode: one` or `mode: three` - what the file holds before this round: the first answer on `create`, always `three` on `narrow`, always `one` after a narrow.
-- `round: create`, `round: revise` or `round: narrow`
+- `round: create`, `round: revise`, `round: narrow` or `round: settle`
 - `variant: <A|B|C>` - on `narrow` only.
 - `brief:` - on `create` only, the settled UI conclusions on the lines below it.
 - `remarks:` - on `revise` only, the user's change requests on the lines below it.
+- `tweaks:` - on `settle` only: the `Tweaks:` line the user pasted last since the last `revise`, else `as opened`.
 
 Branch on its `VERDICT:` line:
 
+- `PASS` of a `settle` round -> step 5.
 - `PASS` -> name what the mockup shows, one line per `VARIANT:` line with the surface and the states of its `SHAPE:` line, and its basis in one plain line: `design-system` built from the project's design system, `code` styled from the project's code, `brief` no UI code found, so it follows the conversation alone.
+  - `TWEAK:` lines -> name each tweak with its values, and say once per run that the panel's `Tweaks:` line, pasted with any answer, carries the values set in the browser. `OFFER:` lines -> name each as a tweak that can be added.
   - The run's first PASS -> run `"${CLAUDE_SKILL_DIR}/scripts/open-page.sh" "<FILE value>"` and show its line as it stands; any line but `opened in the browser` already tells the user where to open it by hand, and the conversation goes on.
   - Every later PASS -> remind the user to refresh the tab. Never run `open-page.sh` again.
   - Close on one `AskUserQuestion`; a change request travels through its free-text field:
-    - One variant -> `Ready` or `Change it` (the change typed in its free-text field).
+    - One variant -> `Ready`, `Change it` (the change typed in its free-text field) and, with `OFFER:` lines, `Add tweaks`.
     - Three variants -> `Keep A`, `Keep B`, `Keep C` and `Ready`.
 - `FAIL` -> show its `REASON:`, ask in prose for what is missing, end the turn. The answer re-dispatches the same round.
 - `DENIED` -> quote its `REASON:` and `REFUSAL:` lines, ask through one `AskUserQuestion`: retry, or stop. Retry -> the same dispatch again.
@@ -56,16 +60,17 @@ Branch on its `VERDICT:` line:
 
 Read the user's answer:
 
-- Change requests, typed as the free-text answer or with `Change it` -> `round: revise` with them as `remarks:`.
+- Change requests, typed as the free-text answer or with `Change it` -> `round: revise` with them as `remarks:`, a pasted `Tweaks:` line among them as it stands.
 - `Change it` with no change typed -> ask in prose what to change, end the turn.
+- `Add tweaks` -> one multi-select `AskUserQuestion`, one option per `OFFER:` line, then `round: revise` with one remark `add tweak: <name> - <values>` per pick and the `Tweaks:` line pasted last; no pick -> the closing question again.
 - A variant picked while the mockup holds three -> `round: narrow` with that `variant:`. A pick when it holds one, or a variant it does not hold -> say so and ask again.
 - Anything outside the screen -> park it as in step 2.
 - Ready while three variants remain -> ask through one `AskUserQuestion` which one to keep; the pick runs the narrow round first.
-- Ready -> step 5.
+- Ready -> the last PASS held a `TWEAK:` line: `round: settle`; else step 5.
 
 ## 5. Exit
 
-Print the conclusions, in the user's language: the change, the chosen variant and why (a three-variant run), the UI decisions, the surface and the states of the kept variant's last `SHAPE:` line, `Mockup remarks:` the user's change requests verbatim, the open points outside UI, and one line `Mockup: <the mockup path>`.
+Print the conclusions, in the user's language: the change, the chosen variant and why (a three-variant run), the UI decisions, the surface and the states of the kept variant's last `SHAPE:` line, the tweak values of the settle round's `TWEAK:` lines, `Mockup remarks:` the user's change requests verbatim, the open points outside UI, and one line `Mockup: <the mockup path>`.
 
 - An interview in this conversation still awaits its confirmation -> fold the conclusions into its shared understanding and ask its confirmation question again.
 - No such interview -> one `AskUserQuestion`: hand off to `intent`, or stop.
