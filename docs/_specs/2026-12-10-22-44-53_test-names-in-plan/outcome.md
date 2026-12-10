@@ -3,7 +3,7 @@
 ## Tasks
 
 - T1 - Ask the spec for per-case values of a decision: done 1cf078b
-- T2 - Make plan.sh check hold DoD clauses to the test field: done
+- T2 - Make plan.sh check hold DoD clauses to the test field: done 9dd7c33
 - T3 - Have plans state values and name the test of each clause: done 9795297
 - T4 - Fail plans on test marks, layers, values and names alone: done a87fc4d
 - T5 - Make the coder write exactly the tests the clauses name: done bf6240c

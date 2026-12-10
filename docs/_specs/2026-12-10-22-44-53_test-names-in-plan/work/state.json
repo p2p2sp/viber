@@ -29,7 +29,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "9dd7c3337f28531f4f4fa868db333dfe6fa36624",
       "fix": null,
       "previous": null,
       "report": "review/T2-2.md",
@@ -162,16 +162,16 @@
     }
   },
   "close": {
-    "step": "tasks",
+    "step": "writers",
     "open": [],
-    "seq": 0,
-    "round": 0,
+    "seq": 8,
+    "round": 2,
     "overruns": {
       "memory": 0,
       "rules": 0
     },
     "ext": 0,
-    "tests": "not run",
+    "tests": "PASS",
     "partial": false,
     "found": [],
     "left": [],

@@ -18,6 +18,7 @@
 - The spec's `## Phases` is no work of a plan: `lens-code.md`, `plan-writer`, `plan-reviewer` and `phaseOnly` (`plan-check.ts`: a map entry naming a `P<n>` and no `R<n>`) hold it. Change them together.
 - A spec's `## Code` section (`- <path>[:<lines>] | <today> | <R ids>`, the one place a spec names files): `spec-template.md`, `spec-check.sh` (`SECTIONS`, `code_re`), `spec-writer`, `spec-reviewer` and `lens-code.md` hold it. Change them together.
 - Sub-items `R<n>.<k>` (indented under their `R`): `spec-template.md`, `spec-check.sh` (`sub_re`), `spec-writer`, `spec-reviewer`, `specPlaces` (`plan-parse.ts`), `placeFix`, `checkPlaces` and `idsOf` (`plan-check.ts`), `lens-code.md`, `plan-mapper`, `plan-writer`, `plan-reviewer`, the planner skill and the header of `plan.ts` hold them. Change them together.
+- A `TDD: required` `DoD` clause ends in ` (no test)` or ` | test: <title>[ (integration)]`: `plan-template.md`, `plan-parse.ts`, `plan-check.ts`, the header of `plan.ts`, `plan-writer`, `plan-reviewer`, `task-coder`, `task-reviewer` and `tdd.md` hold it. Change them together.
 - The planner skill's labels `code-map:` and `last:` (to `plan-reviewer`) and `respec:` (to `plan-mapper`) change in the skill and the agent together.
 - The `adr` agent's record shape (the first `# ` line, the paragraph after `Status:`, the `Rejected:`, `superseded by docs/adr/<name>` and `Addendum (` lines) is read by `planner/scripts/lib/plan-adr.ts` and `memory-editor`: change them together.
 
