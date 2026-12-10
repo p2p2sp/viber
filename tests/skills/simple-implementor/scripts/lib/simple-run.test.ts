@@ -183,6 +183,37 @@ describe("runSimple", () => {
     assert.equal(call("resume").exit, 2);
   });
 
+  // Changed on purpose: a stopped stage coder gets no second try, as a second BLOCKED closes the run.
+  it("STOPPED: no second coder, what the step left is committed, then the finalizer and the end on the intent command", () => {
+    const { fs, git, call } = run();
+    call("start");
+    git.dirtyPaths.push("src/a.ts");
+    call("stage1.1", "DONE", "src/a.ts");
+    made(git, ["src/a.ts"], "1111111aaaa");
+    call("commit.2", "DONE");
+    git.dirtyPaths.push("src/b.ts");
+    const out = call("stage2.3", "STOPPED").stdout;
+    assert.equal(out, "SKILL: viber:commit | id: commit.4\nsrc/b.ts\n");
+    made(git, ["src/b.ts"], "2222222bbbb");
+    const next = call("commit.4", "DONE").stdout;
+    assert.match(next, /DISPATCH: viber:finalizer \| id: finalize\.5\n/);
+    assert.doesNotMatch(next, /simple-coder|memory-writer|rules-writer|code-review/);
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 2 was stopped by the user\.\nStopped by the user\.\n$/);
+    assert.doesNotMatch(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\(built\)/);
+    const end = toEnd(call, next);
+    assert.match(end, /^END\n/);
+    assert.deepEqual(end.split("\n").slice(-3, -1), ["The build did not finish. To go on from its outcome, run:", `/viber:intent ${OUTCOME}`]);
+  });
+
+  it("STOPPED with nothing left in the tree: the finalizer at once, no phase marked built", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\n");
+    call("start");
+    assert.match(call("stage1.1", "STOPPED").stdout, /DISPATCH: viber:finalizer \| id: finalize\.2\n/);
+    assert.doesNotMatch(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\(built\)/);
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 was stopped by the user\./);
+  });
+
   it("the deviations a coder wrote are named under END", () => {
     const { fs, call } = run();
     call("start");

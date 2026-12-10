@@ -47,7 +47,8 @@
  *                           and no build runs.
  *            <id>         : the `id:` of the block that sent the return.
  *            <WORD>       : a coder's return: the word of its `STATUS:` line
- *                           (`DONE`, `BLOCKED`), `LOST` when it held none.
+ *                           (`DONE`, `BLOCKED`), `LOST` when it held none,
+ *                           `STOPPED` when the user stopped it (see stopped).
  *                           The review's return: `FOUND`, `LOST` when the
  *                           review gave no numbers. A writer's return: the
  *                           word of its `STATUS:` line (`UPDATED`, `NONE`).
@@ -369,6 +370,11 @@
  *                       `The build did not finish. To go on from its outcome,
  *                       run:` and `/viber:intent <outcome>`. The commits made before it
  *                       stay.
+ *              stopped: a stage coder's `STOPPED` is a step that did not
+ *                       finish at once, no second try: the close of retry
+ *                       follows, its lines `Stage <n> was stopped by the
+ *                       user.` and `Stopped by the user.`. Another step's
+ *                       `STOPPED` is read as `BLOCKED` is.
  *              review : `FOUND` with two numbers records them; `LOST`, any
  *                       other word or a value that is not two numbers is a
  *                       review that gave no numbers: no fix, the writers.

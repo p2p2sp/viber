@@ -556,6 +556,13 @@ function fail(ctx: Ctx): void {
   commitStep(ctx);
 }
 
+/** A stage coder the user stopped: no second try, the close of a step that did not finish, its reason the stop. */
+function stopped(ctx: Ctx): void {
+  const { state } = ctx;
+  state.failed = [`Stage ${ctx.stages[state.stage].num} was stopped by the user.`, "Stopped by the user."];
+  commitStep(ctx);
+}
+
 /** The awaited return: its word moves the run on. */
 function event(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
@@ -573,6 +580,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
     return;
   }
   addChanged(ctx, value);
+  if (word === "STOPPED" && state.step === "stage") return stopped(ctx);
   if (word !== "DONE") {
     // `BLOCKED` and a lost return alike: the same block once more, whose coder reads the first one's reason.
     state.tries += 1;

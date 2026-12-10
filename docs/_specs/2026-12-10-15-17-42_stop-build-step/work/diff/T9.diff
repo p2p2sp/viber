@@ -1,0 +1,107 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 11208a18..01f5e321 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -46,7 +46,7 @@ No build, linter or dependencies. Tests: `node --test "tests/**/*.test.ts"` from
+ - Change together, in `build.ts`'s header, the skill and the agents: the block format, a body label, a return line, and the review report line (`- Critical | <place> | <kind> | <what> | <fix>`, `- Minor | ...`) that `lib/build-findings.ts` cuts.
+ - `decisionsOf` (`lib/build-state.ts`) copies each `DECISION | <open> | <chosen>` line of a coder's notes file into the outcome's `## Notes` as `- decision | ...`: the work directory is gone at the end. Change the line in `task-coder`, `decisionsOf` and the header of `build.ts` together.
+ - `build.ts` imports across skills: the planner's `lib/plan-parse.ts`, `lib/plan-order.ts` and `lib/adapters/tree.ts`, the commit skill's `lib/adapters/git-write.ts`, the memory skill's `lib/memory-file.ts`. It reads the `Spec:` line `plan.sh land` writes; the skill reads the `Plan:` line.
+-- Simple flow: `intent` or `fixer` -> `simple-plan` (one dispatch of `simple-reviewer` before `ExitPlanMode`) -> `simple-implementor` -> `simple.sh` -> `simple-coder`, one `viber:commit` call after each coder step that left a path (a stage, the final test run, the fix of the findings), then `memory-writer` and `rules-writer`, then the agents of `build.extensions` step by step as the build runs them (the outcome is written before the first one sent), then `finalizer` (`plan:`, `outcome:`, `changes:`, `deviations:`) on `docs/<specifications>/<stamp>_<slug>/outcome.md`, and one `viber:commit` call for the writers' files, the files the extensions reported and that outcome. The outcome carries the plan's `Issue:` line and `## Phases` section; a full close appends ` (built)` to the current phase and, with a phase left, `END` ends on `/viber:intent <outcome>`. The script commits nothing, it only names the paths and reads HEAD. The review is handed `base` (HEAD at `start`) as `git diff <base>`, the writers' change lists open with `git diff --name-status <base> HEAD`. A file that differed from HEAD at `start` (`before`) is never committed. A coder's `BLOCKED` or lost return sends the step once more; a second one closes the run with no question: what the step left is committed, no later step, writer or extension runs, the outcome gets `## Unfinished` and no ` (built)`, and `END` ends on `/viber:intent <outcome>`. `intent` states an unverified fact under `Assumed`, `simple-plan` writes it as a line `Assumed: <fact>` and `implementor` as `assumed:`: `simple-coder` may break one for its goal and names it, like each choice the plan left open, in `DEVIATION:` and in the `deviations:` file, which `END` prints under `Settled by the build, off the plan:`. `simple-plan` writes `Plan: <path>`, the facts (an `Issue:` line among them, and a `Mockup: <path>` line from the last `Mockup:` line of the conversation, the one path under a git-ignored directory a plan may name, which `simple-reviewer` does not count), an optional `## Phases`, then `## <n>. <goal>` stages with optional `Files:` lines, which `lib/simple-stages.ts` reads. Before `ExitPlanMode`, `simple-plan` dispatches `viber:simple-reviewer` once per plan with the lines `plan:` and `report: .temp/viber/<session-id>/simple-plan/review.md`; its return holds `VERDICT: PASS | FAIL` and `REVIEW: <path>`. On `PASS` the skill reads nothing more; on `FAIL` it reads the review file of its own agent and fixes the plan once, which is the one exception to the rule that a skill never reads its sub-agents' output (the Simple flow has no writer agent and the session itself writes the plan, so the review file is the agent's own, since plan mode lets an agent write only to its own file). Change together, in the `simple-plan` skill and the `simple-reviewer` agent: the lines `plan:`, `report:`, `VERDICT: PASS | FAIL`, `REVIEW:` and the directory `.temp/viber/<session-id>/simple-plan/`. Change together, in `simple.ts`'s header, `lib/simple-run.ts`, the skill and the agents: the call `start`, the blocks `TASKS`, `DISPATCH:`, `SKILL: code-review`, `SKILL: viber:commit`, `WAIT`, `END`, the line `<step> did not finish after a second try.` and the outcome section `## Unfinished` (the finalizer reads it), the body labels `plan:`, `stage:`, `changed:`, `blocked:`, `deviations:`, `findings:`, `goal:`, `take off:`, `outcome:`, `changes:`, `mockup:`, the lines `Assumed:`, `Mockup:`, `Test:` (the fixer's failing test, left out of `before` on `start` so a stage commit takes it), `DEVIATION:` and `cannot read the mockup: <path>`, the file name `prototype.html`, the return words `DONE`, `BLOCKED`, `FOUND`, `LOST`, `UPDATED`, `NONE` and the work directory `.temp/viber/<session-id>/simple/`. Change together, in `viber/scripts/lib/final-test-run.ts` and the files that import it (`build-list.ts`, `simple-list.ts`, `simple-run.ts`): the subject `Final test run`, the goal of the step `tests`, its END sentences and the two lines of the step `tests`.
++- Simple flow: `intent` or `fixer` -> `simple-plan` (one dispatch of `simple-reviewer` before `ExitPlanMode`) -> `simple-implementor` -> `simple.sh` -> `simple-coder`, one `viber:commit` call after each coder step that left a path (a stage, the final test run, the fix of the findings), then `memory-writer` and `rules-writer`, then the agents of `build.extensions` step by step as the build runs them (the outcome is written before the first one sent), then `finalizer` (`plan:`, `outcome:`, `changes:`, `deviations:`) on `docs/<specifications>/<stamp>_<slug>/outcome.md`, and one `viber:commit` call for the writers' files, the files the extensions reported and that outcome. The outcome carries the plan's `Issue:` line and `## Phases` section; a full close appends ` (built)` to the current phase and, with a phase left, `END` ends on `/viber:intent <outcome>`. The script commits nothing, it only names the paths and reads HEAD. The review is handed `base` (HEAD at `start`) as `git diff <base>`, the writers' change lists open with `git diff --name-status <base> HEAD`. A file that differed from HEAD at `start` (`before`) is never committed. A coder's `BLOCKED` or lost return sends the step once more; a second one closes the run with no question: what the step left is committed, no later step, writer or extension runs, the outcome gets `## Unfinished` and no ` (built)`, and `END` ends on `/viber:intent <outcome>`. `intent` states an unverified fact under `Assumed`, `simple-plan` writes it as a line `Assumed: <fact>` and `implementor` as `assumed:`: `simple-coder` may break one for its goal and names it, like each choice the plan left open, in `DEVIATION:` and in the `deviations:` file, which `END` prints under `Settled by the build, off the plan:`. `simple-plan` writes `Plan: <path>`, the facts (an `Issue:` line among them, and a `Mockup: <path>` line from the last `Mockup:` line of the conversation, the one path under a git-ignored directory a plan may name, which `simple-reviewer` does not count), an optional `## Phases`, then `## <n>. <goal>` stages with optional `Files:` lines, which `lib/simple-stages.ts` reads. Before `ExitPlanMode`, `simple-plan` dispatches `viber:simple-reviewer` once per plan with the lines `plan:` and `report: .temp/viber/<session-id>/simple-plan/review.md`; its return holds `VERDICT: PASS | FAIL` and `REVIEW: <path>`. On `PASS` the skill reads nothing more; on `FAIL` it reads the review file of its own agent and fixes the plan once, which is the one exception to the rule that a skill never reads its sub-agents' output (the Simple flow has no writer agent and the session itself writes the plan, so the review file is the agent's own, since plan mode lets an agent write only to its own file). Change together, in the `simple-plan` skill and the `simple-reviewer` agent: the lines `plan:`, `report:`, `VERDICT: PASS | FAIL`, `REVIEW:` and the directory `.temp/viber/<session-id>/simple-plan/`. Change together, in `simple.ts`'s header, `lib/simple-run.ts`, the skill and the agents: the call `start`, the blocks `TASKS`, `DISPATCH:`, `SKILL: code-review`, `SKILL: viber:commit`, `WAIT`, `END`, the line `<step> did not finish after a second try.` and the outcome section `## Unfinished` (the finalizer reads it), the body labels `plan:`, `stage:`, `changed:`, `blocked:`, `deviations:`, `findings:`, `goal:`, `take off:`, `outcome:`, `changes:`, `mockup:`, the lines `Assumed:`, `Mockup:`, `Test:` (the fixer's failing test, left out of `before` on `start` so a stage commit takes it), `DEVIATION:` and `cannot read the mockup: <path>`, the file name `prototype.html`, the return words `DONE`, `BLOCKED`, `STOPPED`, `FOUND`, `LOST`, `UPDATED`, `NONE` and the work directory `.temp/viber/<session-id>/simple/`. Change together, in `viber/scripts/lib/final-test-run.ts` and the files that import it (`build-list.ts`, `simple-list.ts`, `simple-run.ts`): the subject `Final test run`, the goal of the step `tests`, its END sentences and the two lines of the step `tests`.
+ - Direct flow: `intent` -> `implementor` -> `simple-coder`, in the same session, no plan, no review, then `direct.sh` (`start`, `done`, `committed`; state in `.temp/viber/<session-id>/direct/`) and one `viber:commit` call, after a stage `BLOCKED` twice too. `implementor` adds `mockup: <path>` to every stage prompt from the last `Mockup:` line of the conversation, no copy; `direct.sh` knows no mockup. Change a `simple-coder` label or return line in both `lib/simple-run.ts` and `implementor`; change the `direct.sh` lines `STARTED`, `SKILL: viber:commit` and `END` in `direct.ts`'s header, `lib/direct-run.ts` and the skill together.
+ - `lib/simple-commit.ts` of simple-implementor picks the paths of a commit (every path that differs from HEAD and did not at `start`, whatever a `FILES:` line names) and writes the `Left uncommitted` lines for both `simple.sh` and `direct.sh`: a path holding a blank, a comma or an apostrophe is never handed to `viber:commit`, whose list grammar cannot carry it.
+ - `code-auditor` -> one `lens-auditor` per lens; `audit-report.sh` joins their part files into the report.
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+index d2461dec..e4bf1735 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+@@ -183,6 +183,37 @@ describe("runSimple", () => {
+     assert.equal(call("resume").exit, 2);
+   });
+ 
++  // Changed on purpose: a stopped stage coder gets no second try, as a second BLOCKED closes the run.
++  it("STOPPED: no second coder, what the step left is committed, then the finalizer and the end on the intent command", () => {
++    const { fs, git, call } = run();
++    call("start");
++    git.dirtyPaths.push("src/a.ts");
++    call("stage1.1", "DONE", "src/a.ts");
++    made(git, ["src/a.ts"], "1111111aaaa");
++    call("commit.2", "DONE");
++    git.dirtyPaths.push("src/b.ts");
++    const out = call("stage2.3", "STOPPED").stdout;
++    assert.equal(out, "SKILL: viber:commit | id: commit.4\nsrc/b.ts\n");
++    made(git, ["src/b.ts"], "2222222bbbb");
++    const next = call("commit.4", "DONE").stdout;
++    assert.match(next, /DISPATCH: viber:finalizer \| id: finalize\.5\n/);
++    assert.doesNotMatch(next, /simple-coder|memory-writer|rules-writer|code-review/);
++    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 2 was stopped by the user\.\nStopped by the user\.\n$/);
++    assert.doesNotMatch(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\(built\)/);
++    const end = toEnd(call, next);
++    assert.match(end, /^END\n/);
++    assert.deepEqual(end.split("\n").slice(-3, -1), ["The build did not finish. To go on from its outcome, run:", `/viber:intent ${OUTCOME}`]);
++  });
++
++  it("STOPPED with nothing left in the tree: the finalizer at once, no phase marked built", () => {
++    const { fs, call } = run();
++    fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\n");
++    call("start");
++    assert.match(call("stage1.1", "STOPPED").stdout, /DISPATCH: viber:finalizer \| id: finalize\.2\n/);
++    assert.doesNotMatch(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\(built\)/);
++    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 was stopped by the user\./);
++  });
++
+   it("the deviations a coder wrote are named under END", () => {
+     const { fs, call } = run();
+     call("start");
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-run.ts b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+index fd41f49e..f187e455 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-run.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+@@ -556,6 +556,13 @@ function fail(ctx: Ctx): void {
+   commitStep(ctx);
+ }
+ 
++/** A stage coder the user stopped: no second try, the close of a step that did not finish, its reason the stop. */
++function stopped(ctx: Ctx): void {
++  const { state } = ctx;
++  state.failed = [`Stage ${ctx.stages[state.stage].num} was stopped by the user.`, "Stopped by the user."];
++  commitStep(ctx);
++}
++
+ /** The awaited return: its word moves the run on. */
+ function event(ctx: Ctx, id: string, word: string, value: string): void {
+   const { state } = ctx;
+@@ -573,6 +580,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
+     return;
+   }
+   addChanged(ctx, value);
++  if (word === "STOPPED" && state.step === "stage") return stopped(ctx);
+   if (word !== "DONE") {
+     // `BLOCKED` and a lost return alike: the same block once more, whose coder reads the first one's reason.
+     state.tries += 1;
+diff --git a/viber/skills/simple-implementor/scripts/simple.ts b/viber/skills/simple-implementor/scripts/simple.ts
+index 0a426873..3b53eb50 100644
+--- a/viber/skills/simple-implementor/scripts/simple.ts
++++ b/viber/skills/simple-implementor/scripts/simple.ts
+@@ -47,7 +47,8 @@
+  *                           and no build runs.
+  *            <id>         : the `id:` of the block that sent the return.
+  *            <WORD>       : a coder's return: the word of its `STATUS:` line
+- *                           (`DONE`, `BLOCKED`), `LOST` when it held none.
++ *                           (`DONE`, `BLOCKED`), `LOST` when it held none,
++ *                           `STOPPED` when the user stopped it (see stopped).
+  *                           The review's return: `FOUND`, `LOST` when the
+  *                           review gave no numbers. A writer's return: the
+  *                           word of its `STATUS:` line (`UPDATED`, `NONE`).
+@@ -369,6 +370,11 @@
+  *                       `The build did not finish. To go on from its outcome,
+  *                       run:` and `/viber:intent <outcome>`. The commits made before it
+  *                       stay.
++ *              stopped: a stage coder's `STOPPED` is a step that did not
++ *                       finish at once, no second try: the close of retry
++ *                       follows, its lines `Stage <n> was stopped by the
++ *                       user.` and `Stopped by the user.`. Another step's
++ *                       `STOPPED` is read as `BLOCKED` is.
+  *              review : `FOUND` with two numbers records them; `LOST`, any
+  *                       other word or a value that is not two numbers is a
+  *                       review that gave no numbers: no fix, the writers.

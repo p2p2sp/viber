@@ -5,12 +5,12 @@
 - T1 - Hold a stopped task coder's task at once: done 0be12e0
 - T2 - Commit a stopped task review as unreviewed at once: done 80f659a
 - T3 - Record a stopped Final test run as STOPPED: done f3d2df4
-- T4 - Note a stopped repair coder of the tests: done
-- T5 - Note a stopped final review and run the tests: todo
+- T4 - Note a stopped repair coder of the tests: done da02378
+- T5 - Note a stopped final review and run the tests: review
 - T6 - Note a stopped final fix and commit nothing: todo
 - T7 - Restore a stopped close writer's files to HEAD: todo
 - T8 - Restore only a stopped extension's out: directory: todo
-- T9 - Close the Simple run on a stopped stage coder: coder
+- T9 - Close the Simple run on a stopped stage coder: done
 - T10 - Note a stopped Simple test run or fix and go on: todo
 - T11 - Restore a stopped Simple writer's files to HEAD: todo
 - T12 - Restore a stopped Simple extension's out: directory: todo
@@ -28,6 +28,11 @@
 
 - decision | a stopped reviewer where a report with findings already exists (R17 says committed at once) | STOPPED is checked before the report is read: committed unreviewed, the report ignored
 - Minor | tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts:115 | Test proves no DoD clause: "a stop return for an id the task does not await changes nothing" asserts the pre-existing guard of `taskEvent` (`if (task === undefined || runOf(ctx, num).open !== id) return;`, build-tasks.ts:283), already proven by the same-named test at line 60, and passes in the red log before the code.
+
+### T9
+
+- decision | The wording of the stopped stage's `## Unfinished` lines (none in the spec) | `Stage <n> was stopped by the user.` then `Stopped by the user.`, the blocked file is not read
+- decision | A `STOPPED` of the tests or fix coder, which R18 does not name | read as `BLOCKED` is (a second try), left to the tasks that cover those steps
 
 ### T13
 
