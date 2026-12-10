@@ -2,12 +2,12 @@
   "base": "08d1e762addc8643738c74886018a51ada8f5479",
   "tasks": {
     "1": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T1.coder.1",
       "after": [],
       "extra": [],
       "sha": null,
@@ -18,12 +18,12 @@
       "notes": []
     },
     "2": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T2.coder.1",
       "after": [],
       "extra": [],
       "sha": null,
@@ -34,12 +34,12 @@
       "notes": []
     },
     "3": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T3.coder.1",
       "after": [],
       "extra": [],
       "sha": null,
@@ -50,11 +50,11 @@
       "notes": []
     },
     "4": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [],
       "extra": [],
@@ -63,15 +63,17 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | Where the R13 checks go in plan-reviewer | Added to the TDD bullet of Checks, each as a finding alone, beside the existing ` (no test)` mark rule"
+      ]
     },
     "5": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T5.coder.1",
       "after": [],
       "extra": [],
       "sha": null,

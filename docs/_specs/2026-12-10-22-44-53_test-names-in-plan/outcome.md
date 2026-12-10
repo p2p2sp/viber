@@ -2,15 +2,21 @@
 
 ## Tasks
 
-- T1 - Ask the spec for per-case values of a decision: todo
-- T2 - Make plan.sh check hold DoD clauses to the test field: todo
-- T3 - Have plans state values and name the test of each clause: todo
-- T4 - Fail plans on test marks, layers, values and names alone: todo
-- T5 - Make the coder write exactly the tests the clauses name: todo
+- T1 - Ask the spec for per-case values of a decision: coder
+- T2 - Make plan.sh check hold DoD clauses to the test field: coder
+- T3 - Have plans state values and name the test of each clause: coder
+- T4 - Fail plans on test marks, layers, values and names alone: done
+- T5 - Make the coder write exactly the tests the clauses name: coder
 - T6 - Check named tests in the task review: todo
 - T7 - Point the pasted testing strategy at its integration rules: todo
 - T8 - Reword the comment on reading rule texts at build start: todo
 - T9 - Delete the build-cut test of the rule path constants: todo
+
+## Notes
+
+### T4
+
+- decision | Where the R13 checks go in plan-reviewer | Added to the TDD bullet of Checks, each as a finding alone, beside the existing ` (no test)` mark rule
 
 ## Phases
 
