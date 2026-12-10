@@ -34,12 +34,12 @@
       "notes": []
     },
     "3": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T3.coder.1",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
@@ -47,7 +47,9 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | Confirmed shared-facts assumed line vs the rule that the understanding never lists the shared facts | The understanding states only the confirmed line itself as a fact, no other shared fact"
+      ]
     },
     "4": {
       "state": "todo",
@@ -96,7 +98,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "68c11e9c7a3937febbcf64ba7e1966732d22eeef",
       "fix": null,
       "previous": null,
       "report": null,
