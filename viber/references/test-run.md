@@ -51,4 +51,4 @@ A run is unread when any of these holds:
 - the log is incomplete, meaning the command stopped before it finished writing its output;
 - the summary of a test project or suite the command ran is missing from the log.
 
-An unread run is run once more, with the same command, into a new log file. The first log is kept beside it and never overwritten. The second run follows every rule of this file, the waits included. If it is unread too, the reading agent's own rule decides what follows.
+An unread run is run once more, with the same command, into a new log file, the first log kept beside it, unless the agent's own rule names one fixed log: the second run then overwrites it. The second run follows every rule of this file, the waits included. If it is unread too, the reading agent's own rule decides what follows.

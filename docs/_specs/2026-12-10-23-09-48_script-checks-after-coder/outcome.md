@@ -9,7 +9,7 @@
 - T5 - Hold each Files entry to a change against HEAD: done fc365fb
 - T6 - Check each named test against the red log: done 1d43340
 - T7 - Copy the coder's PROOF lines into the outcome: done 6f679fe
-- T8 - Take the red run out of the task review: done
+- T8 - Take the red run out of the task review: done fcce619
 
 ## Notes
 
@@ -33,6 +33,17 @@
 - decision | the retry reason when only the red log missed | `red check`; a tree miss wins, then a Verify miss
 - decision | repeated misses of the same clauses | the `- proof | sent back` line is written once per distinct text
 - review | Critical by kind | DoD 1
+
+### Close
+
+- final review | Minor | viber/agents/task-coder.md:54 | stale: "The red run of `tdd.md` is logged to `red:` and is no run of that count." refers to the 1/2 run count removed from line 53
+- final review | Minor | viber/agents/task-coder.md:53 | the log rule now names only the `Verify` log, so the runs of a fix with `spec:` (task-coder.md:46 "With `spec:` run the tests the findings name", the close's final-fix and test-fix coders) have no log path, while test-run.md:14 says "The log path is the one the agent's own rule names"
+- final review | Minor | viber/skills/spec-implementor/scripts/lib/build-tasks.ts:138 | the red-check fix line tells the coder to "write the test named ..., see it fail, and log that red run", which contradicts task-coder.md:54 "with the code in the tree run no red" and tdd.md:12 "Never delete or rename that log", so a coder sent back after the code exists gets two conflicting instructions
+- final review | Minor | CLAUDE.md:47 | the `decisionsOf` rule still names only the `DECISION |` line, but decisionsOf (build-state.ts:160) now copies `PROOF |` lines too and the `- proof | ...` note format is a new coupling of task-coder, tdd.md, decisionsOf and the header of build.ts
+- final review | fixed, not reviewed again:
+  - Critical | viber/agents/task-coder.md:55 | Contract | the coder's rule for an unread Verify run now contradicts the shared reference it is told to follow for every command (task-coder.md:51 "follow it for every command this agent runs"); the build changed task-coder alone, though CLAUDE.md says test-run.md and its four agents change together. If the coder follows the reference, the second, read run goes to a new file and the fixed log the script reads (R4, R6) keeps the unread first run, so verifyCheck (build-tasks.ts:105-108) reports a miss on a Verify that passed | change viber/references/test-run.md:54 to defer the log of the second run to the agent's own rule (or say that an agent with a fixed log overwrites it), keeping it consistent with final-tester, task-reviewer and simple-coder
+      task-coder.md:55: "An unread run (as `test-run.md` defines it) is run once more, into the same log, overwriting it."
+      test-run.md:54: "An unread run is run once more, with the same command, into a new log file. The first log is kept beside it and never overwritten."
 
 ## Phases
 
