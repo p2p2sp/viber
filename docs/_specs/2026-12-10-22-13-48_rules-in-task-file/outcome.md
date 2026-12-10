@@ -2,13 +2,23 @@
 
 ## Tasks
 
-- T1 - Export the Seam test-file reading of plan-check: done
-- T2 - Hand the plugin's rule files to the task cut: coder
+- T1 - Export the Seam test-file reading of plan-check: done b55346d
+- T2 - Hand the plugin's rule files to the task cut: done
 - T3 - Append the testing strategy to the task file: todo
 - T4 - Append the integration tests rules to the task file: todo
 - T5 - Append the UI references to the task file: todo
 - T6 - Append the testing rules to a fix file with a Test finding: todo
 - T7 - Take the rules from the task file in coder and reviewer: todo
+
+## Notes
+
+### T2
+
+- conflict | tests/skills/spec-implementor/scripts/lib/build-cut.test.ts | in Files of T3, left out of the commit of T2
+- decision | the names of the exported paths, the shape of the rule texts argument | TESTING_STRATEGY, INTEGRATION_TESTS and UI_REFERENCES exported from build-cut.ts; cutTask takes one last argument, an object of type Rules with testing, integration, uiDir and uiIndex
+- decision | the task files of this task (Delivers says they stay as they are, R1, R2 and R4 append sections to them) | this task only hands the texts through: cutTask accepts them and writes the same task file as before; the appends are left to the tasks that build R1, R2 and R4
+- decision | a plugin reference that cannot be read on start | start reads the three texts before any write and refuses with `build.sh: cannot read the plugin reference <path>`, so no task file is written from missing rules
+- decision | the plugin root of the exported paths | resolved from import.meta.dirname as <plugin>/skills/spec-implementor/scripts/lib, with backslashes turned to / (the plugin holds the script, whatever installed copy runs)
 
 ## Phases
 

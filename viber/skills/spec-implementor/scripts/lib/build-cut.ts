@@ -4,6 +4,7 @@
  * is blocked by built.
  */
 
+import { resolve } from "node:path";
 import { blockers } from "../../../planner/scripts/lib/plan-order.ts";
 import { FIELDS, specSections, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
 
@@ -12,6 +13,23 @@ const WHOLE = ["Out of scope", "Must not change", "Decisions", "Contracts", "Con
 // The mockup of the change, beside the spec: the spec skill's spec-paths.sh copies it there under this name, and the spec names it in one `R`.
 export const MOCKUP = "prototype.html";
 const FIELD_RE = new RegExp(`^(${FIELDS.join("|")}):`);
+
+// The plugin that holds this script: the script sits in <plugin>/skills/spec-implementor/scripts/lib. Every path is read with `/` as its only separator.
+const PLUGIN = resolve(import.meta.dirname, "../../../..").replaceAll("\\", "/");
+/** The testing strategy of the plugin, whole. */
+export const TESTING_STRATEGY = `${PLUGIN}/references/testing-strategy.md`;
+/** The integration tests rules of the plugin, whole. */
+export const INTEGRATION_TESTS = `${PLUGIN}/references/integration-tests.md`;
+/** The directory of the ui-designer references of the plugin; its `index.md` lists them. */
+export const UI_REFERENCES = `${PLUGIN}/skills/ui-designer/references`;
+
+/** The plugin's rule texts a cut is handed: the two testing references, the ui-designer references' directory and the text of its `index.md`. */
+export interface Rules {
+  testing: string;
+  integration: string;
+  uiDir: string;
+  uiIndex: string;
+}
 
 export interface SpecCut {
   /** Each `- R<n>:` item of Requirements by id, its continuation lines included. */
@@ -47,8 +65,8 @@ export function readSpec(text: string): SpecCut {
   return { items, sections };
 }
 
-/** The file of one task. `Model` and `Blocked-by` are the script's, so they stay out; each DoD clause gets the number a finding cites. `mockup` is the path of the run's mockup, null when it has none: while an `R` of the spec names it, a task covering that `R` or carrying `UI` is handed the path. */
-export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string | null): string {
+/** The file of one task. `Model` and `Blocked-by` are the script's, so they stay out; each DoD clause gets the number a finding cites. `mockup` is the path of the run's mockup, null when it has none: while an `R` of the spec names it, a task covering that `R` or carrying `UI` is handed the path. `rules` is the plugin's rule texts; the file keeps its shape until the cut appends the sections they feed. */
+export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string | null, rules: Rules): string {
   const out = [`# T${task.num} - ${task.title}`];
   let inDod = false;
   let clause = 0;

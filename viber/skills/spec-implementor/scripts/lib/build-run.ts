@@ -10,7 +10,7 @@ import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { landRecords } from "./build-adr.ts";
 import { BaseUnreadable, closeEvent, closeStep } from "./build-close.ts";
 import { configPath, directoriesOf } from "./build-config.ts";
-import { cutTask, MOCKUP, readSpec } from "./build-cut.ts";
+import { cutTask, INTEGRATION_TESTS, MOCKUP, readSpec, TESTING_STRATEGY, UI_REFERENCES } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
 import { buildTimeLine, commitRun, freshClose, freshTask, inRepo, leftOf, rel, save, under, type Ctx, type State } from "./build-state.ts";
 import { dispatchReady, finishCommits, taskEvent, tasksInFlight } from "./build-tasks.ts";
@@ -144,6 +144,12 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
     let before = starting ? [] : listOf(ctx);
 
     if (starting) {
+      // The plugin's rule texts are read before any write: one that cannot be read refuses the start.
+      const ruleFiles = [TESTING_STRATEGY, INTEGRATION_TESTS, `${UI_REFERENCES}/index.md`];
+      const ruleTexts = ruleFiles.map((path) => fs.readText(path));
+      const absent = ruleFiles.find((_, i) => ruleTexts[i] === null);
+      if (absent !== undefined) return refuse(`build.sh: cannot read the plugin reference ${absent}`);
+      const [testing, integration, uiIndex] = ruleTexts as string[];
       const head = git.head(root);
       if (head === null) return refuse(`build.sh: ${root} is no git repository with a commit`);
       if (ctx.state.base === "") {
@@ -172,7 +178,8 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       for (const dir of ["tasks", "diff", "review", "fix", "blocked"]) fs.remove(`${work}/${dir}`);
       const cut = readSpec(specText);
       const mockup = fs.exists(`${specDir}/${MOCKUP}`) ? rel(ctx, `${specDir}/${MOCKUP}`) : null;
-      for (const task of plan.tasks) fs.writeText(`${work}/tasks/T${task.num}.md`, cutTask(task, plan.tasks, cut, mockup));
+      const rules = { testing, integration, uiDir: UI_REFERENCES, uiIndex };
+      for (const task of plan.tasks) fs.writeText(`${work}/tasks/T${task.num}.md`, cutTask(task, plan.tasks, cut, mockup, rules));
       // The run directory is committed once, before the records: a state.json at HEAD means an earlier start committed it.
       const dir = rel(ctx, specDir);
       if (inRepo(ctx) && git.sizeAtHead(root, `${dir}/work/state.json`) === null) {

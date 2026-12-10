@@ -10,7 +10,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "b55346ddd8e3a263a62a7ea868b0f9bb5518eab5",
       "fix": null,
       "previous": null,
       "report": "review/T1-2.md",
@@ -18,20 +18,26 @@
       "notes": []
     },
     "2": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T2.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T2-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- conflict | tests/skills/spec-implementor/scripts/lib/build-cut.test.ts | in Files of T3, left out of the commit of T2",
+        "- decision | the names of the exported paths, the shape of the rule texts argument | TESTING_STRATEGY, INTEGRATION_TESTS and UI_REFERENCES exported from build-cut.ts; cutTask takes one last argument, an object of type Rules with testing, integration, uiDir and uiIndex",
+        "- decision | the task files of this task (Delivers says they stay as they are, R1, R2 and R4 append sections to them) | this task only hands the texts through: cutTask accepts them and writes the same task file as before; the appends are left to the tasks that build R1, R2 and R4",
+        "- decision | a plugin reference that cannot be read on start | start reads the three texts before any write and refuses with `build.sh: cannot read the plugin reference <path>`, so no task file is written from missing rules",
+        "- decision | the plugin root of the exported paths | resolved from import.meta.dirname as <plugin>/skills/spec-implementor/scripts/lib, with backslashes turned to / (the plugin holds the script, whatever installed copy runs)"
+      ]
     },
     "3": {
       "state": "todo",
