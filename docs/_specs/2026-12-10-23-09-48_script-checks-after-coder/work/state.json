@@ -60,7 +60,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "eadf96c2aec8a52bf4c154e2e16df94b0e6d8681",
       "fix": null,
       "previous": null,
       "report": "review/T4-2.md",
@@ -71,11 +71,11 @@
       ]
     },
     "5": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         4
@@ -84,9 +84,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T5-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | a glob's matched files | read from ctx.files() (the tree list) filtered by globRegex, the way ownedFiles reads it",
+        "- decision | a missing unmarked file | only the existing 'tree does not hold it' line, no second 'does not differ' line"
+      ]
     },
     "6": {
       "state": "todo",

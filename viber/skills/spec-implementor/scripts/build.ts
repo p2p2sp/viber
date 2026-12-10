@@ -217,7 +217,9 @@
  *                       `red: <work>/blocked/T<n>.md.red.log`, the log of the
  *                       coder's red run, which the reviewer reads.
  *              coder  : after `DONE` the tree is held to `Files` (a `+` path
- *                       exists, a `-` path is gone, any other exists) and
+ *                       exists, a `-` path is gone, any other exists and
+ *                       differs from HEAD, a glob matches at least one file
+ *                       that differs from HEAD) and
  *                       `FILES` to files of the repository outside .temp/ (a
  *                       directory fails); a `FILES` path in the `Files` of
  *                       another unfinished task, or that one reported, is

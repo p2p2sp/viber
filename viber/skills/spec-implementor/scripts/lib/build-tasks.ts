@@ -4,7 +4,7 @@
  * Every decision is a rule over the state, the tree and the report file.
  */
 
-import { fileEntries, isIntegration, modelOf, ownedFiles } from "../../../planner/scripts/lib/plan-order.ts";
+import { fileEntries, globRegex, isIntegration, modelOf, ownedFiles } from "../../../planner/scripts/lib/plan-order.ts";
 import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { commitRun, decisionsOf, runOf, under, type Ctx } from "./build-state.ts";
@@ -62,11 +62,18 @@ function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
   const lines: string[] = [];
   const item = (where: string, what: string, fix: string) => lines.push(`- Critical | ${where} | Files | ${what} | ${fix}`);
   for (const entry of fileEntries(task.fields.get("Files")?.value ?? "").entries) {
-    if (entry.kind === "glob") continue;
+    if (entry.kind === "glob") {
+      // A glob needs one match that differs from HEAD.
+      const pattern = globRegex(entry.path);
+      const matched = ctx.files().filter((file) => pattern.test(file));
+      if (ctx.git.dirty(ctx.root, matched).length === 0) item(entry.path, "Files names this glob and no file it matches differs from HEAD", "make the task's change in a file the glob matches");
+      continue;
+    }
     const there = ctx.fs.exists(`${ctx.root}/${entry.path}`);
     if (entry.kind === "create" && !there) item(entry.path, "Files marks it '+' and the tree does not hold it", "create it");
     if (entry.kind === "delete" && there) item(entry.path, "Files marks it '-' and the tree still holds it", "delete it");
     if (entry.kind === "modify" && !there) item(entry.path, "Files names it and the tree does not hold it", "restore it and make the task's change in it");
+    else if (entry.kind === "modify" && ctx.git.dirty(ctx.root, [entry.path]).length === 0) item(entry.path, "Files names it and it does not differ from HEAD", "make the task's change in it");
   }
   const files = readFiles(ctx, value);
   for (const raw of files.bad) item("-", `FILES names '${raw}', which is no file of this repository outside .temp/`, "return in FILES only repo-relative paths of files this task changed");

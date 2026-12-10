@@ -19,7 +19,7 @@ const verified = (ctx: Ctx, num: number, last = "exit=0") => ctx.fs.writeText(lo
 // T1 and T3 are independent, T2 runs after T1, T4 after T2.
 function started(): Ctx {
   const plan = parsePlan(`# T\n\n## Tasks\n\n${task(1, "src/a.ts", "none")}\n${task(2, "src/b.ts", "T1")}\n${task(3, "src/c.ts", "none")}\n${task(4, "src/d.ts", "T2")}`);
-  const ctx = fakeCtx({ fs: fakeFs({ "/r/src/a.ts": "a", "/r/src/c.ts": "c" }) });
+  const ctx = fakeCtx({ fs: fakeFs({ "/r/src/a.ts": "a", "/r/src/c.ts": "c" }), git: fakeGit(["src/a.ts", "src/c.ts"]) });
   ctx.tasks = plan.tasks;
   const after: Record<number, number[]> = { 1: [], 2: [1], 3: [], 4: [2] };
   for (const each of plan.tasks) ctx.state.tasks[String(each.num)] = freshTask(after[each.num], 0);
@@ -273,5 +273,44 @@ describe("the Verify log of a task coder", () => {
     verified(ctx, 1, "exit=1");
     taskEvent(ctx, 1, "T1.coder.6", "DONE", "");
     assert.equal(runOf(ctx, 1).state, "coder");
+  });
+});
+
+describe("the Files entries of a task coder's DONE", () => {
+  // T1 owns `file`; the tree holds `present`, of which `dirty` differ from HEAD.
+  function owning(file: string, present: string[], dirty: string[]): Ctx {
+    const plan = parsePlan(`# T\n\n## Tasks\n\n${task(1, file, "none")}`);
+    const ctx = fakeCtx({ fs: fakeFs(Object.fromEntries(present.map((path) => [`/r/${path}`, "x"]))), git: fakeGit(dirty), files: present });
+    ctx.tasks = plan.tasks;
+    ctx.state.tasks["1"] = freshTask([], 0);
+    dispatchReady(ctx);
+    ctx.out.length = 0;
+    verified(ctx, 1);
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    return ctx;
+  }
+  const lines = (ctx: Ctx) => (ctx.fs.readText(`${ctx.work}/fix/T1-check.md`) ?? "").split("\n").filter((line) => line !== "");
+
+  it("requires an unmarked Files path to differ from HEAD", () => {
+    const same = owning("src/a.ts", ["src/a.ts"], []);
+    assert.equal(runOf(same, 1).open, "T1.coder.2");
+    assert.equal(runOf(same, 1).fix, "fix/T1-check.md");
+    assert.equal(lines(same).length, 1);
+    assert.match(lines(same)[0], /^- Critical \| src\/a\.ts \| Files \| [^|]+ \| [^|]+$/);
+    assert.equal(same.out[0].agent, "viber:task-coder");
+    const changed = owning("src/a.ts", ["src/a.ts"], ["src/a.ts"]);
+    assert.deepEqual(lines(changed), []);
+    assert.notEqual(runOf(changed, 1).open, "T1.coder.2");
+  });
+
+  it("requires a Files glob to match a file that differs from HEAD", () => {
+    const present = ["docs/a.md", "docs/b.md"];
+    const same = owning("docs/*.md", present, []);
+    assert.equal(lines(same).length, 1);
+    assert.match(lines(same)[0], /^- Critical \| docs\/\*\.md \| Files \| /);
+    assert.equal(runOf(same, 1).open, "T1.coder.2");
+    const one = owning("docs/*.md", present, ["docs/b.md"]);
+    assert.deepEqual(lines(one), []);
+    assert.notEqual(runOf(one, 1).open, "T1.coder.2");
   });
 });
