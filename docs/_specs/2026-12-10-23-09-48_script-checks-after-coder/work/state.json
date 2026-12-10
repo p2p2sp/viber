@@ -10,7 +10,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "7558494c4a6a8cbbac5636c1fe4d2ad06abedefd",
       "fix": null,
       "previous": null,
       "report": "review/T1-2.md",
@@ -52,20 +52,23 @@
       ]
     },
     "4": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T4.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T4-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | task-coder's unread-run rule keeps the first log beside the second, but the Verify log is one fixed overwritten path (R4) | the second run overwrites the same `<blocked:>.verify.log`; the `.1.log`/`.2.log` rule is gone",
+        "- decision | hold reason when only the Verify log missed | `verify check` (`tree check` when the tree missed too)"
+      ]
     },
     "5": {
       "state": "todo",

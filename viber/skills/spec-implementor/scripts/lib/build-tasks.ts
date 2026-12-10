@@ -84,6 +84,22 @@ function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
   return lines;
 }
 
+/**
+ * Holds the coder's `Verify` log (`blocked/T<n>.md.verify.log`) to its last
+ * line: `exit=0` passes, no log, `exit=1` or any other last line is a miss.
+ * Returns the fix line of the miss, none when it passes.
+ */
+function verifyCheck(ctx: Ctx, task: Task): string[] {
+  const place = `blocked/T${task.num}.md.verify.log`;
+  const log = ctx.fs.readText(`${ctx.work}/${place}`);
+  const item = (what: string, fix: string) => [`- Critical | ${place} | Verify | ${what} | ${fix}`];
+  if (log === null) return item("no Verify log: the coder did not log a Verify run here", "run Verify as the test-run rules say, its whole log written to this path with the exit= line last");
+  const last = log.split("\n").map((line) => line.trim()).filter((line) => line !== "").pop() ?? "";
+  if (last === "exit=0") return [];
+  if (/^exit=/.test(last)) return item(`the Verify log ends in '${last}', Verify did not exit 0`, "change the code until Verify ends in exit=0, then log that run to this path");
+  return item(`the Verify log's last line is '${last}', no exit= line`, "run Verify as the test-run rules say, its whole log written to this path with the exit= line last");
+}
+
 /** Sends the task's coder: on the plan's model the first time, on the strongest every time after. */
 function sendCoder(ctx: Ctx, task: Task): void {
   const run = runOf(ctx, task.num);
@@ -91,6 +107,8 @@ function sendCoder(ctx: Ctx, task: Task): void {
   run.state = "coder";
   run.seq++;
   run.open = `T${task.num}.coder.${run.seq}`;
+  // The log the script reads must come from this coder's return.
+  ctx.fs.remove(`${ctx.work}/blocked/T${task.num}.md.verify.log`);
   ctx.out.push({
     agent: "viber:task-coder",
     id: run.open,
@@ -225,13 +243,14 @@ function coderBack(ctx: Ctx, task: Task, word: string, files: string): void {
   // The user stopped the coder: its task is held at once, with no second try.
   if (word === "STOPPED") return hold(ctx, task, STOPPED_WHY, "");
   if (word !== "DONE") return retry(ctx, task, word === "BLOCKED" ? "coder blocked" : "coder lost");
-  const wrong = treeCheck(ctx, task, files);
+  const tree = treeCheck(ctx, task, files);
+  const wrong = [...tree, ...verifyCheck(ctx, task)];
   if (wrong.length > 0) {
     // The findings of the round stand until a review clears them: the coder gets them with the tree's.
     const standing = run.previous === null ? "" : (ctx.fs.readText(`${ctx.work}/${run.previous}`) ?? "");
     run.fix = `fix/T${task.num}-check.md`;
     ctx.fs.writeText(`${ctx.work}/${run.fix}`, `${wrong.join("\n")}\n${standing}`);
-    return retry(ctx, task, "tree check");
+    return retry(ctx, task, tree.length > 0 ? "tree check" : "verify check");
   }
   run.attempt = 0;
   // The work directory is removed at the end: what the coder settled reaches the outcome here.

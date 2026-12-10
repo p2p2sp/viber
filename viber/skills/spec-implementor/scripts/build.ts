@@ -222,8 +222,19 @@
  *                       directory fails); a `FILES` path in the `Files` of
  *                       another unfinished task, or that one reported, is
  *                       noted as `conflict` and left out of the commit (the
- *                       close commits it, see git). A
- *                       failed check, `BLOCKED` and `LOST` each send the coder
+ *                       close commits it, see git). The coder logs every
+ *                       `Verify` run to <work>/blocked/T<n>.md.verify.log,
+ *                       overwriting it; the script deletes that log before
+ *                       each dispatch of the task's coder and, on every `DONE`
+ *                       (first coding, fix round, refused commit, fix of its
+ *                       own findings; reviewed task or not), reads its last
+ *                       line: no log, `exit=1` or a line that is no `exit=`
+ *                       line is a miss, `exit=0` passes. Each miss is a
+ *                       Critical line of fix/T<n>-check.md with the tree's, and
+ *                       the task goes back to its coder before any review or
+ *                       commit. A
+ *                       failed check (tree or Verify log), `BLOCKED` and `LOST`
+ *                       each send the coder
  *                       once more; the second in a row holds the task.
  *                       `STOPPED` holds the task at once, with the reason
  *                       `stopped by the user` and no second try: every task

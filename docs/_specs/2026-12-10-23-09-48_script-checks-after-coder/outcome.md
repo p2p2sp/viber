@@ -2,10 +2,10 @@
 
 ## Tasks
 
-- T1 - Refuse a Verify result that names a non-zero exit: done
+- T1 - Refuse a Verify result that names a non-zero exit: done 7558494
 - T2 - Teach plan-writer that Verify holds at exit=0: done edaaf69
 - T3 - Make plan-reviewer fail a Verify that expects failure: done 472eefd
-- T4 - Check the coder's Verify log on every DONE: coder
+- T4 - Check the coder's Verify log on every DONE: done
 - T5 - Hold each Files entry to a change against HEAD: todo
 - T6 - Check each named test against the red log: todo
 - T7 - Copy the coder's PROOF lines into the outcome: todo
@@ -16,6 +16,11 @@
 ### T3
 
 - decision | Report tag of a Verify finding (the report line `F1 - <tag>`) | the task id, as the report's `T<n>` tag, the same form the other task findings use
+
+### T4
+
+- decision | task-coder's unread-run rule keeps the first log beside the second, but the Verify log is one fixed overwritten path (R4) | the second run overwrites the same `<blocked:>.verify.log`; the `.1.log`/`.2.log` rule is gone
+- decision | hold reason when only the Verify log missed | `verify check` (`tree check` when the tree missed too)
 
 ## Phases
 

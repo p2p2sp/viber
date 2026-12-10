@@ -9,8 +9,12 @@ import { freshTask, runOf, type Ctx } from "../../../../../viber/skills/spec-imp
 import { dispatchReady, taskEvent, tasksInFlight } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-tasks.ts";
 import { fakeCtx, fakeFs, fakeGit } from "../../../../fake-ports.ts";
 
-const task = (num: number, file: string, blockedBy: string) =>
-  `### T${num} - task ${num}\nDelivers: x\nCovers: R1\nFiles: ${file}\nBlocked-by: ${blockedBy}\nTDD: none (shape)\nTests: none\nSeam: none\nDoD:\n- it works (R1)\nVerify: true\n`;
+const task = (num: number, file: string, blockedBy: string, tdd = "none (shape)") =>
+  `### T${num} - task ${num}\nDelivers: x\nCovers: R1\nFiles: ${file}\nBlocked-by: ${blockedBy}\nTDD: ${tdd}\nTests: none\nSeam: none\nDoD:\n- it works (R1)\nVerify: true\n`;
+
+const logOf = (ctx: Ctx, num: number) => `${ctx.work}/blocked/T${num}.md.verify.log`;
+/** What a coder leaves when it ran Verify: the log of the run, its last line the exit code. */
+const verified = (ctx: Ctx, num: number, last = "exit=0") => ctx.fs.writeText(logOf(ctx, num), `ok\n${last}\n`);
 
 // T1 and T3 are independent, T2 runs after T1, T4 after T2.
 function started(): Ctx {
@@ -20,6 +24,7 @@ function started(): Ctx {
   const after: Record<number, number[]> = { 1: [], 2: [1], 3: [], 4: [2] };
   for (const each of plan.tasks) ctx.state.tasks[String(each.num)] = freshTask(after[each.num], 0);
   dispatchReady(ctx);
+  for (const num of [1, 3]) verified(ctx, num);
   ctx.out.length = 0;
   return ctx;
 }
@@ -73,6 +78,7 @@ function inReview() {
   const after: Record<number, number[]> = { 1: [], 2: [1] };
   for (const each of plan.tasks) ctx.state.tasks[String(each.num)] = freshTask(after[each.num], 0);
   dispatchReady(ctx);
+  verified(ctx, 1);
   taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/a.ts");
   ctx.out.length = 0;
   return ctx;
@@ -94,6 +100,7 @@ describe("a task review with Critical findings", () => {
     const bug = "- Critical | src/a.ts:3 | Bug | c | fix\n";
     ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, bug);
     taskEvent(ctx, 1, "T1.review.2", "FAIL", "");
+    verified(ctx, 1);
     taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
     assert.equal(runOf(ctx, 1).open, "T1.review.4");
     ctx.fs.writeText(`${ctx.work}/review/T1-4.md`, `${bug}- Critical | src/a.ts:9 | Contract | e | fix\n`);
@@ -141,5 +148,130 @@ describe("a stopped task reviewer", () => {
     taskEvent(ctx, 1, "T1.review.9", "STOPPED", "");
     assert.equal(runOf(ctx, 1).state, "review");
     assert.equal(runOf(ctx, 1).open, "T1.review.2");
+  });
+});
+
+// A started task T1 of the given TDD value whose coder T1.coder.1 is open; `stale` files exist before its dispatch.
+function coding(tdd: string, stale: Record<string, string> = {}): Ctx & { git: ReturnType<typeof fakeGit> } {
+  const plan = parsePlan(`# T\n\n## Tasks\n\n${task(1, "src/a.ts", "none", tdd)}`);
+  const ctx = fakeCtx({ fs: fakeFs({ "/r/src/a.ts": "a", ...stale }), git: fakeGit(["src/a.ts"]) });
+  ctx.tasks = plan.tasks;
+  ctx.state.tasks["1"] = freshTask([], 0);
+  dispatchReady(ctx);
+  ctx.out.length = 0;
+  return ctx;
+}
+
+const checkFile = (ctx: Ctx) => ctx.fs.readText(`${ctx.work}/fix/T1-check.md`);
+
+describe("the Verify log of a task coder", () => {
+  it("deletes the Verify log before each coder dispatch", () => {
+    const first = coding("none (shape)", { "/r/docs/_specs/run1/work/blocked/T1.md.verify.log": "old\nexit=0\n" });
+    assert.equal(first.fs.readText(logOf(first, 1)), null);
+    // A fix round of a review sends the coder again: its log is gone again.
+    const review = inReview();
+    assert.notEqual(review.fs.readText(logOf(review, 1)), null);
+    review.fs.writeText(`${review.work}/review/T1-2.md`, "- Critical | src/a.ts:1 | Bug | c | fix\n");
+    taskEvent(review, 1, "T1.review.2", "FAIL", "");
+    assert.equal(runOf(review, 1).open, "T1.coder.3");
+    assert.equal(review.fs.readText(logOf(review, 1)), null);
+  });
+
+  it("checks the last line of the Verify log", () => {
+    const miss = (setup: (ctx: Ctx) => void, what: RegExp) => {
+      const ctx = coding("none (shape)");
+      setup(ctx);
+      taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/a.ts");
+      assert.equal(runOf(ctx, 1).open, "T1.coder.2");
+      assert.equal(runOf(ctx, 1).fix, "fix/T1-check.md");
+      const lines = (checkFile(ctx) ?? "").split("\n").filter((line) => line !== "");
+      assert.equal(lines.length, 1);
+      assert.match(lines[0], /^- Critical \| [^|]+ \| [^|]+ \| [^|]+ \| [^|]+$/);
+      assert.match(lines[0], what);
+      assert.ok(ctx.out[0].lines.includes(`fix: ${ctx.work}/fix/T1-check.md`));
+    };
+    miss(() => {}, /no Verify log/);
+    miss((ctx) => verified(ctx, 1, "exit=1"), /exit=1/);
+    miss((ctx) => verified(ctx, 1, "PASS"), /PASS/);
+    const ok = coding("none (no-runtime)");
+    verified(ok, 1);
+    taskEvent(ok, 1, "T1.coder.1", "DONE", "src/a.ts");
+    assert.equal(runOf(ok, 1).state, "done");
+    const reviewedTask = coding("required");
+    verified(reviewedTask, 1);
+    taskEvent(reviewedTask, 1, "T1.coder.1", "DONE", "src/a.ts");
+    assert.equal(reviewedTask.out[0].agent, "viber:task-reviewer");
+  });
+
+  it("checks the Verify log on every DONE return", () => {
+    // After a review fix round.
+    const afterReview = inReview();
+    afterReview.fs.writeText(`${afterReview.work}/review/T1-2.md`, "- Critical | src/a.ts:1 | Bug | c | fix\n");
+    taskEvent(afterReview, 1, "T1.review.2", "FAIL", "");
+    verified(afterReview, 1, "exit=1");
+    taskEvent(afterReview, 1, "T1.coder.3", "DONE", "");
+    assert.equal(runOf(afterReview, 1).open, "T1.coder.4");
+    assert.equal(runOf(afterReview, 1).fix, "fix/T1-check.md");
+    // After a refused commit.
+    const refused = coding("none (no-runtime)");
+    refused.git.commit = () => ({ kind: "refused", output: "hook said no" });
+    verified(refused, 1);
+    taskEvent(refused, 1, "T1.coder.1", "DONE", "src/a.ts");
+    assert.equal(runOf(refused, 1).open, "T1.coder.2");
+    verified(refused, 1, "exit=1");
+    taskEvent(refused, 1, "T1.coder.2", "DONE", "");
+    assert.equal(runOf(refused, 1).open, "T1.coder.3");
+    assert.equal(runOf(refused, 1).fix, "fix/T1-check.md");
+    // After a fix round of fix/T1-check.md.
+    const again = coding("none (shape)");
+    verified(again, 1, "exit=1");
+    taskEvent(again, 1, "T1.coder.1", "DONE", "src/a.ts");
+    assert.equal(runOf(again, 1).fix, "fix/T1-check.md");
+    assert.equal(again.fs.readText(logOf(again, 1)), null);
+    verified(again, 1, "exit=1");
+    taskEvent(again, 1, "T1.coder.2", "DONE", "src/a.ts");
+    assert.equal(runOf(again, 1).state, "held");
+  });
+
+  it("checks the Verify log of a reviewed and of an unreviewed task", () => {
+    const reviewedTask = coding("required");
+    verified(reviewedTask, 1, "exit=1");
+    taskEvent(reviewedTask, 1, "T1.coder.1", "DONE", "src/a.ts");
+    assert.deepEqual(reviewedTask.out.map((block) => block.agent), ["viber:task-coder"]);
+    const unreviewed = coding("none (no-runtime)");
+    verified(unreviewed, 1, "exit=1");
+    taskEvent(unreviewed, 1, "T1.coder.1", "DONE", "src/a.ts");
+    assert.deepEqual(unreviewed.out.map((block) => block.agent), ["viber:task-coder"]);
+    assert.deepEqual(unreviewed.git.commits, []);
+    assert.equal(runOf(unreviewed, 1).state, "coder");
+  });
+
+  it("holds a task on the second Verify miss in a row", () => {
+    const ctx = coding("none (shape)");
+    verified(ctx, 1, "exit=1");
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/a.ts");
+    assert.equal(runOf(ctx, 1).state, "coder");
+    verified(ctx, 1, "exit=1");
+    taskEvent(ctx, 1, "T1.coder.2", "DONE", "src/a.ts");
+    assert.equal(runOf(ctx, 1).state, "held");
+    assert.equal(runOf(ctx, 1).round, 0);
+  });
+
+  it("a clean DONE between two Verify misses resets the count", () => {
+    const ctx = inReview();
+    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, "- Critical | src/a.ts:1 | Bug | c | fix\n");
+    taskEvent(ctx, 1, "T1.review.2", "FAIL", "");
+    verified(ctx, 1, "exit=1");
+    taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
+    assert.equal(runOf(ctx, 1).attempt, 1);
+    verified(ctx, 1);
+    taskEvent(ctx, 1, "T1.coder.4", "DONE", "");
+    assert.equal(runOf(ctx, 1).attempt, 0);
+    assert.equal(runOf(ctx, 1).open, "T1.review.5");
+    ctx.fs.writeText(`${ctx.work}/review/T1-5.md`, "- Critical | src/a.ts:2 | Bug | d | fix\n");
+    taskEvent(ctx, 1, "T1.review.5", "FAIL", "");
+    verified(ctx, 1, "exit=1");
+    taskEvent(ctx, 1, "T1.coder.6", "DONE", "");
+    assert.equal(runOf(ctx, 1).state, "coder");
   });
 });
