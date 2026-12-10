@@ -101,7 +101,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "594ad4237115a7033e93e8990fbe2f7b87ee3336",
       "fix": null,
       "previous": null,
       "report": null,
@@ -111,12 +111,12 @@
       ]
     },
     "7": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T7.coder.1",
       "after": [
         6
       ],
@@ -147,12 +147,12 @@
       "notes": []
     },
     "9": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T9.coder.1",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
@@ -160,7 +160,10 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | Whether a task without UI or Mockup keeps a per-task review once the review is narrowed to UI | No per-task review for it; ui-reviewer runs only on UI or Mockup tasks (D4); the final review checks the build as a whole.",
+        "- decision | Which numbers the closed decision cites, since the old file's grep matches only one outcome line | Only the numbers the task names from D1, D3 and D5 (8 of 15, 7 of 53, 230 of 258); no count taken from the old grep."
+      ]
     },
     "10": {
       "state": "todo",

@@ -1,0 +1,85 @@
+diff --git a/docs/review-data.md b/docs/review-data.md
+index 0a4de48e..53594eab 100644
+--- a/docs/review-data.md
++++ b/docs/review-data.md
+@@ -1,65 +1,24 @@
+-# Open decision: does the task review earn its place?
++# Closed decision: the task review is narrowed to UI
+ 
+-Opened 2026-12-10. Settle it after 5 to 10 builds run with a plugin version that holds commit `8b21d022`.
++The open question was whether the per-task review earns its place on every task. It is closed: the per-task reviewer is narrowed to UI and is not removed. It runs as `ui-reviewer`, on a task with `UI:` or with a `## Mockup`. A task without either gets no per-task review; the final review checks the build as a whole.
+ 
+-## Question
++The decision was taken in the spec of the build `ui-reviewer-wider-final-review`.
+ 
+-`task-reviewer` runs once per task and is a large share of a build's cost. Can part of its work move to the script and to the plan review, so that it runs on fewer tasks?
++## Decided, with its numbers
+ 
+-## Data
++- The per-task reviewer is narrowed to UI, not removed. Removing it and letting `final-reviewer` check Mockup and UI once per build was rejected: 8 of the 15 real defects of the last two weeks were in UI tasks, and a script cannot prove fidelity to a mockup.
++- The strongest model is used for every `TDD: required` task. The data does not show that it fails less: 7 `FAIL` on 53 first attempts, 13.8%, on harder tasks.
++- The final fix stays one fix with no second review. A second dispatch of `final-reviewer` after the fix was rejected: after a `FAIL`, the second review passed in 230 of 258 cases.
+ 
+-Since `8b21d022` every task review with a `Critical` finding leaves one line in `outcome.md`, under `### T<n>`:
++## Compare after 10 builds
+ 
+-```
+-- review | Critical by kind | DoD 2, Bug 1, R 1
+-```
++After 10 builds with the narrowed review, compare each measure against its baseline:
+ 
+-- `DoD.<k>`, `R<n>` and `D<n>` count under `DoD`, `R` and `D`.
+-- A finding standing from the round before is counted once.
+-- The final review is not counted here: its findings reach the outcome whole, under `### Close`.
+-- A build made by an older plugin version has no such line. Projects that use the released plugin need a release that holds the commit.
++- R25.1, final review `FAIL`: baseline 25 of 128 builds.
++- R25.2, final tests `FAIL`: baseline 23 of 85 runs.
++- R25.3, the number of `Test` findings of the final review per build: no baseline, because `final-reviewer` writes no `Test` kind today. The first 10 builds set it.
++- R25.4, the share of UI coders that opened the named references: baseline about 50%. The figure was reached from session transcripts; the exact method is not recorded, so repeat it the same way.
+ 
+-Read it with:
++## If the share of R25.4 does not rise
+ 
+-```
+-grep -h "Critical by kind" docs/specs/*/outcome.md
+-```
+-
+-Sum the counts per kind over all builds. Count the reviewed tasks too (every task but `TDD: none (no-runtime)`), to see how many reviews found nothing.
+-
+-## Rule
+-
+-Two groups of kinds:
+-
+-- Provable by a script: `DoD`, `Verify`, `Test`.
+-- Needs a reader: `Bug`, `Contract`, `Leftover`, `R`, `D`, `UI`.
+-
+-Then:
+-
+-- More than half of the findings are in the first group: build the proof in the script. The coder records a pair `DoD.<k> -> test`, the script checks that the test fails in the `red` log and passes in the `Verify` log. After that, widen `reviewed()` in `build-tasks.ts` to skip a task whose proof the script checked.
+-- More than half are in the second group: the reviewer earns its place and stays on every task. Close this decision.
+-- Near half each: build the proof, and keep the reviewer for the second group only.
+-- Most reviews find nothing at all: the same as the first case, the review is the candidate for running on fewer tasks.
+-
+-## Limits
+-
+-- A `DoD` clause cannot cover a leftover, a thing built out of scope, a broken contract or a plain bug. If the task review goes, `final-reviewer` must take them: today its prompt puts them out of scope.
+-- A removal is tested one change at a time on real specs, against the builds before it.
+-
+-## DoD quality rules: checked 2026-12-10
+-
+-The rules for the quality of a `DoD` clause already exist:
+-
+-- `viber/skills/planner/references/plan-template.md`, the `DoD` placeholder: one outcome a caller observes, false on the code as it stands, provable inside the task alone.
+-- The same file, the `Delivers` placeholder: "What, never how".
+-- `viber/agents/plan-reviewer.md`, the `DoD` check: holds a plan to the same. A clause that needs another task's work or restates the title is a finding.
+-- The same file, the `Critical only` section: "a clause that proves nothing" is a problem to report.
+-
+-No evidence shows these rules fail. The plan and the review reports are removed when a run is archived, so no archived build shows the quality of its clauses.
+-
+-No prompt was changed. A new rule for `DoD` is decided by the data of this file: the number of findings of kind `DoD` in the `Critical by kind` lines.
+-
+-Waits for that data:
+-
+-- A rule tying a `DoD` clause of a `TDD: required` task to an entry of `Seam`.
+-- The script proof `DoD.<k> -> test` named under `## Rule`.
++If the share of R25.4 does not rise after 10 builds, the whole content of the UI references goes into the task file.
