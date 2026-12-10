@@ -1,6 +1,6 @@
 ---
 name: fixer
-description: Traces a reported bug to its root cause and proves it with a failing test, then asks whether to fix it now or through a short plan - it applies no fix itself. Use whenever the user reports a bug and wants to fix it. Not for a fix the user asked to apply directly, without a plan.
+description: Traces a reported bug to its root cause and proves it with a failing test, then asks whether to fix it now or through a short plan - it applies no fix itself. When the user reports a bug or asks for a fix, handle it yourself first; suggest this skill in one line only when a proven root cause would help, and invoke it only after the user agrees or names it.
 allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Skill, AskUserQuestion
 ---
 
