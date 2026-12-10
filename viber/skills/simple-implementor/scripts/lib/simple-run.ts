@@ -184,11 +184,12 @@ export function mockupPaths(mockup: string, root: string): string[] {
 }
 
 /** The outcome before the finalizer's summary: the title, the `Issue:` line, the stages with their status, `## Unfinished` with the lines of a step that did not finish, the plan's `## Phases` section verbatim. */
-export function renderOutcome(name: string, text: string, stages: Stage[], done: number, failed: string[] = []): string {
+export function renderOutcome(name: string, text: string, stages: Stage[], done: number, failed: string[] = [], stops: string[] = []): string {
   const issue = issueOf(text);
   const out = [`# Outcome: ${name}`, ...(issue === null ? [] : ["", `Issue: ${issue}`]), "", "## Stages", ""];
   for (const [index, stage] of stages.entries()) out.push(`- T${stage.num} - ${stage.goal}: ${index < done ? "done" : "todo"}`);
   if (failed.length > 0) out.push("", "## Unfinished", "", ...failed);
+  if (stops.length > 0) out.push("", "## Notes", "", ...stops);
   const phases = phasesOf(text);
   if (phases !== null) out.push("", ...phases);
   return `${out.join("\n")}\n`;
@@ -203,7 +204,7 @@ function writeOutcome(ctx: Ctx): void {
   if (state.outcome !== undefined) return;
   const name = outcomeName(ctx);
   state.outcome = `docs/${directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications}/${name}/outcome.md`;
-  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed));
+  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, state.stops));
   const copy = mockupOfRun(ctx);
   const text = copy === null ? null : ctx.fs.readText(copy);
   if (text !== null) ctx.fs.writeText(`${ctx.root}/${prototypeOf(state.outcome)}`, text);
@@ -481,6 +482,9 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
   if (state.waiting.length === 0) extensions(ctx);
 }
 
+const TESTS_STOP = "- tests | stopped by the user";
+const FIX_STOP = "- fix | stopped by the user";
+
 const SUBJECT = { tests: TESTS_COMMIT, fix: "The fix of the findings is", commit: "The writers' files are" };
 
 /** Asks the commit skill for the commit of the step in flight, the paths as the skill's arguments. */
@@ -531,11 +535,11 @@ function advance(ctx: Ctx): void {
   const { state } = ctx;
   if (state.failed !== undefined) return finalize(ctx);
   if (state.step === "fix") {
-    state.fixed = true;
+    state.fixed = !(state.stops ?? []).includes(FIX_STOP);
     return writers(ctx);
   }
   if (state.step === "tests") {
-    state.tested = true;
+    state.tested = !(state.stops ?? []).includes(TESTS_STOP);
     state.step = "review";
   } else {
     state.stage += 1;
@@ -563,6 +567,16 @@ function stopped(ctx: Ctx): void {
   commitStep(ctx);
 }
 
+/** The final test run or the fix the user stopped: no second try, a note for END and the outcome, then what it left in the tree is committed and the next step follows; the run is not unfinished. */
+function stoppedAndGoOn(ctx: Ctx): void {
+  const { state } = ctx;
+  const note = state.step === "tests" ? TESTS_STOP : FIX_STOP;
+  state.stops = [...(state.stops ?? []), note];
+  state.notes.push(note);
+  state.tries = 0;
+  commitStep(ctx);
+}
+
 /** The awaited return: its word moves the run on. */
 function event(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
@@ -581,6 +595,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
   }
   addChanged(ctx, value);
   if (word === "STOPPED" && state.step === "stage") return stopped(ctx);
+  if (word === "STOPPED") return stoppedAndGoOn(ctx);
   if (word !== "DONE") {
     // `BLOCKED` and a lost return alike: the same block once more, whose coder reads the first one's reason.
     state.tries += 1;

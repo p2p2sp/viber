@@ -1,0 +1,197 @@
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+index e4bf1735..81bc97be 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+@@ -214,6 +214,70 @@ describe("runSimple", () => {
+     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 was stopped by the user\./);
+   });
+ 
++  // Changed on purpose: a stopped final test run or fix is noted and the next step follows, the run closing in full.
++  it("tests STOPPED: no second try, what it left is committed, the review follows, the note stands under ## Notes, no test sentence, the run closes in full", () => {
++    const { fs, git, call } = run();
++    fs.writeText(PLAN, "Facts.\n\n## Phases\n\n### P1 - One\n\n## 1. First\n");
++    call("start");
++    call("stage1.1", "DONE");
++    git.dirtyPaths.push("src/t.ts");
++    assert.equal(call("tests.2", "STOPPED").stdout, "SKILL: viber:commit | id: commit.3\nsrc/t.ts\n");
++    made(git, ["src/t.ts"], "3333333ccc");
++    assert.match(call("commit.3", "DONE").stdout, /SKILL: code-review \| id: review\.4\n/);
++    const next = call("review.4", "FOUND", "0 0").stdout;
++    assert.match(next, /DISPATCH: viber:finalizer \| id: finalize\.5\n/);
++    const outcome = fs.readText(`${ROOT}/${OUTCOME}`) ?? "";
++    assert.match(outcome, /## Notes\n\n- tests \| stopped by the user\n/);
++    assert.doesNotMatch(outcome, /## Unfinished/);
++    const end = toEnd(call, next);
++    assert.doesNotMatch(end, /The final test run is done/);
++    assert.match(end, /The fixes of the final test run are committed: 3333333\./);
++    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /### P1 - One \(built\)/);
++  });
++
++  it("tests STOPPED after a first BLOCKED: still no second try", () => {
++    const { call } = run();
++    call("start");
++    call("stage1.1", "DONE");
++    call("stage2.2", "DONE");
++    call("tests.3", "BLOCKED");
++    assert.match(call("tests.4", "STOPPED").stdout, /SKILL: code-review \| id: review\.5\n/);
++  });
++
++  it("fix STOPPED: no second try, what it left is committed, the writers follow, the note stands under ## Notes, END says the findings were not fixed, the run closes in full", () => {
++    const { fs, git, call } = run();
++    fs.writeText(PLAN, "Facts.\n\n## Phases\n\n### P1 - One\n\n## 1. First\n");
++    call("start");
++    call("stage1.1", "DONE");
++    call("tests.2", "DONE");
++    call("review.3", "FOUND", "5 2");
++    git.dirtyPaths.push("src/f.ts");
++    assert.equal(call("fix.4", "STOPPED").stdout, "SKILL: viber:commit | id: commit.5\nsrc/f.ts\n");
++    made(git, ["src/f.ts"], "4444444ddd");
++    git.changesText = "A\tsrc/f.ts";
++    const next = call("commit.5", "DONE").stdout;
++    assert.match(next, /DISPATCH: viber:memory-writer \| id: memory\.6\n/);
++    assert.doesNotMatch(next, /simple-coder/);
++    const end = toEnd(call, call("memory.6", "NONE").stdout);
++    const outcome = fs.readText(`${ROOT}/${OUTCOME}`) ?? "";
++    assert.match(outcome, /## Notes\n\n- fix \| stopped by the user\n/);
++    assert.doesNotMatch(outcome, /## Unfinished/);
++    assert.match(outcome, /### P1 - One \(built\)/);
++    assert.match(end, /The findings were not fixed\./);
++    assert.doesNotMatch(end, /The findings were fixed/);
++    assert.match(end, /The fix of the findings is committed: 4444444\./);
++  });
++
++  it("fix STOPPED with nothing left in the tree: the writers at once", () => {
++    const { call } = run();
++    call("start");
++    call("stage1.1", "DONE");
++    call("stage2.2", "DONE");
++    call("tests.3", "DONE");
++    call("review.4", "FOUND", "1 1");
++    assert.doesNotMatch(call("fix.5", "STOPPED").stdout, /simple-coder|viber:commit/);
++  });
++
+   it("the deviations a coder wrote are named under END", () => {
+     const { fs, call } = run();
+     call("start");
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-run.ts b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+index f187e455..0ed9dd9a 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-run.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+@@ -184,11 +184,12 @@ export function mockupPaths(mockup: string, root: string): string[] {
+ }
+ 
+ /** The outcome before the finalizer's summary: the title, the `Issue:` line, the stages with their status, `## Unfinished` with the lines of a step that did not finish, the plan's `## Phases` section verbatim. */
+-export function renderOutcome(name: string, text: string, stages: Stage[], done: number, failed: string[] = []): string {
++export function renderOutcome(name: string, text: string, stages: Stage[], done: number, failed: string[] = [], stops: string[] = []): string {
+   const issue = issueOf(text);
+   const out = [`# Outcome: ${name}`, ...(issue === null ? [] : ["", `Issue: ${issue}`]), "", "## Stages", ""];
+   for (const [index, stage] of stages.entries()) out.push(`- T${stage.num} - ${stage.goal}: ${index < done ? "done" : "todo"}`);
+   if (failed.length > 0) out.push("", "## Unfinished", "", ...failed);
++  if (stops.length > 0) out.push("", "## Notes", "", ...stops);
+   const phases = phasesOf(text);
+   if (phases !== null) out.push("", ...phases);
+   return `${out.join("\n")}\n`;
+@@ -203,7 +204,7 @@ function writeOutcome(ctx: Ctx): void {
+   if (state.outcome !== undefined) return;
+   const name = outcomeName(ctx);
+   state.outcome = `docs/${directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications}/${name}/outcome.md`;
+-  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed));
++  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, state.stops));
+   const copy = mockupOfRun(ctx);
+   const text = copy === null ? null : ctx.fs.readText(copy);
+   if (text !== null) ctx.fs.writeText(`${ctx.root}/${prototypeOf(state.outcome)}`, text);
+@@ -481,6 +482,9 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
+   if (state.waiting.length === 0) extensions(ctx);
+ }
+ 
++const TESTS_STOP = "- tests | stopped by the user";
++const FIX_STOP = "- fix | stopped by the user";
++
+ const SUBJECT = { tests: TESTS_COMMIT, fix: "The fix of the findings is", commit: "The writers' files are" };
+ 
+ /** Asks the commit skill for the commit of the step in flight, the paths as the skill's arguments. */
+@@ -531,11 +535,11 @@ function advance(ctx: Ctx): void {
+   const { state } = ctx;
+   if (state.failed !== undefined) return finalize(ctx);
+   if (state.step === "fix") {
+-    state.fixed = true;
++    state.fixed = !(state.stops ?? []).includes(FIX_STOP);
+     return writers(ctx);
+   }
+   if (state.step === "tests") {
+-    state.tested = true;
++    state.tested = !(state.stops ?? []).includes(TESTS_STOP);
+     state.step = "review";
+   } else {
+     state.stage += 1;
+@@ -563,6 +567,16 @@ function stopped(ctx: Ctx): void {
+   commitStep(ctx);
+ }
+ 
++/** The final test run or the fix the user stopped: no second try, a note for END and the outcome, then what it left in the tree is committed and the next step follows; the run is not unfinished. */
++function stoppedAndGoOn(ctx: Ctx): void {
++  const { state } = ctx;
++  const note = state.step === "tests" ? TESTS_STOP : FIX_STOP;
++  state.stops = [...(state.stops ?? []), note];
++  state.notes.push(note);
++  state.tries = 0;
++  commitStep(ctx);
++}
++
+ /** The awaited return: its word moves the run on. */
+ function event(ctx: Ctx, id: string, word: string, value: string): void {
+   const { state } = ctx;
+@@ -581,6 +595,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
+   }
+   addChanged(ctx, value);
+   if (word === "STOPPED" && state.step === "stage") return stopped(ctx);
++  if (word === "STOPPED") return stoppedAndGoOn(ctx);
+   if (word !== "DONE") {
+     // `BLOCKED` and a lost return alike: the same block once more, whose coder reads the first one's reason.
+     state.tries += 1;
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-state.ts b/viber/skills/simple-implementor/scripts/lib/simple-state.ts
+index f4119af7..dcda0039 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-state.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-state.ts
+@@ -61,6 +61,8 @@ export interface State {
+   lead?: string;
+   /** The lines of the coder step that returned no `DONE` twice in a row: what did not finish, then its reason. They head END and the outcome's `## Unfinished`. */
+   failed?: string[];
++  /** The lines of the steps the user stopped and the run went on from (`- tests | stopped by the user`): END names them and the outcome's `## Notes` holds them. Absent in a state saved by an earlier version. */
++  stops?: string[];
+   /** The lines under END. */
+   end: string[];
+   /** The time of `start`, ISO 8601. */
+diff --git a/viber/skills/simple-implementor/scripts/simple.ts b/viber/skills/simple-implementor/scripts/simple.ts
+index 3b53eb50..db94848f 100644
+--- a/viber/skills/simple-implementor/scripts/simple.ts
++++ b/viber/skills/simple-implementor/scripts/simple.ts
+@@ -128,7 +128,8 @@
+  *                      when the plan has an `Issue:` line, `## Stages` with
+  *                      one `- T<n> - <goal>: done` or `: todo` line a stage,
+  *                      `## Unfinished` with the lines of a step that did not
+- *                      finish (see retry), then the plan's `## Phases` section
++ *                      finish (see retry), `## Notes` with the lines of a stopped
++ *                      test run or fix (see stopped), then the plan's `## Phases` section
+  *                      verbatim when it has one. With a mockup copy,
+  *                      <dir>/prototype.html is copied beside it as
+  *                      prototype.html, a run with a step that did not
+@@ -373,8 +374,16 @@
+  *              stopped: a stage coder's `STOPPED` is a step that did not
+  *                       finish at once, no second try: the close of retry
+  *                       follows, its lines `Stage <n> was stopped by the
+- *                       user.` and `Stopped by the user.`. Another step's
+- *                       `STOPPED` is read as `BLOCKED` is.
++ *                       user.` and `Stopped by the user.`. The `STOPPED` of the
++ *                       final test run or of the fix is no step that did not
++ *                       finish: no second try, what it left in the tree is
++ *                       committed, the next step follows (the review, the
++ *                       writers), the run closes in full, and the line
++ *                       `- tests | stopped by the user` or `- fix | stopped
++ *                       by the user` stands under END and under `## Notes` of
++ *                       the outcome; END holds no test sentence for a stopped
++ *                       test run and says `The findings were not fixed.` for a
++ *                       stopped fix.
+  *              review : `FOUND` with two numbers records them; `LOST`, any
+  *                       other word or a value that is not two numbers is a
+  *                       review that gave no numbers: no fix, the writers.

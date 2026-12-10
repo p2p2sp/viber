@@ -116,7 +116,7 @@
         5
       ],
       "extra": [],
-      "sha": null,
+      "sha": "57a4a1fefd40ac8322a765b66a76c846362e7b63",
       "fix": null,
       "previous": null,
       "report": "review/T6-2.md",
@@ -124,12 +124,12 @@
       "notes": []
     },
     "7": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T7.coder.1",
       "after": [
         1,
         2,
@@ -192,22 +192,27 @@
       ]
     },
     "10": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T10.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         9
       ],
-      "extra": [],
+      "extra": [
+        "viber/skills/simple-implementor/scripts/lib/simple-state.ts"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T10-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | The Simple outcome had no `## Notes` section | `renderOutcome` takes the stop lines (new optional `stops` of `simple-state.ts`) and prints `## Notes` after `## Unfinished`; only stop lines go there, the writers' and extensions' END notes stay END-only. T11 and T12 push their stop lines to `state.stops` too; a stop after the outcome was written (an extension's) must edit the written file.",
+        "- decision | How the next step learns the test run or fix was stopped | `advance` sets `tested`/`fixed` false when `state.stops` holds the line, so END prints no `TESTS_DONE` and says `The findings were not fixed.`"
+      ]
     },
     "11": {
       "state": "todo",

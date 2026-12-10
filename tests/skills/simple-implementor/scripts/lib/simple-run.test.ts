@@ -214,6 +214,70 @@ describe("runSimple", () => {
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 was stopped by the user\./);
   });
 
+  // Changed on purpose: a stopped final test run or fix is noted and the next step follows, the run closing in full.
+  it("tests STOPPED: no second try, what it left is committed, the review follows, the note stands under ## Notes, no test sentence, the run closes in full", () => {
+    const { fs, git, call } = run();
+    fs.writeText(PLAN, "Facts.\n\n## Phases\n\n### P1 - One\n\n## 1. First\n");
+    call("start");
+    call("stage1.1", "DONE");
+    git.dirtyPaths.push("src/t.ts");
+    assert.equal(call("tests.2", "STOPPED").stdout, "SKILL: viber:commit | id: commit.3\nsrc/t.ts\n");
+    made(git, ["src/t.ts"], "3333333ccc");
+    assert.match(call("commit.3", "DONE").stdout, /SKILL: code-review \| id: review\.4\n/);
+    const next = call("review.4", "FOUND", "0 0").stdout;
+    assert.match(next, /DISPATCH: viber:finalizer \| id: finalize\.5\n/);
+    const outcome = fs.readText(`${ROOT}/${OUTCOME}`) ?? "";
+    assert.match(outcome, /## Notes\n\n- tests \| stopped by the user\n/);
+    assert.doesNotMatch(outcome, /## Unfinished/);
+    const end = toEnd(call, next);
+    assert.doesNotMatch(end, /The final test run is done/);
+    assert.match(end, /The fixes of the final test run are committed: 3333333\./);
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /### P1 - One \(built\)/);
+  });
+
+  it("tests STOPPED after a first BLOCKED: still no second try", () => {
+    const { call } = run();
+    call("start");
+    call("stage1.1", "DONE");
+    call("stage2.2", "DONE");
+    call("tests.3", "BLOCKED");
+    assert.match(call("tests.4", "STOPPED").stdout, /SKILL: code-review \| id: review\.5\n/);
+  });
+
+  it("fix STOPPED: no second try, what it left is committed, the writers follow, the note stands under ## Notes, END says the findings were not fixed, the run closes in full", () => {
+    const { fs, git, call } = run();
+    fs.writeText(PLAN, "Facts.\n\n## Phases\n\n### P1 - One\n\n## 1. First\n");
+    call("start");
+    call("stage1.1", "DONE");
+    call("tests.2", "DONE");
+    call("review.3", "FOUND", "5 2");
+    git.dirtyPaths.push("src/f.ts");
+    assert.equal(call("fix.4", "STOPPED").stdout, "SKILL: viber:commit | id: commit.5\nsrc/f.ts\n");
+    made(git, ["src/f.ts"], "4444444ddd");
+    git.changesText = "A\tsrc/f.ts";
+    const next = call("commit.5", "DONE").stdout;
+    assert.match(next, /DISPATCH: viber:memory-writer \| id: memory\.6\n/);
+    assert.doesNotMatch(next, /simple-coder/);
+    const end = toEnd(call, call("memory.6", "NONE").stdout);
+    const outcome = fs.readText(`${ROOT}/${OUTCOME}`) ?? "";
+    assert.match(outcome, /## Notes\n\n- fix \| stopped by the user\n/);
+    assert.doesNotMatch(outcome, /## Unfinished/);
+    assert.match(outcome, /### P1 - One \(built\)/);
+    assert.match(end, /The findings were not fixed\./);
+    assert.doesNotMatch(end, /The findings were fixed/);
+    assert.match(end, /The fix of the findings is committed: 4444444\./);
+  });
+
+  it("fix STOPPED with nothing left in the tree: the writers at once", () => {
+    const { call } = run();
+    call("start");
+    call("stage1.1", "DONE");
+    call("stage2.2", "DONE");
+    call("tests.3", "DONE");
+    call("review.4", "FOUND", "1 1");
+    assert.doesNotMatch(call("fix.5", "STOPPED").stdout, /simple-coder|viber:commit/);
+  });
+
   it("the deviations a coder wrote are named under END", () => {
     const { fs, call } = run();
     call("start");

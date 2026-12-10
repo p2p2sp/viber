@@ -61,6 +61,8 @@ export interface State {
   lead?: string;
   /** The lines of the coder step that returned no `DONE` twice in a row: what did not finish, then its reason. They head END and the outcome's `## Unfinished`. */
   failed?: string[];
+  /** The lines of the steps the user stopped and the run went on from (`- tests | stopped by the user`): END names them and the outcome's `## Notes` holds them. Absent in a state saved by an earlier version. */
+  stops?: string[];
   /** The lines under END. */
   end: string[];
   /** The time of `start`, ISO 8601. */

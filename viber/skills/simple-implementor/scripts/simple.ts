@@ -128,7 +128,8 @@
  *                      when the plan has an `Issue:` line, `## Stages` with
  *                      one `- T<n> - <goal>: done` or `: todo` line a stage,
  *                      `## Unfinished` with the lines of a step that did not
- *                      finish (see retry), then the plan's `## Phases` section
+ *                      finish (see retry), `## Notes` with the lines of a stopped
+ *                      test run or fix (see stopped), then the plan's `## Phases` section
  *                      verbatim when it has one. With a mockup copy,
  *                      <dir>/prototype.html is copied beside it as
  *                      prototype.html, a run with a step that did not
@@ -373,8 +374,16 @@
  *              stopped: a stage coder's `STOPPED` is a step that did not
  *                       finish at once, no second try: the close of retry
  *                       follows, its lines `Stage <n> was stopped by the
- *                       user.` and `Stopped by the user.`. Another step's
- *                       `STOPPED` is read as `BLOCKED` is.
+ *                       user.` and `Stopped by the user.`. The `STOPPED` of the
+ *                       final test run or of the fix is no step that did not
+ *                       finish: no second try, what it left in the tree is
+ *                       committed, the next step follows (the review, the
+ *                       writers), the run closes in full, and the line
+ *                       `- tests | stopped by the user` or `- fix | stopped
+ *                       by the user` stands under END and under `## Notes` of
+ *                       the outcome; END holds no test sentence for a stopped
+ *                       test run and says `The findings were not fixed.` for a
+ *                       stopped fix.
  *              review : `FOUND` with two numbers records them; `LOST`, any
  *                       other word or a value that is not two numbers is a
  *                       review that gave no numbers: no fix, the writers.

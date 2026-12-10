@@ -7,11 +7,11 @@
 - T3 - Record a stopped Final test run as STOPPED: done f3d2df4
 - T4 - Note a stopped repair coder of the tests: done da02378
 - T5 - Note a stopped final review and run the tests: done b4afcf5
-- T6 - Note a stopped final fix and commit nothing: done
-- T7 - Restore a stopped close writer's files to HEAD: todo
+- T6 - Note a stopped final fix and commit nothing: done 57a4a1f
+- T7 - Restore a stopped close writer's files to HEAD: coder
 - T8 - Restore only a stopped extension's out: directory: todo
 - T9 - Close the Simple run on a stopped stage coder: done 946adce
-- T10 - Note a stopped Simple test run or fix and go on: coder
+- T10 - Note a stopped Simple test run or fix and go on: done
 - T11 - Restore a stopped Simple writer's files to HEAD: todo
 - T12 - Restore a stopped Simple extension's out: directory: todo
 - T13 - Stop a named agent on the user's word in the Full flow: done d6ead9d
@@ -33,6 +33,11 @@
 
 - decision | The wording of the stopped stage's `## Unfinished` lines (none in the spec) | `Stage <n> was stopped by the user.` then `Stopped by the user.`, the blocked file is not read
 - decision | A `STOPPED` of the tests or fix coder, which R18 does not name | read as `BLOCKED` is (a second try), left to the tasks that cover those steps
+
+### T10
+
+- decision | The Simple outcome had no `## Notes` section | `renderOutcome` takes the stop lines (new optional `stops` of `simple-state.ts`) and prints `## Notes` after `## Unfinished`; only stop lines go there, the writers' and extensions' END notes stay END-only. T11 and T12 push their stop lines to `state.stops` too; a stop after the outcome was written (an extension's) must edit the written file.
+- decision | How the next step learns the test run or fix was stopped | `advance` sets `tested`/`fixed` false when `state.stops` holds the line, so END prints no `TESTS_DONE` and says `The findings were not fixed.`
 
 ### T13
 
