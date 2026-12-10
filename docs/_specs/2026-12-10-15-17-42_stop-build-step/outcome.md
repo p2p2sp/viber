@@ -2,8 +2,8 @@
 
 ## Tasks
 
-- T1 - Hold a stopped task coder's task at once: done
-- T2 - Commit a stopped task review as unreviewed at once: todo
+- T1 - Hold a stopped task coder's task at once: done 0be12e0
+- T2 - Commit a stopped task review as unreviewed at once: done
 - T3 - Record a stopped Final test run as STOPPED: todo
 - T4 - Note a stopped repair coder of the tests: todo
 - T5 - Note a stopped final review and run the tests: todo
@@ -23,6 +23,11 @@
 
 - decision | a STOPPED return of a task reviewer (R16 names the coder only) | left as it was: reads as no report, like LOST
 - Minor | tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts:46 | Leftover: the test "a coder returning BLOCKED the first time is still sent once more" proves no DoD clause of T1 (it checks the existing BLOCKED retry, which passed in the red log before the code)
+
+### T2
+
+- decision | a stopped reviewer where a report with findings already exists (R17 says committed at once) | STOPPED is checked before the report is read: committed unreviewed, the report ignored
+- Minor | tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts:115 | Test proves no DoD clause: "a stop return for an id the task does not await changes nothing" asserts the pre-existing guard of `taskEvent` (`if (task === undefined || runOf(ctx, num).open !== id) return;`, build-tasks.ts:283), already proven by the same-named test at line 60, and passes in the red log before the code.
 
 ### T13
 

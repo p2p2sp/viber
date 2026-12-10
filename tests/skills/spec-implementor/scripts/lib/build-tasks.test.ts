@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import { parsePlan } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 import { freshTask, runOf, type Ctx } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import { dispatchReady, taskEvent, tasksInFlight } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-tasks.ts";
-import { fakeCtx, fakeFs } from "../../../../fake-ports.ts";
+import { fakeCtx, fakeFs, fakeGit } from "../../../../fake-ports.ts";
 
 const task = (num: number, file: string, blockedBy: string) =>
   `### T${num} - task ${num}\nDelivers: x\nCovers: R1\nFiles: ${file}\nBlocked-by: ${blockedBy}\nTDD: none (shape)\nTests: none\nSeam: none\nDoD:\n- it works (R1)\nVerify: true\n`;
@@ -62,5 +62,60 @@ describe("a stopped task coder", () => {
     taskEvent(ctx, 1, "T1.coder.7", "STOPPED", "");
     assert.equal(runOf(ctx, 1).state, "coder");
     assert.equal(runOf(ctx, 2).state, "todo");
+  });
+});
+
+// T1 sits in review (its reviewer T1.review.2 is open); T2 runs after it.
+function inReview() {
+  const plan = parsePlan(`# T\n\n## Tasks\n\n${task(1, "src/a.ts", "none")}\n${task(2, "src/b.ts", "T1")}`);
+  const ctx = fakeCtx({ fs: fakeFs({ "/r/src/a.ts": "a" }), git: fakeGit(["src/a.ts"]) });
+  ctx.tasks = plan.tasks;
+  const after: Record<number, number[]> = { 1: [], 2: [1] };
+  for (const each of plan.tasks) ctx.state.tasks[String(each.num)] = freshTask(after[each.num], 0);
+  dispatchReady(ctx);
+  taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/a.ts");
+  ctx.out.length = 0;
+  return ctx;
+}
+
+describe("a stopped task reviewer", () => {
+  it("commits its task at once as unreviewed, done, and sends no second reviewer", () => {
+    const ctx = inReview();
+    assert.equal(runOf(ctx, 1).open, "T1.review.2");
+    taskEvent(ctx, 1, "T1.review.2", "STOPPED", "");
+    assert.equal(runOf(ctx, 1).state, "done");
+    assert.equal(runOf(ctx, 1).why, "unreviewed");
+    assert.equal(runOf(ctx, 1).open, null);
+    assert.equal(runOf(ctx, 1).sha, "abc1234");
+    assert.deepEqual(ctx.out.filter((block) => block.id.startsWith("T1.")), []);
+  });
+
+  it("starts the task that runs after it", () => {
+    const ctx = inReview();
+    taskEvent(ctx, 1, "T1.review.2", "STOPPED", "");
+    dispatchReady(ctx);
+    assert.deepEqual(ctx.out.map((block) => block.id), ["T2.coder.1"]);
+  });
+
+  it("commits unreviewed even where a report with a finding is already on disk", () => {
+    const ctx = inReview();
+    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, "- Critical | src/a.ts | Bug | it fails | fix it\n");
+    taskEvent(ctx, 1, "T1.review.2", "STOPPED", "");
+    assert.equal(runOf(ctx, 1).state, "done");
+    assert.equal(runOf(ctx, 1).why, "unreviewed");
+  });
+
+  it("a review that returns nothing the first time is still sent once more", () => {
+    const ctx = inReview();
+    taskEvent(ctx, 1, "T1.review.2", "LOST", "");
+    assert.equal(runOf(ctx, 1).state, "review");
+    assert.equal(runOf(ctx, 1).open, "T1.review.3");
+  });
+
+  it("a stop return for an id the task does not await changes nothing", () => {
+    const ctx = inReview();
+    taskEvent(ctx, 1, "T1.review.9", "STOPPED", "");
+    assert.equal(runOf(ctx, 1).state, "review");
+    assert.equal(runOf(ctx, 1).open, "T1.review.2");
   });
 });

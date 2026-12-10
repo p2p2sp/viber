@@ -10,7 +10,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "0be12e0c3d4608cf174e992f67a083154d401ba4",
       "fix": null,
       "previous": null,
       "report": "review/T1-2.md",
@@ -21,11 +21,11 @@
       ]
     },
     "2": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1
@@ -34,9 +34,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T2-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | a stopped reviewer where a report with findings already exists (R17 says committed at once) | STOPPED is checked before the report is read: committed unreviewed, the report ignored",
+        "- Minor | tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts:115 | Test proves no DoD clause: \"a stop return for an id the task does not await changes nothing\" asserts the pre-existing guard of `taskEvent` (`if (task === undefined || runOf(ctx, num).open !== id) return;`, build-tasks.ts:283), already proven by the same-named test at line 60, and passes in the red log before the code."
+      ]
     },
     "3": {
       "state": "todo",

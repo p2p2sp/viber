@@ -244,6 +244,8 @@ function coderBack(ctx: Ctx, task: Task, word: string, files: string): void {
 
 function reviewBack(ctx: Ctx, task: Task, word: string): void {
   const run = runOf(ctx, task.num);
+  // The user stopped the reviewer: the task is committed unreviewed at once, whatever a report holds, with no second review.
+  if (word === "STOPPED") return commitTask(ctx, task, "unreviewed");
   const report = run.report === null ? null : ctx.fs.readText(`${ctx.work}/${run.report}`);
   const found = readFindings(report ?? "");
   // The report is the verdict. With none, or one with nothing to fix under no VERDICT line, the review said nothing.

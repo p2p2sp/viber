@@ -221,7 +221,10 @@
  *                       lines holding all five fields become the fix file, and
  *                       the task passes when that file is empty. Minor and
  *                       malformed lines go to the outcome. No report twice:
- *                       the task is committed `unreviewed`.
+ *                       the task is committed `unreviewed`. `STOPPED`
+ *                       commits it `unreviewed` at once, whatever a report
+ *                       holds and with no second review: the tasks running
+ *                       after it start.
  *              fix    : a failed review, or a commit a hook refused (its
  *                       output is the finding), opens a fix round, at most 2 a
  *                       task. Past them the task is held.
