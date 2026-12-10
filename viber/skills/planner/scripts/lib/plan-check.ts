@@ -39,6 +39,19 @@ function isStaged(path: string, records: string[], held: string[]): boolean {
   return RECORD_RE.test(key) && !held.some((file) => same(file) === key);
 }
 
+/**
+ * The test files of a `Seam` field value: the part after the one `|`, several
+ * files separated by commas, each with an optional ` (<note>)` behind it (a path
+ * holds no blank, so the note is never part of one), a leading `./` cut. `none`
+ * and a value with no `|` hold none; an empty entry stays as `""` so a caller
+ * can tell a malformed list from a short one.
+ */
+export function seamTestFiles(seam: string): string[] {
+  const parts = seam.split("|").map((part) => part.trim());
+  if (parts.length < 2) return [];
+  return parts[1].replace(/\s+\([^()]*\)(?=\s*(,|$))/g, "").split(",").map((part) => part.trim().replace(/^\.\//, ""));
+}
+
 export interface Checked {
   fix: string[];
   open: string[];
@@ -123,8 +136,7 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
       if (required || reason === "repro") say("Seam is none: name the public entry and the test file as '<entry> | <test file>'");
     } else if (seam !== "") {
       const parts = seam.split("|").map((part) => part.trim());
-      // The test side takes several files separated by commas, each with an optional ` (<note>)` behind it: a path holds no blank, so the note is never part of one.
-      const testFiles = (parts[1] ?? "").replace(/\s+\([^()]*\)(?=\s*(,|$))/g, "").split(",").map((part) => part.trim().replace(/^\.\//, ""));
+      const testFiles = seamTestFiles(seam);
       const listed = (file: string): boolean => files.entries.some((entry) => entry.kind !== "glob" && entry.path === file);
       // A test the task only runs is no Files entry: the tree holds it or an earlier task creates it.
       const unlisted = testFiles.filter((file) => !listed(file) && !held.has(file) && !created.has(file));

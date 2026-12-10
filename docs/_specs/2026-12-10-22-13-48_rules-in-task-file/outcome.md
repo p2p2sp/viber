@@ -2,8 +2,8 @@
 
 ## Tasks
 
-- T1 - Export the Seam test-file reading of plan-check: todo
-- T2 - Hand the plugin's rule files to the task cut: todo
+- T1 - Export the Seam test-file reading of plan-check: done
+- T2 - Hand the plugin's rule files to the task cut: coder
 - T3 - Append the testing strategy to the task file: todo
 - T4 - Append the integration tests rules to the task file: todo
 - T5 - Append the UI references to the task file: todo
