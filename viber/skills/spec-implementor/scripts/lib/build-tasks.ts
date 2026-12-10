@@ -6,7 +6,7 @@
 
 import { fileEntries, isIntegration, modelOf, ownedFiles } from "../../../planner/scripts/lib/plan-order.ts";
 import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
-import { fixText, readFindings } from "./build-findings.ts";
+import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { commitRun, decisionsOf, runOf, under, type Ctx } from "./build-state.ts";
 
 // Agents at once: past it their returns pile up in the one context that routes them.
@@ -257,7 +257,13 @@ function reviewBack(ctx: Ctx, task: Task, word: string): void {
     return;
   }
   run.notes.push(...found.minor, ...found.malformed.map((line) => `- malformed | ${line.replace(/^- /, "")}`));
-  if (found.critical.length > 0) return fixRound(ctx, task, "review", fixText(found.critical));
+  if (found.critical.length > 0) {
+    // What the review caught reaches the outcome by kind: the fix files are removed at the end. A finding standing from the last round was counted then.
+    const standing = run.previous === null ? "" : (ctx.fs.readText(`${ctx.work}/${run.previous}`) ?? "");
+    const kinds = kindsOf(found.critical.filter((finding) => !standing.includes(finding.split("\n")[0])));
+    if (kinds !== "") run.notes.push(`- review | Critical by kind | ${kinds}`);
+    return fixRound(ctx, task, "review", fixText(found.critical));
+  }
   if (word === "FAIL") run.notes.push("- review | returned FAIL with no finding a coder can act on");
   commitTask(ctx, task, "");
 }

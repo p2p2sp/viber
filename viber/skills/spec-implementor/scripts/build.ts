@@ -220,7 +220,11 @@
  *                       The report decides, the word only helps: its Critical
  *                       lines holding all five fields become the fix file, and
  *                       the task passes when that file is empty. Minor and
- *                       malformed lines go to the outcome. No report twice:
+ *                       malformed lines go to the outcome, and for each review
+ *                       the note `- review | Critical by kind | <kind> <count>,
+ *                       ...` of its Critical findings the round before did not
+ *                       hold (`DoD.<k>`, `R<n>` and `D<n>` under `DoD`, `R`
+ *                       and `D`). No report twice:
  *                       the task is committed `unreviewed`. `STOPPED`
  *                       commits it `unreviewed` at once, whatever a report
  *                       holds and with no second review: the tasks running

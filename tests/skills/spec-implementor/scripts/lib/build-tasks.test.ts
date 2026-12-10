@@ -78,6 +78,30 @@ function inReview() {
   return ctx;
 }
 
+describe("a task review with Critical findings", () => {
+  const kindNotes = (ctx: Ctx) => runOf(ctx, 1).notes.filter((note) => note.startsWith("- review | Critical by kind"));
+
+  it("notes them by kind, DoD.<k> and R<n> under their letters", () => {
+    const ctx = inReview();
+    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, "- Critical | src/a.ts:1 | DoD.1 | a | fix\n- Critical | src/a.ts:2 | DoD.2 | b | fix\n- Critical | src/a.ts:3 | Bug | c | fix\n- Critical | - | R3.1 | d | fix\n");
+    taskEvent(ctx, 1, "T1.review.2", "FAIL", "");
+    assert.deepEqual(kindNotes(ctx), ["- review | Critical by kind | DoD 2, Bug 1, R 1"]);
+    assert.equal(runOf(ctx, 1).open, "T1.coder.3");
+  });
+
+  it("counts a finding standing from the last round once", () => {
+    const ctx = inReview();
+    const bug = "- Critical | src/a.ts:3 | Bug | c | fix\n";
+    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, bug);
+    taskEvent(ctx, 1, "T1.review.2", "FAIL", "");
+    taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
+    assert.equal(runOf(ctx, 1).open, "T1.review.4");
+    ctx.fs.writeText(`${ctx.work}/review/T1-4.md`, `${bug}- Critical | src/a.ts:9 | Contract | e | fix\n`);
+    taskEvent(ctx, 1, "T1.review.4", "FAIL", "");
+    assert.deepEqual(kindNotes(ctx), ["- review | Critical by kind | Bug 1", "- review | Critical by kind | Contract 1"]);
+  });
+});
+
 describe("a stopped task reviewer", () => {
   it("commits its task at once as unreviewed, done, and sends no second reviewer", () => {
     const ctx = inReview();

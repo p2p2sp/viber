@@ -37,5 +37,15 @@ export function readFindings(report: string): Findings {
   return found;
 }
 
+/** The kinds of the Critical findings with their counts, as `DoD 2, Bug 1`: `DoD.<k>`, `R<n>` and `D<n>` each count under their letters. */
+export function kindsOf(critical: string[]): string {
+  const counts = new Map<string, number>();
+  for (const finding of critical) {
+    const kind = (finding.split("|")[2] ?? "").trim().replace(/^(DoD|R|D)[\d.]+$/, "$1");
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  return [...counts].map(([kind, count]) => `${kind} ${count}`).join(", ");
+}
+
 /** The fix file of the findings: empty means PASS. */
 export const fixText = (critical: string[]): string => critical.map((finding) => `${finding}\n`).join("");
