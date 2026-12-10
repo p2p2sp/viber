@@ -250,6 +250,79 @@ describe("a stopped writer of the trio", () => {
   });
 });
 
+describe("a stopped extension", () => {
+  const YAML = "build:\n  extensions:\n    alpha:\n      parallel: true\n    beta:\n      parallel: true\n    gamma:\n";
+  const agents = Object.fromEntries(["alpha", "beta", "gamma"].map((name) => [`${ROOT}/.claude/agents/${name}.md`, "agent"]));
+
+  /** A context at the first extension step, `a` and `b` sent together. */
+  function sent(extra: Record<string, string> = {}, dirty: string[] = []) {
+    const fs = fakeFs({ [`${ROOT}/.claude/viber.yml`]: YAML, ...agents, ...extra });
+    const ctx = fakeCtx({ fs, git: fakeGit(dirty), step: "writers" });
+    ctx.state.close.tests = "PASS";
+    ctx.state.close.open = ["memory.1"];
+    closeEvent(ctx, "memory.1", "NONE", "");
+    assert.deepEqual(ctx.out.map((block) => block.id), ["ext.alpha.1", "ext.beta.2"]);
+    ctx.out.length = 0;
+    return ctx;
+  }
+
+  it("notes the stop, restores only its out directory, commits nothing, awaits the other extension of the step", () => {
+    const ctx = sent();
+    closeEvent(ctx, "ext.alpha.1", "STOPPED", "src/a.ts");
+    assert.deepEqual(ctx.state.close.notes, ["- extension alpha | stopped by the user"]);
+    assert.deepEqual(ctx.git.restores, [["docs/_specs/run1/work/ext/alpha"]]);
+    assert.deepEqual(ctx.git.commits, []);
+    assert.deepEqual(ctx.out, []);
+    assert.deepEqual(ctx.state.close.open, ["ext.beta.2"]);
+    assert.equal(ctx.state.close.ext, 0);
+  });
+
+  it("the other extension returns as today, then the next step is sent", () => {
+    const ctx = sent({ [`${ROOT}/docs/_specs/run1/work/ext/beta/x.md`]: "x" }, ["docs/_specs/run1/work/ext/beta/x.md"]);
+    closeEvent(ctx, "ext.alpha.1", "STOPPED", "");
+    closeEvent(ctx, "ext.beta.2", "WRITTEN", "docs/_specs/run1/work/ext/beta/x.md");
+    assert.equal(ctx.git.commits.length, 1);
+    assert.equal(ctx.git.commits[0].message, "chore(viber): extension beta");
+    assert.equal(ctx.state.close.ext, 1);
+    assert.deepEqual(ctx.out.map((block) => block.id), ["ext.gamma.3"]);
+  });
+
+  it("the last stopped extension of the last step enters the finalizer", () => {
+    const ctx = sent();
+    closeEvent(ctx, "ext.alpha.1", "NONE", "");
+    closeEvent(ctx, "ext.beta.2", "STOPPED", "");
+    assert.deepEqual(ctx.out.map((block) => block.id), ["ext.gamma.3"]);
+    ctx.out.length = 0;
+    closeEvent(ctx, "ext.gamma.3", "STOPPED", "");
+    assert.deepEqual(ctx.out.map((block) => block.id), ["finalize.4"]);
+    assert.deepEqual(ctx.state.close.notes, ["- extension beta | stopped by the user", "- extension gamma | stopped by the user"]);
+    assert.equal(ctx.state.close.step, "finalize");
+  });
+
+  it("a path it changed outside its out directory stays in the tree and END lists it", () => {
+    const ctx = sent({}, ["src/a.ts"]);
+    closeEvent(ctx, "ext.alpha.1", "STOPPED", "src/a.ts");
+    assert.ok(!ctx.git.restores.flat().includes("src/a.ts"));
+    ctx.state.close.step = "finalize";
+    ctx.state.close.open = ["finalize.9"];
+    closeEvent(ctx, "finalize.9", "DONE", "");
+    assert.ok(ctx.state.close.end.includes("Left uncommitted: src/a.ts"));
+  });
+
+  it("every task done, tests PASS, an extension stopped: the phase is marked built", () => {
+    const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n\n## Phases\n\n### P1 - One\n" });
+    const ctx = fakeCtx({ fs, step: "extensions" });
+    ctx.state.close.open = ["ext.alpha.1"];
+    ctx.state.close.tests = "PASS";
+    closeEvent(ctx, "ext.alpha.1", "STOPPED", "");
+    assert.equal(ctx.state.close.step, "finalize");
+    ctx.state.close.open = ["finalize.2"];
+    closeEvent(ctx, "finalize.2", "DONE", "");
+    assert.match(fs.files.get(`${ROOT}/docs/specs/run1/outcome.md`) ?? "", /^### P1 - One \(built\)$/m);
+    assert.deepEqual(ctx.state.close.end, ["Tasks: 0. With problems: 0.", "Outcome: docs/specs/run1/outcome.md"]);
+  });
+});
+
 describe("a state written before close.overruns", () => {
   for (const [id, file, size, agent] of [
     ["memory.1", "lib/CLAUDE.md", 700, "viber:memory-writer"],

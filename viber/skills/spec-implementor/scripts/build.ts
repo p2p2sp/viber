@@ -288,6 +288,16 @@
  *                       <spec dir>/qa.md and qa.e2e.md. The other writers finish
  *                       as usual and the extensions follow the last return. A
  *                       stopped writer alone leaves the run clean.
+ *                       The word `STOPPED` of an extension (`ext.<name>.`; the
+ *                       user stopped it) is told by the id: whatever it
+ *                       reported is ignored, nothing is committed, `- extension
+ *                       <name> | stopped by the user` is noted and only its
+ *                       `out:` directory (<work>/ext/<name>) is restored or
+ *                       removed. Its other changes stay uncommitted in the
+ *                       tree and `END` lists them under `Left uncommitted`.
+ *                       The other extensions of the step finish as usual, the
+ *                       next step or `finalize` follows the last return, and a
+ *                       stopped extension alone leaves the run clean.
  *              memory : sent when the run changed a file. The body names
  *                       `spec:`, `notes:`, `changes:` and `suggest:`. The net growth in
  *                       bytes of the nodes and sections below the root against

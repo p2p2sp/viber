@@ -150,12 +150,12 @@
       ]
     },
     "8": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T8.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         1,
         2,
@@ -169,9 +169,11 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T8-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | how to restore or remove the out directory | one git.restore call on the repo-relative path <work>/ext/<name>: the adapter restores tracked files from HEAD and removes untracked ones"
+      ]
     },
     "9": {
       "state": "done",
@@ -229,7 +231,7 @@
         10
       ],
       "extra": [],
-      "sha": null,
+      "sha": "a3ab4352836d9f2aae2c630a8f759077e1284d23",
       "fix": null,
       "previous": null,
       "report": "review/T11-2.md",
@@ -240,12 +242,12 @@
       ]
     },
     "12": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T12.coder.1",
       "after": [
         9,
         10,

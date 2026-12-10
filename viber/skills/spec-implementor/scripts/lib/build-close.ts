@@ -364,7 +364,12 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     enter(ctx, "tests");
   } else if (close.step === "extensions") {
     const name = id.slice("ext.".length, id.lastIndexOf("."));
-    if (word === "WRITTEN") commitFiles(ctx, `extension ${name}`, `chore(viber): extension ${name}`, readFiles(ctx, files), named(`ext/${name}`));
+    if (word === "STOPPED") {
+      // The user stopped it: whatever it reported is ignored, nothing is committed, and only its `out:` directory is restored or
+      // removed (another extension of the step may be writing elsewhere); its other changes stay in the tree, END lists them.
+      note(ctx, `- extension ${name} | stopped by the user`);
+      if (!ctx.git.restore(ctx.root, [`${rel(ctx, work)}/ext/${name}`])) note(ctx, `- extension ${name} | restore of its out directory failed, the files are left in the tree`);
+    } else if (word === "WRITTEN") commitFiles(ctx, `extension ${name}`, `chore(viber): extension ${name}`, readFiles(ctx, files), named(`ext/${name}`));
     else if (word !== "NONE") note(ctx, `- extension ${name} | returned ${word}`);
     if (close.open.length > 0) return;
     close.ext++;
