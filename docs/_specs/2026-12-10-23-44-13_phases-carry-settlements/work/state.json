@@ -66,7 +66,7 @@
         3
       ],
       "extra": [],
-      "sha": null,
+      "sha": "48c23a1c89fba91d1a9acbe21fd43b21096ef191",
       "fix": null,
       "previous": null,
       "report": null,
@@ -74,11 +74,11 @@
       "notes": []
     },
     "5": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [
         2,
@@ -91,7 +91,10 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | How a changed line reaches the copy of `## Phases`, since no sub-agent sees the conversation | intent hands each changed line to the copy in the conversation before the spec or the plan is written; the spec skill and `simple-plan` apply the R13 rules to the outcome's section, and next-phase.md states the same rules",
+        "- decision | The CLAUDE.md bullet \"A split change\" still says the section is \"copied verbatim from the section the user confirmed in the understanding\" | kept: that clause describes the confirmed section, and the outcome exception (changed lines, later phases as they were) follows in the same bullet"
+      ]
     },
     "6": {
       "state": "done",
