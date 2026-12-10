@@ -38,7 +38,7 @@ When the interview settles more than 10 required behaviours, viber proposes spli
 
 ### It runs without you
 
-Approve the plan and walk away. A script decides every step of the build: which task starts, what its coder is handed, whether a review passed, when a task is committed. A task that fails its review gets up to two fix rounds. One that still cannot pass is held, the tasks that depend on it are skipped and the rest of the plan goes on, so you come back to one summary instead of a stopped build. No step asks you anything: a coder settles what the plan left open and notes it, every file the build touched is committed, and every run, finished or not, is archived, ending on the `/viber:intent` command that goes on from its outcome when something is left.
+Approve the plan and walk away. A script decides every step of the build: which task starts, what its coder is handed, whether a review passed, when a task is committed. Only a task with a `UI:` line or a mockup gets a per-task review, and such a task that fails its review gets up to two fix rounds. One that still cannot pass is held, the tasks that depend on it are skipped and the rest of the plan goes on, so you come back to one summary instead of a stopped build. No step asks you anything: a coder settles what the plan left open and notes it, every file the build touched is committed, and every run, finished or not, is archived, ending on the `/viber:intent` command that goes on from its outcome when something is left.
 
 ### It works in parallel
 
@@ -46,7 +46,7 @@ Tasks that share no file and do not depend on each other are built at the same t
 
 ### It saves your tokens
 
-Each task runs on the model the plan derived for it: haiku for a task with no runtime code, sonnet by default, opus for a hard one. Checking a spec or a plan, ordering tasks, cutting a task file and tracking review rounds are done by scripts. A skill never reads what its agents wrote: files travel by path and an agent answers with one fixed line, so the main session stays small through a long build.
+Each task runs on the model the plan derived for it: haiku for a task with no runtime code, sonnet by default, opus for a hard one and, from its first attempt, for every `TDD: required` task. Checking a spec or a plan, ordering tasks, cutting a task file and tracking review rounds are done by scripts. A skill never reads what its agents wrote: files travel by path and an agent answers with one fixed line, so the main session stays small through a long build.
 
 ### It learns your project
 
@@ -61,10 +61,10 @@ The full path, step by step:
 | 1. Describe | Say what you want with `/viber:intent`, or report a bug with `/viber:fixer` | Asks a few questions at a time, each with options and its recommendation |
 | 2. Confirm | Confirm the understanding, then the spec | Writes the spec from what you settled, checks it with a script and has an agent review it |
 | 3. Approve | Read the plan and say yes | Maps your code and tests, writes the tasks and has the plan reviewed before you see it |
-| 4. Build | Nothing. Go do something else | Builds task by task, reviews and commits each one, reviews the whole build, runs a final test run of the tests it touched |
+| 4. Build | Nothing. Go do something else | Builds task by task, commits each one, reviews only the tasks with a `UI:` line or a mockup, reviews the whole build, runs a final test run of the tests it touched |
 | 5. Learn | Nothing | Updates the project memory and rules, writes the summary and archives the run |
 
-The plan is reviewed before you see it and reports critical problems only, and a hook refuses to leave plan mode on a plan that did not pass. Each task is checked against its own definition of done before its commit. The run's state is committed as the build goes, so an interrupted build picks up in a new session or on another machine.
+The plan is reviewed before you see it and reports critical problems only, and a hook refuses to leave plan mode on a plan that did not pass. The script checks run before each task's commit, and the final review checks each task against its definition of done. The run's state is committed as the build goes, so an interrupted build picks up in a new session or on another machine.
 
 A bug goes through `/viber:fixer`, which finds the root cause, proves it with one failing test and never fixes it itself: the fix is built from a short plan you approve.
 
