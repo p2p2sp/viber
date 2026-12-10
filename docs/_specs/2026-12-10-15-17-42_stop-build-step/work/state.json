@@ -254,7 +254,7 @@
         11
       ],
       "extra": [],
-      "sha": null,
+      "sha": "5ff10887c39828fdf5bf29e4470692176811ca63",
       "fix": null,
       "previous": null,
       "report": "review/T12-2.md",
@@ -304,9 +304,9 @@
     }
   },
   "close": {
-    "step": "tasks",
+    "step": "final-fix",
     "open": [],
-    "seq": 0,
+    "seq": 2,
     "round": 0,
     "overruns": {
       "memory": 0,
@@ -317,7 +317,14 @@
     "partial": false,
     "found": [],
     "left": [],
-    "notes": [],
+    "notes": [
+      "- final review | Minor | CLAUDE.md:30 | Stale: the \"A split change\" line still says a Full-flow run closed in full has \"its tests `PASS` or `SKIP`\". Since T3 (R8, build-close.ts:187), `STOPPED` also counts as clean.",
+      "- final review | fixed, not reviewed again:",
+      "  - Critical | viber/skills/simple-implementor/scripts/lib/simple-run.ts:584 | Bug | T10 changed what `state.tested` means: it is now false after a stopped Final test run, but `listOf` still reads it as \"the test run's list entry is completed\". After a stop the run moves on to the review, and the next call prints `TASKS` with `pending | Final test run`. That entry then stays pending for the rest of the run, although the step is over | Keep the list entry and the END sentence apart: mark the entry completed once the step is past `tests` (for example `state.tested || (state.stops ?? []).includes(TESTS_STOP)`, or add a field of its own), and keep `tested` for the `TESTS_DONE` sentence only",
+      "      simple-run.ts:584  `state.tested = !(state.stops ?? []).includes(TESTS_STOP);`",
+      "      simple-list.ts:31  `out.push(line(state.tested, state.step === \"tests\", TESTS), ...`",
+      "- decision | when a stopped Final test run's list entry reads completed | once the step is left (`state.step !== \"tests\"` and `stops` holds `TESTS_STOP`), so it stays in_progress through its own commit; `TESTS_STOP` moved to `simple-list.ts` and imported by `simple-run.ts`, `tested` still means a run that returned DONE"
+    ],
     "end": []
   },
   "before": [],

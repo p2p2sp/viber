@@ -13,7 +13,7 @@
 - T9 - Close the Simple run on a stopped stage coder: done 946adce
 - T10 - Note a stopped Simple test run or fix and go on: done fa45726
 - T11 - Restore a stopped Simple writer's files to HEAD: done a3ab435
-- T12 - Restore a stopped Simple extension's out: directory: done
+- T12 - Restore a stopped Simple extension's out: directory: done 5ff1088
 - T13 - Stop a named agent on the user's word in the Full flow: done d6ead9d
 - T14 - Stop a named agent on the user's word in the Simple flow: done fa0c4c7
 
@@ -67,3 +67,12 @@
 - decision | A message naming the finalizer or the review together with a running agent (R3.2, R3.3 read with R2) | Stop nothing, as R3 states the skill stops nothing when the message names them; the named agent keeps running
 - decision | How a stop line of R3 and R4 is worded (no wording in the spec) | `Nothing stopped.` for R3, `That step already finished.` for R4
 - decision | A message naming a step that is neither running nor finished (no agent matches) | Treated as R3.1: `Nothing stopped.`
+
+### Close
+
+- final review | Minor | CLAUDE.md:30 | Stale: the "A split change" line still says a Full-flow run closed in full has "its tests `PASS` or `SKIP`". Since T3 (R8, build-close.ts:187), `STOPPED` also counts as clean.
+- final review | fixed, not reviewed again:
+  - Critical | viber/skills/simple-implementor/scripts/lib/simple-run.ts:584 | Bug | T10 changed what `state.tested` means: it is now false after a stopped Final test run, but `listOf` still reads it as "the test run's list entry is completed". After a stop the run moves on to the review, and the next call prints `TASKS` with `pending | Final test run`. That entry then stays pending for the rest of the run, although the step is over | Keep the list entry and the END sentence apart: mark the entry completed once the step is past `tests` (for example `state.tested || (state.stops ?? []).includes(TESTS_STOP)`, or add a field of its own), and keep `tested` for the `TESTS_DONE` sentence only
+      simple-run.ts:584  `state.tested = !(state.stops ?? []).includes(TESTS_STOP);`
+      simple-list.ts:31  `out.push(line(state.tested, state.step === "tests", TESTS), ...`
+- decision | when a stopped Final test run's list entry reads completed | once the step is left (`state.step !== "tests"` and `stops` holds `TESTS_STOP`), so it stays in_progress through its own commit; `TESTS_STOP` moved to `simple-list.ts` and imported by `simple-run.ts`, `tested` still means a run that returned DONE

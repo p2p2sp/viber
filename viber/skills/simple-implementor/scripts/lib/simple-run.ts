@@ -15,7 +15,7 @@ import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts"
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
 import { FIXED_AND_RAN, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
-import { listOf } from "./simple-list.ts";
+import { listOf, TESTS_STOP } from "./simple-list.ts";
 import { parseStages, type Stage } from "./simple-stages.ts";
 import { freshState, type State } from "./simple-state.ts";
 
@@ -524,7 +524,6 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
   if (state.waiting.length === 0) extensions(ctx);
 }
 
-const TESTS_STOP = "- tests | stopped by the user";
 const FIX_STOP = "- fix | stopped by the user";
 
 const SUBJECT = { tests: TESTS_COMMIT, fix: "The fix of the findings is", commit: "The writers' files are" };

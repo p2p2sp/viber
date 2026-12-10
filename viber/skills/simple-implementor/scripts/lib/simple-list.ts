@@ -20,6 +20,8 @@ export const MEMORY = "Update project memory";
 export const RULES = "Update project rules";
 export const EXTENSIONS = "Run extensions";
 export const FINALIZE = "Finalize";
+/** The note of a final test run the user stopped: the run went on past it. */
+export const TESTS_STOP = "- tests | stopped by the user";
 
 const line = (done: boolean, now: boolean, subject: string): string => `${done ? "completed" : now ? "in_progress" : "pending"} | ${subject}`;
 
@@ -28,7 +30,9 @@ export function listOf(state: State, stages: Stage[], rules: boolean, extensions
   const out = stages.map((stage, index) => line(index < state.stage, index === state.stage && state.step === "stage", `T${stage.num} - ${stage.goal}`));
   // The fix is completed with no step of its own once the review asks for none.
   const reviewed = state.review !== null;
-  out.push(line(state.tested, state.step === "tests", TESTS), line(reviewed, state.step === "review", REVIEW), line(reviewed && state.step !== "fix", state.step === "fix", FIX));
+  // `tested` holds only a test run that returned DONE: a stopped one is over too once the run left its step.
+  const testsOver = state.tested || (state.step !== "tests" && (state.stops ?? []).includes(TESTS_STOP));
+  out.push(line(testsOver, state.step === "tests", TESTS), line(reviewed, state.step === "review", REVIEW), line(reviewed && state.step !== "fix", state.step === "fix", FIX));
   const closing = state.step === "finalize" || state.step === "commit";
   // A writer of the step in flight is done once no dispatch of its own is awaited, one never sent too.
   const writer = (prefix: string, subject: string): string => {
