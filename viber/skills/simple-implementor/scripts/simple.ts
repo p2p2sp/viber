@@ -317,7 +317,9 @@
  *                step may write | <paths>`: each reported path that is no
  *                file of the repository or lies under .temp/;
  *                `- extension <name> | returned <WORD>` (any word but
- *                `WRITTEN` and `NONE`);
+ *                `WRITTEN`, `NONE` and `STOPPED`);
+ *                `- extension <name> | stopped by the user` (`STOPPED`, see
+ *                stopped);
  *              the commits' lines, one for each commit block sent, in
  *              order: `<subject> committed: <short sha>.` when HEAD moved
  *              between its block and its return, `<subject> not committed.`
@@ -393,7 +395,17 @@
  *                       or `- rules | stopped by the user` stands under END
  *                       and under `## Notes` of the outcome, the other writer
  *                       is handled as ever, the extensions follow the last
- *                       return, and the run closes in full.
+ *                       return, and the run closes in full. The `STOPPED` of
+ *                       an extension is no step that did not finish either:
+ *                       only its out: directory <dir>/ext/<name> is removed
+ *                       (the files it reported stay in the tree, none of them
+ *                       in the commit), the line `- extension <name> | stopped
+ *                       by the user` stands under END and is added to `##
+ *                       Notes` of the outcome, which the step wrote before
+ *                       sending the extension, the other extensions of the
+ *                       step are handled as ever, the next extension step or
+ *                       the finalizer follows the last return, and the run
+ *                       closes in full.
  *              review : `FOUND` with two numbers records them; `LOST`, any
  *                       other word or a value that is not two numbers is a
  *                       review that gave no numbers: no fix, the writers.

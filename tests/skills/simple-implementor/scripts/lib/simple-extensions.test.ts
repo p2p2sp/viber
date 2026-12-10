@@ -98,4 +98,63 @@ describe("runSimple extensions", () => {
     assert.doesNotMatch(out, /DISPATCH: one/);
     assert.match(out, /\nDISPATCH: viber:finalizer \| id: finalize\.3\n/);
   });
+
+  it("a stopped extension: only its out: directory is removed, none of its files is committed, the note stands under ## Notes of the outcome written before it was sent and in END", () => {
+    const { fs, git, call, write, close } = run("build:\n  extensions:\n    help-builder:\n", agent("help-builder"));
+    close();
+    write("docs/help.md");
+    write(".temp/viber/s1/simple/ext/help-builder/draft.md");
+    fs.writeText(`${DIR}/ext/other/keep.md`, "k");
+    assert.match(call("ext.help-builder.4", "STOPPED", "docs/help.md"), /^TASKS\ncompleted \| Run extensions\nin_progress \| Finalize\n\nDISPATCH: viber:finalizer \| id: finalize\.5\n/);
+    assert.equal(fs.exists(`${DIR}/ext/help-builder`), false);
+    assert.equal(fs.exists(`${DIR}/ext/other/keep.md`), true);
+    assert.equal(fs.readText(`${ROOT}/docs/help.md`), "x");
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\n## Notes\n\n- extension help-builder \| stopped by the user\n$/);
+    assert.equal(call("finalize.5", "DONE"), `SKILL: viber:commit | id: commit.6\n${OUTCOME}\n`);
+    git.dirtyPaths = [];
+    const end = call("commit.6", "DONE");
+    assert.match(end, /^END\n/);
+    assert.match(end, /\n- extension help-builder \| stopped by the user\n/);
+    assert.doesNotMatch(end, /\| written \|/);
+  });
+
+  it("a stopped extension of a parallel step: the other is handled as ever, the finalizer follows the last return", () => {
+    const yaml = "build:\n  extensions:\n    a-one:\n      parallel: true\n    a-two:\n      parallel: true\n";
+    const { fs, call, write, close } = run(yaml, { ...agent("a-one"), ...agent("a-two") });
+    close();
+    fs.writeText(`${DIR}/ext/a-one/x.md`, "1");
+    fs.writeText(`${DIR}/ext/a-two/y.md`, "2");
+    write("docs/two.md");
+    assert.equal(call("ext.a-one.4", "STOPPED"), "WAIT\n");
+    assert.equal(fs.exists(`${DIR}/ext/a-one`), false);
+    assert.match(call("ext.a-two.5", "WRITTEN", "docs/two.md"), /\nDISPATCH: viber:finalizer \| id: finalize\.6\n/);
+    assert.equal(fs.exists(`${DIR}/ext/a-two/y.md`), true);
+    assert.equal(call("finalize.6", "DONE"), `SKILL: viber:commit | id: commit.7\ndocs/two.md ${OUTCOME}\n`);
+  });
+
+  it("a stopped extension after a stopped test run: its line follows the earlier note under the one ## Notes, the next step follows", () => {
+    const { fs, call } = run("build:\n  extensions:\n    first:\n    second:\n", { ...agent("first"), ...agent("second") });
+    call("start");
+    call("stage1.1", "DONE");
+    call("tests.2", "STOPPED");
+    assert.match(call("review.3", "FOUND", "0 0"), /\nDISPATCH: first \| id: ext\.first\.4\n/);
+    assert.match(call("ext.first.4", "STOPPED"), /^DISPATCH: second \| id: ext\.second\.5\n/);
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Notes\n\n- tests \| stopped by the user\n- extension first \| stopped by the user\n$/);
+    assert.match(call("ext.second.5", "STOPPED"), /\nDISPATCH: viber:finalizer \| id: finalize\.6\n/);
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Notes\n\n- tests \| stopped by the user\n- extension first \| stopped by the user\n- extension second \| stopped by the user\n$/);
+  });
+
+  it("a run whose only stop was an extension closes in full: the note stands before ## Phases, the phase is marked built, no unfinished line", () => {
+    const plan = "Facts.\n\n## Phases\n\n### P1 - One\n\n## 1. Only\n";
+    const { fs, call, close } = run("build:\n  extensions:\n    help-builder:\n", { ...agent("help-builder"), [PLAN]: plan });
+    close();
+    call("ext.help-builder.4", "STOPPED");
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\n## Notes\n\n- extension help-builder \| stopped by the user\n\n## Phases\n/);
+    call("finalize.5", "DONE");
+    const end = call("commit.6", "DONE");
+    const outcome = fs.readText(`${ROOT}/${OUTCOME}`) ?? "";
+    assert.match(outcome, /### P1 - One \(built\)/);
+    assert.doesNotMatch(outcome, /## Unfinished/);
+    assert.doesNotMatch(end, /\/viber:intent|did not finish/);
+  });
 });

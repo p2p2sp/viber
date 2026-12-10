@@ -9,11 +9,11 @@
 - T5 - Note a stopped final review and run the tests: done b4afcf5
 - T6 - Note a stopped final fix and commit nothing: done 57a4a1f
 - T7 - Restore a stopped close writer's files to HEAD: done f846094
-- T8 - Restore only a stopped extension's out: directory: done
+- T8 - Restore only a stopped extension's out: directory: done 9dccabe
 - T9 - Close the Simple run on a stopped stage coder: done 946adce
 - T10 - Note a stopped Simple test run or fix and go on: done fa45726
 - T11 - Restore a stopped Simple writer's files to HEAD: done a3ab435
-- T12 - Restore a stopped Simple extension's out: directory: coder
+- T12 - Restore a stopped Simple extension's out: directory: done
 - T13 - Stop a named agent on the user's word in the Full flow: done d6ead9d
 - T14 - Stop a named agent on the user's word in the Simple flow: done fa0c4c7
 
@@ -52,6 +52,11 @@
 
 - decision | What a stopped writer's returned FILES and notes file do | They are not read: the writer's paths are taken from the tree (`writtenBy`) and restored through the new `restoreWriter`, shared with the second-overrun restore; a stopped writer's `suggest.md`/`rules.md` lines are left out of END.
 - decision | Where the writers' stop line goes | `state.stops` (the outcome's `## Notes`, written once before the first extension or the finalizer, after both writers returned) and `state.notes` (END), like T10's lines.
+
+### T12
+
+- decision | How a stopped extension's line reaches the outcome already written before it was sent | `addNote` (exported from `simple-run.ts`) adds the line to the existing `## Notes` section, or makes the section before `## Phases` (else at the end); the line is also pushed to `state.notes` (END) and `state.stops`.
+- decision | What "restored or removed" means for the out: directory | It is under the git-ignored .temp and the extension creates it, so the whole `<dir>/ext/<name>` is removed; the files it reported stay in the tree, uncommitted (never in `state.written`).
 
 ### T13
 

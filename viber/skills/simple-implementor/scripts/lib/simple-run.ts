@@ -251,12 +251,39 @@ function extensions(ctx: Ctx): void {
   finalize(ctx);
 }
 
-/** An extension's return: with `WRITTEN` its reported files, none of `before`, wait for the commit after the finalizer; any word but `NONE` is noted. Once none of the step is awaited, the next step. */
+/** Adds a line to the `## Notes` section of an outcome's text: the section is made before its `## Phases` section (else at the end) when it has none. */
+export function addNote(text: string, note: string): string {
+  const lines = text.split("\n");
+  const heading = lines.findIndex((line) => /^## Notes\s*$/.test(line));
+  if (heading >= 0) {
+    let stop = lines.findIndex((line, i) => i > heading && line.startsWith("## "));
+    if (stop < 0) stop = lines.length;
+    while (stop > heading + 1 && lines[stop - 1].trim() === "") stop--;
+    lines.splice(stop, 0, note);
+    return lines.join("\n");
+  }
+  const phases = lines.findIndex((line) => /^## Phases\b/.test(line));
+  if (phases >= 0) {
+    lines.splice(phases, 0, "## Notes", "", note, "");
+    return lines.join("\n");
+  }
+  return `${text.replace(/\n*$/, "")}\n\n## Notes\n\n${note}\n`;
+}
+
+/** An extension's return: with `WRITTEN` its reported files, none of `before`, wait for the commit after the finalizer; `STOPPED` (the user stopped it) removes its out: directory and nothing else, notes it in END and in the outcome already written, and takes none of its reported files into the commit; any other word but `NONE` is noted. Once none of the step is awaited, the next step. */
 function extensionEvent(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
   state.waiting = state.waiting.filter((each) => each !== id);
   const name = id.slice("ext.".length, id.lastIndexOf("."));
-  if (word === "WRITTEN") {
+  if (word === "STOPPED") {
+    const stop = `- extension ${name} | stopped by the user`;
+    state.notes.push(stop);
+    state.stops = [...(state.stops ?? []), stop];
+    ctx.fs.remove(`${ctx.dir}/ext/${name}`);
+    const outcome = `${ctx.root}/${state.outcome}`;
+    const written = state.outcome === undefined ? null : ctx.fs.readText(outcome);
+    if (written !== null) ctx.fs.writeText(outcome, addNote(written, stop));
+  } else if (word === "WRITTEN") {
     const files = readFiles(buildCtx(ctx), value);
     const own = files.paths.filter((path) => !state.before.includes(path));
     const user = files.paths.filter((path) => state.before.includes(path));

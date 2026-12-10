@@ -166,7 +166,7 @@
         7
       ],
       "extra": [],
-      "sha": null,
+      "sha": "9dccabe7e684ab697632df082f4df7e9e6ade0d7",
       "fix": null,
       "previous": null,
       "report": "review/T8-2.md",
@@ -242,12 +242,12 @@
       ]
     },
     "12": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T12.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         9,
         10,
@@ -257,9 +257,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T12-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | How a stopped extension's line reaches the outcome already written before it was sent | `addNote` (exported from `simple-run.ts`) adds the line to the existing `## Notes` section, or makes the section before `## Phases` (else at the end); the line is also pushed to `state.notes` (END) and `state.stops`.",
+        "- decision | What \"restored or removed\" means for the out: directory | It is under the git-ignored .temp and the extension creates it, so the whole `<dir>/ext/<name>` is removed; the files it reported stay in the tree, uncommitted (never in `state.written`)."
+      ]
     },
     "13": {
       "state": "done",
