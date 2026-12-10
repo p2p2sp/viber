@@ -15,6 +15,8 @@ const TESTS = ["none", "unit", "composite", "integration"];
 const INTEGRATION_RE = /(^|\/)integration([-_.]?tests?)?(\/|$)|\.integration\./i;
 // The design references a `UI` line may name: files of the ui-designer skill's references/, the `.md` cut. They are the Build group of its references/index.md. The ones that choose a look (anti-slop, concepting, distinctiveness, process, qa, ux-psychology) stay out: a coder builds in the host's look.
 export const UI_REFS = ["accessibility", "app-shell", "cards", "color", "data-display", "forms", "icons", "landing", "layout-spacing", "mobile", "motion", "motion-patterns", "overlays", "states", "tokens", "typography"];
+// A Verify result (the text after " => ") that describes a failing command: `exit` with a number is tested apart.
+const FAILING_EXIT = /exit code 1|exits 1|non-zero|nonzero/i;
 // The fields every task carries; `Hard` and `UI` are optional and the script writes `Model`.
 const REQUIRED = FIELDS.filter((name) => name !== "Hard" && name !== "UI" && name !== "Model");
 // A decision record of docs/adr/ as the adr agent names a new one: `<stamp>-<slug>.md`.
@@ -166,6 +168,10 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
       }
     }
     if (/^`.*`$/.test(value("Verify"))) say("Verify is wrapped in backticks: write the command bare");
+    const verifyResult = value("Verify").includes(" => ") ? value("Verify").slice(value("Verify").indexOf(" => ") + 4) : "";
+    if (FAILING_EXIT.test(verifyResult) || [...verifyResult.matchAll(/exit\s*[=:]?\s*(\d+)/gi)].some((hit) => !/^0+$/.test(hit[1]))) {
+      say("Verify names a failing exit in its result: a Verify is green on exit 0, so pick a command that exits 0 when the work is right");
+    }
 
     for (const entry of files.entries) if (entry.kind === "create") created.add(entry.path);
   });

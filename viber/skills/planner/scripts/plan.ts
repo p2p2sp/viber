@@ -152,6 +152,10 @@
  *                            ` (integration)` clause on a task whose Tests is
  *                            not integration, an empty test name.
  *               Verify     : one line, not wrapped in backticks.
+ *                            The text after ` => ` names no failing
+ *                            exit, case ignored: `exit` followed by a number
+ *                            other than 0, `exit code 1`, `exits 1`,
+ *                            `non-zero`, `nonzero`.
  *               Code map   : every entry but `none`, `conflict` and `met` (its path before the
  *                            first `|`, `+` with its blanks and a ` (<n>
  *                            files)` tail left out) is a file some task's

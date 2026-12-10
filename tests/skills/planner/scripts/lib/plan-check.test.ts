@@ -359,3 +359,29 @@ describe("checkPlan DoD test field", () => {
     }
   });
 });
+
+describe("checkPlan Verify result", () => {
+  const verifyFix = (verify: string): string[] => {
+    const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done (no test)\nVerify: ${verify}\n`;
+    return checkPlan(parsePlan(draft), new Set(["R1"]), TREE).fix;
+  };
+
+  it("refuses a Verify result naming exit with a number other than 0", () => {
+    for (const result of ["exit 2", "EXIT 1"]) {
+      const refused = verifyFix(`node --test a.test.ts => ${result}`);
+      assert.equal(refused.length, 1);
+      assert.match(refused[0], /^FIX: T1: .*Verify/);
+    }
+    assert.deepEqual(verifyFix("node --test a.test.ts => exit 0"), []);
+    assert.deepEqual(verifyFix("node --test a.test.ts => exit=0, all pass"), []);
+    assert.deepEqual(verifyFix("grep -c x a.ts || exit 1 => all pass"), []);
+  });
+
+  it("refuses a Verify result naming a failing exit in words", () => {
+    for (const result of ["exit code 1", "Exits 1", "Non-Zero exit", "nonzero status"]) {
+      const refused = verifyFix(`grep x a.ts => ${result}`);
+      assert.equal(refused.length, 1);
+      assert.match(refused[0], /^FIX: T1: .*Verify/);
+    }
+  });
+});

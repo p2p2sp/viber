@@ -2,9 +2,9 @@
 
 ## Tasks
 
-- T1 - Refuse a Verify result that names a non-zero exit: review
+- T1 - Refuse a Verify result that names a non-zero exit: done
 - T2 - Teach plan-writer that Verify holds at exit=0: done edaaf69
-- T3 - Make plan-reviewer fail a Verify that expects failure: done
+- T3 - Make plan-reviewer fail a Verify that expects failure: done 472eefd
 - T4 - Check the coder's Verify log on every DONE: coder
 - T5 - Hold each Files entry to a change against HEAD: todo
 - T6 - Check each named test against the red log: todo
