@@ -4,7 +4,7 @@
  */
 
 import { blockers, fileEntries, globRegex, isIntegration, isPlaceholder, ownedFiles } from "./plan-order.ts";
-import { FIELDS, type Plan } from "./plan-parse.ts";
+import { FIELDS, type Plan, testField } from "./plan-parse.ts";
 
 // Past this many tasks one plan is too much for one build: the user decides whether to split the spec.
 export const LARGE_PLAN = 20;
@@ -156,6 +156,14 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
       if (value("DoD") !== "") say("DoD takes its clauses on the lines below it, each as '- <clause>'");
       if (task.dod.length === 0) say("DoD holds no '- <clause>' line");
       if (task.dod.some((clause) => clause === "")) say("DoD holds an empty clause");
+      for (const clause of task.dod) {
+        if (clause === "") continue;
+        const field = testField(clause);
+        if (field !== null && !required) say(`DoD clause '${clause}' holds a test field, which only a TDD required task takes: drop ' | test: ...'`);
+        else if (field !== null && field.name === "") say(`DoD clause '${clause}' holds an empty test name: write the title of the test after 'test:'`);
+        else if (field !== null && field.integration && !isIntegration(task)) say(`DoD clause '${clause}' is marked (integration), but Tests is not integration: drop the mark and name a unit or composite test, or set Tests to integration`);
+        else if (field === null && required && !clause.endsWith(" (no test)")) say(`DoD clause '${clause}' must end in ' (no test)' or in ' | test: <test name>' (' | test: <test name> (integration)' for a clause only an integration test proves)`);
+      }
     }
     if (/^`.*`$/.test(value("Verify"))) say("Verify is wrapped in backticks: write the command bare");
 

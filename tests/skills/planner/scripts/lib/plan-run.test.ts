@@ -10,7 +10,8 @@ import { runPlan } from "../../../../../viber/skills/planner/scripts/lib/plan-ru
 
 const ROOT = "/r";
 const SPEC = `${ROOT}/docs/specs/run1/spec.md`;
-const TASKS = "## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n";
+// Changed on purpose: a TDD required clause must end in (no test) or a test field, so the clause takes the mark
+const TASKS = "## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done (no test)\nVerify: true\n";
 
 function land(draft: string): { stdout: string; exit: number; plan: string | null } {
   const files = new Map<string, string>([

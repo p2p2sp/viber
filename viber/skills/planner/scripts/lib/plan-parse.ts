@@ -113,6 +113,21 @@ export function parsePlan(text: string): Plan {
   return plan;
 }
 
+/** The ` | test:` field at the end of a `DoD` clause: the test's name, and whether the ` (integration)` mark follows it. */
+export interface TestField {
+  name: string;
+  integration: boolean;
+}
+
+/** The ` | test: <name>` or ` | test: <name> (integration)` field a clause ends in, null for a clause with none. The name is cut of its blanks and may be empty. */
+export function testField(clause: string): TestField | null {
+  const found = /^(.*\S)\s+\|\s+test:(.*)$/.exec(clause);
+  if (!found) return null;
+  const rest = found[2].trim();
+  const marked = /^(.*?)\s*\(integration\)$/.exec(rest);
+  return marked ? { name: marked[1].trim(), integration: true } : { name: rest, integration: false };
+}
+
 /** The body lines of each `## ` section of a spec, by name. A heading inside a code block opens none. */
 export function specSections(text: string): Map<string, string[]> {
   const sections = new Map<string, string[]>();

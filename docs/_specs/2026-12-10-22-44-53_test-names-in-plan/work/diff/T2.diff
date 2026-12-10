@@ -1,0 +1,233 @@
+diff --git a/tests/skills/planner/scripts/lib/plan-check.test.ts b/tests/skills/planner/scripts/lib/plan-check.test.ts
+index 80138d10..a9f821a9 100644
+--- a/tests/skills/planner/scripts/lib/plan-check.test.ts
++++ b/tests/skills/planner/scripts/lib/plan-check.test.ts
+@@ -12,14 +12,16 @@ import { parsePlan, specPlaces } from "../../../../../viber/skills/planner/scrip
+ const TREE = ["src/a.ts", "tests/a.test.ts", "tests/b.test.ts", "app/(shop)/cart.test.ts"];
+ 
+ function fixes(seam: string, files = "src/a.ts, tests/a.test.ts, tests/b.test.ts", tdd = "required"): string[] {
+-  const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: ${tdd}\nTests: unit\nSeam: ${seam}\nDoD:\n- done\nVerify: true\n`;
++  // Changed on purpose: a TDD required clause must end in (no test) or a test field, so the clause takes the mark
++  const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: ${tdd}\nTests: unit\nSeam: ${seam}\nDoD:\n- done (no test)\nVerify: true\n`;
+   return checkPlan(parsePlan(draft), new Set(["R1"]), TREE).fix;
+ }
+ 
+ describe("checkPlan title", () => {
+   it("takes a title past 64 characters", () => {
+     const title = "a".repeat(90);
+-    const draft = `# T\n\n## Tasks\n\n### T1 - ${title}\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
++    // Changed on purpose: a TDD required clause must end in (no test) or a test field, so the clause takes the mark
++    const draft = `# T\n\n## Tasks\n\n### T1 - ${title}\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done (no test)\nVerify: true\n`;
+     const plan = parsePlan(draft);
+     assert.equal(plan.tasks[0].title, title);
+     assert.deepEqual(checkPlan(plan, new Set(["R1"]), TREE).fix, []);
+@@ -125,7 +127,8 @@ describe("checkPlan Seam", () => {
+ // A decision record the adr agent staged is the build's to land in docs/adr/, so a task holding one asks for a second file; with nothing staged a task writes the record.
+ describe("checkPlan Files docs/adr", () => {
+   const RECORD = "docs/adr/20261130000001-new-record.md";
+-  const draft = (files: string) => `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
++  // Changed on purpose: a TDD required clause must end in (no test) or a test field, so the clause takes the mark
++  const draft = (files: string) => `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done (no test)\nVerify: true\n`;
+   const check = (files: string, records: string[], tree = TREE) => checkPlan(parsePlan(draft(files)), new Set(["R1"]), tree, records).fix;
+   const refused = (path: string) => `FIX: T1: Files names '${path}', a decision record the planner's adr agent writes: the build lands it in docs/adr/ from the plan's ADR: line, so drop the entry and any DoD clause on the record, and keep the R in Covers`;
+ 
+@@ -163,7 +166,8 @@ describe("checkPlan Files docs/adr", () => {
+ 
+ describe("checkMap docs/adr", () => {
+   const RECORD = "docs/adr/20261130000001-new-record.md";
+-  const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
++  // Changed on purpose: a TDD required clause must end in (no test) or a test field, so the clause takes the mark
++  const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done (no test)\nVerify: true\n`;
+ 
+   it("skips an entry for a record the adr agent writes, whatever its mark", () => {
+     const map = `src/a.ts | x | R1\n+${RECORD} | record | R1\ndocs/adr/20261130000009-unmarked.md | record | R1\n+ docs\\adr\\20261130000001-new-record.md | record | R1\n`;
+@@ -185,7 +189,8 @@ describe("checkMap docs/adr", () => {
+ 
+ // A name known only when the file is made (a migration stamp) is no path the build can hold the tree to: the coder reports the file in FILES.
+ describe("checkPlan Files placeholder", () => {
+-  const draft = (files: string) => `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
++  // Changed on purpose: a TDD required clause must end in (no test) or a test field, so the clause takes the mark
++  const draft = (files: string) => `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done (no test)\nVerify: true\n`;
+ 
+   it("refuses a '+' entry whose name holds a <placeholder>", () => {
+     const fix = checkPlan(parsePlan(draft("src/a.ts, tests/a.test.ts, +src/Scripts/M<yyyyMMddHHmm>.cs")), new Set(["R1"]), TREE).fix;
+@@ -207,7 +212,8 @@ describe("checkPlan Files placeholder", () => {
+ });
+ 
+ describe("checkMap placeholder", () => {
+-  const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
++  // Changed on purpose: a TDD required clause must end in (no test) or a test field, so the clause takes the mark
++  const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done (no test)\nVerify: true\n`;
+ 
+   it("skips an entry whose path holds '<' or '>'", () => {
+     assert.deepEqual(checkMap(parsePlan(draft), "src/a.ts | x | R1\n+src/Scripts/M<yyyyMMddHHmm>.cs | migration | R1\n", TREE), []);
+@@ -216,7 +222,8 @@ describe("checkMap placeholder", () => {
+ 
+ // The plan writer comments out a map line whose change an answer put out of scope: no task holds that file.
+ describe("checkMap commented line", () => {
+-  const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
++  // Changed on purpose: a TDD required clause must end in (no test) or a test field, so the clause takes the mark
++  const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done (no test)\nVerify: true\n`;
+ 
+   it("skips a map line starting with '#'", () => {
+     assert.deepEqual(checkMap(parsePlan(draft), "src/a.ts | x | R1\n#src/b.ts | out of scope | R1\n  # src/c.ts | out of scope | R1\n", TREE), []);
+@@ -225,7 +232,8 @@ describe("checkMap commented line", () => {
+ 
+ // The mapper indexed a file only a later phase of the spec's `## Phases` changes: no task holds it, no question is asked.
+ describe("map entry of a later phase only", () => {
+-  const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
++  // Changed on purpose: a TDD required clause must end in (no test) or a test field, so the clause takes the mark
++  const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done (no test)\nVerify: true\n`;
+ 
+   it("checkMap skips an entry whose ids name a phase and no R", () => {
+     assert.deepEqual(checkMap(parsePlan(draft), "src/a.ts | x | R1\nsrc/b.ts | form | P2\nsrc/c.ts | form | P2 | read\n", TREE), []);
+@@ -260,7 +268,8 @@ describe("mapFix", () => {
+ });
+ 
+ describe("map entry that is not one path", () => {
+-  const draft = "## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n";
++  // Changed on purpose: a TDD required clause must end in (no test) or a test field, so the clause takes the mark
++  const draft = "## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done (no test)\nVerify: true\n";
+   const tail = "is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..', no glob on a created file";
+ 
+   it("mapFix names a glob of created files", () => {
+@@ -273,7 +282,8 @@ describe("map entry that is not one path", () => {
+ });
+ 
+ describe("checkMap dropped entry", () => {
+-  const tasks = `## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
++  // Changed on purpose: a TDD required clause must end in (no test) or a test field, so the clause takes the mark
++  const tasks = `## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done (no test)\nVerify: true\n`;
+   const map = "src/a.ts | x | R1\n+src/b.ts | out of scope | R1\n";
+ 
+   it("skips a map entry a Dropped: line names", () => {
+@@ -310,3 +320,42 @@ describe("UI_REFS", () => {
+     assert.deepEqual(files, [...named("Build"), ...named("Direction"), "anti-slop", "index"].sort());
+   });
+ });
++
++describe("checkPlan DoD test field", () => {
++  const dodFix = (clause: string, tdd = "required", tests = "unit"): string[] => {
++    const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: ${tdd}\nTests: ${tests}\nSeam: run() | tests/a.test.ts\nDoD:\n- ${clause}\nVerify: true\n`;
++    return checkPlan(parsePlan(draft), new Set(["R1"]), TREE).fix;
++  };
++
++  it("wants every clause of a TDD required task to end in no test or a test field", () => {
++    const bare = dodFix("done");
++    assert.equal(bare.length, 1);
++    assert.match(bare[0], /^FIX: T1: .*'done'/);
++    assert.deepEqual(dodFix("done (no test)"), []);
++    assert.deepEqual(dodFix("run() returns 1 | test: returns one"), []);
++    assert.deepEqual(dodFix("the row is stored | test: stores the row (integration)", "required", "integration"), []);
++  });
++
++  it("refuses a test field off TDD required", () => {
++    const refused = dodFix("run() returns 1 | test: returns one", "none (shape)", "none");
++    assert.equal(refused.length, 1);
++    assert.match(refused[0], /^FIX: T1: /);
++    assert.deepEqual(dodFix("run() returns 1", "none (shape)", "none"), []);
++  });
++
++  it("refuses an integration clause on a task whose Tests is not integration", () => {
++    for (const tests of ["unit", "composite"]) {
++      const refused = dodFix("the row is stored | test: stores the row (integration)", "required", tests);
++      assert.equal(refused.length, 1);
++      assert.match(refused[0], /^FIX: T1: /);
++    }
++  });
++
++  it("refuses an empty test name", () => {
++    for (const clause of ["run() returns 1 | test:", "the row is stored | test:  (integration)"]) {
++      const refused = dodFix(clause, "required", "integration");
++      assert.equal(refused.length, 1);
++      assert.match(refused[0], /^FIX: T1: .*empty/);
++    }
++  });
++});
+diff --git a/tests/skills/planner/scripts/lib/plan-run.test.ts b/tests/skills/planner/scripts/lib/plan-run.test.ts
+index a624909a..72320014 100644
+--- a/tests/skills/planner/scripts/lib/plan-run.test.ts
++++ b/tests/skills/planner/scripts/lib/plan-run.test.ts
+@@ -10,7 +10,8 @@ import { runPlan } from "../../../../../viber/skills/planner/scripts/lib/plan-ru
+ 
+ const ROOT = "/r";
+ const SPEC = `${ROOT}/docs/specs/run1/spec.md`;
+-const TASKS = "## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n";
++// Changed on purpose: a TDD required clause must end in (no test) or a test field, so the clause takes the mark
++const TASKS = "## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done (no test)\nVerify: true\n";
+ 
+ function land(draft: string): { stdout: string; exit: number; plan: string | null } {
+   const files = new Map<string, string>([
+diff --git a/viber/skills/planner/scripts/lib/plan-check.ts b/viber/skills/planner/scripts/lib/plan-check.ts
+index 9ff4a99f..36b1480c 100644
+--- a/viber/skills/planner/scripts/lib/plan-check.ts
++++ b/viber/skills/planner/scripts/lib/plan-check.ts
+@@ -4,7 +4,7 @@
+  */
+ 
+ import { blockers, fileEntries, globRegex, isIntegration, isPlaceholder, ownedFiles } from "./plan-order.ts";
+-import { FIELDS, type Plan } from "./plan-parse.ts";
++import { FIELDS, type Plan, testField } from "./plan-parse.ts";
+ 
+ // Past this many tasks one plan is too much for one build: the user decides whether to split the spec.
+ export const LARGE_PLAN = 20;
+@@ -156,6 +156,14 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
+       if (value("DoD") !== "") say("DoD takes its clauses on the lines below it, each as '- <clause>'");
+       if (task.dod.length === 0) say("DoD holds no '- <clause>' line");
+       if (task.dod.some((clause) => clause === "")) say("DoD holds an empty clause");
++      for (const clause of task.dod) {
++        if (clause === "") continue;
++        const field = testField(clause);
++        if (field !== null && !required) say(`DoD clause '${clause}' holds a test field, which only a TDD required task takes: drop ' | test: ...'`);
++        else if (field !== null && field.name === "") say(`DoD clause '${clause}' holds an empty test name: write the title of the test after 'test:'`);
++        else if (field !== null && field.integration && !isIntegration(task)) say(`DoD clause '${clause}' is marked (integration), but Tests is not integration: drop the mark and name a unit or composite test, or set Tests to integration`);
++        else if (field === null && required && !clause.endsWith(" (no test)")) say(`DoD clause '${clause}' must end in ' (no test)' or in ' | test: <test name>' (' | test: <test name> (integration)' for a clause only an integration test proves)`);
++      }
+     }
+     if (/^`.*`$/.test(value("Verify"))) say("Verify is wrapped in backticks: write the command bare");
+ 
+diff --git a/viber/skills/planner/scripts/lib/plan-parse.ts b/viber/skills/planner/scripts/lib/plan-parse.ts
+index 5050980a..09cd634d 100644
+--- a/viber/skills/planner/scripts/lib/plan-parse.ts
++++ b/viber/skills/planner/scripts/lib/plan-parse.ts
+@@ -113,6 +113,21 @@ export function parsePlan(text: string): Plan {
+   return plan;
+ }
+ 
++/** The ` | test:` field at the end of a `DoD` clause: the test's name, and whether the ` (integration)` mark follows it. */
++export interface TestField {
++  name: string;
++  integration: boolean;
++}
++
++/** The ` | test: <name>` or ` | test: <name> (integration)` field a clause ends in, null for a clause with none. The name is cut of its blanks and may be empty. */
++export function testField(clause: string): TestField | null {
++  const found = /^(.*\S)\s+\|\s+test:(.*)$/.exec(clause);
++  if (!found) return null;
++  const rest = found[2].trim();
++  const marked = /^(.*?)\s*\(integration\)$/.exec(rest);
++  return marked ? { name: marked[1].trim(), integration: true } : { name: rest, integration: false };
++}
++
+ /** The body lines of each `## ` section of a spec, by name. A heading inside a code block opens none. */
+ export function specSections(text: string): Map<string, string[]> {
+   const sections = new Map<string, string[]>();
+diff --git a/viber/skills/planner/scripts/plan.ts b/viber/skills/planner/scripts/plan.ts
+index fee206db..4c8c7c11 100644
+--- a/viber/skills/planner/scripts/plan.ts
++++ b/viber/skills/planner/scripts/plan.ts
+@@ -143,6 +143,14 @@
+  *                            motion-patterns, overlays, states, tokens,
+  *                            typography.
+  *               DoD        : `- ` clauses on the lines below, at least one.
++ *                            On TDD required every clause ends in ` (no test)`
++ *                            or in a ` | test: <test name>` field, `
++ *                            | test: <test name> (integration)` for a clause
++ *                            only an integration test proves; the name is
++ *                            the test's title as written. Refused: a test
++ *                            field on a task that is not TDD required, an
++ *                            ` (integration)` clause on a task whose Tests is
++ *                            not integration, an empty test name.
+  *               Verify     : one line, not wrapped in backticks.
+  *               Code map   : every entry but `none`, `conflict` and `met` (its path before the
+  *                            first `|`, `+` with its blanks and a ` (<n>

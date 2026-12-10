@@ -143,6 +143,14 @@
  *                            motion-patterns, overlays, states, tokens,
  *                            typography.
  *               DoD        : `- ` clauses on the lines below, at least one.
+ *                            On TDD required every clause ends in ` (no test)`
+ *                            or in a ` | test: <test name>` field, `
+ *                            | test: <test name> (integration)` for a clause
+ *                            only an integration test proves; the name is
+ *                            the test's title as written. Refused: a test
+ *                            field on a task that is not TDD required, an
+ *                            ` (integration)` clause on a task whose Tests is
+ *                            not integration, an empty test name.
  *               Verify     : one line, not wrapped in backticks.
  *               Code map   : every entry but `none`, `conflict` and `met` (its path before the
  *                            first `|`, `+` with its blanks and a ` (<n>
