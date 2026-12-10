@@ -4,9 +4,9 @@
 
 - T1 - Narrow the per-task reviewer to ui-reviewer: done df99beb
 - T2 - Review only a task with UI or a mockup: done a1a6d38
-- T3 - Give the red-check fix a rule without a red run: done
-- T4 - Name the log of a fix with spec: in task-coder: todo
-- T5 - Code every TDD: required task on opus from the start: todo
+- T3 - Give the red-check fix a rule without a red run: done 7a2a0fd
+- T4 - Name the log of a fix with spec: in task-coder: done
+- T5 - Code every TDD: required task on opus from the start: coder
 - T6 - Have the final review check the hygiene of the tests: done 594ad42
 - T7 - Have the final review check every task of the build: done c688436
 - T8 - Name ui-reviewer and the PROOF note in both CLAUDE.md: done 133f1cd
