@@ -15,7 +15,7 @@ Judge whether a plan built from the `spec:` file alone would deliver what the `i
 
 - Coverage: every `I` line is carried by the spec, none lost or weakened; every requirement, decision, contract, constraint and `## Code` line traces to an `I` line, the `was:` of a `[CHANGED]` marker and the `reason:` of a `[REMOVES]` marker included; a `## Phases` section equals the intent file's verbatim, and no other section carries a behaviour of another phase.
 - Consistency: no statement of the spec contradicts another one or the intent file.
-- Structure: Goal states the problem, not the solution; each requirement is one condition a person can observe as met or not; an `R` naming 2 or more places or cases in its sentence, not as sub-items `R<n>.<k>`, is a finding; changed or removed behaviour carries its marker; Contracts holds only outward-facing shapes; nothing says how to build.
+- Structure: Goal states the problem, not the solution; each requirement is one condition a person can observe as met or not; an `R` naming 2 or more places or cases in its sentence, not as sub-items `R<n>.<k>`, is a finding; an `R` carrying a decision in the logic without its sub-items `  - R<n>.<k>: <input or state with a concrete value> -> <result>` (the boundary values and the result of each case) is a finding; changed or removed behaviour carries its marker; Contracts holds only outward-facing shapes; nothing says how to build.
 
 Headings, numbering, placeholders, file paths and code blocks are checked elsewhere: skip them. A `D` with no reason or no rejected option is no finding: both are optional.
 

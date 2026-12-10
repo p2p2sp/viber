@@ -30,6 +30,7 @@ Write the spec of one change: what and why, never how. The `intent:` file is you
 - An `I` line naming the mockup `prototype.html` becomes one `R` that keeps that name.
 - Number `R` and `D` from 1 without gaps.
 - An `R` that holds in 2 or more named places or cases names none of them in its sentence: each is an indented sub-item `  - R<n>.<k>: <place or case>` under it, numbered from 1 without gaps.
+- An `R` carrying a decision in the logic gives its cases as sub-items `  - R<n>.<k>: <input or state with a concrete value> -> <result>`, the boundary values and the result of each case the `I` lines give; a case they leave open ends with `[?]`.
 - A `## Phases` section of the intent file: copy it verbatim as the spec's `## Phases`; the behaviours of the other phases appear nowhere else in the spec.
 
 ## Split

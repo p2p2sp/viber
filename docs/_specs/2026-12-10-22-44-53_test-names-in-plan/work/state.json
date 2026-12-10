@@ -2,12 +2,12 @@
   "base": "08d1e762addc8643738c74886018a51ada8f5479",
   "tasks": {
     "1": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T1.coder.1",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
@@ -15,7 +15,10 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | Integration test of the task (Tests: composite) | none beyond the composite tests of spec-check.test.ts, which run the real spec-check.sh as a child process (the Seam)",
+        "- decision | Form of the case sub-items in spec-writer and spec-reviewer | the template's shape R<n>.<k>: <input or state with a concrete value> -> <result>, with a case the I lines leave open ending in [?]"
+      ]
     },
     "2": {
       "state": "coder",
@@ -35,15 +38,15 @@
     },
     "3": {
       "state": "coder",
-      "attempt": 0,
+      "attempt": 1,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T3.coder.1",
+      "seq": 2,
+      "open": "T3.coder.2",
       "after": [],
       "extra": [],
       "sha": null,
-      "fix": null,
+      "fix": "fix/T3-check.md",
       "previous": null,
       "report": null,
       "why": "",
@@ -58,7 +61,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "a87fc4d0490cb37cc772eb6910c1321ecdc5ebb6",
       "fix": null,
       "previous": null,
       "report": null,
@@ -84,12 +87,12 @@
       "notes": []
     },
     "6": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T6.coder.1",
       "after": [],
       "extra": [],
       "sha": null,

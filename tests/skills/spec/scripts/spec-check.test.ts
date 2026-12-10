@@ -64,6 +64,11 @@ describe("spec-check.sh sub-items", () => {
     assert.deepEqual(check(spec("  - R2.1: the list\n  - R2.2: the feed\n")), { lines: ["PASS"], status: 0 });
   });
 
+  it("takes the cases of an R with their results, and sub-items without one", () => {
+    const cases = "## Requirements\n\n- R1: A zero amount is refused.\n  - R1.1: amount 0 -> refused\n  - R1.2: the list\n\n## Out of scope\n\n- Nothing.\n";
+    assert.deepEqual(check(cases), { lines: ["PASS"], status: 0 });
+  });
+
   it("refuses a gap and another R's number", () => {
     assert.deepEqual(check(spec("  - R2.1: the list\n  - R2.3: the feed\n")).lines, ["FAIL: line 12: expected R2.2, found R2.3: number the sub-items of an R from 1 without gaps"]);
     assert.deepEqual(check(spec("  - R1.1: the list\n")).lines, ["FAIL: line 11: expected R2.1, found R1.1: number the sub-items of an R from 1 without gaps"]);

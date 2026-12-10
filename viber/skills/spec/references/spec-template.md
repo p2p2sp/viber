@@ -8,7 +8,7 @@
 
 ## Requirements
 
-- R1: {{One observable, checkable condition per requirement; an edge case is a requirement too. A change to existing behaviour ends with `[CHANGED - was: ...]`, a removed behaviour with `[REMOVES - reason: ...]`. An `R` that holds in 2 or more named places or cases lists each as an indented sub-item `  - R1.1: <place or case>`, numbered from 1. Given/When/Then, indented under the requirement, only where one sentence is not enough.}}
+- R1: {{One observable, checkable condition per requirement; an edge case is a requirement too. A change to existing behaviour ends with `[CHANGED - was: ...]`, a removed behaviour with `[REMOVES - reason: ...]`. An `R` that holds in 2 or more named places or cases lists each as an indented sub-item `  - R1.1: <place or case>`, numbered from 1. An `R` carrying a decision in the logic lists its cases the same way, each as `  - R1.<k>: <input or state with a concrete value> -> <result>`, with the boundary values and the result of each case. Given/When/Then, indented under the requirement, only where one sentence is not enough.}}
 
 ## Out of scope
 
