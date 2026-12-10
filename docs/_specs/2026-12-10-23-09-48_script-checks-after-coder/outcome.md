@@ -2,14 +2,20 @@
 
 ## Tasks
 
-- T1 - Refuse a Verify result that names a non-zero exit: coder
-- T2 - Teach plan-writer that Verify holds at exit=0: done
-- T3 - Make plan-reviewer fail a Verify that expects failure: coder
+- T1 - Refuse a Verify result that names a non-zero exit: review
+- T2 - Teach plan-writer that Verify holds at exit=0: done edaaf69
+- T3 - Make plan-reviewer fail a Verify that expects failure: done
 - T4 - Check the coder's Verify log on every DONE: coder
 - T5 - Hold each Files entry to a change against HEAD: todo
 - T6 - Check each named test against the red log: todo
 - T7 - Copy the coder's PROOF lines into the outcome: todo
 - T8 - Take the red run out of the task review: todo
+
+## Notes
+
+### T3
+
+- decision | Report tag of a Verify finding (the report line `F1 - <tag>`) | the task id, as the report's `T<n>` tag, the same form the other task findings use
 
 ## Phases
 

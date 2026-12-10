@@ -2,22 +2,38 @@
   "base": "7df42db38ea3667cc917ee0b8fc88574cee2fd20",
   "tasks": {
     "1": {
-      "state": "coder",
+      "state": "review",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 2,
+      "open": "T1.review.2",
+      "after": [],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": "review/T1-2.md",
+      "why": "",
+      "notes": []
+    },
+    "2": {
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T1.coder.1",
+      "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "edaaf69865653223a83c2edf0a73ed22f289374a",
       "fix": null,
       "previous": null,
       "report": null,
       "why": "",
       "notes": []
     },
-    "2": {
+    "3": {
       "state": "done",
       "attempt": 0,
       "round": 0,
@@ -31,23 +47,9 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
-    },
-    "3": {
-      "state": "coder",
-      "attempt": 0,
-      "round": 0,
-      "lost": 0,
-      "seq": 1,
-      "open": "T3.coder.1",
-      "after": [],
-      "extra": [],
-      "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
-      "why": "",
-      "notes": []
+      "notes": [
+        "- decision | Report tag of a Verify finding (the report line `F1 - <tag>`) | the task id, as the report's `T<n>` tag, the same form the other task findings use"
+      ]
     },
     "4": {
       "state": "coder",
