@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { closeEvent, closeStep } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
+import { INTEGRATION_TESTS, TESTING_STRATEGY } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-cut.ts";
 import { phaseLeftLine } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 import { fakeCtx, fakeFs, fakeGit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
@@ -661,5 +662,60 @@ describe("final tester", () => {
     assert.equal(ctx.out.length, sent);
     assert.equal(ctx.git.commits.length, commits);
     assert.equal(fs.readText(`${WORK}/fix/tests-1.md`), null);
+  });
+});
+
+describe("fix files with a Test finding", () => {
+  const TEST_FINDING = "- Critical | x | Test | t: e | c";
+  const BUG_FINDING = "- Critical | a | Bug | the Test is wrong | d";
+  const RULES = { [TESTING_STRATEGY]: "STRATEGY\nline two\n", [INTEGRATION_TESTS]: "INTEGRATION\n" };
+  const APPENDED = "\n## Testing strategy\n\nSTRATEGY\nline two\n\n## Integration tests\n\nINTEGRATION\n";
+
+  function reviewed(report: string) {
+    const fs = fakeFs({ ...RULES, [`${WORK}/review/final.md`]: report });
+    const git = fakeGit();
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs, git, step: "final-review" });
+    ctx.state.close.open = ["final-review.1"];
+    closeEvent(ctx, "final-review.1", "FAIL", "");
+    return fs.readText(`${WORK}/fix/final-review.md`);
+  }
+
+  function tested(report: string) {
+    const fs = fakeFs({ ...RULES, [`${WORK}/review/tests.md`]: report });
+    const git = fakeGit();
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs, git, step: "tests" });
+    ctx.state.close.open = ["tests.1"];
+    closeEvent(ctx, "tests.1", "FAIL", "");
+    return fs.readText(`${WORK}/fix/tests-1.md`);
+  }
+
+  it("final review with a Test finding: the findings, then both contents", () => {
+    assert.equal(reviewed(`${BUG_FINDING}\n${TEST_FINDING}\n`), `${BUG_FINDING}\n${TEST_FINDING}\n${APPENDED}`);
+  });
+
+  it("final review with no Test finding: the findings only, a Test in a proof or a Minor line counting for nothing", () => {
+    assert.equal(reviewed(`${BUG_FINDING}\n- Minor | m | Test | t | f\n`), `${BUG_FINDING}\n`);
+  });
+
+  it("a round of the final tests with a Test finding: the findings, then both contents", () => {
+    assert.equal(tested(`${TEST_FINDING}\n${BUG_FINDING}\n`), `${TEST_FINDING}\n${BUG_FINDING}\n${APPENDED}`);
+  });
+
+  it("a round of the final tests with no Test finding: the findings only", () => {
+    assert.equal(tested(`${BUG_FINDING}\n`), `${BUG_FINDING}\n`);
+  });
+
+  it("a repair coder of a Test round that returns BLOCKED: the note lists the findings and neither content", () => {
+    const fs = fakeFs({ ...RULES, [`${WORK}/fix/tests-1.md`]: `${TEST_FINDING}\n  proof line\n${APPENDED}` });
+    const git = fakeGit();
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs, git, step: "test-fix" });
+    ctx.state.close.open = ["test-fix.2"];
+    ctx.state.close.tests = "FAIL";
+    ctx.state.close.round = 1;
+    closeEvent(ctx, "test-fix.2", "BLOCKED", "");
+    assert.deepEqual(ctx.state.close.notes, ["- tests | failing, the repair coder returned BLOCKED:", `  ${TEST_FINDING}`, "    proof line"]);
   });
 });

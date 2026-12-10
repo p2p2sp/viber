@@ -87,7 +87,12 @@
  *                      directory's index.md.
  *            <work>/diff/T<n>.diff : the task's work against HEAD, built on a
  *                      copy of the index.
- *            <work>/fix/           : what a coder is handed to fix.
+ *            <work>/fix/           : what a coder is handed to fix. With a
+ *                      finding of the kind `Test`, `final-review.md` and
+ *                      `tests-<round>.md` hold, after the findings, the whole
+ *                      testing-strategy.md under `## Testing strategy` and the
+ *                      whole integration-tests.md under `## Integration tests`;
+ *                      the outcome's notes list the findings only.
  *            <work>/changes.md, facts.md : the inputs of the close agents;
  *                      memory-changes.md, rules-changes.md, qa-changes.md : the
  *                      change list of each writer of the trio.

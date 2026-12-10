@@ -6,8 +6,8 @@
 - T2 - Hand the plugin's rule files to the task cut: done 2e05119
 - T3 - Append the testing strategy to the task file: done eb3d857
 - T4 - Append the integration tests rules to the task file: done 5321aed
-- T5 - Append the UI references to the task file: done
-- T6 - Append the testing rules to a fix file with a Test finding: todo
+- T5 - Append the UI references to the task file: done 0261b95
+- T6 - Append the testing rules to a fix file with a Test finding: done
 - T7 - Take the rules from the task file in coder and reviewer: todo
 
 ## Notes
@@ -28,6 +28,10 @@
 ### T5
 
 - decision | the layout of a name in `## UI references` | one sentence, then per name a blank line, the path `<uiDir>/<name>.md`, and the matching index line verbatim (none written when the index lacks the name)
+
+### T6
+
+- decision | the layout of the two contents in a fix file and the source of the findings in the repair-coder note | after the findings, a blank line then `## Testing strategy` and `## Integration tests`, each with its reference text whole (a reference the fs port cannot read is left out); the `test-fix` note lists the Critical findings read back from the fix file, never its other lines
 
 ## Phases
 

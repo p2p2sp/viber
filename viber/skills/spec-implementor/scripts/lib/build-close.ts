@@ -7,6 +7,7 @@
  * it to the archive, a run with a held or skipped task too.
  */
 
+import { INTEGRATION_TESTS, TESTING_STRATEGY } from "./build-cut.ts";
 import { configPath, directoriesOf, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { readFiles } from "./build-tasks.ts";
@@ -121,6 +122,21 @@ function commandsOf(ctx: Ctx): string {
     .map((task) => (task.fields.get("Verify")?.value ?? "").split(" => ")[0].trim())
     .filter((command) => command !== "");
   return commands.length === 0 ? "" : `${[...new Set(commands)].join("\n")}\n`;
+}
+
+/**
+ * The fix file of the findings of a fix that has no task: `fixText`, and, when a finding has the kind `Test`, the testing
+ * strategy and the integration tests rules of the plugin after it, each whole under its heading, read through the fs port.
+ */
+function fixFile(ctx: Ctx, critical: string[]): string {
+  const sections: string[] = [];
+  if (critical.some((finding) => (finding.split("|")[2] ?? "").trim() === "Test")) {
+    for (const [heading, path] of [["Testing strategy", TESTING_STRATEGY], ["Integration tests", INTEGRATION_TESTS]]) {
+      const text = ctx.fs.readText(path);
+      if (text !== null) sections.push(`\n## ${heading}\n\n${text.replace(/\n+$/, "")}\n`);
+    }
+  }
+  return `${fixText(critical)}${sections.join("")}`;
 }
 
 /** The files a fix coder changed, whatever its `FILES:` line holds: those that differ from HEAD now and did not when it was sent. */
@@ -311,7 +327,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     note(ctx, ...found.minor.map((line) => line.replace(/^- /, "- final review | ")), ...found.malformed.map((line) => `- final review | malformed | ${line.replace(/^- /, "")}`));
     if (found.critical.length === 0) return enter(ctx, "tests");
     close.found = found.critical;
-    ctx.fs.writeText(`${work}/fix/final-review.md`, fixText(found.critical));
+    ctx.fs.writeText(`${work}/fix/final-review.md`, fixFile(ctx, found.critical));
     enter(ctx, "final-fix");
   } else if (close.step === "final-fix") {
     // One fix and no second review: the findings stay in the outcome either way.
@@ -347,7 +363,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     close.tests = "FAIL";
     if (found.critical.length > 0 && close.round < MAX_REPAIRS) {
       close.round++;
-      ctx.fs.writeText(`${work}/fix/tests-${close.round}.md`, fixText(found.critical));
+      ctx.fs.writeText(`${work}/fix/tests-${close.round}.md`, fixFile(ctx, found.critical));
       return enter(ctx, "test-fix");
     }
     note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...found.critical.flatMap((finding) => under(finding)));
@@ -356,7 +372,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     if (word !== "DONE") {
       // `STOPPED` (the user stopped the coder) is worded on its own; `close.tests` stays `FAIL`, so the run is not clean.
       const why = word === "STOPPED" ? "was stopped by the user" : `returned ${word}`;
-      note(ctx, `- tests | failing, the repair coder ${why}:`, ...under(ctx.fs.readText(`${work}/fix/tests-${close.round}.md`) ?? ""));
+      note(ctx, `- tests | failing, the repair coder ${why}:`, ...readFindings(ctx.fs.readText(`${work}/fix/tests-${close.round}.md`) ?? "").critical.flatMap((finding) => under(finding)));
       return enter(ctx, "writers");
     }
     note(ctx, ...decisionsOf(ctx, "notes/test-fix.md", close.notes));
