@@ -1,0 +1,26 @@
+diff --git a/viber/agents/memory-editor.md b/viber/agents/memory-editor.md
+index caccd595..585a29b9 100644
+--- a/viber/agents/memory-editor.md
++++ b/viber/agents/memory-editor.md
+@@ -21,7 +21,7 @@ Keep the project memory of one directory true, critical and small. Read the `bri
+ 
+ - A line is proven by the code, by a `spec.md` or `outcome.md` of the archive (`specs:`), or by an ADR record (`adr:`). An open run and every other document of the repository are no proof.
+ - Cut a line with no proof. Cut a line the code contradicts, whatever a document says.
+-- Never proof: a behaviour of a phase without ` (built)` in the `## Phases` section of an `outcome.md` (the `## Phases` section of a `spec.md` never carries the mark: judge its phases by the `outcome.md` beside it); what an `outcome.md` names under `Not delivered`, `Spec drift` or `## Unfinished`; an ADR record with `Status: superseded` or `Status: deprecated`; a decision of a record named by an `Addendum (<date>): <its title> - superseded by` or `- deprecated` line.
++- Never proof: a behaviour of a phase without ` (built)` in the `## Phases` section of an `outcome.md` (the `## Phases` section of a `spec.md` never carries the mark: judge its phases by the `outcome.md` beside it); an `- assumed:` line of a `## Phases` section, wherever it stands (in a phase, built or not, or among the shared facts); what an `outcome.md` names under `Not delivered`, `Spec drift` or `## Unfinished`; an ADR record with `Status: superseded` or `Status: deprecated`; a decision of a record named by an `Addendum (<date>): <its title> - superseded by` or `- deprecated` line.
+ - Two documents contradict each other: the later stamp wins, the stamp being the first 14 digits of the name of the archive directory or of the ADR file. Within one archive directory `outcome.md` wins over `spec.md`. Within one ADR record an `Addendum (<date>):` paragraph wins over the earlier text it corrects.
+ - In `mode: update` and `mode: rewrite`, confirm existing lines by documents and take new facts from them. For each node you verify or write, Grep the `spec.md` and `outcome.md` files under `specs:` for the distinctive terms of the facts at hand: the names of its contracts, commands, labels, script lines and types, never a generic word (`index`, `page`, `route`, `utils`). Open at most 10 archive directories per node, the latest stamps first. A directory with a file found: open its `outcome.md` before you use its `spec.md`. No hit: the archive proves nothing for that node, and a line stands on the code or an ADR record alone. Read every record under `adr:` whole.
+ - A line of a node never names its document: the document goes to `note:` among the proving files.
+diff --git a/viber/agents/memory-writer.md b/viber/agents/memory-writer.md
+index 4b8018f5..f70d884c 100644
+--- a/viber/agents/memory-writer.md
++++ b/viber/agents/memory-writer.md
+@@ -17,7 +17,7 @@ Read `spec:`, `changes:` and, only when the brief carries a `notes:` line, every
+ 
+ - A fact is proven by the code or by `spec:` of the current build. The brief has no `specs:` and no `adr:` line: no other document counts.
+ - `spec:` proves only what the code cannot show: the reason of a decision, a constraint, a `Root cause` line. A fact about what the code does is confirmed in the code.
+-- Never proof: a phase without ` (built)` other than the one this build delivered, an `Assumed:` line, a file of `notes:`.
++- Never proof: a phase without ` (built)` other than the one this build delivered, an `Assumed:` line, an `- assumed:` line of a `## Phases` section wherever it stands (in a phase, built or not, or among the shared facts), a file of `notes:`.
+ - Before you write a constraint or a reason of `spec:`, check that the code does not contradict it. A `DEVIATION:` or `DECISION |` line of `notes:` proves nothing, but disproves the sentence of `spec:` it settled otherwise: never write that sentence.
+ 
+ ## Scope

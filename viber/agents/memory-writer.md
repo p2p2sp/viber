@@ -17,7 +17,7 @@ Read `spec:`, `changes:` and, only when the brief carries a `notes:` line, every
 
 - A fact is proven by the code or by `spec:` of the current build. The brief has no `specs:` and no `adr:` line: no other document counts.
 - `spec:` proves only what the code cannot show: the reason of a decision, a constraint, a `Root cause` line. A fact about what the code does is confirmed in the code.
-- Never proof: a phase without ` (built)` other than the one this build delivered, an `Assumed:` line, a file of `notes:`.
+- Never proof: a phase without ` (built)` other than the one this build delivered, an `Assumed:` line, an `- assumed:` line of a `## Phases` section wherever it stands (in a phase, built or not, or among the shared facts), a file of `notes:`.
 - Before you write a constraint or a reason of `spec:`, check that the code does not contradict it. A `DEVIATION:` or `DECISION |` line of `notes:` proves nothing, but disproves the sentence of `spec:` it settled otherwise: never write that sentence.
 
 ## Scope
