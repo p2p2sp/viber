@@ -73,7 +73,7 @@
         3
       ],
       "extra": [],
-      "sha": null,
+      "sha": "5321aedf1b3932bd701906d970a26b9411893fcb",
       "fix": null,
       "previous": null,
       "report": "review/T4-2.md",
@@ -81,11 +81,11 @@
       "notes": []
     },
     "5": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         2,
@@ -96,9 +96,11 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T5-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the layout of a name in `## UI references` | one sentence, then per name a blank line, the path `<uiDir>/<name>.md`, and the matching index line verbatim (none written when the index lacks the name)"
+      ]
     },
     "6": {
       "state": "todo",

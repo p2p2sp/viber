@@ -66,7 +66,7 @@ export function readSpec(text: string): SpecCut {
   return { items, sections };
 }
 
-/** The file of one task. `Model` and `Blocked-by` are the script's, so they stay out; each DoD clause gets the number a finding cites. `mockup` is the path of the run's mockup, null when it has none: while an `R` of the spec names it, a task covering that `R` or carrying `UI` is handed the path. `rules` is the plugin's rule texts; the section `## Testing strategy` holds the testing text whole, appended when `Files` names a test file of the `Seam`; the section `## Integration tests` holds the integration text whole, appended last when `Tests` is `integration`. */
+/** The file of one task. `Model` and `Blocked-by` are the script's, so they stay out; each DoD clause gets the number a finding cites. `mockup` is the path of the run's mockup, null when it has none: while an `R` of the spec names it, a task covering that `R` or carrying `UI` is handed the path. `rules` is the plugin's rule texts; the section `## Testing strategy` holds the testing text whole, appended when `Files` names a test file of the `Seam`; the section `## Integration tests` holds the integration text whole, appended when `Tests` is `integration`; the section `## UI references` is written last when the task has a `UI` line: for each name the path `<rules.uiDir>/<name>.md` and that name's line of `rules.uiIndex`, under one sentence to read each file whole. */
 export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string | null, rules: Rules): string {
   const out = [`# T${task.num} - ${task.title}`];
   let inDod = false;
@@ -98,5 +98,11 @@ export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string
   const files = (task.fields.get("Files")?.value ?? "").split(",").map((file) => file.trim().replace(/^\+/, "").replace(/^\.\//, ""));
   if (tests.some((file) => files.includes(file))) out.push("", "## Testing strategy", "", rules.testing.replace(/\n+$/, ""));
   if (task.fields.get("Tests")?.value === "integration") out.push("", "## Integration tests", "", rules.integration.replace(/\n+$/, ""));
+  const names = (task.fields.get("UI")?.value ?? "").split(",").map((name) => name.trim()).filter((name) => name !== "");
+  if (names.length > 0) {
+    out.push("", "## UI references", "", "Read each file below whole before you build, fix or review.");
+    const index = rules.uiIndex.split("\n");
+    for (const name of names) out.push("", `${rules.uiDir}/${name}.md`, ...index.filter((line) => line.startsWith(`- \`${name}\` - `)));
+  }
   return `${out.join("\n")}\n`;
 }

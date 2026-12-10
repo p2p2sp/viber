@@ -103,6 +103,37 @@ describe("cutTask integration tests", () => {
   }
 });
 
+describe("cutTask UI references", () => {
+  const SPEC_UI = "# S\n\n## Requirements\n\n- R1: The API answers.\n\n## Decisions\n\n- D1: Plain text.\n";
+  const INDEX = "# References\n\n## Build\n\n- `forms` - validation timing\n- `states` - loading, empty\n- `motion` - easing\n";
+  const cut = (ui: string, tests = "unit", files = "viber/api.ts, tests/x.test.ts"): string => {
+    const text = `# P\n\n## Tasks\n\n### T1 - Api\nDelivers: the answer\nFiles: ${files}\nCovers: R1\nTests: ${tests}\nSeam: cutTask | tests/x.test.ts\n${ui}DoD:\n- it answers\nVerify: node --test tests/x.test.ts => every test passes\n`;
+    const tasks = parsePlan(text).tasks;
+    return cutTask(tasks[0], tasks, readSpec(SPEC_UI), null, { ...RULES, uiDir: "/refs", uiIndex: INDEX });
+  };
+
+  it("writes the path and the index line of the one name the UI line holds, below the other sections", () => {
+    const file = cut("UI: forms\n");
+    const section = file.slice(file.indexOf("## UI references"));
+    assert.ok(file.indexOf("## Testing strategy") < file.indexOf("## UI references"), file);
+    assert.ok(section.includes("/refs/forms.md"), section);
+    assert.ok(section.includes("- `forms` - validation timing"), section);
+  });
+
+  it("writes the path and the index line of each of several names, and none of a name the line lacks", () => {
+    const file = cut("UI: forms, states\n", "integration");
+    const section = file.slice(file.indexOf("## UI references"));
+    assert.ok(file.indexOf("## Integration tests") < file.indexOf("## UI references"), file);
+    assert.ok(section.includes("/refs/forms.md") && section.includes("- `forms` - validation timing"), section);
+    assert.ok(section.includes("/refs/states.md") && section.includes("- `states` - loading, empty"), section);
+    assert.doesNotMatch(section, /motion/);
+  });
+
+  it("writes no such section for a task without a UI line", () => {
+    assert.doesNotMatch(cut(""), /## UI references/);
+  });
+});
+
 describe("plugin paths", () => {
   // The test file sits in tests/skills/spec-implementor/scripts/lib, five levels below the repository root that holds viber/.
   const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url)).replaceAll("\\", "/");

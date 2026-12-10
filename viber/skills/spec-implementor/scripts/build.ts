@@ -78,9 +78,13 @@
  *                      sections whole, and the title, `Delivers` and `Files`
  *                      of each `Blocked-by` task, then `## Testing strategy`
  *                      with the whole testing-strategy.md of the plugin when
- *                      `Files` names a test file of the task's `Seam`, and, last,
+ *                      `Files` names a test file of the task's `Seam`, and,
  *                      `## Integration tests` with the whole integration-tests.md
- *                      when the task's `Tests` is `integration`.
+ *                      when the task's `Tests` is `integration`, then, when the
+ *                      task has a `UI:` line, `## UI references`: one sentence to
+ *                      read each file whole, then for each name of the line the
+ *                      path of its ui-designer reference and its line of that
+ *                      directory's index.md.
  *            <work>/diff/T<n>.diff : the task's work against HEAD, built on a
  *                      copy of the index.
  *            <work>/fix/           : what a coder is handed to fix.
