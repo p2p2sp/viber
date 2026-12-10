@@ -1,5 +1,12 @@
 # Outcome: UI reviewer and a wider final review
 
+## Summary
+
+Delivered: all 11 tasks done and committed, tests PASS. The per-task review of the Full flow is now `viber:ui-reviewer` (UI and Mockup checks only, kind `UI` only, no `Verify` run) and runs only on a task with a `UI:` line or a `## Mockup` section, `none (no-runtime)` included; every other task is committed after the script checks (R1 to R8, R29.6 to R29.9, R30). The final review reads the testing references, checks test hygiene, every task file with its diff (HEAD for a no-change task) and judges every `PROOF` line (R9 to R15). A first attempt runs on `opus` for every `TDD: required` task (R16, R29.10). A red-check fix writes a `late:` PROOF line instead of a red run, stated consistently in `tdd.md`, the fix line and `task-coder`, and the fix log is named with `spec:` (R17 to R20). Root and plugin `CLAUDE.md`, `review-data.md`, README and the flow diagram are updated (R21 to R28, R29.1 to R29.5).
+Not delivered: none
+Spec drift: none
+Next: three final-review Minor findings stand: `viber/agents/final-reviewer.md:3` (frontmatter description is stale after R11), `docs/review-data.md:10` (13.8% misread as the share of 7 of 53, which is 13.2%) and `docs/review-data.md:18` (measures named by this spec's R25.x ids). A T5 Minor stands: the test "keeps sonnet for a UI task that is not TDD: required and haiku for a shape task" in `tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts:503` proves no DoD clause. T5 also left unrun the plan-order and plan tests that may still expect `sonnet` for a `TDD: required` task, since its `Verify` named only `build-tasks.test.ts`.
+
 ## Tasks
 
 - T1 - Narrow the per-task reviewer to ui-reviewer: done df99beb
@@ -11,7 +18,7 @@
 - T7 - Have the final review check every task of the build: done c688436
 - T8 - Name ui-reviewer and the PROOF note in both CLAUDE.md: done 133f1cd
 - T9 - Replace review-data.md with the closed decision: done 387cef0
-- T10 - Reword the README to the new review and models: done
+- T10 - Reword the README to the new review and models: done b54b045
 - T11 - Reword the flow diagram to the new review: done c941b90
 
 ## Notes
@@ -60,6 +67,12 @@
 
 - decision | The final-reviewer node has three text rows and no element may be added or moved (DoD.5), so the new checks had to fit beside the old ones in those rows | The old three lines are kept in meaning and compressed: the requirement and consumer checks stay, the Critical rule reads "Critical: fixed once, own commit"
 - decision | The R28.2 label runs from x=832 and crosses the FAIL arrow at x=1130 if it is longer than about 40 characters | The label reads "skipped with no UI: line and no mockup" (38 characters)
+
+### Close
+
+- final review | Minor | viber/agents/final-reviewer.md:3 | The frontmatter description is stale after R11: "Reviews a finished build as a whole for what no single task shows." while the body (:11) now reads "what no single task shows, and each task against its own task file."
+- final review | Minor | docs/review-data.md:10 | Misquotes D3: "7 `FAIL` on 53 first attempts, 13.8%, on harder tasks." reads 13.8% as the share of 7 of 53 (which is 13.2%); the spec's D3 says "7 `FAIL` on 53 first attempts against 13.8%", 13.8% being the comparison rate.
+- final review | Minor | docs/review-data.md:18 | The measures are named by this spec's ids ("R25.1", "R25.2", "R25.3", "R25.4" at :18-21 and in the heading at :23), which mean nothing to a reader of the document outside this run's spec.
 
 ## Phases
 
@@ -110,7 +123,7 @@ Shared facts:
 - Decision (user): no refusal of an old plan and no review fallback for it. Rejected: giving a `TDD: required` task without any ` | test:` field the task reviewer as today; and refusing such a plan at `build.sh start`. Reason: only plans in flight are affected, a plan is built right after it is accepted.
 - Decision (user): the script reads the coder's logs. Left out: the script running `Verify` itself.
 
-### P4 - UI reviewer and a wider final review
+### P4 - UI reviewer and a wider final review (built)
 
 - `task-reviewer` is renamed `ui-reviewer` and keeps only the Mockup and UI checks; it does not run `Verify`. It reads only the references the `UI:` line names, as today; the mockup and the project's design system override them.
 - It runs only on a task with a `UI:` line or a `## Mockup` section; every other task is committed with no per-task review.
