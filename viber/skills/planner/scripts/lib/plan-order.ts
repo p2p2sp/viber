@@ -81,12 +81,15 @@ export function isIntegration(task: Task): boolean {
 }
 
 /**
- * The model of a task, from its other fields: a `Hard:` line asks for the
- * strongest, a task with no runtime behaviour or only a shape for the cheapest,
- * unless a `UI:` line hands it design references to apply.
+ * The model of a task's first attempt, from its other fields, checked in this
+ * order: a `Hard:` line asks for the strongest (opus), and so does every
+ * `TDD: required` task, with or without `UI:`; a `UI:` line on any other task
+ * gives sonnet, as does a `TDD: none (refactor)` or `none (repro)` task; a
+ * `none (no-runtime)` or `none (shape)` task with no `UI:` line gets the
+ * cheapest (haiku).
  */
 export function modelOf(task: Task): "haiku" | "sonnet" | "opus" {
-  if (task.fields.has("Hard")) return "opus";
+  if (task.fields.has("Hard") || task.fields.get("TDD")?.value === "required") return "opus";
   if (task.fields.has("UI")) return "sonnet";
   return /^none \((no-runtime|shape)\)$/.test(task.fields.get("TDD")?.value ?? "") ? "haiku" : "sonnet";
 }

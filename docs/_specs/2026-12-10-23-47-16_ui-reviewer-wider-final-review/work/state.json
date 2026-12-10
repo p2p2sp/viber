@@ -77,7 +77,7 @@
         3
       ],
       "extra": [],
-      "sha": null,
+      "sha": "0150b499e300e48d8707803a488d9cd845e75ea2",
       "fix": null,
       "previous": null,
       "report": null,
@@ -85,12 +85,12 @@
       "notes": []
     },
     "5": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T5.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         1,
         2,
@@ -100,9 +100,11 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T5-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- Minor | tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts:503 | Leftover: the test \"keeps sonnet for a UI task that is not TDD: required and haiku for a shape task\" proves no DoD clause of the task (DoD.1 names only the TDD: required case, R16.2); it asserts behaviour unchanged by the diff"
+      ]
     },
     "6": {
       "state": "done",

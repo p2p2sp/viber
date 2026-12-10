@@ -486,3 +486,23 @@ describe("the red log in the dispatches of a TDD: required task", () => {
     assert.deepEqual(ctx.out[0].lines.filter((line) => line.startsWith("red:")), []);
   });
 });
+
+describe("the model of the first coder of a task", () => {
+  const firstModel = (tdd: string, ui = "") => {
+    const ctx = fakeCtx({ fs: fakeFs({ "/r/src/a.ts": "a" }), git: fakeGit(["src/a.ts"]) });
+    ctx.tasks = parsePlan(`# T\n\n## Tasks\n\n${task(1, "src/a.ts", "none", tdd, ui)}`).tasks;
+    ctx.state.tasks["1"] = freshTask([], 0);
+    dispatchReady(ctx);
+    return ctx.out[0].model;
+  };
+
+  it("sends the first coder of a TDD: required task on opus", () => {
+    assert.equal(firstModel("required"), "opus");
+    assert.equal(firstModel("required", "forms"), "opus");
+  });
+
+  it("keeps sonnet for a UI task that is not TDD: required and haiku for a shape task", () => {
+    assert.equal(firstModel("none (repro)", "forms"), "sonnet");
+    assert.equal(firstModel("none (shape)"), "haiku");
+  });
+});

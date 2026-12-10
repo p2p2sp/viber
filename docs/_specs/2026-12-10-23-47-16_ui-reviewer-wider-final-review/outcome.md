@@ -5,8 +5,8 @@
 - T1 - Narrow the per-task reviewer to ui-reviewer: done df99beb
 - T2 - Review only a task with UI or a mockup: done a1a6d38
 - T3 - Give the red-check fix a rule without a red run: done 7a2a0fd
-- T4 - Name the log of a fix with spec: in task-coder: done
-- T5 - Code every TDD: required task on opus from the start: coder
+- T4 - Name the log of a fix with spec: in task-coder: done 0150b49
+- T5 - Code every TDD: required task on opus from the start: done
 - T6 - Have the final review check the hygiene of the tests: done 594ad42
 - T7 - Have the final review check every task of the build: done c688436
 - T8 - Name ui-reviewer and the PROOF note in both CLAUDE.md: done 133f1cd
@@ -33,6 +33,10 @@
 - decision | the wording of the late reason in the red-check fix line (R17) | the reason names the place in the code that stops the red run, as the PROOF rule of tdd.md does for none
 - decision | the fix line of a red-check miss carries the notes line format with its own pipes (R18.2) | written as the task's DoD.1 gives it; the check file is handed to the coder only and never parsed by readFindings, so the pipes are harmless there
 - decision | the red log rule of task-coder.md on a red: log that exists (R18.3) | kept as it was minus "and is no run of that count" (R19); no sentence contradicts R17, because a fix round is always after code in the tree
+
+### T5
+
+- Minor | tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts:503 | Leftover: the test "keeps sonnet for a UI task that is not TDD: required and haiku for a shape task" proves no DoD clause of the task (DoD.1 names only the TDD: required case, R16.2); it asserts behaviour unchanged by the diff
 
 ### T6
 

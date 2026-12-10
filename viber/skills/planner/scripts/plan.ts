@@ -182,9 +182,9 @@
  *             written, `## Order` with one `- Wave
  *             <k>: T<n>, T<n>` line per wave, then `## Tasks` with each block
  *             as written plus a `Model:` line above `DoD:`.
- *             Model: opus on a task carrying `Hard:`, haiku on TDD none
- *             (no-runtime) or none (shape) with no `UI:` line, sonnet
- *             otherwise.
+ *             Model: opus on a task carrying `Hard:` and on every `TDD:
+ *             required` task, haiku on TDD none (no-runtime) or none
+ *             (shape) with no `UI:` line, sonnet otherwise.
  *             Wave: one past the last wave of the tasks it runs after, those
  *             being its Blocked-by, every lower-numbered task sharing a
  *             file with it (a glob counted as the files it matches),

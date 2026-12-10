@@ -214,7 +214,8 @@
  *                       of an earlier task that a glob of it matches too),
  *                       at most 5 agents at once, one `Tests:
  *                       integration` task at a time. Its coder runs on its
- *                       `Model:`, every later coder of the task on opus.
+ *                       `Model:` (opus for a `TDD: required` task or one
+ *                       with `Hard:`), every later coder of the task on opus.
  *                       A `TDD: required` task: its coder's body has the line
  *                       `red: <work>/blocked/T<n>.md.red.log`, the log of the
  *                       coder's red run; the reviewer's body has none.
