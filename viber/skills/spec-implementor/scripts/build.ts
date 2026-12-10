@@ -235,7 +235,11 @@
  *                       held or skipped task: the finalizer alone, then the
  *                       end. Else the final review (its
  *                       Critical findings fixed once, not reviewed again; the
- *                       run directory stays out of the changes it is handed),
+ *                       run directory stays out of the changes it is handed;
+ *                       its word `STOPPED`, the user stopped it, notes
+ *                       `- final review | stopped by the user` whatever the
+ *                       report file holds, sends no fix coder and enters the
+ *                       tests),
  *                       the tests (at most 2 repair rounds), the memory, rules
  *                       and QA writers together (one printout, their returns in
  *                       any order, told by the id prefix `memory.`, `rules.`,

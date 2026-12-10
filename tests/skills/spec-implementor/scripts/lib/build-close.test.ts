@@ -319,6 +319,45 @@ describe("entering the close", () => {
   });
 });
 
+describe("final review", () => {
+  const REVIEW = ["- Critical | x | y | z | w", "- Minor | a | b | c | d"].join("\n");
+
+  function reviewing(report: Record<string, string>) {
+    const fs = fakeFs(report);
+    const git = fakeGit();
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs, git, step: "final-review" });
+    ctx.state.close.open = ["final-review.1"];
+    return { ctx, fs };
+  }
+
+  for (const [label, report] of [
+    ["no report file", {}],
+    ["an empty report", { [`${WORK}/review/final.md`]: "" }],
+    ["a report with a Critical and a Minor finding", { [`${WORK}/review/final.md`]: `${REVIEW}\n` }],
+  ] as const) {
+    it(`the word STOPPED with ${label}: the user's stop noted, no fix coder, the tests entered`, () => {
+      const { ctx, fs } = reviewing({ ...report });
+      closeEvent(ctx, "final-review.1", "STOPPED", "");
+      assert.deepEqual(ctx.state.close.notes, ["- final review | stopped by the user"]);
+      assert.equal(ctx.state.close.step, "tests");
+      assert.deepEqual(ctx.state.close.found, []);
+      assert.equal(fs.readText(`${WORK}/fix/final-review.md`), null);
+      assert.deepEqual(
+        ctx.out.map((block) => block.agent),
+        ["viber:final-tester"],
+      );
+    });
+  }
+
+  it("a word other than PASS and STOPPED with no report still notes no report", () => {
+    const { ctx } = reviewing({});
+    closeEvent(ctx, "final-review.1", "DONE", "");
+    assert.deepEqual(ctx.state.close.notes, ["- final review | returned no report"]);
+    assert.equal(ctx.state.close.step, "tests");
+  });
+});
+
 describe("final tester", () => {
   // Changed on purpose: the brief gains the `commands:` line, the file of the tasks' Verify commands, and the `changes:` line, the changed paths.
   it("the step tests sends the tester a brief with the report and its commands: line", () => {

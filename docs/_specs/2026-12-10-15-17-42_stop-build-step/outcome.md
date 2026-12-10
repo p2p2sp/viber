@@ -6,12 +6,12 @@
 - T2 - Commit a stopped task review as unreviewed at once: done 80f659a
 - T3 - Record a stopped Final test run as STOPPED: done f3d2df4
 - T4 - Note a stopped repair coder of the tests: done da02378
-- T5 - Note a stopped final review and run the tests: review
+- T5 - Note a stopped final review and run the tests: done
 - T6 - Note a stopped final fix and commit nothing: todo
 - T7 - Restore a stopped close writer's files to HEAD: todo
 - T8 - Restore only a stopped extension's out: directory: todo
-- T9 - Close the Simple run on a stopped stage coder: done
-- T10 - Note a stopped Simple test run or fix and go on: todo
+- T9 - Close the Simple run on a stopped stage coder: done 946adce
+- T10 - Note a stopped Simple test run or fix and go on: coder
 - T11 - Restore a stopped Simple writer's files to HEAD: todo
 - T12 - Restore a stopped Simple extension's out: directory: todo
 - T13 - Stop a named agent on the user's word in the Full flow: done d6ead9d

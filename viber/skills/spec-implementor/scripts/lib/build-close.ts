@@ -300,6 +300,11 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     trioEvent(ctx, id, word, files);
     if (close.open.length === 0) enter(ctx, "extensions");
   } else if (close.step === "final-review") {
+    if (word === "STOPPED") {
+      // The user stopped the reviewer: whatever its report file holds is ignored, no fix coder is sent.
+      note(ctx, "- final review | stopped by the user");
+      return enter(ctx, "tests");
+    }
     const report = ctx.fs.readText(`${work}/review/final.md`);
     const found = readFindings(report ?? "");
     if (report === null && word !== "PASS") note(ctx, "- final review | returned no report");
