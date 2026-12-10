@@ -1,0 +1,13 @@
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-run.ts b/viber/skills/spec-implementor/scripts/lib/build-run.ts
+index e61f7d84..117c7e3c 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-run.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-run.ts
+@@ -144,7 +144,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
+     let before = starting ? [] : listOf(ctx);
+ 
+     if (starting) {
+-      // The plugin's rule texts are read before any write: one that cannot be read refuses the start.
++      // The plugin's rule texts are read after the plan copy and before the first task file is written: one that cannot be read refuses the start.
+       const ruleFiles = [TESTING_STRATEGY, INTEGRATION_TESTS, `${UI_REFERENCES}/index.md`];
+       const ruleTexts = ruleFiles.map((path) => fs.readText(path));
+       const absent = ruleFiles.find((_, i) => ruleTexts[i] === null);

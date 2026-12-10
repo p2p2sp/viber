@@ -7,9 +7,9 @@
 - T3 - Have plans state values and name the test of each clause: done 9795297
 - T4 - Fail plans on test marks, layers, values and names alone: done a87fc4d
 - T5 - Make the coder write exactly the tests the clauses name: done bf6240c
-- T6 - Check named tests in the task review: done
+- T6 - Check named tests in the task review: done e089726
 - T7 - Point the pasted testing strategy at its integration rules: done 0f4c82f
-- T8 - Reword the comment on reading rule texts at build start: coder
+- T8 - Reword the comment on reading rule texts at build start: done
 - T9 - Delete the build-cut test of the rule path constants: coder
 
 ## Notes

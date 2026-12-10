@@ -100,7 +100,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "e0897264e1bb2a645b749ceafa7b235383c21294",
       "fix": null,
       "previous": null,
       "report": null,
@@ -127,12 +127,12 @@
       "notes": []
     },
     "8": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T8.coder.1",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
