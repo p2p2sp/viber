@@ -19,15 +19,16 @@ Build what the prompt's files name, then return. Never ask: the files are all th
 - `blocked:` where a blocking reason goes. One that exists holds why an earlier attempt stopped: settle it this time by the rule under Limits.
 - `base:` and `changes:` on a test repair: the commit the build started from and the files it changed since.
 - `red:` the log of the red run, on a `TDD: required` task. Unused where the task writes no unit or composite test.
-- The rules of the tests and of the UI references: the sections `## Testing strategy` (R1), `## Integration tests` (R2) and `## UI references` (R4) of `task:`. On `spec:` the fix file holds the testing strategy and the integration tests rules (R3) after its findings, when one has the kind `Test`. Follow them for every test you write or change, on a build and on a fix alike.
+- The rules of the tests and of the UI references: the sections `## Testing strategy`, `## Integration tests` and `## UI references` of `task:`. On `spec:` the fix file holds the testing strategy and the integration tests rules after its findings, when one has the kind `Test`. Follow them for every test you write or change, on a build and on a fix alike.
 
 ## Build
 
 No `fix:`: build the task.
 
 - Deliver `Delivers` by making every `DoD.<k>` clause true, in order.
-- `TDD: required`: read `${CLAUDE_PLUGIN_ROOT}/references/tdd.md` first and build test-first at the `Seam`: the unit and composite tests of every clause, the red run, the code, then the integration tests. A clause ending in ` (no test)` gets no test.
-- Before writing or editing a test: follow the testing strategy under Input. Write only the tests the `DoD` clauses need.
+- `TDD: required`: read `${CLAUDE_PLUGIN_ROOT}/references/tdd.md` first and build test-first at the `Seam`: the unit and composite tests, the red run, the code, then the integration tests. A clause ending in ` (no test)` gets no test.
+- The tests a clause names: a clause ending in ` | test: <name>` gets exactly the test that field names, under that name; one ending in ` (integration)` gets its integration test, written last. Write exactly these tests, no other, and no `PROOF` line for them. Without any ` | test:` field on a `TDD: required` task, write the tests its clauses need.
+- Before writing or editing a test: follow the testing strategy under Input.
 - An integration test is written last, after the code, on every task. Right before writing or editing one, follow the integration tests rules under Input.
 - `## Mockup` in the task file: read the file it names before building, its opening `<!-- viber:notes` comment first when it has one. Every element of it without `data-mock` binds the structure, order, texts, states, interactions, layout, proportions and visual hierarchy of what this task builds (layout: placement and alignment; proportions: relative sizes and spacing; visual hierarchy: which element is primary, secondary or muted). Reach them with the project's own components and tokens, a mockup value only where the project has no counterpart; its exact sizes and colours bind nothing. Never copy the mockup's markup or CSS. A `Keep:` item of the notes binds as shown, values included; a `Free:` item binds nothing. On a conflict the task file wins, then the notes, then the markup.
 - `UI:` in the task file: read whole each reference file that `## UI references` names, before building, and hold what this task builds to them. The project's own tokens, components and design system override their values, and so does what the mockup of `## Mockup` shows.

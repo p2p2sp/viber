@@ -1,0 +1,44 @@
+diff --git a/viber/agents/task-coder.md b/viber/agents/task-coder.md
+index ef814d24..8d889670 100644
+--- a/viber/agents/task-coder.md
++++ b/viber/agents/task-coder.md
+@@ -19,15 +19,16 @@ Build what the prompt's files name, then return. Never ask: the files are all th
+ - `blocked:` where a blocking reason goes. One that exists holds why an earlier attempt stopped: settle it this time by the rule under Limits.
+ - `base:` and `changes:` on a test repair: the commit the build started from and the files it changed since.
+ - `red:` the log of the red run, on a `TDD: required` task. Unused where the task writes no unit or composite test.
+-- The rules of the tests and of the UI references: the sections `## Testing strategy` (R1), `## Integration tests` (R2) and `## UI references` (R4) of `task:`. On `spec:` the fix file holds the testing strategy and the integration tests rules (R3) after its findings, when one has the kind `Test`. Follow them for every test you write or change, on a build and on a fix alike.
++- The rules of the tests and of the UI references: the sections `## Testing strategy`, `## Integration tests` and `## UI references` of `task:`. On `spec:` the fix file holds the testing strategy and the integration tests rules after its findings, when one has the kind `Test`. Follow them for every test you write or change, on a build and on a fix alike.
+ 
+ ## Build
+ 
+ No `fix:`: build the task.
+ 
+ - Deliver `Delivers` by making every `DoD.<k>` clause true, in order.
+-- `TDD: required`: read `${CLAUDE_PLUGIN_ROOT}/references/tdd.md` first and build test-first at the `Seam`: the unit and composite tests of every clause, the red run, the code, then the integration tests. A clause ending in ` (no test)` gets no test.
+-- Before writing or editing a test: follow the testing strategy under Input. Write only the tests the `DoD` clauses need.
++- `TDD: required`: read `${CLAUDE_PLUGIN_ROOT}/references/tdd.md` first and build test-first at the `Seam`: the unit and composite tests, the red run, the code, then the integration tests. A clause ending in ` (no test)` gets no test.
++- The tests a clause names: a clause ending in ` | test: <name>` gets exactly the test that field names, under that name; one ending in ` (integration)` gets its integration test, written last. Write exactly these tests, no other, and no `PROOF` line for them. Without any ` | test:` field on a `TDD: required` task, write the tests its clauses need.
++- Before writing or editing a test: follow the testing strategy under Input.
+ - An integration test is written last, after the code, on every task. Right before writing or editing one, follow the integration tests rules under Input.
+ - `## Mockup` in the task file: read the file it names before building, its opening `<!-- viber:notes` comment first when it has one. Every element of it without `data-mock` binds the structure, order, texts, states, interactions, layout, proportions and visual hierarchy of what this task builds (layout: placement and alignment; proportions: relative sizes and spacing; visual hierarchy: which element is primary, secondary or muted). Reach them with the project's own components and tokens, a mockup value only where the project has no counterpart; its exact sizes and colours bind nothing. Never copy the mockup's markup or CSS. A `Keep:` item of the notes binds as shown, values included; a `Free:` item binds nothing. On a conflict the task file wins, then the notes, then the markup.
+ - `UI:` in the task file: read whole each reference file that `## UI references` names, before building, and hold what this task builds to them. The project's own tokens, components and design system override their values, and so does what the mockup of `## Mockup` shows.
+diff --git a/viber/references/tdd.md b/viber/references/tdd.md
+index e066b40c..1d32e01e 100644
+--- a/viber/references/tdd.md
++++ b/viber/references/tdd.md
+@@ -4,13 +4,14 @@ Build the behaviour test-first at the seams you were given: the unit and composi
+ 
+ ## Order
+ 
+-- Tests first: write every unit and composite test the task needs from its `DoD` clauses, never from the code, before any production code. A stub that only lets the tests compile or import is not production code.
++- Tests first: write every unit and composite test before any production code, never from the code: the test each ` | test: <name>` field names and no other, or, on a task with no such field, the tests its `DoD` clauses need. A stub that only lets the tests compile or import is not production code.
+ - One red run before the code: run `Verify` and see each new test fail on an assertion about the missing behaviour. A typo, import or harness failure is not red: fix it and run again.
+ - The red run holds no integration test: where `Verify` runs one, narrow the red run to the unit and composite tests. A task with no unit or composite test has no red run.
+ - A new test that passes on the red run proves nothing: correct it until it fails, or drop it. Keep one only where its clause says a behaviour stays as it is.
+ - The red run is logged where your brief names it. Never delete or rename that log.
+ - Green comes from the code: never weaken, skip or delete a test to make it pass.
+ - An integration test is written after the code, once the unit and composite tests pass, and is never run for red: it proves only that the code works with the real dependency, never a behaviour, so no code is built from it.
++- Name each test as its ` | test:` field gives it, and write no `PROOF` line for it.
+ - Refactor nothing on the way.
+ 
+ ## Seams
