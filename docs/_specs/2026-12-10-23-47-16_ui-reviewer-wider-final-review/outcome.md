@@ -2,17 +2,23 @@
 
 ## Tasks
 
-- T1 - Narrow the per-task reviewer to ui-reviewer: todo
+- T1 - Narrow the per-task reviewer to ui-reviewer: coder
 - T2 - Review only a task with UI or a mockup: todo
 - T3 - Give the red-check fix a rule without a red run: todo
 - T4 - Name the log of a fix with spec: in task-coder: todo
 - T5 - Code every TDD: required task on opus from the start: todo
-- T6 - Have the final review check the hygiene of the tests: todo
+- T6 - Have the final review check the hygiene of the tests: done
 - T7 - Have the final review check every task of the build: todo
 - T8 - Name ui-reviewer and the PROOF note in both CLAUDE.md: todo
-- T9 - Replace review-data.md with the closed decision: todo
+- T9 - Replace review-data.md with the closed decision: coder
 - T10 - Reword the README to the new review and models: todo
 - T11 - Reword the flow diagram to the new review: todo
+
+## Notes
+
+### T6
+
+- decision | Out of scope of final-reviewer lists a task's own tests, against the new test hygiene check (R10) | Read the exclusion as the tests' pass or fail, which one task's review gates; the hygiene check of the test files stays in Search.
 
 ## Phases
 

@@ -2,12 +2,12 @@
   "base": "ec7ae78fc524c5dd9620c6e588776ddbb127b471",
   "tasks": {
     "1": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T1.coder.1",
       "after": [],
       "extra": [],
       "sha": null,
@@ -93,11 +93,11 @@
       "notes": []
     },
     "6": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [],
       "extra": [],
@@ -106,7 +106,9 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | Out of scope of final-reviewer lists a task's own tests, against the new test hygiene check (R10) | Read the exclusion as the tests' pass or fail, which one task's review gates; the hygiene check of the test files stays in Search."
+      ]
     },
     "7": {
       "state": "todo",
@@ -145,12 +147,12 @@
       "notes": []
     },
     "9": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T9.coder.1",
       "after": [],
       "extra": [],
       "sha": null,
