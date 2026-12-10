@@ -1,0 +1,294 @@
+{
+  "base": "b89f4e6e707d0256fa50627d60831e9631157e76",
+  "tasks": {
+    "1": {
+      "state": "todo",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 0,
+      "open": null,
+      "after": [],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": null,
+      "why": "",
+      "notes": []
+    },
+    "2": {
+      "state": "todo",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 0,
+      "open": null,
+      "after": [
+        1
+      ],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": null,
+      "why": "",
+      "notes": []
+    },
+    "3": {
+      "state": "todo",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 0,
+      "open": null,
+      "after": [
+        1,
+        2
+      ],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": null,
+      "why": "",
+      "notes": []
+    },
+    "4": {
+      "state": "todo",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 0,
+      "open": null,
+      "after": [
+        1,
+        2,
+        3
+      ],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": null,
+      "why": "",
+      "notes": []
+    },
+    "5": {
+      "state": "todo",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 0,
+      "open": null,
+      "after": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": null,
+      "why": "",
+      "notes": []
+    },
+    "6": {
+      "state": "todo",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 0,
+      "open": null,
+      "after": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": null,
+      "why": "",
+      "notes": []
+    },
+    "7": {
+      "state": "todo",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 0,
+      "open": null,
+      "after": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": null,
+      "why": "",
+      "notes": []
+    },
+    "8": {
+      "state": "todo",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 0,
+      "open": null,
+      "after": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": null,
+      "why": "",
+      "notes": []
+    },
+    "9": {
+      "state": "todo",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 0,
+      "open": null,
+      "after": [
+        3
+      ],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": null,
+      "why": "",
+      "notes": []
+    },
+    "10": {
+      "state": "todo",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 0,
+      "open": null,
+      "after": [
+        9
+      ],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": null,
+      "why": "",
+      "notes": []
+    },
+    "11": {
+      "state": "todo",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 0,
+      "open": null,
+      "after": [
+        9,
+        10
+      ],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": null,
+      "why": "",
+      "notes": []
+    },
+    "12": {
+      "state": "todo",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 0,
+      "open": null,
+      "after": [
+        9,
+        10,
+        11
+      ],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": null,
+      "why": "",
+      "notes": []
+    },
+    "13": {
+      "state": "todo",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 0,
+      "open": null,
+      "after": [],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": null,
+      "why": "",
+      "notes": []
+    },
+    "14": {
+      "state": "todo",
+      "attempt": 0,
+      "round": 0,
+      "lost": 0,
+      "seq": 0,
+      "open": null,
+      "after": [],
+      "extra": [],
+      "sha": null,
+      "fix": null,
+      "previous": null,
+      "report": null,
+      "why": "",
+      "notes": []
+    }
+  },
+  "close": {
+    "step": "tasks",
+    "open": [],
+    "seq": 0,
+    "round": 0,
+    "overruns": {
+      "memory": 0,
+      "rules": 0
+    },
+    "ext": 0,
+    "tests": "not run",
+    "partial": false,
+    "found": [],
+    "left": [],
+    "notes": [],
+    "end": []
+  },
+  "before": [],
+  "started": "2026-12-10T14:47:23.472Z"
+}
