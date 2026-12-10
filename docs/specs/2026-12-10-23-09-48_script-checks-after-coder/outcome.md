@@ -1,5 +1,12 @@
 # Outcome: Checks of the script after the coder
 
+## Summary
+
+Delivered: after every task coder's `DONE`, with a reviewer or without, the build script now checks the red log of each named unit or composite test (R1 to R3, R10), the fixed `Verify` log that it deletes before each dispatch (R4 to R6) and each `Files` entry against HEAD, globs included (R7). The checks run after the first coding, a review fix round, a refused commit and a fix of the script's own findings (R8, R9). A miss goes back to the coder as a `Critical` line in `fix/T<n>-check.md` on the tree check's attempt counter (R11, R12). `PROOF | DoD.<k> | none | <reason>` lines are accepted and copied into `outcome.md`, and a proof sent back leaves `- proof | sent back | ...` (R13 to R16). The task reviewer has no Red check and no `red:` line (R17). `plan.sh check` refuses a `Verify` result that names a non-zero exit, and `plan-writer` and `plan-reviewer` hold the same rule (R18 to R20).
+Not delivered: none
+Spec drift: none
+Next: four Minor findings of the final review stand open. (1) `viber/agents/task-coder.md:54` still refers to the 1/2 run count that was removed. (2) `task-coder.md:53` names no log path for the runs of a fix with `spec:`, including the close's fix coders. (3) The red-check fix line in `viber/skills/spec-implementor/scripts/lib/build-tasks.ts:138` tells the coder to log a red run, which contradicts `task-coder.md:54` and `tdd.md:12`. (4) The `decisionsOf` rule in `CLAUDE.md:47` names only `DECISION |`, although `PROOF |` lines are copied too. The Critical finding about `test-run.md:54` was fixed in the final review and not reviewed again. Phase P4 (`ui-reviewer`, wider `final-reviewer`) is not built: start it from `/viber:intent` on this outcome.
+
 ## Tasks
 
 - T1 - Refuse a Verify result that names a non-zero exit: done 7558494
@@ -81,7 +88,7 @@ Shared facts:
 - Decision (user): the spec carries the concrete values. Rejected: the spec unchanged, with `plan-reviewer` writing `Fix: OPEN: <question>` for a missing value.
 - Decision (user): not one test per clause. Reason: `testing-strategy.md` puts the variants of one input into one parameterised test and one integration scenario on one path.
 
-### P3 - Checks of the script after the coder
+### P3 - Checks of the script after the coder (built)
 
 - On every task, with a reviewer or without: each named unit or composite test stands in the red log and that log has a non-zero `exit=`; a clause marked ` (integration)` is checked by `Verify` only.
 - On every task: the last `Verify` log of the coder ends in `exit=0`.
