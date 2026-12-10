@@ -19,6 +19,7 @@ Build what the prompt's files name, then return. Never ask: the files are all th
 - `blocked:` where a blocking reason goes. One that exists holds why an earlier attempt stopped: settle it this time by the rule under Limits.
 - `base:` and `changes:` on a test repair: the commit the build started from and the files it changed since.
 - `red:` the log of the red run, on a `TDD: required` task. Unused where the task writes no unit or composite test.
+- The rules of the tests and of the UI references: the sections `## Testing strategy` (R1), `## Integration tests` (R2) and `## UI references` (R4) of `task:`. On `spec:` the fix file holds the testing strategy and the integration tests rules (R3) after its findings, when one has the kind `Test`. Follow them for every test you write or change, on a build and on a fix alike.
 
 ## Build
 
@@ -26,10 +27,10 @@ No `fix:`: build the task.
 
 - Deliver `Delivers` by making every `DoD.<k>` clause true, in order.
 - `TDD: required`: read `${CLAUDE_PLUGIN_ROOT}/references/tdd.md` first and build test-first at the `Seam`: the unit and composite tests of every clause, the red run, the code, then the integration tests. A clause ending in ` (no test)` gets no test.
-- Before writing or editing a test: read `${CLAUDE_PLUGIN_ROOT}/references/testing-strategy.md`. Write only the tests the `DoD` clauses need.
-- An integration test is written last, after the code, on every task. Read `${CLAUDE_PLUGIN_ROOT}/references/integration-tests.md` right before writing or editing one.
+- Before writing or editing a test: follow the testing strategy under Input. Write only the tests the `DoD` clauses need.
+- An integration test is written last, after the code, on every task. Right before writing or editing one, follow the integration tests rules under Input.
 - `## Mockup` in the task file: read the file it names before building, its opening `<!-- viber:notes` comment first when it has one. Every element of it without `data-mock` binds the structure, order, texts, states, interactions, layout, proportions and visual hierarchy of what this task builds (layout: placement and alignment; proportions: relative sizes and spacing; visual hierarchy: which element is primary, secondary or muted). Reach them with the project's own components and tokens, a mockup value only where the project has no counterpart; its exact sizes and colours bind nothing. Never copy the mockup's markup or CSS. A `Keep:` item of the notes binds as shown, values included; a `Free:` item binds nothing. On a conflict the task file wins, then the notes, then the markup.
-- `UI:` in the task file: read `${CLAUDE_PLUGIN_ROOT}/skills/ui-designer/references/<name>.md` for each name on it before building, and hold what this task builds to them. The project's own tokens, components and design system override their values, and so does what the mockup of `## Mockup` shows.
+- `UI:` in the task file: read whole each reference file that `## UI references` names, before building, and hold what this task builds to them. The project's own tokens, components and design system override their values, and so does what the mockup of `## Mockup` shows.
 - Run `Verify`, and only it, until it gives the result it declares. Never a wider suite: other coders share the tree. Run it by `## Test runs`.
 - An `R` saying only that the project builds or that the tests of the change are green (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`) is delivered by the close of the build only within those tests, not by this task; the full test suite is left to CI and the user: never run a build or the tests of the change for it.
 - A `DoD` clause that only checks a result with read-only git (`status`, `diff`, `log`, `show`) is a git operation the user does outside the build: run its check, never make it true yourself. False: it blocks the task.

@@ -7,8 +7,8 @@
 - T3 - Append the testing strategy to the task file: done eb3d857
 - T4 - Append the integration tests rules to the task file: done 5321aed
 - T5 - Append the UI references to the task file: done 0261b95
-- T6 - Append the testing rules to a fix file with a Test finding: done
-- T7 - Take the rules from the task file in coder and reviewer: todo
+- T6 - Append the testing rules to a fix file with a Test finding: done 4211b3f
+- T7 - Take the rules from the task file in coder and reviewer: done
 
 ## Notes
 
@@ -32,6 +32,10 @@
 ### T6
 
 - decision | the layout of the two contents in a fix file and the source of the findings in the repair-coder note | after the findings, a blank line then `## Testing strategy` and `## Integration tests`, each with its reference text whole (a reference the fs port cannot read is left out); the `test-fix` note lists the Critical findings read back from the fix file, never its other lines
+
+### T7
+
+- decision | How the coder's prompt names the rule sections, since the coder does not see the spec | Names the task file's sections by heading with their spec id (`## Testing strategy` R1, `## Integration tests` R2, `## UI references` R4) and the fix file's rules by R3, in one Input bullet that applies to a build and a fix alike; the Build bullets point at that bullet.
 
 ## Phases
 
