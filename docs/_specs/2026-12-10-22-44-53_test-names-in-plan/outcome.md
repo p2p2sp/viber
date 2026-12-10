@@ -3,12 +3,12 @@
 ## Tasks
 
 - T1 - Ask the spec for per-case values of a decision: done 1cf078b
-- T2 - Make plan.sh check hold DoD clauses to the test field: coder
+- T2 - Make plan.sh check hold DoD clauses to the test field: review
 - T3 - Have plans state values and name the test of each clause: done 9795297
 - T4 - Fail plans on test marks, layers, values and names alone: done a87fc4d
 - T5 - Make the coder write exactly the tests the clauses name: done bf6240c
-- T6 - Check named tests in the task review: coder
-- T7 - Point the pasted testing strategy at its integration rules: done
+- T6 - Check named tests in the task review: done
+- T7 - Point the pasted testing strategy at its integration rules: done 0f4c82f
 - T8 - Reword the comment on reading rule texts at build start: coder
 - T9 - Delete the build-cut test of the rule path constants: coder
 
@@ -19,6 +19,11 @@
 - decision | Integration test of the task (Tests: composite) | none beyond the composite tests of spec-check.test.ts, which run the real spec-check.sh as a child process (the Seam)
 - decision | Form of the case sub-items in spec-writer and spec-reviewer | the template's shape R<n>.<k>: <input or state with a concrete value> -> <result>, with a case the I lines leave open ending in [?]
 
+### T2
+
+- decision | an empty test name on an (integration) clause whose Tests is not integration could give two FIX lines | only the empty-name FIX is given, so DoD.4 holds one line per clause
+- decision | a test field on a non-TDD-required task with an empty name or an integration mark | only the R11.1 FIX is given (one line per clause)
+
 ### T3
 
 - decision | Title of a test the task writes or runs in a `| test:` field | A test the task writes gets a new title unique within its test files; one it only runs keeps its title from the tests map (plan-writer Text section).
@@ -26,6 +31,11 @@
 ### T4
 
 - decision | Where the R13 checks go in plan-reviewer | Added to the TDD bullet of Checks, each as a finding alone, beside the existing ` (no test)` mark rule
+
+### T6
+
+- decision | Scope of the R15.3 unnamed-test finding on a task with no ` | test:` clause | Applied only where a clause carries ` | test:`, so R16.2 holds: with no named clause no name is compared
+- decision | Match of a named test in the diff | By its title verbatim as passed to `it` or `test`, as plan-writer defines it; an ` (integration)` field names an integration test, which counts as named
 
 ## Phases
 

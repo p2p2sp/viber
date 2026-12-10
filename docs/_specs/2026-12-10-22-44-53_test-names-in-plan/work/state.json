@@ -21,20 +21,23 @@
       ]
     },
     "2": {
-      "state": "coder",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T2.coder.1",
+      "seq": 2,
+      "open": "T2.review.2",
       "after": [],
       "extra": [],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T2-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | an empty test name on an (integration) clause whose Tests is not integration could give two FIX lines | only the empty-name FIX is given, so DoD.4 holds one line per clause",
+        "- decision | a test field on a non-TDD-required task with an empty name or an integration mark | only the R11.1 FIX is given (one line per clause)"
+      ]
     },
     "3": {
       "state": "done",
@@ -89,12 +92,12 @@
       "notes": []
     },
     "6": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T6.coder.1",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
@@ -102,7 +105,10 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | Scope of the R15.3 unnamed-test finding on a task with no ` | test:` clause | Applied only where a clause carries ` | test:`, so R16.2 holds: with no named clause no name is compared",
+        "- decision | Match of a named test in the diff | By its title verbatim as passed to `it` or `test`, as plan-writer defines it; an ` (integration)` field names an integration test, which counts as named"
+      ]
     },
     "7": {
       "state": "done",
@@ -113,7 +119,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "0f4c82fcc93e099952e098b7d5e8d82000e01929",
       "fix": null,
       "previous": null,
       "report": null,
