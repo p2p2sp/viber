@@ -8,8 +8,8 @@
 - T4 - Check the coder's Verify log on every DONE: done eadf96c
 - T5 - Hold each Files entry to a change against HEAD: done fc365fb
 - T6 - Check each named test against the red log: done 1d43340
-- T7 - Copy the coder's PROOF lines into the outcome: done
-- T8 - Take the red run out of the task review: todo
+- T7 - Copy the coder's PROOF lines into the outcome: done 6f679fe
+- T8 - Take the red run out of the task review: done
 
 ## Notes
 

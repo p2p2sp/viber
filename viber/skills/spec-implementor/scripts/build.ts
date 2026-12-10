@@ -215,9 +215,9 @@
  *                       at most 5 agents at once, one `Tests:
  *                       integration` task at a time. Its coder runs on its
  *                       `Model:`, every later coder of the task on opus.
- *                       A `TDD: required` task: both bodies have the line
+ *                       A `TDD: required` task: its coder's body has the line
  *                       `red: <work>/blocked/T<n>.md.red.log`, the log of the
- *                       coder's red run, which the reviewer reads.
+ *                       coder's red run; the reviewer's body has none.
  *              coder  : after `DONE` the tree is held to `Files` (a `+` path
  *                       exists, a `-` path is gone, any other exists and
  *                       differs from HEAD, a glob matches at least one file

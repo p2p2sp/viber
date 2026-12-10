@@ -1,0 +1,98 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index bcb336db..e991844b 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -41,7 +41,7 @@ No build, linter or dependencies. Tests: `node --test "tests/**/*.test.ts"` from
+ - The fields of `plan-template.md` must match `FIELDS` in `lib/plan-parse.ts` and the rules in the header of `plan.ts`.
+ - A task's optional `UI:` line names files of `skills/ui-designer/references/`: `UI_REFS` in `lib/plan-check.ts`, the template, the header of `plan.ts` and the Build group of `references/index.md` list them, and `SKILL.md` preloads that index and `anti-slop.md`: change a file name in all of them together. A task covering the `R` naming `prototype.html` takes only `accessibility`, `forms`, `motion`, `overlays` and `states`: change that list in the template and `plan-reviewer` together. `task-coder` and `task-reviewer` read them at `${CLAUDE_PLUGIN_ROOT}/skills/ui-designer/references/`, on a task whose file carries `UI:`: no brief names the directory.
+ - A `DoD` clause of a `TDD: required` task that holds no decision in the logic ends in ` (no test)`: no script reads the mark. Change it in the template, `plan-reviewer`, `task-coder` and `task-reviewer` together.
+-- A `TDD: required` task is built with its unit and composite tests first and one red run over them, its integration tests after the code and in no red run (`references/tdd.md`, read by `task-coder`): `build-tasks.ts` hands its log to `task-coder` and `task-reviewer` as `red: <work>/blocked/T<n>.md.red.log`, and a reviewer finding no failing test of the diff in it writes `- Minor | - | No red run: <reason>`. Change the line, the log name and the Minor line in `build-tasks.ts`, the header of `build.ts`, `tdd.md` and both agents together.
++- A `TDD: required` task is built with its unit and composite tests first and one red run over them, its integration tests after the code and in no red run (`references/tdd.md`, read by `task-coder`): `build-tasks.ts` hands its log to `task-coder` alone as `red: <work>/blocked/T<n>.md.red.log` and reads it itself after each `DONE`. Change the line and the log name in `build-tasks.ts`, the header of `build.ts`, `tdd.md` and `task-coder` together.
+ - `spec-implementor` only relays: `build.sh` owns the task loop and the close (state in `docs/<runs>/<run>/work/state.json`, committed with every commit of the run), prints a `TASKS` block (`<status> | <subject>` lines from `lib/build-list.ts`, which the skill mirrors with the task-list tools and deletes at the end), then `DISPATCH: <agent> | id: <id> [| model: <m>]` blocks, `WAIT` or `END`, and takes each return as `<id> <WORD> [<FILES>]`. Free text travels in files only.
+ - Change together, in `build.ts`'s header, the skill and the agents: the block format, a body label, a return line, and the review report line (`- Critical | <place> | <kind> | <what> | <fix>`, `- Minor | ...`) that `lib/build-findings.ts` cuts.
+ - `decisionsOf` (`lib/build-state.ts`) copies each `DECISION | <open> | <chosen>` line of a coder's notes file into the outcome's `## Notes` as `- decision | ...`: the work directory is gone at the end. Change the line in `task-coder`, `decisionsOf` and the header of `build.ts` together.
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts b/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
+index b1faf303..462b1d29 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
+@@ -406,3 +406,22 @@ describe("the red log of a task coder's DONE", () => {
+     assert.ok(runOf(ctx, 1).notes.includes("- proof | sent back | DoD.1, DoD.3"));
+   });
+ });
++
++describe("the red log in the dispatches of a TDD: required task", () => {
++  it("gives the red log to the coder only", () => {
++    const text = `### T1 - task 1\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: none\nDoD:\n- R1.1: x | test: parses an empty list\nVerify: true\n`;
++    const ctx = fakeCtx({ fs: fakeFs({ "/r/src/a.ts": "a" }), git: fakeGit(["src/a.ts"]) });
++    ctx.tasks = parsePlan(`# T\n\n## Tasks\n\n${text}`).tasks;
++    ctx.state.tasks["1"] = freshTask([], 0);
++    dispatchReady(ctx);
++    const red = `red: ${ctx.work}/blocked/T1.md.red.log`;
++    assert.equal(ctx.out[0].agent, "viber:task-coder");
++    assert.ok(ctx.out[0].lines.includes(red));
++    ctx.out.length = 0;
++    verified(ctx, 1);
++    ctx.fs.writeText(`${ctx.work}/blocked/T1.md.red.log`, "not ok 1 - parses an empty list\nexit=1\n");
++    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/a.ts");
++    assert.equal(ctx.out[0].agent, "viber:task-reviewer");
++    assert.deepEqual(ctx.out[0].lines.filter((line) => line.startsWith("red:")), []);
++  });
++});
+diff --git a/viber/agents/task-reviewer.md b/viber/agents/task-reviewer.md
+index f09c7239..389648ac 100644
+--- a/viber/agents/task-reviewer.md
++++ b/viber/agents/task-reviewer.md
+@@ -16,7 +16,6 @@ The only file you write is `report:`. Never edit the code. Git is read-only: `st
+ 
+ - Verify: read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md`, then run the task's `Verify` yourself, and only it, by its rules, and compare with the result it declares. The log of each run is `<report path>.<n>.log` beside `report:`, `<n>` being 1 for the first run and 2 for the second. After a second unread run, write the line `- Minor | - | Verify not read: <reason>` to `report:` and go on with the other checks.
+ - DoD: for each `DoD.<k>` clause, name the production code of the diff that makes it true. On `TDD: required` also name the test of the diff that fails without that code, bar a clause ending in ` (no test)`. A clause ending in ` | test: <name>` or ` | test: <name> (integration)` names its test by title: a test of that title the diff lacks is `Critical` (DoD.k), and so is a named test that does not prove its clause. On `TDD: required` with no clause carrying ` | test:`, no name is compared and this check stands as before. A clause that only checks a result with read-only git (`status`, `diff`, `log`, `show`) is a git operation the user does outside the build: it needs no code of the diff, run its check instead.
+-- Red: with `red:` and a unit or composite test in the diff, read that log: the coder's run before the code. A unit or composite test of the diff failing in it on an assertion is proven to fail without the code. An integration test is never in it and is judged by reading. No log, `exit=0`, or no test of the diff failing in it: write the line `- Minor | - | No red run: <reason>` to `report:` and judge each test by reading it against the code.
+ - Spec: every item under `## Spec` the task covers is served; nothing under `## Must not change` is broken; every shape under `## Contracts` is honoured exactly; no choice under `## Decisions` is contradicted; nothing under `## Out of scope` is built. An item saying only that the project builds or that the tests of the change are green (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`) is delivered by the close of the build only within those tests; the full test suite is left to CI and the user: never judge it here, never run a build or the tests of the change for it.
+ - Mockup: with `## Mockup`, read the file it names, its opening `<!-- viber:notes` comment first when it has one. What the diff builds of it matches every element without `data-mock` in structure, order, texts, states, interactions, layout, proportions and visual hierarchy (layout: placement and alignment; proportions: relative sizes and spacing; visual hierarchy: which element is primary, secondary or muted), reached with the project's own components and tokens; the mockup's exact sizes and colours bind nothing. A `Keep:` item of the notes binds as shown, values included; a `Free:` item binds nothing. On a conflict the task file wins, then the notes, then the markup. A finding on the look only where the diff's code shows the difference.
+ - UI: with a `UI:` line, read whole each reference file that the section `## UI references` of the task file names. A finding only where the diff's code shows it: a contrast under the ratio they set, a missing hover, focus, disabled, loading, empty or error state, color as the only signal, a touch target under their floor. The project's own design system and what the mockup of `## Mockup` shows override their values.
+@@ -29,7 +28,7 @@ The only file you write is `report:`. Never edit the code. Git is read-only: `st
+ A finding is only what a command you ran showed, or what code of the diff you read shows, quoted. A conclusion you reached by guessing what the code does elsewhere is no finding: read that code or run the command, or drop it. Style, naming and another design that is no more correct are never findings.
+ 
+ - `Critical`: must change before the commit. A `Verify` that fails, a `DoD` clause the code does not make true, a missing test on `TDD: required`, a `Tests` or `Integration tests` finding, a spec item contradicted, a contract broken, a `UI` finding, a bug giving a wrong result, a leftover that changes behaviour.
+-- `Minor`: a leftover with no effect on behaviour, the `Verify not read` line of Verify and the `No red run` line of Red. It never fails the task.
++- `Minor`: a leftover with no effect on behaviour and the `Verify not read` line of Verify. It never fails the task.
+ 
+ ## Second round
+ 
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index 1f95324f..17278677 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -215,9 +215,9 @@
+  *                       at most 5 agents at once, one `Tests:
+  *                       integration` task at a time. Its coder runs on its
+  *                       `Model:`, every later coder of the task on opus.
+- *                       A `TDD: required` task: both bodies have the line
++ *                       A `TDD: required` task: its coder's body has the line
+  *                       `red: <work>/blocked/T<n>.md.red.log`, the log of the
+- *                       coder's red run, which the reviewer reads.
++ *                       coder's red run; the reviewer's body has none.
+  *              coder  : after `DONE` the tree is held to `Files` (a `+` path
+  *                       exists, a `-` path is gone, any other exists and
+  *                       differs from HEAD, a glob matches at least one file
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-tasks.ts b/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
+index f4c95c0c..97d4e5c1 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
+@@ -26,7 +26,7 @@ const flying = (ctx: Ctx): Task[] => ctx.tasks.filter((task) => ["coder", "revie
+ /** A task that changes no runtime behaviour has nothing a review could prove. */
+ const reviewed = (task: Task): boolean => task.fields.get("TDD")?.value !== "none (no-runtime)";
+ 
+-/** The `red:` line of a `TDD: required` task: the log of its coder's red run (`references/tdd.md`), which its reviewer reads. */
++/** The `red:` line of a `TDD: required` task: the log of its coder's red run (`references/tdd.md`). Only the coder's brief holds it. */
+ const redLine = (ctx: Ctx, task: Task): string[] => (task.fields.get("TDD")?.value === "required" ? [`red: ${ctx.work}/blocked/T${task.num}.md.red.log`] : []);
+ 
+ /** What the task commits: its `Files`, a glob as the files it matches now, and the paths its coder reported. */
+@@ -188,7 +188,6 @@ function sendReviewer(ctx: Ctx, task: Task): void {
+       `task: ${ctx.work}/tasks/T${task.num}.md`,
+       `diff: ${ctx.work}/diff/T${task.num}.diff`,
+       `report: ${ctx.work}/${run.report}`,
+-      ...redLine(ctx, task),
+       ...(run.previous === null ? [] : [`previous: ${ctx.work}/${run.previous}`, `notes: ${ctx.work}/notes/T${task.num}.md`]),
+     ],
+   });

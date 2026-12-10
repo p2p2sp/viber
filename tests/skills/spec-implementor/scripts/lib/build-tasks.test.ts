@@ -406,3 +406,22 @@ describe("the red log of a task coder's DONE", () => {
     assert.ok(runOf(ctx, 1).notes.includes("- proof | sent back | DoD.1, DoD.3"));
   });
 });
+
+describe("the red log in the dispatches of a TDD: required task", () => {
+  it("gives the red log to the coder only", () => {
+    const text = `### T1 - task 1\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: none\nDoD:\n- R1.1: x | test: parses an empty list\nVerify: true\n`;
+    const ctx = fakeCtx({ fs: fakeFs({ "/r/src/a.ts": "a" }), git: fakeGit(["src/a.ts"]) });
+    ctx.tasks = parsePlan(`# T\n\n## Tasks\n\n${text}`).tasks;
+    ctx.state.tasks["1"] = freshTask([], 0);
+    dispatchReady(ctx);
+    const red = `red: ${ctx.work}/blocked/T1.md.red.log`;
+    assert.equal(ctx.out[0].agent, "viber:task-coder");
+    assert.ok(ctx.out[0].lines.includes(red));
+    ctx.out.length = 0;
+    verified(ctx, 1);
+    ctx.fs.writeText(`${ctx.work}/blocked/T1.md.red.log`, "not ok 1 - parses an empty list\nexit=1\n");
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/a.ts");
+    assert.equal(ctx.out[0].agent, "viber:task-reviewer");
+    assert.deepEqual(ctx.out[0].lines.filter((line) => line.startsWith("red:")), []);
+  });
+});
