@@ -14,8 +14,8 @@
 - T10 - Note a stopped Simple test run or fix and go on: todo
 - T11 - Restore a stopped Simple writer's files to HEAD: todo
 - T12 - Restore a stopped Simple extension's out: directory: todo
-- T13 - Stop a named agent on the user's word in the Full flow: done
-- T14 - Stop a named agent on the user's word in the Simple flow: coder
+- T13 - Stop a named agent on the user's word in the Full flow: done d6ead9d
+- T14 - Stop a named agent on the user's word in the Simple flow: done
 
 ## Notes
 
@@ -26,3 +26,9 @@
 ### T13
 
 - decision | a stop naming a step that several agents run (`memory`, `rules`, `qa`, `ext.<name>`) | every running agent of that step matches and is stopped with its own call
+
+### T14
+
+- decision | A message naming the finalizer or the review together with a running agent (R3.2, R3.3 read with R2) | Stop nothing, as R3 states the skill stops nothing when the message names them; the named agent keeps running
+- decision | How a stop line of R3 and R4 is worded (no wording in the spec) | `Nothing stopped.` for R3, `That step already finished.` for R4
+- decision | A message naming a step that is neither running nor finished (no agent matches) | Treated as R3.1: `Nothing stopped.`

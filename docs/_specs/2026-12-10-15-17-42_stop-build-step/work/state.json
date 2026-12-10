@@ -250,7 +250,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "d6ead9d56aa1ef97f11d26e373af81db3a86ab7d",
       "fix": null,
       "previous": null,
       "report": null,
@@ -260,12 +260,12 @@
       ]
     },
     "14": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T14.coder.1",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
@@ -273,7 +273,11 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | A message naming the finalizer or the review together with a running agent (R3.2, R3.3 read with R2) | Stop nothing, as R3 states the skill stops nothing when the message names them; the named agent keeps running",
+        "- decision | How a stop line of R3 and R4 is worded (no wording in the spec) | `Nothing stopped.` for R3, `That step already finished.` for R4",
+        "- decision | A message naming a step that is neither running nor finished (no agent matches) | Treated as R3.1: `Nothing stopped.`"
+      ]
     }
   },
   "close": {
