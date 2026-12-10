@@ -8,13 +8,18 @@
  * changed, whether the commit was made.
  *
  * Contract:
- *   argv   : <session-id> start
+ *   argv   : <session-id> start [<test path>]
  *            <session-id> done [<FILES>]
  *            <session-id> committed
  *            every argument double-quoted by the caller.
  *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
  *            start        : before the first dispatch. No resume: it replaces
  *                           the state an earlier build of the session kept.
+ *            <test path>  : optional, the fixer's failing test, repo-relative;
+ *                           `\` is turned to `/`, a leading `./` and a
+ *                           <root>/ prefix are cut. It is left out of
+ *                           `before`, so `done` hands it to the commit skill
+ *                           like any path the build changed.
  *            done         : the build ended: every stage and the final test
  *                           run returned `DONE`, or a dispatch returned
  *                           `BLOCKED` twice. What it left is committed either
@@ -31,7 +36,8 @@
  *   reads  : git status and HEAD, <dir>/state.json.
  *   writes : <dir> is <root>/.temp/viber/<session-id>/direct/, never committed.
  *            <dir>/state.json : `before` (the repo-relative paths that differed
- *                      from HEAD at `start`: the user's own files), the
+ *                      from HEAD at `start`, bar the <test path>: the user's
+ *                      own files), the
  *                      reported paths, the paths handed to the commit skill,
  *                      HEAD at that moment and `started` (the time of `start`).
  *            git    : nothing: the commit skill commits.

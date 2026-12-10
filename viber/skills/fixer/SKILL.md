@@ -1,7 +1,7 @@
 ---
 name: fixer
-description: Traces a reported bug to its root cause and proves it with a failing test, then hands the diagnosis to the planner - it applies no fix itself. Use whenever the user reports a bug and wants to fix it. Not for a fix the user asked to apply directly, without a plan.
-allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Skill
+description: Traces a reported bug to its root cause and proves it with a failing test, then asks whether to fix it now or through a short plan - it applies no fix itself. Use whenever the user reports a bug and wants to fix it. Not for a fix the user asked to apply directly, without a plan.
+allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Skill, AskUserQuestion
 ---
 
 # Fixer
@@ -20,4 +20,9 @@ Delete the test, tell the user what you checked and why the bug is unproven, sto
 
 ## Red
 
-Tell the user in one sentence the bug, its root cause and the test's path, then invoke the `viber:simple-plan` skill. It carries as settled: the root cause, the test's path, the fix turns that test green without editing it.
+Tell the user in one sentence the bug, its root cause and the test's path, then ask one `AskUserQuestion`, every field in the conversation's language:
+
+- "Short plan -> Build" (Recommended): "Skip the spec: approve a short plan, build in a fresh context". Invoke the `viber:simple-plan` skill.
+- "Build now": "No plan: build in this session from what was settled". Invoke the `viber:implementor` skill.
+
+Either carries as settled: the root cause, the test's path, the fix turns that test green without editing it.

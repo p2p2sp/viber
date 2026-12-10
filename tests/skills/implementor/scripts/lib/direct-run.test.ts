@@ -26,6 +26,14 @@ describe("runDirect", () => {
     assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "null").before, ["mine.ts"]);
   });
 
+  it("start with the fixer's failing test leaves it out of the user's files, so done hands it to the commit skill", () => {
+    const { fs, git, call } = run();
+    git.dirtyPaths.push("tests/a.test.ts");
+    assert.equal(call("start", ".\\tests\\a.test.ts").stdout, "STARTED\n");
+    assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "null").before, ["mine.ts"]);
+    assert.equal(call("done", "").stdout, "SKILL: viber:commit\ntests/a.test.ts\n");
+  });
+
   // Changed on purpose: a file no coder reported is committed with the change.
   it("done: every file the build changed goes to the commit skill, reported or not; committed names the commit and the rest", () => {
     const { git, clock, call } = run();
@@ -75,7 +83,7 @@ describe("runDirect", () => {
     const { fs, git, call } = run();
     assert.deepEqual(call("done"), { stdout: "", stderr: "direct.sh: no build of this session: call 'direct.sh <session-id> start' first\n", exit: 2 });
     assert.equal(runDirect(["..", "start"], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).stderr, "direct.sh: .. is no session id\n");
-    assert.equal(call("start", "x").exit, 2);
+    assert.equal(call("start", "x", "y").exit, 2);
     assert.equal(call("finish").exit, 2);
     // Changed on purpose: a build that could not finish is closed by `done` too, so its files are committed.
     assert.equal(call("stopped").exit, 2);

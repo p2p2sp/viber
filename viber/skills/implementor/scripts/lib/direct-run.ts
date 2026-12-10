@@ -10,7 +10,7 @@ import { changePaths, commitLine, leftLines, pathsOf, runDirty } from "../../../
 import { buildTimeLine } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 
-const USAGE = ["usage: direct.sh <session-id> start", "       direct.sh <session-id> done [<FILES>]", "       direct.sh <session-id> committed"].join("\n");
+const USAGE = ["usage: direct.sh <session-id> start [<test path>]", "       direct.sh <session-id> done [<FILES>]", "       direct.sh <session-id> committed"].join("\n");
 
 export interface Result {
   stdout: string;
@@ -45,7 +45,7 @@ const print = (...out: string[]): Result => ({ stdout: `${out.join("\n")}\n`, st
 export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, tree, now = () => new Date() } = ports;
   const word = argv[1] ?? "";
-  if (!["start", "done", "committed"].includes(word) || argv.length > (word === "done" ? 3 : 2)) return refuse(USAGE);
+  if (!["start", "done", "committed"].includes(word) || argv.length > (word === "committed" ? 2 : 3)) return refuse(USAGE);
   const session = argv[0].trim();
   if (!/^[A-Za-z0-9._-]+$/.test(session) || /^\.+$/.test(session)) return refuse(`direct.sh: ${argv[0]} is no session id`);
   const root = tree.root(rawCwd.replaceAll("\\", "/").replace(/\/$/, ""));
@@ -56,7 +56,10 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
 
   if (word === "start") {
     // No resume: a start replaces what an earlier build of this session kept.
-    const state: State = { before: git.head(root) === null ? null : dirty(), reported: [], paths: [], head: "", started: now().toISOString() };
+    // The fixer's failing test is left out of `before`, so the build's commit takes it.
+    const test = pathsOf(root, argv[2] ?? "")[0];
+    const before = git.head(root) === null ? null : dirty().filter((path) => path !== test);
+    const state: State = { before, reported: [], paths: [], head: "", started: now().toISOString() };
     return save(state) ? print("STARTED") : unsaved();
   }
 

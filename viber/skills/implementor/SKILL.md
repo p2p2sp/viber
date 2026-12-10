@@ -1,6 +1,6 @@
 ---
 name: implementor
-description: Run only by the intent skill.
+description: Run only by the intent and fixer skills.
 allowed-tools: Agent, Skill, TaskCreate, TaskUpdate, TaskList, Bash(${CLAUDE_SKILL_DIR}/scripts/direct.sh:*)
 ---
 
@@ -26,6 +26,10 @@ It is all the sub-agent will know. Carry these lines:
 
 It returns `STATUS: DONE` or `STATUS: BLOCKED`, with `FILES:`, `CHECK:`, a `DEVIATION:` line for each assumed fact it broke and each choice it made where the prompt left one open and, for `BLOCKED`, `REASON:`.
 
+## From the fixer
+
+The root cause, the test's path and "the fix turns that test green without editing it" go to `decisions:` of every stage, the test's path to `changed:` from the first stage on and to `start` as `<test path>`.
+
 ## Returns
 
 A return is interim when the harness note in its completion notification ends with the sentence "the result below may be interim."
@@ -44,13 +48,14 @@ After the last stage returned `DONE`:
 ## Calls
 
 ```
-"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" start
+"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" start ["<test path>"]
 "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" done "<FILES>"
 "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" committed
 ```
 
 - Run each call as that one line, every argument double-quoted, nothing chained.
 - `<session-id>`: the manifest's `<session-id>`.
+- `<test path>`: the fixer's failing test, repo-relative; only when invoked from the fixer.
 - `<FILES>`: the `FILES:` value of every return of this build, joined with commas.
 - Exit 2: show the user its stderr line, run no further call, and say the change is left uncommitted.
 
