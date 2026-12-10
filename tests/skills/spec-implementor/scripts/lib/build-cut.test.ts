@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import { parsePlan } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
-import { cutTask, INTEGRATION_TESTS, readSpec, type Rules, TESTING_STRATEGY, UI_REFERENCES } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-cut.ts";
+import { cutTask, readSpec, type Rules, UI_REFERENCES } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-cut.ts";
 
 const SPEC = "# S\n\n## Requirements\n\n- R1: The screen follows prototype.html.\n- R2: The API answers.\n";
 const PLAN = "# P\n\n## Tasks\n\n### T1 - Screen\nCovers: R2\nUI: forms\n\n### T2 - Api\nCovers: R2\n\n### T3 - Look\nCovers: R1\n";
@@ -131,17 +130,5 @@ describe("cutTask UI references", () => {
 
   it("writes no such section for a task without a UI line", () => {
     assert.doesNotMatch(cut(""), /## UI references/);
-  });
-});
-
-describe("plugin paths", () => {
-  // The test file sits in tests/skills/spec-implementor/scripts/lib, five levels below the repository root that holds viber/.
-  const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url)).replaceAll("\\", "/");
-
-  it("exports the plugin's rule paths, each with / as its only separator", () => {
-    assert.equal(TESTING_STRATEGY, at("../../../../../viber/references/testing-strategy.md"));
-    assert.equal(INTEGRATION_TESTS, at("../../../../../viber/references/integration-tests.md"));
-    assert.equal(UI_REFERENCES, at("../../../../../viber/skills/ui-designer/references"));
-    for (const path of [TESTING_STRATEGY, INTEGRATION_TESTS, UI_REFERENCES]) assert.doesNotMatch(path, /\\/);
   });
 });

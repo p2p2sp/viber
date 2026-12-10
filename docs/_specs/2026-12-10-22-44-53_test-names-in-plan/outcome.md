@@ -9,8 +9,8 @@
 - T5 - Make the coder write exactly the tests the clauses name: done bf6240c
 - T6 - Check named tests in the task review: done e089726
 - T7 - Point the pasted testing strategy at its integration rules: done 0f4c82f
-- T8 - Reword the comment on reading rule texts at build start: done
-- T9 - Delete the build-cut test of the rule path constants: coder
+- T8 - Reword the comment on reading rule texts at build start: done b76f36a
+- T9 - Delete the build-cut test of the rule path constants: done
 
 ## Notes
 
@@ -36,6 +36,10 @@
 
 - decision | Scope of the R15.3 unnamed-test finding on a task with no ` | test:` clause | Applied only where a clause carries ` | test:`, so R16.2 holds: with no named clause no name is compared
 - decision | Match of a named test in the diff | By its title verbatim as passed to `it` or `test`, as plan-writer defines it; an ` (integration)` field names an integration test, which counts as named
+
+### T9
+
+- decision | The describe "plugin paths" held only the removed test | Deleted the whole describe block with its helper, and dropped the imports the block alone used (fileURLToPath, INTEGRATION_TESTS, TESTING_STRATEGY).
 
 ## Phases
 
