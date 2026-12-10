@@ -277,6 +277,12 @@ describe("phases at the end", () => {
     assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", "The build did not finish. To go on from its outcome, run:", "/viber:intent docs/specs/run1/outcome.md"]);
   });
 
+  it("tests STOPPED: the phase is marked built, no sentence about the tests, no unfinished line", () => {
+    const { end, outcome } = ending("STOPPED", "## Phases\n\n### P1 - One\n");
+    assert.match(outcome ?? "", /^### P1 - One \(built\)$/m);
+    assert.deepEqual(end, ["Tasks: 0. With problems: 0.", "Outcome: docs/specs/run1/outcome.md"]);
+  });
+
   // Changed on purpose: a run with a held or skipped task is archived like any other, so docs/_specs is left clean.
   it("a held task: archived, no mark, the intent command last", () => {
     const phases = "## Phases\n\n### P1 - One\n\n### P2 - Two\n";
@@ -374,6 +380,30 @@ describe("final tester", () => {
       ctx.out.map((block) => block.agent),
       ["viber:memory-writer"],
     );
+  });
+
+  it("the word STOPPED: tests STOPPED, the user's stop noted, no repair coder, the writers entered", () => {
+    const git = fakeGit();
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ git, step: "tests" });
+    ctx.state.close.open = ["tests.1"];
+    closeEvent(ctx, "tests.1", "STOPPED", "");
+    assert.equal(ctx.state.close.tests, "STOPPED");
+    assert.equal(ctx.state.close.round, 0);
+    assert.equal(ctx.state.close.step, "writers");
+    assert.deepEqual(ctx.state.close.notes, ["- tests | stopped by the user"]);
+    assert.deepEqual(
+      ctx.out.map((block) => block.agent),
+      ["viber:memory-writer"],
+    );
+  });
+
+  it("facts.md at finalize shows tests: STOPPED", () => {
+    const fs = fakeFs();
+    const ctx = fakeCtx({ fs, step: "finalize" });
+    ctx.state.close.tests = "STOPPED";
+    closeStep(ctx);
+    assert.match(fs.readText(`${WORK}/facts.md`) ?? "", /^tests: STOPPED$/m);
   });
 
   it("a word the script does not know still notes no verdict and leaves tests not run", () => {

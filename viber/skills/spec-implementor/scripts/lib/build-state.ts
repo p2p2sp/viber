@@ -53,7 +53,7 @@ export interface Close {
   overruns: { memory: number; rules: number };
   /** The extension steps finished. */
   ext: number;
-  /** PASS, FAIL, SKIP, or `not run`. */
+  /** PASS, FAIL, SKIP, UNKNOWN, STOPPED (the user stopped the Final test run), or `not run`. */
   tests: string;
   /** True when a task is held or skipped: the run is summed up, never archived. */
   partial: boolean;

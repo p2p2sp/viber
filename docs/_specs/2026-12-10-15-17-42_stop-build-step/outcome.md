@@ -3,8 +3,8 @@
 ## Tasks
 
 - T1 - Hold a stopped task coder's task at once: done 0be12e0
-- T2 - Commit a stopped task review as unreviewed at once: done
-- T3 - Record a stopped Final test run as STOPPED: todo
+- T2 - Commit a stopped task review as unreviewed at once: done 80f659a
+- T3 - Record a stopped Final test run as STOPPED: done
 - T4 - Note a stopped repair coder of the tests: todo
 - T5 - Note a stopped final review and run the tests: todo
 - T6 - Note a stopped final fix and commit nothing: todo

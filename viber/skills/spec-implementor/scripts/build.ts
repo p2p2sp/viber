@@ -58,8 +58,8 @@
  *                      (a final-review fix coder: on any return); the line `Issue: <#n or link>` under its
  *                      title when the run has an issue; the spec's `## Phases`
  *                      section verbatim at its end when the spec has one. A
- *                      run whose every task is done and whose tests are PASS
- *                      or SKIP appends ` (built)` at `end` to the first
+ *                      run whose every task is done and whose tests are PASS,
+ *                      SKIP or STOPPED appends ` (built)` at `end` to the first
  *                      `### P<n> - <title>` heading of that section without it;
  *                      any other run leaves it unmarked.
  *            <work>/state.json     : the run between two calls: `base` (HEAD
@@ -184,7 +184,7 @@
  *            out), `Outcome: <path>`, and last `/viber:intent <path of
  *            outcome.md>`, when that ` (built)` left a phase heading without
  *            it or the run is not clean (a held or skipped task, tests other
- *            than PASS or SKIP): the next intent run goes on from the outcome,
+ *            than PASS, SKIP or STOPPED): the next intent run goes on from the outcome,
  *            no step is handed to the user. The line before it says why: `The
  *            build did not finish. To go on from its outcome, run:` for a run
  *            not clean, `Phase P<n> is built. Left to build: P<m> - <title>.
@@ -262,7 +262,11 @@
  *                       the result:` and the text of `report:` in the outcome,
  *                       opens no repair round and enters the writers: such a
  *                       run is not clean, no ` (built)`, and `END` says `The
- *                       test result could not be read.`.
+ *                       test result could not be read.`. Its word `STOPPED`
+ *                       (the user stopped it) sets `tests` to `STOPPED`, notes
+ *                       `- tests | stopped by the user`, opens no repair round
+ *                       and enters the writers: such a run is clean like one
+ *                       with `SKIP`, and `END` says nothing of the tests.
  *              memory : sent when the run changed a file. The body names
  *                       `spec:`, `notes:`, `changes:` and `suggest:`. The net growth in
  *                       bytes of the nodes and sections below the root against

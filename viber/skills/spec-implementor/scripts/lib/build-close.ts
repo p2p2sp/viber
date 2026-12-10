@@ -165,7 +165,7 @@ function facts(ctx: Ctx): string {
  * loses its work files, moves from docs/<runs>/ to docs/<specifications>/ (one
  * lying elsewhere, or whose archive exists, stays in place), leaving no empty
  * docs/<runs>/, and is committed: no run stays behind for a user to resume. A
- * clean one (every task done, its tests PASS or SKIP) first marks its phase
+ * clean one (every task done, its tests PASS, SKIP or STOPPED) first marks its phase
  * built in the outcome. A phase left, or a run that is not clean, adds a line
  * saying why and `/viber:intent <outcome>` last: the next intent run goes on
  * from the outcome.
@@ -184,7 +184,7 @@ function end(ctx: Ctx): void {
   const refused = (): string => `Git refused the commit: ${rel(ctx, dir)} is left uncommitted.`;
   // A clean run marks its phase built, before the archive commit takes the outcome. Any other leaves it unbuilt: the next intent run would otherwise skip it.
   const outcome = `${dir}/outcome.md`;
-  const clean = !close.partial && (close.tests === "PASS" || close.tests === "SKIP");
+  const clean = !close.partial && (close.tests === "PASS" || close.tests === "SKIP" || close.tests === "STOPPED");
   const built = clean ? markBuilt(ctx.fs.readText(outcome) ?? "") : null;
   if (built !== null) ctx.fs.writeText(outcome, built.text);
   if (inRepo(ctx)) {
@@ -319,6 +319,12 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     const found = readFindings(ctx.fs.readText(`${work}/review/tests.md`) ?? "");
     if (word === "PASS" || word === "SKIP") {
       close.tests = word;
+      return enter(ctx, "writers");
+    }
+    if (word === "STOPPED") {
+      // The user stopped the tester: the tests are unknown to the build, no repair coder is sent, the run stays clean.
+      close.tests = "STOPPED";
+      note(ctx, "- tests | stopped by the user");
       return enter(ctx, "writers");
     }
     if (word === "UNKNOWN") {
