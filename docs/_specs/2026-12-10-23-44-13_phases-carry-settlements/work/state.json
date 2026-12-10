@@ -10,7 +10,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "5ec1ee78867d25dd2335295aaba20d1aac18d0e2",
       "fix": null,
       "previous": null,
       "report": null,
@@ -20,12 +20,12 @@
       ]
     },
     "2": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T2.coder.1",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
@@ -33,7 +33,9 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | DoD.3 bullet \"A split change\" said \"checked by spec-check.sh\" for the section of both skills, but only the spec skill's copy reaches spec-check.sh (simple-plan has no spec check) | the sentence now says the spec skill's copy is checked by spec-check.sh, and names the source as the confirmed understanding"
+      ]
     },
     "3": {
       "state": "done",
