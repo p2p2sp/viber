@@ -2,13 +2,13 @@
 
 ## Tasks
 
-- T1 - Ask the spec for per-case values of a decision: done
+- T1 - Ask the spec for per-case values of a decision: done 1cf078b
 - T2 - Make plan.sh check hold DoD clauses to the test field: coder
-- T3 - Have plans state values and name the test of each clause: coder
+- T3 - Have plans state values and name the test of each clause: done
 - T4 - Fail plans on test marks, layers, values and names alone: done a87fc4d
 - T5 - Make the coder write exactly the tests the clauses name: coder
 - T6 - Check named tests in the task review: coder
-- T7 - Point the pasted testing strategy at its integration rules: todo
+- T7 - Point the pasted testing strategy at its integration rules: coder
 - T8 - Reword the comment on reading rule texts at build start: todo
 - T9 - Delete the build-cut test of the rule path constants: todo
 
@@ -18,6 +18,10 @@
 
 - decision | Integration test of the task (Tests: composite) | none beyond the composite tests of spec-check.test.ts, which run the real spec-check.sh as a child process (the Seam)
 - decision | Form of the case sub-items in spec-writer and spec-reviewer | the template's shape R<n>.<k>: <input or state with a concrete value> -> <result>, with a case the I lines leave open ending in [?]
+
+### T3
+
+- decision | Title of a test the task writes or runs in a `| test:` field | A test the task writes gets a new title unique within its test files; one it only runs keeps its title from the tests map (plan-writer Text section).
 
 ### T4
 
