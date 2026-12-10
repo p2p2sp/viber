@@ -2,7 +2,7 @@
 
 ## Tasks
 
-- T1 - Hold a stopped task coder's task at once: review
+- T1 - Hold a stopped task coder's task at once: done
 - T2 - Commit a stopped task review as unreviewed at once: todo
 - T3 - Record a stopped Final test run as STOPPED: todo
 - T4 - Note a stopped repair coder of the tests: todo
@@ -15,13 +15,14 @@
 - T11 - Restore a stopped Simple writer's files to HEAD: todo
 - T12 - Restore a stopped Simple extension's out: directory: todo
 - T13 - Stop a named agent on the user's word in the Full flow: done d6ead9d
-- T14 - Stop a named agent on the user's word in the Simple flow: done
+- T14 - Stop a named agent on the user's word in the Simple flow: done fa0c4c7
 
 ## Notes
 
 ### T1
 
 - decision | a STOPPED return of a task reviewer (R16 names the coder only) | left as it was: reads as no report, like LOST
+- Minor | tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts:46 | Leftover: the test "a coder returning BLOCKED the first time is still sent once more" proves no DoD clause of T1 (it checks the existing BLOCKED retry, which passed in the red log before the code)
 
 ### T13
 

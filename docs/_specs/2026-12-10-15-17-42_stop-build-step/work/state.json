@@ -2,12 +2,12 @@
   "base": "b89f4e6e707d0256fa50627d60831e9631157e76",
   "tasks": {
     "1": {
-      "state": "review",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 2,
-      "open": "T1.review.2",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
@@ -16,7 +16,8 @@
       "report": "review/T1-2.md",
       "why": "",
       "notes": [
-        "- decision | a STOPPED return of a task reviewer (R16 names the coder only) | left as it was: reads as no report, like LOST"
+        "- decision | a STOPPED return of a task reviewer (R16 names the coder only) | left as it was: reads as no report, like LOST",
+        "- Minor | tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts:46 | Leftover: the test \"a coder returning BLOCKED the first time is still sent once more\" proves no DoD clause of T1 (it checks the existing BLOCKED retry, which passed in the red log before the code)"
       ]
     },
     "2": {
@@ -268,7 +269,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "fa0c4c70b1e5ba5c5f8e1df8015a18f421a48d94",
       "fix": null,
       "previous": null,
       "report": null,

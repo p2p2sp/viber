@@ -193,6 +193,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       const finished = finishCommits(ctx, read.split("\n"));
       before = before.filter((line) => !finished.some((num) => new RegExp(`^\\S+ \\| T${num}( \\[TDD\\])? - `).test(line)));
       const id = argv[1].trim();
+      // Any return word goes on as it is to the task loop or the close step that awaits the id: DONE, BLOCKED, LOST, STOPPED (the user stopped the agent), PASS, FAIL and the rest.
       const word = argv[2].trim().toUpperCase();
       const owner = /^T(\d+)\./.exec(id);
       if (owner) taskEvent(ctx, Number(owner[1]), id, word, argv[3] ?? "");

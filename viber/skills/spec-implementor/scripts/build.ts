@@ -33,7 +33,9 @@
  *                      <plan> is then <spec dir>/plan.md.
  *            <id>    : the `id:` of the block that sent the agent returning.
  *            <WORD>  : the word of the `STATUS:` or `VERDICT:` line of its
- *                      return, `LOST` when it returned none.
+ *                      return, `LOST` when it returned none, `STOPPED` when
+ *                      the user stopped the agent (the skill sends it for an
+ *                      agent it stopped with TaskStop at the user's word).
  *            <FILES> : the value of its `FILES:` line, when it returned one:
  *                      repo-relative paths separated by commas.
  *            A return no step awaits (a repeat, an unknown id) changes nothing
@@ -210,6 +212,10 @@
  *                       close commits it, see git). A
  *                       failed check, `BLOCKED` and `LOST` each send the coder
  *                       once more; the second in a row holds the task.
+ *                       `STOPPED` holds the task at once, with the reason
+ *                       `stopped by the user` and no second try: every task
+ *                       running after it is skipped and the independent tasks
+ *                       go on.
  *              review : every task but `TDD: none (no-runtime)` is reviewed.
  *                       The report decides, the word only helps: its Critical
  *                       lines holding all five fields become the fix file, and

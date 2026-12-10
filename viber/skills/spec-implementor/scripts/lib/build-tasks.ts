@@ -18,6 +18,9 @@ const MAX_ROUNDS = 2;
 // Reviews that may return nothing before the task is committed unreviewed.
 const MAX_LOST = 2;
 
+// The reason a task is held when the user stopped its coder.
+const STOPPED_WHY = "stopped by the user";
+
 const flying = (ctx: Ctx): Task[] => ctx.tasks.filter((task) => ["coder", "review"].includes(runOf(ctx, task.num).state));
 
 /** A task that changes no runtime behaviour has nothing a review could prove. */
@@ -219,6 +222,8 @@ export function finishCommits(ctx: Ctx, log: string[]): number[] {
 
 function coderBack(ctx: Ctx, task: Task, word: string, files: string): void {
   const run = runOf(ctx, task.num);
+  // The user stopped the coder: its task is held at once, with no second try.
+  if (word === "STOPPED") return hold(ctx, task, STOPPED_WHY, "");
   if (word !== "DONE") return retry(ctx, task, word === "BLOCKED" ? "coder blocked" : "coder lost");
   const wrong = treeCheck(ctx, task, files);
   if (wrong.length > 0) {
