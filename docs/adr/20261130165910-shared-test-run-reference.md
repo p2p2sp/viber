@@ -7,3 +7,5 @@ Four agents in the three build flows run test or build commands: the final teste
 Rejected: the same text copied into each of the four agent files, kept in step by a `change together` line - this was the recommended option, and it needs no `refs:` line in any brief.
 
 Consequences: an agent only follows the rules if its brief carries `refs:` and it reads the file, so a new agent that runs tests needs both a `refs:` line from its script and a pointer to the reference; going back to copied text means editing all four agents and the briefs of three flows.
+
+Addendum (2026-12-10): the per-task reviewer now checks UI only and runs no test or build command, so three agents follow the shared reference: the final tester, the task coder and the simple coder.
