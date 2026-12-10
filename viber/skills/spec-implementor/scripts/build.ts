@@ -279,6 +279,15 @@
  *                       coder was stopped by the user:` and the failures of
  *                       `fix/tests-<round>.md`, commits nothing, leaves `tests`
  *                       `FAIL` (the run is not clean) and enters the writers.
+ *                       The word `STOPPED` of a writer of the trio (`memory.`,
+ *                       `rules.`, `qa.`; the user stopped it) is told by the id:
+ *                       whatever it reported is ignored, nothing is committed
+ *                       or posted to the issue, `- <memory|rules|qa> | stopped by
+ *                       the user` is noted and its paths are restored to HEAD,
+ *                       none of `before`: the memory nodes, the rules, and
+ *                       <spec dir>/qa.md and qa.e2e.md. The other writers finish
+ *                       as usual and the extensions follow the last return. A
+ *                       stopped writer alone leaves the run clean.
  *              memory : sent when the run changed a file. The body names
  *                       `spec:`, `notes:`, `changes:` and `suggest:`. The net growth in
  *                       bytes of the nodes and sections below the root against

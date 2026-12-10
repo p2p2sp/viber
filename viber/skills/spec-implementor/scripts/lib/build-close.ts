@@ -13,7 +13,7 @@ import { readFiles } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { commitRun, decisionsOf, inRepo, leftOf, markBuilt, named, nextPhase, phaseLeftLine, rel, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
+import { commitRun, decisionsOf, inRepo, leftOf, markBuilt, named, nextPhase, ownDirty, phaseLeftLine, rel, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -376,7 +376,8 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
 function trioEvent(ctx: Ctx, id: string, word: string, files: string): void {
   // A return awaited under a state written before the joint step: its counters start here.
   ctx.state.close.overruns ??= { memory: 0, rules: 0 };
-  if (id.startsWith("memory.")) limitedEvent(ctx, MEMORY, word, files);
+  if (word === "STOPPED") return stoppedWriter(ctx, id);
+  if (id.startsWith("memory."))limitedEvent(ctx, MEMORY, word, files);
   else if (id.startsWith("rules.")) limitedEvent(ctx, RULES, word, files);
   else if (word === "WRITTEN") {
     // Of the run directory only the two scenario files: another writer's work in flight never rides along.
@@ -386,6 +387,18 @@ function trioEvent(ctx: Ctx, id: string, word: string, files: string): void {
     // Only a reported qa.md that HEAD holds as it stands: a refused commit posts nothing, qa.e2e.md never.
     if (ctx.issue !== null && readFiles(ctx, files).paths.includes(qa) && ctx.git.holds(ctx.root, qa) && ctx.git.dirty(ctx.root, [qa]).length === 0) postQa(ctx, qa);
   } else if (word !== "NONE") note(ctx, `- qa | the writer returned ${word}`);
+}
+
+/**
+ * The user stopped a writer of the trio: whatever it reported is ignored, nothing is committed or posted, its paths
+ * (the memory nodes, the rules, `qa.md` and `qa.e2e.md` beside the spec), none of `before`, are restored to HEAD.
+ */
+function stoppedWriter(ctx: Ctx, id: string): void {
+  const name = id.slice(0, id.indexOf("."));
+  const dir = rel(ctx, ctx.specDir);
+  const paths = name === "memory" ? memoryPaths(ctx) : name === "rules" ? rulesPaths(ctx) : ownDirty(ctx, [`${dir}/qa.md`, `${dir}/qa.e2e.md`]);
+  note(ctx, `- ${name} | stopped by the user`);
+  if (!ctx.git.restore(ctx.root, paths)) note(ctx, `- ${name} | restore to HEAD failed, the files are left in the tree`);
 }
 
 /** The return of a limited writer. Over its limit, it is sent back once, on its own counter; a second overrun restores its files to HEAD, none of `before`. */

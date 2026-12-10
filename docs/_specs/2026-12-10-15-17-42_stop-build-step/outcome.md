@@ -8,11 +8,11 @@
 - T4 - Note a stopped repair coder of the tests: done da02378
 - T5 - Note a stopped final review and run the tests: done b4afcf5
 - T6 - Note a stopped final fix and commit nothing: done 57a4a1f
-- T7 - Restore a stopped close writer's files to HEAD: coder
+- T7 - Restore a stopped close writer's files to HEAD: done
 - T8 - Restore only a stopped extension's out: directory: todo
 - T9 - Close the Simple run on a stopped stage coder: done 946adce
-- T10 - Note a stopped Simple test run or fix and go on: done
-- T11 - Restore a stopped Simple writer's files to HEAD: todo
+- T10 - Note a stopped Simple test run or fix and go on: done fa45726
+- T11 - Restore a stopped Simple writer's files to HEAD: coder
 - T12 - Restore a stopped Simple extension's out: directory: todo
 - T13 - Stop a named agent on the user's word in the Full flow: done d6ead9d
 - T14 - Stop a named agent on the user's word in the Simple flow: done fa0c4c7
@@ -28,6 +28,11 @@
 
 - decision | a stopped reviewer where a report with findings already exists (R17 says committed at once) | STOPPED is checked before the report is read: committed unreviewed, the report ignored
 - Minor | tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts:115 | Test proves no DoD clause: "a stop return for an id the task does not await changes nothing" asserts the pre-existing guard of `taskEvent` (`if (task === undefined || runOf(ctx, num).open !== id) return;`, build-tasks.ts:283), already proven by the same-named test at line 60, and passes in the red log before the code.
+
+### T7
+
+- decision | Whether a stopped memory or rules writer's suggestion or rules notes file still reaches the outcome | No: a stopped writer returned nothing, so only the stop line is noted
+- decision | A failed restore of a stopped writer's paths | Noted as `- <name> | restore to HEAD failed, the files are left in the tree`, as for an overrun
 
 ### T9
 

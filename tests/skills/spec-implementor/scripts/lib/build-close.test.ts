@@ -185,6 +185,71 @@ describe("rules writer", () => {
   });
 });
 
+describe("a stopped writer of the trio", () => {
+  const DIR = "docs/_specs/run1";
+
+  it("memory: notes the stop, restores the nodes to HEAD but a file of before, commits nothing, no extension while another writer is awaited", () => {
+    const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(100), "src/CLAUDE.md": "b".repeat(100) }, ["lib/CLAUDE.md", "src/CLAUDE.md"], {}, ["src/CLAUDE.md"]);
+    closeEvent(ctx, "memory.1", "STOPPED", "lib/CLAUDE.md");
+    assert.deepEqual(ctx.state.close.notes, ["- memory | stopped by the user"]);
+    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
+    assert.deepEqual(ctx.git.commits, []);
+    assert.deepEqual(ctx.out, []);
+    assert.equal(ctx.state.close.step, "writers");
+    assert.deepEqual(ctx.state.close.open, ["qa.2"]);
+  });
+
+  it("rules: notes the stop, restores the rules to HEAD but a file of before, commits nothing", () => {
+    const ctx = awaiting("rules.1", { [`${V}/a.md`]: "a".repeat(50), [`${V}/user.md`]: "u" }, [`${V}/a.md`, `${V}/user.md`], {}, [`${V}/user.md`]);
+    closeEvent(ctx, "rules.1", "STOPPED", `${V}/a.md`);
+    assert.deepEqual(ctx.state.close.notes, ["- rules | stopped by the user"]);
+    assert.deepEqual(ctx.git.restores, [[`${V}/a.md`]]);
+    assert.deepEqual(ctx.git.commits, []);
+    assert.deepEqual(ctx.out, []);
+  });
+
+  it("qa: notes the stop, restores qa.md and qa.e2e.md, commits and posts nothing", () => {
+    const ctx = awaiting("qa.2", { [`${DIR}/qa.md`]: "q", [`${DIR}/qa.e2e.md`]: "e" }, [`${DIR}/qa.md`, `${DIR}/qa.e2e.md`], {});
+    ctx.state.close.open = ["qa.2", "memory.1"];
+    ctx.issue = "7";
+    closeEvent(ctx, "qa.2", "STOPPED", `${DIR}/qa.md`);
+    assert.deepEqual(ctx.state.close.notes, ["- qa | stopped by the user"]);
+    assert.deepEqual(ctx.git.restores, [[`${DIR}/qa.md`, `${DIR}/qa.e2e.md`]]);
+    assert.deepEqual(ctx.git.commits, []);
+    assert.deepEqual(ctx.out, []);
+  });
+
+  it("the other writer returns as today, then the extensions step is entered once", () => {
+    const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(100), [`${ROOT}/.claude/agents/ext.md`]: "agent", [`${ROOT}/.claude/viber.yml`]: "build:\n  extensions:\n    ext:\n" }, ["lib/CLAUDE.md"], {});
+    closeEvent(ctx, "qa.2", "STOPPED", "");
+    assert.deepEqual(ctx.out, []);
+    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
+    assert.deepEqual(ctx.git.commits, [{ message: "docs(viber): project memory", paths: ["lib/CLAUDE.md", ...RUN_FILES] }]);
+    assert.equal(ctx.state.close.step, "extensions");
+    assert.deepEqual(ctx.out.map((block) => block.id), ["ext.ext.3"]);
+  });
+
+  it("every writer stopped: the extensions step is entered at the last return", () => {
+    const ctx = awaiting("memory.1", {}, [], {});
+    closeEvent(ctx, "memory.1", "STOPPED", "");
+    closeEvent(ctx, "qa.2", "STOPPED", "");
+    assert.equal(ctx.state.close.step, "finalize");
+    assert.deepEqual(ctx.state.close.notes, ["- memory | stopped by the user", "- qa | stopped by the user"]);
+  });
+
+  it("every task done, tests PASS, a writer stopped: the phase is marked built", () => {
+    const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n\n## Phases\n\n### P1 - One\n" });
+    const ctx = fakeCtx({ fs, step: "writers" });
+    ctx.state.close.open = ["memory.1"];
+    ctx.state.close.tests = "PASS";
+    closeEvent(ctx, "memory.1", "STOPPED", "");
+    ctx.state.close.open = ["finalize.1"];
+    closeEvent(ctx, "finalize.1", "DONE", "");
+    assert.match(fs.files.get(`${ROOT}/docs/specs/run1/outcome.md`) ?? "", /^### P1 - One \(built\)$/m);
+    assert.deepEqual(ctx.state.close.end, ["Tasks: 0. With problems: 0.", "Outcome: docs/specs/run1/outcome.md"]);
+  });
+});
+
 describe("a state written before close.overruns", () => {
   for (const [id, file, size, agent] of [
     ["memory.1", "lib/CLAUDE.md", 700, "viber:memory-writer"],
