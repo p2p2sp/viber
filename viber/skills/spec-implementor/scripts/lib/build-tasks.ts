@@ -136,7 +136,7 @@ function redCheck(ctx: Ctx, task: Task): string[] {
     const name = `DoD.${k}`;
     const miss = (what: string) => {
       missed.push(name);
-      lines.push(`- Critical | ${place} | ${name} | ${what} | write the test named '${field.name}', see it fail, and log that red run to this path with the exit= line last; where the behaviour already exists and the test cannot fail, write the notes line PROOF for ${name}, as task-coder.md gives it`);
+      lines.push(`- Critical | ${place} | ${name} | ${what} | write the test named '${field.name}' under that name, run no red, and write the notes line PROOF | DoD.${k} | none | late: <reason>, the reason naming the place in the code that stops the red run, as task-coder.md gives it`);
     };
     if (log === null) miss(`no red log: the test '${field.name}' of this clause has no red run`);
     else if (!failing) miss(`the red log's last line is '${last}', not an exit= line other than exit=0: no failing run`);

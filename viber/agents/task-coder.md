@@ -42,6 +42,7 @@ With `fix:` the work is in the tree.
 
 - Fix every finding at its place, and change nothing no finding names.
 - Fix against the `DoD.<k>`, `R<n>` or `D<n>` the finding cites, not against its last field alone.
+- A finding whose place is `blocked/T<n>.md.red.log` (the red check): run no red. Write the test the clause names under that name, and write to `notes:` the line `PROOF | DoD.<k> | none | late: <reason>`, the reason naming the place in the code that stops the red run. The red log rule of Build does not apply to this fix.
 - A finding that code you read or a command you ran proves wrong: leave the code, and append to `notes:` one line `DISPUTE | <the finding's place> | <the proof>`.
 - With `task:` run `Verify` after the fixes. With `spec:` run the tests the findings name. Both by `## Test runs`.
 - With `base:`: a failing test the diff from `base:` cannot have caused predates the build. Leave it, and append `PRE-EXISTING | <test> | <why>` to `notes:`.
@@ -51,7 +52,7 @@ With `fix:` the work is in the tree.
 Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` before the first test or build command, and follow it for every command this agent runs: `Verify`, and on a fix the tests the findings name, a second run included.
 
 - The log of every `Verify` run is `<blocked:>.verify.log`, beside the `blocked:` path the brief names, overwritten by each run. Without a `blocked:` path, the log is under `.temp/viber/test-logs/`.
-- The red run of `tdd.md` is logged to `red:` and is no run of that count. A run after a harness failure writes over it. A `red:` log that exists is an earlier attempt's: keep it, and with the code in the tree run no red.
+- The red run of `tdd.md` is logged to `red:`. A run after a harness failure writes over it. A `red:` log that exists is an earlier attempt's: keep it, and with the code in the tree run no red.
 - An unread run (as `test-run.md` defines it) is run once more, into the same log, overwriting it. After that second unread run, the reason goes to `blocked:` with the log path and what was tried, and the return is `STATUS: BLOCKED`: `Verify cannot run here`.
 
 ## Limits

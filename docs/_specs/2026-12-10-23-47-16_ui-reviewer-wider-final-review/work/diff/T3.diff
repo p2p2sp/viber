@@ -1,0 +1,74 @@
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts b/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
+index 258fe83e..cfd18db4 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
+@@ -393,7 +393,21 @@ describe("the red log of a task coder's DONE", () => {
+       assert.equal(runOf(ctx, 1).fix, "fix/T1-check.md");
+       const lines = (ctx.fs.readText(`${ctx.work}/fix/T1-check.md`) ?? "").split("\n").filter((line) => line !== "");
+       assert.equal(lines.length, 1);
+-      assert.match(lines[0], /^- Critical \| [^|]+ \| DoD\.1 \| [^|]+ \| [^|]+$/);
++      // Changed on purpose: the fix field now holds the notes line's own pipes (R17).
++      assert.match(lines[0], /^- Critical \| [^|]+ \| DoD\.1 \| [^|]+ \| .+$/);
++    }
++  });
++
++  it("tells the fix of a red-check miss to write the named test, run no red and write a late PROOF", () => {
++    for (const log of [null, "ok 1 - parses an empty list\nexit=0\n", "parses an empty list\nok\n"]) {
++      const ctx = redCoding([clause]);
++      if (log !== null) ctx.fs.writeText(redOf(ctx), log);
++      done(ctx);
++      const fix = ctx.fs.readText(`${ctx.work}/fix/T1-check.md`) ?? "";
++      assert.ok(fix.includes("write the test named 'parses an empty list' under that name"));
++      assert.ok(fix.includes("run no red"));
++      assert.ok(fix.includes("PROOF | DoD.1 | none | late: <reason>"));
++      assert.doesNotMatch(fix, /see it fail|log that red run/);
+     }
+   });
+ 
+diff --git a/viber/agents/task-coder.md b/viber/agents/task-coder.md
+index 590c00eb..c868a3d9 100644
+--- a/viber/agents/task-coder.md
++++ b/viber/agents/task-coder.md
+@@ -42,6 +42,7 @@ With `fix:` the work is in the tree.
+ 
+ - Fix every finding at its place, and change nothing no finding names.
+ - Fix against the `DoD.<k>`, `R<n>` or `D<n>` the finding cites, not against its last field alone.
++- A finding whose place is `blocked/T<n>.md.red.log` (the red check): run no red. Write the test the clause names under that name, and write to `notes:` the line `PROOF | DoD.<k> | none | late: <reason>`, the reason naming the place in the code that stops the red run. The red log rule of Build does not apply to this fix.
+ - A finding that code you read or a command you ran proves wrong: leave the code, and append to `notes:` one line `DISPUTE | <the finding's place> | <the proof>`.
+ - With `task:` run `Verify` after the fixes. With `spec:` run the tests the findings name. Both by `## Test runs`.
+ - With `base:`: a failing test the diff from `base:` cannot have caused predates the build. Leave it, and append `PRE-EXISTING | <test> | <why>` to `notes:`.
+@@ -51,7 +52,7 @@ With `fix:` the work is in the tree.
+ Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` before the first test or build command, and follow it for every command this agent runs: `Verify`, and on a fix the tests the findings name, a second run included.
+ 
+ - The log of every `Verify` run is `<blocked:>.verify.log`, beside the `blocked:` path the brief names, overwritten by each run. Without a `blocked:` path, the log is under `.temp/viber/test-logs/`.
+-- The red run of `tdd.md` is logged to `red:` and is no run of that count. A run after a harness failure writes over it. A `red:` log that exists is an earlier attempt's: keep it, and with the code in the tree run no red.
++- The red run of `tdd.md` is logged to `red:`. A run after a harness failure writes over it. A `red:` log that exists is an earlier attempt's: keep it, and with the code in the tree run no red.
+ - An unread run (as `test-run.md` defines it) is run once more, into the same log, overwriting it. After that second unread run, the reason goes to `blocked:` with the log path and what was tried, and the return is `STATUS: BLOCKED`: `Verify cannot run here`.
+ 
+ ## Limits
+diff --git a/viber/references/tdd.md b/viber/references/tdd.md
+index 3a3624de..534c3f23 100644
+--- a/viber/references/tdd.md
++++ b/viber/references/tdd.md
+@@ -6,7 +6,7 @@ Build the behaviour test-first at the seams you were given: the unit and composi
+ 
+ - Tests first: write every unit and composite test before any production code, never from the code: the test each ` | test: <name>` field names and no other, or, on a task with no such field, the tests its `DoD` clauses need. A stub that only lets the tests compile or import is not production code.
+ - One red run before the code: run `Verify` and see each new test fail on an assertion about the missing behaviour. A typo, import or harness failure is not red: fix it and run again.
+-- A named unit or composite test that cannot fail on the code before the change because the behaviour already exists gets no red entry: write the line `PROOF | DoD.<k> | none | <reason>` to the notes file your brief names, the reason naming that place in the code. Never use it for any other cause, a test you could not get red included.
++- A named unit or composite test that cannot fail on the code before the change because the behaviour already exists gets no red entry: write the line `PROOF | DoD.<k> | none | <reason>` to the notes file your brief names, the reason naming that place in the code. Never use it for any other cause, a test you could not get red included. The cause `late:` (`PROOF | DoD.<k> | none | late: <reason>`) is allowed only in the fix of a red-check finding, where no red run is made (`task-coder.md`).
+ - The red run holds no integration test: where `Verify` runs one, narrow the red run to the unit and composite tests. A task with no unit or composite test has no red run.
+ - A new test that passes on the red run proves nothing: correct it until it fails, or drop it. Keep one only where its clause says a behaviour stays as it is.
+ - The red run is logged where your brief names it. Never delete or rename that log.
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-tasks.ts b/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
+index 5cee91ab..11be746c 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
+@@ -136,7 +136,7 @@ function redCheck(ctx: Ctx, task: Task): string[] {
+     const name = `DoD.${k}`;
+     const miss = (what: string) => {
+       missed.push(name);
+-      lines.push(`- Critical | ${place} | ${name} | ${what} | write the test named '${field.name}', see it fail, and log that red run to this path with the exit= line last; where the behaviour already exists and the test cannot fail, write the notes line PROOF for ${name}, as task-coder.md gives it`);
++      lines.push(`- Critical | ${place} | ${name} | ${what} | write the test named '${field.name}' under that name, run no red, and write the notes line PROOF | DoD.${k} | none | late: <reason>, the reason naming the place in the code that stops the red run, as task-coder.md gives it`);
+     };
+     if (log === null) miss(`no red log: the test '${field.name}' of this clause has no red run`);
+     else if (!failing) miss(`the red log's last line is '${last}', not an exit= line other than exit=0: no failing run`);

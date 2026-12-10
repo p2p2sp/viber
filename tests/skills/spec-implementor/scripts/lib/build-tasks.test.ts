@@ -393,7 +393,21 @@ describe("the red log of a task coder's DONE", () => {
       assert.equal(runOf(ctx, 1).fix, "fix/T1-check.md");
       const lines = (ctx.fs.readText(`${ctx.work}/fix/T1-check.md`) ?? "").split("\n").filter((line) => line !== "");
       assert.equal(lines.length, 1);
-      assert.match(lines[0], /^- Critical \| [^|]+ \| DoD\.1 \| [^|]+ \| [^|]+$/);
+      // Changed on purpose: the fix field now holds the notes line's own pipes (R17).
+      assert.match(lines[0], /^- Critical \| [^|]+ \| DoD\.1 \| [^|]+ \| .+$/);
+    }
+  });
+
+  it("tells the fix of a red-check miss to write the named test, run no red and write a late PROOF", () => {
+    for (const log of [null, "ok 1 - parses an empty list\nexit=0\n", "parses an empty list\nok\n"]) {
+      const ctx = redCoding([clause]);
+      if (log !== null) ctx.fs.writeText(redOf(ctx), log);
+      done(ctx);
+      const fix = ctx.fs.readText(`${ctx.work}/fix/T1-check.md`) ?? "";
+      assert.ok(fix.includes("write the test named 'parses an empty list' under that name"));
+      assert.ok(fix.includes("run no red"));
+      assert.ok(fix.includes("PROOF | DoD.1 | none | late: <reason>"));
+      assert.doesNotMatch(fix, /see it fail|log that red run/);
     }
   });
 
