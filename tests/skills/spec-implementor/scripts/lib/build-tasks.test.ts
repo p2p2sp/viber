@@ -200,7 +200,8 @@ describe("the Verify log of a task coder", () => {
     const reviewedTask = coding("required");
     verified(reviewedTask, 1);
     taskEvent(reviewedTask, 1, "T1.coder.1", "DONE", "src/a.ts");
-    assert.equal(reviewedTask.out[0].agent, "viber:task-reviewer");
+    // Changed on purpose: the per-task reviewer is now ui-reviewer.
+    assert.equal(reviewedTask.out[0].agent, "viber:ui-reviewer");
   });
 
   it("checks the Verify log on every DONE return", () => {
@@ -336,7 +337,8 @@ describe("the red log of a task coder's DONE", () => {
     const ctx = redCoding([clause]);
     ctx.fs.writeText(redOf(ctx), "not ok 1 - parses an empty list\nexit=1\n");
     done(ctx);
-    assert.equal(ctx.out[0].agent, "viber:task-reviewer");
+    // Changed on purpose: the per-task reviewer is now ui-reviewer.
+    assert.equal(ctx.out[0].agent, "viber:ui-reviewer");
     assert.equal(ctx.fs.readText(`${ctx.work}/fix/T1-check.md`), null);
   });
 
@@ -364,14 +366,16 @@ describe("the red log of a task coder's DONE", () => {
   it("skips integration clauses and clauses without a test field", () => {
     const ctx = redCoding(["R2: saves | test: saves the row (integration)", "R3: plain clause", "R4: nothing to test (no test)"]);
     done(ctx);
-    assert.equal(ctx.out[0].agent, "viber:task-reviewer");
+    // Changed on purpose: the per-task reviewer is now ui-reviewer.
+    assert.equal(ctx.out[0].agent, "viber:ui-reviewer");
   });
 
   it("takes a PROOF line in place of the red log entry", () => {
     const ctx = redCoding([clause]);
     ctx.fs.writeText(`${ctx.work}/notes/T1.md`, "PROOF | DoD.1 | none | the guard exists at parse.ts:40\n");
     done(ctx);
-    assert.equal(ctx.out[0].agent, "viber:task-reviewer");
+    // Changed on purpose: the per-task reviewer is now ui-reviewer.
+    assert.equal(ctx.out[0].agent, "viber:ui-reviewer");
     // A PROOF line for another clause stands in for nothing.
     const other = redCoding([clause]);
     other.fs.writeText(`${other.work}/notes/T1.md`, "PROOF | DoD.2 | none | the guard exists at parse.ts:40\n");
@@ -421,7 +425,8 @@ describe("the red log in the dispatches of a TDD: required task", () => {
     verified(ctx, 1);
     ctx.fs.writeText(`${ctx.work}/blocked/T1.md.red.log`, "not ok 1 - parses an empty list\nexit=1\n");
     taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/a.ts");
-    assert.equal(ctx.out[0].agent, "viber:task-reviewer");
+    // Changed on purpose: the per-task reviewer is now ui-reviewer.
+    assert.equal(ctx.out[0].agent, "viber:ui-reviewer");
     assert.deepEqual(ctx.out[0].lines.filter((line) => line.startsWith("red:")), []);
   });
 });

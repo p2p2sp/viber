@@ -181,7 +181,7 @@ function sendReviewer(ctx: Ctx, task: Task): void {
   run.report = `review/T${task.num}-${run.seq}.md`;
   ctx.fs.remove(`${ctx.work}/${run.report}`);
   ctx.out.push({
-    agent: "viber:task-reviewer",
+    agent: "viber:ui-reviewer",
     id: run.open,
     model: "",
     lines: [

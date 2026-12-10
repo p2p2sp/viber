@@ -2,12 +2,12 @@
   "base": "ec7ae78fc524c5dd9620c6e588776ddbb127b471",
   "tasks": {
     "1": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T1.coder.1",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
@@ -15,7 +15,13 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | Minor line of the report format, no check of ui-reviewer writes Minor | kept the `- Minor | <path>:<line> | <what is wrong>` format line, the library still reads it; no Minor definition left in the agent",
+        "- decision | Proof section named \"a command you ran\", no command is left for the reviewer | reworded to code of the diff only, the Mockup and UI check's proof rules unchanged",
+        "- decision | DoD.3 needs the UI check to read only the named references, its text said \"each reference file that the section names\" | added \"only\" in the UI check's reading sentence, nothing else in the two checks changed",
+        "- decision | Intro \"Gate the work of one task\" would invite checks it lost | reworded to \"Gate the UI of one task\"",
+        "- decision | Comment of build-findings.ts lists every kind for all reviewers | added one line saying ui-reviewer writes UI alone; no code line changed"
+      ]
     },
     "2": {
       "state": "todo",
@@ -155,7 +161,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "387cef0dd4f105befce1f354131f8f2df5626740",
       "fix": null,
       "previous": null,
       "report": null,

@@ -1,12 +1,13 @@
 /*
  * build-findings.ts - cuts a review report into what the coder fixes and what
- * the outcome keeps. The report format is the contract of task-reviewer,
+ * the outcome keeps. The report format is the contract of ui-reviewer,
  * final-reviewer and final-tester:
  *
  *   - Critical | <path>:<line> or - | <kind> | <what and the proof> | <fix>
  *   - Minor | <path>:<line> | <what>
  *
  * <kind> is one of DoD.<k>, R<n>, D<n>, Contract, Verify, Bug, Leftover, Test, UI.
+ * ui-reviewer writes UI alone; final-reviewer and final-tester write the others.
  * A line indented under a finding belongs to it. Every other line is ignored.
  */
 
