@@ -231,7 +231,7 @@ function enter(ctx: Ctx, step: Step): void {
   if (step === "final-review") {
     if (changes(ctx) === "") return enter(ctx, "tests");
     ctx.fs.remove(`${work}/review/final.md`);
-    send(ctx, "viber:final-reviewer", "final-review", [spec, plan, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `report: ${work}/review/final.md`]);
+    send(ctx, "viber:final-reviewer", "final-review", [spec, plan, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `report: ${work}/review/final.md`, `tasks: ${work}/tasks`, `notes: ${work}/notes`, `state: ${work}/state.json`]);
   } else if (step === "final-fix") {
     close.left = leftOf(ctx);
     send(ctx, "viber:task-coder", "final-fix", [spec, `fix: ${work}/fix/final-review.md`, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus");

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { closeEvent, closeStep } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
 import { INTEGRATION_TESTS, TESTING_STRATEGY } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-cut.ts";
-import { phaseLeftLine } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import { freshTask, phaseLeftLine } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 import { fakeCtx, fakeFs, fakeGit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
@@ -494,6 +494,37 @@ describe("final review", () => {
     closeEvent(ctx, "final-review.1", "DONE", "");
     assert.deepEqual(ctx.state.close.notes, ["- final review | returned no report"]);
     assert.equal(ctx.state.close.step, "tests");
+  });
+
+  // Changed on purpose: the brief gains the task files, the coders' notes and the state file after the five lines of before.
+  it("every task done: the brief holds the five lines, then the task files, the notes and the state", () => {
+    const git = fakeGit();
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ git, step: "tasks" });
+    ctx.tasks = [task(1, "", "")];
+    ctx.state.tasks["1"] = { ...freshTask([], 1), state: "done", sha: "abc1234" };
+    closeStep(ctx);
+    assert.deepEqual(ctx.out, [
+      {
+        agent: "viber:final-reviewer",
+        id: "final-review.1",
+        model: "",
+        lines: [`spec: ${SPEC_DIR}/spec.md`, `plan: ${SPEC_DIR}/plan.md`, "base: base000", `changes: ${WORK}/changes.md`, `report: ${WORK}/review/final.md`, `tasks: ${WORK}/tasks`, `notes: ${WORK}/notes`, `state: ${WORK}/state.json`],
+      },
+    ]);
+  });
+
+  // Changed on purpose: a finding on a clause of a task, kind DoD.<k>, is fixed like any other Critical finding.
+  it("a DoD clause finding with FAIL: the line is written whole to the fix file and the final fix is sent", () => {
+    const line = `- Critical | a.ts:1 | DoD.2 | T3: "The clause text" is not made true by the code | Make it true`;
+    const { ctx, fs } = reviewing({ [`${WORK}/review/final.md`]: `${line}\n` });
+    closeEvent(ctx, "final-review.1", "FAIL", "");
+    assert.equal(fs.readText(`${WORK}/fix/final-review.md`), `${line}\n`);
+    assert.equal(ctx.state.close.step, "final-fix");
+    assert.deepEqual(
+      ctx.out.map((block) => block.agent),
+      ["viber:task-coder"],
+    );
   });
 });
 

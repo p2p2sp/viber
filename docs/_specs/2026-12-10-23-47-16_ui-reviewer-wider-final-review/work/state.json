@@ -34,7 +34,7 @@
         1
       ],
       "extra": [],
-      "sha": null,
+      "sha": "a1a6d38a96343d0f74594cab5f43682a4423b229",
       "fix": null,
       "previous": null,
       "report": "review/T2-2.md",
@@ -44,12 +44,12 @@
       ]
     },
     "3": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T3.coder.1",
       "after": [
         1,
         2
@@ -119,12 +119,12 @@
       ]
     },
     "7": {
-      "state": "review",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 2,
-      "open": "T7.review.2",
+      "open": null,
       "after": [
         6
       ],
