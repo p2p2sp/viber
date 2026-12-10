@@ -1,5 +1,12 @@
 # Outcome: Criteria and test names in the plan
 
+## Summary
+
+Delivered: all 9 tasks done, tests PASS. A spec now gives per-case sub-items `R<n>.<k>` with concrete values and results (R1 to R4); a plan states concrete values per `DoD` clause and names the test of each in ` | test: <name>` or ` | test: <name> (integration)` (R5 to R9); `plan.sh check` requires that field or ` (no test)` on every clause of a `TDD: required` task and refuses the three cases of R11 (R10, R11); `plan-reviewer` fails a plan alone on a wrong mark, a wrong test layer and the three cases of R13, and `## Never alone` is gone (R12, R13); the coder writes exactly the named tests and the task reviewer checks them, with a plan landed before this change built as before (R14 to R16); the P1 leftovers are fixed: no spec ids in `task-coder` and `task-reviewer`, the pointer of the testing strategy text, the build-start comment, and the build-cut test of the rule path constants deleted (R17 to R20).
+Not delivered: none
+Spec drift: none
+Next: phases P3 (checks of the script after the coder) and P4 (UI reviewer and a wider final review) are not built: run `/viber:intent` on this outcome. The stale lines of the root `CLAUDE.md` (D8) are left to `/viber:memory`. In the final test fix rounds the coder disputed four `Verify` commands of the plan (T4 to T7, `grep` that prints 0 or no line and exits 1, the result the plan declares); the files were right and the final tests ended `PASS`, but a `Verify` that is green only on exit 1 stays a trap for the next run.
+
 ## Tasks
 
 - T1 - Ask the spec for per-case values of a decision: done 1cf078b
@@ -64,7 +71,7 @@ Shared facts:
 - Left out: the task reviewer runs on the same tasks as today with all its checks; `final-reviewer` is unchanged.
 - Must keep working: every section the task file holds today, the Simple and Direct flows.
 
-### P2 - Criteria and test names in the plan
+### P2 - Criteria and test names in the plan (built)
 
 - An `R` that carries a decision in the logic gives, as sub-items `R<n>.<k>`, the boundary values and the result of each case; `spec-writer` writes them and `spec-reviewer` reports an `R` without them.
 - A `DoD` clause of a `TDD: required` task that does not end in ` (no test)` states the input or the state and the expected result with concrete values.
