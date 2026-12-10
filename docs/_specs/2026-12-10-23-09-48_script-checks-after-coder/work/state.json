@@ -81,7 +81,7 @@
         4
       ],
       "extra": [],
-      "sha": null,
+      "sha": "fc365fbe3801292b9207801c38d18319b984a8e9",
       "fix": null,
       "previous": null,
       "report": "review/T5-2.md",
@@ -92,11 +92,11 @@
       ]
     },
     "6": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 0,
+      "seq": 4,
       "open": null,
       "after": [
         4,
@@ -104,11 +104,16 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T6-1.md",
+      "previous": "fix/T6-1.md",
+      "report": "review/T6-4.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | which tasks the red check reads | only `TDD: required` tasks, the ones whose brief carries `red:`",
+        "- decision | the retry reason when only the red log missed | `red check`; a tree miss wins, then a Verify miss",
+        "- decision | repeated misses of the same clauses | the `- proof | sent back` line is written once per distinct text",
+        "- review | Critical by kind | DoD 1"
+      ]
     },
     "7": {
       "state": "todo",

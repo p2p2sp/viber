@@ -231,11 +231,22 @@
  *                       (first coding, fix round, refused commit, fix of its
  *                       own findings; reviewed task or not), reads its last
  *                       line: no log, `exit=1` or a line that is no `exit=`
- *                       line is a miss, `exit=0` passes. Each miss is a
+ *                       line is a miss, `exit=0` passes. On a `TDD: required`
+ *                       task it also reads the red log (the `red:` path): for
+ *                       each `DoD` clause ending in ` | test: <name>` without
+ *                       ` (integration)` the log's last line must be an `exit=`
+ *                       line other than `exit=0` and the log must hold `<name>`
+ *                       verbatim, case sensitive; no log, a last line `exit=0`
+ *                       or no `exit=` line, or the name absent is a miss on
+ *                       that `DoD.<k>`. A line `PROOF | DoD.<k> | none |
+ *                       <reason>` in the coder's notes stands in for the
+ *                       clause's red log entry. The clauses missed are noted as
+ *                       `- proof | sent back | DoD.<k>, ...` under the task in
+ *                       the outcome. Each miss is a
  *                       Critical line of fix/T<n>-check.md with the tree's, and
  *                       the task goes back to its coder before any review or
  *                       commit. A
- *                       failed check (tree or Verify log), `BLOCKED` and `LOST`
+ *                       failed check (tree, Verify log or red log), `BLOCKED` and `LOST`
  *                       each send the coder
  *                       once more; the second in a row holds the task.
  *                       `STOPPED` holds the task at once, with the reason

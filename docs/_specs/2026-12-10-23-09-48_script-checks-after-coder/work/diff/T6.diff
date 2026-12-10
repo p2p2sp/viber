@@ -1,0 +1,240 @@
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts b/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
+index fc60ba90..b1faf303 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
+@@ -314,3 +314,95 @@ describe("the Files entries of a task coder's DONE", () => {
+     assert.notEqual(runOf(one, 1).open, "T1.coder.2");
+   });
+ });
++
++describe("the red log of a task coder's DONE", () => {
++  const redOf = (ctx: Ctx) => `${ctx.work}/blocked/T1.md.red.log`;
++  // A TDD: required task T1 with the given DoD clauses, its Verify log clean, its coder T1.coder.1 open.
++  function redCoding(clauses: string[]): Ctx {
++    const text = `### T1 - task 1\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: none\nDoD:\n${clauses.map((clause) => `- ${clause}`).join("\n")}\nVerify: true\n`;
++    const ctx = fakeCtx({ fs: fakeFs({ "/r/src/a.ts": "a" }), git: fakeGit(["src/a.ts"]) });
++    ctx.tasks = parsePlan(`# T\n\n## Tasks\n\n${text}`).tasks;
++    ctx.state.tasks["1"] = freshTask([], 0);
++    dispatchReady(ctx);
++    ctx.out.length = 0;
++    verified(ctx, 1);
++    return ctx;
++  }
++  const clause = "R1.3: x | test: parses an empty list";
++  const done = (ctx: Ctx, id = "T1.coder.1") => taskEvent(ctx, 1, id, "DONE", "src/a.ts");
++  const sentBack = (ctx: Ctx) => runOf(ctx, 1).open === "T1.coder.2" && ctx.out[0]?.agent === "viber:task-coder";
++
++  it("passes a named test found in a failing red log", () => {
++    const ctx = redCoding([clause]);
++    ctx.fs.writeText(redOf(ctx), "not ok 1 - parses an empty list\nexit=1\n");
++    done(ctx);
++    assert.equal(ctx.out[0].agent, "viber:task-reviewer");
++    assert.equal(ctx.fs.readText(`${ctx.work}/fix/T1-check.md`), null);
++  });
++
++  it("refuses a missing or passing red log", () => {
++    for (const log of [null, "ok 1 - parses an empty list\nexit=0\n", "parses an empty list\nok\n"]) {
++      const ctx = redCoding([clause]);
++      if (log !== null) ctx.fs.writeText(redOf(ctx), log);
++      done(ctx);
++      assert.ok(sentBack(ctx));
++      assert.equal(runOf(ctx, 1).fix, "fix/T1-check.md");
++      const lines = (ctx.fs.readText(`${ctx.work}/fix/T1-check.md`) ?? "").split("\n").filter((line) => line !== "");
++      assert.equal(lines.length, 1);
++      assert.match(lines[0], /^- Critical \| [^|]+ \| DoD\.1 \| [^|]+ \| [^|]+$/);
++    }
++  });
++
++  it("matches the test name case sensitively", () => {
++    const ctx = redCoding([clause]);
++    ctx.fs.writeText(redOf(ctx), "not ok 1 - Parses An Empty List\nexit=1\n");
++    done(ctx);
++    assert.ok(sentBack(ctx));
++    assert.match(ctx.fs.readText(`${ctx.work}/fix/T1-check.md`) ?? "", /\| DoD\.1 \|/);
++  });
++
++  it("skips integration clauses and clauses without a test field", () => {
++    const ctx = redCoding(["R2: saves | test: saves the row (integration)", "R3: plain clause", "R4: nothing to test (no test)"]);
++    done(ctx);
++    assert.equal(ctx.out[0].agent, "viber:task-reviewer");
++  });
++
++  it("takes a PROOF line in place of the red log entry", () => {
++    const ctx = redCoding([clause]);
++    ctx.fs.writeText(`${ctx.work}/notes/T1.md`, "PROOF | DoD.1 | none | the guard exists at parse.ts:40\n");
++    done(ctx);
++    assert.equal(ctx.out[0].agent, "viber:task-reviewer");
++    // A PROOF line for another clause stands in for nothing.
++    const other = redCoding([clause]);
++    other.fs.writeText(`${other.work}/notes/T1.md`, "PROOF | DoD.2 | none | the guard exists at parse.ts:40\n");
++    done(other);
++    assert.ok(sentBack(other));
++  });
++
++  it("checks the red log on every DONE return", () => {
++    const ctx = redCoding([clause]);
++    ctx.fs.writeText(redOf(ctx), "not ok 1 - parses an empty list\nexit=1\n");
++    done(ctx);
++    assert.equal(runOf(ctx, 1).open, "T1.review.2");
++    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, "- Critical | src/a.ts:1 | Bug | c | fix\n");
++    taskEvent(ctx, 1, "T1.review.2", "FAIL", "");
++    verified(ctx, 1);
++    taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
++    assert.equal(runOf(ctx, 1).open, "T1.review.4");
++    // The same log, gone before a later DONE: a miss.
++    ctx.fs.writeText(`${ctx.work}/review/T1-4.md`, "- Critical | src/a.ts:2 | Bug | d | fix\n");
++    taskEvent(ctx, 1, "T1.review.4", "FAIL", "");
++    verified(ctx, 1);
++    ctx.fs.remove(redOf(ctx));
++    taskEvent(ctx, 1, "T1.coder.5", "DONE", "");
++    assert.equal(runOf(ctx, 1).open, "T1.coder.6");
++    assert.equal(runOf(ctx, 1).fix, "fix/T1-check.md");
++  });
++
++  it("notes the clauses whose proof was sent back", () => {
++    const ctx = redCoding([clause, "R1.4: y | test: kept apart", "R1.5: z | test: matches case"]);
++    ctx.fs.writeText(redOf(ctx), "not ok - kept apart\nexit=1\n");
++    done(ctx);
++    assert.ok(runOf(ctx, 1).notes.includes("- proof | sent back | DoD.1, DoD.3"));
++  });
++});
+diff --git a/viber/agents/task-coder.md b/viber/agents/task-coder.md
+index 1d582e15..590c00eb 100644
+--- a/viber/agents/task-coder.md
++++ b/viber/agents/task-coder.md
+@@ -27,7 +27,7 @@ No `fix:`: build the task.
+ 
+ - Deliver `Delivers` by making every `DoD.<k>` clause true, in order.
+ - `TDD: required`: read `${CLAUDE_PLUGIN_ROOT}/references/tdd.md` first and build test-first at the `Seam`: the unit and composite tests, the red run, the code, then the integration tests. A clause ending in ` (no test)` gets no test.
+-- The tests a clause names: a clause ending in ` | test: <name>` gets exactly the test that field names, under that name; one ending in ` (integration)` gets its integration test, written last. Write exactly these tests, no other, and no `PROOF` line for them. Without any ` | test:` field on a `TDD: required` task, write the tests its clauses need.
++- The tests a clause names: a clause ending in ` | test: <name>` gets exactly the test that field names, under that name; one ending in ` (integration)` gets its integration test, written last. Write exactly these tests, no other. The script holds the red log to each such clause: its last line is an `exit=` line other than `exit=0` and it holds the test name verbatim, case sensitive. Only for a unit or composite test that cannot fail on the code before the change because the behaviour already exists, write to `notes:` the line `PROOF | DoD.<k> | none | <reason>`, the reason naming that place in the code, in place of its red log entry. Without any ` | test:` field on a `TDD: required` task, write the tests its clauses need.
+ - Before writing or editing a test: follow the testing strategy under Input.
+ - An integration test is written last, after the code, on every task. Right before writing or editing one, follow the integration tests rules under Input.
+ - `## Mockup` in the task file: read the file it names before building, its opening `<!-- viber:notes` comment first when it has one. Every element of it without `data-mock` binds the structure, order, texts, states, interactions, layout, proportions and visual hierarchy of what this task builds (layout: placement and alignment; proportions: relative sizes and spacing; visual hierarchy: which element is primary, secondary or muted). Reach them with the project's own components and tokens, a mockup value only where the project has no counterpart; its exact sizes and colours bind nothing. Never copy the mockup's markup or CSS. A `Keep:` item of the notes binds as shown, values included; a `Free:` item binds nothing. On a conflict the task file wins, then the notes, then the markup.
+diff --git a/viber/references/tdd.md b/viber/references/tdd.md
+index 1d32e01e..3a3624de 100644
+--- a/viber/references/tdd.md
++++ b/viber/references/tdd.md
+@@ -6,12 +6,13 @@ Build the behaviour test-first at the seams you were given: the unit and composi
+ 
+ - Tests first: write every unit and composite test before any production code, never from the code: the test each ` | test: <name>` field names and no other, or, on a task with no such field, the tests its `DoD` clauses need. A stub that only lets the tests compile or import is not production code.
+ - One red run before the code: run `Verify` and see each new test fail on an assertion about the missing behaviour. A typo, import or harness failure is not red: fix it and run again.
++- A named unit or composite test that cannot fail on the code before the change because the behaviour already exists gets no red entry: write the line `PROOF | DoD.<k> | none | <reason>` to the notes file your brief names, the reason naming that place in the code. Never use it for any other cause, a test you could not get red included.
+ - The red run holds no integration test: where `Verify` runs one, narrow the red run to the unit and composite tests. A task with no unit or composite test has no red run.
+ - A new test that passes on the red run proves nothing: correct it until it fails, or drop it. Keep one only where its clause says a behaviour stays as it is.
+ - The red run is logged where your brief names it. Never delete or rename that log.
+ - Green comes from the code: never weaken, skip or delete a test to make it pass.
+ - An integration test is written after the code, once the unit and composite tests pass, and is never run for red: it proves only that the code works with the real dependency, never a behaviour, so no code is built from it.
+-- Name each test as its ` | test:` field gives it, and write no `PROOF` line for it.
++- Name each test as its ` | test:` field gives it.
+ - Refactor nothing on the way.
+ 
+ ## Seams
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index 07b8b905..fdaf3a36 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -231,11 +231,22 @@
+  *                       (first coding, fix round, refused commit, fix of its
+  *                       own findings; reviewed task or not), reads its last
+  *                       line: no log, `exit=1` or a line that is no `exit=`
+- *                       line is a miss, `exit=0` passes. Each miss is a
++ *                       line is a miss, `exit=0` passes. On a `TDD: required`
++ *                       task it also reads the red log (the `red:` path): for
++ *                       each `DoD` clause ending in ` | test: <name>` without
++ *                       ` (integration)` the log's last line must be an `exit=`
++ *                       line other than `exit=0` and the log must hold `<name>`
++ *                       verbatim, case sensitive; no log, a last line `exit=0`
++ *                       or no `exit=` line, or the name absent is a miss on
++ *                       that `DoD.<k>`. A line `PROOF | DoD.<k> | none |
++ *                       <reason>` in the coder's notes stands in for the
++ *                       clause's red log entry. The clauses missed are noted as
++ *                       `- proof | sent back | DoD.<k>, ...` under the task in
++ *                       the outcome. Each miss is a
+  *                       Critical line of fix/T<n>-check.md with the tree's, and
+  *                       the task goes back to its coder before any review or
+  *                       commit. A
+- *                       failed check (tree or Verify log), `BLOCKED` and `LOST`
++ *                       failed check (tree, Verify log or red log), `BLOCKED` and `LOST`
+  *                       each send the coder
+  *                       once more; the second in a row holds the task.
+  *                       `STOPPED` holds the task at once, with the reason
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-tasks.ts b/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
+index 82abe8d1..f4c95c0c 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
+@@ -5,7 +5,7 @@
+  */
+ 
+ import { fileEntries, globRegex, isIntegration, modelOf, ownedFiles } from "../../../planner/scripts/lib/plan-order.ts";
+-import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
++import { testField, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
+ import { fixText, kindsOf, readFindings } from "./build-findings.ts";
+ import { commitRun, decisionsOf, runOf, under, type Ctx } from "./build-state.ts";
+ 
+@@ -107,6 +107,48 @@ function verifyCheck(ctx: Ctx, task: Task): string[] {
+   return item(`the Verify log's last line is '${last}', no exit= line`, "run Verify as the test-run rules say, its whole log written to this path with the exit= line last");
+ }
+ 
++/**
++ * Holds the red log (`blocked/T<n>.md.red.log`) of a `TDD: required` task to
++ * each `DoD` clause ending in ` | test: <name>` without ` (integration)`: the
++ * log's last line is an `exit=` line other than `exit=0` and holds `<name>`
++ * verbatim, case sensitive. A `PROOF | DoD.<k> | none | <reason>` line of the
++ * coder's notes stands in for clause `k`. Returns the fix lines of the misses,
++ * none when it passes; a miss is noted in the task's notes as `- proof | sent back`.
++ */
++function redCheck(ctx: Ctx, task: Task): string[] {
++  if (task.fields.get("TDD")?.value !== "required") return [];
++  const place = `blocked/T${task.num}.md.red.log`;
++  const log = ctx.fs.readText(`${ctx.work}/${place}`);
++  const last = (log ?? "").split("\n").map((line) => line.trim()).filter((line) => line !== "").pop() ?? "";
++  const failing = log !== null && /^exit=/.test(last) && last !== "exit=0";
++  const proofs = new Set<number>();
++  for (const line of (ctx.fs.readText(`${ctx.work}/notes/T${task.num}.md`) ?? "").split("\n")) {
++    const proof = /^\s*PROOF\s*\|\s*DoD\.(\d+)\s*\|\s*none\s*\|/.exec(line);
++    if (proof) proofs.add(Number(proof[1]));
++  }
++  const lines: string[] = [];
++  const missed: string[] = [];
++  task.dod.forEach((clause, index) => {
++    const field = testField(clause);
++    const k = index + 1;
++    if (field === null || field.integration || proofs.has(k)) return;
++    const name = `DoD.${k}`;
++    const miss = (what: string) => {
++      missed.push(name);
++      lines.push(`- Critical | ${place} | ${name} | ${what} | write the test named '${field.name}', see it fail, and log that red run to this path with the exit= line last; where the behaviour already exists and the test cannot fail, write the notes line PROOF for ${name}, as task-coder.md gives it`);
++    };
++    if (log === null) miss(`no red log: the test '${field.name}' of this clause has no red run`);
++    else if (!failing) miss(`the red log's last line is '${last}', not an exit= line other than exit=0: no failing run`);
++    else if (!log.includes(field.name)) miss(`the red log does not hold the test name '${field.name}'`);
++  });
++  if (missed.length > 0) {
++    const note = `- proof | sent back | ${missed.join(", ")}`;
++    const run = runOf(ctx, task.num);
++    if (!run.notes.includes(note)) run.notes.push(note);
++  }
++  return lines;
++}
++
+ /** Sends the task's coder: on the plan's model the first time, on the strongest every time after. */
+ function sendCoder(ctx: Ctx, task: Task): void {
+   const run = runOf(ctx, task.num);
+@@ -251,13 +293,14 @@ function coderBack(ctx: Ctx, task: Task, word: string, files: string): void {
+   if (word === "STOPPED") return hold(ctx, task, STOPPED_WHY, "");
+   if (word !== "DONE") return retry(ctx, task, word === "BLOCKED" ? "coder blocked" : "coder lost");
+   const tree = treeCheck(ctx, task, files);
+-  const wrong = [...tree, ...verifyCheck(ctx, task)];
++  const verify = verifyCheck(ctx, task);
++  const wrong = [...tree, ...verify, ...redCheck(ctx, task)];
+   if (wrong.length > 0) {
+     // The findings of the round stand until a review clears them: the coder gets them with the tree's.
+     const standing = run.previous === null ? "" : (ctx.fs.readText(`${ctx.work}/${run.previous}`) ?? "");
+     run.fix = `fix/T${task.num}-check.md`;
+     ctx.fs.writeText(`${ctx.work}/${run.fix}`, `${wrong.join("\n")}\n${standing}`);
+-    return retry(ctx, task, tree.length > 0 ? "tree check" : "verify check");
++    return retry(ctx, task, tree.length > 0 ? "tree check" : verify.length > 0 ? "verify check" : "red check");
+   }
+   run.attempt = 0;
+   // The work directory is removed at the end: what the coder settled reaches the outcome here.

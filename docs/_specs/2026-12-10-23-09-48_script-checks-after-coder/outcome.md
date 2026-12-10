@@ -6,8 +6,8 @@
 - T2 - Teach plan-writer that Verify holds at exit=0: done edaaf69
 - T3 - Make plan-reviewer fail a Verify that expects failure: done 472eefd
 - T4 - Check the coder's Verify log on every DONE: done eadf96c
-- T5 - Hold each Files entry to a change against HEAD: done
-- T6 - Check each named test against the red log: todo
+- T5 - Hold each Files entry to a change against HEAD: done fc365fb
+- T6 - Check each named test against the red log: done
 - T7 - Copy the coder's PROOF lines into the outcome: todo
 - T8 - Take the red run out of the task review: todo
 
@@ -26,6 +26,13 @@
 
 - decision | a glob's matched files | read from ctx.files() (the tree list) filtered by globRegex, the way ownedFiles reads it
 - decision | a missing unmarked file | only the existing 'tree does not hold it' line, no second 'does not differ' line
+
+### T6
+
+- decision | which tasks the red check reads | only `TDD: required` tasks, the ones whose brief carries `red:`
+- decision | the retry reason when only the red log missed | `red check`; a tree miss wins, then a Verify miss
+- decision | repeated misses of the same clauses | the `- proof | sent back` line is written once per distinct text
+- review | Critical by kind | DoD 1
 
 ## Phases
 

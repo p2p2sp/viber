@@ -314,3 +314,95 @@ describe("the Files entries of a task coder's DONE", () => {
     assert.notEqual(runOf(one, 1).open, "T1.coder.2");
   });
 });
+
+describe("the red log of a task coder's DONE", () => {
+  const redOf = (ctx: Ctx) => `${ctx.work}/blocked/T1.md.red.log`;
+  // A TDD: required task T1 with the given DoD clauses, its Verify log clean, its coder T1.coder.1 open.
+  function redCoding(clauses: string[]): Ctx {
+    const text = `### T1 - task 1\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: none\nDoD:\n${clauses.map((clause) => `- ${clause}`).join("\n")}\nVerify: true\n`;
+    const ctx = fakeCtx({ fs: fakeFs({ "/r/src/a.ts": "a" }), git: fakeGit(["src/a.ts"]) });
+    ctx.tasks = parsePlan(`# T\n\n## Tasks\n\n${text}`).tasks;
+    ctx.state.tasks["1"] = freshTask([], 0);
+    dispatchReady(ctx);
+    ctx.out.length = 0;
+    verified(ctx, 1);
+    return ctx;
+  }
+  const clause = "R1.3: x | test: parses an empty list";
+  const done = (ctx: Ctx, id = "T1.coder.1") => taskEvent(ctx, 1, id, "DONE", "src/a.ts");
+  const sentBack = (ctx: Ctx) => runOf(ctx, 1).open === "T1.coder.2" && ctx.out[0]?.agent === "viber:task-coder";
+
+  it("passes a named test found in a failing red log", () => {
+    const ctx = redCoding([clause]);
+    ctx.fs.writeText(redOf(ctx), "not ok 1 - parses an empty list\nexit=1\n");
+    done(ctx);
+    assert.equal(ctx.out[0].agent, "viber:task-reviewer");
+    assert.equal(ctx.fs.readText(`${ctx.work}/fix/T1-check.md`), null);
+  });
+
+  it("refuses a missing or passing red log", () => {
+    for (const log of [null, "ok 1 - parses an empty list\nexit=0\n", "parses an empty list\nok\n"]) {
+      const ctx = redCoding([clause]);
+      if (log !== null) ctx.fs.writeText(redOf(ctx), log);
+      done(ctx);
+      assert.ok(sentBack(ctx));
+      assert.equal(runOf(ctx, 1).fix, "fix/T1-check.md");
+      const lines = (ctx.fs.readText(`${ctx.work}/fix/T1-check.md`) ?? "").split("\n").filter((line) => line !== "");
+      assert.equal(lines.length, 1);
+      assert.match(lines[0], /^- Critical \| [^|]+ \| DoD\.1 \| [^|]+ \| [^|]+$/);
+    }
+  });
+
+  it("matches the test name case sensitively", () => {
+    const ctx = redCoding([clause]);
+    ctx.fs.writeText(redOf(ctx), "not ok 1 - Parses An Empty List\nexit=1\n");
+    done(ctx);
+    assert.ok(sentBack(ctx));
+    assert.match(ctx.fs.readText(`${ctx.work}/fix/T1-check.md`) ?? "", /\| DoD\.1 \|/);
+  });
+
+  it("skips integration clauses and clauses without a test field", () => {
+    const ctx = redCoding(["R2: saves | test: saves the row (integration)", "R3: plain clause", "R4: nothing to test (no test)"]);
+    done(ctx);
+    assert.equal(ctx.out[0].agent, "viber:task-reviewer");
+  });
+
+  it("takes a PROOF line in place of the red log entry", () => {
+    const ctx = redCoding([clause]);
+    ctx.fs.writeText(`${ctx.work}/notes/T1.md`, "PROOF | DoD.1 | none | the guard exists at parse.ts:40\n");
+    done(ctx);
+    assert.equal(ctx.out[0].agent, "viber:task-reviewer");
+    // A PROOF line for another clause stands in for nothing.
+    const other = redCoding([clause]);
+    other.fs.writeText(`${other.work}/notes/T1.md`, "PROOF | DoD.2 | none | the guard exists at parse.ts:40\n");
+    done(other);
+    assert.ok(sentBack(other));
+  });
+
+  it("checks the red log on every DONE return", () => {
+    const ctx = redCoding([clause]);
+    ctx.fs.writeText(redOf(ctx), "not ok 1 - parses an empty list\nexit=1\n");
+    done(ctx);
+    assert.equal(runOf(ctx, 1).open, "T1.review.2");
+    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, "- Critical | src/a.ts:1 | Bug | c | fix\n");
+    taskEvent(ctx, 1, "T1.review.2", "FAIL", "");
+    verified(ctx, 1);
+    taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
+    assert.equal(runOf(ctx, 1).open, "T1.review.4");
+    // The same log, gone before a later DONE: a miss.
+    ctx.fs.writeText(`${ctx.work}/review/T1-4.md`, "- Critical | src/a.ts:2 | Bug | d | fix\n");
+    taskEvent(ctx, 1, "T1.review.4", "FAIL", "");
+    verified(ctx, 1);
+    ctx.fs.remove(redOf(ctx));
+    taskEvent(ctx, 1, "T1.coder.5", "DONE", "");
+    assert.equal(runOf(ctx, 1).open, "T1.coder.6");
+    assert.equal(runOf(ctx, 1).fix, "fix/T1-check.md");
+  });
+
+  it("notes the clauses whose proof was sent back", () => {
+    const ctx = redCoding([clause, "R1.4: y | test: kept apart", "R1.5: z | test: matches case"]);
+    ctx.fs.writeText(redOf(ctx), "not ok - kept apart\nexit=1\n");
+    done(ctx);
+    assert.ok(runOf(ctx, 1).notes.includes("- proof | sent back | DoD.1, DoD.3"));
+  });
+});

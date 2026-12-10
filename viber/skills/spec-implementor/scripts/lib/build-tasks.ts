@@ -5,7 +5,7 @@
  */
 
 import { fileEntries, globRegex, isIntegration, modelOf, ownedFiles } from "../../../planner/scripts/lib/plan-order.ts";
-import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
+import { testField, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { commitRun, decisionsOf, runOf, under, type Ctx } from "./build-state.ts";
 
@@ -105,6 +105,48 @@ function verifyCheck(ctx: Ctx, task: Task): string[] {
   if (last === "exit=0") return [];
   if (/^exit=/.test(last)) return item(`the Verify log ends in '${last}', Verify did not exit 0`, "change the code until Verify ends in exit=0, then log that run to this path");
   return item(`the Verify log's last line is '${last}', no exit= line`, "run Verify as the test-run rules say, its whole log written to this path with the exit= line last");
+}
+
+/**
+ * Holds the red log (`blocked/T<n>.md.red.log`) of a `TDD: required` task to
+ * each `DoD` clause ending in ` | test: <name>` without ` (integration)`: the
+ * log's last line is an `exit=` line other than `exit=0` and holds `<name>`
+ * verbatim, case sensitive. A `PROOF | DoD.<k> | none | <reason>` line of the
+ * coder's notes stands in for clause `k`. Returns the fix lines of the misses,
+ * none when it passes; a miss is noted in the task's notes as `- proof | sent back`.
+ */
+function redCheck(ctx: Ctx, task: Task): string[] {
+  if (task.fields.get("TDD")?.value !== "required") return [];
+  const place = `blocked/T${task.num}.md.red.log`;
+  const log = ctx.fs.readText(`${ctx.work}/${place}`);
+  const last = (log ?? "").split("\n").map((line) => line.trim()).filter((line) => line !== "").pop() ?? "";
+  const failing = log !== null && /^exit=/.test(last) && last !== "exit=0";
+  const proofs = new Set<number>();
+  for (const line of (ctx.fs.readText(`${ctx.work}/notes/T${task.num}.md`) ?? "").split("\n")) {
+    const proof = /^\s*PROOF\s*\|\s*DoD\.(\d+)\s*\|\s*none\s*\|/.exec(line);
+    if (proof) proofs.add(Number(proof[1]));
+  }
+  const lines: string[] = [];
+  const missed: string[] = [];
+  task.dod.forEach((clause, index) => {
+    const field = testField(clause);
+    const k = index + 1;
+    if (field === null || field.integration || proofs.has(k)) return;
+    const name = `DoD.${k}`;
+    const miss = (what: string) => {
+      missed.push(name);
+      lines.push(`- Critical | ${place} | ${name} | ${what} | write the test named '${field.name}', see it fail, and log that red run to this path with the exit= line last; where the behaviour already exists and the test cannot fail, write the notes line PROOF for ${name}, as task-coder.md gives it`);
+    };
+    if (log === null) miss(`no red log: the test '${field.name}' of this clause has no red run`);
+    else if (!failing) miss(`the red log's last line is '${last}', not an exit= line other than exit=0: no failing run`);
+    else if (!log.includes(field.name)) miss(`the red log does not hold the test name '${field.name}'`);
+  });
+  if (missed.length > 0) {
+    const note = `- proof | sent back | ${missed.join(", ")}`;
+    const run = runOf(ctx, task.num);
+    if (!run.notes.includes(note)) run.notes.push(note);
+  }
+  return lines;
 }
 
 /** Sends the task's coder: on the plan's model the first time, on the strongest every time after. */
@@ -251,13 +293,14 @@ function coderBack(ctx: Ctx, task: Task, word: string, files: string): void {
   if (word === "STOPPED") return hold(ctx, task, STOPPED_WHY, "");
   if (word !== "DONE") return retry(ctx, task, word === "BLOCKED" ? "coder blocked" : "coder lost");
   const tree = treeCheck(ctx, task, files);
-  const wrong = [...tree, ...verifyCheck(ctx, task)];
+  const verify = verifyCheck(ctx, task);
+  const wrong = [...tree, ...verify, ...redCheck(ctx, task)];
   if (wrong.length > 0) {
     // The findings of the round stand until a review clears them: the coder gets them with the tree's.
     const standing = run.previous === null ? "" : (ctx.fs.readText(`${ctx.work}/${run.previous}`) ?? "");
     run.fix = `fix/T${task.num}-check.md`;
     ctx.fs.writeText(`${ctx.work}/${run.fix}`, `${wrong.join("\n")}\n${standing}`);
-    return retry(ctx, task, tree.length > 0 ? "tree check" : "verify check");
+    return retry(ctx, task, tree.length > 0 ? "tree check" : verify.length > 0 ? "verify check" : "red check");
   }
   run.attempt = 0;
   // The work directory is removed at the end: what the coder settled reaches the outcome here.
