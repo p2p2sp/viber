@@ -44,12 +44,12 @@
       ]
     },
     "3": {
-      "state": "coder",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T3.coder.1",
+      "seq": 2,
+      "open": "T3.review.2",
       "after": [
         1,
         2
@@ -58,9 +58,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T3-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the wording of the late reason in the red-check fix line (R17) | the reason names the place in the code that stops the red run, as the PROOF rule of tdd.md does for none",
+        "- decision | the fix line of a red-check miss carries the notes line format with its own pipes (R18.2) | written as the task's DoD.1 gives it; the check file is handed to the coder only and never parsed by readFindings, so the pipes are harmless there",
+        "- decision | the red log rule of task-coder.md on a red: log that exists (R18.3) | kept as it was minus \"and is no run of that count\" (R19); no sentence contradicts R17, because a fix round is always after code in the tree"
+      ]
     },
     "4": {
       "state": "todo",
@@ -129,7 +133,7 @@
         6
       ],
       "extra": [],
-      "sha": null,
+      "sha": "c688436a24cbf12234905e5c42ff681281d8f14a",
       "fix": null,
       "previous": null,
       "report": "review/T7-2.md",
@@ -201,11 +205,11 @@
       "notes": []
     },
     "11": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [
         1,
@@ -219,7 +223,10 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | The final-reviewer node has three text rows and no element may be added or moved (DoD.5), so the new checks had to fit beside the old ones in those rows | The old three lines are kept in meaning and compressed: the requirement and consumer checks stay, the Critical rule reads \"Critical: fixed once, own commit\"",
+        "- decision | The R28.2 label runs from x=832 and crosses the FAIL arrow at x=1130 if it is longer than about 40 characters | The label reads \"skipped with no UI: line and no mockup\" (38 characters)"
+      ]
     }
   },
   "close": {

@@ -4,15 +4,15 @@
 
 - T1 - Narrow the per-task reviewer to ui-reviewer: done df99beb
 - T2 - Review only a task with UI or a mockup: done a1a6d38
-- T3 - Give the red-check fix a rule without a red run: coder
+- T3 - Give the red-check fix a rule without a red run: review
 - T4 - Name the log of a fix with spec: in task-coder: todo
 - T5 - Code every TDD: required task on opus from the start: todo
 - T6 - Have the final review check the hygiene of the tests: done 594ad42
-- T7 - Have the final review check every task of the build: done
+- T7 - Have the final review check every task of the build: done c688436
 - T8 - Name ui-reviewer and the PROOF note in both CLAUDE.md: done 133f1cd
 - T9 - Replace review-data.md with the closed decision: done 387cef0
 - T10 - Reword the README to the new review and models: todo
-- T11 - Reword the flow diagram to the new review: todo
+- T11 - Reword the flow diagram to the new review: done
 
 ## Notes
 
@@ -27,6 +27,12 @@
 ### T2
 
 - decision | what counts as a UI line and a Mockup heading | a `UI:` field with a non-empty value, and a line matching /^## Mockup\s*$/m in `<work>/tasks/T<n>.md` (a missing task file reads as none)
+
+### T3
+
+- decision | the wording of the late reason in the red-check fix line (R17) | the reason names the place in the code that stops the red run, as the PROOF rule of tdd.md does for none
+- decision | the fix line of a red-check miss carries the notes line format with its own pipes (R18.2) | written as the task's DoD.1 gives it; the check file is handed to the coder only and never parsed by readFindings, so the pipes are harmless there
+- decision | the red log rule of task-coder.md on a red: log that exists (R18.3) | kept as it was minus "and is no run of that count" (R19); no sentence contradicts R17, because a fix round is always after code in the tree
 
 ### T6
 
@@ -45,6 +51,11 @@
 
 - decision | Whether a task without UI or Mockup keeps a per-task review once the review is narrowed to UI | No per-task review for it; ui-reviewer runs only on UI or Mockup tasks (D4); the final review checks the build as a whole.
 - decision | Which numbers the closed decision cites, since the old file's grep matches only one outcome line | Only the numbers the task names from D1, D3 and D5 (8 of 15, 7 of 53, 230 of 258); no count taken from the old grep.
+
+### T11
+
+- decision | The final-reviewer node has three text rows and no element may be added or moved (DoD.5), so the new checks had to fit beside the old ones in those rows | The old three lines are kept in meaning and compressed: the requirement and consumer checks stay, the Critical rule reads "Critical: fixed once, own commit"
+- decision | The R28.2 label runs from x=832 and crosses the FAIL arrow at x=1130 if it is longer than about 40 characters | The label reads "skipped with no UI: line and no mockup" (38 characters)
 
 ## Phases
 
