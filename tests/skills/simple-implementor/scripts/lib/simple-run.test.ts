@@ -519,6 +519,102 @@ describe("runSimple", () => {
   });
 });
 
+describe("runSimple, a writer the user stopped", () => {
+  const ONLY = "docs/specs/2026-11-28-15-04-05_only/outcome.md";
+  const RULE = ".claude/rules/viber/src.md";
+  const RULE_TEXT = '---\npaths:\n  - "src/**"\n---\n\n# Src\n';
+
+  /** A one-stage run with `docs/CLAUDE.md` the user's own file, brought to the writers step: the memory writer is memory.5, the rules writer rules.6. A restore drops the paths from the dirty ones, as git does. */
+  function atWriters(plan = "Facts.\n\n## Phases\n\n### P1 - One\n\n## 1. Only\n") {
+    const fs = fakeFs({ [PLAN]: plan, [`${ROOT}/${RULE}`]: RULE_TEXT, [`${ROOT}/docs/CLAUDE.md`]: "user" });
+    const git = fakeGit(["docs/CLAUDE.md"], { [RULE]: RULE_TEXT.length });
+    git.restore = (_root, paths) => {
+      git.restores.push(paths);
+      git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.includes(path));
+      return true;
+    };
+    const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [RULE] }, now: NOW });
+    const write = (path: string, text: string) => {
+      fs.writeText(`${ROOT}/${path}`, text);
+      if (!git.dirtyPaths.includes(path)) git.dirtyPaths.push(path);
+    };
+    call("start");
+    write("src/a.ts", "a");
+    call("stage1.1", "DONE", "src/a.ts");
+    git.dirtyPaths = git.dirtyPaths.filter((path) => path !== "src/a.ts");
+    git.head = () => "1111111aaaa";
+    git.changesText = "A\tsrc/a.ts\n";
+    call("commit.2", "DONE");
+    call("tests.3", "DONE");
+    const out = call("review.4", "FOUND", "1 0").stdout;
+    assert.match(out, /id: memory\.5\n[^]*id: rules\.6\n/);
+    return { fs, git, call, write };
+  }
+
+  it("a stopped memory writer: its files back to HEAD, the user's file left, none in the writers' commit, the note under ## Notes, the rules writer still awaited, the run closes in full", () => {
+    const { fs, git, call, write } = atWriters();
+    write("src/CLAUDE.md", "m");
+    write("docs/CLAUDE.md", "user, edited");
+    assert.equal(call("memory.5", "STOPPED", "src/CLAUDE.md").stdout, "TASKS\ncompleted | Update project memory\n\nWAIT\n");
+    assert.deepEqual(git.restores, [["src/CLAUDE.md"]]);
+    assert.ok(git.dirtyPaths.includes("docs/CLAUDE.md"));
+    assert.equal(fs.readText(`${ROOT}/docs/CLAUDE.md`), "user, edited");
+    const sent = call("rules.6", "NONE").stdout;
+    assert.match(sent, /DISPATCH: viber:finalizer \| id: finalize\.7\n/);
+    assert.match(fs.readText(`${ROOT}/${ONLY}`) ?? "", /## Notes\n\n- memory \| stopped by the user\n/);
+    assert.doesNotMatch(fs.readText(`${ROOT}/${ONLY}`) ?? "", /## Unfinished/);
+    // Nothing of the writer is left to commit: the outcome alone.
+    assert.equal(call("finalize.7", "DONE").stdout, `SKILL: viber:commit | id: commit.8\n${ONLY}\n`);
+    const end = toEnd(call, `SKILL: viber:commit | id: commit.8\n`);
+    assert.match(end, /\n- memory \| stopped by the user\n/);
+    assert.doesNotMatch(end, /viber:intent/);
+    assert.match(fs.readText(`${ROOT}/${ONLY}`) ?? "", /### P1 - One \(built\)/);
+  });
+
+  it("a stopped rules writer: its files back to HEAD, the memory writer's file kept and committed, the note under ## Notes", () => {
+    const { fs, git, call, write } = atWriters();
+    write("src/CLAUDE.md", "m");
+    write(RULE, `${RULE_TEXT}more\n`);
+    call("memory.5", "UPDATED", "src/CLAUDE.md");
+    const sent = call("rules.6", "STOPPED", RULE).stdout;
+    assert.deepEqual(git.restores, [[RULE]]);
+    assert.match(sent, /DISPATCH: viber:finalizer \| id: finalize\.7\n/);
+    assert.match(fs.readText(`${ROOT}/${ONLY}`) ?? "", /## Notes\n\n- rules \| stopped by the user\n/);
+    assert.equal(call("finalize.7", "DONE").stdout, `SKILL: viber:commit | id: commit.8\nsrc/CLAUDE.md ${ONLY}\n`);
+    assert.match(toEnd(call, "id: commit.8\n"), /\n- memory \| updated \| src\/CLAUDE\.md\n- rules \| stopped by the user\n/);
+  });
+
+  it("a stopped writer with extensions: they follow once the other writer returned", () => {
+    const { fs, call, write } = atWriters();
+    fs.writeText(`${ROOT}/.claude/viber.yml`, "build:\n  extensions:\n    ext-a:\n");
+    fs.writeText(`${ROOT}/.claude/agents/ext-a.md`, "agent");
+    write("src/CLAUDE.md", "m");
+    assert.equal(call("rules.6", "STOPPED").stdout, "TASKS\ncompleted | Update project rules\n\nWAIT\n");
+    assert.match(call("memory.5", "UPDATED", "src/CLAUDE.md").stdout, /DISPATCH: ext-a \| id: ext\.ext-a\.7\n/);
+    assert.match(fs.readText(`${ROOT}/${ONLY}`) ?? "", /## Notes\n\n- rules \| stopped by the user\n/);
+  });
+
+  it("a stopped memory writer puts a coder's node back to its state before the writers, not to HEAD", () => {
+    const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n" });
+    const git = fakeGit(["docs/CLAUDE.md"]);
+    const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: NOW });
+    call("start");
+    fs.writeText(`${ROOT}/lib/CLAUDE.md`, "coder");
+    git.dirtyPaths.push("lib/CLAUDE.md");
+    // HEAD does not move: the coder's node is still dirty on entering the writers step.
+    call("stage1.1", "DONE", "lib/CLAUDE.md");
+    call("commit.2", "DONE");
+    call("tests.3", "DONE");
+    call("commit.4", "DONE");
+    git.changesText = "A\tlib/CLAUDE.md\n";
+    assert.match(call("review.5", "FOUND", "1 0").stdout, /id: memory\.6\n/);
+    fs.writeText(`${ROOT}/lib/CLAUDE.md`, "coder and writer");
+    call("memory.6", "STOPPED", "lib/CLAUDE.md");
+    assert.equal(fs.readText(`${ROOT}/lib/CLAUDE.md`), "coder");
+    assert.deepEqual(git.restores, []);
+  });
+});
+
 describe("mockupOf", () => {
   it("takes off a bullet and one pair of backticks, quotes or angle brackets", () => {
     for (const line of ["Mockup: a/m.html", "- Mockup: a/m.html", "* Mockup: a/m.html", "Mockup: `a/m.html`", 'Mockup: "a/m.html"', "Mockup: 'a/m.html'", "Mockup: <a/m.html>", "- Mockup: `a\\m.html`"]) {

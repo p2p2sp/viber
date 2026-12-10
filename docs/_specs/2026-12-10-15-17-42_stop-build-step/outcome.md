@@ -8,11 +8,11 @@
 - T4 - Note a stopped repair coder of the tests: done da02378
 - T5 - Note a stopped final review and run the tests: done b4afcf5
 - T6 - Note a stopped final fix and commit nothing: done 57a4a1f
-- T7 - Restore a stopped close writer's files to HEAD: done
-- T8 - Restore only a stopped extension's out: directory: todo
+- T7 - Restore a stopped close writer's files to HEAD: done f846094
+- T8 - Restore only a stopped extension's out: directory: coder
 - T9 - Close the Simple run on a stopped stage coder: done 946adce
 - T10 - Note a stopped Simple test run or fix and go on: done fa45726
-- T11 - Restore a stopped Simple writer's files to HEAD: coder
+- T11 - Restore a stopped Simple writer's files to HEAD: done
 - T12 - Restore a stopped Simple extension's out: directory: todo
 - T13 - Stop a named agent on the user's word in the Full flow: done d6ead9d
 - T14 - Stop a named agent on the user's word in the Simple flow: done fa0c4c7
@@ -43,6 +43,11 @@
 
 - decision | The Simple outcome had no `## Notes` section | `renderOutcome` takes the stop lines (new optional `stops` of `simple-state.ts`) and prints `## Notes` after `## Unfinished`; only stop lines go there, the writers' and extensions' END notes stay END-only. T11 and T12 push their stop lines to `state.stops` too; a stop after the outcome was written (an extension's) must edit the written file.
 - decision | How the next step learns the test run or fix was stopped | `advance` sets `tested`/`fixed` false when `state.stops` holds the line, so END prints no `TESTS_DONE` and says `The findings were not fixed.`
+
+### T11
+
+- decision | What a stopped writer's returned FILES and notes file do | They are not read: the writer's paths are taken from the tree (`writtenBy`) and restored through the new `restoreWriter`, shared with the second-overrun restore; a stopped writer's `suggest.md`/`rules.md` lines are left out of END.
+- decision | Where the writers' stop line goes | `state.stops` (the outcome's `## Notes`, written once before the first extension or the finalizer, after both writers returned) and `state.notes` (END), like T10's lines.
 
 ### T13
 

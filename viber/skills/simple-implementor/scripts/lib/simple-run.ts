@@ -435,6 +435,21 @@ function writers(ctx: Ctx): void {
   if (state.waiting.length === 0) extensions(ctx);
 }
 
+/** Puts the writer's files back: a `kept` one to its entry snapshot (removed when `gone`), any other to HEAD; a failure is noted. */
+function restoreWriter(ctx: Ctx, writer: Writer, paths: string[]): void {
+  const { state } = ctx;
+  const kept = paths.filter((path) => state.kept.includes(path));
+  const head = paths.filter((path) => !state.kept.includes(path));
+  if (head.length > 0 && !ctx.git.restore(ctx.root, head)) state.notes.push(`- ${writer.name} | restore to HEAD failed, the ${writer.what} are left in the tree`);
+  let failed = false;
+  for (const path of kept) {
+    const text = entryText(ctx, path);
+    if (goneAtEntry(ctx, path)) ctx.fs.remove(`${ctx.root}/${path}`);
+    else if (text === null || !ctx.fs.writeText(`${ctx.root}/${path}`, text)) failed = true;
+  }
+  if (failed) state.notes.push(`- ${writer.name} | restore to the state before the writers failed, the ${writer.what} are left in the tree`);
+}
+
 /** A writer's return. Over its limit, it is sent back once, on its own counter; a second overrun restores its files, a `kept` one to its entry snapshot, any other to HEAD. Once none is awaited, the extensions. */
 function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
@@ -442,6 +457,15 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
   const writer = id.startsWith("memory.") ? MEMORY : RULES;
   const name = writer.name;
   const note = (...noted: string[]): void => void state.notes.push(...noted);
+  if (word === "STOPPED") {
+    // The user stopped it: its notes are not read, its files go back, the note stands in END and in the outcome, the run goes on.
+    const stop = `- ${name} | stopped by the user`;
+    state.stops = [...(state.stops ?? []), stop];
+    note(stop);
+    restoreWriter(ctx, writer, writtenBy(ctx, writer));
+    if (state.waiting.length === 0) extensions(ctx);
+    return;
+  }
   const noted = under(ctx.fs.readText(`${ctx.dir}/${writer.notes}`) ?? "");
   if (noted.length > 0) note(writer.header, ...noted);
   const build = buildCtx(ctx);
@@ -453,21 +477,12 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
     return sendWriter(ctx, writer, over);
   }
   if (over > 0) {
-    const kept = paths.filter((path) => state.kept.includes(path));
-    const head = paths.filter((path) => !state.kept.includes(path));
     note(
-      kept.length === 0
-        ? `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, any changed before the writers ran left as they are`
-        : `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, those a coder of this run changed to their state before the writers, any changed before the run left as they are`,
+      paths.some((path) => state.kept.includes(path))
+        ? `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, those a coder of this run changed to their state before the writers, any changed before the run left as they are`
+        : `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, any changed before the writers ran left as they are`,
     );
-    if (head.length > 0 && !ctx.git.restore(ctx.root, head)) note(`- ${name} | restore to HEAD failed, the ${writer.what} are left in the tree`);
-    let failed = false;
-    for (const path of kept) {
-      const text = entryText(ctx, path);
-      if (goneAtEntry(ctx, path)) ctx.fs.remove(`${ctx.root}/${path}`);
-      else if (text === null || !ctx.fs.writeText(`${ctx.root}/${path}`, text)) failed = true;
-    }
-    if (failed) note(`- ${name} | restore to the state before the writers failed, the ${writer.what} are left in the tree`);
+    restoreWriter(ctx, writer, paths);
   } else if (word === "UPDATED") {
     const files = readFiles(build, value);
     const own = files.paths.filter((path) => !state.before.includes(path));

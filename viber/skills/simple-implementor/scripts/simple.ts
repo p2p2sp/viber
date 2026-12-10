@@ -129,7 +129,7 @@
  *                      one `- T<n> - <goal>: done` or `: todo` line a stage,
  *                      `## Unfinished` with the lines of a step that did not
  *                      finish (see retry), `## Notes` with the lines of a stopped
- *                      test run or fix (see stopped), then the plan's `## Phases` section
+ *                      test run, fix or writer (see stopped), then the plan's `## Phases` section
  *                      verbatim when it has one. With a mockup copy,
  *                      <dir>/prototype.html is copied beside it as
  *                      prototype.html, a run with a step that did not
@@ -304,6 +304,7 @@
  *                write | <paths>`: each reported path it may not write, or
  *                that is no file of the repository or lies under .temp/;
  *                `- <name> | nothing to update` (`NONE`);
+ *                `- <name> | stopped by the user` (`STOPPED`, see stopped);
  *                `- <name> | the writer returned <WORD>` (any other word);
  *              the extensions' lines, <name> the entry:
  *                `- extensions | no agent name, not run | <entries>`;
@@ -383,7 +384,16 @@
  *                       by the user` stands under END and under `## Notes` of
  *                       the outcome; END holds no test sentence for a stopped
  *                       test run and says `The findings were not fixed.` for a
- *                       stopped fix.
+ *                       stopped fix. The `STOPPED` of the memory or the rules
+ *                       writer is no step that did not finish either: its
+ *                       files are restored (a `kept` one to its entry
+ *                       snapshot, any other to HEAD, none of `before`), so
+ *                       none of them is in the writers' commit, its notes file
+ *                       is not read, the line `- memory | stopped by the user`
+ *                       or `- rules | stopped by the user` stands under END
+ *                       and under `## Notes` of the outcome, the other writer
+ *                       is handled as ever, the extensions follow the last
+ *                       return, and the run closes in full.
  *              review : `FOUND` with two numbers records them; `LOST`, any
  *                       other word or a value that is not two numbers is a
  *                       review that gave no numbers: no fix, the writers.

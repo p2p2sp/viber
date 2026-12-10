@@ -139,7 +139,7 @@
         6
       ],
       "extra": [],
-      "sha": null,
+      "sha": "f84609426067f69de04e163bbea47387022fdb0c",
       "fix": null,
       "previous": null,
       "report": "review/T7-2.md",
@@ -150,12 +150,12 @@
       ]
     },
     "8": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T8.coder.1",
       "after": [
         1,
         2,
@@ -218,12 +218,12 @@
       ]
     },
     "11": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T11.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         9,
         10
@@ -232,9 +232,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T11-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | What a stopped writer's returned FILES and notes file do | They are not read: the writer's paths are taken from the tree (`writtenBy`) and restored through the new `restoreWriter`, shared with the second-overrun restore; a stopped writer's `suggest.md`/`rules.md` lines are left out of END.",
+        "- decision | Where the writers' stop line goes | `state.stops` (the outcome's `## Notes`, written once before the first extension or the finalizer, after both writers returned) and `state.notes` (END), like T10's lines."
+      ]
     },
     "12": {
       "state": "todo",
