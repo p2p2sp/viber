@@ -7,4 +7,6 @@ Propose in one more round a split into parts, each of at most 10 behaviours.
 - Every behaviour belongs to exactly one part; every fact shared by parts is marked shared. Nothing later repairs the split.
 - The user rejects the split: there are no parts.
 - Every decision, edge case and limit belongs to the part it shapes, or is shared.
-- With parts, the shared understanding lists each part (number, title, its behaviours and settled facts) and the shared facts.
+- With parts, the shared understanding prints its section of the phases in the format of `## Phases`, in the language of the conversation: the shared facts as `- ` lines, then every phase in build order as `### P<n> - <title>` followed by its `- ` lines.
+- A decision line ends with the rejected option and its reason, only where the interview gave them.
+- An assumed fact is a line `- assumed: <fact>`: in that phase when one phase concerns it, among the shared facts otherwise.

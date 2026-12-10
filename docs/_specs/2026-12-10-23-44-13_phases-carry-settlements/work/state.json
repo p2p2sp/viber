@@ -2,12 +2,12 @@
   "base": "a31f832e6b4f9ece034b7ecfdd3d41000953d4c7",
   "tasks": {
     "1": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T1.coder.1",
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
@@ -15,7 +15,9 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | R4 gives no place for an assumed fact that no phase concerns | among the shared facts, as the fallback of R4.2"
+      ]
     },
     "2": {
       "state": "coder",
@@ -42,7 +44,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "170153240953d100e6a62c51a3eca0d5d2a2df27",
       "fix": null,
       "previous": null,
       "report": null,
@@ -52,12 +54,12 @@
       ]
     },
     "4": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T4.coder.1",
       "after": [
         3
       ],

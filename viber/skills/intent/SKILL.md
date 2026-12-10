@@ -49,11 +49,11 @@ Format (never more than 3 options):
 - A change that alters or removes existing behaviour: have `Explore` find what relies on that behaviour (callers, tests asserting it, docs stating it). Each one whose own observable behaviour would change is a decision: it changes too, or it must keep working.
 - Decisions are the user's: put each one to them and wait, never settle one yourself.
 - A limit (what stays unchanged, what is left out) is a decision. Before putting it to the user, have `Explore` check that every required behaviour can be built within it: each file the change adds or moves has a home that can reference what it needs.
-- A fact you hold from neither the user, a round nor the code (one carried over from an earlier spec or a pattern): state it in the understanding under `Assumed`, apart from the decisions. It does not bind the build.
+- A fact you hold from neither the user, a round nor the code (one carried over from an earlier spec or a pattern): state it in the understanding under `Assumed`, apart from the decisions; with parts, as a `- assumed:` line of the section, placed as `parts.md` gives. It does not bind the build.
 
 ## Done
 
-The interview ends when the frontier is empty: every branch of the tree visited, no exploration still running, nothing silently assumed. Then print the shared understanding whole as message text and, after it, ask the user to confirm it through one `AskUserQuestion` call, every field in the conversation's language. No field of the call holds the understanding or a summary of it: `question` is the fixed sentence of the format.
+The interview ends when the frontier is empty: every branch of the tree visited, no exploration still running, nothing silently assumed. Then print the shared understanding whole as message text (with parts: the section `parts.md` gives) and, after it, ask the user to confirm it through one `AskUserQuestion` call, every field in the conversation's language. No field of the call holds the understanding or a summary of it: `question` is the fixed sentence of the format.
 
 ## Parts
 
