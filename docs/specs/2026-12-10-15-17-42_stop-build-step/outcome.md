@@ -1,5 +1,12 @@
 # Outcome: Stop a build step on the user's request
 
+## Summary
+
+Delivered: a user can stop a running step of a Full or Simple build by writing to the main session, and the later steps still run (R1-R20). Both build skills hold `TaskStop` and stop each running agent the message names, making its call with the return word `STOPPED` (R1, R2). A message naming no running agent, the finalizer or the review stops nothing and the skill writes one line (R3), and a stop seen after the return was handled does nothing (R4, R5). Full flow: a stopped Final test run is stored as `tests: STOPPED` and counts as clean (R7-R9). A stopped repair coder, final review or final fix gets its note and the close goes on (R10-R12). A stopped close writer has its paths restored to HEAD, and the other writers and the extensions go on (R13, R14). A stopped extension has only its `out:` directory restored or removed (R15). A stopped task coder holds its task at once, and a stopped task reviewer commits its task as `unreviewed` (R16, R17). Simple flow: a stopped stage coder closes the run with `## Unfinished` (R18). A stopped test run, fix, writer or extension gets its note, with the same restores, and the next step follows (R19, R20). Each stop is recorded in the outcome's `## Notes` (R6). Tests: PASS, 14 of 14 tasks done.
+Not delivered: none
+Spec drift: none
+Next: three Minor findings are left standing. (1) `tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts:46` (T1): the test of the first `BLOCKED` retry proves no clause of the task. (2) `tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts:115` (T2): the "stop return for an id the task does not await" test repeats an existing guard. (3) `CLAUDE.md:30` still says a run closed in full has its tests `PASS` or `SKIP`, and since R8 `STOPPED` counts too. The final review's Critical fix (`simple-run.ts:584`, the Final test run list entry staying pending after a stop) was made and not reviewed again.
+
 ## Tasks
 
 - T1 - Hold a stopped task coder's task at once: done 0be12e0

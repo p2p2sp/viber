@@ -1,1 +1,0 @@
-DECISION | when a stopped Final test run's list entry reads completed | once the step is left (`state.step !== "tests"` and `stops` holds `TESTS_STOP`), so it stays in_progress through its own commit; `TESTS_STOP` moved to `simple-list.ts` and imported by `simple-run.ts`, `tested` still means a run that returned DONE
