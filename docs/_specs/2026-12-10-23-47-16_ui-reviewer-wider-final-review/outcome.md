@@ -2,14 +2,14 @@
 
 ## Tasks
 
-- T1 - Narrow the per-task reviewer to ui-reviewer: done
-- T2 - Review only a task with UI or a mockup: todo
+- T1 - Narrow the per-task reviewer to ui-reviewer: done df99beb
+- T2 - Review only a task with UI or a mockup: coder
 - T3 - Give the red-check fix a rule without a red run: todo
 - T4 - Name the log of a fix with spec: in task-coder: todo
 - T5 - Code every TDD: required task on opus from the start: todo
 - T6 - Have the final review check the hygiene of the tests: done 594ad42
-- T7 - Have the final review check every task of the build: coder
-- T8 - Name ui-reviewer and the PROOF note in both CLAUDE.md: todo
+- T7 - Have the final review check every task of the build: review
+- T8 - Name ui-reviewer and the PROOF note in both CLAUDE.md: done
 - T9 - Replace review-data.md with the closed decision: done 387cef0
 - T10 - Reword the README to the new review and models: todo
 - T11 - Reword the flow diagram to the new review: todo
@@ -27,6 +27,15 @@
 ### T6
 
 - decision | Out of scope of final-reviewer lists a task's own tests, against the new test hygiene check (R10) | Read the exclusion as the tests' pass or fail, which one task's review gates; the hygiene check of the test files stays in Search.
+
+### T7
+
+- decision | the labels of the three lines the final-review brief gains after the five of today | tasks:, notes: and state:, read by final-reviewer.md
+- decision | how final-reviewer judges a PROOF line (R14) | it checks the reason against the code the reason names, and reports Critical on the DoD.<k> when the clause carries a decision in the logic and no test fails without the code
+
+### T8
+
+- decision | Root CLAUDE.md line on the UI references: the path it named (${CLAUDE_PLUGIN_ROOT}/skills/ui-designer/references/) or the section it reads | named the section `## UI references` of the task file, as R22 and the build-cut section say; the directory sentence stays
 
 ### T9
 

@@ -10,7 +10,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "df99beb156e3793a64a9f78928c5ad42e1346df3",
       "fix": null,
       "previous": null,
       "report": null,
@@ -24,12 +24,12 @@
       ]
     },
     "2": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T2.coder.1",
       "after": [
         1
       ],
@@ -117,12 +117,12 @@
       ]
     },
     "7": {
-      "state": "coder",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T7.coder.1",
+      "seq": 2,
+      "open": "T7.review.2",
       "after": [
         6
       ],
@@ -130,27 +130,34 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T7-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the labels of the three lines the final-review brief gains after the five of today | tasks:, notes: and state:, read by final-reviewer.md",
+        "- decision | how final-reviewer judges a PROOF line (R14) | it checks the reason against the code the reason names, and reports Critical on the DoD.<k> when the clause carries a decision in the logic and no test fails without the code"
+      ]
     },
     "8": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [
         1
       ],
-      "extra": [],
+      "extra": [
+        "docs/_specs/2026-12-10-23-47-16_ui-reviewer-wider-final-review/work/notes/T8.md"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | Root CLAUDE.md line on the UI references: the path it named (${CLAUDE_PLUGIN_ROOT}/skills/ui-designer/references/) or the section it reads | named the section `## UI references` of the task file, as R22 and the build-cut section say; the directory sentence stays"
+      ]
     },
     "9": {
       "state": "done",
