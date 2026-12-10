@@ -398,6 +398,25 @@ describe("final tester", () => {
     );
   });
 
+  it("a stopped repair coder: the failures noted under the user's stop, tests stay FAIL, nothing committed, the writers entered", () => {
+    const fs = fakeFs({ [`${WORK}/fix/tests-1.md`]: "- Critical | x | y | z | w\n" });
+    const git = fakeGit();
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs, git, step: "test-fix" });
+    ctx.state.close.open = ["test-fix.2"];
+    ctx.state.close.tests = "FAIL";
+    ctx.state.close.round = 1;
+    closeEvent(ctx, "test-fix.2", "STOPPED", "");
+    assert.equal(ctx.state.close.tests, "FAIL");
+    assert.equal(ctx.state.close.step, "writers");
+    assert.deepEqual(ctx.state.close.notes, ["- tests | failing, the repair coder was stopped by the user:", "  - Critical | x | y | z | w"]);
+    assert.deepEqual(ctx.git.commits, []);
+    assert.deepEqual(
+      ctx.out.map((block) => block.agent),
+      ["viber:memory-writer"],
+    );
+  });
+
   it("facts.md at finalize shows tests: STOPPED", () => {
     const fs = fakeFs();
     const ctx = fakeCtx({ fs, step: "finalize" });

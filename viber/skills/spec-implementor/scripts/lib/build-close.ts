@@ -347,7 +347,9 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     enter(ctx, "writers");
   } else if (close.step === "test-fix") {
     if (word !== "DONE") {
-      note(ctx, `- tests | failing, the repair coder returned ${word}:`, ...under(ctx.fs.readText(`${work}/fix/tests-${close.round}.md`) ?? ""));
+      // `STOPPED` (the user stopped the coder) is worded on its own; `close.tests` stays `FAIL`, so the run is not clean.
+      const why = word === "STOPPED" ? "was stopped by the user" : `returned ${word}`;
+      note(ctx, `- tests | failing, the repair coder ${why}:`, ...under(ctx.fs.readText(`${work}/fix/tests-${close.round}.md`) ?? ""));
       return enter(ctx, "writers");
     }
     note(ctx, ...decisionsOf(ctx, "notes/test-fix.md", close.notes));

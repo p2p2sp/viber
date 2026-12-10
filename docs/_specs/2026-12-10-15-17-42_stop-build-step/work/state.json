@@ -53,7 +53,7 @@
         2
       ],
       "extra": [],
-      "sha": null,
+      "sha": "f3d2df493edf08e85e3423ef616fe3e5aacce7bd",
       "fix": "fix/T3-check.md",
       "previous": null,
       "report": "review/T3-3.md",
@@ -61,11 +61,11 @@
       "notes": []
     },
     "4": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
@@ -76,7 +76,7 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T4-2.md",
       "why": "",
       "notes": []
     },
@@ -171,12 +171,12 @@
       "notes": []
     },
     "9": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T9.coder.1",
       "after": [
         3
       ],

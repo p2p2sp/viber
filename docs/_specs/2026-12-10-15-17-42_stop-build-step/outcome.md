@@ -4,13 +4,13 @@
 
 - T1 - Hold a stopped task coder's task at once: done 0be12e0
 - T2 - Commit a stopped task review as unreviewed at once: done 80f659a
-- T3 - Record a stopped Final test run as STOPPED: done
-- T4 - Note a stopped repair coder of the tests: todo
+- T3 - Record a stopped Final test run as STOPPED: done f3d2df4
+- T4 - Note a stopped repair coder of the tests: done
 - T5 - Note a stopped final review and run the tests: todo
 - T6 - Note a stopped final fix and commit nothing: todo
 - T7 - Restore a stopped close writer's files to HEAD: todo
 - T8 - Restore only a stopped extension's out: directory: todo
-- T9 - Close the Simple run on a stopped stage coder: todo
+- T9 - Close the Simple run on a stopped stage coder: coder
 - T10 - Note a stopped Simple test run or fix and go on: todo
 - T11 - Restore a stopped Simple writer's files to HEAD: todo
 - T12 - Restore a stopped Simple extension's out: directory: todo

@@ -267,6 +267,11 @@
  *                       `- tests | stopped by the user`, opens no repair round
  *                       and enters the writers: such a run is clean like one
  *                       with `SKIP`, and `END` says nothing of the tests.
+ *                       The word `STOPPED` of the repair coder (`test-fix`, the
+ *                       user stopped it) notes `- tests | failing, the repair
+ *                       coder was stopped by the user:` and the failures of
+ *                       `fix/tests-<round>.md`, commits nothing, leaves `tests`
+ *                       `FAIL` (the run is not clean) and enters the writers.
  *              memory : sent when the run changed a file. The body names
  *                       `spec:`, `notes:`, `changes:` and `suggest:`. The net growth in
  *                       bytes of the nodes and sections below the root against
