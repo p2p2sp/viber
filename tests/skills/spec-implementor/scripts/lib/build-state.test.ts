@@ -86,6 +86,17 @@ describe("decisionsOf", () => {
     assert.deepEqual(decisionsOf(fakeCtx({ fs }), "notes/T1.md", ["- decision | old | kept"]), ["- decision | the sort key | name, then id", "- decision | the cache | none"]);
   });
 
+  it("copies PROOF lines as proof notes", () => {
+    const fs = fakeFs({
+      [`${WORK}/notes/T2.md`]:
+        "PROOF | DoD.2 | none | the guard exists at parse.ts:40\nDECISION | the cache | none\n- PROOF | DoD.2 | none | the guard exists at parse.ts:40\nPROOF | DoD.3 | none | known one\n",
+    });
+    assert.deepEqual(decisionsOf(fakeCtx({ fs }), "notes/T2.md", ["- proof | DoD.3 | none | known one"]), [
+      "- proof | DoD.2 | none | the guard exists at parse.ts:40",
+      "- decision | the cache | none",
+    ]);
+  });
+
   it("no notes file: none", () => {
     assert.deepEqual(decisionsOf(fakeCtx(), "notes/T1.md", []), []);
   });

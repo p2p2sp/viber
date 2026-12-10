@@ -7,8 +7,8 @@
 - T3 - Make plan-reviewer fail a Verify that expects failure: done 472eefd
 - T4 - Check the coder's Verify log on every DONE: done eadf96c
 - T5 - Hold each Files entry to a change against HEAD: done fc365fb
-- T6 - Check each named test against the red log: done
-- T7 - Copy the coder's PROOF lines into the outcome: todo
+- T6 - Check each named test against the red log: done 1d43340
+- T7 - Copy the coder's PROOF lines into the outcome: done
 - T8 - Take the red run out of the task review: todo
 
 ## Notes

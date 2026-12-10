@@ -54,7 +54,9 @@
  *                      the run, rewritten on every call until the finalizer
  *                      returned; each `DECISION | <open> | <chosen>` line of
  *                      a coder's notes file as the note `- decision | <open>
- *                      | <chosen>`, once, read when that coder returns `DONE`
+ *                      | <chosen>`, once, and each `PROOF | DoD.<k> | none |
+ *                      <reason>` line as the note `- proof | DoD.<k> | none |
+ *                      <reason>`, once, read when that coder returns `DONE`
  *                      (a final-review fix coder: on any return); the line `Issue: <#n or link>` under its
  *                      title when the run has an issue; the spec's `## Phases`
  *                      section verbatim at its end when the spec has one. A
