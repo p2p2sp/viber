@@ -78,6 +78,31 @@ describe("cutTask testing strategy", () => {
   });
 });
 
+describe("cutTask integration tests", () => {
+  const SPEC_IT = "# S\n\n## Requirements\n\n- R1: The API answers.\n\n## Decisions\n\n- D1: Plain text.\n";
+  const cut = (tests: string, files = "viber/api.ts, tests/x.test.ts"): string => {
+    const text = `# P\n\n## Tasks\n\n### T1 - Api\nDelivers: the answer\nFiles: ${files}\nCovers: R1\nTests: ${tests}\nSeam: cutTask | tests/x.test.ts\nDoD:\n- it answers\nVerify: node --test tests/x.test.ts => every test passes\n`;
+    const tasks = parsePlan(text).tasks;
+    return cutTask(tasks[0], tasks, readSpec(SPEC_IT), null, RULES);
+  };
+
+  it("appends the whole integration tests rules below every other section when Tests is integration", () => {
+    const file = cut("integration");
+    assert.ok(file.endsWith("\n\n## Testing strategy\n\ntesting text\n\n## Integration tests\n\nintegration text\n"), file);
+  });
+
+  it("appends them when no testing strategy section is written", () => {
+    const file = cut("integration", "viber/api.ts");
+    assert.ok(file.endsWith("- D1: Plain text.\n\n## Integration tests\n\nintegration text\n"), file);
+  });
+
+  for (const tests of ["none", "unit", "composite"]) {
+    it(`writes no such section when Tests is ${tests}`, () => {
+      assert.doesNotMatch(cut(tests), /## Integration tests/);
+    });
+  }
+});
+
 describe("plugin paths", () => {
   // The test file sits in tests/skills/spec-implementor/scripts/lib, five levels below the repository root that holds viber/.
   const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url)).replaceAll("\\", "/");
