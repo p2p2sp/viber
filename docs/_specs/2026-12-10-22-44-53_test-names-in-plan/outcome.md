@@ -6,11 +6,11 @@
 - T2 - Make plan.sh check hold DoD clauses to the test field: coder
 - T3 - Have plans state values and name the test of each clause: done 9795297
 - T4 - Fail plans on test marks, layers, values and names alone: done a87fc4d
-- T5 - Make the coder write exactly the tests the clauses name: done
+- T5 - Make the coder write exactly the tests the clauses name: done bf6240c
 - T6 - Check named tests in the task review: coder
-- T7 - Point the pasted testing strategy at its integration rules: coder
+- T7 - Point the pasted testing strategy at its integration rules: done
 - T8 - Reword the comment on reading rule texts at build start: coder
-- T9 - Delete the build-cut test of the rule path constants: todo
+- T9 - Delete the build-cut test of the rule path constants: coder
 
 ## Notes
 
