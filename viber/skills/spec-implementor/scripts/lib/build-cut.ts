@@ -6,6 +6,7 @@
 
 import { resolve } from "node:path";
 import { blockers } from "../../../planner/scripts/lib/plan-order.ts";
+import { seamTestFiles } from "../../../planner/scripts/lib/plan-check.ts";
 import { FIELDS, specSections, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
 
 // The spec sections that bind every task, in the order of the spec. A decision is a choice of the whole change: one cut by `Covers` would miss the tasks it also binds.
@@ -65,7 +66,7 @@ export function readSpec(text: string): SpecCut {
   return { items, sections };
 }
 
-/** The file of one task. `Model` and `Blocked-by` are the script's, so they stay out; each DoD clause gets the number a finding cites. `mockup` is the path of the run's mockup, null when it has none: while an `R` of the spec names it, a task covering that `R` or carrying `UI` is handed the path. `rules` is the plugin's rule texts; the file keeps its shape until the cut appends the sections they feed. */
+/** The file of one task. `Model` and `Blocked-by` are the script's, so they stay out; each DoD clause gets the number a finding cites. `mockup` is the path of the run's mockup, null when it has none: while an `R` of the spec names it, a task covering that `R` or carrying `UI` is handed the path. `rules` is the plugin's rule texts; the section `## Testing strategy` holds the testing text whole, appended last when `Files` names a test file of the `Seam`. */
 export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string | null, rules: Rules): string {
   const out = [`# T${task.num} - ${task.title}`];
   let inDod = false;
@@ -93,5 +94,8 @@ export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string
   for (const each of before) {
     out.push("", `### T${each.num} - ${each.title}`, `Delivers: ${each.fields.get("Delivers")?.value ?? ""}`, `Files: ${each.fields.get("Files")?.value ?? ""}`);
   }
+  const tests = seamTestFiles(task.fields.get("Seam")?.value ?? "").filter((file) => file !== "");
+  const files = (task.fields.get("Files")?.value ?? "").split(",").map((file) => file.trim().replace(/^\+/, "").replace(/^\.\//, ""));
+  if (tests.some((file) => files.includes(file))) out.push("", "## Testing strategy", "", rules.testing.replace(/\n+$/, ""));
   return `${out.join("\n")}\n`;
 }

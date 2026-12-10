@@ -26,7 +26,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "2e0511945f2544df0208b149bfa6000eddb2034c",
       "fix": null,
       "previous": null,
       "report": "review/T2-2.md",
@@ -40,11 +40,11 @@
       ]
     },
     "3": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
@@ -54,9 +54,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T3-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | where the section sits and how Files entries are compared | last of the task file, after Built before; a Files entry has its leading + and ./ cut and must equal a Seam test file exactly (a - entry is no test file named); the text is written whole with its trailing newlines folded into the file's one",
+        "- Minor | tests/skills/spec-implementor/scripts/lib/build-cut.test.ts:81 | Leftover: the test \"exports the plugin's rule paths, each with / as its only separator\" checks T2's exported `TESTING_STRATEGY`, `INTEGRATION_TESTS` and `UI_REFERENCES` and proves no `DoD` clause of T3."
+      ]
     },
     "4": {
       "state": "todo",

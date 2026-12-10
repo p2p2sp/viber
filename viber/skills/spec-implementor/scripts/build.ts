@@ -76,7 +76,9 @@
  *                      the spec's Out of scope, Must not change,
  *                      Decisions, Contracts, Constraints and Root cause
  *                      sections whole, and the title, `Delivers` and `Files`
- *                      of each `Blocked-by` task.
+ *                      of each `Blocked-by` task, and, last, `## Testing strategy`
+ *                      with the whole testing-strategy.md of the plugin when
+ *                      `Files` names a test file of the task's `Seam`.
  *            <work>/diff/T<n>.diff : the task's work against HEAD, built on a
  *                      copy of the index.
  *            <work>/fix/           : what a coder is handed to fix.
