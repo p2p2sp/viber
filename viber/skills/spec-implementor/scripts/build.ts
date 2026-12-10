@@ -255,8 +255,11 @@
  *                       `stopped by the user` and no second try: every task
  *                       running after it is skipped and the independent tasks
  *                       go on.
- *              review : every task but `TDD: none (no-runtime)` is reviewed.
- *                       The report decides, the word only helps: its Critical
+ *              review : `viber:ui-reviewer` reviews a task whatever its `TDD:`
+ *                       value (`none (no-runtime)` too) that has a `UI:` line or
+ *                       a `## Mockup` heading line in its task file; every other
+ *                       task is committed after the script checks with no
+ *                       per-task review. The report decides, the word only helps: its Critical
  *                       lines holding all five fields become the fix file, and
  *                       the task passes when that file is empty. Minor and
  *                       malformed lines go to the outcome, and for each review

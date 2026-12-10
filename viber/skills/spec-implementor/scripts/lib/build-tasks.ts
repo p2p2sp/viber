@@ -23,8 +23,9 @@ const STOPPED_WHY = "stopped by the user";
 
 const flying = (ctx: Ctx): Task[] => ctx.tasks.filter((task) => ["coder", "review"].includes(runOf(ctx, task.num).state));
 
-/** A task that changes no runtime behaviour has nothing a review could prove. */
-const reviewed = (task: Task): boolean => task.fields.get("TDD")?.value !== "none (no-runtime)";
+/** Only a task with a `UI:` line or a `## Mockup` heading line in its task file has a review left to run: `ui-reviewer`, whatever its `TDD:` value. */
+const reviewed = (ctx: Ctx, task: Task): boolean =>
+  (task.fields.get("UI")?.value ?? "") !== "" || /^## Mockup\s*$/m.test(ctx.fs.readText(`${ctx.work}/tasks/T${task.num}.md`) ?? "");
 
 /** The `red:` line of a `TDD: required` task: the log of its coder's red run (`references/tdd.md`). Only the coder's brief holds it. */
 const redLine = (ctx: Ctx, task: Task): string[] => (task.fields.get("TDD")?.value === "required" ? [`red: ${ctx.work}/blocked/T${task.num}.md.red.log`] : []);
@@ -306,7 +307,7 @@ function coderBack(ctx: Ctx, task: Task, word: string, files: string): void {
   run.notes.push(...decisionsOf(ctx, `notes/T${task.num}.md`, run.notes));
   ctx.fs.remove(`${ctx.work}/blocked/T${task.num}.md`);
   ctx.fs.writeText(`${ctx.work}/diff/T${task.num}.diff`, ctx.git.diff(ctx.root, taskPaths(ctx, task)));
-  if (reviewed(task)) sendReviewer(ctx, task);
+  if (reviewed(ctx, task)) sendReviewer(ctx, task);
   else commitTask(ctx, task, "");
 }
 

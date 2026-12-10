@@ -24,12 +24,12 @@
       ]
     },
     "2": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T2.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         1
       ],
@@ -37,9 +37,11 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T2-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | what counts as a UI line and a Mockup heading | a `UI:` field with a non-empty value, and a line matching /^## Mockup\\s*$/m in `<work>/tasks/T<n>.md` (a missing task file reads as none)"
+      ]
     },
     "3": {
       "state": "todo",
@@ -150,7 +152,7 @@
       "extra": [
         "docs/_specs/2026-12-10-23-47-16_ui-reviewer-wider-final-review/work/notes/T8.md"
       ],
-      "sha": null,
+      "sha": "133f1cd4aa41d46b92ffc9f679542c7ccd7467db",
       "fix": null,
       "previous": null,
       "report": null,

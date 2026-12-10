@@ -3,13 +3,13 @@
 ## Tasks
 
 - T1 - Narrow the per-task reviewer to ui-reviewer: done df99beb
-- T2 - Review only a task with UI or a mockup: coder
+- T2 - Review only a task with UI or a mockup: done
 - T3 - Give the red-check fix a rule without a red run: todo
 - T4 - Name the log of a fix with spec: in task-coder: todo
 - T5 - Code every TDD: required task on opus from the start: todo
 - T6 - Have the final review check the hygiene of the tests: done 594ad42
 - T7 - Have the final review check every task of the build: review
-- T8 - Name ui-reviewer and the PROOF note in both CLAUDE.md: done
+- T8 - Name ui-reviewer and the PROOF note in both CLAUDE.md: done 133f1cd
 - T9 - Replace review-data.md with the closed decision: done 387cef0
 - T10 - Reword the README to the new review and models: todo
 - T11 - Reword the flow diagram to the new review: todo
@@ -23,6 +23,10 @@
 - decision | DoD.3 needs the UI check to read only the named references, its text said "each reference file that the section names" | added "only" in the UI check's reading sentence, nothing else in the two checks changed
 - decision | Intro "Gate the work of one task" would invite checks it lost | reworded to "Gate the UI of one task"
 - decision | Comment of build-findings.ts lists every kind for all reviewers | added one line saying ui-reviewer writes UI alone; no code line changed
+
+### T2
+
+- decision | what counts as a UI line and a Mockup heading | a `UI:` field with a non-empty value, and a line matching /^## Mockup\s*$/m in `<work>/tasks/T<n>.md` (a missing task file reads as none)
 
 ### T6
 
