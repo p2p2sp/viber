@@ -46,6 +46,20 @@ Then:
 - A `DoD` clause cannot cover a leftover, a thing built out of scope, a broken contract or a plain bug. If the task review goes, `final-reviewer` must take them: today its prompt puts them out of scope.
 - A removal is tested one change at a time on real specs, against the builds before it.
 
-## Independent of this data
+## DoD quality rules: checked 2026-12-10
 
-The quality of `DoD` limits a build with or without the reviewer. The check of `plan-reviewer.md` and `plan-template.md` for clauses that cannot be observed or tested, or that describe steps instead of a result, does not wait for this decision.
+The rules for the quality of a `DoD` clause already exist:
+
+- `viber/skills/planner/references/plan-template.md`, the `DoD` placeholder: one outcome a caller observes, false on the code as it stands, provable inside the task alone.
+- The same file, the `Delivers` placeholder: "What, never how".
+- `viber/agents/plan-reviewer.md`, the `DoD` check: holds a plan to the same. A clause that needs another task's work or restates the title is a finding.
+- The same file, the `Critical only` section: "a clause that proves nothing" is a problem to report.
+
+No evidence shows these rules fail. The plan and the review reports are removed when a run is archived, so no archived build shows the quality of its clauses.
+
+No prompt was changed. A new rule for `DoD` is decided by the data of this file: the number of findings of kind `DoD` in the `Critical by kind` lines.
+
+Waits for that data:
+
+- A rule tying a `DoD` clause of a `TDD: required` task to an entry of `Seam`.
+- The script proof `DoD.<k> -> test` named under `## Rule`.
