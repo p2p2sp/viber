@@ -315,7 +315,9 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     enter(ctx, "final-fix");
   } else if (close.step === "final-fix") {
     // One fix and no second review: the findings stay in the outcome either way.
-    note(ctx, `- final review | ${word === "DONE" ? "fixed, not reviewed again" : `not fixed, the coder returned ${word}`}:`, ...close.found.flatMap((finding) => under(finding)));
+    // `STOPPED` (the user stopped the coder) is worded on its own and, like any word but `DONE`, commits nothing.
+    const outcome = word === "DONE" ? "fixed, not reviewed again" : word === "STOPPED" ? "not fixed, stopped by the user" : `not fixed, the coder returned ${word}`;
+    note(ctx, `- final review | ${outcome}:`, ...close.found.flatMap((finding) => under(finding)));
     close.found = [];
     note(ctx, ...decisionsOf(ctx, "notes/final-fix.md", close.notes));
     if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, fresh(ctx));

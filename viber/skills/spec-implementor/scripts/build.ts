@@ -234,7 +234,10 @@
  *              close  : once no task is in flight and none can start. With a
  *                       held or skipped task: the finalizer alone, then the
  *                       end. Else the final review (its
- *                       Critical findings fixed once, not reviewed again; the
+ *                       Critical findings fixed once, not reviewed again; a
+ *                       fix coder returning `STOPPED` notes `- final review |
+ *                       not fixed, stopped by the user:` and the findings,
+ *                       commits nothing and enters the tests; the
  *                       run directory stays out of the changes it is handed;
  *                       its word `STOPPED`, the user stopped it, notes
  *                       `- final review | stopped by the user` whatever the

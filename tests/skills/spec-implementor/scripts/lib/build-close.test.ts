@@ -358,6 +358,41 @@ describe("final review", () => {
   });
 });
 
+describe("final fix", () => {
+  const FOUND = ["- Critical | x | y | z | w", "- Critical | a | b | c | d"];
+
+  function fixing() {
+    const fs = fakeFs({});
+    const git = fakeGit(["src/half.ts"]);
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs, git, step: "final-fix" });
+    ctx.state.close.open = ["final-fix.1"];
+    ctx.state.close.found = [...FOUND];
+    return ctx;
+  }
+
+  it("the word STOPPED: notes the user's stop and the findings, commits nothing even with files in the tree, enters the tests", () => {
+    const ctx = fixing();
+    closeEvent(ctx, "final-fix.1", "STOPPED", "src/half.ts");
+    assert.deepEqual(ctx.state.close.notes, ["- final review | not fixed, stopped by the user:", ...FOUND.map((line) => `  ${line}`)]);
+    assert.deepEqual(ctx.git.commits, []);
+    assert.deepEqual(ctx.git.restores, []);
+    assert.deepEqual(ctx.state.close.found, []);
+    assert.equal(ctx.state.close.step, "tests");
+    assert.deepEqual(
+      ctx.out.map((block) => block.agent),
+      ["viber:final-tester"],
+    );
+  });
+
+  it("the word BLOCKED keeps its own note", () => {
+    const ctx = fixing();
+    closeEvent(ctx, "final-fix.1", "BLOCKED", "");
+    assert.deepEqual(ctx.state.close.notes, ["- final review | not fixed, the coder returned BLOCKED:", ...FOUND.map((line) => `  ${line}`)]);
+    assert.equal(ctx.state.close.step, "tests");
+  });
+});
+
 describe("final tester", () => {
   // Changed on purpose: the brief gains the `commands:` line, the file of the tasks' Verify commands, and the `changes:` line, the changed paths.
   it("the step tests sends the tester a brief with the report and its commands: line", () => {

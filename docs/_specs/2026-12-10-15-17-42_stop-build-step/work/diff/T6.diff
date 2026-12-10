@@ -1,0 +1,77 @@
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+index b99a31f5..965cbbfe 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+@@ -358,6 +358,41 @@ describe("final review", () => {
+   });
+ });
+ 
++describe("final fix", () => {
++  const FOUND = ["- Critical | x | y | z | w", "- Critical | a | b | c | d"];
++
++  function fixing() {
++    const fs = fakeFs({});
++    const git = fakeGit(["src/half.ts"]);
++    git.changesText = "M\tlib/x.ts";
++    const ctx = fakeCtx({ fs, git, step: "final-fix" });
++    ctx.state.close.open = ["final-fix.1"];
++    ctx.state.close.found = [...FOUND];
++    return ctx;
++  }
++
++  it("the word STOPPED: notes the user's stop and the findings, commits nothing even with files in the tree, enters the tests", () => {
++    const ctx = fixing();
++    closeEvent(ctx, "final-fix.1", "STOPPED", "src/half.ts");
++    assert.deepEqual(ctx.state.close.notes, ["- final review | not fixed, stopped by the user:", ...FOUND.map((line) => `  ${line}`)]);
++    assert.deepEqual(ctx.git.commits, []);
++    assert.deepEqual(ctx.git.restores, []);
++    assert.deepEqual(ctx.state.close.found, []);
++    assert.equal(ctx.state.close.step, "tests");
++    assert.deepEqual(
++      ctx.out.map((block) => block.agent),
++      ["viber:final-tester"],
++    );
++  });
++
++  it("the word BLOCKED keeps its own note", () => {
++    const ctx = fixing();
++    closeEvent(ctx, "final-fix.1", "BLOCKED", "");
++    assert.deepEqual(ctx.state.close.notes, ["- final review | not fixed, the coder returned BLOCKED:", ...FOUND.map((line) => `  ${line}`)]);
++    assert.equal(ctx.state.close.step, "tests");
++  });
++});
++
+ describe("final tester", () => {
+   // Changed on purpose: the brief gains the `commands:` line, the file of the tasks' Verify commands, and the `changes:` line, the changed paths.
+   it("the step tests sends the tester a brief with the report and its commands: line", () => {
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index 1e0e8646..350c3f4b 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -234,7 +234,10 @@
+  *              close  : once no task is in flight and none can start. With a
+  *                       held or skipped task: the finalizer alone, then the
+  *                       end. Else the final review (its
+- *                       Critical findings fixed once, not reviewed again; the
++ *                       Critical findings fixed once, not reviewed again; a
++ *                       fix coder returning `STOPPED` notes `- final review |
++ *                       not fixed, stopped by the user:` and the findings,
++ *                       commits nothing and enters the tests; the
+  *                       run directory stays out of the changes it is handed;
+  *                       its word `STOPPED`, the user stopped it, notes
+  *                       `- final review | stopped by the user` whatever the
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-close.ts b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+index abdf5c25..0d53bb99 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+@@ -315,7 +315,9 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
+     enter(ctx, "final-fix");
+   } else if (close.step === "final-fix") {
+     // One fix and no second review: the findings stay in the outcome either way.
+-    note(ctx, `- final review | ${word === "DONE" ? "fixed, not reviewed again" : `not fixed, the coder returned ${word}`}:`, ...close.found.flatMap((finding) => under(finding)));
++    // `STOPPED` (the user stopped the coder) is worded on its own and, like any word but `DONE`, commits nothing.
++    const outcome = word === "DONE" ? "fixed, not reviewed again" : word === "STOPPED" ? "not fixed, stopped by the user" : `not fixed, the coder returned ${word}`;
++    note(ctx, `- final review | ${outcome}:`, ...close.found.flatMap((finding) => under(finding)));
+     close.found = [];
+     note(ctx, ...decisionsOf(ctx, "notes/final-fix.md", close.notes));
+     if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, fresh(ctx));

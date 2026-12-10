@@ -6,8 +6,8 @@
 - T2 - Commit a stopped task review as unreviewed at once: done 80f659a
 - T3 - Record a stopped Final test run as STOPPED: done f3d2df4
 - T4 - Note a stopped repair coder of the tests: done da02378
-- T5 - Note a stopped final review and run the tests: done
-- T6 - Note a stopped final fix and commit nothing: todo
+- T5 - Note a stopped final review and run the tests: done b4afcf5
+- T6 - Note a stopped final fix and commit nothing: done
 - T7 - Restore a stopped close writer's files to HEAD: todo
 - T8 - Restore only a stopped extension's out: directory: todo
 - T9 - Close the Simple run on a stopped stage coder: done 946adce
