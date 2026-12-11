@@ -14,6 +14,7 @@ import { readFiles } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
+import { AGENTS_FILE, mostTokensLine } from "./build-usage.ts";
 import { commitRun, decisionsOf, inRepo, leftOf, markBuilt, named, nextPhase, ownDirty, phaseLeftLine, rel, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
@@ -195,6 +196,9 @@ function end(ctx: Ctx): void {
   const left = leftOf(ctx);
   if (left.length > 0) close.end.push(`Left uncommitted: ${left.join(", ")}`);
   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");
+  // Read before the archive removes .temp/viber/<name>/, where the agent-usage hook wrote it.
+  const most = mostTokensLine(ctx.fs, `${ctx.root}/.temp/viber/${ctx.name}/${AGENTS_FILE}`, ctx.tasks);
+  if (most !== null) close.end.push(most);
 
   let dir = ctx.specDir;
   const refused = (): string => `Git refused the commit: ${rel(ctx, dir)} is left uncommitted.`;

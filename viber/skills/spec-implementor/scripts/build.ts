@@ -108,6 +108,9 @@
  *                      one call; it names a process, so it is never committed.
  *            <root>/.temp/viber/<name>/qa-comment.md : the body of the
  *                      qa comment, removed once gh returned.
+ *            <root>/.temp/viber/<name>/agents.jsonl : written by the
+ *                      plugin's SubagentStop hook (hooks/scripts/agent-usage.ts),
+ *                      read at `end` before the directory is removed.
  *            git    : `chore(viber): start <name>` on the first `start`,
  *                      of <spec dir> whole when it lies in the repository,
  *                      once its files are written, before
@@ -192,7 +195,9 @@
  *            from a state saved before that field), then `Tasks:
  *            <total>. With problems: <held and skipped>.`, `The tests fail.`
  *            on FAIL, `The test result could not be read.` on UNKNOWN,
- *            `The outcome has no summary.`, `Git refused the commit:
+ *            `The outcome has no summary.`, `Most tokens: <id>[ (T<n> -
+ *            <title>)]: <tokens>.` when the agent-usage hook recorded an
+ *            agent (lib/build-usage.ts), `Git refused the commit:
  *            <dir> is left uncommitted.` when the `archive` commit
  *            was refused, `Left uncommitted: <paths>` (the files that differ
  *            from HEAD, those of `before`, of <spec dir> and of .temp/ left
