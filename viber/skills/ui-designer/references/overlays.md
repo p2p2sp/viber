@@ -4,8 +4,9 @@
   1. Must the user stop: irreversible or high-impact action, loss of work, input a started process cannot continue without (log in to save)? -> modal.
   2. A pick, a one-field edit or 1-3 sentences tied to one element? -> popover.
   3. More than one step, many fields, full width, or worth a link (URL, back, refresh)? -> page.
-  4. Otherwise: a few fields needing nothing from the page -> compact modal; a sub-task of this screen (row detail, edit a record, filters, comments, history, help) -> drawer.
+  4. Otherwise: a few fields needing nothing from the page -> compact modal; a sub-task of this screen (row detail, filters, comments, history, help) -> drawer.
 - A non-blocking surface wins every tie. A task repeated many times a session gets inline edit or expansion - neither modal nor page.
+- Create and edit of one entity share one surface, picked once by the order above for the larger form (create, unless edit holds more); a surface the app already uses for one of them binds the other. Same form, fields, order and actions, prefilled on edit. An inline or popover edit of one field may sit beside it, never replace it.
 - Modal - short and direct. Never for field errors, announcements, onboarding, promotion, a decision needing data behind it, inside a checkout, auto-triggered, or nested. Steps inside a modal mean it is a page. Overused confirms breed click-through: for a reversible action prefer Undo (-> states.md "Optimistic UI").
   - Destructive confirm: restate the exact consequence, put the verb in the button ("Delete account", not "OK"), default focus on the safe option, dismissive action left / affirmative right, and require typing a token (DELETE) for the most dangerous.
 - Drawer, overlay (scrim, focus trap) - the page may be covered and the task is one step.
