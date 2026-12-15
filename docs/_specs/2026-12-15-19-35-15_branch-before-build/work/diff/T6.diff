@@ -1,0 +1,35 @@
+diff --git a/viber/skills/branch/references/before-build.md b/viber/skills/branch/references/before-build.md
+index 81ac0fa5..874fe6d0 100644
+--- a/viber/skills/branch/references/before-build.md
++++ b/viber/skills/branch/references/before-build.md
+@@ -34,7 +34,7 @@ Only when `state` printed `unpushed: <n>` with `n` above 0. One call, header `Un
+ - `Create without them`: description `Create the branch from the remote base, the commits stay out of it`. Left out when `state` printed `outcome: not on remote base`: the file would vanish from the tree and the next phase would have nothing to start from; the call then holds the other two options.
+ - `Stay on the current branch`: description `Stay on <branch>`. Nothing is created; the picked path starts as today.
+ 
+-On `Push the base`, run `"<branch.sh>" push-base` as one Bash line before the create. A `pushed:` line: go on to the create. A `STOP:` line: show git's reason and ask one call, header `Refused`: `Another description` (ask for it in prose, then step 4 again), `Go on on the current branch` (nothing is created; the picked path starts as today) or `End` (the path does not start). Never push in any other case.
++On `Push the base`, run `"<branch.sh>" push-base` as one Bash line before the create. A `pushed:` line: go on to the create. A `STOP:` line: step 7. Never push in any other case.
+ 
+ ## 5. Uncommitted changes
+ 
+@@ -47,10 +47,18 @@ Only when a branch is to be created (not on `Stay on the current branch`) and `s
+ 
+ Run one Bash line: `"<branch.sh>" "<type>" ["#<issue>"] "<description>"`. The issue only when the conversation names one, as `#N` or an issue link; the description last.
+ 
+-Relay the output as the `branch` skill says. A `STOP:` follows that skill's rules too.
++Relay the output as the `branch` skill says. A `STOP:` goes to step 7.
+ 
+-## 7. Then
++## 7. Refused: `STOP:` of the create or of `push-base`
++
++Show the script's `STOP:` line as printed (git's reason included), then one call, header `Refused`:
++
++- `Another description`: ask for the description in prose, then step 4 again (it asks only while the base has unpushed commits), then step 6 again. The type, the issue and the answer of step 5 stand.
++- `Go on on the current branch`: nothing is created; the picked path starts on the current branch.
++- `End`: the path does not start.
++
++## 8. Then
+ 
+ On `Commit them`, and only when the create printed `branch:`, invoke `viber:commit` with no argument, once, on the new branch. On `Leave them uncommitted`, or when no branch was created, nothing is committed.
+ 
+-The picked path starts as today, on the new branch.
++The path picked before step 1 starts, on the new branch or on the current one, without asking for it again. No path starts on the base unless the user chose `Stay on the current branch` or `Go on on the current branch`, or step 1 finds no type (R6 does not hold). `End` starts no path.

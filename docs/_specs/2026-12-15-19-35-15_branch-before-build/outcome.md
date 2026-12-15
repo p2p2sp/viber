@@ -6,8 +6,8 @@
 - T2 - Ask for a new branch in intent before the picked path: done aa91de0
 - T3 - Ask about unpushed commits of the base and push it on request: done ce78e07
 - T4 - Keep an unpushed outcome.md from being left behind: done 0cd4d59
-- T5 - Offer to commit uncommitted changes on the new branch: done
-- T6 - Ask how to go on when the branch or the push is refused: todo
+- T5 - Offer to commit uncommitted changes on the new branch: done 75d994e
+- T6 - Ask how to go on when the branch or the push is refused: done
 - T7 - Say how far the remote base is ahead of the code read: todo
 - T8 - Ask for a new branch in fixer and keep its failing test out: todo
 
