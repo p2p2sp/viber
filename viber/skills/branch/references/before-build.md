@@ -36,12 +36,21 @@ Only when `state` printed `unpushed: <n>` with `n` above 0. One call, header `Un
 
 On `Push the base`, run `"<branch.sh>" push-base` as one Bash line before the create. A `pushed:` line: go on to the create. A `STOP:` line: show git's reason and ask one call, header `Refused`: `Another description` (ask for it in prose, then step 4 again), `Go on on the current branch` (nothing is created; the picked path starts as today) or `End` (the path does not start). Never push in any other case.
 
-## 5. Create the branch
+## 5. Uncommitted changes
+
+Only when a branch is to be created (not on `Stay on the current branch`) and `state` printed `changed:` lines. One call, header `Uncommitted`, saying that the uncommitted changes go along to the new branch:
+
+- `Commit them`: description `Commit the changes on the new branch, once it is created`.
+- `Leave them uncommitted`: description `They go along to the new branch uncommitted`.
+
+## 6. Create the branch
 
 Run one Bash line: `"<branch.sh>" "<type>" ["#<issue>"] "<description>"`. The issue only when the conversation names one, as `#N` or an issue link; the description last.
 
 Relay the output as the `branch` skill says. A `STOP:` follows that skill's rules too.
 
-## 6. Then
+## 7. Then
+
+On `Commit them`, and only when the create printed `branch:`, invoke `viber:commit` with no argument, once, on the new branch. On `Leave them uncommitted`, or when no branch was created, nothing is committed.
 
 The picked path starts as today, on the new branch.

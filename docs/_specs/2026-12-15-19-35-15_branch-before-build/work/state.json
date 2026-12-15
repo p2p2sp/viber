@@ -82,7 +82,7 @@
         3
       ],
       "extra": [],
-      "sha": null,
+      "sha": "0cd4d59cc22efc3bba0f4b58622155703e985a3e",
       "fix": "fix/T4-1.md",
       "previous": "fix/T4-1.md",
       "report": "review/T4-4.md",
@@ -96,11 +96,11 @@
       ]
     },
     "5": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [
         1,
@@ -114,7 +114,9 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the labels and placement of the uncommitted question (R15) | `Commit them` and `Leave them uncommitted` as section 5, after the unpushed question and before the create, so it is asked last and before the branch exists; the commit is in section 7 after the create printed `branch:`"
+      ]
     },
     "6": {
       "state": "todo",

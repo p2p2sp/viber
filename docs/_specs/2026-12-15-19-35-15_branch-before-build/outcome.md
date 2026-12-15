@@ -5,8 +5,8 @@
 - T1 - Print the facts of the branch questions with branch.sh state: done 490be82
 - T2 - Ask for a new branch in intent before the picked path: done aa91de0
 - T3 - Ask about unpushed commits of the base and push it on request: done ce78e07
-- T4 - Keep an unpushed outcome.md from being left behind: done
-- T5 - Offer to commit uncommitted changes on the new branch: todo
+- T4 - Keep an unpushed outcome.md from being left behind: done 0cd4d59
+- T5 - Offer to commit uncommitted changes on the new branch: done
 - T6 - Ask how to go on when the branch or the push is refused: todo
 - T7 - Say how far the remote base is ahead of the code read: todo
 - T8 - Ask for a new branch in fixer and keep its failing test out: todo
@@ -44,6 +44,10 @@
 - decision | when the line is printed | whenever `state` gets an `outcome.md` path, with or without a `type:` line (before-build.md reads it only after a `type:` line)
 - decision | the argument form | `state` with one word whose basename is exactly `outcome.md` (a single argv element may hold blanks); anything else after `state` is a type and a text
 - review | Critical by kind | Test 2
+
+### T5
+
+- decision | the labels and placement of the uncommitted question (R15) | `Commit them` and `Leave them uncommitted` as section 5, after the unpushed question and before the create, so it is asked last and before the branch exists; the commit is in section 7 after the create printed `branch:`
 
 ## Phases
 
