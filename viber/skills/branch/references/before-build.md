@@ -49,6 +49,8 @@ Run one Bash line: `"<branch.sh>" "<type>" ["#<issue>"] "<description>"`. The is
 
 Relay the output as the `branch` skill says. A `STOP:` goes to step 7.
 
+When the create printed `branch:`, run `"<branch.sh>" base-ahead "<base>"` as one Bash line, `<base>` being the `branch:` of step 1. A number above 0: say in one line, in the conversation's language, that the remote base was ahead of the code read in the interview by that many commits, and go on with no question. 0 or no line: say nothing.
+
 ## 7. Refused: `STOP:` of the create or of `push-base`
 
 Show the script's `STOP:` line as printed (git's reason included), then one call, header `Refused`:

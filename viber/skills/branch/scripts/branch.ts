@@ -7,6 +7,7 @@
 //   branch.sh <type> [#<N> | <issue link>] [<text> ...]
 //   branch.sh state [<path of an outcome.md>]
 //   branch.sh push-base
+//   branch.sh base-ahead <base>
 //
 // `state` is a read-only call, the whole argument `state`, or `state` and one
 // `outcome.md` path (followed by any other words it is read as a type and a
@@ -49,6 +50,18 @@
 // `STOP:` line with git's own reason (which may run over more than one line).
 // On a detached HEAD, or on a branch that is no `base` of a complete type, it
 // prints a `STOP:` and pushes nothing. A create never pushes.
+//
+// `base-ahead <base>` is a read-only call, the word `base-ahead` and
+// exactly one word after it, the name of a local branch (followed by more
+// words, or alone, it is read as a type and a text, as above). It uses no
+// network and creates and changes nothing. It prints one line, the number alone:
+//   <n>                        the commits of the known remote-tracking branch
+//                              of <base>, the remote found as a create finds it,
+//                              that are not on the local base: 0 when
+//                              the local base holds them all, what a create that
+//                              fetched a newer base leaves behind
+// With no local branch <base>, or no known remote-tracking branch of it, there
+// is no line. A create prints no line for a newer base.
 //
 // argv: the key of a type under `branching:` > `types:`, then optionally the
 // issue as its first word, `#<N>` or an issue link

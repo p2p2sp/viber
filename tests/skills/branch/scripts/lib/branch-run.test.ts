@@ -433,3 +433,48 @@ test("state followed by any other words, or by a path that is no outcome.md, is 
   const yaml = YAML.replace("feature:", "state:");
   assert.equal(runBranch(fakeFs(yaml), fakeGit(""), fakeGh(), "/r", ["state", "Add", "login"])[0], "branch: feature/add-login");
 });
+
+test("base-ahead counts the commits of the remote-tracking base that are not on the local base, with the remote found as a create finds it", () => {
+  for (const [remote, expected] of [["upstream", "upstream"], ["", "origin"], [".", "origin"]]) {
+    const git = fakeGit(remote, 2, true, ["develop"], true, 4);
+    assert.deepEqual(runBranch(fakeFs(TWO), git, fakeGh(), "/r", ["base-ahead", "develop"]), ["4"]);
+    assert.deepEqual(git.counted, [["refs/heads/develop", `refs/remotes/${expected}/develop`]]);
+    assert.deepEqual(git.configKeys, ["branch.develop.remote"]);
+    assert.deepEqual([git.fetched, git.asked, git.created, git.pushed], [[], [], [], []]);
+  }
+});
+
+test("base-ahead takes the base from its argument, not from the current branch, and needs no branching group", () => {
+  const git = fakeGit("", 2, true, ["main"], true, 2);
+  git.current = () => "feature/add-login";
+  git.resolve = (_root, ref) => (ref === "refs/remotes/origin/main" ? START : null);
+  assert.deepEqual(runBranch(fakeFs(null), git, fakeGh(), "/r", ["base-ahead", "main"]), ["2"]);
+  assert.deepEqual(git.counted, [["refs/heads/main", "refs/remotes/origin/main"]]);
+});
+
+test("base-ahead prints 0 when the local base holds every commit", () => {
+  assert.deepEqual(runBranch(fakeFs(TWO), fakeGit("", 2, true, ["develop"], true, 0), fakeGh(), "/r", ["base-ahead", "develop"]), ["0"]);
+});
+
+test("base-ahead prints no number when the local base, its remote-tracking branch or the count is not known", () => {
+  const noLocal = fakeGit("", 2, true, [], true, 4);
+  const noRemote = fakeGit("", 2, true, ["develop"], false, 4);
+  const noCount = fakeGit("", 2, true, ["develop"], true, null);
+  for (const git of [noLocal, noRemote, noCount]) assert.deepEqual(runBranch(fakeFs(TWO), git, fakeGh(), "/r", ["base-ahead", "develop"]), []);
+  assert.deepEqual(noLocal.counted, []);
+  assert.deepEqual(noRemote.counted, []);
+});
+
+test("base-ahead is the call only with exactly one word after it: with other words it is a type and a text, as today", () => {
+  const yaml = YAML.replace("feature:", "base-ahead:");
+  assert.equal(runBranch(fakeFs(yaml), fakeGit(""), fakeGh(), "/r", ["base-ahead", "Add login"])[0], "branch: feature/add-login");
+  assert.deepEqual(runBranch(fakeFs(YAML), fakeGit(""), fakeGh(), "/r", ["base-ahead", "develop", "more"]), ["ask: type", "type: feature", "text: base-ahead develop more"]);
+  assert.deepEqual(runBranch(fakeFs(YAML), fakeGit(""), fakeGh(), "/r", ["base-ahead"]), ["ask: type", "type: feature", "text: base-ahead"]);
+  assert.deepEqual(runBranch(fakeFs(YAML), fakeGit("", 2, true, ["develop"], true, 3), fakeGh(), "/r", ["base-ahead develop"]), ["3"]);
+});
+
+test("a create prints no line for a newer base, whatever the remote is ahead by", () => {
+  const git = fakeGit("", 2, true, [], true, 9);
+  assert.deepEqual(runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add", "login"]), ["branch: feature/add-login", "base: origin/develop", `start: ${START}`]);
+  assert.deepEqual(git.counted, []);
+});

@@ -5,7 +5,7 @@
 # lib/branch-run.ts.
 #
 # Contract:
-#   argv   : `state` alone, or `state` and one path ending in `outcome.md` (the read-only call that prints the facts of the branch questions, and whether that file is on the remote base), `push-base` alone (pushes the base, never by force), or the type, then an optional issue (#N or an issue link), then the words of the text, passed on to branch.ts.
+#   argv   : `state` alone, or `state` and one path ending in `outcome.md` (the read-only call that prints the facts of the branch questions, and whether that file is on the remote base), `push-base` alone (pushes the base, never by force), `base-ahead` and one branch name (the read-only call that prints how many commits the remote-tracking base is ahead of the local one), or the type, then an optional issue (#N or an issue link), then the words of the text, passed on to branch.ts.
 #   cwd    : any directory inside the host project.
 #   env    : PATH; a `node` on it (22.18 or newer, which runs a .ts file).
 #   file   : branch.ts beside it, found from the invoked path with either

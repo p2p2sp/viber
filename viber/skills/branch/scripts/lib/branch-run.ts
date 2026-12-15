@@ -85,6 +85,24 @@ function state(fs: Fs, git: Git, root: string, outcome?: string): string[] {
   return lines;
 }
 
+/** The base of `base-ahead <base>`: the call `base-ahead` with exactly one word after it (a single argument may hold the blank); undefined for any other call. */
+function baseAheadOf(args: string[]): string | undefined {
+  const words = args.join(" ").trim().split(/\s+/);
+  return words.length === 2 && words[0] === "base-ahead" ? words[1] : undefined;
+}
+
+/**
+ * `branch.sh base-ahead <base>`, read only and with no network: the number of commits of the known
+ * remote-tracking branch of the local branch `base` that are not on `base` (0 when it holds them all);
+ * no line when the local base, its remote-tracking branch or the count is not known.
+ */
+function baseAhead(git: Git, root: string, base: string): string[] {
+  const tracking = `refs/remotes/${remoteOf(git, root, base)}/${base}`;
+  if (!git.localBranch(root, base) || git.resolve(root, tracking) === null) return [];
+  const ahead = git.countAhead(root, `refs/heads/${base}`, tracking);
+  return ahead === null ? [] : [String(ahead)];
+}
+
 /**
  * `branch.sh push-base`: pushes the current branch, when it is the base of a complete type, to the
  * branch of the same name on its remote, never by force. `pushed: <remote>/<branch>` on success, one
@@ -113,13 +131,15 @@ function pushBase(fs: Fs, git: Git, root: string): string[] {
  * creates nothing and gives `ask: text`; any
  * refusal (a missing group or key, a taken name, local or remote) is one `STOP: <reason>` line with nothing created.
  * The whole argument `state`, or `state` and one `outcome.md` path, is the read-only call of `state` above, the whole argument `push-base` the
- * push of the base above; with other words each is a type and a text.
+ * push of the base above, `base-ahead` and one word the number of commits the remote base is ahead of the local one; with other words each is a type and a text.
  */
 export function runBranch(fs: Fs, git: Git, gh: Gh, root: string, args: string[]): string[] {
   if (args.join(" ").trim() === "state") return state(fs, git, root);
   const outcome = outcomePath(args);
   if (outcome !== undefined) return state(fs, git, root, outcome);
   if (args.join(" ").trim() === "push-base") return pushBase(fs, git, root);
+  const ahead = baseAheadOf(args);
+  if (ahead !== undefined) return baseAhead(git, root, ahead);
   const rules = branchingRules(fs.readText(`${root}/.claude/viber.yml`));
   if (!rules.present) return stop("no branching group in .claude/viber.yml, run /viber:setup");
   // The type is the first word of the whole argument, on an exact match of a key; no match asks for the type.

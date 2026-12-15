@@ -132,7 +132,7 @@
         5
       ],
       "extra": [],
-      "sha": null,
+      "sha": "4ab80724d1e90b09a3dd5e45df4e34da59994310",
       "fix": null,
       "previous": null,
       "report": null,
@@ -140,11 +140,11 @@
       "notes": []
     },
     "7": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 0,
+      "seq": 4,
       "open": null,
       "after": [
         1,
@@ -156,11 +156,17 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T7-1.md",
+      "previous": "fix/T7-1.md",
+      "report": "review/T7-4.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the output line of base-ahead | the number alone, one line (`<n>`), no label; no line when the local base, its remote-tracking branch or the count is unknown",
+        "- decision | which refs are compared | commits of `refs/remotes/<remote>/<base>` not on `refs/heads/<base>`, remote found as a create finds it; no branching group needed",
+        "- decision | the argument form | `base-ahead` with exactly one word after it (also as one argv element holding the blank); other words are a type and a text as today",
+        "- decision | where before-build.md runs it | in step 6 after the create printed `branch:`, with the `branch:` of step 1 as base; a number above 0 is said in one line, 0 or no line says nothing",
+        "- review | Critical by kind | Test 1"
+      ]
     },
     "8": {
       "state": "todo",

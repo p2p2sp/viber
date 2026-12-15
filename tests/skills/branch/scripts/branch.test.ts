@@ -437,3 +437,30 @@ test("the entry's Contract header and branch.sh state the outcome.md path and it
   const wrapper = fs.readFileSync(`${REPO}/viber/skills/branch/scripts/branch.sh`, "utf-8").split("\n").find((line) => line.includes("argv")) ?? "";
   assert.ok(wrapper.includes("outcome.md"));
 });
+
+test("base-ahead gives the commits that came with the fetch of a create, 0 once the local base holds them, and changes nothing", () => {
+  const { dir, bare, other, tip } = arrange();
+  try {
+    git(dir, "remote", "set-url", "origin", `${bare}-gone`);
+    assert.deepEqual(runEntry(ENTRY, ["base-ahead", "develop"], dir), ["0"]);
+    git(dir, "remote", "set-url", "origin", bare);
+    assert.deepEqual(runEntry(ENTRY, ["feature", "Add", "login"], dir).slice(0, 2), ["branch: feature/add-login", "base: origin/develop"]);
+    git(dir, "switch", "-q", "develop");
+    git(dir, "remote", "set-url", "origin", `${bare}-gone`);
+    const before = snapshot(dir);
+    assert.deepEqual(runEntry(ENTRY, ["base-ahead", "develop"], dir), ["1"]);
+    assert.equal(snapshot(dir), before);
+    assert.equal(git(dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/develop").out, tip);
+    git(dir, "merge", "-q", "--ff-only", "origin/develop");
+    assert.deepEqual(runEntry(ENTRY, ["base-ahead", "develop"], dir), ["0"]);
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("the entry's Contract header and branch.sh state the base-ahead call and its output line", () => {
+  const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
+  for (const label of ["branch.sh base-ahead <base>", "exactly one word", "no network", "remote-tracking", "not on the local base", "0 when", "no line"]) assert.ok(header.includes(label), label);
+  const wrapper = fs.readFileSync(`${REPO}/viber/skills/branch/scripts/branch.sh`, "utf-8").split("\n").find((line) => line.includes("argv")) ?? "";
+  assert.ok(wrapper.includes("base-ahead"));
+});

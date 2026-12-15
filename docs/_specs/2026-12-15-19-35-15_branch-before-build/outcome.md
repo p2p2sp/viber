@@ -7,8 +7,8 @@
 - T3 - Ask about unpushed commits of the base and push it on request: done ce78e07
 - T4 - Keep an unpushed outcome.md from being left behind: done 0cd4d59
 - T5 - Offer to commit uncommitted changes on the new branch: done 75d994e
-- T6 - Ask how to go on when the branch or the push is refused: done
-- T7 - Say how far the remote base is ahead of the code read: todo
+- T6 - Ask how to go on when the branch or the push is refused: done 4ab8072
+- T7 - Say how far the remote base is ahead of the code read: done
 - T8 - Ask for a new branch in fixer and keep its failing test out: todo
 
 ## Notes
@@ -48,6 +48,14 @@
 ### T5
 
 - decision | the labels and placement of the uncommitted question (R15) | `Commit them` and `Leave them uncommitted` as section 5, after the unpushed question and before the create, so it is asked last and before the branch exists; the commit is in section 7 after the create printed `branch:`
+
+### T7
+
+- decision | the output line of base-ahead | the number alone, one line (`<n>`), no label; no line when the local base, its remote-tracking branch or the count is unknown
+- decision | which refs are compared | commits of `refs/remotes/<remote>/<base>` not on `refs/heads/<base>`, remote found as a create finds it; no branching group needed
+- decision | the argument form | `base-ahead` with exactly one word after it (also as one argv element holding the blank); other words are a type and a text as today
+- decision | where before-build.md runs it | in step 6 after the create printed `branch:`, with the `branch:` of step 1 as base; a number above 0 is said in one line, 0 or no line says nothing
+- review | Critical by kind | Test 1
 
 ## Phases
 
