@@ -26,12 +26,22 @@ Order the `type:` lines: the type the change fits first, the others after it in 
 - Up to 4 types: one call, one option per type.
 - More than 4: a call holds the next 3 types and an option `More`, which opens the next call. The last call holds what is left, at most 4, with no `More`.
 
-## 4. Create the branch
+## 4. Unpushed commits
+
+Only when `state` printed `unpushed: <n>` with `n` above 0. One call, header `Unpushed`, saying that the base `<branch>` holds `<n>` commits that are not on the remote and that the new branch is cut from the remote base:
+
+- `Push the base`: description `Push <branch>, then create the branch with the commits`.
+- `Create without them`: description `Create the branch from the remote base, the commits stay out of it`.
+- `Stay on the current branch`: description `Stay on <branch>`. Nothing is created; the picked path starts as today.
+
+On `Push the base`, run `"<branch.sh>" push-base` as one Bash line before the create. A `pushed:` line: go on to the create. A `STOP:` line: show git's reason and ask one call, header `Refused`: `Another description` (ask for it in prose, then step 4 again), `Go on on the current branch` (nothing is created; the picked path starts as today) or `End` (the path does not start). Never push in any other case.
+
+## 5. Create the branch
 
 Run one Bash line: `"<branch.sh>" "<type>" ["#<issue>"] "<description>"`. The issue only when the conversation names one, as `#N` or an issue link; the description last.
 
 Relay the output as the `branch` skill says. A `STOP:` follows that skill's rules too.
 
-## 5. Then
+## 6. Then
 
 The picked path starts as today, on the new branch.

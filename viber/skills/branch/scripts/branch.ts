@@ -6,6 +6,7 @@
 // Usage:
 //   branch.sh <type> [#<N> | <issue link>] [<text> ...]
 //   branch.sh state
+//   branch.sh push-base
 //
 // `state` is a read-only call, the whole argument `state` (followed by other
 // words it is read as a type and a text, as above). It uses no network and
@@ -26,6 +27,18 @@
 //                              it), each file of an untracked directory
 // On a detached HEAD, with no `branching:` group or on a branch that is no
 // `base` there is no `type:` line, and `state` never prints `STOP:` for them.
+//
+// `push-base` is the push of the base the user chose when asked about
+// unpushed commits, the whole argument `push-base` (followed by other words it
+// is read as a type and a text). It pushes the current branch, when it is the
+// `base` of a complete type, to the branch of the same name on its remote (found
+// as a create finds it) with `git push`, never by force, setting no upstream and
+// changing nothing else: the local branch stays as it was. It prints one line:
+//   pushed: <remote>/<branch> the push succeeded
+// A refused or failed push (a protected base, a remote ahead) prints one
+// `STOP:` line with git's own reason (which may run over more than one line).
+// On a detached HEAD, or on a branch that is no `base` of a complete type, it
+// prints a `STOP:` and pushes nothing. A create never pushes.
 //
 // argv: the key of a type under `branching:` > `types:`, then optionally the
 // issue as its first word, `#<N>` or an issue link

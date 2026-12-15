@@ -62,6 +62,10 @@ export const gitCommand: Git = {
     }
     return paths;
   },
+  push(root, remote, branch) {
+    const done = git(root, ["push", remote, `refs/heads/${branch}:refs/heads/${branch}`]);
+    return { ok: done.status === 0, err: done.err.trim() };
+  },
   createBranch(root, name, start) {
     const done = git(root, ["checkout", "--no-track", "-b", name, start]);
     return { ok: done.status === 0, err: done.err.trim() };

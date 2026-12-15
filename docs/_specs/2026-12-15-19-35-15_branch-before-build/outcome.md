@@ -3,8 +3,8 @@
 ## Tasks
 
 - T1 - Print the facts of the branch questions with branch.sh state: done 490be82
-- T2 - Ask for a new branch in intent before the picked path: done
-- T3 - Ask about unpushed commits of the base and push it on request: todo
+- T2 - Ask for a new branch in intent before the picked path: done aa91de0
+- T3 - Ask about unpushed commits of the base and push it on request: done
 - T4 - Keep an unpushed outcome.md from being left behind: todo
 - T5 - Offer to commit uncommitted changes on the new branch: todo
 - T6 - Ask how to go on when the branch or the push is refused: todo
@@ -29,6 +29,13 @@
 - decision | the order and windows of the type step (R11) | the model's type first, then file order; with more than 4 a call holds 3 types and `More`, the last call holds the rest, at most 4
 - decision | the description of the branch question (R8) | the proposed description is English; a typed text replaces it; a STOP follows the `branch` skill's own rules
 - decision | the earlier spec line that D4 reverses | line "They once carried branch handling..." of docs/specs/2026-12-04-10-41-16_branching-rules-setup-detection/spec.md, marked as reversed for intent only
+
+### T3
+
+- decision | the success line of push-base | `pushed: <remote>/<branch>`, one line, remote found as a create finds it
+- decision | the push command | `git push <remote> refs/heads/<b>:refs/heads/<b>`: no force, no `-u`, so the local branch and its config stay as they were; git updates the remote-tracking ref, so the create that follows cuts from the pushed commit
+- decision | push-base on a branch that is no base of a complete type, a detached HEAD or no branching group | one `STOP:` line each, no git call
+- decision | refused-push options in before-build.md | R18's three: another description (then the unpushed question again), go on on the current branch, end
 
 ## Phases
 

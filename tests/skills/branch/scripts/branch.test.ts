@@ -351,3 +351,59 @@ test("the rule on when the script runs counts the answer New branch to before-bu
   const rule = fs.readFileSync(`${REPO}/viber/skills/branch/SKILL.md`, "utf-8").split("\n").find((line) => line.startsWith("- Run the script only on")) ?? "";
   for (const label of ["New branch", "references/before-build.md", "explicit request"]) assert.ok(rule.includes(label), label);
 });
+
+/** A repository on develop with one commit of its own on top of the remote's develop, the remote not ahead of it. */
+function arrangeAhead(): { dir: string; bare: string; other: string; own: string } {
+  const made = arrange();
+  git(made.dir, "pull", "-q", "--ff-only");
+  git(made.dir, "add", ".claude/viber.yml");
+  git(made.dir, "commit", "-q", "-m", "own");
+  return { dir: made.dir, bare: made.bare, other: made.other, own: git(made.dir, "rev-parse", "HEAD").out };
+}
+
+test("push-base pushes the base to its remote with no upstream change, and a branch created afterwards holds the pushed commits", () => {
+  const { dir, bare, other, own } = arrangeAhead();
+  try {
+    assert.notEqual(git(bare, "rev-parse", "develop").out, own);
+    assert.deepEqual(runEntry(ENTRY, ["push-base"], dir), ["pushed: origin/develop"]);
+    assert.equal(git(bare, "rev-parse", "develop").out, own);
+    assert.equal(git(dir, "rev-parse", "--abbrev-ref", "HEAD").out, "develop");
+    assert.equal(git(dir, "rev-parse", "HEAD").out, own);
+    const lines = runEntry(ENTRY, ["feature", "Add", "login"], dir);
+    assert.deepEqual(lines, ["branch: feature/add-login", "base: origin/develop", `start: ${own}`]);
+    assert.equal(git(dir, "rev-parse", "HEAD").out, own);
+    assert.equal(git(bare, "rev-parse", "--verify", "--quiet", "refs/heads/feature/add-login").status, 1);
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("a push the remote refuses prints a STOP, never forces and leaves the local branch as it was", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    writeFiles(dir, { "own.txt": "own\n" });
+    git(dir, "add", "own.txt");
+    git(dir, "commit", "-q", "-m", "diverged");
+    const local = git(dir, "rev-parse", "HEAD").out;
+    const remote = git(bare, "rev-parse", "develop").out;
+    const lines = runEntry(ENTRY, ["push-base"], dir);
+    assert.match(lines[0], /^STOP: \S/);
+    assert.ok(lines.every((line) => !line.startsWith("pushed:")));
+    assert.equal(git(bare, "rev-parse", "develop").out, remote);
+    assert.equal(git(dir, "rev-parse", "HEAD").out, local);
+    assert.equal(git(dir, "rev-parse", "--abbrev-ref", "HEAD").out, "develop");
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("the entry's Contract header and branch.sh state the push-base call, and the skill's rule on pushing allows only the push the user chose", () => {
+  const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
+  for (const label of ["branch.sh push-base", "whole argument", "never by force", "pushed: <remote>/<branch>", "STOP:", "detached"]) assert.ok(header.includes(label), label);
+  const wrapper = fs.readFileSync(`${REPO}/viber/skills/branch/scripts/branch.sh`, "utf-8").split("\n").find((line) => line.includes("argv")) ?? "";
+  assert.ok(wrapper.includes("push-base"));
+  const skill = fs.readFileSync(`${REPO}/viber/skills/branch/SKILL.md`, "utf-8");
+  const rule = skill.split("\n").find((line) => line.includes("Never push the branch")) ?? "";
+  for (const label of ["Never push the branch", "push-base", "references/before-build.md", "the user chose"]) assert.ok(rule.includes(label), label);
+  assert.ok(!skill.split("\n").some((line) => /push/i.test(line) && !line.includes("push-base") && !line.includes("Never push the branch") && !line.includes("pushed")), "no other line allows a push");
+});

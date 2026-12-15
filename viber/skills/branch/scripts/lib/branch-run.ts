@@ -55,6 +55,22 @@ function state(fs: Fs, git: Git, root: string): string[] {
 }
 
 /**
+ * `branch.sh push-base`: pushes the current branch, when it is the base of a complete type, to the
+ * branch of the same name on its remote, never by force. `pushed: <remote>/<branch>` on success, one
+ * `STOP:` with git's reason when the push is refused, or when the branch is no base, or HEAD is detached.
+ */
+function pushBase(fs: Fs, git: Git, root: string): string[] {
+  const rules = branchingRules(fs.readText(`${root}/.claude/viber.yml`));
+  const current = git.current(root);
+  if (current === null) return stop("HEAD is detached, so there is no base to push");
+  if (!rules.types.some((each) => isComplete(each) && each.base === current)) return stop(`${current} is the base of no complete branch type in .claude/viber.yml, so nothing was pushed`);
+  const remote = remoteOf(git, root, current);
+  const pushed = git.push(root, remote, current);
+  if (!pushed.ok) return stop(pushed.err || `git push ${remote} ${current} failed`);
+  return [`pushed: ${remote}/${current}`];
+}
+
+/**
  * The lines of one call: `args` is the type, then an optional issue (`#N` or an
  * issue link), then the words of the text. On
  * success `branch: <name>`, `base: <remote>/<base>`, `start: <commit>`, and
@@ -65,10 +81,12 @@ function state(fs: Fs, git: Git, root: string): string[] {
  * file order and `text: <whole argument>`; a type with neither text nor issue
  * creates nothing and gives `ask: text`; any
  * refusal (a missing group or key, a taken name, local or remote) is one `STOP: <reason>` line with nothing created.
- * The whole argument `state` is the read-only call of `state` above; with other words it is a type and a text.
+ * The whole argument `state` is the read-only call of `state` above, the whole argument `push-base` the
+ * push of the base above; with other words each is a type and a text.
  */
 export function runBranch(fs: Fs, git: Git, gh: Gh, root: string, args: string[]): string[] {
   if (args.join(" ").trim() === "state") return state(fs, git, root);
+  if (args.join(" ").trim() === "push-base") return pushBase(fs, git, root);
   const rules = branchingRules(fs.readText(`${root}/.claude/viber.yml`));
   if (!rules.present) return stop("no branching group in .claude/viber.yml, run /viber:setup");
   // The type is the first word of the whole argument, on an exact match of a key; no match asks for the type.

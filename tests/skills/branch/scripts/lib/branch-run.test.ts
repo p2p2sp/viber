@@ -17,6 +17,10 @@ interface Fake extends Git {
   configKeys: string[];
   /** The refs the commit count was asked between. */
   counted: string[][];
+  /** The pushes asked, as [remote, branch]. */
+  pushed: string[][];
+  /** What the next push answers. */
+  pushAnswer: { ok: boolean; err: string };
 }
 
 /** A git whose `branch.develop.remote` is `remote`, the remote head of the new name absent unless `lsExit` says otherwise. */
@@ -27,6 +31,12 @@ function fakeGit(remote: string, lsExit = 2, fetchOk = true, local: string[] = [
     created: [],
     configKeys: [],
     counted: [],
+    pushed: [],
+    pushAnswer: { ok: true, err: "" },
+    push(_root, rem, branch) {
+      fake.pushed.push([rem, branch]);
+      return fake.pushAnswer;
+    },
     current: () => "develop",
     countAhead(_root, from, to) {
       fake.counted.push([from, to]);
@@ -327,4 +337,47 @@ test("state is the call only as the whole argument: with other words it is a typ
   assert.equal(runBranch(fakeFs(yaml), git, fakeGh(), "/r", ["state", "Add login"])[0], "branch: feature/add-login");
   assert.deepEqual(runBranch(fakeFs(YAML), fakeGit(""), fakeGh(), "/r", ["state", "Add login"]), ["ask: type", "type: feature", "text: state Add login"]);
   assert.deepEqual(runBranch(fakeFs(YAML), fakeGit(""), fakeGh(), "/r", ["Add state"]), ["ask: type", "type: feature", "text: Add state"]);
+});
+
+test("push-base pushes the current base to the branch of the same name on its remote and prints one line", () => {
+  for (const [remote, expected] of [["upstream", "upstream"], ["", "origin"], [".", "origin"]]) {
+    const git = fakeGit(remote);
+    assert.deepEqual(runBranch(fakeFs(TWO), git, fakeGh(), "/r", ["push-base"]), [`pushed: ${expected}/develop`]);
+    assert.deepEqual(git.pushed, [[expected, "develop"]]);
+    assert.deepEqual([git.fetched, git.asked, git.created], [[], [], []]);
+  }
+});
+
+test("a refused push prints one STOP with git's reason and creates nothing", () => {
+  const git = fakeGit("");
+  git.pushAnswer = { ok: false, err: "! [remote rejected] develop -> develop (protected branch hook declined)" };
+  assert.deepEqual(runBranch(fakeFs(TWO), git, fakeGh(), "/r", ["push-base"]), ["STOP: ! [remote rejected] develop -> develop (protected branch hook declined)"]);
+  assert.deepEqual([git.fetched, git.asked, git.created], [[], [], []]);
+  git.pushAnswer = { ok: false, err: "" };
+  const lines = runBranch(fakeFs(TWO), git, fakeGh(), "/r", ["push-base"]);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^STOP: /);
+});
+
+test("push-base on a detached HEAD, on a branch that is no base, with no group or on a base of no complete type stops and pushes nothing", () => {
+  const detached = fakeGit("");
+  detached.current = () => null;
+  const feature = fakeGit("");
+  feature.current = () => "feature/add-login";
+  const incomplete = fakeGit("");
+  incomplete.current = () => "main";
+  const onlyBroken = ["branching:", "  types:", "    broken:", "      base: main", "      name: broken/{slug}", ""].join("\n");
+  for (const [yaml, git] of [[TWO, detached], [TWO, feature], [null, fakeGit("")], ["directories:\n  - a\n", fakeGit("")], [onlyBroken, incomplete]] as [string | null, Fake][]) {
+    const lines = runBranch(fakeFs(yaml), git, fakeGh(), "/r", ["push-base"]);
+    assert.equal(lines.length, 1, lines.join("|"));
+    assert.match(lines[0], /^STOP: /);
+    assert.deepEqual(git.pushed, []);
+  }
+});
+
+test("push-base is the call only as the whole argument, and a create pushes nothing and prints what it printed", () => {
+  const git = fakeGit("");
+  assert.deepEqual(runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["push-base", "Add login"]), ["ask: type", "type: feature", "text: push-base Add login"]);
+  assert.deepEqual(runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add", "login"]), ["branch: feature/add-login", "base: origin/develop", `start: ${START}`]);
+  assert.deepEqual(git.pushed, []);
 });

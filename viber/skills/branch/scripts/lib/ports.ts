@@ -30,6 +30,8 @@ export interface Git {
   countAhead(root: string, from: string, to: string): number | null;
   /** Every uncommitted path whole and unquoted (tracked changes, a rename's two paths, each file of an untracked directory), in git's order. Reads only: it never refreshes the index. */
   uncommitted(root: string): string[];
+  /** `git push <remote> refs/heads/<branch>:refs/heads/<branch>`, never forced and setting no upstream; ok false with git's error text when it fails or is refused. */
+  push(root: string, remote: string, branch: string): { ok: boolean; err: string };
   /** Creates the branch at the start ref, switches to it and sets no upstream; ok false with git's error text when git refuses, nothing then created. */
   createBranch(root: string, name: string, start: string): { ok: boolean; err: string };
 }
