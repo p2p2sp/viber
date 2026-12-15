@@ -192,6 +192,17 @@
  *            Run:` for a phase left (P<n> the phase marked built, P<m> the
  *            first heading after it without ` (built)`), or `A phase is left
  *            to build. Run:` when either heading is off `### P<n> - <title>`.
+ *            A run closed in full (a ` (built)` phase, tests PASS, SKIP or
+ *            STOPPED, no held or skipped task) with no phase left, on a git
+ *            branch matching a type of the `branching:` group of
+ *            .claude/viber.yml (by the prefix rule of `pr-create`, lib/
+ *            build-hint.ts), ends instead on two lines after `Outcome:`: `The
+ *            branch <name> is ready for a pull request. Run:` and `/viber:pr-create`
+ *            with the run's issue (`#<n>`, or its link as it is) when the
+ *            plan's `Issue:` line holds one. No group, a detached HEAD, a
+ *            branch of no type or a run outside a repository: no hint. A file
+ *            left uncommitted does not hold it back, and no `gh` call is made
+ *            for it. A run with the `/viber:intent` line has no hint.
  *            The rules behind the blocks:
  *              start  : a task starts once every task it runs after is done
  *                       (its `Blocked-by`, each lower-numbered task sharing

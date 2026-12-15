@@ -446,6 +446,98 @@ describe("phases at the end", () => {
   });
 });
 
+describe("the pull request hint at the end", () => {
+  const OUTCOME = "# Outcome: Run\n\n## Summary\n\nDone\n\n## Tasks\n\n";
+  const YAML = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n    fix:\n      base: main\n      name: fix/{issue}-{slug}\n      target: main\n";
+  const SENTENCE = (branch: string) => `The branch ${branch} is ready for a pull request. Run:`;
+
+  interface Opts {
+    yaml?: string | null;
+    branch?: string | null;
+    tests?: string;
+    partial?: boolean;
+    phases?: string;
+    issue?: string | null;
+    dirty?: string[];
+  }
+
+  const ending = ({ yaml = YAML, branch = "feature/12-thing", tests = "PASS", partial = false, phases = "", issue = null, dirty = [] }: Opts = {}) => {
+    const files: Record<string, string> = { [`${SPEC_DIR}/outcome.md`]: `${OUTCOME}${phases}` };
+    if (yaml !== null) files[`${ROOT}/.claude/viber.yml`] = yaml;
+    const git = fakeGit(dirty);
+    git.branchName = branch;
+    const ctx = fakeCtx({ fs: fakeFs(files), git, step: "finalize" });
+    ctx.issue = issue;
+    ctx.state.close.open = ["finalize.1"];
+    ctx.state.close.tests = tests;
+    ctx.state.close.partial = partial;
+    closeEvent(ctx, "finalize.1", "DONE", "");
+    return { end: ctx.state.close.end, gh: ctx.gh };
+  };
+
+  it("a run closed in full on a branch of a type: the two lines last, after the Outcome line, the bare command with no issue", () => {
+    const { end } = ending();
+    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+  });
+
+  for (const tests of ["PASS", "SKIP", "STOPPED"]) {
+    it(`tests ${tests}: the hint`, () => {
+      assert.equal(ending({ tests }).end.at(-1), "/viber:pr-create");
+    });
+  }
+
+  it("an issue number reads as #<n>", () => {
+    assert.equal(ending({ issue: "12" }).end.at(-1), "/viber:pr-create #12");
+  });
+
+  it("an issue link stays as it is, one to another repository too", () => {
+    assert.equal(ending({ issue: "https://github.com/other/repo/issues/7" }).end.at(-1), "/viber:pr-create https://github.com/other/repo/issues/7");
+  });
+
+  it("the last phase built: the hint", () => {
+    const { end } = ending({ phases: "## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n" });
+    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+  });
+
+  for (const [label, opts] of [
+    ["a held or skipped task", { partial: true, tests: "not run" }],
+    ["tests FAIL", { tests: "FAIL" }],
+    ["tests UNKNOWN", { tests: "UNKNOWN" }],
+  ] as Array<[string, Opts]>) {
+    it(`${label}: no hint, the intent command last`, () => {
+      const { end } = ending(opts);
+      assert.ok(!end.some((line) => line.includes("pr-create")));
+      assert.equal(end.at(-1), "/viber:intent docs/specs/run1/outcome.md");
+    });
+  }
+
+  it("a phase left: no hint, the intent command last", () => {
+    const { end } = ending({ phases: "## Phases\n\n### P1 - One\n\n### P2 - Two\n" });
+    assert.ok(!end.some((line) => line.includes("pr-create")));
+    assert.deepEqual(end.slice(-2), ["Phase P1 is built. Left to build: P2 - Two. Run:", "/viber:intent docs/specs/run1/outcome.md"]);
+  });
+
+  it("no branching group, a detached HEAD, a branch of no type: no line of the hint", () => {
+    for (const opts of [{ yaml: null }, { yaml: "build:\n  qa: true\n" }, { branch: null }, { branch: "main" }, { branch: "chore/x" }]) {
+      const { end } = ending(opts);
+      assert.deepEqual(end, ["Tasks: 0. With problems: 0.", "Outcome: docs/specs/run1/outcome.md"]);
+    }
+  });
+
+  it("the longest prefix wins and a type lacking a key is skipped", () => {
+    const yaml = "branching:\n  types:\n    a:\n      base: main\n      name: feat/{slug}\n      target: main\n    b:\n      base: main\n      name: feat/x/{slug}\n";
+    assert.equal(ending({ yaml, branch: "feat/x/y" }).end.at(-2), SENTENCE("feat/x/y"));
+    assert.equal(ending({ yaml, branch: "feat/y" }).end.at(-2), SENTENCE("feat/y"));
+    assert.equal(ending({ yaml: "branching:\n  types:\n    b:\n      base: main\n      name: feat/x/{slug}\n", branch: "feat/x/y" }).end.length, 2);
+  });
+
+  it("a file left uncommitted: the hint still ends END, after the Left uncommitted line, and no gh call is made", () => {
+    const { end, gh } = ending({ dirty: ["src/a.ts"] });
+    assert.deepEqual(end.slice(-4), ["Left uncommitted: src/a.ts", "Outcome: docs/specs/run1/outcome.md", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+    assert.deepEqual(gh.calls, []);
+  });
+});
+
 describe("phaseLeftLine", () => {
   it("names neither phase when a heading is off `### P<n> - <title>`", () => {
     assert.equal(phaseLeftLine("", "P3 - Three"), "A phase is left to build. Run:");

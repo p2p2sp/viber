@@ -4,10 +4,10 @@
 
 - T1 - Read the current branch through the git port of the flows: done b6d954a
 - T2 - Say in END of the full flow that the user stopped the tests: done 45a1fec
-- T3 - End the full flow on the pull request hint: coder
+- T3 - End the full flow on the pull request hint: done
 - T4 - End the short flow on the pull request hint: todo
 - T5 - End "Build now" on the pull request hint: todo
-- T6 - Title a pull request of several issues by the whole change: done
+- T6 - Title a pull request of several issues by the whole change: done 9436835
 - T7 - Take issue references as arguments of pr-create: todo
 - T8 - Drop the stale parenthetical of the intent skill: done f3e4e8d
 - T9 - State the relay rules in the branch question reference: done c565a88
@@ -17,6 +17,10 @@
 ### T1
 
 - decision | an integration test on every task (the coder brief) against Tests: composite and Files naming no test file | no integration test written; the task names composite tests only and Limits forbid an unnamed test; the adapter's branch read was smoke-checked by hand on a scratch repository (on a branch, detached, outside a repository)
+
+### T3
+
+- decision | a clean run whose outcome has no phase section (markBuilt null) | counts as no phase left, so the hint shows; the hint helper takes the issue refs as a list and is generic for the other flows
 
 ### T6
 

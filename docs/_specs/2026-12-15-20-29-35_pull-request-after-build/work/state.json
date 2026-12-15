@@ -36,12 +36,12 @@
       "notes": []
     },
     "3": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T3.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         1,
         2
@@ -50,9 +50,11 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T3-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | a clean run whose outcome has no phase section (markBuilt null) | counts as no phase left, so the hint shows; the hint helper takes the issue refs as a list and is generic for the other flows"
+      ]
     },
     "4": {
       "state": "todo",
@@ -104,7 +106,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "943683507d58fe834cf7375d6250ce6493e1a4f5",
       "fix": null,
       "previous": null,
       "report": "review/T6-2.md",

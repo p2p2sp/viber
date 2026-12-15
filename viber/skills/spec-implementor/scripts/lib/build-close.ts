@@ -9,6 +9,7 @@
 
 import { configPath, directoriesOf, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
 import { fixText, readFindings } from "./build-findings.ts";
+import { hintLines } from "./build-hint.ts";
 import { readFiles } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "./build-growth.ts";
@@ -168,7 +169,9 @@ function facts(ctx: Ctx): string {
  * clean one (every task done, its tests PASS, SKIP or STOPPED) first marks its phase
  * built in the outcome. A phase left, or a run that is not clean, adds a line
  * saying why and `/viber:intent <outcome>` last: the next intent run goes on
- * from the outcome.
+ * from the outcome. A clean run with no phase left, on a branch matching a type
+ * of the `branching:` group, ends on the two lines of the pull request hint
+ * (build-hint.ts) after the `Outcome:` line.
  */
 function end(ctx: Ctx): void {
   const close = ctx.state.close;
@@ -203,6 +206,7 @@ function end(ctx: Ctx): void {
   close.end.push(`Outcome: ${rel(ctx, dir)}/outcome.md`);
   const lead = !clean ? UNFINISHED_LINE : built?.next === true ? phaseLeftLine(built.phase, nextPhase(built.text)) : null;
   if (lead !== null) close.end.push(lead, `/viber:intent ${rel(ctx, dir)}/outcome.md`);
+  else close.end.push(...hintLines(ctx.fs.readText(configPath(ctx.root)), ctx.git.branch(ctx.root), ctx.issue === null ? [] : [ctx.issue]));
 }
 
 /** Enters a step: sends its agents, or moves on when it has nothing to do. */
