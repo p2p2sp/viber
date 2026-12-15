@@ -48,7 +48,13 @@ Only when a branch is to be created (not on `Stay on the current branch`) and `s
 
 Run one Bash line: `"<branch.sh>" "<type>" ["#<issue>"] "<description>"`. The issue only when the conversation names one, as `#N` or an issue link; the description last.
 
-Relay the output as the `branch` skill says. A `STOP:` goes to step 7.
+Tell the user, in the conversation's language, what the create printed:
+
+- `branch:`, `base:`, `start:`: the new branch name, the remote branch it was cut from, and the commit it starts at.
+- `note:`: the base was not refreshed and the remote was not checked for the name.
+- `issue:`: the type has no `{issue}`, so the issue number is not in the branch name.
+
+A `STOP:` goes to step 7.
 
 When the create printed `branch:`, run `"<branch.sh>" base-ahead "<base>"` as one Bash line, `<base>` being the `branch:` of step 1. A number above 0: say in one line, in the conversation's language, that the remote base was ahead of the code read in the interview by that many commits, and go on with no question. 0 or no line: say nothing.
 

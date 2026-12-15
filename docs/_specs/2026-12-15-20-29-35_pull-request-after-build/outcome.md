@@ -9,8 +9,8 @@
 - T5 - End "Build now" on the pull request hint: todo
 - T6 - Title a pull request of several issues by the whole change: coder
 - T7 - Take issue references as arguments of pr-create: todo
-- T8 - Drop the stale parenthetical of the intent skill: done
-- T9 - State the relay rules in the branch question reference: coder
+- T8 - Drop the stale parenthetical of the intent skill: done f3e4e8d
+- T9 - State the relay rules in the branch question reference: done
 
 ## Phases
 
