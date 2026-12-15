@@ -69,7 +69,7 @@
         3
       ],
       "extra": [],
-      "sha": null,
+      "sha": "92c0d539cdb96edd8123db9d2c9bab73fb9175c8",
       "fix": null,
       "previous": null,
       "report": "review/T4-2.md",
@@ -79,11 +79,11 @@
       ]
     },
     "5": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
@@ -95,9 +95,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T5-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | grammar of `done` beyond the files | `done [<FILES> [BLOCKED] [<issue>...]]`: after FILES (an empty \"\" when none), the literal `BLOCKED` anywhere in the rest sets the flag, every argument that is `#<n>` or a GitHub issue link is an issue in the order given, any other argument is ignored (never refused, so a bad argument cannot stop the commit)",
+        "- decision | `committed` with no `done` before it, or `done` before `start` | hint follows the state: no `BLOCKED` recorded means the hint with no issues"
+      ]
     },
     "6": {
       "state": "done",

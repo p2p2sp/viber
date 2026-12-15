@@ -9,7 +9,7 @@
  *
  * Contract:
  *   argv   : <session-id> start
- *            <session-id> done [<FILES>]
+ *            <session-id> done [<FILES> [BLOCKED] [<issue>...]]
  *            <session-id> committed
  *            every argument double-quoted by the caller.
  *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
@@ -19,6 +19,15 @@
  *                           run returned `DONE`, or a dispatch returned
  *                           `BLOCKED` twice. What it left is committed either
  *                           way.
+ *            BLOCKED      : the literal word, after <FILES> (empty when no path
+ *                           is reported): a dispatch returned `BLOCKED` twice,
+ *                           so the build did not finish. The change is committed
+ *                           all the same, and `END` has no hint.
+ *            <issue>      : each issue the built change is to resolve, in the
+ *                           order of the conversation: `#<n>` or a link
+ *                           `https://github.com/<owner>/<repo>/issues/<n>`;
+ *                           any other argument is ignored. Never one mentioned
+ *                           only as context.
  *            <FILES>      : the `FILES:` values of every coder return of the
  *                           build, paths separated by commas; `\` is turned to
  *                           `/`, a leading `./` and a <root>/ prefix are cut, a
@@ -57,7 +66,15 @@
  *              reported paths of `before`, never committed: git cannot tell
  *              the user's change from the coder's;
  *              `Left uncommitted, reported by no coder: <paths>`: the paths
- *              that differ from HEAD, none of `before`, that no return named.
+ *              that differ from HEAD, none of `before`, that no return named;
+ *              the hint, the last two lines, only when `done` was not handed
+ *              `BLOCKED`, the project's `branching:` group is set and the
+ *              current branch matches one of its types (the rule of
+ *              `/viber:pr-create`): `The branch <name> is ready for a pull
+ *              request. Run:`, then `/viber:pr-create` with each issue of
+ *              `done`, separated by spaces, or alone when it had none. `done`
+ *              prints it itself when there is nothing to commit; the call
+ *              `committed` otherwise. Uncommitted files hold it back never.
  *            A path of `before` no coder reported and a path under .temp/ are
  *            never named. Paths are separated by `, `.
  *   stderr : one line naming the cause when the exit is 2, the usage on a call

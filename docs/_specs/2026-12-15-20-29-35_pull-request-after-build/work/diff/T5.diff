@@ -1,0 +1,286 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 237aad4e..0b25dc58 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -47,7 +47,7 @@ No build, linter or dependencies. Tests: `node --test "tests/**/*.test.ts"` from
+ - `decisionsOf` (`lib/build-state.ts`) copies each `DECISION | <open> | <chosen>` line of a coder's notes file into the outcome's `## Notes` as `- decision | ...`: the work directory is gone at the end. Change the line in `task-coder`, `decisionsOf` and the header of `build.ts` together.
+ - `build.ts` imports across skills: the planner's `lib/plan-parse.ts`, `lib/plan-order.ts` and `lib/adapters/tree.ts`, the commit skill's `lib/adapters/git-write.ts`, the memory skill's `lib/memory-file.ts`. It reads the `Spec:` line `plan.sh land` writes; the skill reads the `Plan:` line.
+ - Simple flow: `intent` or `fixer` -> `simple-plan` (one dispatch of `simple-reviewer` before `ExitPlanMode`) -> `simple-implementor` -> `simple.sh` -> `simple-coder`, one `viber:commit` call after each coder step that left a path (a stage, the final test run, the fix of the findings), then `memory-writer` and `rules-writer`, then the agents of `build.extensions` step by step as the build runs them (the outcome is written before the first one sent), then `finalizer` (`plan:`, `outcome:`, `changes:`, `deviations:`) on `docs/<specifications>/<stamp>_<slug>/outcome.md`, and one `viber:commit` call for the writers' files, the files the extensions reported and that outcome. A run closed in full with no phase left, on a branch matching a type of the `branching:` group, ends `END` on the `/viber:pr-create` hint with the plan's issue only when its `Issue:` value is one reference (`hintIssueOf` in `lib/simple-run.ts`, `lib/build-hint.ts`), a stopped final test run or fix included; a run with the `/viber:intent` line has none. The outcome carries the plan's `Issue:` line and `## Phases` section; a full close appends ` (built)` to the current phase and, with a phase left, `END` ends on `/viber:intent <outcome>`. The script commits nothing, it only names the paths and reads HEAD. The review is handed `base` (HEAD at `start`) as `git diff <base>`, the writers' change lists open with `git diff --name-status <base> HEAD`. A file that differed from HEAD at `start` (`before`) is never committed. A coder's `BLOCKED` or lost return sends the step once more; a second one closes the run with no question: what the step left is committed, no later step, writer or extension runs, the outcome gets `## Unfinished` and no ` (built)`, and `END` ends on `/viber:intent <outcome>`. `intent` states an unverified fact under `Assumed`, `simple-plan` writes it as a line `Assumed: <fact>` and `implementor` as `assumed:`: `simple-coder` may break one for its goal and names it, like each choice the plan left open, in `DEVIATION:` and in the `deviations:` file, which `END` prints under `Settled by the build, off the plan:`. `simple-plan` writes `Plan: <path>`, the facts (an `Issue:` line among them, and a `Mockup: <path>` line from the last `Mockup:` line of the conversation, the one path under a git-ignored directory a plan may name, which `simple-reviewer` does not count), an optional `## Phases`, then `## <n>. <goal>` stages with optional `Files:` lines, which `lib/simple-stages.ts` reads. Before `ExitPlanMode`, `simple-plan` dispatches `viber:simple-reviewer` once per plan with the lines `plan:` and `report: .temp/viber/<session-id>/simple-plan/review.md`; its return holds `VERDICT: PASS | FAIL` and `REVIEW: <path>`. On `PASS` the skill reads nothing more; on `FAIL` it reads the review file of its own agent and fixes the plan once, which is the one exception to the rule that a skill never reads its sub-agents' output (the Simple flow has no writer agent and the session itself writes the plan, so the review file is the agent's own, since plan mode lets an agent write only to its own file). Change together, in the `simple-plan` skill and the `simple-reviewer` agent: the lines `plan:`, `report:`, `VERDICT: PASS | FAIL`, `REVIEW:` and the directory `.temp/viber/<session-id>/simple-plan/`. Change together, in `simple.ts`'s header, `lib/simple-run.ts`, the skill and the agents: the call `start`, the blocks `TASKS`, `DISPATCH:`, `SKILL: code-review`, `SKILL: viber:commit`, `WAIT`, `END`, the line `<step> did not finish after a second try.` and the outcome section `## Unfinished` (the finalizer reads it), the body labels `plan:`, `stage:`, `changed:`, `blocked:`, `deviations:`, `findings:`, `goal:`, `take off:`, `outcome:`, `changes:`, `mockup:`, the lines `Assumed:`, `Mockup:`, `Test:` (the fixer's failing test, left out of `before` on `start` so a stage commit takes it; the commit of R15 of the branch question, `before-build.md` step 8, leaves it out the same way), `DEVIATION:` and `cannot read the mockup: <path>`, the file name `prototype.html`, the return words `DONE`, `BLOCKED`, `STOPPED`, `FOUND`, `LOST`, `UPDATED`, `NONE` and the work directory `.temp/viber/<session-id>/simple/`. Change together, in `viber/scripts/lib/final-test-run.ts` and the files that import it (`build-list.ts`, `simple-list.ts`, `simple-run.ts`): the subject `Final test run`, the goal of the step `tests`, its END sentences and the two lines of the step `tests`.
+-- Direct flow: `intent` -> `implementor` -> `simple-coder`, in the same session, no plan, no review, then `direct.sh` (`start`, `done`, `committed`; state in `.temp/viber/<session-id>/direct/`) and one `viber:commit` call, after a stage `BLOCKED` twice too. `implementor` adds `mockup: <path>` to every stage prompt from the last `Mockup:` line of the conversation, no copy; `direct.sh` knows no mockup. Change a `simple-coder` label or return line in both `lib/simple-run.ts` and `implementor`; change the `direct.sh` lines `STARTED`, `SKILL: viber:commit` and `END` in `direct.ts`'s header, `lib/direct-run.ts` and the skill together.
++- Direct flow: `intent` -> `implementor` -> `simple-coder`, in the same session, no plan, no review, then `direct.sh` (`start`, `done`, `committed`; state in `.temp/viber/<session-id>/direct/`) and one `viber:commit` call, after a stage `BLOCKED` twice too. `implementor` adds `mockup: <path>` to every stage prompt from the last `Mockup:` line of the conversation, no copy; `direct.sh` knows no mockup. `implementor` hands `done` the word `BLOCKED` after a second `BLOCKED` of a stage or of the final test run, then each issue the change resolves, in the order of the conversation (`done "<FILES>" ["BLOCKED"] ["<issue>" ...]`): on a branch matching a type of the `branching:` group and with no `BLOCKED`, `END` ends on the `/viber:pr-create` hint with those issues (`lib/build-hint.ts`), printed by `done` itself when nothing is left to commit. Change a `simple-coder` label or return line in both `lib/simple-run.ts` and `implementor`; change the `direct.sh` lines `STARTED`, `SKILL: viber:commit` and `END` in `direct.ts`'s header, `lib/direct-run.ts` and the skill together.
+ - `lib/simple-commit.ts` of simple-implementor picks the paths of a commit (every path that differs from HEAD and did not at `start`, whatever a `FILES:` line names) and writes the `Left uncommitted` lines for both `simple.sh` and `direct.sh`: a path holding a blank, a comma or an apostrophe is never handed to `viber:commit`, whose list grammar cannot carry it. The commit of R15 of the branch question (`before-build.md` step 8) leaves such a path out the same way.
+ - The branch question of `intent` and `fixer`: `skills/branch/references/before-build.md`, both skills and the Contract header of `skills/branch/scripts/branch.ts` change together. The fixer's failing test is left out of the uncommitted changes of that question.
+ - `code-auditor` -> one `lens-auditor` per lens; `audit-report.sh` joins their part files into the report.
+diff --git a/README.md b/README.md
+index 010d0623..a625463a 100644
+--- a/README.md
++++ b/README.md
+@@ -38,7 +38,7 @@ When the interview settles more than 10 required behaviours, viber proposes spli
+ 
+ ### It runs without you
+ 
+-Approve the plan and walk away. A script decides every step of the build: which task starts, what its coder is handed, whether a review passed, when a task is committed. A task that fails its review gets up to two fix rounds. One that still cannot pass is held, the tasks that depend on it are skipped and the rest of the plan goes on, so you come back to one summary instead of a stopped build. No step asks you anything: a coder settles what the plan left open and notes it, every file the build touched is committed, and every run, finished or not, is archived, ending on the `/viber:intent` command that goes on from its outcome when something is left. A build closed in full on a branch your `branching:` group knows, from a spec or from a short plan, ends instead on the `/viber:pr-create` command, with the plan's issue when it names one, ready to run once you have looked at the result.
++Approve the plan and walk away. A script decides every step of the build: which task starts, what its coder is handed, whether a review passed, when a task is committed. A task that fails its review gets up to two fix rounds. One that still cannot pass is held, the tasks that depend on it are skipped and the rest of the plan goes on, so you come back to one summary instead of a stopped build. No step asks you anything: a coder settles what the plan left open and notes it, every file the build touched is committed, and every run, finished or not, is archived, ending on the `/viber:intent` command that goes on from its outcome when something is left. A build closed in full on a branch your `branching:` group knows, from a spec or from a short plan, ends instead on the `/viber:pr-create` command, with the plan's issue when it names one, ready to run once you have looked at the result. A "Build now" build that no step left `BLOCKED` ends the same way, with every issue the change resolves.
+ 
+ ### It works in parallel
+ 
+diff --git a/tests/skills/implementor/scripts/lib/direct-run.test.ts b/tests/skills/implementor/scripts/lib/direct-run.test.ts
+index b2ac9d99..5acc5a71 100644
+--- a/tests/skills/implementor/scripts/lib/direct-run.test.ts
++++ b/tests/skills/implementor/scripts/lib/direct-run.test.ts
+@@ -10,10 +10,13 @@ import { runDirect } from "../../../../../viber/skills/implementor/scripts/lib/d
+ import { fakeFs, fakeGit, ROOT } from "../../../../fake-ports.ts";
+ 
+ const STATE = `${ROOT}/.temp/viber/s1/direct/state.json`;
++const YAML = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n";
++const SENTENCE = (branch: string) => `The branch ${branch} is ready for a pull request. Run:`;
+ 
+-function run() {
+-  const fs = fakeFs();
++function run(config: string | null = null, branch: string | null = null) {
++  const fs = fakeFs(config === null ? {} : { [`${ROOT}/.claude/viber.yml`]: config });
+   const git = fakeGit(["mine.ts", ".temp/x"]);
++  git.branchName = branch;
+   const clock = { at: Date.UTC(2026, 0, 1) };
+   const call = (...args: string[]) => runDirect(["s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: () => new Date(clock.at) });
+   return { fs, git, clock, call };
+@@ -90,4 +93,78 @@ describe("runDirect", () => {
+     assert.equal(call("stopped").exit, 2);
+     assert.equal(runDirect([], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).exit, 2);
+   });
++
++  describe("the pull request hint", () => {
++    const BRANCH = "feature/12-login";
++    const COMMIT_LINE = "SKILL: viber:commit\nsrc/a.ts\n";
++
++    it("committed after a done on a branch of a type: the hint is the last two lines, after the lines on what is left", () => {
++      const { git, call } = run(YAML, BRANCH);
++      call("start");
++      git.dirtyPaths.push("src/a.ts", "stray.log");
++      assert.equal(call("done", "src/a.ts", "#12").stdout, "SKILL: viber:commit\nsrc/a.ts stray.log\n");
++      git.dirtyPaths = ["mine.ts", "left.ts"];
++      git.head = () => "1111111aaaa";
++      assert.equal(
++        call("committed").stdout,
++        ["END", "Build time: 0 s.", "The change is committed: 1111111.", "Left uncommitted, reported by no coder: left.ts", SENTENCE(BRANCH), "/viber:pr-create #12", ""].join("\n"),
++      );
++    });
++
++    it("committed with HEAD where it was still ends on the hint", () => {
++      const { git, call } = run(YAML, BRANCH);
++      call("start");
++      git.dirtyPaths.push("src/a.ts");
++      call("done", "src/a.ts", "#12");
++      assert.equal(call("committed").stdout, `END\nBuild time: 0 s.\nThe change is not committed.\nLeft uncommitted: src/a.ts\n${SENTENCE(BRANCH)}\n/viber:pr-create #12\n`);
++    });
++
++    it("done with nothing to commit prints the hint at the end of its own END, and committed after it too", () => {
++      const { call } = run(YAML, BRANCH);
++      call("start");
++      const end = `END\nBuild time: 0 s.\nNothing to commit.\n${SENTENCE(BRANCH)}\n/viber:pr-create #12\n`;
++      assert.equal(call("done", "", "#12").stdout, end);
++      assert.equal(call("committed").stdout, end);
++    });
++
++    it("the hint names every issue handed over on its one command line, in the order handed over; none gives the bare command", () => {
++      const link = "https://github.com/acme/app/issues/7";
++      const { call } = run(YAML, BRANCH);
++      call("start");
++      assert.equal(call("done", "", "#15", link, "#12").stdout.split("\n").at(-2), `/viber:pr-create #15 ${link} #12`);
++      call("start");
++      assert.equal(call("done", "").stdout.split("\n").at(-2), "/viber:pr-create");
++      call("start");
++      assert.equal(call("done").stdout.split("\n").at(-2), "/viber:pr-create");
++    });
++
++    it("done with BLOCKED beside the files still hands the change to the commit skill, and neither committed nor done prints the hint", () => {
++      const { git, call } = run(YAML, BRANCH);
++      call("start");
++      git.dirtyPaths.push("src/a.ts");
++      assert.equal(call("done", "src/a.ts", "BLOCKED", "#12").stdout, COMMIT_LINE);
++      git.head = () => "1111111aaaa";
++      const end = call("committed").stdout;
++      assert.equal(end, "END\nBuild time: 0 s.\nThe change is committed: 1111111.\nLeft uncommitted: src/a.ts\n");
++      call("start");
++      assert.equal(call("done", "", "BLOCKED").stdout, "END\nBuild time: 0 s.\nNothing to commit.\n");
++    });
++
++    it("no branching group, a branch of no type, a detached HEAD, no git repository: no line of the hint", () => {
++      for (const [config, branch] of [
++        [null, BRANCH],
++        ["build:\n  qa: true\n", BRANCH],
++        [YAML, "chore/x"],
++        [YAML, null],
++      ] as const) {
++        const { call } = run(config, branch);
++        call("start");
++        assert.equal(call("done", "", "#12").stdout, "END\nBuild time: 0 s.\nNothing to commit.\n");
++      }
++      const { git, call } = run(YAML, BRANCH);
++      git.head = () => null;
++      call("start");
++      assert.equal(call("done", "", "#12").stdout, "END\nBuild time: 0 s.\nNo git repository with a commit: nothing is committed.\n");
++    });
++  });
+ });
+diff --git a/viber/skills/implementor/SKILL.md b/viber/skills/implementor/SKILL.md
+index a9a00277..a28c1200 100644
+--- a/viber/skills/implementor/SKILL.md
++++ b/viber/skills/implementor/SKILL.md
+@@ -12,7 +12,7 @@ Build what the conversation settled, in this session, through sub-agents: you sp
+ 
+ 1. Split the change into stages: each one a part a sub-agent can finish and check alone, ordered so a stage needs only the stages before it. A change that fits one stage gets one. No stage is only tests and no goal names a test, bar a test the conversation settled: an integration test is its own stage, and only then.
+ 2. Run the `start` call, then dispatch one `viber:simple-coder` per stage, in order. Dispatch several stages in one message only when the conversation named the files of each, they share none, and no stage needs another's result.
+-3. A dispatch returned `BLOCKED`, here or in Finish: dispatch it once more with the return added. `BLOCKED` again: dispatch no further stage and go to step 2 of Finish, so what was built is committed.
++3. A dispatch returned `BLOCKED`, here or in Finish: dispatch it once more with the return added. `BLOCKED` again: dispatch no further stage and go to step 2 of Finish, handing `BLOCKED` to `done`, so what was built is committed.
+ 
+ ## Stage prompt
+ 
+@@ -37,21 +37,23 @@ A return is interim when the harness note in its completion notification ends wi
+ 
+ After the last stage returned `DONE`:
+ 
+-1. Dispatch one `viber:simple-coder` with `changed:` and `goal:` set to `run the build or typecheck of the packages holding the files of changed: once, then the test files present in changed: once, and fix what the change broke`.
++1. Dispatch one `viber:simple-coder` with `changed:` and `goal:` set to `run the build or typecheck of the packages holding the files of changed: once, then the test files present in changed: once, and fix what the change broke`. It returned `BLOCKED` twice: go on to step 2 with `BLOCKED`.
+ 2. Run the `done` call. It prints `SKILL: viber:commit`: invoke the `viber:commit` skill with the line under it as its arguments, verbatim, then run the `committed` call.
+-3. Clear the task list, then tell the user what was built, which checks passed, every `DEVIATION:` and the `REASON:` of a stage left `BLOCKED`, from the returns alone, then the lines under `END`, each path as it is.
++3. Clear the task list, then tell the user what was built, which checks passed, every `DEVIATION:` and the `REASON:` of a stage left `BLOCKED`, from the returns alone, then the lines under `END`, each path as it is. A hint (`The branch <name> is ready for a pull request. Run:` and a `/viber:pr-create` line) is relayed as it comes: the sentence in the conversation's language with the branch name as it is, the `/viber:pr-create` line verbatim as the last line you write.
+ 
+ ## Calls
+ 
+ ```
+ "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" start
+-"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" done "<FILES>"
++"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" done "<FILES>" ["BLOCKED"] ["<issue>" ...]
+ "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" committed
+ ```
+ 
+ - Run each call as that one line, every argument double-quoted, nothing chained.
+ - `<session-id>`: the manifest's `<session-id>`.
+-- `<FILES>`: the `FILES:` value of every return of this build, joined with commas.
++- `<FILES>`: the `FILES:` value of every return of this build, joined with commas; an empty `""` when no return named a file and a word follows.
++- `"BLOCKED"`: only when a stage or the final test run returned `BLOCKED` twice (Stages step 3), right after `<FILES>`; otherwise leave it out.
++- `"<issue>"`: each issue the built change is to resolve, as `#<n>` or the issue's link, in the order of the conversation, one argument each, after `"BLOCKED"` when that is there. An issue the conversation mentions only as context is left out; with none, no issue argument.
+ - Exit 2: show the user its stderr line, run no further call, and say the change is left uncommitted.
+ 
+ ## Task list
+diff --git a/viber/skills/implementor/scripts/direct.ts b/viber/skills/implementor/scripts/direct.ts
+index 61831658..43f257a8 100644
+--- a/viber/skills/implementor/scripts/direct.ts
++++ b/viber/skills/implementor/scripts/direct.ts
+@@ -9,7 +9,7 @@
+  *
+  * Contract:
+  *   argv   : <session-id> start
+- *            <session-id> done [<FILES>]
++ *            <session-id> done [<FILES> [BLOCKED] [<issue>...]]
+  *            <session-id> committed
+  *            every argument double-quoted by the caller.
+  *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
+@@ -19,6 +19,15 @@
+  *                           run returned `DONE`, or a dispatch returned
+  *                           `BLOCKED` twice. What it left is committed either
+  *                           way.
++ *            BLOCKED      : the literal word, after <FILES> (empty when no path
++ *                           is reported): a dispatch returned `BLOCKED` twice,
++ *                           so the build did not finish. The change is committed
++ *                           all the same, and `END` has no hint.
++ *            <issue>      : each issue the built change is to resolve, in the
++ *                           order of the conversation: `#<n>` or a link
++ *                           `https://github.com/<owner>/<repo>/issues/<n>`;
++ *                           any other argument is ignored. Never one mentioned
++ *                           only as context.
+  *            <FILES>      : the `FILES:` values of every coder return of the
+  *                           build, paths separated by commas; `\` is turned to
+  *                           `/`, a leading `./` and a <root>/ prefix are cut, a
+@@ -57,7 +66,15 @@
+  *              reported paths of `before`, never committed: git cannot tell
+  *              the user's change from the coder's;
+  *              `Left uncommitted, reported by no coder: <paths>`: the paths
+- *              that differ from HEAD, none of `before`, that no return named.
++ *              that differ from HEAD, none of `before`, that no return named;
++ *              the hint, the last two lines, only when `done` was not handed
++ *              `BLOCKED`, the project's `branching:` group is set and the
++ *              current branch matches one of its types (the rule of
++ *              `/viber:pr-create`): `The branch <name> is ready for a pull
++ *              request. Run:`, then `/viber:pr-create` with each issue of
++ *              `done`, separated by spaces, or alone when it had none. `done`
++ *              prints it itself when there is nothing to commit; the call
++ *              `committed` otherwise. Uncommitted files hold it back never.
+  *            A path of `before` no coder reported and a path under .temp/ are
+  *            never named. Paths are separated by `, `.
+  *   stderr : one line naming the cause when the exit is 2, the usage on a call
+diff --git a/viber/skills/implementor/scripts/lib/direct-run.ts b/viber/skills/implementor/scripts/lib/direct-run.ts
+index ca064790..90775f6a 100644
+--- a/viber/skills/implementor/scripts/lib/direct-run.ts
++++ b/viber/skills/implementor/scripts/lib/direct-run.ts
+@@ -7,10 +7,12 @@
+ 
+ import type { Tree } from "../../../planner/scripts/lib/ports.ts";
+ import { changePaths, commitLine, leftLines, pathsOf, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
++import { configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
++import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
+ import { buildTimeLine } from "../../../spec-implementor/scripts/lib/build-state.ts";
+ import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
+ 
+-const USAGE = ["usage: direct.sh <session-id> start", "       direct.sh <session-id> done [<FILES>]", "       direct.sh <session-id> committed"].join("\n");
++const USAGE = ["usage: direct.sh <session-id> start", "       direct.sh <session-id> done [<FILES> [BLOCKED] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
+ 
+ export interface Result {
+   stdout: string;
+@@ -36,8 +38,15 @@ interface State {
+   head: string;
+   /** The time of `start`, ISO 8601. */
+   started?: string;
++  /** True when `done` was handed `BLOCKED`: the build did not finish, so no hint. Absent before `done`. */
++  blocked?: boolean;
++  /** The issues `done` was handed, in the order handed over. */
++  issues?: string[];
+ }
+ 
++/** One issue as `done` takes it: `#<n>` or a link to a GitHub issue. */
++const ISSUE = /^(#\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+)$/;
++
+ const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exit: 2 });
+ const print = (...out: string[]): Result => ({ stdout: `${out.join("\n")}\n`, stderr: "", exit: 0 });
+ 
+@@ -45,7 +54,7 @@ const print = (...out: string[]): Result => ({ stdout: `${out.join("\n")}\n`, st
+ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result {
+   const { fs, git, tree, now = () => new Date() } = ports;
+   const word = argv[1] ?? "";
+-  if (!["start", "done", "committed"].includes(word) || argv.length > (word === "done" ? 3 : 2)) return refuse(USAGE);
++  if (!["start", "done", "committed"].includes(word) || (word !== "done" && argv.length > 2)) return refuse(USAGE);
+   const session = argv[0].trim();
+   if (!/^[A-Za-z0-9._-]+$/.test(session) || /^\.+$/.test(session)) return refuse(`direct.sh: ${argv[0]} is no session id`);
+   const root = tree.root(rawCwd.replaceAll("\\", "/").replace(/\/$/, ""));
+@@ -71,10 +80,15 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result
+   const { before } = state;
+   const time = buildTimeLine(state.started, now());
+   if (before === null) return print("END", ...time, "No git repository with a commit: nothing is committed.");
+-  const end = (made: string): Result => print("END", ...time, made, ...leftLines(dirty(), before, state.reported, state.paths));
++  // The hint of a build that did not end on `BLOCKED`, as the last lines: a branch of a type only (hintLines).
++  const hint = (): string[] => (state.blocked === true ? [] : hintLines(fs.readText(configPath(root)), git.branch(root), state.issues ?? []));
++  const end = (made: string): Result => print("END", ...time, made, ...leftLines(dirty(), before, state.reported, state.paths), ...hint());
+ 
+   if (word === "committed") return end(state.paths.length === 0 ? "Nothing to commit." : commitLine("The change is", state.head, git.head(root)));
+   state.reported = pathsOf(root, argv[2] ?? "");
++  const rest = argv.slice(3);
++  state.blocked = rest.includes("BLOCKED");
++  state.issues = rest.filter((arg) => ISSUE.test(arg));
+   state.paths = changePaths(dirty(), before);
+   state.head = git.head(root) ?? "";
+   if (!save(state)) return unsaved();
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-hint.ts b/viber/skills/spec-implementor/scripts/lib/build-hint.ts
+index ccf0f742..ef0b16a9 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-hint.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-hint.ts
+@@ -3,7 +3,8 @@
+  * of its END: the branch is ready for a pull request, and the `/viber:pr-create`
+  * command to run, with the issues the build resolves. It shows only on a branch
+  * matching a type of the `branching:` group of .claude/viber.yml, by the prefix
+- * rule `pr-create` uses (pr-branch.ts). It touches no port and asks GitHub
++ * rule `pr-create` uses (pr-branch.ts). The three flows print it: the full and
++ * the short one from their close, "Build now" from direct.sh. It touches no port and asks GitHub
+  * nothing: `pr-create` itself tells of an open pull request.
+  */
+ 

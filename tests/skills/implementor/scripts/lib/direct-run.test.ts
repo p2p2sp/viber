@@ -10,10 +10,13 @@ import { runDirect } from "../../../../../viber/skills/implementor/scripts/lib/d
 import { fakeFs, fakeGit, ROOT } from "../../../../fake-ports.ts";
 
 const STATE = `${ROOT}/.temp/viber/s1/direct/state.json`;
+const YAML = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n";
+const SENTENCE = (branch: string) => `The branch ${branch} is ready for a pull request. Run:`;
 
-function run() {
-  const fs = fakeFs();
+function run(config: string | null = null, branch: string | null = null) {
+  const fs = fakeFs(config === null ? {} : { [`${ROOT}/.claude/viber.yml`]: config });
   const git = fakeGit(["mine.ts", ".temp/x"]);
+  git.branchName = branch;
   const clock = { at: Date.UTC(2026, 0, 1) };
   const call = (...args: string[]) => runDirect(["s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: () => new Date(clock.at) });
   return { fs, git, clock, call };
@@ -89,5 +92,79 @@ describe("runDirect", () => {
     // Changed on purpose: a build that could not finish is closed by `done` too, so its files are committed.
     assert.equal(call("stopped").exit, 2);
     assert.equal(runDirect([], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).exit, 2);
+  });
+
+  describe("the pull request hint", () => {
+    const BRANCH = "feature/12-login";
+    const COMMIT_LINE = "SKILL: viber:commit\nsrc/a.ts\n";
+
+    it("committed after a done on a branch of a type: the hint is the last two lines, after the lines on what is left", () => {
+      const { git, call } = run(YAML, BRANCH);
+      call("start");
+      git.dirtyPaths.push("src/a.ts", "stray.log");
+      assert.equal(call("done", "src/a.ts", "#12").stdout, "SKILL: viber:commit\nsrc/a.ts stray.log\n");
+      git.dirtyPaths = ["mine.ts", "left.ts"];
+      git.head = () => "1111111aaaa";
+      assert.equal(
+        call("committed").stdout,
+        ["END", "Build time: 0 s.", "The change is committed: 1111111.", "Left uncommitted, reported by no coder: left.ts", SENTENCE(BRANCH), "/viber:pr-create #12", ""].join("\n"),
+      );
+    });
+
+    it("committed with HEAD where it was still ends on the hint", () => {
+      const { git, call } = run(YAML, BRANCH);
+      call("start");
+      git.dirtyPaths.push("src/a.ts");
+      call("done", "src/a.ts", "#12");
+      assert.equal(call("committed").stdout, `END\nBuild time: 0 s.\nThe change is not committed.\nLeft uncommitted: src/a.ts\n${SENTENCE(BRANCH)}\n/viber:pr-create #12\n`);
+    });
+
+    it("done with nothing to commit prints the hint at the end of its own END, and committed after it too", () => {
+      const { call } = run(YAML, BRANCH);
+      call("start");
+      const end = `END\nBuild time: 0 s.\nNothing to commit.\n${SENTENCE(BRANCH)}\n/viber:pr-create #12\n`;
+      assert.equal(call("done", "", "#12").stdout, end);
+      assert.equal(call("committed").stdout, end);
+    });
+
+    it("the hint names every issue handed over on its one command line, in the order handed over; none gives the bare command", () => {
+      const link = "https://github.com/acme/app/issues/7";
+      const { call } = run(YAML, BRANCH);
+      call("start");
+      assert.equal(call("done", "", "#15", link, "#12").stdout.split("\n").at(-2), `/viber:pr-create #15 ${link} #12`);
+      call("start");
+      assert.equal(call("done", "").stdout.split("\n").at(-2), "/viber:pr-create");
+      call("start");
+      assert.equal(call("done").stdout.split("\n").at(-2), "/viber:pr-create");
+    });
+
+    it("done with BLOCKED beside the files still hands the change to the commit skill, and neither committed nor done prints the hint", () => {
+      const { git, call } = run(YAML, BRANCH);
+      call("start");
+      git.dirtyPaths.push("src/a.ts");
+      assert.equal(call("done", "src/a.ts", "BLOCKED", "#12").stdout, COMMIT_LINE);
+      git.head = () => "1111111aaaa";
+      const end = call("committed").stdout;
+      assert.equal(end, "END\nBuild time: 0 s.\nThe change is committed: 1111111.\nLeft uncommitted: src/a.ts\n");
+      call("start");
+      assert.equal(call("done", "", "BLOCKED").stdout, "END\nBuild time: 0 s.\nNothing to commit.\n");
+    });
+
+    it("no branching group, a branch of no type, a detached HEAD, no git repository: no line of the hint", () => {
+      for (const [config, branch] of [
+        [null, BRANCH],
+        ["build:\n  qa: true\n", BRANCH],
+        [YAML, "chore/x"],
+        [YAML, null],
+      ] as const) {
+        const { call } = run(config, branch);
+        call("start");
+        assert.equal(call("done", "", "#12").stdout, "END\nBuild time: 0 s.\nNothing to commit.\n");
+      }
+      const { git, call } = run(YAML, BRANCH);
+      git.head = () => null;
+      call("start");
+      assert.equal(call("done", "", "#12").stdout, "END\nBuild time: 0 s.\nNo git repository with a commit: nothing is committed.\n");
+    });
   });
 });

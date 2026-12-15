@@ -5,8 +5,8 @@
 - T1 - Read the current branch through the git port of the flows: done b6d954a
 - T2 - Say in END of the full flow that the user stopped the tests: done 45a1fec
 - T3 - End the full flow on the pull request hint: done e113589
-- T4 - End the short flow on the pull request hint: done
-- T5 - End "Build now" on the pull request hint: todo
+- T4 - End the short flow on the pull request hint: done 92c0d53
+- T5 - End "Build now" on the pull request hint: done
 - T6 - Title a pull request of several issues by the whole change: done 9436835
 - T7 - Take issue references as arguments of pr-create: todo
 - T8 - Drop the stale parenthetical of the intent skill: done f3e4e8d
@@ -25,6 +25,11 @@
 ### T4
 
 - decision | the hint of the short flow reads the clean-run condition from state.failed and state.next | state.failed undefined and state.next not true; hintIssueOf narrows issueOf to one #n or GitHub issue link, so the outcome Issue line is unchanged
+
+### T5
+
+- decision | grammar of `done` beyond the files | `done [<FILES> [BLOCKED] [<issue>...]]`: after FILES (an empty "" when none), the literal `BLOCKED` anywhere in the rest sets the flag, every argument that is `#<n>` or a GitHub issue link is an issue in the order given, any other argument is ignored (never refused, so a bad argument cannot stop the commit)
+- decision | `committed` with no `done` before it, or `done` before `start` | hint follows the state: no `BLOCKED` recorded means the hint with no issues
 
 ### T6
 

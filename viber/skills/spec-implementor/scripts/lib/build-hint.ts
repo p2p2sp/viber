@@ -3,7 +3,8 @@
  * of its END: the branch is ready for a pull request, and the `/viber:pr-create`
  * command to run, with the issues the build resolves. It shows only on a branch
  * matching a type of the `branching:` group of .claude/viber.yml, by the prefix
- * rule `pr-create` uses (pr-branch.ts). It touches no port and asks GitHub
+ * rule `pr-create` uses (pr-branch.ts). The three flows print it: the full and
+ * the short one from their close, "Build now" from direct.sh. It touches no port and asks GitHub
  * nothing: `pr-create` itself tells of an open pull request.
  */
 

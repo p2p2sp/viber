@@ -12,7 +12,7 @@ Build what the conversation settled, in this session, through sub-agents: you sp
 
 1. Split the change into stages: each one a part a sub-agent can finish and check alone, ordered so a stage needs only the stages before it. A change that fits one stage gets one. No stage is only tests and no goal names a test, bar a test the conversation settled: an integration test is its own stage, and only then.
 2. Run the `start` call, then dispatch one `viber:simple-coder` per stage, in order. Dispatch several stages in one message only when the conversation named the files of each, they share none, and no stage needs another's result.
-3. A dispatch returned `BLOCKED`, here or in Finish: dispatch it once more with the return added. `BLOCKED` again: dispatch no further stage and go to step 2 of Finish, so what was built is committed.
+3. A dispatch returned `BLOCKED`, here or in Finish: dispatch it once more with the return added. `BLOCKED` again: dispatch no further stage and go to step 2 of Finish, handing `BLOCKED` to `done`, so what was built is committed.
 
 ## Stage prompt
 
@@ -37,21 +37,23 @@ A return is interim when the harness note in its completion notification ends wi
 
 After the last stage returned `DONE`:
 
-1. Dispatch one `viber:simple-coder` with `changed:` and `goal:` set to `run the build or typecheck of the packages holding the files of changed: once, then the test files present in changed: once, and fix what the change broke`.
+1. Dispatch one `viber:simple-coder` with `changed:` and `goal:` set to `run the build or typecheck of the packages holding the files of changed: once, then the test files present in changed: once, and fix what the change broke`. It returned `BLOCKED` twice: go on to step 2 with `BLOCKED`.
 2. Run the `done` call. It prints `SKILL: viber:commit`: invoke the `viber:commit` skill with the line under it as its arguments, verbatim, then run the `committed` call.
-3. Clear the task list, then tell the user what was built, which checks passed, every `DEVIATION:` and the `REASON:` of a stage left `BLOCKED`, from the returns alone, then the lines under `END`, each path as it is.
+3. Clear the task list, then tell the user what was built, which checks passed, every `DEVIATION:` and the `REASON:` of a stage left `BLOCKED`, from the returns alone, then the lines under `END`, each path as it is. A hint (`The branch <name> is ready for a pull request. Run:` and a `/viber:pr-create` line) is relayed as it comes: the sentence in the conversation's language with the branch name as it is, the `/viber:pr-create` line verbatim as the last line you write.
 
 ## Calls
 
 ```
 "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" start
-"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" done "<FILES>"
+"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" done "<FILES>" ["BLOCKED"] ["<issue>" ...]
 "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" committed
 ```
 
 - Run each call as that one line, every argument double-quoted, nothing chained.
 - `<session-id>`: the manifest's `<session-id>`.
-- `<FILES>`: the `FILES:` value of every return of this build, joined with commas.
+- `<FILES>`: the `FILES:` value of every return of this build, joined with commas; an empty `""` when no return named a file and a word follows.
+- `"BLOCKED"`: only when a stage or the final test run returned `BLOCKED` twice (Stages step 3), right after `<FILES>`; otherwise leave it out.
+- `"<issue>"`: each issue the built change is to resolve, as `#<n>` or the issue's link, in the order of the conversation, one argument each, after `"BLOCKED"` when that is there. An issue the conversation mentions only as context is left out; with none, no issue argument.
 - Exit 2: show the user its stderr line, run no further call, and say the change is left uncommitted.
 
 ## Task list
