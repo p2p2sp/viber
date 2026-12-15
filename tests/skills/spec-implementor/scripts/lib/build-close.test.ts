@@ -415,10 +415,21 @@ describe("phases at the end", () => {
     assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", "The build did not finish. To go on from its outcome, run:", "/viber:intent docs/specs/run1/outcome.md"]);
   });
 
-  it("tests STOPPED: the phase is marked built, no sentence about the tests, no unfinished line", () => {
+  // Changed on purpose: END now says the user stopped the tests, where it said nothing.
+  it("tests STOPPED: the phase is marked built, one sentence saying the user stopped the tests, no unfinished line", () => {
     const { end, outcome } = ending("STOPPED", "## Phases\n\n### P1 - One\n");
     assert.match(outcome ?? "", /^### P1 - One \(built\)$/m);
-    assert.deepEqual(end, ["Tasks: 0. With problems: 0.", "Outcome: docs/specs/run1/outcome.md"]);
+    assert.deepEqual(end, ["Tasks: 0. With problems: 0.", "The user stopped the tests.", "Outcome: docs/specs/run1/outcome.md"]);
+  });
+
+  it("tests STOPPED with a branching group in the configuration: the same sentence", () => {
+    const yaml = "branching:\n  base: main\n  types:\n    feature: feature/{issue-number}\n";
+    const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: `${OUTCOME}## Phases\n\n### P1 - One\n`, [`${ROOT}/.claude/viber.yml`]: yaml });
+    const ctx = fakeCtx({ fs, step: "finalize" });
+    ctx.state.close.open = ["finalize.1"];
+    ctx.state.close.tests = "STOPPED";
+    closeEvent(ctx, "finalize.1", "DONE", "");
+    assert.equal(ctx.state.close.end.filter((line) => line === "The user stopped the tests.").length, 1);
   });
 
   // Changed on purpose: a run with a held or skipped task is archived like any other, so docs/_specs is left clean.

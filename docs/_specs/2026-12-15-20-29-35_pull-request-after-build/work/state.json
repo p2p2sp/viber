@@ -18,18 +18,18 @@
       "notes": []
     },
     "2": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T2.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T2-2.md",
       "why": "",
       "notes": []
     },
@@ -94,20 +94,22 @@
       "notes": []
     },
     "6": {
-      "state": "coder",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T6.coder.1",
+      "seq": 2,
+      "open": "T6.review.2",
       "after": [],
       "extra": [],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T6-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | format of the several titles | one `ISSUE_TITLE=#<n> <title>` line per issue in list order, `(not read)` for a failed lookup; one issue keeps `ISSUE_TITLE=<title>`."
+      ]
     },
     "7": {
       "state": "todo",
@@ -155,7 +157,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "c565a8880441f0788897db5813408d89c15ccf2c",
       "fix": null,
       "previous": null,
       "report": null,

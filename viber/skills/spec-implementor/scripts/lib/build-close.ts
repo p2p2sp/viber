@@ -176,6 +176,7 @@ function end(ctx: Ctx): void {
   close.end = [`Tasks: ${ctx.tasks.length}. With problems: ${open}.`];
   if (close.tests === "FAIL") close.end.push("The tests fail.");
   if (close.tests === "UNKNOWN") close.end.push("The test result could not be read.");
+  if (close.tests === "STOPPED") close.end.push("The user stopped the tests.");
   const left = leftOf(ctx);
   if (left.length > 0) close.end.push(`Left uncommitted: ${left.join(", ")}`);
   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");

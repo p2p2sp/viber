@@ -177,6 +177,7 @@
  *            from a state saved before that field), then `Tasks:
  *            <total>. With problems: <held and skipped>.`, `The tests fail.`
  *            on FAIL, `The test result could not be read.` on UNKNOWN,
+ *            `The user stopped the tests.` on STOPPED,
  *            `The outcome has no summary.`, `Git refused the commit:
  *            <dir> is left uncommitted.` when the `archive` commit
  *            was refused, `Left uncommitted: <paths>` (the files that differ
@@ -277,7 +278,7 @@
  *                       (the user stopped it) sets `tests` to `STOPPED`, notes
  *                       `- tests | stopped by the user`, opens no repair round
  *                       and enters the writers: such a run is clean like one
- *                       with `SKIP`, and `END` says nothing of the tests.
+ *                       with `SKIP`, and `END` says `The user stopped the tests.`.
  *                       The word `STOPPED` of the repair coder (`test-fix`, the
  *                       user stopped it) notes `- tests | failing, the repair
  *                       coder was stopped by the user:` and the failures of
