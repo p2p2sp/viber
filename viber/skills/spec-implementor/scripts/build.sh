@@ -11,8 +11,9 @@
 #   cwd    : any directory inside the host project.
 #   env    : PATH must resolve `node` (22.18 or newer, which runs a .ts file)
 #            and `git`.
-#   file   : build.ts and build-commit.ts beside it, lib/ beside it, and the
-#            planner, commit and memory skills' scripts/lib/ beside this skill.
+#   file   : build.ts and build-commit.ts beside it, lib/ beside it, the
+#            planner, commit and memory skills' scripts/lib/ beside this skill,
+#            and the plugin's scripts/lib/.
 #   writes : what build.ts writes.
 #   stdout : what build.ts prints.
 #   stderr : what build.ts prints when the exit is 2.

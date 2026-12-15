@@ -90,7 +90,7 @@ Shared by the phases:
 - Decision: a newer base is only reported. Rejected: checking the interview's facts again.
 - Decision: a `STOP:` is asked about. Rejected: ending the run.
 
-### P2 - Pull request after the build
+### P2 - Pull request after the build (built)
 
 - `END` of the full flow, the short flow and "Build now" ends on the sentence `The branch <name> is ready for a pull request. Run:` and the line `/viber:pr-create`, when the build closed in full, no phase is left and the current branch matches a type of the `branching:` group. Uncommitted files do not hold the hint back: `pr-create` stops on them itself and says why.
 - `implementor` hands `BLOCKED` to `direct.sh done`; there is no hint then. Today `direct.sh` gets only the list of files and cannot know it.

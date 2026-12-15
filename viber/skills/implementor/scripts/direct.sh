@@ -11,9 +11,9 @@
 #   cwd    : any directory inside the host project.
 #   env    : PATH must resolve `node` (22.18 or newer, which runs a .ts file)
 #            and `git`.
-#   file   : direct.ts beside it, lib/ beside it, and the planner,
+#   file   : direct.ts beside it, lib/ beside it, the planner,
 #            spec-implementor and simple-implementor skills' scripts/lib/ beside
-#            this skill.
+#            this skill, and the plugin's scripts/lib/.
 #   writes : what direct.ts writes.
 #   stdout : what direct.ts prints.
 #   stderr : what direct.ts prints when the exit is 2.

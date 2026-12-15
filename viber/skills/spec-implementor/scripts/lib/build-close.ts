@@ -113,15 +113,28 @@ function sendLimited(ctx: Ctx, writer: Limited, over = 0): void {
   send(ctx, writer.agent, writer.name, [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])]);
 }
 
-// The file of the tasks' `Verify` commands handed to the tester.
+// The file of the tasks' `Verify` commands and their declared results, handed to the tester.
 const COMMANDS = "verify-commands.md";
 
-/** The `Verify` command of every task of the plan, one a line, each once: the text before ` => `, whatever the task's `Tests` says. */
+/**
+ * The `Verify` command of every task of the plan, whatever its `Tests`: a line `run: <command>` (the text before the
+ * first ` => `), each command once in the order of its first task, then one `expect: <result>` line (the text after it)
+ * for each different result the tasks declare for it. A command with no declared result has its `run:` line alone.
+ */
 function commandsOf(ctx: Ctx): string {
-  const commands = ctx.tasks
-    .map((task) => (task.fields.get("Verify")?.value ?? "").split(" => ")[0].trim())
-    .filter((command) => command !== "");
-  return commands.length === 0 ? "" : `${[...new Set(commands)].join("\n")}\n`;
+  const expects = new Map<string, string[]>();
+  for (const task of ctx.tasks) {
+    const verify = task.fields.get("Verify")?.value ?? "";
+    const at = verify.indexOf(" => ");
+    const command = (at < 0 ? verify : verify.slice(0, at)).trim();
+    if (command === "") continue;
+    const results = expects.get(command) ?? [];
+    expects.set(command, results);
+    const result = at < 0 ? "" : verify.slice(at + 4).trim();
+    if (result !== "" && !results.includes(result)) results.push(result);
+  }
+  const lines = [...expects].flatMap(([command, results]) => [`run: ${command}`, ...results.map((result) => `expect: ${result}`)]);
+  return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
 }
 
 /** The files a fix coder changed, whatever its `FILES:` line holds: those that differ from HEAD now and did not when it was sent. */

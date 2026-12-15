@@ -644,17 +644,23 @@ describe("final tester", () => {
     assert.deepEqual(ctx.out[0].lines, [`report: ${WORK}/review/tests.md`, `commands: ${WORK}/verify-commands.md`, `changes: ${WORK}/changes.md`]);
   });
 
-  it("the commands file holds the Verify command of every task, once each, whatever its Tests", () => {
+  it("the commands file holds the Verify command of every task, once each, with each different declared result, whatever its Tests", () => {
     const fs = fakeFs();
     const ctx = fakeCtx({ fs, step: "tests" });
     ctx.tasks = [
       task(1, "node --test a.test.ts => passes", "unit"),
       task(2, "node --test b.test.ts => passes", "composite"),
       task(3, "node --test a.test.ts => every test passes", "unit"),
-      task(4, "grep -q x file => exit 0", "none"),
+      task(4, "grep -c \"x\" file => 0", "none"),
+      task(5, "node --test a.test.ts => passes", "unit"),
+      task(6, "tsc --noEmit", "none"),
     ];
     closeStep(ctx);
-    assert.equal(fs.readText(`${WORK}/verify-commands.md`), "node --test a.test.ts\nnode --test b.test.ts\ngrep -q x file\n");
+    // Changed on purpose: the tester judges each command by its declared results, not by the exit code alone.
+    assert.equal(
+      fs.readText(`${WORK}/verify-commands.md`),
+      "run: node --test a.test.ts\nexpect: passes\nexpect: every test passes\nrun: node --test b.test.ts\nexpect: passes\nrun: grep -c \"x\" file\nexpect: 0\nrun: tsc --noEmit\n",
+    );
   });
 
   it("a repair round: the brief names the file again, holding the same list, no new field in the state", () => {

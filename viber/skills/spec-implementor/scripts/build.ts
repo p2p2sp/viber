@@ -273,12 +273,18 @@
  *                       The brief of `final-tester` names `report:`,
  *                       `commands:`, the file `verify-commands.md` of the work
  *                       directory, written on each entry of the step: the
- *                       `Verify` command of every task, each once, whatever its
- *                       `Tests`, and `changes:`, the file `changes.md` of the
- *                       changed paths, written on each entry too. The tester
- *                       builds the packages holding those paths, never the
- *                       whole repository, then runs each command,
- *                       and no other test command. At the step
+ *                       `Verify` command of every task, whatever its `Tests`,
+ *                       as `run: <command>` (the text before the first ` => `),
+ *                       each once, then one `expect: <result>` line (the text
+ *                       after it) per different result the tasks declare, and
+ *                       `changes:`, the file `changes.md` of the changed
+ *                       paths, written on each entry too. The tester builds
+ *                       the packages holding those paths, never the whole
+ *                       repository, then runs each `run:` command, and no
+ *                       other test command: one passes when its output meets
+ *                       every `expect:` line under it, whatever its exit
+ *                       code; one with no `expect:` line, and every build,
+ *                       must end with `exit=0`. At the step
  *                       `tests` its word `UNKNOWN` (the run stayed unread
  *                       after a second try) sets the close's `tests` to
  *                       `UNKNOWN`, notes `- tests | the tester could not read

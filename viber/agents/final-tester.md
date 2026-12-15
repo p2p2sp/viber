@@ -12,7 +12,8 @@ Run the build of the changed packages once, then each command of the handed `com
 
 - The brief names `report:`, `commands:` and `changes:`, the file of the changed paths, one `<status><tab><path>` a line. Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` first, and follow it for every build and test command you run.
 - Build first, only the packages holding a path of `changes:` (a package: the nearest directory above the path that holds a build manifest), each once: the targeted build command of the project instructions; where they name none, the build command of the package's own manifest (`package.json` scripts, `Makefile`, the project file, `pyproject.toml`). Never the build of a whole repository of several packages. No build command is no error. Never invent one.
-- Then run each line of the `commands:` file once, as written. Run no other test command and never look for one.
+- Then run the text after each `run: ` of the `commands:` file once, as written: an `expect:` line is never part of a command. Run no other test command and never look for one.
+- A command passes when its output meets every `expect:` line under it, also on a nonzero exit code. A command with no `expect:` line, and every build, must end with `exit=0`. A failed test in a run's summary is always a failure.
 - All that is missing is the project's declared dependencies: install them with its own package manager and lockfile, then run.
 - No command to run, or none can start here: write the reason to `report:` and return `VERDICT: SKIP`.
 - The files you write are `report:` and your logs: one log per run, named `<the report: path>.<n>.log`, n counting the runs in turn from 1 (the first build's log is the first). Stop every process you started before you return, bar the environment of the integration tests (`test-run.md`).
@@ -25,6 +26,6 @@ On a failure write `report:`, one line per failing test or build error:
 
 Every line holds all five fields: a script drops one that does not.
 
-Return `VERDICT: PASS` only when every command's log ends with `exit=0` and holds the summary of every test project with no failure. On a failure, return `VERDICT: FAIL`. After a second unread run of a command, write the reason to `report:` and return `VERDICT: UNKNOWN`.
+Return `VERDICT: PASS` only when every build and every command passes by the rules above and every log holds the summary of every test project with no failure. On a failure, return `VERDICT: FAIL`. After a second unread run of a command, write the reason to `report:` and return `VERDICT: UNKNOWN`.
 
 Return exactly `VERDICT: PASS`, `VERDICT: FAIL`, `VERDICT: SKIP` or `VERDICT: UNKNOWN`.
