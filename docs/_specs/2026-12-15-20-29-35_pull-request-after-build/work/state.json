@@ -47,7 +47,7 @@
         2
       ],
       "extra": [],
-      "sha": null,
+      "sha": "e113589930419b2a1467e05cca93848b8757db4d",
       "fix": null,
       "previous": null,
       "report": "review/T3-2.md",
@@ -57,11 +57,11 @@
       ]
     },
     "4": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
@@ -72,9 +72,11 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T4-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the hint of the short flow reads the clean-run condition from state.failed and state.next | state.failed undefined and state.next not true; hintIssueOf narrows issueOf to one #n or GitHub issue link, so the outcome Issue line is unchanged"
+      ]
     },
     "5": {
       "state": "todo",

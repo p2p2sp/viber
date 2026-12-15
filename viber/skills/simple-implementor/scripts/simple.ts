@@ -346,6 +346,20 @@
  *              P<m> the first heading after it without ` (built)`), or `A
  *              phase is left to build. Run:` when either heading is off
  *              `### P<n> - <title>`.
+ *              Instead, a run closed in full (no step that did not finish, a
+ *              final test run or a fix the user stopped included) with no
+ *              phase left, on a git branch matching a type of the
+ *              `branching:` group of .claude/viber.yml (by the prefix rule of
+ *              `pr-create`, ../../spec-implementor/scripts/lib/build-hint.ts),
+ *              ends on two lines after every other line, the Left uncommitted
+ *              ones included: `The branch <name> is ready for a pull request.
+ *              Run:` and `/viber:pr-create`, followed by the plan's `Issue:`
+ *              value (`#<n>`, or its link as it is) only when the whole value
+ *              is one issue reference; several issues or free text give the
+ *              bare command, the outcome's `Issue:` line as before. No group,
+ *              a detached HEAD, a branch of no type or a run outside a
+ *              repository: no hint. No `gh` call is made for it. A run with
+ *              the `/viber:intent` line has no hint.
  *            <id> is `stage<n>.<seq>`, `tests.<seq>`, `review.<seq>`,
  *            `fix.<seq>`, `memory.<seq>`, `rules.<seq>`, `ext.<name>.<seq>`, `finalize.<seq>` or `commit.<seq>`,
  *            <seq> rising with every block of the run.

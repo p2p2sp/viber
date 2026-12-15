@@ -4,8 +4,8 @@
 
 - T1 - Read the current branch through the git port of the flows: done b6d954a
 - T2 - Say in END of the full flow that the user stopped the tests: done 45a1fec
-- T3 - End the full flow on the pull request hint: done
-- T4 - End the short flow on the pull request hint: todo
+- T3 - End the full flow on the pull request hint: done e113589
+- T4 - End the short flow on the pull request hint: done
 - T5 - End "Build now" on the pull request hint: todo
 - T6 - Title a pull request of several issues by the whole change: done 9436835
 - T7 - Take issue references as arguments of pr-create: todo
@@ -21,6 +21,10 @@
 ### T3
 
 - decision | a clean run whose outcome has no phase section (markBuilt null) | counts as no phase left, so the hint shows; the hint helper takes the issue refs as a list and is generic for the other flows
+
+### T4
+
+- decision | the hint of the short flow reads the clean-run condition from state.failed and state.next | state.failed undefined and state.next not true; hintIssueOf narrows issueOf to one #n or GitHub issue link, so the outcome Issue line is unchanged
 
 ### T6
 

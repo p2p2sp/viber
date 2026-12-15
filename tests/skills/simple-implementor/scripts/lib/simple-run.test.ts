@@ -31,6 +31,117 @@ function toEnd(call: (...args: string[]) => { stdout: string }, out: string): st
 
 const state = (fs: FakeFs) => JSON.parse(fs.readText(`${DIR}/state.json`) ?? "null");
 
+const YAML = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n";
+const SENTENCE = (branch: string) => `The branch ${branch} is ready for a pull request. Run:`;
+
+describe("runSimple, the pull request hint at the end", () => {
+  interface Opts {
+    yaml?: string | null;
+    branch?: string | null;
+    plan?: string;
+    tests?: "DONE" | "STOPPED";
+    fix?: "STOPPED";
+    failed?: boolean;
+  }
+
+  /** A one-stage run to END; the END lines. */
+  const ending = ({ yaml = YAML, branch = "feature/12-thing", plan = "Facts.\n", tests = "DONE", fix, failed = false }: Opts = {}): string[] => {
+    const { fs, git, call } = run();
+    fs.writeText(PLAN, `${plan}\n## 1. First\n`);
+    if (yaml !== null) fs.writeText(`${ROOT}/.claude/viber.yml`, yaml);
+    git.branchName = branch;
+    call("start");
+    let out: string;
+    if (failed) {
+      fs.writeText(`${DIR}/blocked/stage1.md`, "No way.\n");
+      call("stage1.1", "BLOCKED");
+      out = call("stage1.2", "BLOCKED").stdout;
+    } else {
+      call("stage1.1", "DONE");
+      call("tests.2", tests);
+      out = fix === undefined ? call("review.3", "FOUND", "0 0").stdout : call("review.3", "FOUND", "5 2").stdout;
+      if (fix !== undefined) out = call("fix.4", "STOPPED").stdout;
+    }
+    return toEnd(call, out).trimEnd().split("\n");
+  };
+
+  it("a run closed in full on a branch of a type: the two lines last, after the commit and uncommitted lines, the bare command with no issue", () => {
+    const end = ending();
+    assert.deepEqual(end.slice(-3), ["The writers' files are not committed.", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+  });
+
+  it("an uncommitted file does not hold the hint back, and the hint stays after the Left uncommitted line", () => {
+    const { fs, git, call } = run();
+    fs.writeText(`${ROOT}/.claude/viber.yml`, YAML);
+    fs.writeText(PLAN, "## 1. First\n");
+    git.branchName = "feature/12-thing";
+    call("start");
+    call("stage1.1", "DONE", "src/a.ts");
+    call("tests.2", "DONE");
+    git.dirtyPaths.push("src/a.ts");
+    call("review.3", "FOUND", "0 0");
+    const end = toEnd(call, call("memory.4", "NONE").stdout).trimEnd().split("\n");
+    assert.ok(end.some((line) => line.startsWith("Left uncommitted")));
+    assert.deepEqual(end.slice(-2), [SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+  });
+
+  it("the plan's issue: one number reads #<n>, one link stays as it is", () => {
+    assert.equal(ending({ plan: "Issue: 12\n" }).at(-1), "/viber:pr-create #12");
+    assert.equal(ending({ plan: "Issue: #12\n" }).at(-1), "/viber:pr-create #12");
+    assert.equal(ending({ plan: "Issue: https://github.com/o/r/issues/7\n" }).at(-1), "/viber:pr-create https://github.com/o/r/issues/7");
+  });
+
+  it("several issues or free text: the bare command, the outcome's Issue line written as before", () => {
+    for (const issue of ["#12 #15", "#12, #15", "12 and 15", "see the tracker", "https://github.com/o/r/pull/7", "https://github.com/o/r/issues/7 #8"]) {
+      assert.equal(ending({ plan: `Issue: ${issue}\n` }).at(-1), "/viber:pr-create", issue);
+    }
+    const { fs, call } = run();
+    fs.writeText(PLAN, "Issue: #12 #15\n\n## 1. First\n");
+    call("start");
+    call("stage1.1", "DONE");
+    call("tests.2", "DONE");
+    call("review.3", "FOUND", "0 0");
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^# Outcome: .*\n\nIssue: #12 #15\n/);
+  });
+
+  it("the final tests the user stopped: the hint, and the stopped line stays in END", () => {
+    const end = ending({ tests: "STOPPED" });
+    assert.ok(end.includes("- tests | stopped by the user"));
+    assert.deepEqual(end.slice(-2), [SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+  });
+
+  it("the fix of the findings the user stopped: the hint, and the stopped line stays in END", () => {
+    const end = ending({ fix: "STOPPED" });
+    assert.ok(end.includes("- fix | stopped by the user"));
+    assert.deepEqual(end.slice(-2), [SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+  });
+
+  it("the last phase built: the hint", () => {
+    assert.equal(ending({ plan: "## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n" }).at(-1), "/viber:pr-create");
+    assert.equal(ending({ plan: "## Phases\n\n### P1 - One\n" }).at(-1), "/viber:pr-create");
+  });
+
+  it("a phase left: no hint, the intent command last", () => {
+    const end = ending({ plan: "## Phases\n\n### P1 - One\n\n### P2 - Two\n" });
+    assert.ok(!end.some((line) => line.includes("pr-create")));
+    assert.deepEqual(end.slice(-2), ["Phase P1 is built. Left to build: P2 - Two. Run:", `/viber:intent ${OUTCOME}`]);
+  });
+
+  it("a failed step: no hint, the intent command last", () => {
+    const end = ending({ failed: true });
+    assert.ok(!end.some((line) => line.includes("pr-create")));
+    assert.equal(end.at(-1), `/viber:intent ${OUTCOME}`);
+  });
+
+  it("no branching group, a detached HEAD, a branch of no type: no line of the hint", () => {
+    for (const opts of [{ yaml: null }, { yaml: "build:\n  qa: true\n" }, { branch: null }, { branch: "main" }, { branch: "chore/x" }]) {
+      const end = ending(opts);
+      assert.equal(end.at(-1), "The writers' files are not committed.");
+      assert.ok(!end.some((line) => line.includes("pr-create") || line.includes("is ready for a pull request")));
+    }
+  });
+});
+
 describe("runSimple", () => {
   it("start: every entry, the block of stage 1, the user's files as before", () => {
     const { fs, call } = run();

@@ -8,6 +8,7 @@ import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close.ts";
 import { configPath, directoriesOf, extensionSteps, rulesOn } from "../../../spec-implementor/scripts/lib/build-config.ts";
+import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
 import { VIBER_DIR, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
 import { buildTimeLine, markBuilt, nextPhase, phaseLeftLine, phasesOf, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
@@ -155,6 +156,12 @@ export function issueOf(text: string): string | null {
     if (issue !== null) return /^\d+$/.test(issue[1]) ? `#${issue[1]}` : issue[1];
   }
   return null;
+}
+
+/** The plan's `Issue:` value when the whole of it is one issue reference (`#<n>` or a link to a GitHub issue), else null: several issues and free text are no issue for the hint. */
+export function hintIssueOf(text: string): string | null {
+  const issue = issueOf(text);
+  return issue !== null && (/^#\d+$/.test(issue) || /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+$/.test(issue)) ? issue : null;
 }
 
 /** The value of the plan's `<key>:` line among its facts (above the first `## ` heading), the line optionally bulleted (`- `, `* `), one surrounding pair of backticks, quotes or angle brackets taken off, `\` turned to `/`; null with none. */
@@ -325,7 +332,7 @@ function finalizeEvent(ctx: Ctx): void {
   commitWriters(ctx);
 }
 
-/** Ends the run: the lines under END, first those of a step that did not finish, the last ones naming the commits and what still differs from HEAD. */
+/** Ends the run: the lines under END, first those of a step that did not finish, the last ones naming the commits and what still differs from HEAD, then the pull request hint of a run closed in full. */
 function finish(ctx: Ctx): void {
   const { state } = ctx;
   const made = state.committed.length === 0 ? ["Nothing to commit."] : state.committed;
@@ -334,7 +341,10 @@ function finish(ctx: Ctx): void {
   // A state saved without `lead` (by a version before it): the line follows `failed`, never the unfinished one for a run closed in full.
   const lead = state.lead ?? (state.failed !== undefined ? UNFINISHED_LINE : phaseLeftLine("", ""));
   const next = state.next === true ? [lead, `/viber:intent ${state.outcome}`] : [];
-  state.end = [...buildTimeLine(state.started, ctx.now()), ...(state.failed ?? []), ...summary(ctx), ...made, ...left, ...next];
+  // A run closed in full with no phase left: the hint of the branch, after every other line (a stopped test run or fix, a file left uncommitted hold nothing back).
+  const issue = hintIssueOf(ctx.text);
+  const hint = state.failed === undefined && state.next !== true ? hintLines(ctx.fs.readText(configPath(ctx.root)), ctx.git.branch(ctx.root), issue === null ? [] : [issue]) : [];
+  state.end = [...buildTimeLine(state.started, ctx.now()), ...(state.failed ?? []), ...summary(ctx), ...made, ...left, ...next, ...hint];
   state.step = "end";
   state.open = "";
 }

@@ -265,4 +265,19 @@ describe("runSimple writers", () => {
       ].join("\n"),
     );
   });
+
+  it("END: the hint closes the lines after the commits of the stage and of the writers", () => {
+    const yaml = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{slug}\n      target: main\n";
+    const { fs, git, call, write, close } = run({ disk: { [`${ROOT}/.claude/viber.yml`]: yaml } });
+    git.branchName = "feature/thing";
+    fs.writeText(PLAN, "Issue: 7\n\n## 1. Only\n");
+    close("src/a.ts", ["src/a.ts"]);
+    write("src/CLAUDE.md", "m");
+    call("memory.5", "UPDATED", "src/CLAUDE.md");
+    assert.match(call("finalize.6", "DONE").stdout, /id: commit\.7\n/);
+    git.dirtyPaths = [];
+    git.head = () => "2222222bbbb";
+    const end = call("commit.7", "DONE").stdout.trimEnd().split("\n");
+    assert.deepEqual(end.slice(-3), ["The writers' files are committed: 2222222.", "The branch feature/thing is ready for a pull request. Run:", "/viber:pr-create #7"]);
+  });
 });
