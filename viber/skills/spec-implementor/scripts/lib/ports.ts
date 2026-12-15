@@ -30,6 +30,8 @@ export type Committed = { kind: "done"; sha: string } | { kind: "none" } | { kin
 export interface Git {
   /** The full sha of HEAD; null outside a repository or on a branch with no commit yet. */
   head(root: string): string | null;
+  /** The name of the branch HEAD is on; null when HEAD is detached or the directory is in no repository. */
+  branch(root: string): string | null;
   /** True when the index holds a file at or below the path. */
   holds(root: string, path: string): boolean;
   /** The work tree against HEAD at and below the paths as one patch, new and deleted files included. The index stays as it is. */

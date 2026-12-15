@@ -1,0 +1,51 @@
+diff --git a/tests/fake-ports.ts b/tests/fake-ports.ts
+index 6b30bbaa..23f992cc 100644
+--- a/tests/fake-ports.ts
++++ b/tests/fake-ports.ts
+@@ -50,6 +50,7 @@ export interface FakeGit extends Git {
+   restores: string[][];
+   restoreOk: boolean;
+   changesText: string;
++  branchName: string | null;
+ }
+ 
+ export function fakeGit(dirtyPaths: string[] = [], heads: Record<string, number> = {}): FakeGit {
+@@ -60,7 +61,9 @@ export function fakeGit(dirtyPaths: string[] = [], heads: Record<string, number>
+     restores: [],
+     restoreOk: true,
+     changesText: "",
++    branchName: null,
+     head: () => "base000",
++    branch: () => git.branchName,
+     holds: () => true,
+     diff: () => "",
+     dirty: (_root, paths) =>
+diff --git a/viber/skills/spec-implementor/scripts/lib/adapters/git.ts b/viber/skills/spec-implementor/scripts/lib/adapters/git.ts
+index 1ab941c7..58887f0a 100644
+--- a/viber/skills/spec-implementor/scripts/lib/adapters/git.ts
++++ b/viber/skills/spec-implementor/scripts/lib/adapters/git.ts
+@@ -39,6 +39,11 @@ export const gitCommand: Git = {
+     const head = git(root, ["rev-parse", "--quiet", "--verify", "HEAD"]);
+     return head.exit === 0 && head.out.trim() !== "" ? head.out.trim() : null;
+   },
++  branch(root) {
++    // A detached HEAD or a directory outside a repository fails here; git prints nothing (stderr is ignored).
++    const name = git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
++    return name.exit === 0 && name.out.trim() !== "" ? name.out.trim() : null;
++  },
+   holds(root, path) {
+     return listed(git(root, ["ls-files", "-z", "--", path]).out).length > 0;
+   },
+diff --git a/viber/skills/spec-implementor/scripts/lib/ports.ts b/viber/skills/spec-implementor/scripts/lib/ports.ts
+index 02e9de16..004585ea 100644
+--- a/viber/skills/spec-implementor/scripts/lib/ports.ts
++++ b/viber/skills/spec-implementor/scripts/lib/ports.ts
+@@ -30,6 +30,8 @@ export type Committed = { kind: "done"; sha: string } | { kind: "none" } | { kin
+ export interface Git {
+   /** The full sha of HEAD; null outside a repository or on a branch with no commit yet. */
+   head(root: string): string | null;
++  /** The name of the branch HEAD is on; null when HEAD is detached or the directory is in no repository. */
++  branch(root: string): string | null;
+   /** True when the index holds a file at or below the path. */
+   holds(root: string, path: string): boolean;
+   /** The work tree against HEAD at and below the paths as one patch, new and deleted files included. The index stays as it is. */

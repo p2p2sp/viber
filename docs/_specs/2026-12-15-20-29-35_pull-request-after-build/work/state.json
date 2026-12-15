@@ -2,20 +2,22 @@
   "base": "89961f235d03cd63eb52a0f78d148294084b23ed",
   "tasks": {
     "1": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T1.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T1-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | an integration test on every task (the coder brief) against Tests: composite and Files naming no test file | no integration test written; the task names composite tests only and Limits forbid an unnamed test; the adapter's branch read was smoke-checked by hand on a scratch repository (on a branch, detached, outside a repository)"
+      ]
     },
     "2": {
       "state": "done",
@@ -26,7 +28,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "45a1fece8a6c208eed6ba3fbc41eeb0353bf52df",
       "fix": null,
       "previous": null,
       "report": "review/T2-2.md",

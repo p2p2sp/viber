@@ -39,6 +39,11 @@ export const gitCommand: Git = {
     const head = git(root, ["rev-parse", "--quiet", "--verify", "HEAD"]);
     return head.exit === 0 && head.out.trim() !== "" ? head.out.trim() : null;
   },
+  branch(root) {
+    // A detached HEAD or a directory outside a repository fails here; git prints nothing (stderr is ignored).
+    const name = git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    return name.exit === 0 && name.out.trim() !== "" ? name.out.trim() : null;
+  },
   holds(root, path) {
     return listed(git(root, ["ls-files", "-z", "--", path]).out).length > 0;
   },

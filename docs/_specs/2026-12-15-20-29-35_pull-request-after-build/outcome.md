@@ -2,8 +2,8 @@
 
 ## Tasks
 
-- T1 - Read the current branch through the git port of the flows: coder
-- T2 - Say in END of the full flow that the user stopped the tests: done
+- T1 - Read the current branch through the git port of the flows: done
+- T2 - Say in END of the full flow that the user stopped the tests: done 45a1fec
 - T3 - End the full flow on the pull request hint: todo
 - T4 - End the short flow on the pull request hint: todo
 - T5 - End "Build now" on the pull request hint: todo
@@ -13,6 +13,10 @@
 - T9 - State the relay rules in the branch question reference: done c565a88
 
 ## Notes
+
+### T1
+
+- decision | an integration test on every task (the coder brief) against Tests: composite and Files naming no test file | no integration test written; the task names composite tests only and Limits forbid an unnamed test; the adapter's branch read was smoke-checked by hand on a scratch repository (on a branch, detached, outside a repository)
 
 ### T6
 

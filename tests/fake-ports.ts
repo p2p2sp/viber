@@ -50,6 +50,7 @@ export interface FakeGit extends Git {
   restores: string[][];
   restoreOk: boolean;
   changesText: string;
+  branchName: string | null;
 }
 
 export function fakeGit(dirtyPaths: string[] = [], heads: Record<string, number> = {}): FakeGit {
@@ -60,7 +61,9 @@ export function fakeGit(dirtyPaths: string[] = [], heads: Record<string, number>
     restores: [],
     restoreOk: true,
     changesText: "",
+    branchName: null,
     head: () => "base000",
+    branch: () => git.branchName,
     holds: () => true,
     diff: () => "",
     dirty: (_root, paths) =>
