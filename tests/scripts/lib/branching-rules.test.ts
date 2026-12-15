@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { branchingRules } from "../../../viber/scripts/lib/branching-rules.ts";
+import { branchingRules, isComplete } from "../../../viber/scripts/lib/branching-rules.ts";
 
 const FEATURE = ["branching:", "  types:", "    feature:", "      base: develop", "      name: feature/{issue}-{slug}", "      target: develop"].join("\n");
 
@@ -64,4 +64,16 @@ test("a missing group and a null text say the group is absent, told apart from a
 test("a key of the same name outside the group is not read", () => {
   const yaml = ["build:", "  types:", "    feature:", "      base: x", "branching:", "  types:", "    fix:", "      base: main"].join("\n");
   assert.deepEqual(branchingRules(yaml).types, [{ type: "fix", base: "main" }]);
+});
+
+test("a type is complete only with base, name and target, an empty value counting as lacking", () => {
+  const full = { type: "feature", base: "develop", name: "feature/{slug}", target: "develop" };
+  assert.equal(isComplete(full), true);
+  for (const key of ["base", "name", "target"] as const) {
+    const { [key]: _gone, ...lacking } = full;
+    assert.equal(isComplete(lacking), false, `${key} absent`);
+    assert.equal(isComplete({ ...full, [key]: "" }), false, `${key} empty`);
+  }
+  const [read] = branchingRules(["branching:", "  types:", "    fix:", "      base: main", "      name:", "      target: main"].join("\n")).types;
+  assert.equal(isComplete(read), false);
 });

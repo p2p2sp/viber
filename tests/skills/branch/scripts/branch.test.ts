@@ -305,3 +305,44 @@ test("a text with no a-z0-9 character stops with the no-slug line and creates no
   const skill = fs.readFileSync(`${REPO}/viber/skills/branch/SKILL.md`, "utf-8");
   for (const label of ["no slug came out of the text", "another text", "in prose", "again"]) assert.ok(skill.includes(label), label);
 });
+
+/** Everything state must leave as it was: every ref, the index file and the work tree status. */
+const snapshot = (dir: string): string => [git(dir, "for-each-ref").out, git(dir, "rev-parse", "HEAD").out, fs.readFileSync(`${dir}/.git/index`).toString("hex"), git(dir, "status", "--porcelain", "--untracked-files=all").out].join("|");
+
+test("state reads the real repository: branch, unpushed count, every uncommitted path whole, a detached HEAD, with an unreachable remote and nothing changed", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    git(dir, "add", ".claude/viber.yml");
+    git(dir, "commit", "-q", "-m", "config");
+    writeFiles(dir, { "a.txt": "changed\n", "a b.txt": "x\n", "c,d.txt": "x\n", "it's.txt": "x\n", "newdir/in side/f.txt": "x\n" });
+    git(dir, "mv", "a.txt", "renamed.txt");
+    git(dir, "remote", "set-url", "origin", `${bare}-gone`);
+    const before = snapshot(dir);
+    const lines = runEntry(ENTRY, ["state"], dir);
+    assert.deepEqual(lines.slice(0, 3), ["branch: develop", "type: feature", "unpushed: 1"]);
+    assert.deepEqual(lines.slice(3).sort(), ["changed: a b.txt", "changed: a.txt", "changed: c,d.txt", "changed: it's.txt", "changed: newdir/in side/f.txt", "changed: renamed.txt"].sort());
+    assert.equal(snapshot(dir), before);
+    git(dir, "switch", "-q", "--detach");
+    assert.deepEqual(runEntry(ENTRY, ["state"], dir).filter((line) => !line.startsWith("changed:")), ["detached"]);
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("state prints no number when the base has no known remote-tracking branch", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    git(dir, "update-ref", "-d", "refs/remotes/origin/develop");
+    assert.deepEqual(runEntry(ENTRY, ["state"], dir).slice(0, 2), ["branch: develop", "type: feature"]);
+    assert.ok(runEntry(ENTRY, ["state"], dir).every((line) => !line.startsWith("unpushed:")));
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("the entry's Contract header and branch.sh state the state call and its output lines", () => {
+  const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
+  for (const label of ["branch.sh state", "read-only", "no network", "branch: <name>", "type: <key>", "unpushed: <n>", "changed: <path>", "detached", "whole argument"]) assert.ok(header.includes(label), label);
+  const wrapper = fs.readFileSync(`${REPO}/viber/skills/branch/scripts/branch.sh`, "utf-8").split("\n").find((line) => line.includes("argv")) ?? "";
+  assert.ok(wrapper.includes("state"));
+});

@@ -24,6 +24,12 @@ export interface Git {
   lsRemote(root: string, remote: string, name: string): number;
   /** The commit a ref names; null when it names none. */
   resolve(root: string, ref: string): string | null;
+  /** The short name of the checked-out branch; null on a detached HEAD. */
+  current(root: string): string | null;
+  /** The number of commits reachable from `to` and not from `from`; null when git cannot count them. Reads only. */
+  countAhead(root: string, from: string, to: string): number | null;
+  /** Every uncommitted path whole and unquoted (tracked changes, a rename's two paths, each file of an untracked directory), in git's order. Reads only: it never refreshes the index. */
+  uncommitted(root: string): string[];
   /** Creates the branch at the start ref, switches to it and sets no upstream; ok false with git's error text when git refuses, nothing then created. */
   createBranch(root: string, name: string, start: string): { ok: boolean; err: string };
 }

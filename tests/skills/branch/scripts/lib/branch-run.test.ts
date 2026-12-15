@@ -15,15 +15,24 @@ interface Fake extends Git {
   asked: string[][];
   created: string[][];
   configKeys: string[];
+  /** The refs the commit count was asked between. */
+  counted: string[][];
 }
 
 /** A git whose `branch.develop.remote` is `remote`, the remote head of the new name absent unless `lsExit` says otherwise. */
-function fakeGit(remote: string, lsExit = 2, fetchOk = true, local: string[] = [], hasRef = true): Fake {
+function fakeGit(remote: string, lsExit = 2, fetchOk = true, local: string[] = [], hasRef = true, ahead: number | null = 3): Fake {
   const fake: Fake = {
     fetched: [],
     asked: [],
     created: [],
     configKeys: [],
+    counted: [],
+    current: () => "develop",
+    countAhead(_root, from, to) {
+      fake.counted.push([from, to]);
+      return ahead;
+    },
+    uncommitted: () => [],
     repoRoot: () => "/r",
     localBranch: (_root, name) => local.includes(name),
     config(_root, key) {
@@ -274,4 +283,48 @@ test("a type with neither text nor issue creates nothing and prints a line sayin
     assert.deepEqual(lines, ["ask: text"]);
     assert.deepEqual([git.fetched, git.asked, git.created], [[], [], []]);
   }
+});
+
+const TWO = ["branching:", "  types:", "    feature:", "      base: develop", "      name: feature/{slug}", "      target: develop", "    bugfix:", "      base: develop", "      name: bugfix/{slug}", "      target: develop", "    hotfix:", "      base: main", "      name: hotfix/{slug}", "      target: main", "    broken:", "      base: develop", "      name: broken/{slug}", ""].join("\n");
+
+test("state prints the branch, the complete types based on it in file order, the unpushed count and each uncommitted path", () => {
+  const git = fakeGit("upstream");
+  git.uncommitted = () => ["a b.txt", "c,d.txt", "it's.txt", "dir/new.txt"];
+  const lines = runBranch(fakeFs(TWO), git, fakeGh(), "/r", ["state"]);
+  assert.deepEqual(lines, ["branch: develop", "type: feature", "type: bugfix", "unpushed: 3", "changed: a b.txt", "changed: c,d.txt", "changed: it's.txt", "changed: dir/new.txt"]);
+  // The remote is found as a create finds it, and the base is counted against its remote-tracking branch.
+  assert.deepEqual(git.counted, [["refs/remotes/upstream/develop", "refs/heads/develop"]]);
+  assert.deepEqual([git.fetched, git.asked, git.created], [[], [], []]);
+});
+
+test("state prints no number when the remote-tracking branch of the base is unknown", () => {
+  const lines = runBranch(fakeFs(TWO), fakeGit("", 2, true, [], false), fakeGh(), "/r", ["state"]);
+  assert.deepEqual(lines, ["branch: develop", "type: feature", "type: bugfix"]);
+});
+
+test("state prints a count of 0 as a number", () => {
+  assert.ok(runBranch(fakeFs(TWO), fakeGit("", 2, true, [], true, 0), fakeGh(), "/r", ["state"]).includes("unpushed: 0"));
+});
+
+test("state prints no type and no STOP on a detached HEAD, with no group and on a branch that is no base", () => {
+  const detached = fakeGit("");
+  detached.current = () => null;
+  detached.uncommitted = () => ["x.txt"];
+  const feature = fakeGit("");
+  feature.current = () => "feature/add-login";
+  for (const [yaml, git] of [[TWO, detached], [null, fakeGit("")], ["directories:\n  - a\n", fakeGit("")], [TWO, feature]] as [string | null, Fake][]) {
+    const lines = runBranch(fakeFs(yaml), git, fakeGh(), "/r", ["state"]);
+    assert.ok(lines.every((line) => !line.startsWith("type:") && !line.startsWith("STOP:") && !line.startsWith("unpushed:")), lines.join("|"));
+    assert.deepEqual(git.counted, []);
+  }
+  assert.deepEqual(runBranch(fakeFs(TWO), detached, fakeGh(), "/r", ["state"]), ["detached", "changed: x.txt"]);
+  assert.deepEqual(runBranch(fakeFs(null), fakeGit(""), fakeGh(), "/r", ["state"]), ["branch: develop"]);
+});
+
+test("state is the call only as the whole argument: with other words it is a type and a text, as today", () => {
+  const yaml = YAML.replace("feature:", "state:");
+  const git = fakeGit("");
+  assert.equal(runBranch(fakeFs(yaml), git, fakeGh(), "/r", ["state", "Add login"])[0], "branch: feature/add-login");
+  assert.deepEqual(runBranch(fakeFs(YAML), fakeGit(""), fakeGh(), "/r", ["state", "Add login"]), ["ask: type", "type: feature", "text: state Add login"]);
+  assert.deepEqual(runBranch(fakeFs(YAML), fakeGit(""), fakeGh(), "/r", ["Add state"]), ["ask: type", "type: feature", "text: Add state"]);
 });

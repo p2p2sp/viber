@@ -2,7 +2,7 @@
 
 ## Tasks
 
-- T1 - Print the facts of the branch questions with branch.sh state: todo
+- T1 - Print the facts of the branch questions with branch.sh state: done
 - T2 - Ask for a new branch in intent before the picked path: todo
 - T3 - Ask about unpushed commits of the base and push it on request: todo
 - T4 - Keep an unpushed outcome.md from being left behind: todo
@@ -10,6 +10,19 @@
 - T6 - Ask how to go on when the branch or the push is refused: todo
 - T7 - Say how far the remote base is ahead of the code read: todo
 - T8 - Ask for a new branch in fixer and keep its failing test out: todo
+
+## Notes
+
+### T1
+
+- decision | output lines of `state` | `branch: <name>` (`detached` on a detached HEAD), `type: <key>`, `unpushed: <n>`, `changed: <path>`, in that order
+- decision | when `unpushed:` is printed | only when at least one complete type is based on the current branch and the remote-tracking branch is known
+- decision | rename/copy entries of git status | both the new and the old path are printed as `changed:`
+- malformed | Critical | tests/skills/branch/scripts/branch.test.ts:336 | Test | A new integration test against a real git repository asserts only a decision in the logic, the one `state` takes in `lib/branch-run.ts` (`const ahead = git.resolve(root, tracking) === null ? null : ...; if (ahead !== null) lines.push(...)`), which the unit test at tests/skills/branch/scripts/lib/branch-run.test.ts:300 ("state prints no number when the remote-tracking branch of the base is unknown") already proves:
+    git(dir, "update-ref", "-d", "refs/remotes/origin/develop");
+    assert.ok(runEntry(ENTRY, ["state"], dir).every((line) => !line.startsWith("unpushed:")));
+  | Delete this integration test: the unit test at branch-run.test.ts:300 covers the decision, and the unchanged `resolve` adapter has no new wiring for it to prove.
+- review | Critical by kind | Test 1
 
 ## Phases
 

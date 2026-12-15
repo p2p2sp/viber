@@ -5,6 +5,27 @@
 // Contract:
 // Usage:
 //   branch.sh <type> [#<N> | <issue link>] [<text> ...]
+//   branch.sh state
+//
+// `state` is a read-only call, the whole argument `state` (followed by other
+// words it is read as a type and a text, as above). It uses no network and
+// creates and changes nothing: no ref, index, branch or work tree. It prints,
+// in this order and each line only when it applies:
+//   branch: <name>             the current branch; `detached` on a detached HEAD
+//   type: <key>                one line per complete type of the group whose
+//                              `base` is the current branch, in file order; a
+//                              type lacking `base`, `name` or `target`, or
+//                              holding one empty, is incomplete and left out
+//   unpushed: <n>              the commits of the current branch (the base of
+//                              those types) that are not on its known
+//                              remote-tracking branch, the remote found as a
+//                              create finds it; no line when no `type:` line is
+//                              printed or no such remote branch is known
+//   changed: <path>            one line per uncommitted path, whole and
+//                              unquoted (a blank, comma or apostrophe stays in
+//                              it), each file of an untracked directory
+// On a detached HEAD, with no `branching:` group or on a branch that is no
+// `base` there is no `type:` line, and `state` never prints `STOP:` for them.
 //
 // argv: the key of a type under `branching:` > `types:`, then optionally the
 // issue as its first word, `#<N>` or an issue link

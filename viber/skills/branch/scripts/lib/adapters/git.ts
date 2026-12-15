@@ -7,8 +7,8 @@ import { spawnSync } from "node:child_process";
 import type { Git } from "../ports.ts";
 
 /** Runs git in cwd, its standard input closed; status 127 when git cannot start. */
-function git(cwd: string, args: string[]): { status: number; out: string; err: string } {
-  const done = spawnSync("git", args, { cwd, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+function git(cwd: string, args: string[], extra: Record<string, string> = {}): { status: number; out: string; err: string } {
+  const done = spawnSync("git", args, { cwd, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...extra } });
   return { status: done.error === undefined ? (done.status ?? 1) : 127, out: done.stdout ?? "", err: done.stderr ?? "" };
 }
 
@@ -34,6 +34,33 @@ export const gitCommand: Git = {
   resolve(root, ref) {
     const done = git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
     return done.status === 0 ? done.out.trim() : null;
+  },
+  current(root) {
+    const done = git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    const name = done.out.trim();
+    return done.status === 0 && name ? name : null;
+  },
+  countAhead(root, from, to) {
+    const done = git(root, ["rev-list", "--count", `${from}..${to}`]);
+    const count = Number.parseInt(done.out.trim(), 10);
+    return done.status === 0 && Number.isInteger(count) ? count : null;
+  },
+  uncommitted(root) {
+    // -z: paths verbatim and NUL-separated; a rename or copy entry is followed by its source path. No optional lock: the index is not rewritten.
+    const done = git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], { GIT_OPTIONAL_LOCKS: "0" });
+    if (done.status !== 0) return [];
+    const parts = done.out.split("\0");
+    const paths: string[] = [];
+    for (let i = 0; i < parts.length; i++) {
+      const entry = parts[i];
+      if (entry.length < 4) continue;
+      paths.push(entry.slice(3));
+      if (entry[0] === "R" || entry[0] === "C" || entry[1] === "R" || entry[1] === "C") {
+        i++;
+        if (parts[i]) paths.push(parts[i]);
+      }
+    }
+    return paths;
   },
   createBranch(root, name, start) {
     const done = git(root, ["checkout", "--no-track", "-b", name, start]);

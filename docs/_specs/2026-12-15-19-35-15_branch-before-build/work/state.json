@@ -2,20 +2,26 @@
   "base": "49b2997f35a9898d81bc7acf38343acd428cab9c",
   "tasks": {
     "1": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 0,
+      "seq": 4,
       "open": null,
       "after": [],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T1-1.md",
+      "previous": "fix/T1-1.md",
+      "report": "review/T1-4.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | output lines of `state` | `branch: <name>` (`detached` on a detached HEAD), `type: <key>`, `unpushed: <n>`, `changed: <path>`, in that order",
+        "- decision | when `unpushed:` is printed | only when at least one complete type is based on the current branch and the remote-tracking branch is known",
+        "- decision | rename/copy entries of git status | both the new and the old path are printed as `changed:`",
+        "- malformed | Critical | tests/skills/branch/scripts/branch.test.ts:336 | Test | A new integration test against a real git repository asserts only a decision in the logic, the one `state` takes in `lib/branch-run.ts` (`const ahead = git.resolve(root, tracking) === null ? null : ...; if (ahead !== null) lines.push(...)`), which the unit test at tests/skills/branch/scripts/lib/branch-run.test.ts:300 (\"state prints no number when the remote-tracking branch of the base is unknown\") already proves:\n    git(dir, \"update-ref\", \"-d\", \"refs/remotes/origin/develop\");\n    assert.ok(runEntry(ENTRY, [\"state\"], dir).every((line) => !line.startsWith(\"unpushed:\")));\n  | Delete this integration test: the unit test at branch-run.test.ts:300 covers the decision, and the unchanged `resolve` adapter has no new wiring for it to prove.",
+        "- review | Critical by kind | Test 1"
+      ]
     },
     "2": {
       "state": "todo",

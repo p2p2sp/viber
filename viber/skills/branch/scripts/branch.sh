@@ -5,12 +5,12 @@
 # lib/branch-run.ts.
 #
 # Contract:
-#   argv   : the type, then an optional issue (#N or an issue link), then the words of the text, passed on to branch.ts.
+#   argv   : `state` alone (the read-only call that prints the facts of the branch questions), or the type, then an optional issue (#N or an issue link), then the words of the text, passed on to branch.ts.
 #   cwd    : any directory inside the host project.
 #   env    : PATH; a `node` on it (22.18 or newer, which runs a .ts file).
 #   file   : branch.ts beside it, found from the invoked path with either
 #            separator (a C:\ spelling included), and lib/ beside it.
-#   writes : nothing itself; branch.ts creates the branch.
+#   writes : nothing itself; branch.ts creates the branch (`state` writes nothing).
 #   stdout : what branch.ts prints; a `STOP:` line without node.
 #   exit   : that of branch.ts, which is always 0; 1 without node.
 #

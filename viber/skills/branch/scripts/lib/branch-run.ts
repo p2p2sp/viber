@@ -6,7 +6,7 @@
  * Every outside call goes through the Fs, Git and Gh ports.
  */
 
-import { branchingRules } from "../../../../scripts/lib/branching-rules.ts";
+import { branchingRules, isComplete } from "../../../../scripts/lib/branching-rules.ts";
 import { nameOf, slugOf } from "./branch-slug.ts";
 import type { Fs, Gh, Git } from "./ports.ts";
 
@@ -27,6 +27,33 @@ function parseRest(words: string[]): { issue?: string; text: string } {
   return { issue: found[1] ?? found[2], text: all.slice(first.length).trim() };
 }
 
+/** The remote of the local branch `base`: `branch.<base>.remote`, `origin` when that is empty or a dot. */
+const remoteOf = (git: Git, root: string, base: string): string => {
+  const configured = git.config(root, `branch.${base}.remote`);
+  return configured === "" || configured === "." ? "origin" : configured;
+};
+
+/**
+ * The facts of `branch.sh state`, read only and with no network: `branch: <name>` (`detached` on a
+ * detached HEAD), a `type: <key>` per complete type whose `base` is the current branch in file order,
+ * `unpushed: <n>` when there is such a type and the base has a known remote-tracking branch, then a
+ * `changed: <path>` per uncommitted path.
+ */
+function state(fs: Fs, git: Git, root: string): string[] {
+  const rules = branchingRules(fs.readText(`${root}/.claude/viber.yml`));
+  const current = git.current(root);
+  const lines = [current === null ? "detached" : `branch: ${current}`];
+  const matching = current === null ? [] : rules.types.filter((each) => isComplete(each) && each.base === current);
+  for (const each of matching) lines.push(`type: ${each.type}`);
+  if (current !== null && matching.length > 0) {
+    const tracking = `refs/remotes/${remoteOf(git, root, current)}/${current}`;
+    const ahead = git.resolve(root, tracking) === null ? null : git.countAhead(root, tracking, `refs/heads/${current}`);
+    if (ahead !== null) lines.push(`unpushed: ${ahead}`);
+  }
+  for (const path of git.uncommitted(root)) lines.push(`changed: ${path}`);
+  return lines;
+}
+
 /**
  * The lines of one call: `args` is the type, then an optional issue (`#N` or an
  * issue link), then the words of the text. On
@@ -38,8 +65,10 @@ function parseRest(words: string[]): { issue?: string; text: string } {
  * file order and `text: <whole argument>`; a type with neither text nor issue
  * creates nothing and gives `ask: text`; any
  * refusal (a missing group or key, a taken name, local or remote) is one `STOP: <reason>` line with nothing created.
+ * The whole argument `state` is the read-only call of `state` above; with other words it is a type and a text.
  */
 export function runBranch(fs: Fs, git: Git, gh: Gh, root: string, args: string[]): string[] {
+  if (args.join(" ").trim() === "state") return state(fs, git, root);
   const rules = branchingRules(fs.readText(`${root}/.claude/viber.yml`));
   if (!rules.present) return stop("no branching group in .claude/viber.yml, run /viber:setup");
   // The type is the first word of the whole argument, on an exact match of a key; no match asks for the type.
@@ -64,8 +93,7 @@ export function runBranch(fs: Fs, git: Git, gh: Gh, root: string, args: string[]
   if (git.localBranch(root, name)) return stop(`the branch ${name} already exists locally`);
 
   // The remote of the local base branch; empty or `.` (a local upstream) means origin.
-  const configured = git.config(root, `branch.${base}.remote`);
-  const remote = configured === "" || configured === "." ? "origin" : configured;
+  const remote = remoteOf(git, root, base);
   const start = `refs/remotes/${remote}/${base}`;
   const fetched = git.fetch(root, remote, base);
   if (fetched) {
