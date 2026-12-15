@@ -1,0 +1,13 @@
+diff --git a/viber/skills/intent/SKILL.md b/viber/skills/intent/SKILL.md
+index 799cca0e..c4e0cea4 100644
+--- a/viber/skills/intent/SKILL.md
++++ b/viber/skills/intent/SKILL.md
+@@ -14,7 +14,7 @@ Interview the user until you reach a shared understanding. Map the topic as a de
+ 
+ The frontier is every decision whose prerequisites are settled: the questions you can ask now without guessing at answers you have not heard yet.
+ 
+-1. Ask the frontier in one round of at most 5 questions, in prose, never through `AskUserQuestion` (only the final confirmation uses it). Questions past the fifth stay in the frontier for the next round. A question whose answer depends on another question still open in this round belongs to a later round.
++1. Ask the frontier in one round of at most 5 questions, in prose, never through `AskUserQuestion`. Questions past the fifth stay in the frontier for the next round. A question whose answer depends on another question still open in this round belongs to a later round.
+ 2. Wait for the user's answers.
+ 3. Recompute the frontier from the answers: settled decisions unblock the questions that depended on them. Ask the next round.
+ 

@@ -2,15 +2,15 @@
 
 ## Tasks
 
-- T1 - Read the current branch through the git port of the flows: todo
-- T2 - Say in END of the full flow that the user stopped the tests: todo
+- T1 - Read the current branch through the git port of the flows: coder
+- T2 - Say in END of the full flow that the user stopped the tests: coder
 - T3 - End the full flow on the pull request hint: todo
 - T4 - End the short flow on the pull request hint: todo
 - T5 - End "Build now" on the pull request hint: todo
-- T6 - Title a pull request of several issues by the whole change: todo
+- T6 - Title a pull request of several issues by the whole change: coder
 - T7 - Take issue references as arguments of pr-create: todo
-- T8 - Drop the stale parenthetical of the intent skill: todo
-- T9 - State the relay rules in the branch question reference: todo
+- T8 - Drop the stale parenthetical of the intent skill: done
+- T9 - State the relay rules in the branch question reference: coder
 
 ## Phases
 
