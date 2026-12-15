@@ -8,8 +8,8 @@
 - T4 - Keep an unpushed outcome.md from being left behind: done 0cd4d59
 - T5 - Offer to commit uncommitted changes on the new branch: done 75d994e
 - T6 - Ask how to go on when the branch or the push is refused: done 4ab8072
-- T7 - Say how far the remote base is ahead of the code read: done
-- T8 - Ask for a new branch in fixer and keep its failing test out: todo
+- T7 - Say how far the remote base is ahead of the code read: done 965da48
+- T8 - Ask for a new branch in fixer and keep its failing test out: done
 
 ## Notes
 
@@ -56,6 +56,11 @@
 - decision | the argument form | `base-ahead` with exactly one word after it (also as one argv element holding the blank); other words are a type and a text as today
 - decision | where before-build.md runs it | in step 6 after the create printed `branch:`, with the `branch:` of step 1 as base; a number above 0 is said in one line, 0 or no line says nothing
 - review | Critical by kind | Test 1
+
+### T8
+
+- decision | how the fixer's failing test is matched against the `changed:` lines of `state` | the path the fixer hands over is dropped from those lines before steps 5 and 8, so alone it raises no question and beside others the commit takes the list of the rest
+- decision | the one-line naming of a path left out for a blank, a comma or an apostrophe | said in the conversation's language, uncommitted, at step 8 after the commit of the others
 
 ## Phases
 

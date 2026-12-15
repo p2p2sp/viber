@@ -155,7 +155,7 @@
         6
       ],
       "extra": [],
-      "sha": null,
+      "sha": "965da4879a0b29e69c15f489a3ca3db36bc2ded2",
       "fix": "fix/T7-1.md",
       "previous": "fix/T7-1.md",
       "report": "review/T7-4.md",
@@ -169,11 +169,11 @@
       ]
     },
     "8": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [
         2,
@@ -189,7 +189,10 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | how the fixer's failing test is matched against the `changed:` lines of `state` | the path the fixer hands over is dropped from those lines before steps 5 and 8, so alone it raises no question and beside others the commit takes the list of the rest",
+        "- decision | the one-line naming of a path left out for a blank, a comma or an apostrophe | said in the conversation's language, uncommitted, at step 8 after the commit of the others"
+      ]
     }
   },
   "close": {

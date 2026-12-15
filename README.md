@@ -112,7 +112,7 @@ Every step from an idea to an archived build, the short and the direct path incl
 - viber runs in Claude Code only, and its issue and pull request steps work with GitHub through the `gh` CLI.
 - It takes your build and test commands from your own `CLAUDE.md`, whatever language you work in.
 - A build runs only the tests it touches: no agent of the three flows runs the full test suite, which is left to CI.
-- It builds on the branch you are on and creates one only through `/viber:branch`, on your request.
+- It builds on the branch you are on. Where `.claude/viber.yml` has a `branching:` group, `intent` and `fixer` ask, once you have picked how to go on, whether to create a new branch for it, and `/viber:branch` creates one on your request.
 - The full path commits each task and the short path each stage as it goes. The direct path commits once the tests pass. The short and the direct path name every file they left uncommitted: one you had changed before the build, or one no agent reported. `/viber:memory`, `/viber:rules`, `/viber:extension` and `/viber:e2e` leave their result in your work tree.
 - Its few switches live in `.claude/viber.yml`: `build.qa` (QA scenarios at the close of a build), `build.rules` (the rules step), `build.extensions` (your own agents), `directories` (where runs and archives live under `docs/`) and `branching` (the branch types: what each is cut from, how it is named, where its pull request goes; setup detects them from merged pull requests and writes them on your choice).
 - `--scope user` makes the plugin available in all your projects. Drop it to install for the current repository only.
