@@ -1,5 +1,12 @@
 # Outcome: Pull request after the build
 
+## Summary
+
+Delivered: all nine tasks are done (T1-T9). A build closed in full with no phase left, on a branch matching a type of the `branching:` group, now ends on the pull request hint in the full flow, the short flow and "Build now" (R1-R4, R11-R14); `direct.sh done` takes `BLOCKED` and the issues (R5, R13). The full flow's `END` says when the user stopped the tests (R10). `pr-create` takes issue references as arguments, keeps them through the target rerun and checks their state, leaves out other-repository and non-open issues with a line, and with two or more issues leaves `TITLE=` empty so the title describes the whole change (R15-R23, R28). The `intent` skill drops the stale parenthetical (R24) and the branch question reference states its own relay rules (R25).
+Not delivered: none
+Spec drift: none
+Next: the final test run is FAIL after 2 repair rounds, on two grep checks that look like a verification fault, not a code fault. T8's and T9's `Verify` commands (`grep -c "only the final confirmation uses it" viber/skills/intent/SKILL.md` and `grep -c "Relay the output as the" viber/skills/branch/references/before-build.md`) expect the count 0, but `verify-commands.md` dropped the `=> 0`, so the tester read exit=1 as a failure. Both phrases are gone, as R24 and R25 require; the coder disputed both findings twice. Three Minor findings of the final review stand: the `file:` lines of `viber/skills/spec-implementor/scripts/build.sh:14`, `viber/skills/simple-implementor/scripts/simple.sh:14` and `viber/skills/implementor/scripts/direct.sh:14` do not name `viber/scripts/lib/`, which `lib/build-hint.ts` now imports (`branching-rules.ts`, `pr-branch.ts`).
+
 ## Tasks
 
 - T1 - Read the current branch through the git port of the flows: done b6d954a
@@ -8,7 +15,7 @@
 - T4 - End the short flow on the pull request hint: done 92c0d53
 - T5 - End "Build now" on the pull request hint: done 66eca69
 - T6 - Title a pull request of several issues by the whole change: done 9436835
-- T7 - Take issue references as arguments of pr-create: done
+- T7 - Take issue references as arguments of pr-create: done 07b0a1d
 - T8 - Drop the stale parenthetical of the intent skill: done f3e4e8d
 - T9 - State the relay rules in the branch question reference: done c565a88
 
@@ -41,6 +48,15 @@
 - decision | a link with a fragment, query, trailing slash or a character outside `A-Za-z0-9._:/-` | counts as another word and is ignored; a link to the current repository is compared to `REPO=` case-insensitively, any host.
 - decision | an argument naming the branch number that was closed | the branch number is left out silently, the argument then gets its own state check and a LEFT_OUT line.
 - decision | how the skill reads typed references | the preload stays as it was; when the typed text holds a reference the skill runs pr-facts.sh once with them and reads that block instead.
+
+### Close
+
+- final review | Minor | viber/skills/spec-implementor/scripts/build.sh:14 | The `file:` line names only "the planner, commit and memory skills' scripts/lib/ beside this skill", but build-close.ts now imports lib/build-hint.ts, which imports `../../../../scripts/lib/branching-rules.ts` and `../../../../scripts/lib/pr-branch.ts` (the plugin's viber/scripts/lib/).
+- final review | Minor | viber/skills/simple-implementor/scripts/simple.sh:14 | The `file:` line names "the planner and spec-implementor skills' scripts/lib/", but simple-run.ts now reaches viber/scripts/lib/ through build-hint.ts.
+- final review | Minor | viber/skills/implementor/scripts/direct.sh:14 | The `file:` line names "the planner, spec-implementor and simple-implementor skills' scripts/lib/", but direct-run.ts now imports build-hint.ts, which needs viber/scripts/lib/branching-rules.ts and pr-branch.ts.
+- tests | failing after 2 repair rounds:
+  - Critical | viber/skills/intent/SKILL.md | Test | grep -c "only the final confirmation uses it": phrase not found (count 0, exit=1) | grep -c "only the final confirmation uses it" viber/skills/intent/SKILL.md
+  - Critical | viber/skills/branch/references/before-build.md | Test | grep -c "Relay the output as the": phrase not found (count 0, exit=1) | grep -c "Relay the output as the" viber/skills/branch/references/before-build.md
 
 ## Phases
 
