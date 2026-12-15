@@ -1,5 +1,12 @@
 # Outcome: Branch before the build
 
+## Summary
+
+Delivered: `branch.sh state` reads the current branch, the matching complete types, the unpushed commits of the base and the uncommitted changes with no network (R1-R3). `intent` (after a path other than Prototype) and `fixer` now ask for a new branch or to stay, only on the base of a complete type (R4-R7, R22, R23). The question shows an English description the user can replace, passes the issue with it, and adds a type step with the model's pick first, at most 4 options and "More" (R8-R12). The user is asked about unpushed commits, with push, create without them or stay, and "without them" is withheld for an `outcome.md` not on the remote base (R13, R14). The user is asked whether to commit uncommitted changes on the new branch, with the fixer's failing test left out and a path `viber:commit` cannot carry named and left uncommitted (R15, R16, R26). The branch is created through `viber:branch` before the spec, the short plan or the build (R17, R20). A `STOP:` or a refused push asks for another description, to go on on the current branch, or to end, and the picked path is kept (R18, R19). A remote base that is ahead is reported in one line (R21). The branch skill's rules, the README and `CLAUDE.md` describe the new behaviour (R24, R25).
+Not delivered: none
+Spec drift: none
+Next: P2 (Pull request after the build) is not built, start it from this outcome with `/viber:intent`. Two final-review Minor findings stand: `viber/skills/intent/SKILL.md:17` still says "never through `AskUserQuestion` (only the final confirmation uses it)", which the branch questions make stale; `viber/skills/branch/references/before-build.md:51` points `intent` and `fixer` to the branch skill's `SKILL.md` relay rules, which neither skill is told to read.
+
 ## Tasks
 
 - T1 - Print the facts of the branch questions with branch.sh state: done 490be82
@@ -9,7 +16,7 @@
 - T5 - Offer to commit uncommitted changes on the new branch: done 75d994e
 - T6 - Ask how to go on when the branch or the push is refused: done 4ab8072
 - T7 - Say how far the remote base is ahead of the code read: done 965da48
-- T8 - Ask for a new branch in fixer and keep its failing test out: done
+- T8 - Ask for a new branch in fixer and keep its failing test out: done 4fa740a
 
 ## Notes
 
@@ -62,6 +69,11 @@
 - decision | how the fixer's failing test is matched against the `changed:` lines of `state` | the path the fixer hands over is dropped from those lines before steps 5 and 8, so alone it raises no question and beside others the commit takes the list of the rest
 - decision | the one-line naming of a path left out for a blank, a comma or an apostrophe | said in the conversation's language, uncommitted, at step 8 after the commit of the others
 
+### Close
+
+- final review | Minor | viber/skills/intent/SKILL.md:17 | Stale parenthetical: "never through `AskUserQuestion` (only the final confirmation uses it)" no longer holds, since the branch questions of `before-build.md` (steps 2-5, 7) now follow the confirmation as further `AskUserQuestion` calls.
+- final review | Minor | viber/skills/branch/references/before-build.md:51 | "Relay the output as the `branch` skill says" points `intent` and `fixer` to the branch skill's `SKILL.md`, which neither reading skill is told to read, so the relay rules it names are not in their context.
+
 ## Phases
 
 Shared by the phases:
@@ -73,7 +85,7 @@ Shared by the phases:
 - Out of scope: worktrees, clean-up after a merge, creating a pull request automatically, `Resolves` footers in the commits of the builds.
 - README and `CLAUDE.md` describe the new behaviour.
 
-### P1 - Branch before the build
+### P1 - Branch before the build (built)
 
 - `branch.sh state` only reads, without network: the current branch, the matching types, the number of unpushed commits of the base, the uncommitted changes.
 - After a path other than Prototype is picked in `intent`, and in `fixer`, the skill asks: new branch or stay on the current one. Only when the current branch is the `base` of a complete type; never on a working branch or a detached HEAD.
