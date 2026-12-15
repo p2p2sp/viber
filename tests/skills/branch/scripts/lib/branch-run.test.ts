@@ -21,6 +21,8 @@ interface Fake extends Git {
   pushed: string[][];
   /** What the next push answers. */
   pushAnswer: { ok: boolean; err: string };
+  /** The object ids `blob` answers, keyed `<ref>:<path>`. */
+  blobs: Record<string, string>;
 }
 
 /** A git whose `branch.develop.remote` is `remote`, the remote head of the new name absent unless `lsExit` says otherwise. */
@@ -33,6 +35,8 @@ function fakeGit(remote: string, lsExit = 2, fetchOk = true, local: string[] = [
     counted: [],
     pushed: [],
     pushAnswer: { ok: true, err: "" },
+    blobs: {},
+    blob: (_root, ref, path) => fake.blobs[`${ref}:${path}`] ?? null,
     push(_root, rem, branch) {
       fake.pushed.push([rem, branch]);
       return fake.pushAnswer;
@@ -380,4 +384,52 @@ test("push-base is the call only as the whole argument, and a create pushes noth
   assert.deepEqual(runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["push-base", "Add login"]), ["ask: type", "type: feature", "text: push-base Add login"]);
   assert.deepEqual(runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add", "login"]), ["branch: feature/add-login", "base: origin/develop", `start: ${START}`]);
   assert.deepEqual(git.pushed, []);
+});
+
+const OUT = "docs/_specs/x/outcome.md";
+const withBlobs = (head: string | null, remote: string | null, hasRef = true): Fake => {
+  const git = fakeGit("", 2, true, [], hasRef);
+  if (head !== null) git.blobs[`HEAD:${OUT}`] = head;
+  if (remote !== null) git.blobs[`refs/remotes/origin/develop:${OUT}`] = remote;
+  return git;
+};
+
+test("state followed by one outcome.md path prints, after the unpushed line and before the changed lines, that the file is on the remote base", () => {
+  const git = withBlobs("b1", "b1");
+  git.uncommitted = () => ["x.txt"];
+  assert.deepEqual(runBranch(fakeFs(TWO), git, fakeGh(), "/r", ["state", OUT]), ["branch: develop", "type: feature", "type: bugfix", "unpushed: 3", "outcome: on remote base", "changed: x.txt"]);
+});
+
+test("an outcome.md committed on the local base only, or changed since the remote base, is not on the remote base", () => {
+  for (const git of [withBlobs("b1", null), withBlobs("b2", "b1"), withBlobs(null, null)]) {
+    assert.ok(runBranch(fakeFs(TWO), git, fakeGh(), "/r", ["state", OUT]).includes("outcome: not on remote base"));
+  }
+});
+
+test("with no known remote-tracking base the outcome.md is not on the remote base and no number is printed", () => {
+  const lines = runBranch(fakeFs(TWO), withBlobs("b1", "b1", false), fakeGh(), "/r", ["state", OUT]);
+  assert.deepEqual(lines, ["branch: develop", "type: feature", "type: bugfix", "outcome: not on remote base"]);
+});
+
+test("the path is read absolute or relative to the repository, with / or \\", () => {
+  for (const given of [OUT, `./${OUT}`, `/r/${OUT}`, OUT.replaceAll("/", "\\"), `\\r\\${OUT.replaceAll("/", "\\")}`, `/r/${OUT.replaceAll("/", "\\")}`]) {
+    assert.ok(runBranch(fakeFs(TWO), withBlobs("b1", "b1"), fakeGh(), "/r", ["state", given]).includes("outcome: on remote base"), given);
+  }
+  assert.ok(runBranch(fakeFs(TWO), withBlobs("b1", "b1"), fakeGh(), "/r", [`state ${OUT}`]).includes("outcome: on remote base"));
+  assert.ok(runBranch(fakeFs(TWO), withBlobs("b1", "b1"), fakeGh(), "/r", ["state", "/elsewhere/" + OUT]).includes("outcome: not on remote base"));
+});
+
+test("the outcome call changes nothing and uses no network", () => {
+  const git = withBlobs("b1", "b1");
+  runBranch(fakeFs(TWO), git, fakeGh(), "/r", ["state", OUT]);
+  assert.deepEqual([git.fetched, git.asked, git.created, git.pushed], [[], [], [], []]);
+});
+
+test("state followed by any other words, or by a path that is no outcome.md, is read as a type and a text, as today", () => {
+  for (const args of [["state", OUT, "more"], ["state", "docs/notes.md"], ["state", "my-outcome.md"], ["state", "Add", "login"]]) {
+    const lines = runBranch(fakeFs(YAML), withBlobs("b1", "b1"), fakeGh(), "/r", args);
+    assert.deepEqual(lines, ["ask: type", "type: feature", `text: ${args.join(" ")}`]);
+  }
+  const yaml = YAML.replace("feature:", "state:");
+  assert.equal(runBranch(fakeFs(yaml), fakeGit(""), fakeGh(), "/r", ["state", "Add", "login"])[0], "branch: feature/add-login");
 });

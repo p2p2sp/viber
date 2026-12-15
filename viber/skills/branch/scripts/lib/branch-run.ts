@@ -33,13 +33,43 @@ const remoteOf = (git: Git, root: string, base: string): string => {
   return configured === "" || configured === "." ? "origin" : configured;
 };
 
+/** The path of a file relative to the root, forward slashes; null when it is absolute and outside the root. */
+function relativeTo(root: string, given: string): string | null {
+  let path = given.trim().replaceAll("\\", "/");
+  const prefix = `${root.replace(/\/+$/, "")}/`;
+  const windows = /^[A-Za-z]:/.test(prefix);
+  const inside = windows ? path.toLowerCase().startsWith(prefix.toLowerCase()) : path.startsWith(prefix);
+  if (inside) path = path.slice(prefix.length);
+  else if (path.startsWith("/") || /^[A-Za-z]:/.test(path)) return null;
+  while (path.startsWith("./")) path = path.slice(2);
+  return path === "" ? null : path;
+}
+
+/** Whether the file is on the known remote-tracking base: the same object at the same path in HEAD and in `<remote>/<current>`; false with no such branch known. */
+function onRemoteBase(git: Git, root: string, current: string | null, outcome: string): boolean {
+  const path = relativeTo(root, outcome);
+  if (current === null || path === null) return false;
+  const tracking = `refs/remotes/${remoteOf(git, root, current)}/${current}`;
+  if (git.resolve(root, tracking) === null) return false;
+  const there = git.blob(root, tracking, path);
+  return there !== null && there === git.blob(root, "HEAD", path);
+}
+
+/** The path of `state <path>`: the call `state` with one word that is an `outcome.md` path (a single argument may hold blanks); undefined for any other call. */
+function outcomePath(args: string[]): string | undefined {
+  const whole = args.join(" ").trim();
+  const candidate = args.length === 2 && args[0] === "state" ? args[1].trim() : (/^state\s+(\S+)$/.exec(whole)?.[1] ?? "");
+  return /(^|[/\\])outcome\.md$/.test(candidate) ? candidate : undefined;
+}
+
 /**
  * The facts of `branch.sh state`, read only and with no network: `branch: <name>` (`detached` on a
  * detached HEAD), a `type: <key>` per complete type whose `base` is the current branch in file order,
- * `unpushed: <n>` when there is such a type and the base has a known remote-tracking branch, then a
+ * `unpushed: <n>` when there is such a type and the base has a known remote-tracking branch, then, when
+ * `outcome` is given, `outcome: on remote base` or `outcome: not on remote base`, then a
  * `changed: <path>` per uncommitted path.
  */
-function state(fs: Fs, git: Git, root: string): string[] {
+function state(fs: Fs, git: Git, root: string, outcome?: string): string[] {
   const rules = branchingRules(fs.readText(`${root}/.claude/viber.yml`));
   const current = git.current(root);
   const lines = [current === null ? "detached" : `branch: ${current}`];
@@ -50,6 +80,7 @@ function state(fs: Fs, git: Git, root: string): string[] {
     const ahead = git.resolve(root, tracking) === null ? null : git.countAhead(root, tracking, `refs/heads/${current}`);
     if (ahead !== null) lines.push(`unpushed: ${ahead}`);
   }
+  if (outcome !== undefined) lines.push(onRemoteBase(git, root, current, outcome) ? "outcome: on remote base" : "outcome: not on remote base");
   for (const path of git.uncommitted(root)) lines.push(`changed: ${path}`);
   return lines;
 }
@@ -81,11 +112,13 @@ function pushBase(fs: Fs, git: Git, root: string): string[] {
  * file order and `text: <whole argument>`; a type with neither text nor issue
  * creates nothing and gives `ask: text`; any
  * refusal (a missing group or key, a taken name, local or remote) is one `STOP: <reason>` line with nothing created.
- * The whole argument `state` is the read-only call of `state` above, the whole argument `push-base` the
+ * The whole argument `state`, or `state` and one `outcome.md` path, is the read-only call of `state` above, the whole argument `push-base` the
  * push of the base above; with other words each is a type and a text.
  */
 export function runBranch(fs: Fs, git: Git, gh: Gh, root: string, args: string[]): string[] {
   if (args.join(" ").trim() === "state") return state(fs, git, root);
+  const outcome = outcomePath(args);
+  if (outcome !== undefined) return state(fs, git, root, outcome);
   if (args.join(" ").trim() === "push-base") return pushBase(fs, git, root);
   const rules = branchingRules(fs.readText(`${root}/.claude/viber.yml`));
   if (!rules.present) return stop("no branching group in .claude/viber.yml, run /viber:setup");

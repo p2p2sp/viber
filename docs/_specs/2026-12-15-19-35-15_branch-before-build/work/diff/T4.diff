@@ -1,0 +1,284 @@
+diff --git a/tests/skills/branch/scripts/branch.test.ts b/tests/skills/branch/scripts/branch.test.ts
+index ae0ab6df..f1fe9a25 100644
+--- a/tests/skills/branch/scripts/branch.test.ts
++++ b/tests/skills/branch/scripts/branch.test.ts
+@@ -407,3 +407,33 @@ test("the entry's Contract header and branch.sh state the push-base call, and th
+   for (const label of ["Never push the branch", "push-base", "references/before-build.md", "the user chose"]) assert.ok(rule.includes(label), label);
+   assert.ok(!skill.split("\n").some((line) => /push/i.test(line) && !line.includes("push-base") && !line.includes("Never push the branch") && !line.includes("pushed")), "no other line allows a push");
+ });
++
++test("state with an outcome.md path reports it not on the remote base while it is committed on the local base only, and on it once pushed, changing nothing", () => {
++  const { dir, bare, other } = arrangeAhead();
++  try {
++    writeFiles(dir, { "docs/run/outcome.md": "outcome\n" });
++    git(dir, "add", "docs/run/outcome.md");
++    git(dir, "commit", "-q", "-m", "outcome");
++    const absolute = `${git(dir, "rev-parse", "--show-toplevel").out}/docs/run/outcome.md`;
++    const before = snapshot(dir);
++    for (const given of ["docs/run/outcome.md", absolute]) {
++      const lines = runEntry(ENTRY, ["state", given], dir);
++      assert.deepEqual(lines.slice(0, 4), ["branch: develop", "type: feature", "unpushed: 2", "outcome: not on remote base"], given);
++    }
++    assert.equal(snapshot(dir), before);
++    assert.deepEqual(runEntry(ENTRY, ["push-base"], dir), ["pushed: origin/develop"]);
++    for (const given of ["docs/run/outcome.md", absolute]) {
++      assert.deepEqual(runEntry(ENTRY, ["state", given], dir), ["branch: develop", "type: feature", "unpushed: 0", "outcome: on remote base"], given);
++    }
++    assert.deepEqual(runEntry(ENTRY, ["state", "docs/run/missing/outcome.md"], dir).slice(3), ["outcome: not on remote base"]);
++  } finally {
++    for (const each of [dir, bare, other]) removeDir(each);
++  }
++});
++
++test("the entry's Contract header and branch.sh state the outcome.md path and its output line", () => {
++  const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
++  for (const label of ["branch.sh state [<path of an outcome.md>]", "outcome: on remote base", "outcome: not on remote base", "outcome.md", "relative to the", "remote-tracking"]) assert.ok(header.includes(label), label);
++  const wrapper = fs.readFileSync(`${REPO}/viber/skills/branch/scripts/branch.sh`, "utf-8").split("\n").find((line) => line.includes("argv")) ?? "";
++  assert.ok(wrapper.includes("outcome.md"));
++});
+diff --git a/tests/skills/branch/scripts/lib/branch-run.test.ts b/tests/skills/branch/scripts/lib/branch-run.test.ts
+index 2368a478..a0a2caa9 100644
+--- a/tests/skills/branch/scripts/lib/branch-run.test.ts
++++ b/tests/skills/branch/scripts/lib/branch-run.test.ts
+@@ -21,6 +21,8 @@ interface Fake extends Git {
+   pushed: string[][];
+   /** What the next push answers. */
+   pushAnswer: { ok: boolean; err: string };
++  /** The object ids `blob` answers, keyed `<ref>:<path>`. */
++  blobs: Record<string, string>;
+ }
+ 
+ /** A git whose `branch.develop.remote` is `remote`, the remote head of the new name absent unless `lsExit` says otherwise. */
+@@ -33,6 +35,8 @@ function fakeGit(remote: string, lsExit = 2, fetchOk = true, local: string[] = [
+     counted: [],
+     pushed: [],
+     pushAnswer: { ok: true, err: "" },
++    blobs: {},
++    blob: (_root, ref, path) => fake.blobs[`${ref}:${path}`] ?? null,
+     push(_root, rem, branch) {
+       fake.pushed.push([rem, branch]);
+       return fake.pushAnswer;
+@@ -381,3 +385,51 @@ test("push-base is the call only as the whole argument, and a create pushes noth
+   assert.deepEqual(runBranch(fakeFs(YAML), git, fakeGh(), "/r", ["feature", "Add", "login"]), ["branch: feature/add-login", "base: origin/develop", `start: ${START}`]);
+   assert.deepEqual(git.pushed, []);
+ });
++
++const OUT = "docs/_specs/x/outcome.md";
++const withBlobs = (head: string | null, remote: string | null, hasRef = true): Fake => {
++  const git = fakeGit("", 2, true, [], hasRef);
++  if (head !== null) git.blobs[`HEAD:${OUT}`] = head;
++  if (remote !== null) git.blobs[`refs/remotes/origin/develop:${OUT}`] = remote;
++  return git;
++};
++
++test("state followed by one outcome.md path prints, after the unpushed line and before the changed lines, that the file is on the remote base", () => {
++  const git = withBlobs("b1", "b1");
++  git.uncommitted = () => ["x.txt"];
++  assert.deepEqual(runBranch(fakeFs(TWO), git, fakeGh(), "/r", ["state", OUT]), ["branch: develop", "type: feature", "type: bugfix", "unpushed: 3", "outcome: on remote base", "changed: x.txt"]);
++});
++
++test("an outcome.md committed on the local base only, or changed since the remote base, is not on the remote base", () => {
++  for (const git of [withBlobs("b1", null), withBlobs("b2", "b1"), withBlobs(null, null)]) {
++    assert.ok(runBranch(fakeFs(TWO), git, fakeGh(), "/r", ["state", OUT]).includes("outcome: not on remote base"));
++  }
++});
++
++test("with no known remote-tracking base the outcome.md is not on the remote base and no number is printed", () => {
++  const lines = runBranch(fakeFs(TWO), withBlobs("b1", "b1", false), fakeGh(), "/r", ["state", OUT]);
++  assert.deepEqual(lines, ["branch: develop", "type: feature", "type: bugfix", "outcome: not on remote base"]);
++});
++
++test("the path is read absolute or relative to the repository, with / or \\", () => {
++  for (const given of [OUT, `./${OUT}`, `/r/${OUT}`, OUT.replaceAll("/", "\\"), `\\r\\${OUT.replaceAll("/", "\\")}`, `/r/${OUT.replaceAll("/", "\\")}`]) {
++    assert.ok(runBranch(fakeFs(TWO), withBlobs("b1", "b1"), fakeGh(), "/r", ["state", given]).includes("outcome: on remote base"), given);
++  }
++  assert.ok(runBranch(fakeFs(TWO), withBlobs("b1", "b1"), fakeGh(), "/r", [`state ${OUT}`]).includes("outcome: on remote base"));
++  assert.ok(runBranch(fakeFs(TWO), withBlobs("b1", "b1"), fakeGh(), "/r", ["state", "/elsewhere/" + OUT]).includes("outcome: not on remote base"));
++});
++
++test("the outcome call changes nothing and uses no network", () => {
++  const git = withBlobs("b1", "b1");
++  runBranch(fakeFs(TWO), git, fakeGh(), "/r", ["state", OUT]);
++  assert.deepEqual([git.fetched, git.asked, git.created, git.pushed], [[], [], [], []]);
++});
++
++test("state followed by any other words, or by a path that is no outcome.md, is read as a type and a text, as today", () => {
++  for (const args of [["state", OUT, "more"], ["state", "docs/notes.md"], ["state", "my-outcome.md"], ["state", "Add", "login"]]) {
++    const lines = runBranch(fakeFs(YAML), withBlobs("b1", "b1"), fakeGh(), "/r", args);
++    assert.deepEqual(lines, ["ask: type", "type: feature", `text: ${args.join(" ")}`]);
++  }
++  const yaml = YAML.replace("feature:", "state:");
++  assert.equal(runBranch(fakeFs(yaml), fakeGit(""), fakeGh(), "/r", ["state", "Add", "login"])[0], "branch: feature/add-login");
++});
+diff --git a/viber/skills/branch/references/before-build.md b/viber/skills/branch/references/before-build.md
+index e9f0d23a..eac26a01 100644
+--- a/viber/skills/branch/references/before-build.md
++++ b/viber/skills/branch/references/before-build.md
+@@ -4,7 +4,7 @@ Read by `intent` after a path other than Prototype is picked. Every question goe
+ 
+ ## 1. Facts
+ 
+-Run `"<branch.sh>" state` as one Bash line (`<branch.sh>` is the script path the reading skill gives).
++Run `"<branch.sh>" state` as one Bash line (`<branch.sh>` is the script path the reading skill gives). When the interview started from an `outcome.md` (it was invoked with its path), run `"<branch.sh>" state "<path of that outcome.md>"` instead.
+ 
+ - No `type:` line in its output (detached HEAD, no `branching:` group, no complete type based on the current branch): ask nothing; the picked path starts as today.
+ - Otherwise `branch:` is the current branch and each `type:` line is a type based on it, in file order.
+@@ -31,7 +31,7 @@ Order the `type:` lines: the type the change fits first, the others after it in
+ Only when `state` printed `unpushed: <n>` with `n` above 0. One call, header `Unpushed`, saying that the base `<branch>` holds `<n>` commits that are not on the remote and that the new branch is cut from the remote base:
+ 
+ - `Push the base`: description `Push <branch>, then create the branch with the commits`.
+-- `Create without them`: description `Create the branch from the remote base, the commits stay out of it`.
++- `Create without them`: description `Create the branch from the remote base, the commits stay out of it`. Left out when `state` printed `outcome: not on remote base`: the file would vanish from the tree and the next phase would have nothing to start from; the call then holds the other two options.
+ - `Stay on the current branch`: description `Stay on <branch>`. Nothing is created; the picked path starts as today.
+ 
+ On `Push the base`, run `"<branch.sh>" push-base` as one Bash line before the create. A `pushed:` line: go on to the create. A `STOP:` line: show git's reason and ask one call, header `Refused`: `Another description` (ask for it in prose, then step 4 again), `Go on on the current branch` (nothing is created; the picked path starts as today) or `End` (the path does not start). Never push in any other case.
+diff --git a/viber/skills/branch/scripts/branch.sh b/viber/skills/branch/scripts/branch.sh
+index 8c9d75e9..6ef4743f 100755
+--- a/viber/skills/branch/scripts/branch.sh
++++ b/viber/skills/branch/scripts/branch.sh
+@@ -5,7 +5,7 @@
+ # lib/branch-run.ts.
+ #
+ # Contract:
+-#   argv   : `state` alone (the read-only call that prints the facts of the branch questions), `push-base` alone (pushes the base, never by force), or the type, then an optional issue (#N or an issue link), then the words of the text, passed on to branch.ts.
++#   argv   : `state` alone, or `state` and one path ending in `outcome.md` (the read-only call that prints the facts of the branch questions, and whether that file is on the remote base), `push-base` alone (pushes the base, never by force), or the type, then an optional issue (#N or an issue link), then the words of the text, passed on to branch.ts.
+ #   cwd    : any directory inside the host project.
+ #   env    : PATH; a `node` on it (22.18 or newer, which runs a .ts file).
+ #   file   : branch.ts beside it, found from the invoked path with either
+diff --git a/viber/skills/branch/scripts/branch.ts b/viber/skills/branch/scripts/branch.ts
+index 17ca1d33..4f7eca8c 100644
+--- a/viber/skills/branch/scripts/branch.ts
++++ b/viber/skills/branch/scripts/branch.ts
+@@ -5,11 +5,12 @@
+ // Contract:
+ // Usage:
+ //   branch.sh <type> [#<N> | <issue link>] [<text> ...]
+-//   branch.sh state
++//   branch.sh state [<path of an outcome.md>]
+ //   branch.sh push-base
+ //
+-// `state` is a read-only call, the whole argument `state` (followed by other
+-// words it is read as a type and a text, as above). It uses no network and
++// `state` is a read-only call, the whole argument `state`, or `state` and one
++// `outcome.md` path (followed by any other words it is read as a type and a
++// text, as above). It uses no network and
+ // creates and changes nothing: no ref, index, branch or work tree. It prints,
+ // in this order and each line only when it applies:
+ //   branch: <name>             the current branch; `detached` on a detached HEAD
+@@ -22,6 +23,15 @@
+ //                              remote-tracking branch, the remote found as a
+ //                              create finds it; no line when no `type:` line is
+ //                              printed or no such remote branch is known
++//   outcome: on remote base | outcome: not on remote base
++//                              only for `state <path>`, one path ending in
++//                              `outcome.md`, absolute or relative to the
++//                              repository, written with `/` or `\`: whether
++//                              that file is the same at that path in HEAD and
++//                              on the known remote-tracking branch of the
++//                              current branch; with no such branch known, or
++//                              the file only on the local branch, it is not on
++//                              the remote base. Printed after `unpushed:`
+ //   changed: <path>            one line per uncommitted path, whole and
+ //                              unquoted (a blank, comma or apostrophe stays in
+ //                              it), each file of an untracked directory
+diff --git a/viber/skills/branch/scripts/lib/adapters/git.ts b/viber/skills/branch/scripts/lib/adapters/git.ts
+index f9427089..9183c1d5 100644
+--- a/viber/skills/branch/scripts/lib/adapters/git.ts
++++ b/viber/skills/branch/scripts/lib/adapters/git.ts
+@@ -40,6 +40,10 @@ export const gitCommand: Git = {
+     const name = done.out.trim();
+     return done.status === 0 && name ? name : null;
+   },
++  blob(root, ref, path) {
++    const done = git(root, ["rev-parse", "--verify", "--quiet", `${ref}:${path}`]);
++    return done.status === 0 && done.out.trim() ? done.out.trim() : null;
++  },
+   countAhead(root, from, to) {
+     const done = git(root, ["rev-list", "--count", `${from}..${to}`]);
+     const count = Number.parseInt(done.out.trim(), 10);
+diff --git a/viber/skills/branch/scripts/lib/branch-run.ts b/viber/skills/branch/scripts/lib/branch-run.ts
+index 83a1cd8b..03317c37 100644
+--- a/viber/skills/branch/scripts/lib/branch-run.ts
++++ b/viber/skills/branch/scripts/lib/branch-run.ts
+@@ -33,13 +33,43 @@ const remoteOf = (git: Git, root: string, base: string): string => {
+   return configured === "" || configured === "." ? "origin" : configured;
+ };
+ 
++/** The path of a file relative to the root, forward slashes; null when it is absolute and outside the root. */
++function relativeTo(root: string, given: string): string | null {
++  let path = given.trim().replaceAll("\\", "/");
++  const prefix = `${root.replace(/\/+$/, "")}/`;
++  const windows = /^[A-Za-z]:/.test(prefix);
++  const inside = windows ? path.toLowerCase().startsWith(prefix.toLowerCase()) : path.startsWith(prefix);
++  if (inside) path = path.slice(prefix.length);
++  else if (path.startsWith("/") || /^[A-Za-z]:/.test(path)) return null;
++  while (path.startsWith("./")) path = path.slice(2);
++  return path === "" ? null : path;
++}
++
++/** Whether the file is on the known remote-tracking base: the same object at the same path in HEAD and in `<remote>/<current>`; false with no such branch known. */
++function onRemoteBase(git: Git, root: string, current: string | null, outcome: string): boolean {
++  const path = relativeTo(root, outcome);
++  if (current === null || path === null) return false;
++  const tracking = `refs/remotes/${remoteOf(git, root, current)}/${current}`;
++  if (git.resolve(root, tracking) === null) return false;
++  const there = git.blob(root, tracking, path);
++  return there !== null && there === git.blob(root, "HEAD", path);
++}
++
++/** The path of `state <path>`: the call `state` with one word that is an `outcome.md` path (a single argument may hold blanks); undefined for any other call. */
++function outcomePath(args: string[]): string | undefined {
++  const whole = args.join(" ").trim();
++  const candidate = args.length === 2 && args[0] === "state" ? args[1].trim() : (/^state\s+(\S+)$/.exec(whole)?.[1] ?? "");
++  return /(^|[/\\])outcome\.md$/.test(candidate) ? candidate : undefined;
++}
++
+ /**
+  * The facts of `branch.sh state`, read only and with no network: `branch: <name>` (`detached` on a
+  * detached HEAD), a `type: <key>` per complete type whose `base` is the current branch in file order,
+- * `unpushed: <n>` when there is such a type and the base has a known remote-tracking branch, then a
++ * `unpushed: <n>` when there is such a type and the base has a known remote-tracking branch, then, when
++ * `outcome` is given, `outcome: on remote base` or `outcome: not on remote base`, then a
+  * `changed: <path>` per uncommitted path.
+  */
+-function state(fs: Fs, git: Git, root: string): string[] {
++function state(fs: Fs, git: Git, root: string, outcome?: string): string[] {
+   const rules = branchingRules(fs.readText(`${root}/.claude/viber.yml`));
+   const current = git.current(root);
+   const lines = [current === null ? "detached" : `branch: ${current}`];
+@@ -50,6 +80,7 @@ function state(fs: Fs, git: Git, root: string): string[] {
+     const ahead = git.resolve(root, tracking) === null ? null : git.countAhead(root, tracking, `refs/heads/${current}`);
+     if (ahead !== null) lines.push(`unpushed: ${ahead}`);
+   }
++  if (outcome !== undefined) lines.push(onRemoteBase(git, root, current, outcome) ? "outcome: on remote base" : "outcome: not on remote base");
+   for (const path of git.uncommitted(root)) lines.push(`changed: ${path}`);
+   return lines;
+ }
+@@ -81,11 +112,13 @@ function pushBase(fs: Fs, git: Git, root: string): string[] {
+  * file order and `text: <whole argument>`; a type with neither text nor issue
+  * creates nothing and gives `ask: text`; any
+  * refusal (a missing group or key, a taken name, local or remote) is one `STOP: <reason>` line with nothing created.
+- * The whole argument `state` is the read-only call of `state` above, the whole argument `push-base` the
++ * The whole argument `state`, or `state` and one `outcome.md` path, is the read-only call of `state` above, the whole argument `push-base` the
+  * push of the base above; with other words each is a type and a text.
+  */
+ export function runBranch(fs: Fs, git: Git, gh: Gh, root: string, args: string[]): string[] {
+   if (args.join(" ").trim() === "state") return state(fs, git, root);
++  const outcome = outcomePath(args);
++  if (outcome !== undefined) return state(fs, git, root, outcome);
+   if (args.join(" ").trim() === "push-base") return pushBase(fs, git, root);
+   const rules = branchingRules(fs.readText(`${root}/.claude/viber.yml`));
+   if (!rules.present) return stop("no branching group in .claude/viber.yml, run /viber:setup");
+diff --git a/viber/skills/branch/scripts/lib/ports.ts b/viber/skills/branch/scripts/lib/ports.ts
+index fce5d3f9..96f16924 100644
+--- a/viber/skills/branch/scripts/lib/ports.ts
++++ b/viber/skills/branch/scripts/lib/ports.ts
+@@ -26,6 +26,8 @@ export interface Git {
+   resolve(root: string, ref: string): string | null;
+   /** The short name of the checked-out branch; null on a detached HEAD. */
+   current(root: string): string | null;
++  /** The object id of the file `path` (relative to the root, forward slashes) in the tree of `ref`; null when the ref or the file is absent. Reads only. */
++  blob(root: string, ref: string, path: string): string | null;
+   /** The number of commits reachable from `to` and not from `from`; null when git cannot count them. Reads only. */
+   countAhead(root: string, from: string, to: string): number | null;
+   /** Every uncommitted path whole and unquoted (tracked changes, a rename's two paths, each file of an untracked directory), in git's order. Reads only: it never refreshes the index. */

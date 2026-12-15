@@ -40,6 +40,10 @@ export const gitCommand: Git = {
     const name = done.out.trim();
     return done.status === 0 && name ? name : null;
   },
+  blob(root, ref, path) {
+    const done = git(root, ["rev-parse", "--verify", "--quiet", `${ref}:${path}`]);
+    return done.status === 0 && done.out.trim() ? done.out.trim() : null;
+  },
   countAhead(root, from, to) {
     const done = git(root, ["rev-list", "--count", `${from}..${to}`]);
     const count = Number.parseInt(done.out.trim(), 10);

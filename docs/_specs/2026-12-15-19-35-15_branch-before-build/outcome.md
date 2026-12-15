@@ -4,8 +4,8 @@
 
 - T1 - Print the facts of the branch questions with branch.sh state: done 490be82
 - T2 - Ask for a new branch in intent before the picked path: done aa91de0
-- T3 - Ask about unpushed commits of the base and push it on request: done
-- T4 - Keep an unpushed outcome.md from being left behind: todo
+- T3 - Ask about unpushed commits of the base and push it on request: done ce78e07
+- T4 - Keep an unpushed outcome.md from being left behind: done
 - T5 - Offer to commit uncommitted changes on the new branch: todo
 - T6 - Ask how to go on when the branch or the push is refused: todo
 - T7 - Say how far the remote base is ahead of the code read: todo
@@ -36,6 +36,14 @@
 - decision | the push command | `git push <remote> refs/heads/<b>:refs/heads/<b>`: no force, no `-u`, so the local branch and its config stay as they were; git updates the remote-tracking ref, so the create that follows cuts from the pushed commit
 - decision | push-base on a branch that is no base of a complete type, a detached HEAD or no branching group | one `STOP:` line each, no git call
 - decision | refused-push options in before-build.md | R18's three: another description (then the unpushed question again), go on on the current branch, end
+
+### T4
+
+- decision | the output line of the outcome.md fact | `outcome: on remote base` or `outcome: not on remote base`, after `unpushed:` and before the `changed:` lines
+- decision | what "on the remote base" means | the file has the same object id at that path in HEAD and in `refs/remotes/<remote>/<current>`; no known remote-tracking branch, an absent file or a path outside the repository is "not on remote base"
+- decision | when the line is printed | whenever `state` gets an `outcome.md` path, with or without a `type:` line (before-build.md reads it only after a `type:` line)
+- decision | the argument form | `state` with one word whose basename is exactly `outcome.md` (a single argv element may hold blanks); anything else after `state` is a type and a text
+- review | Critical by kind | Test 2
 
 ## Phases
 

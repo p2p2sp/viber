@@ -407,3 +407,33 @@ test("the entry's Contract header and branch.sh state the push-base call, and th
   for (const label of ["Never push the branch", "push-base", "references/before-build.md", "the user chose"]) assert.ok(rule.includes(label), label);
   assert.ok(!skill.split("\n").some((line) => /push/i.test(line) && !line.includes("push-base") && !line.includes("Never push the branch") && !line.includes("pushed")), "no other line allows a push");
 });
+
+test("state with an outcome.md path reports it not on the remote base while it is committed on the local base only, and on it once pushed, changing nothing", () => {
+  const { dir, bare, other } = arrangeAhead();
+  try {
+    writeFiles(dir, { "docs/run/outcome.md": "outcome\n" });
+    git(dir, "add", "docs/run/outcome.md");
+    git(dir, "commit", "-q", "-m", "outcome");
+    const absolute = `${git(dir, "rev-parse", "--show-toplevel").out}/docs/run/outcome.md`;
+    const before = snapshot(dir);
+    for (const given of ["docs/run/outcome.md", absolute]) {
+      const lines = runEntry(ENTRY, ["state", given], dir);
+      assert.deepEqual(lines.slice(0, 4), ["branch: develop", "type: feature", "unpushed: 2", "outcome: not on remote base"], given);
+    }
+    assert.equal(snapshot(dir), before);
+    assert.deepEqual(runEntry(ENTRY, ["push-base"], dir), ["pushed: origin/develop"]);
+    for (const given of ["docs/run/outcome.md", absolute]) {
+      assert.deepEqual(runEntry(ENTRY, ["state", given], dir), ["branch: develop", "type: feature", "unpushed: 0", "outcome: on remote base"], given);
+    }
+    assert.deepEqual(runEntry(ENTRY, ["state", "docs/run/missing/outcome.md"], dir).slice(3), ["outcome: not on remote base"]);
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
+test("the entry's Contract header and branch.sh state the outcome.md path and its output line", () => {
+  const header = fs.readFileSync(`${REPO}/${ENTRY}`, "utf-8").split("\n").filter((line) => line.startsWith("//")).join("\n");
+  for (const label of ["branch.sh state [<path of an outcome.md>]", "outcome: on remote base", "outcome: not on remote base", "outcome.md", "relative to the", "remote-tracking"]) assert.ok(header.includes(label), label);
+  const wrapper = fs.readFileSync(`${REPO}/viber/skills/branch/scripts/branch.sh`, "utf-8").split("\n").find((line) => line.includes("argv")) ?? "";
+  assert.ok(wrapper.includes("outcome.md"));
+});

@@ -57,7 +57,7 @@
         2
       ],
       "extra": [],
-      "sha": null,
+      "sha": "ce78e077726f4156c55e6c1a3911a0acc87bd25d",
       "fix": null,
       "previous": null,
       "report": "review/T3-2.md",
@@ -70,11 +70,11 @@
       ]
     },
     "4": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 0,
+      "seq": 4,
       "open": null,
       "after": [
         1,
@@ -83,11 +83,17 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T4-1.md",
+      "previous": "fix/T4-1.md",
+      "report": "review/T4-4.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the output line of the outcome.md fact | `outcome: on remote base` or `outcome: not on remote base`, after `unpushed:` and before the `changed:` lines",
+        "- decision | what \"on the remote base\" means | the file has the same object id at that path in HEAD and in `refs/remotes/<remote>/<current>`; no known remote-tracking branch, an absent file or a path outside the repository is \"not on remote base\"",
+        "- decision | when the line is printed | whenever `state` gets an `outcome.md` path, with or without a `type:` line (before-build.md reads it only after a `type:` line)",
+        "- decision | the argument form | `state` with one word whose basename is exactly `outcome.md` (a single argv element may hold blanks); anything else after `state` is a type and a text",
+        "- review | Critical by kind | Test 2"
+      ]
     },
     "5": {
       "state": "todo",

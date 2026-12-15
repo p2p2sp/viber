@@ -26,6 +26,8 @@ export interface Git {
   resolve(root: string, ref: string): string | null;
   /** The short name of the checked-out branch; null on a detached HEAD. */
   current(root: string): string | null;
+  /** The object id of the file `path` (relative to the root, forward slashes) in the tree of `ref`; null when the ref or the file is absent. Reads only. */
+  blob(root: string, ref: string, path: string): string | null;
   /** The number of commits reachable from `to` and not from `from`; null when git cannot count them. Reads only. */
   countAhead(root: string, from: string, to: string): number | null;
   /** Every uncommitted path whole and unquoted (tracked changes, a rename's two paths, each file of an untracked directory), in git's order. Reads only: it never refreshes the index. */

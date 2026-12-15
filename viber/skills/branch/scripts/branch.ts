@@ -5,11 +5,12 @@
 // Contract:
 // Usage:
 //   branch.sh <type> [#<N> | <issue link>] [<text> ...]
-//   branch.sh state
+//   branch.sh state [<path of an outcome.md>]
 //   branch.sh push-base
 //
-// `state` is a read-only call, the whole argument `state` (followed by other
-// words it is read as a type and a text, as above). It uses no network and
+// `state` is a read-only call, the whole argument `state`, or `state` and one
+// `outcome.md` path (followed by any other words it is read as a type and a
+// text, as above). It uses no network and
 // creates and changes nothing: no ref, index, branch or work tree. It prints,
 // in this order and each line only when it applies:
 //   branch: <name>             the current branch; `detached` on a detached HEAD
@@ -22,6 +23,15 @@
 //                              remote-tracking branch, the remote found as a
 //                              create finds it; no line when no `type:` line is
 //                              printed or no such remote branch is known
+//   outcome: on remote base | outcome: not on remote base
+//                              only for `state <path>`, one path ending in
+//                              `outcome.md`, absolute or relative to the
+//                              repository, written with `/` or `\`: whether
+//                              that file is the same at that path in HEAD and
+//                              on the known remote-tracking branch of the
+//                              current branch; with no such branch known, or
+//                              the file only on the local branch, it is not on
+//                              the remote base. Printed after `unpushed:`
 //   changed: <path>            one line per uncommitted path, whole and
 //                              unquoted (a blank, comma or apostrophe stays in
 //                              it), each file of an untracked directory
