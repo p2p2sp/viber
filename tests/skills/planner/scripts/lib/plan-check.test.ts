@@ -120,6 +120,12 @@ describe("checkPlan Seam", () => {
       "FIX: T1: TDD none (repro) needs the failing test in the tree, and 'tests/new.test.ts' is not there",
     ]);
   });
+
+  it("on repro wants the failing test of the tree in Files, so the task's commit takes it", () => {
+    const fix = ["FIX: T1: TDD none (repro) commits the failing test with the fix, and Files does not list 'tests/a.test.ts': add it"];
+    assert.deepEqual(fixes("run() | tests/a.test.ts", "src/a.ts", "none (repro)"), fix);
+    assert.deepEqual(fixes("run() | tests/a.test.ts, tests/new.test.ts", "src/a.ts, +tests/new.test.ts", "none (repro)"), fix);
+  });
 });
 
 // A decision record the adr agent staged is the build's to land in docs/adr/, so a task holding one asks for a second file; with nothing staged a task writes the record.

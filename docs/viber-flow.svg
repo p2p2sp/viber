@@ -155,7 +155,7 @@
   <text x="1194" y="486" class="desc">Traces the bug to its root cause in the code.</text>
   <text x="1194" y="504" class="desc">Proves it with one failing test, left red in your tree.</text>
   <text x="1194" y="522" class="desc">Never fixes it itself.</text>
-  <text x="1194" y="546" class="desc-s">then hands the fix to a short plan</text>
+  <text x="1194" y="546" class="desc-s">then hands the fix to a short plan (default) or to a spec and a plan</text>
 
   <!-- ============ THE THREE PATHS OUT OF THE INTERVIEW ============ -->
   <path d="M200 582 L200 672" class="link l-i" marker-end="url(#ar-i)"/>

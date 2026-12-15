@@ -135,7 +135,8 @@
  *                            Files entry, in the tree or created by an earlier
  *                            task (a test the task only runs); on TDD
  *                            required at least one is a Files entry, on repro
- *                            at least one is in the tree.
+ *                            at least one is in the tree and a Files entry:
+ *                            the task's commit takes the failing test.
  *               UI         : names of the ui-designer skill's references
  *                            separated by commas: accessibility, app-shell,
  *                            cards, color, data-display, forms, icons,

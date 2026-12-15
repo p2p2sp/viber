@@ -26,12 +26,13 @@ describe("runDirect", () => {
     assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "null").before, ["mine.ts"]);
   });
 
-  it("start with the fixer's failing test leaves it out of the user's files, so done hands it to the commit skill", () => {
-    const { fs, git, call } = run();
-    git.dirtyPaths.push("tests/a.test.ts");
-    assert.equal(call("start", ".\\tests\\a.test.ts").stdout, "STARTED\n");
-    assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "null").before, ["mine.ts"]);
-    assert.equal(call("done", "").stdout, "SKILL: viber:commit\ntests/a.test.ts\n");
+  // Changed on purpose: the fixer leads to a plan, never to this flow, so start takes no test path.
+  it("start refuses an argument and keeps no state", () => {
+    const { fs, call } = run();
+    const { stdout, stderr, exit } = call("start", "tests/a.test.ts");
+    assert.deepEqual({ stdout, exit }, { stdout: "", exit: 2 });
+    assert.match(stderr, /^usage: direct\.sh <session-id> start\n/);
+    assert.equal(fs.readText(STATE), null);
   });
 
   // Changed on purpose: a file no coder reported is committed with the change.

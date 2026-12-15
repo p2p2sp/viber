@@ -133,6 +133,8 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
       else if (unlisted.length > 0) for (const file of unlisted) say(`Seam names the test file '${file}', which Files does not list and the tree does not hold: add it to Files as '+${file}' or correct the path`);
       else if (required && !testFiles.some(listed)) say("TDD required writes a test, and Files lists no test file of Seam: add the one this task writes or changes");
       else if (reason === "repro" && !testFiles.some((file) => held.has(file))) say(`TDD none (repro) needs the failing test in the tree, and '${testFiles.join(", ")}' is not there`);
+      // The build commits a file that differed from HEAD before it only when a task lists it: an unlisted failing test would stay uncommitted.
+      else if (reason === "repro" && !testFiles.some((file) => held.has(file) && listed(file))) say(`TDD none (repro) commits the failing test with the fix, and Files does not list '${testFiles.filter((file) => held.has(file)).join(", ")}': add it`);
     }
 
     for (const num of blockers(task)) {
