@@ -77,7 +77,7 @@ A bug goes through `/viber:fixer`, which finds the root cause, proves it with on
 | Turn a build's QA scenarios into Playwright tests | `/viber:e2e` |
 | Review a pull request and post the findings on their lines | `/viber:pr-review` |
 | Turn pull request review comments into fixes, then post the replies | `/viber:pr-feedback`, `/viber:pr-feedback-reply` |
-| Open an issue or a pull request from your own templates | `/viber:issue-create`, `/viber:pr-create` |
+| Open an issue or a pull request from your own templates; `/viber:pr-create #12 #15` adds issues to the pull request (an open one, or a link to one of this repository), names each it leaves out with the reason, and takes any other text as guidance | `/viber:issue-create`, `/viber:pr-create` |
 | Attach a file or link to a GitHub issue | `/viber:attach` |
 | Verify, shorten and complete the `CLAUDE.md` memory or the project rules | `/viber:memory`, `/viber:rules` |
 | Run an agent of your own at the close of every build | `/viber:extension` |

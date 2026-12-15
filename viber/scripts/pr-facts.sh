@@ -12,10 +12,15 @@
 # nothing is pushed, created or changed here.
 #
 # Contract:
-#   argv   : none | --target <branch>. --target names the branch the pull
-#            request targets. Anything else (an unknown flag, a missing or
-#            empty value) -> exit 2 with one ERROR line on stderr and nothing
-#            on stdout.
+#   argv   : any number of arguments, in any order: `--target <branch>` names
+#            the branch the pull request targets; an issue reference, `#<n>` or
+#            a link `https://<host>/<owner>/<repo>/issues/<n>`, names an issue
+#            the pull request is to carry (a link to the current repository
+#            counts as its number, one to another repository is left out, see
+#            LEFT_OUT=). Any other word, a bare number and any text that is no
+#            reference (an apostrophe included) is guidance for the caller: it
+#            adds no issue and no error. Only `--target` with a missing or empty
+#            value -> exit 2 with one ERROR line on stderr and nothing on stdout.
 #   cwd    : any directory inside the host repository - the script resolves the
 #            repository root itself. Outside one, the answer is `no-repo`.
 #   env    : none of its own; gh reads its usual auth and host config.
@@ -29,7 +34,9 @@
 #            state` (the state of the number in the branch name: it joins ISSUE
 #            only when OPEN, unless a Resolves footer names it, which asks no
 #            call; a failed call, no such issue or a closed one leaves it out,
-#            with no message) and `gh issue view <n> --json title` (the title of
+#            with no message; the state of each issue of an argument, checked
+#            the same way, but a closed, missing or unreadable one is named in a
+#            LEFT_OUT= line) and `gh issue view <n> --json title` (the title of
 #            the one ISSUE, or of each ISSUE when there are two or more).
 #            Never a create, never a push.
 #   git    : read-only. The target is resolved as the remote-tracking ref of
@@ -48,16 +55,17 @@
 #              TARGET=<branch or empty>            (--target, else the target of the type the branch matches, else empty; empty too when that target resolves to no ref)
 #              CLOSES=yes|no|                      (empty while TARGET is empty)
 #              TYPE=feat|fix
-#              ISSUE=<n>                           (0+, unique: the open issue number of the branch name first, then the numbers of the Resolves footers ascending)
+#              ISSUE=<n>                           (0+, unique: the open issue number of the branch name first, then the issues of the arguments in the order given, then the numbers of the Resolves footers ascending)
 #              ISSUE_TITLE=<title of the one ISSUE, empty with no ISSUE or a failed lookup>
 #              ISSUE_TITLE=#<n> <title>            (with two or more ISSUE=: one line per ISSUE, same order; `(not read)` as the title when its lookup failed)
 #              TEMPLATE=<repo-relative path or empty>
 #              COMMIT=<short sha> <subject>        (0+, TARGET..HEAD oldest first)
 #              TITLE=<[<ISSUE>] <ISSUE_TITLE> | empty>   (empty with no ISSUE, a failed lookup or two or more ISSUE=)
 #              FOOTER=Closes #<n> | Refs #<n>      (one per ISSUE=, same order; Closes when CLOSES=yes)
+#              LEFT_OUT=<ref> | <reason>           (0+, one per argument issue left out, in the order given: `#<n> | closed`, `#<n> | does not exist`, `#<n> | could not be read`, `<link> | another repository`; the block stays ready)
 #              BODY_FILE=<root>/.temp/viber/pr-create/body-<yyyy-mm-dd-HH-MM-SS>.md   (only named, never created here)
 #              ASK=target                          (only with TARGET empty: never for a branch matching a type whose target resolves)
-#              RERUN="<plugin root>/scripts/pr-facts.sh" --target "<branch>"   (with ASK=)
+#              RERUN="<plugin root>/scripts/pr-facts.sh" --target "<branch>" ["<ref>"]...   (with ASK=; every issue reference of the call, double-quoted, in the order given, so the rerun gives the same list and the same LEFT_OUT= lines)
 #            <plugin root> is the invoked path cut before /scripts/ by the sibling
 #            plugin-root.sh, as text (never pwd): C:/... for a C:\ or C:/ path;
 #            <branch> stays a literal slot the caller fills with the answer.
@@ -86,7 +94,12 @@
 #            --target), when `gh` finds that issue open or a footer below
 #            already names it, whatever its state; then the `Resolves
 #            #<n>[, resolves #<n>]...` footers of the listed commits, ascending;
-#            a duplicate stands once, at its first place. With one ISSUE its title
+#            between them the issues of the arguments, in the order given, each
+#            kept without a state check when a footer also names it (whatever
+#            its state, no LEFT_OUT= line), else only while `gh` finds it open
+#            (LEFT_OUT= otherwise); a link to another repository joins nothing
+#            (not ISSUE=, TITLE= or FOOTER=) and is named in LEFT_OUT=; a
+#            duplicate stands once, at its first place. With one ISSUE its title
 #            gives ISSUE_TITLE and TITLE; with two or more every title is an
 #            ISSUE_TITLE line and TITLE is empty. FOOTER= follows the order. TEMPLATE:
 #            .github/pull_request_template.md when it exists, else empty.
@@ -98,22 +111,51 @@
 set -u
 
 usage() {
-  echo "ERROR pr-facts.sh: usage: pr-facts.sh [--target <branch>]" >&2
+  echo "ERROR pr-facts.sh: usage: pr-facts.sh [--target <branch>] [<issue>...]" >&2
   exit 2
 }
 
 target=""
-case $# in
-  0) ;;
-  2)
-    [ -n "$2" ] || usage
-    case $1 in
-      --target) target=$2 ;;
-      *) usage ;;
-    esac
-    ;;
-  *) usage ;;
-esac
+refs=""
+rerun_refs=""
+nl='
+'
+# A reference is `#<digits>` or `https://<host>/<owner>/<repo>/issues/<digits>`
+# of plain URL characters; every other word is ignored.
+while [ $# -gt 0 ]; do
+  case $1 in
+    --target)
+      [ $# -ge 2 ] && [ -n "$2" ] || usage
+      target=$2
+      shift
+      ;;
+    \#[0-9]*)
+      case ${1#\#} in
+        *[!0-9]*) ;;
+        *) refs="$refs$1$nl" ;;
+      esac
+      ;;
+    https://*/issues/[0-9]*)
+      case $1 in
+        *[!A-Za-z0-9._:/-]*) ;;
+        *)
+          link_base=${1%/issues/*}
+          link_n=${1##*/}
+          case $link_n in
+            *[!0-9]*) ;;
+            *)
+              case ${link_base#https://} in
+                */*/*/* | *//* | /* | */ ) ;;
+                */*/*) refs="$refs$1$nl" ;;
+              esac
+              ;;
+          esac
+          ;;
+      esac
+      ;;
+  esac
+  shift
+done
 
 . "$(dirname -- "$0")/plugin-root.sh"
 plugin_root=$(plugin_root_of "$0" 1)
@@ -220,20 +262,76 @@ if [ -n "$tref" ]; then
   issues=$(git log --format=%B "$tref..HEAD" 2>/dev/null | grep -E '^Resolves[[:space:]]+#[0-9]+' | grep -o -E '#[0-9]+' | tr -d '#' | sort -n -u)
 fi
 
-# The number of the branch name leads the list. One a Resolves footer already
-# names is kept without a state check; any other joins only while its issue is
-# open: a failed call, a missing or a closed issue leaves it out, silently.
+# The issue list: the number of the branch name first, then the issues of the
+# arguments in the order given, then the Resolves footers ascending, each number
+# once. A number a footer names is kept without a state check; any other joins
+# only while its issue is open. The branch number that fails is left out
+# silently, an argument issue is named in a LEFT_OUT= line.
+footers=$issues
+issues=""
+left_out=""
+in_list() { printf '%s\n' "$2" | grep -q -x "$1"; }
+add_issue() { in_list "$1" "$issues" || issues="$issues$1$nl"; }
+# Sets issue_state to OPEN, CLOSED, MISSING (gh finds no such issue) or UNREAD.
+read_state() {
+  state_out=$(gh issue view "$1" --json state --jq '.state' 2>&1)
+  if [ $? -eq 0 ]; then
+    issue_state=$(printf '%s\n' "$state_out" | tr -d '\r' | grep -x -E 'OPEN|CLOSED' | sed -n 1p)
+    [ -n "$issue_state" ] || issue_state=UNREAD
+  elif printf '%s\n' "$state_out" | grep -q -i 'could not resolve to an issue'; then
+    issue_state=MISSING
+  else
+    issue_state=UNREAD
+  fi
+}
+
 if [ -n "$branch_issue" ]; then
-  if printf '%s\n' "$issues" | grep -q -x "$branch_issue"; then
+  if in_list "$branch_issue" "$footers"; then
     issue_state=OPEN
   else
-    issue_state=$(gh issue view "$branch_issue" --json state --jq '.state' 2>/dev/null | tr -d '\r' | sed -n '1p')
+    read_state "$branch_issue"
   fi
-  if [ "$issue_state" = OPEN ]; then
-    rest=$(printf '%s\n' "$issues" | grep -v -x "$branch_issue")
-    issues=$(printf '%s\n%s\n' "$branch_issue" "$rest" | grep -v '^$')
-  fi
+  [ "$issue_state" != OPEN ] || add_issue "$branch_issue"
 fi
+
+repo_lc=$(printf '%s' "$repo" | tr 'A-Z' 'a-z')
+seen=""
+left_out_refs=""
+while IFS= read -r ref; do
+  [ -n "$ref" ] || continue
+  rerun_refs="$rerun_refs \"$ref\""
+  case $ref in
+    \#*) n=${ref#\#} ;;
+    *)
+      link_base=$(printf '%s' "${ref%/issues/*}" | tr 'A-Z' 'a-z')
+      if [ "$link_base" != "$repo_lc" ]; then
+        in_list "$ref" "$left_out_refs" || { left_out_refs="$left_out_refs$ref$nl"; left_out="${left_out}LEFT_OUT=$ref | another repository$nl"; }
+        continue
+      fi
+      n=${ref##*/}
+      ;;
+  esac
+  n=$(printf '%s' "$n" | sed 's/^0*//')
+  [ -n "$n" ] || continue
+  in_list "$n" "$seen" && continue
+  seen="$seen$n$nl"
+  in_list "$n" "$issues" && continue
+  if in_list "$n" "$footers"; then
+    add_issue "$n"
+    continue
+  fi
+  read_state "$n"
+  case $issue_state in
+    OPEN) add_issue "$n" ;;
+    CLOSED) left_out="${left_out}LEFT_OUT=#$n | closed$nl" ;;
+    MISSING) left_out="${left_out}LEFT_OUT=#$n | does not exist$nl" ;;
+    *) left_out="${left_out}LEFT_OUT=#$n | could not be read$nl" ;;
+  esac
+done <<EOF_REFS
+$refs
+EOF_REFS
+for n in $footers; do add_issue "$n"; done
+issues=$(printf '%s' "$issues" | grep -v '^$')
 
 type=feat
 case $branch in fix/*|hotfix/*) type=fix ;; esac
@@ -300,9 +398,10 @@ printf '%s\n' "$issues" | while IFS= read -r n; do
   [ -n "$n" ] || continue
   echo "FOOTER=$footer_word #$n"
 done
+printf '%s' "$left_out"
 echo "BODY_FILE=$root/.temp/viber/pr-create/body-$(date +%Y-%m-%d-%H-%M-%S).md"
 if [ -z "$target" ]; then
   echo "ASK=target"
-  echo "RERUN=\"$plugin_root/scripts/pr-facts.sh\" --target \"<branch>\""
+  echo "RERUN=\"$plugin_root/scripts/pr-facts.sh\" --target \"<branch>\"$rerun_refs"
 fi
 exit 0

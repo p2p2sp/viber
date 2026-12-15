@@ -54,10 +54,10 @@ function setup(branch: string, yaml: string | null, issues: Issues = {}, message
       '    case "$3" in',
       ...Object.entries(issues).map(([n, issue]) =>
         issue === "fail"
-          ? `      ${n}) exit 1 ;;`
+          ? `      ${n}) echo "error connecting to api.github.com" >&2; exit 1 ;;`
           : `      ${n}) case "$5" in state) echo ${issue.state} ;; *) echo '${issue.title}' ;; esac ;;`,
       ),
-      "      *) exit 1 ;;",
+      '      *) echo "GraphQL: Could not resolve to an issue or pull request with the number of $3. (repository.issue)" >&2; exit 1 ;;',
       "    esac ;;",
       "esac",
       "exit 0",
@@ -315,5 +315,93 @@ test("a group whose types the branch does not match, a settings file with no bra
     const lines = run("feature/12-login", yaml, [], { "12": open("Login") });
     assert.deepEqual(closedBlock(lines).filter((line) => !line.startsWith("COMMIT=")), NO_NODE_BLOCK);
     assert.equal(lines.some((line) => line.startsWith("ISSUE=")), false);
+  }
+});
+
+const leftOut = (lines: string[]) => lines.filter((line) => line.startsWith("LEFT_OUT="));
+
+test("issue arguments of any form, at any place among other words, join after the branch number and before the footers, each once", () => {
+  const issues: Issues = { "20": open("Twenty"), "7": open("Seven"), "9": open("Nine"), "3": open("Three") };
+  const args = ["now", "12", "#7", "https://github.com/o/r/issues/9", "it's", "https://github.com/x/y/issues/4", "#7", "--target", "main", "#20"];
+  const { dir, bin } = setup("feature/20-login", FEATURE, issues, "work\n\nResolves #3");
+  try {
+    const done = spawnSync("sh", [SCRIPT, ...args], { cwd: dir, env: { ...ENV, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf-8" });
+    const lines = done.stdout.split("\n").filter((line) => line !== "");
+    assert.equal(done.status, 0);
+    assert.equal(done.stderr, "");
+    assert.ok(lines.includes("STATUS=ready"));
+    assert.ok(lines.includes("TARGET=main"));
+    assert.deepEqual(issueLines(lines), ["ISSUE=20", "ISSUE=7", "ISSUE=9", "ISSUE=3"]);
+    assert.deepEqual(
+      lines.filter((line) => line.startsWith("FOOTER=")),
+      ["FOOTER=Closes #20", "FOOTER=Closes #7", "FOOTER=Closes #9", "FOOTER=Closes #3"],
+    );
+    // A link to another repository is in no ISSUE, TITLE or FOOTER line: it is named as left out.
+    assert.deepEqual(leftOut(lines), ["LEFT_OUT=https://github.com/x/y/issues/4 | another repository"]);
+    assert.equal(lines.some((line) => /^(ISSUE|ISSUE_TITLE|TITLE|FOOTER)=.*\b4\b/.test(line)), false);
+  } finally {
+    removeDir(dir);
+    removeDir(bin);
+  }
+});
+
+test("an argument issue no footer names joins only while open: a closed, missing or unreadable one is named with its reason and the block stays ready", () => {
+  const issues: Issues = { "5": { state: "CLOSED", title: "Five" }, "8": "fail", "7": open("Seven") };
+  const lines = run("chore/x", null, ["#5", "#6", "#8", "#7"], issues);
+  assert.ok(lines.includes("STATUS=ready"));
+  assert.deepEqual(issueLines(lines), ["ISSUE=7"]);
+  assert.deepEqual(leftOut(lines), ["LEFT_OUT=#5 | closed", "LEFT_OUT=#6 | does not exist", "LEFT_OUT=#8 | could not be read"]);
+  assert.deepEqual(
+    lines.filter((line) => line.startsWith("FOOTER=")),
+    ["FOOTER=Refs #7"],
+  );
+});
+
+test("an argument issue a footer also names stays at the argument's place with no state check and no line, closed, missing or unreadable", () => {
+  const issues: Issues = { "20": open("Twenty"), "5": { state: "CLOSED", title: "Five" }, "8": "fail" };
+  const { dir, bin } = setup("feature/20-login", FEATURE, issues, "work\n\nResolves #5\nResolves #6\nResolves #8");
+  try {
+    const lines = facts(dir, bin, ["#8", "#5"]);
+    assert.deepEqual(issueLines(lines), ["ISSUE=20", "ISSUE=8", "ISSUE=5", "ISSUE=6"]);
+    assert.deepEqual(leftOut(lines), []);
+    const calls = fs.readFileSync(`${bin}/calls.log`, "utf-8").split("\n");
+    assert.equal(calls.some((call) => /^issue view [58] --json state/.test(call)), false);
+  } finally {
+    removeDir(dir);
+    removeDir(bin);
+  }
+});
+
+test("RERUN carries the references of the call and the rerun with the target gives the same list and the same left-out issues", () => {
+  const issues: Issues = { "7": open("Seven"), "9": { state: "CLOSED", title: "Nine" } };
+  const refs = ["#7", "https://github.com/o/r/issues/9", "#6", "https://github.com/x/y/issues/4"];
+  const { dir, bin } = setup("chore/x", null, issues);
+  try {
+    const first = facts(dir, bin, ["see", ...refs]);
+    const rerun = first.find((line) => line.startsWith("RERUN="));
+    assert.ok(rerun?.endsWith('--target "<branch>" "#7" "https://github.com/o/r/issues/9" "#6" "https://github.com/x/y/issues/4"'));
+    const second = facts(dir, bin, ["--target", "develop", ...refs]);
+    assert.deepEqual(issueLines(second), issueLines(first));
+    assert.deepEqual(issueLines(first), ["ISSUE=7"]);
+    assert.deepEqual(leftOut(second), leftOut(first));
+    assert.equal(leftOut(first).length, 3);
+  } finally {
+    removeDir(dir);
+    removeDir(bin);
+  }
+});
+
+test("--target with a missing or empty value ends with exit 2 and nothing on stdout, wherever it stands among the arguments", () => {
+  const { dir, bin } = setup("chore/x", null);
+  try {
+    for (const args of [["--target"], ["#7", "--target"], ["--target", ""], ["word", "--target", "", "#7"]]) {
+      const done = spawnSync("sh", [SCRIPT, ...args], { cwd: dir, env: { ...ENV, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf-8" });
+      assert.equal(done.status, 2);
+      assert.equal(done.stdout, "");
+      assert.match(done.stderr, /^ERROR pr-facts\.sh: usage/);
+    }
+  } finally {
+    removeDir(dir);
+    removeDir(bin);
   }
 });

@@ -6,9 +6,9 @@
 - T2 - Say in END of the full flow that the user stopped the tests: done 45a1fec
 - T3 - End the full flow on the pull request hint: done e113589
 - T4 - End the short flow on the pull request hint: done 92c0d53
-- T5 - End "Build now" on the pull request hint: done
+- T5 - End "Build now" on the pull request hint: done 66eca69
 - T6 - Title a pull request of several issues by the whole change: done 9436835
-- T7 - Take issue references as arguments of pr-create: todo
+- T7 - Take issue references as arguments of pr-create: done
 - T8 - Drop the stale parenthetical of the intent skill: done f3e4e8d
 - T9 - State the relay rules in the branch question reference: done c565a88
 
@@ -34,6 +34,13 @@
 ### T6
 
 - decision | format of the several titles | one `ISSUE_TITLE=#<n> <title>` line per issue in list order, `(not read)` for a failed lookup; one issue keeps `ISSUE_TITLE=<title>`.
+
+### T7
+
+- decision | format of a left-out issue | one `LEFT_OUT=<ref> | <reason>` line after the FOOTER lines (`#<n> | closed`, `does not exist`, `could not be read`; `<link> | another repository`); a missing issue is told from an unreadable one by gh's message `Could not resolve to an issue`.
+- decision | a link with a fragment, query, trailing slash or a character outside `A-Za-z0-9._:/-` | counts as another word and is ignored; a link to the current repository is compared to `REPO=` case-insensitively, any host.
+- decision | an argument naming the branch number that was closed | the branch number is left out silently, the argument then gets its own state check and a LEFT_OUT line.
+- decision | how the skill reads typed references | the preload stays as it was; when the typed text holds a reference the skill runs pr-facts.sh once with them and reads that block instead.
 
 ## Phases
 

@@ -92,7 +92,7 @@
         4
       ],
       "extra": [],
-      "sha": null,
+      "sha": "66eca69e49d5e06ccf6376177d8060f33d856091",
       "fix": null,
       "previous": null,
       "report": "review/T5-2.md",
@@ -121,11 +121,11 @@
       ]
     },
     "7": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         3,
@@ -137,9 +137,14 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T7-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | format of a left-out issue | one `LEFT_OUT=<ref> | <reason>` line after the FOOTER lines (`#<n> | closed`, `does not exist`, `could not be read`; `<link> | another repository`); a missing issue is told from an unreadable one by gh's message `Could not resolve to an issue`.",
+        "- decision | a link with a fragment, query, trailing slash or a character outside `A-Za-z0-9._:/-` | counts as another word and is ignored; a link to the current repository is compared to `REPO=` case-insensitively, any host.",
+        "- decision | an argument naming the branch number that was closed | the branch number is left out silently, the argument then gets its own state check and a LEFT_OUT line.",
+        "- decision | how the skill reads typed references | the preload stays as it was; when the typed text holds a reference the skill runs pr-facts.sh once with them and reads that block instead."
+      ]
     },
     "8": {
       "state": "done",

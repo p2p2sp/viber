@@ -16,6 +16,12 @@ One pull request for the current branch. The block below is trusted: never resol
 
 Every later run of a bundled script is one literal Bash line, `"${CLAUDE_PLUGIN_ROOT}/scripts/<name>.sh" <args>`, every argument double-quoted: never prefixed with an interpreter word, never assigned to a variable, never preceded by `cd`, never chained with `;`. A `RERUN=` line is that line as printed, its slot filled.
 
+## Issue references
+
+The text typed after `/viber:pr-create` may hold issue references: `#<n>` or a link `https://<host>/<owner>/<repo>/issues/<n>`. When it holds one, run `"${CLAUDE_PLUGIN_ROOT}/scripts/pr-facts.sh"` once as one literal Bash line with each reference as its own double-quoted argument, in the order typed (`"#12" "#15"`), and read that block instead of the one above: the typed text is never part of the preload. Every other typed word, a bare number and any text with an apostrophe stays guidance for the pull request and goes to the script nowhere. A `RERUN=` line already carries the references.
+
+Once the block is `STATUS=ready`, each `LEFT_OUT=<ref> | <reason>` line -> tell the user in one line that the issue is left out and why (closed, does not exist, could not be read, or a link to another repository), then go on: the pull request is opened without it.
+
 ## 1. Stop
 
 `STATUS=stop` -> say its `SAY=` line in one line, then end.
