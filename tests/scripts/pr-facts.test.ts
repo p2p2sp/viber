@@ -168,11 +168,23 @@ test("the number of the branch name leads the ISSUE lines, then the footer numbe
   const message = "work\n\nResolves #30, resolves #5\nResolves #12";
   const lines = run("feature/20-login", FEATURE, [], { "20": open("Twenty"), "5": open("Five"), "12": open("Twelve"), "30": open("Thirty") }, message);
   assert.deepEqual(issueLines(lines), ["ISSUE=20", "ISSUE=5", "ISSUE=12", "ISSUE=30"]);
-  assert.ok(lines.includes("ISSUE_TITLE=Twenty"));
-  assert.ok(lines.includes("TITLE=[20] Twenty"));
+  // Changed on purpose: two or more issues leave TITLE empty and print every title, in the order of the list (R21).
+  assert.deepEqual(
+    lines.filter((line) => /^(ISSUE_TITLE=|TITLE=)/.test(line)),
+    ["ISSUE_TITLE=#20 Twenty", "ISSUE_TITLE=#5 Five", "ISSUE_TITLE=#12 Twelve", "ISSUE_TITLE=#30 Thirty", "TITLE="],
+  );
   assert.deepEqual(
     lines.filter((line) => line.startsWith("FOOTER=")),
     ["FOOTER=Refs #20", "FOOTER=Refs #5", "FOOTER=Refs #12", "FOOTER=Refs #30"],
+  );
+});
+
+test("two issues with one failing title lookup print both titles in order, the failed one as not read, and an empty TITLE", () => {
+  const lines = run("feature/20-login", FEATURE, [], { "20": open("Twenty"), "5": { state: "OPEN", title: "" } }, "work\n\nResolves #5");
+  assert.deepEqual(issueLines(lines), ["ISSUE=20", "ISSUE=5"]);
+  assert.deepEqual(
+    lines.filter((line) => /^(ISSUE_TITLE=|TITLE=)/.test(line)),
+    ["ISSUE_TITLE=#20 Twenty", "ISSUE_TITLE=#5 (not read)", "TITLE="],
   );
 });
 

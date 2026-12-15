@@ -29,8 +29,9 @@
 #            state` (the state of the number in the branch name: it joins ISSUE
 #            only when OPEN, unless a Resolves footer names it, which asks no
 #            call; a failed call, no such issue or a closed one leaves it out,
-#            with no message) and `gh issue view <first ISSUE>` (its
-#            title). Never a create, never a push.
+#            with no message) and `gh issue view <n> --json title` (the title of
+#            the one ISSUE, or of each ISSUE when there are two or more).
+#            Never a create, never a push.
 #   git    : read-only. The target is resolved as the remote-tracking ref of
 #            the local target branch's own upstream (`branch.<target>.remote`
 #            and `.merge`), else that of the head branch's remote
@@ -48,10 +49,11 @@
 #              CLOSES=yes|no|                      (empty while TARGET is empty)
 #              TYPE=feat|fix
 #              ISSUE=<n>                           (0+, unique: the open issue number of the branch name first, then the numbers of the Resolves footers ascending)
-#              ISSUE_TITLE=<title of the first ISSUE, empty with no ISSUE or a failed lookup>
+#              ISSUE_TITLE=<title of the one ISSUE, empty with no ISSUE or a failed lookup>
+#              ISSUE_TITLE=#<n> <title>            (with two or more ISSUE=: one line per ISSUE, same order; `(not read)` as the title when its lookup failed)
 #              TEMPLATE=<repo-relative path or empty>
 #              COMMIT=<short sha> <subject>        (0+, TARGET..HEAD oldest first)
-#              TITLE=<[<first ISSUE>] <ISSUE_TITLE> | empty>
+#              TITLE=<[<ISSUE>] <ISSUE_TITLE> | empty>   (empty with no ISSUE, a failed lookup or two or more ISSUE=)
 #              FOOTER=Closes #<n> | Refs #<n>      (one per ISSUE=, same order; Closes when CLOSES=yes)
 #              BODY_FILE=<root>/.temp/viber/pr-create/body-<yyyy-mm-dd-HH-MM-SS>.md   (only named, never created here)
 #              ASK=target                          (only with TARGET empty: never for a branch matching a type whose target resolves)
@@ -84,8 +86,9 @@
 #            --target), when `gh` finds that issue open or a footer below
 #            already names it, whatever its state; then the `Resolves
 #            #<n>[, resolves #<n>]...` footers of the listed commits, ascending;
-#            a duplicate stands once, at its first place. The first ISSUE gives
-#            ISSUE_TITLE and TITLE, and FOOTER= follows the order. TEMPLATE:
+#            a duplicate stands once, at its first place. With one ISSUE its title
+#            gives ISSUE_TITLE and TITLE; with two or more every title is an
+#            ISSUE_TITLE line and TITLE is empty. FOOTER= follows the order. TEMPLATE:
 #            .github/pull_request_template.md when it exists, else empty.
 #            CLOSES: yes when TARGET equals DEFAULT.
 #   exit   : 0 with the block (a stop included); 1 with `ERROR pr-facts.sh: gh pr
@@ -235,11 +238,21 @@ fi
 type=feat
 case $branch in fix/*|hotfix/*) type=fix ;; esac
 
-# The first issue's title becomes the pull request title; a failed lookup
-# leaves it empty, so the caller states the title itself.
+# One issue: its title becomes the pull request title (a failed lookup leaves it
+# empty, so the caller states the title itself). Two or more: every title is read,
+# in the order of the list, and the title is left to the caller.
 issue_title=""
-first_issue=$(printf '%s\n' "$issues" | sed -n '1p')
-if [ -n "$first_issue" ]; then
+issue_titles=""
+issue_count=$(printf '%s\n' "$issues" | grep -c .)
+if [ "$issue_count" -ge 2 ]; then
+  for n in $issues; do
+    t=$(gh issue view "$n" --json title --jq '.title' 2>/dev/null | tr -d '\r' | sed -n '1p')
+    [ -n "$t" ] || t="(not read)"
+    issue_titles="$issue_titles#$n $t
+"
+  done
+elif [ "$issue_count" -eq 1 ]; then
+  first_issue=$(printf '%s\n' "$issues" | sed -n '1p')
   issue_title=$(gh issue view "$first_issue" --json title --jq '.title' 2>/dev/null | tr -d '\r' | sed -n '1p')
 fi
 
@@ -249,7 +262,7 @@ if [ -f .github/pull_request_template.md ]; then
 fi
 
 title=""
-if [ -n "$issue_title" ]; then
+if [ "$issue_count" -eq 1 ] && [ -n "$issue_title" ]; then
   title="[$first_issue] $issue_title"
 fi
 
@@ -269,7 +282,13 @@ printf '%s\n' "$issues" | while IFS= read -r n; do
   [ -n "$n" ] || continue
   echo "ISSUE=$n"
 done
-echo "ISSUE_TITLE=$issue_title"
+if [ "$issue_count" -ge 2 ]; then
+  printf '%s' "$issue_titles" | while IFS= read -r t; do
+    echo "ISSUE_TITLE=$t"
+  done
+else
+  echo "ISSUE_TITLE=$issue_title"
+fi
 echo "TEMPLATE=$template"
 printf '%s\n' "$commits" | while IFS= read -r c; do
   [ -n "$c" ] || continue

@@ -27,6 +27,7 @@ Every later run of a bundled script is one literal Bash line, `"${CLAUDE_PLUGIN_
 ## 3. Title
 
 - `TITLE=` set -> that title, as printed.
+- Two or more `ISSUE=` -> one line describing the whole change, no numbers, in the language of the `ISSUE_TITLE=` titles: when they differ, that of the first one not `(not read)`; none read, this conversation's.
 - Otherwise one line stating the change, in the language of this conversation.
 
 ## 4. Body
