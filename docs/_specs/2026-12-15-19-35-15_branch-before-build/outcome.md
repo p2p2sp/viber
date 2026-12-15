@@ -2,8 +2,8 @@
 
 ## Tasks
 
-- T1 - Print the facts of the branch questions with branch.sh state: done
-- T2 - Ask for a new branch in intent before the picked path: todo
+- T1 - Print the facts of the branch questions with branch.sh state: done 490be82
+- T2 - Ask for a new branch in intent before the picked path: done
 - T3 - Ask about unpushed commits of the base and push it on request: todo
 - T4 - Keep an unpushed outcome.md from being left behind: todo
 - T5 - Offer to commit uncommitted changes on the new branch: todo
@@ -23,6 +23,12 @@
     assert.ok(runEntry(ENTRY, ["state"], dir).every((line) => !line.startsWith("unpushed:")));
   | Delete this integration test: the unit test at branch-run.test.ts:300 covers the decision, and the unchanged `resolve` adapter has no new wiring for it to prove.
 - review | Critical by kind | Test 1
+
+### T2
+
+- decision | the order and windows of the type step (R11) | the model's type first, then file order; with more than 4 a call holds 3 types and `More`, the last call holds the rest, at most 4
+- decision | the description of the branch question (R8) | the proposed description is English; a typed text replaces it; a STOP follows the `branch` skill's own rules
+- decision | the earlier spec line that D4 reverses | line "They once carried branch handling..." of docs/specs/2026-12-04-10-41-16_branching-rules-setup-detection/spec.md, marked as reversed for intent only
 
 ## Phases
 

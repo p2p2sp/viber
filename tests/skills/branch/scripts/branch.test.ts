@@ -346,3 +346,8 @@ test("the entry's Contract header and branch.sh state the state call and its out
   const wrapper = fs.readFileSync(`${REPO}/viber/skills/branch/scripts/branch.sh`, "utf-8").split("\n").find((line) => line.includes("argv")) ?? "";
   assert.ok(wrapper.includes("state"));
 });
+
+test("the rule on when the script runs counts the answer New branch to before-build.md as the user's explicit request", () => {
+  const rule = fs.readFileSync(`${REPO}/viber/skills/branch/SKILL.md`, "utf-8").split("\n").find((line) => line.startsWith("- Run the script only on")) ?? "";
+  for (const label of ["New branch", "references/before-build.md", "explicit request"]) assert.ok(rule.includes(label), label);
+});

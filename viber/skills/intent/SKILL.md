@@ -1,7 +1,7 @@
 ---
 name: intent
 description: Planning interview - asks, what the conversation and the code leave open. When a change looks like it needs a plan and no confirmed interview or fixer diagnosis is in context, keep talking with the user and suggest, in one line, this interview; invoke it only after the user agrees or asks to plan, design or be interviewed. Not for a change the user asked to make directly, without a plan.
-allowed-tools: Read, Grep, Glob, WebSearch, WebFetch, Agent, AskUserQuestion, Skill
+allowed-tools: Read, Grep, Glob, WebSearch, WebFetch, Agent, AskUserQuestion, Skill, Bash(${CLAUDE_PLUGIN_ROOT}/skills/branch/scripts/branch.sh:*)
 ---
 
 # Intent
@@ -86,7 +86,9 @@ options:
     description: "Build an HTML mockup of <the UI part> first, then return to this question"
 ```
 
-- Spec -> Plan -> Build: invoke the `viber:spec` skill.
-- Short plan -> Build: invoke the `viber:simple-plan` skill.
-- Build now: invoke the `viber:implementor` skill.
-- Prototype: invoke the `viber:ui-prototype` skill.
+For Spec -> Plan -> Build, Short plan -> Build and Build now, first read `${CLAUDE_PLUGIN_ROOT}/skills/branch/references/before-build.md` whole and follow it. Its `<branch.sh>` is `"${CLAUDE_PLUGIN_ROOT}/skills/branch/scripts/branch.sh"`, run as one literal Bash line.
+
+- Spec -> Plan -> Build: then invoke the `viber:spec` skill.
+- Short plan -> Build: then invoke the `viber:simple-plan` skill.
+- Build now: then invoke the `viber:implementor` skill.
+- Prototype: invoke the `viber:ui-prototype` skill; the path question comes back after it.

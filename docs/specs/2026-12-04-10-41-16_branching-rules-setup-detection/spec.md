@@ -41,7 +41,7 @@ The old viber had built-in branch handling; viber 1.x has none, and `viber.yml` 
 
 ## Must not change
 
-- The behaviour of the intent, spec, planner, simple-plan, spec-implementor and simple-implementor skills. They once carried branch handling and must not carry it again: nothing of this change goes into them.
+- The behaviour of the intent, spec, planner, simple-plan, spec-implementor and simple-implementor skills. They once carried branch handling and must not carry it again: nothing of this change goes into them. [REVERSED for `intent` by docs/specs/2026-12-15-19-35-15_branch-before-build/spec.md (its D4): intent asks the branch question after the path is picked.]
 - Every existing reader of `viber.yml` keeps working on a file that carries the group: the reader of `directories`, the reader of the extension map, the spec skill's reading inside `directories:` and the session-start check of the `schema:` line. An extra top-level group breaks none of them today.
 - Every existing writer of `viber.yml` keeps working on a file that carries the group: the seed copy of the setup preload script (only when the file is absent), setup's reset (the whole template over the file, on the user's choice, the old file kept) and the one line the extension skill writes into `build.extensions`.
 - Every line setup prints today and their order, bar the `ASK: viber.yml` line in the case of R18: one result line per item, then a `refs:` line, then the directive lines `ASK: <file> | <option> -> <command> | ... | keep` and `RUN: <command>`.

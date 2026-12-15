@@ -10,7 +10,7 @@ user-invocable: true
 
 Cut one local branch of a `branching:` type in `.claude/viber.yml` from the freshly fetched remote base.
 
-- Run the script only on `/viber:branch` or on the user's explicit request in a sentence. Never otherwise.
+- Run the script only on `/viber:branch`, on the user's explicit request in a sentence, or when the user answers `New branch` to the branch question of `references/before-build.md` (that answer is the explicit request). Never otherwise.
 - Never resolve the base, the remote or the name yourself. Show no preview of the name before the run. Never push the branch.
 - Run `"${CLAUDE_SKILL_DIR}/scripts/branch.sh" "<type>" ["<issue>"] ["<text>"]` as one Bash line:
   - `<type>`: the key of a branch type.

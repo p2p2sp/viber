@@ -10,7 +10,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "490be8260df5201d00006eeff5ddc89c85e7fca3",
       "fix": "fix/T1-1.md",
       "previous": "fix/T1-1.md",
       "report": "review/T1-4.md",
@@ -24,11 +24,11 @@
       ]
     },
     "2": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [
         1
@@ -39,7 +39,11 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the order and windows of the type step (R11) | the model's type first, then file order; with more than 4 a call holds 3 types and `More`, the last call holds the rest, at most 4",
+        "- decision | the description of the branch question (R8) | the proposed description is English; a typed text replaces it; a STOP follows the `branch` skill's own rules",
+        "- decision | the earlier spec line that D4 reverses | line \"They once carried branch handling...\" of docs/specs/2026-12-04-10-41-16_branching-rules-setup-detection/spec.md, marked as reversed for intent only"
+      ]
     },
     "3": {
       "state": "todo",

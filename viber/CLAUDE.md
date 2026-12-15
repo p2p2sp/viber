@@ -3,6 +3,7 @@
 ## Scripts
 
 - A skill runs a bundled script only as one literal Bash line matching its `allowed-tools` prefix `Bash(${CLAUDE_SKILL_DIR}/scripts/<name>.sh:*)` or `Bash(${CLAUDE_PLUGIN_ROOT}/scripts/<name>.sh:*)`: no interpreter word, `cd`, variable or chain. A new or renamed script needs that frontmatter line.
+- A skill calling a script of another skill needs `Bash(${CLAUDE_PLUGIN_ROOT}/skills/<skill>/scripts/<name>.sh:*)` in its frontmatter, and the body gives the literal path: a reference read with Read has no variable substituted.
 - A script printing a command for the model spells the plugin root as invoked, never resolved: `plugin_root_of` (`scripts/plugin-root.sh`) or `rootAbove` (commit's `lib/plugin-root.ts`). A resolved or `C:\` path misses the `allowed-tools` prefix.
 - Every prompt that reads the code to plan, review, audit or document it says a file under a git-ignored directory is no part of the code: a new one says it too.
 
