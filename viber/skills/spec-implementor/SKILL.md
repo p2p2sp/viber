@@ -57,6 +57,7 @@ DISPATCH: <agent type> | id: <id> | model: <model>
   - Then `TaskUpdate` each line's entry to its `<status>`, in the message sending the dispatches, in one of its own when the call printed none. An entry just created is `pending` already.
   - `TaskList` gives the id of an entry by its subject.
 - Send every `DISPATCH` block the calls since the last dispatch printed, all in one message, each a new `Agent` call: `subagent_type` the agent type, `description` the id, `prompt` the body lines verbatim and nothing else.
+  - A `qa` block alone gets one line more, last: `language: <name>`, the response language your session's settings or instructions set, the conversation's when they set none; never taken from the language of the plan, the spec or this skill.
 - Set `model` only on a block that carries `| model:`.
 - A `memory` block carrying a `take off: <n> bytes` line is the memory writer's second try, a `rules` block carrying a `take off: <n> bytes` line is the rules writer's second try, a `rules` block's `rules notes: <path>` line names the file the rules writer writes its notes to, and a `qa` block's `out: <dir>` line names the directory the QA writer writes to: it is sent like any other block.
 - The `memory`, `rules` and `qa` blocks of one printout run together: one call for each return as it arrives, a `take off:` block sent while the others still run.

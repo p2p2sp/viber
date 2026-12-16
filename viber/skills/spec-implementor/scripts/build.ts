@@ -360,7 +360,9 @@
  *                       every return.
  *              qa     : beside memory, only with `build.qa: true`. The body
  *                       names `spec:`, `notes:`, `changes:` and `out:`
- *                       (<spec dir>). On `WRITTEN`, the reported <spec dir>/qa.md
+ *                       (<spec dir>); the skill adds `language:`, the session's
+ *                       language, which no script knows. On `WRITTEN`, the
+ *                       reported <spec dir>/qa.md
  *                       and qa.e2e.md are committed; on `NONE` nothing; any
  *                       other word is noted in the outcome. Never sent back.
  *                       With an issue, a reported qa.md that HEAD holds as it

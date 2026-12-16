@@ -11,8 +11,8 @@ Two documents per build, both in the build's own run directory: `qa.md`, which a
 ## Acceptance document `qa.md`
 
 - Write `qa.md` for a human only, with `ui` scenarios only: manual API testing is out of scope.
-- Write it whole, every heading, label and column name included, in the language the run's own specification is written in, never in the English of this plugin's files.
-- Never translate the IDs.
+- Write it whole, every heading, label and column name included, in the document's language: the one the brief's `language:` line names, the specification's when there is none, never the English of this plugin's files. Translate a requirement text written in another language.
+- Never translate the IDs, nor a UI label the application shows: quote it as it is on screen.
 
 ```
 # <build title>
@@ -49,7 +49,7 @@ Preconditions: <one sentence - the state the tester starts from>
 
 - Write this file for a machine: an agent reads it, not a person.
 - Write headings and field names in fixed English, whatever language `qa.md` is in.
-- Keep scenario titles and requirement text in the wording they have in `qa.md`.
+- Write every other text (steps, assertions, reasons) in the document's language; keep scenario titles and requirement text in the wording they have in `qa.md`.
 
 ```
 Base: <base URL of the running application | unknown>

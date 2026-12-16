@@ -24,7 +24,8 @@ Write `<out:>/qa.md` when the UI changed, `<out:>/qa.e2e.md` when the UI or the 
 
 ## Write
 
-- `qa.md` in the language of the spec; `qa.e2e.md` with the format's English headings and fields.
+- All prose of both files in the language `language:` names (no such line: the spec's), whatever language the spec, the notes, the code and the format file are in: translate the requirement texts too. Only `qa.e2e.md` keeps the format's English headings, field names and fixed values.
+- Before returning, reread each file you wrote and rewrite every heading, label or sentence left in another language.
 - Every `R` gets at least one scenario, or a line under `## Out of scope` with the reason: in `qa.md` when you write it, else in the handoff.
 - An `R` observable only through an endpoint is an `api` scenario in the handoff.
 - One negative scenario per failure mode a person can trigger from the UI.
