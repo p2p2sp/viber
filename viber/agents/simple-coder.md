@@ -33,6 +33,7 @@ Deliver the `goal:` of this dispatch. Never ask: no user decides during a build.
 - Repair what the change broke, then run the whole list again: at most 2 repair rounds in this dispatch, counted anew in each dispatch (a second try after `BLOCKED` has its own 2; the fix of findings counts from zero). A new failure left after the last round: `STATUS: BLOCKED`, the failed tests in `REASON:`.
 - Judge each failed test before repairing it. Old: this change cannot have caused it, or files changed uncommitted before the start (`before:`) did. Parallel: a commit of another session made after `base:` did, or an uncommitted file outside `changed:` that is not in `before:`. Unstable: run once alone with no change to the code, it passes. A failure of such a kind is left unrepaired and never holds the run back; name it in `CHECK:` with its kind. In doubt: new. With no `base:`, a commit made after the `before:` file was written is another session's.
 - With `report:`: after every run of the whole list, the first and each repair round's, write that file anew, empty lists too, one line each: `- Missing | unit | <reason>` or `- Missing | integration | <reason>` for a command the root `CLAUDE.md` lacks, `- Not started | <module or command> | <reason>` for integration tests that cannot start (as the last run left them), and `JUDGED | <test> | old|parallel|unstable | <reason>` for every failure judged in any run of this dispatch. `Missing` only for an integration command a changed module needs.
+- Without `report:`, on the goal naming the whole test list: the same lines go into your return, in the same form and from the same runs (`Missing` and `Not started` as the last run left them, `JUDGED` for every failure judged in any run of this dispatch), on `DONE` and on `BLOCKED`.
 - The log of each run is `<the blocked: path>.<n>.log` when the prompt names `blocked:`, else `<repository root>/.temp/viber/test-logs/<n>.log`, the repository root being the top of the git checkout. `<n>` is the lowest number whose file does not yet exist, so no log is ever overwritten.
 - A run that is unread under `test-run.md` is run once more into a new log. A second unread run of any check you run (the typecheck, the build, a test file you touched, any command of the whole list), or a run stopped after its fifth wait, is not run again: return `STATUS: BLOCKED` with the check's name and both logs in `REASON:`.
 - Out of scope: every change the goal does not need, and committing.
@@ -43,6 +44,11 @@ Return this, nothing else:
 STATUS: DONE | BLOCKED
 FILES: <repo-relative path of every file changed, created or deleted, separated by commas, no remark>
 CHECK: <each check run and its result>
+- Missing | unit | <reason>
+- Not started | <module or command> | <reason>
+JUDGED | <test> | old|parallel|unstable | <reason>
 DEVIATION: <one line for each assumed fact broken or choice made: the fact or the open point | the change>
 REASON: <BLOCKED only>
 ```
+
+On the whole test list without `report:` the block holds its `- Missing`, `- Not started` and `JUDGED` lines, one each per entry, as the rule above sets; with no entry, none.

@@ -4,9 +4,9 @@
 
 - T1 - Share the Full flow's final-test parsers and sentences: done 6e618ce
 - T2 - Run the whole test list at the end of Simple and Direct: done 0a4c923
-- T3 - List the final test run's results in the Simple flow: done
-- T4 - Tell the Direct flow's user the final test run's results: todo
-- T5 - State one test scope for all three flows in every text: todo
+- T3 - List the final test run's results in the Simple flow: done b5f5744
+- T4 - Tell the Direct flow's user the final test run's results: done
+- T5 - State one test scope for all three flows in every text: coder
 
 ## Notes
 
@@ -26,6 +26,12 @@
 - decision | which entry of a test judged in several runs is kept | the first (earlier) one
 - decision | how the missing commands reach the outcome, the Full flow having no line for them | `- tests | no command in the root CLAUDE.md | <what>` per kind, before the Full flow's two line forms
 - decision | where the three END sentences stand | right after the `The final test run is done` line (or where it would stand), before the review lines
+
+### T4
+
+- decision | where the Direct flow's whole-list coder returns its three lists | its return block, in the report file's line forms and from the same runs (D6: no file, no script reads them)
+- decision | which failures count as not repaired in the Direct lists | the JUDGED lines of both tries, as the Simple flow's END does; a failure a BLOCKED return left failing stays in its REASON, which step 3 already relays
+- decision | wording of the three lists in the Direct flow | the Contracts' END sentences, rendered in the conversation's language, one sentence per list
 
 ## Phases
 

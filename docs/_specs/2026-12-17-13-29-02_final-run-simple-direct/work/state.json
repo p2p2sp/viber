@@ -53,7 +53,7 @@
         2
       ],
       "extra": [],
-      "sha": null,
+      "sha": "b5f57440ad51de16d64a5cbba078d9d2df0971a2",
       "fix": null,
       "previous": null,
       "report": "review/T3-2.md",
@@ -66,11 +66,11 @@
       ]
     },
     "4": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [
         2,
@@ -82,15 +82,19 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | where the Direct flow's whole-list coder returns its three lists | its return block, in the report file's line forms and from the same runs (D6: no file, no script reads them)",
+        "- decision | which failures count as not repaired in the Direct lists | the JUDGED lines of both tries, as the Simple flow's END does; a failure a BLOCKED return left failing stays in its REASON, which step 3 already relays",
+        "- decision | wording of the three lists in the Direct flow | the Contracts' END sentences, rendered in the conversation's language, one sentence per list"
+      ]
     },
     "5": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T5.coder.1",
       "after": [
         2,
         3
