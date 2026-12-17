@@ -57,6 +57,8 @@ export interface Close {
   tests: string;
   /** The test commands (`unit`, `integration`) the root CLAUDE.md lacks, by the last final test run's report. Absent: none, or a state saved before it. */
   missing?: string[];
+  /** The integration tests the last final test run could not start, each `<module or command> | <reason>`. Absent: none, or a state saved before it. */
+  notStarted?: string[];
   /** True when a task is held or skipped: the run is summed up, never archived. */
   partial: boolean;
   /** The Critical findings of the final review, kept until its fix returns. */
@@ -170,9 +172,10 @@ export function renderOutcome(ctx: Ctx): string {
   const out = [`# Outcome: ${ctx.title}`, ...issue, "", "## Tasks", ""];
   for (const task of ctx.tasks) out.push(`- T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
   const noted = ctx.tasks.filter((task) => runOf(ctx, task.num).notes.length > 0);
-  if (noted.length > 0 || ctx.state.close.notes.length > 0) out.push("", "## Notes");
+  const closing = [...ctx.state.close.notes, ...(ctx.state.close.notStarted ?? []).map((each) => `- tests | integration tests did not run | ${each}`)];
+  if (noted.length > 0 || closing.length > 0) out.push("", "## Notes");
   for (const task of noted) out.push("", `### T${task.num}`, "", ...runOf(ctx, task.num).notes);
-  if (ctx.state.close.notes.length > 0) out.push("", "### Close", "", ...ctx.state.close.notes);
+  if (closing.length > 0) out.push("", "### Close", "", ...closing);
   // The phase list travels in the outcome: the next phase's intent run reads it from there.
   const phases = phasesOf(ctx.fs.readText(`${ctx.specDir}/spec.md`) ?? "");
   if (phases !== null) out.push("", ...phases);

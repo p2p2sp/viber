@@ -303,7 +303,16 @@
  *                       and `END` says once, after the test sentences, `The
  *                       root CLAUDE.md names no command for <all unit and
  *                       component tests | one package's integration tests |
- *                       both, joined by and>.`; the word decides as before. At the step
+ *                       both, joined by and>.`; the word decides as before.
+ *                       Integration tests that cannot start (Docker off, no
+ *                       start command, the command failing) are reported as
+ *                       `- Not started | <module or command> | <reason>` lines,
+ *                       no failure and no repair round: the script keeps the
+ *                       last run's lines in the optional `close.notStarted`,
+ *                       `END` says once `Integration tests did not run:
+ *                       <module or command> (<reason>); ...`, and the outcome's
+ *                       `### Close` notes each as `- tests | integration tests
+ *                       did not run | <module or command> | <reason>`. At the step
  *                       `tests` its word `UNKNOWN` (the run stayed unread
  *                       after a second try) sets the close's `tests` to
  *                       `UNKNOWN`, notes `- tests | the tester could not read

@@ -36,6 +36,7 @@ for i in $(seq 1 118); do grep -q '^exit=' "<log>" && break; sleep 5; done; grep
 
 - Before a command that runs integration tests: start their environment by the command the project instructions name, once, when it is not up. They name none: start nothing, never guess one.
 - Never stop that environment: the other agents of the build share it.
+- Integration tests cannot start when Docker is off, the project instructions name no start command, or the start command fails. They are then not run, and the reason is reported, never as a failing test.
 
 ## Reading the result
 

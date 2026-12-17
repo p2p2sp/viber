@@ -4,8 +4,8 @@
 
 - T1 - Ask for the command of all unit and component tests: done 1194f63
 - T2 - Run all unit and changed modules' integration tests: done cca918d
-- T3 - Name in END the test command CLAUDE.md lacks: done
-- T4 - List the integration tests that could not start: todo
+- T3 - Name in END the test command CLAUDE.md lacks: done 627a2e8
+- T4 - List the integration tests that could not start: done
 - T5 - List old, parallel and unstable failures, end clean: todo
 - T6 - Judge a failure that first shows after the last repair: todo
 
@@ -29,6 +29,11 @@
 
 - decision | The report line the script reads | `- Missing | unit | <reason>` and `- Missing | integration | <reason>`; readFindings ignores them, build-close.ts reads them on every return of the tests step into the optional `close.missing`, deleted when the last report has none.
 - decision | Where the END sentence stands | After the test-word sentences, before `Left uncommitted`: "The root CLAUDE.md names no command for <all unit and component tests and one package's integration tests>."
+
+### T4
+
+- decision | The report line the script reads for integration tests that cannot start | `- Not started | <module or command> | <reason>`; build-close.ts keeps the last report's lines as `<what> | <reason>` in the optional `close.notStarted`, deleted when the last report has none.
+- decision | Where END and the outcome say it | END: one line `Integration tests did not run: <what> (<reason>); ...` after the CLAUDE.md-lacks sentence; outcome: `renderOutcome` adds a `- tests | integration tests did not run | <what> | <reason>` line per entry under `### Close` from the state, so a repair round never duplicates it.
 
 ## Phases
 

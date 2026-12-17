@@ -1,0 +1,219 @@
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+index 211bea2c..a838769b 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+@@ -8,7 +8,7 @@
+ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+ import { closeEvent, closeStep } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
+-import { phaseLeftLine } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
++import { phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+ import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
+ import { fakeCtx, fakeFs, fakeGit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+ 
+@@ -880,6 +880,99 @@ describe("final tester", () => {
+     });
+   });
+ 
++  describe("integration tests that did not start", () => {
++    const LINE = "- Not started | tests/Api.IntegrationTests | Docker is off\n";
++    const OTHER = "- Not started | npm run it | the start command fails\n";
++    const returned = (word: string, report: string) => {
++      const fs = fakeFs({ [`${WORK}/review/tests.md`]: report });
++      const git = fakeGit();
++      git.changesText = "M\tlib/x.ts";
++      const ctx = fakeCtx({ fs, git, step: "tests" });
++      ctx.state.close.open = ["tests.1"];
++      closeEvent(ctx, "tests.1", word, "");
++      return { ctx, fs };
++    };
++
++    it("the report line is read and the tester's PASS decides: no round, no failure, no note of its own", () => {
++      const { ctx } = returned("PASS", `${LINE}${OTHER}`);
++      assert.deepEqual(ctx.state.close.notStarted, ["tests/Api.IntegrationTests | Docker is off", "npm run it | the start command fails"]);
++      assert.equal(ctx.state.close.tests, "PASS");
++      assert.equal(ctx.state.close.round, 0);
++      assert.equal(ctx.state.close.step, "writers");
++      assert.deepEqual(ctx.state.close.notes, []);
++    });
++
++    it("beside a failure only the failure goes to the repair coder", () => {
++      const { ctx, fs } = returned("FAIL", `${LINE}- Critical | x | Test | t: e | c\n`);
++      assert.equal(ctx.state.close.round, 1);
++      assert.equal(ctx.state.close.step, "test-fix");
++      assert.equal(fs.readText(`${WORK}/fix/tests-1.md`), "- Critical | x | Test | t: e | c\n");
++    });
++
++    it("after a repair round only the last run's report counts, and it is said once", () => {
++      const { ctx, fs } = returned("FAIL", `${LINE}- Critical | x | Test | t: e | c\n`);
++      closeEvent(ctx, ctx.out[ctx.out.length - 1].id, "DONE", "");
++      fs.writeText(`${WORK}/review/tests.md`, `${LINE}${OTHER}`);
++      closeEvent(ctx, ctx.out[ctx.out.length - 1].id, "PASS", "");
++      assert.deepEqual(ctx.state.close.notStarted, ["tests/Api.IntegrationTests | Docker is off", "npm run it | the start command fails"]);
++      const lines = renderOutcome(ctx).split("\n").filter((line) => line.includes("Docker is off"));
++      assert.equal(lines.length, 1);
++    });
++
++    it("a last report with no such line leaves the state without the field", () => {
++      const { ctx, fs } = returned("FAIL", `${LINE}- Critical | x | Test | t: e | c\n`);
++      closeEvent(ctx, ctx.out[ctx.out.length - 1].id, "DONE", "");
++      fs.writeText(`${WORK}/review/tests.md`, "");
++      closeEvent(ctx, ctx.out[ctx.out.length - 1].id, "PASS", "");
++      assert.ok(!("notStarted" in ctx.state.close));
++      assert.ok(!renderOutcome(ctx).includes("Docker is off"));
++    });
++
++    const ending = (notStarted: string[] | undefined, tests = "PASS") => {
++      const yaml = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n";
++      const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n\n## Tasks\n\n## Phases\n\n### P1 - One\n", [`${ROOT}/.claude/viber.yml`]: yaml });
++      const git = fakeGit();
++      git.branchName = "feature/12-thing";
++      const ctx = fakeCtx({ fs, git, step: "finalize" });
++      ctx.state.close.open = ["finalize.1"];
++      ctx.state.close.tests = tests;
++      if (notStarted !== undefined) ctx.state.close.notStarted = notStarted;
++      closeEvent(ctx, "finalize.1", "DONE", "");
++      return { end: ctx.state.close.end, outcome: fs.files.get(`${ROOT}/docs/specs/run1/outcome.md`) ?? "" };
++    };
++    const said = (end: string[]) => end.filter((line) => line.includes("Docker is off"));
++
++    it("END names each module or command with its reason in one line, before the Outcome line", () => {
++      const { end } = ending(["tests/Api.IntegrationTests | Docker is off", "npm run it | the start command fails"]);
++      assert.deepEqual(said(end), ["Integration tests did not run: tests/Api.IntegrationTests (Docker is off); npm run it (the start command fails)."]);
++      assert.ok(end.indexOf(said(end)[0]) < end.indexOf("Outcome: docs/specs/run1/outcome.md"));
++    });
++
++    it("with PASS the run stays clean: the phase is built and the pull request hint is last", () => {
++      const { end, outcome } = ending(["tests/Api.IntegrationTests | Docker is off"]);
++      assert.match(outcome, /^### P1 - One \(built\)$/m);
++      assert.equal(end.at(-1), "/viber:pr-create");
++    });
++
++    it("with FAIL the run is not clean, and the line is still said", () => {
++      const { end } = ending(["tests/Api.IntegrationTests | Docker is off"], "FAIL");
++      assert.equal(said(end).length, 1);
++      assert.equal(end.at(-1), "/viber:intent docs/specs/run1/outcome.md");
++    });
++
++    it("the outcome notes each one under Close, with its reason", () => {
++      const ctx = fakeCtx();
++      ctx.state.close.notStarted = ["tests/Api.IntegrationTests | Docker is off"];
++      assert.match(renderOutcome(ctx), /## Notes\n\n### Close\n\n- tests \| integration tests did not run \| tests\/Api.IntegrationTests \| Docker is off\n/);
++    });
++
++    it("a state saved without the field: no line in END or in the outcome", () => {
++      assert.deepEqual(said(ending(undefined).end), []);
++      assert.deepEqual(said(ending([]).end), []);
++      assert.ok(!renderOutcome(fakeCtx()).includes("## Notes"));
++    });
++  });
++
+   it("a second return of an id already taken changes nothing: the state, the sends and the commits stay as the first call left them", () => {
+     const fs = fakeFs();
+     const ctx = fakeCtx({ fs, step: "tests" });
+diff --git a/viber/agents/final-tester.md b/viber/agents/final-tester.md
+index 4461d27a..36a3265b 100644
+--- a/viber/agents/final-tester.md
++++ b/viber/agents/final-tester.md
+@@ -17,6 +17,7 @@ Run the build of the changed packages once, then each command of the handed `com
+   - every unit and component test command, on a line of its own; a line naming the whole suite, integration or end-to-end tests included, is not one;
+   - for each changed module, the command `CLAUDE.md` names for one package's integration tests, run for that module as it says. A changed module is a package holding a path of `changes:` that is production code (a test or documentation alone does not count) and has integration tests.
+   A list item `CLAUDE.md` names no command for is not run and no command is looked for: write one line `- Missing | unit | <reason>` (the unit and component command) or `- Missing | integration | <reason>` to `report:`, once per kind, and run the others. Report `integration` only when a changed module needs it. A missing command is no failure: return the verdict of what ran.
++- Integration tests that cannot start (`test-run.md`): for each such module of the list or command of the `commands:` file write one line `- Not started | <module or command> | <reason>` to `report:`: Docker is off, the start command is missing, or it fails. Never a failure: the verdict comes from the other results.
+ - Run no other test command, and look for none in any other file.
+ - A command passes when its output meets every `expect:` line under it, also on a nonzero exit code. A command with no `expect:` line, every build and every list command must end with `exit=0`. A failed test in a run's summary is always a failure.
+ - All that is missing is the project's declared dependencies: install them with its own package manager and lockfile, then run.
+diff --git a/viber/references/test-run.md b/viber/references/test-run.md
+index 8dc93ad8..dd966b72 100644
+--- a/viber/references/test-run.md
++++ b/viber/references/test-run.md
+@@ -36,6 +36,7 @@ for i in $(seq 1 118); do grep -q '^exit=' "<log>" && break; sleep 5; done; grep
+ 
+ - Before a command that runs integration tests: start their environment by the command the project instructions name, once, when it is not up. They name none: start nothing, never guess one.
+ - Never stop that environment: the other agents of the build share it.
++- Integration tests cannot start when Docker is off, the project instructions name no start command, or the start command fails. They are then not run, and the reason is reported, never as a failing test.
+ 
+ ## Reading the result
+ 
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index 07ba68d7..e7f35f37 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -303,7 +303,16 @@
+  *                       and `END` says once, after the test sentences, `The
+  *                       root CLAUDE.md names no command for <all unit and
+  *                       component tests | one package's integration tests |
+- *                       both, joined by and>.`; the word decides as before. At the step
++ *                       both, joined by and>.`; the word decides as before.
++ *                       Integration tests that cannot start (Docker off, no
++ *                       start command, the command failing) are reported as
++ *                       `- Not started | <module or command> | <reason>` lines,
++ *                       no failure and no repair round: the script keeps the
++ *                       last run's lines in the optional `close.notStarted`,
++ *                       `END` says once `Integration tests did not run:
++ *                       <module or command> (<reason>); ...`, and the outcome's
++ *                       `### Close` notes each as `- tests | integration tests
++ *                       did not run | <module or command> | <reason>`. At the step
+  *                       `tests` its word `UNKNOWN` (the run stayed unread
+  *                       after a second try) sets the close's `tests` to
+  *                       `UNKNOWN`, notes `- tests | the tester could not read
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-close.ts b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+index 53d0c8b9..9b8a737c 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+@@ -30,6 +30,9 @@ const MISSING: Array<[string, string]> = [
+ /** The kinds of the `- Missing | <kind> |` lines of a tester's report. */
+ const missingOf = (report: string): string[] => MISSING.map(([kind]) => kind).filter((kind) => new RegExp(`^- Missing \\| ${kind}\\b`, "m").test(report));
+ 
++/** The `- Not started | <module or command> | <reason>` lines of a tester's report as `<module or command> | <reason>`, each once. */
++const notStartedOf = (report: string): string[] => [...new Set([...report.matchAll(/^- Not started \| ([^|\n]*?) \| (.*\S)[ \t]*$/gm)].map((line) => `${line[1]} | ${line[2]}`))];
++
+ const note = (ctx: Ctx, ...lines: string[]): void => void ctx.state.close.notes.push(...lines);
+ 
+ /** Thrown when git cannot read the changes from base, its message the base: build-run.ts refuses the call, which writes no state. */
+@@ -204,6 +207,8 @@ function end(ctx: Ctx): void {
+   if (close.tests === "STOPPED") close.end.push("The user stopped the tests.");
+   const lacks = MISSING.filter(([kind]) => (close.missing ?? []).includes(kind)).map(([, what]) => what);
+   if (lacks.length > 0) close.end.push(`The root CLAUDE.md names no command for ${lacks.join(" and ")}.`);
++  const idle = (close.notStarted ?? []).map((each) => each.replace(/^(.*?) \| (.*)$/, "$1 ($2)"));
++  if (idle.length > 0) close.end.push(`Integration tests did not run: ${idle.join("; ")}.`);
+   const left = leftOf(ctx);
+   if (left.length > 0) close.end.push(`Left uncommitted: ${left.join(", ")}`);
+   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");
+@@ -361,6 +366,10 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
+     const missing = missingOf(report);
+     if (missing.length > 0) close.missing = missing;
+     else delete close.missing;
++    // Integration tests that cannot start are no failure either: the last report's lines replace the earlier ones.
++    const idle = notStartedOf(report);
++    if (idle.length > 0) close.notStarted = idle;
++    else delete close.notStarted;
+     if (word === "PASS" || word === "SKIP") {
+       close.tests = word;
+       return enter(ctx, "writers");
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-state.ts b/viber/skills/spec-implementor/scripts/lib/build-state.ts
+index 2e7a3143..5087b7e2 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-state.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-state.ts
+@@ -57,6 +57,8 @@ export interface Close {
+   tests: string;
+   /** The test commands (`unit`, `integration`) the root CLAUDE.md lacks, by the last final test run's report. Absent: none, or a state saved before it. */
+   missing?: string[];
++  /** The integration tests the last final test run could not start, each `<module or command> | <reason>`. Absent: none, or a state saved before it. */
++  notStarted?: string[];
+   /** True when a task is held or skipped: the run is summed up, never archived. */
+   partial: boolean;
+   /** The Critical findings of the final review, kept until its fix returns. */
+@@ -170,9 +172,10 @@ export function renderOutcome(ctx: Ctx): string {
+   const out = [`# Outcome: ${ctx.title}`, ...issue, "", "## Tasks", ""];
+   for (const task of ctx.tasks) out.push(`- T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
+   const noted = ctx.tasks.filter((task) => runOf(ctx, task.num).notes.length > 0);
+-  if (noted.length > 0 || ctx.state.close.notes.length > 0) out.push("", "## Notes");
++  const closing = [...ctx.state.close.notes, ...(ctx.state.close.notStarted ?? []).map((each) => `- tests | integration tests did not run | ${each}`)];
++  if (noted.length > 0 || closing.length > 0) out.push("", "## Notes");
+   for (const task of noted) out.push("", `### T${task.num}`, "", ...runOf(ctx, task.num).notes);
+-  if (ctx.state.close.notes.length > 0) out.push("", "### Close", "", ...ctx.state.close.notes);
++  if (closing.length > 0) out.push("", "### Close", "", ...closing);
+   // The phase list travels in the outcome: the next phase's intent run reads it from there.
+   const phases = phasesOf(ctx.fs.readText(`${ctx.specDir}/spec.md`) ?? "");
+   if (phases !== null) out.push("", ...phases);

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { closeEvent, closeStep } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
-import { phaseLeftLine } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import { phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 import { fakeCtx, fakeFs, fakeGit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
@@ -877,6 +877,99 @@ describe("final tester", () => {
     it("a state saved without the field: no sentence", () => {
       assert.deepEqual(sentences(ending(undefined).end), []);
       assert.deepEqual(sentences(ending([]).end), []);
+    });
+  });
+
+  describe("integration tests that did not start", () => {
+    const LINE = "- Not started | tests/Api.IntegrationTests | Docker is off\n";
+    const OTHER = "- Not started | npm run it | the start command fails\n";
+    const returned = (word: string, report: string) => {
+      const fs = fakeFs({ [`${WORK}/review/tests.md`]: report });
+      const git = fakeGit();
+      git.changesText = "M\tlib/x.ts";
+      const ctx = fakeCtx({ fs, git, step: "tests" });
+      ctx.state.close.open = ["tests.1"];
+      closeEvent(ctx, "tests.1", word, "");
+      return { ctx, fs };
+    };
+
+    it("the report line is read and the tester's PASS decides: no round, no failure, no note of its own", () => {
+      const { ctx } = returned("PASS", `${LINE}${OTHER}`);
+      assert.deepEqual(ctx.state.close.notStarted, ["tests/Api.IntegrationTests | Docker is off", "npm run it | the start command fails"]);
+      assert.equal(ctx.state.close.tests, "PASS");
+      assert.equal(ctx.state.close.round, 0);
+      assert.equal(ctx.state.close.step, "writers");
+      assert.deepEqual(ctx.state.close.notes, []);
+    });
+
+    it("beside a failure only the failure goes to the repair coder", () => {
+      const { ctx, fs } = returned("FAIL", `${LINE}- Critical | x | Test | t: e | c\n`);
+      assert.equal(ctx.state.close.round, 1);
+      assert.equal(ctx.state.close.step, "test-fix");
+      assert.equal(fs.readText(`${WORK}/fix/tests-1.md`), "- Critical | x | Test | t: e | c\n");
+    });
+
+    it("after a repair round only the last run's report counts, and it is said once", () => {
+      const { ctx, fs } = returned("FAIL", `${LINE}- Critical | x | Test | t: e | c\n`);
+      closeEvent(ctx, ctx.out[ctx.out.length - 1].id, "DONE", "");
+      fs.writeText(`${WORK}/review/tests.md`, `${LINE}${OTHER}`);
+      closeEvent(ctx, ctx.out[ctx.out.length - 1].id, "PASS", "");
+      assert.deepEqual(ctx.state.close.notStarted, ["tests/Api.IntegrationTests | Docker is off", "npm run it | the start command fails"]);
+      const lines = renderOutcome(ctx).split("\n").filter((line) => line.includes("Docker is off"));
+      assert.equal(lines.length, 1);
+    });
+
+    it("a last report with no such line leaves the state without the field", () => {
+      const { ctx, fs } = returned("FAIL", `${LINE}- Critical | x | Test | t: e | c\n`);
+      closeEvent(ctx, ctx.out[ctx.out.length - 1].id, "DONE", "");
+      fs.writeText(`${WORK}/review/tests.md`, "");
+      closeEvent(ctx, ctx.out[ctx.out.length - 1].id, "PASS", "");
+      assert.ok(!("notStarted" in ctx.state.close));
+      assert.ok(!renderOutcome(ctx).includes("Docker is off"));
+    });
+
+    const ending = (notStarted: string[] | undefined, tests = "PASS") => {
+      const yaml = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n";
+      const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n\n## Tasks\n\n## Phases\n\n### P1 - One\n", [`${ROOT}/.claude/viber.yml`]: yaml });
+      const git = fakeGit();
+      git.branchName = "feature/12-thing";
+      const ctx = fakeCtx({ fs, git, step: "finalize" });
+      ctx.state.close.open = ["finalize.1"];
+      ctx.state.close.tests = tests;
+      if (notStarted !== undefined) ctx.state.close.notStarted = notStarted;
+      closeEvent(ctx, "finalize.1", "DONE", "");
+      return { end: ctx.state.close.end, outcome: fs.files.get(`${ROOT}/docs/specs/run1/outcome.md`) ?? "" };
+    };
+    const said = (end: string[]) => end.filter((line) => line.includes("Docker is off"));
+
+    it("END names each module or command with its reason in one line, before the Outcome line", () => {
+      const { end } = ending(["tests/Api.IntegrationTests | Docker is off", "npm run it | the start command fails"]);
+      assert.deepEqual(said(end), ["Integration tests did not run: tests/Api.IntegrationTests (Docker is off); npm run it (the start command fails)."]);
+      assert.ok(end.indexOf(said(end)[0]) < end.indexOf("Outcome: docs/specs/run1/outcome.md"));
+    });
+
+    it("with PASS the run stays clean: the phase is built and the pull request hint is last", () => {
+      const { end, outcome } = ending(["tests/Api.IntegrationTests | Docker is off"]);
+      assert.match(outcome, /^### P1 - One \(built\)$/m);
+      assert.equal(end.at(-1), "/viber:pr-create");
+    });
+
+    it("with FAIL the run is not clean, and the line is still said", () => {
+      const { end } = ending(["tests/Api.IntegrationTests | Docker is off"], "FAIL");
+      assert.equal(said(end).length, 1);
+      assert.equal(end.at(-1), "/viber:intent docs/specs/run1/outcome.md");
+    });
+
+    it("the outcome notes each one under Close, with its reason", () => {
+      const ctx = fakeCtx();
+      ctx.state.close.notStarted = ["tests/Api.IntegrationTests | Docker is off"];
+      assert.match(renderOutcome(ctx), /## Notes\n\n### Close\n\n- tests \| integration tests did not run \| tests\/Api.IntegrationTests \| Docker is off\n/);
+    });
+
+    it("a state saved without the field: no line in END or in the outcome", () => {
+      assert.deepEqual(said(ending(undefined).end), []);
+      assert.deepEqual(said(ending([]).end), []);
+      assert.ok(!renderOutcome(fakeCtx()).includes("## Notes"));
     });
   });
 

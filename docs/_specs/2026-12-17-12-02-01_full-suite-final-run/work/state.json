@@ -56,7 +56,7 @@
         2
       ],
       "extra": [],
-      "sha": null,
+      "sha": "627a2e87b94309547fe37e98de4f019afeefe1ff",
       "fix": null,
       "previous": null,
       "report": "review/T3-2.md",
@@ -67,11 +67,11 @@
       ]
     },
     "4": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         2,
@@ -81,9 +81,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T4-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | The report line the script reads for integration tests that cannot start | `- Not started | <module or command> | <reason>`; build-close.ts keeps the last report's lines as `<what> | <reason>` in the optional `close.notStarted`, deleted when the last report has none.",
+        "- decision | Where END and the outcome say it | END: one line `Integration tests did not run: <what> (<reason>); ...` after the CLAUDE.md-lacks sentence; outcome: `renderOutcome` adds a `- tests | integration tests did not run | <what> | <reason>` line per entry under `### Close` from the state, so a repair round never duplicates it."
+      ]
     },
     "5": {
       "state": "todo",

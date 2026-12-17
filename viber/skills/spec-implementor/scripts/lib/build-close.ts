@@ -30,6 +30,9 @@ const MISSING: Array<[string, string]> = [
 /** The kinds of the `- Missing | <kind> |` lines of a tester's report. */
 const missingOf = (report: string): string[] => MISSING.map(([kind]) => kind).filter((kind) => new RegExp(`^- Missing \\| ${kind}\\b`, "m").test(report));
 
+/** The `- Not started | <module or command> | <reason>` lines of a tester's report as `<module or command> | <reason>`, each once. */
+const notStartedOf = (report: string): string[] => [...new Set([...report.matchAll(/^- Not started \| ([^|\n]*?) \| (.*\S)[ \t]*$/gm)].map((line) => `${line[1]} | ${line[2]}`))];
+
 const note = (ctx: Ctx, ...lines: string[]): void => void ctx.state.close.notes.push(...lines);
 
 /** Thrown when git cannot read the changes from base, its message the base: build-run.ts refuses the call, which writes no state. */
@@ -204,6 +207,8 @@ function end(ctx: Ctx): void {
   if (close.tests === "STOPPED") close.end.push("The user stopped the tests.");
   const lacks = MISSING.filter(([kind]) => (close.missing ?? []).includes(kind)).map(([, what]) => what);
   if (lacks.length > 0) close.end.push(`The root CLAUDE.md names no command for ${lacks.join(" and ")}.`);
+  const idle = (close.notStarted ?? []).map((each) => each.replace(/^(.*?) \| (.*)$/, "$1 ($2)"));
+  if (idle.length > 0) close.end.push(`Integration tests did not run: ${idle.join("; ")}.`);
   const left = leftOf(ctx);
   if (left.length > 0) close.end.push(`Left uncommitted: ${left.join(", ")}`);
   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");
@@ -361,6 +366,10 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     const missing = missingOf(report);
     if (missing.length > 0) close.missing = missing;
     else delete close.missing;
+    // Integration tests that cannot start are no failure either: the last report's lines replace the earlier ones.
+    const idle = notStartedOf(report);
+    if (idle.length > 0) close.notStarted = idle;
+    else delete close.notStarted;
     if (word === "PASS" || word === "SKIP") {
       close.tests = word;
       return enter(ctx, "writers");
