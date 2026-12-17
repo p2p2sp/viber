@@ -1,0 +1,44 @@
+# Outcome: Full flow: the final test run runs the whole unit and component suite
+
+## Tasks
+
+- T1 - Ask for the command of all unit and component tests: todo
+- T2 - Run all unit and changed modules' integration tests: todo
+- T3 - Name in END the test command CLAUDE.md lacks: todo
+- T4 - List the integration tests that could not start: todo
+- T5 - List old, parallel and unstable failures, end clean: todo
+- T6 - Judge a failure that first shows after the last repair: todo
+
+## Phases
+
+- Shared: the commands come from the project's root `CLAUDE.md`: a line of its own with the command of all unit and component tests, without integration and end-to-end tests, and the command of one package's integration tests. The agent guesses no command. Rejected: a key in `.claude/viber.yml`, because every project would have to be filled in.
+- Shared: a changed module is one in which the build changed production code and which has integration tests; tests or documentation alone do not count. The integration tests of other modules are left to CI. Rejected: also the modules depending on a changed one, for their running time.
+- Shared: an old failure is one the changes since the start of the build cannot have caused; the coder judges it, in doubt it is new. Rejected: proof on the base commit in a `git worktree`; a full run at the start of every build, which doubles the cost.
+- Shared: a failure of a parallel session is one the files changed by this build cannot have caused; treated like an old one, in doubt it is the build's own. Rejected: repairing it, because two sessions could repair the same thing.
+- Shared: an unstable test failed in the final run and passes when run once alone with no change to the code. Rejected: finding and removing its cause.
+- Shared: none of the three kinds is repaired or holds the run back; each is listed with the test's name and the reason.
+- Shared, out of scope: writing or proposing rules after a test failure, changes in the WorkTeam.One repository, a linter at the end of a build.
+- Shared, must keep working: a single task runs only its own `Verify`; no agent runs the end-to-end tests or the build of a whole multi-package repository.
+
+### P1 - Full tests at the end of the Full flow
+
+- The final test run runs the build of the changed packages and the tasks' `Verify` commands, as before, and all unit and component tests of the project.
+- It runs the whole integration test project of each changed module.
+- The reference of the root `CLAUDE.md` contents gets an item for the command of all unit and component tests.
+- `/viber:setup` reports that command as missing.
+- Old failures are listed in `END` and `outcome.md`; with no other failure the run is clean: ` (built)` and the pull request hint. Rejected: repairing them with the new ones, because the build would change code outside its plan.
+- Failures of a parallel session work the same way.
+- Unstable tests work the same way; the coder of the test repair runs a failed test once alone.
+- A command missing from `CLAUDE.md`: the rest runs, one sentence in `END` says which command is missing. Rejected: the agent looking for it in manifests and CI files.
+- Integration tests that cannot start are no failure: `END` and `outcome.md` say which did not run and why. Rejected: closing the run as unfinished.
+- After each of at most 2 repair rounds the whole list runs again. Rejected: only the commands that failed.
+- A failure that first shows in the run after the last repair round: the coder is sent once more only to judge it, changing no code; an old one, one of a parallel session or an unstable test does not hold the run back, a new one does. Rejected: counting it as new with no judgement.
+- Must keep working: the meaning of `PASS`, `SKIP`, `UNKNOWN` and `STOPPED`; the Simple and Direct flows as they are until P2.
+
+### P2 - The same in the Simple and Direct flows
+
+- Simple flow: the same `simple-coder` runs the build, the changed test files, all unit and component tests and the integration tests of the changed modules, after the fix of the review's findings too. Rejected: a separate `final-tester` and a separate repair coder as in the Full flow, a much larger change of both flows' scripts.
+- Direct flow: the same list in its final test run.
+- At most 2 repair rounds, the whole list again after each.
+- A new failure left: the coder returns `BLOCKED` and today's path follows, one more try, then the run closes as unfinished.
+- Old failures, unstable tests, integration tests that did not run and commands missing from `CLAUDE.md` are listed in the summary at the end, and in the Simple flow in `outcome.md` too (the Direct flow writes none).
