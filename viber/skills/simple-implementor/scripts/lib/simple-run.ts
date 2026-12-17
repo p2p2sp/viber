@@ -15,7 +15,8 @@ import { buildTimeLine, markBuilt, nextPhase, phaseLeftLine, phasesOf, under, UN
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
-import { FIXED_AND_RAN, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
+import { FIXED_AND_RAN, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
+import { applyReport, outcomeLines, type Lists } from "./simple-report.ts";
 import { listOf, TESTS_STOP } from "./simple-list.ts";
 import { parseStages, type Stage } from "./simple-stages.ts";
 import { freshState, type State } from "./simple-state.ts";
@@ -78,6 +79,12 @@ const mockupFile = (dir: string): string => `${dir}/prototype.html`;
 const mockupOfRun = (ctx: Ctx): string | null => (ctx.fs.exists(mockupFile(ctx.dir)) ? mockupFile(ctx.dir) : null);
 const lines = (text: string | null): string[] => (text ?? "").split(/\r?\n/).filter((line) => line.trim() !== "");
 
+/** The report file of a tests or fix dispatch: its own, named by its id. */
+const reportFile = (ctx: Ctx, id: string): string => `${ctx.dir}/report/${id}.md`;
+
+/** The lists of the final test run and the fix, as the reports gathered them so far. */
+const listsOf = (state: State): Lists => ({ missing: state.missing ?? [], notStarted: state.notStarted ?? [], judged: state.judged ?? [] });
+
 /** The blocked file of the step in flight: each dispatch of one step shares it, so the second coder reads the first one's reason. */
 function blockedFile(ctx: Ctx): string {
   const { step, stage } = ctx.state;
@@ -110,8 +117,8 @@ function send(ctx: Ctx): void {
     state.step === "stage"
       ? [`plan: ${ctx.plan}`, `stage: ${stage.num}`, ...common, ...mockup]
       : state.step === "tests"
-        ? [...common, TESTS_GOAL, ...since]
-        : [...common, ...mockup, `findings: ${ctx.review}`, FIX_GOAL, ...since];
+        ? [...common, TESTS_GOAL, ...since, `report: ${reportFile(ctx, state.open)}`]
+        : [...common, ...mockup, `findings: ${ctx.review}`, FIX_GOAL, ...since, `report: ${reportFile(ctx, state.open)}`];
   ctx.out.push({ head: `DISPATCH: ${CODER} | id: ${state.open}`, lines: body });
 }
 
@@ -129,6 +136,7 @@ function summary(ctx: Ctx): string[] {
   const broken = lines(ctx.fs.readText(deviationsFile(ctx)));
   if (broken.length > 0) out.push("Settled by the build, off the plan:", ...broken.map((line) => `  ${line.trim()}`));
   if (state.tested) out.push(TESTS_DONE);
+  out.push(...resultSentences(listsOf(state)));
   if (state.review === "lost") out.push(`The review gave no numbers, so no finding was fixed. Review file: ${ctx.review}`);
   else if (state.review !== null) {
     out.push(`Review findings: ${state.review.count}, not nit: ${state.review.notNit}. Review file: ${ctx.review}`);
@@ -215,7 +223,7 @@ function writeOutcome(ctx: Ctx): void {
   if (state.outcome !== undefined) return;
   const name = outcomeName(ctx);
   state.outcome = `docs/${directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications}/${name}/outcome.md`;
-  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, state.stops));
+  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, [...(state.stops ?? []), ...outcomeLines(listsOf(state))]));
   const copy = mockupOfRun(ctx);
   const text = copy === null ? null : ctx.fs.readText(copy);
   if (text !== null) ctx.fs.writeText(`${ctx.root}/${prototypeOf(state.outcome)}`, text);
@@ -649,6 +657,13 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
     return;
   }
   addChanged(ctx, value);
+  // The report of the final test run or the fix is read on every return of its dispatch, whatever the word.
+  if (state.step === "tests" || state.step === "fix") {
+    const lists = applyReport(listsOf(state), ctx.fs.readText(reportFile(ctx, id)));
+    state.missing = lists.missing;
+    state.notStarted = lists.notStarted;
+    state.judged = lists.judged;
+  }
   if (word === "STOPPED" && state.step === "stage") return stopped(ctx);
   if (word === "STOPPED") return stoppedAndGoOn(ctx);
   if (word !== "DONE") {

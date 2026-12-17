@@ -1,0 +1,548 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 427badc2..6691e4d0 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -49,7 +49,7 @@ Unit and component tests: `node --test "tests/**/*.test.ts"` from the repo root
+ - `decisionsOf` (`lib/build-state.ts`) copies each `DECISION | <open> | <chosen>` line of a coder's notes file into the outcome's `## Notes` as `- decision | ...`: the work directory is gone at the end. Change the line in `task-coder`, `decisionsOf` and the header of `build.ts` together.
+ - The `JUDGED | <test> | old|parallel|unstable | <reason>` line of the test repair coder's notes (`judgedOf` in `lib/build-state.ts`, kept in the optional `close.judged`) lists a failure that predates the build, comes from a parallel session or is unstable: it is not repaired, `END` lists it (`Failures not repaired:`) and the outcome's `### Close` too, and a final test run failing on such tests only leaves the run clean (`tests` `PASS`, its phase ` (built)`); a failure not judged left after the last round leaves it not clean. Change the line in `task-coder`, `lib/build-close.ts`, `lib/build-state.ts` and the header of `build.ts` together.
+ - `build.ts` imports across skills: the planner's `lib/plan-parse.ts`, `lib/plan-order.ts` and `lib/adapters/tree.ts`, the commit skill's `lib/adapters/git-write.ts`, the memory skill's `lib/memory-file.ts`. It reads the `Spec:` line `plan.sh land` writes; the skill reads the `Plan:` line.
+-- Simple flow: `intent` or `fixer` -> `simple-plan` (one dispatch of `simple-reviewer` before `ExitPlanMode`) -> `simple-implementor` -> `simple.sh` -> `simple-coder`, one `viber:commit` call after each coder step that left a path (a stage, the final test run, the fix of the findings), then `memory-writer` and `rules-writer`, then the agents of `build.extensions` step by step as the build runs them (the outcome is written before the first one sent), then `finalizer` (`plan:`, `outcome:`, `changes:`, `deviations:`) on `docs/<specifications>/<stamp>_<slug>/outcome.md`, and one `viber:commit` call for the writers' files, the files the extensions reported and that outcome. A run closed in full with no phase left, on a branch matching a type of the `branching:` group, ends `END` on the `/viber:pr-create` hint with the plan's issue only when its `Issue:` value is one reference (`hintIssueOf` in `lib/simple-run.ts`, `lib/build-hint.ts`), a stopped final test run or fix included; a run with the `/viber:intent` line has none. The outcome carries the plan's `Issue:` line and `## Phases` section; a full close appends ` (built)` to the current phase and, with a phase left, `END` ends on `/viber:intent <outcome>`. The script commits nothing, it only names the paths and reads HEAD. The review is handed `base` (HEAD at `start`) as `git diff <base>`, the writers' change lists open with `git diff --name-status <base> HEAD`. A file that differed from HEAD at `start` (`before`) is never committed. A coder's `BLOCKED` or lost return sends the step once more; a second one closes the run with no question: what the step left is committed, no later step, writer or extension runs, the outcome gets `## Unfinished` and no ` (built)`, and `END` ends on `/viber:intent <outcome>`. `intent` states an unverified fact under `Assumed`, `simple-plan` writes it as a line `Assumed: <fact>` and `implementor` as `assumed:`: `simple-coder` may break one for its goal and names it, like each choice the plan left open, in `DEVIATION:` and in the `deviations:` file, which `END` prints under `Settled by the build, off the plan:`. `simple-plan` writes `Plan: <path>`, the facts (an `Issue:` line among them, and a `Mockup: <path>` line from the last `Mockup:` line of the conversation, the one path under a git-ignored directory a plan may name, which `simple-reviewer` does not count), an optional `## Phases`, then `## <n>. <goal>` stages with optional `Files:` lines, which `lib/simple-stages.ts` reads. Before `ExitPlanMode`, `simple-plan` dispatches `viber:simple-reviewer` once per plan with the lines `plan:` and `report: .temp/viber/<session-id>/simple-plan/review.md`; its return holds `VERDICT: PASS | FAIL` and `REVIEW: <path>`. On `PASS` the skill reads nothing more; on `FAIL` it reads the review file of its own agent and fixes the plan once, which is the one exception to the rule that a skill never reads its sub-agents' output (the Simple flow has no writer agent and the session itself writes the plan, so the review file is the agent's own, since plan mode lets an agent write only to its own file). Change together, in the `simple-plan` skill and the `simple-reviewer` agent: the lines `plan:`, `report:`, `VERDICT: PASS | FAIL`, `REVIEW:` and the directory `.temp/viber/<session-id>/simple-plan/`. Change together, in `simple.ts`'s header, `lib/simple-run.ts`, the skill and the agents: the call `start`, the blocks `TASKS`, `DISPATCH:`, `SKILL: code-review`, `SKILL: viber:commit`, `WAIT`, `END`, the line `<step> did not finish after a second try.` and the outcome section `## Unfinished` (the finalizer reads it), the body labels `plan:`, `stage:`, `changed:`, `blocked:`, `deviations:`, `findings:`, `goal:`, `take off:`, `outcome:`, `changes:`, `mockup:`, `base:`, `before:`, the lines `Assumed:`, `Mockup:`, `Test:` (the fixer's failing test, left out of `before` on `start` so a stage commit takes it; the commit of R15 of the branch question, `before-build.md` step 8, leaves it out the same way), `DEVIATION:` and `cannot read the mockup: <path>`, the file name `prototype.html`, the return words `DONE`, `BLOCKED`, `STOPPED`, `FOUND`, `LOST`, `UPDATED`, `NONE` and the work directory `.temp/viber/<session-id>/simple/`. Change together, in `viber/scripts/lib/final-test-run.ts` and the files that import it (`build-list.ts`, `simple-list.ts`, `simple-run.ts`): the subject `Final test run`, the goal of the step `tests`, its END sentences and the two lines of the step `tests`.
++- Simple flow: `intent` or `fixer` -> `simple-plan` (one dispatch of `simple-reviewer` before `ExitPlanMode`) -> `simple-implementor` -> `simple.sh` -> `simple-coder`, one `viber:commit` call after each coder step that left a path (a stage, the final test run, the fix of the findings), then `memory-writer` and `rules-writer`, then the agents of `build.extensions` step by step as the build runs them (the outcome is written before the first one sent), then `finalizer` (`plan:`, `outcome:`, `changes:`, `deviations:`) on `docs/<specifications>/<stamp>_<slug>/outcome.md`, and one `viber:commit` call for the writers' files, the files the extensions reported and that outcome. A run closed in full with no phase left, on a branch matching a type of the `branching:` group, ends `END` on the `/viber:pr-create` hint with the plan's issue only when its `Issue:` value is one reference (`hintIssueOf` in `lib/simple-run.ts`, `lib/build-hint.ts`), a stopped final test run or fix included; a run with the `/viber:intent` line has none. The outcome carries the plan's `Issue:` line and `## Phases` section; a full close appends ` (built)` to the current phase and, with a phase left, `END` ends on `/viber:intent <outcome>`. The script commits nothing, it only names the paths and reads HEAD. The review is handed `base` (HEAD at `start`) as `git diff <base>`, the writers' change lists open with `git diff --name-status <base> HEAD`. A file that differed from HEAD at `start` (`before`) is never committed. A coder's `BLOCKED` or lost return sends the step once more; a second one closes the run with no question: what the step left is committed, no later step, writer or extension runs, the outcome gets `## Unfinished` and no ` (built)`, and `END` ends on `/viber:intent <outcome>`. `intent` states an unverified fact under `Assumed`, `simple-plan` writes it as a line `Assumed: <fact>` and `implementor` as `assumed:`: `simple-coder` may break one for its goal and names it, like each choice the plan left open, in `DEVIATION:` and in the `deviations:` file, which `END` prints under `Settled by the build, off the plan:`. `simple-plan` writes `Plan: <path>`, the facts (an `Issue:` line among them, and a `Mockup: <path>` line from the last `Mockup:` line of the conversation, the one path under a git-ignored directory a plan may name, which `simple-reviewer` does not count), an optional `## Phases`, then `## <n>. <goal>` stages with optional `Files:` lines, which `lib/simple-stages.ts` reads. Before `ExitPlanMode`, `simple-plan` dispatches `viber:simple-reviewer` once per plan with the lines `plan:` and `report: .temp/viber/<session-id>/simple-plan/review.md`; its return holds `VERDICT: PASS | FAIL` and `REVIEW: <path>`. On `PASS` the skill reads nothing more; on `FAIL` it reads the review file of its own agent and fixes the plan once, which is the one exception to the rule that a skill never reads its sub-agents' output (the Simple flow has no writer agent and the session itself writes the plan, so the review file is the agent's own, since plan mode lets an agent write only to its own file). Change together, in the `simple-plan` skill and the `simple-reviewer` agent: the lines `plan:`, `report:`, `VERDICT: PASS | FAIL`, `REVIEW:` and the directory `.temp/viber/<session-id>/simple-plan/`. Change together, in `simple.ts`'s header, `lib/simple-run.ts`, the skill and the agents: the call `start`, the blocks `TASKS`, `DISPATCH:`, `SKILL: code-review`, `SKILL: viber:commit`, `WAIT`, `END`, the line `<step> did not finish after a second try.` and the outcome section `## Unfinished` (the finalizer reads it), the body labels `plan:`, `stage:`, `changed:`, `blocked:`, `deviations:`, `findings:`, `goal:`, `take off:`, `outcome:`, `changes:`, `mockup:`, `base:`, `before:`, `report:` (the file the coder of the final test run and of the fix writes its `- Missing | unit|integration | <reason>`, `- Not started | <module or command> | <reason>` and `JUDGED | <test> | old|parallel|unstable | <reason>` lines to: `lib/simple-report.ts` reads it, `lib/simple-run.ts` prints its lists in `END` and `## Notes` of the outcome, as the Full flow's `resultSentences` and `testLines` word them), the lines `Assumed:`, `Mockup:`, `Test:` (the fixer's failing test, left out of `before` on `start` so a stage commit takes it; the commit of R15 of the branch question, `before-build.md` step 8, leaves it out the same way), `DEVIATION:` and `cannot read the mockup: <path>`, the file name `prototype.html`, the return words `DONE`, `BLOCKED`, `STOPPED`, `FOUND`, `LOST`, `UPDATED`, `NONE` and the work directory `.temp/viber/<session-id>/simple/`. Change together, in `viber/scripts/lib/final-test-run.ts` and the files that import it (`build-list.ts`, `simple-list.ts`, `simple-run.ts`, `simple-report.ts`): the subject `Final test run`, the goal of the step `tests`, its END sentences and the two lines of the step `tests`.
+ - Direct flow: `intent` -> `implementor` -> `simple-coder`, in the same session, no plan, no review, then `direct.sh` (`start`, `done`, `committed`; state in `.temp/viber/<session-id>/direct/`) and one `viber:commit` call, after a stage `BLOCKED` twice too. `implementor` adds `mockup: <path>` to every stage prompt from the last `Mockup:` line of the conversation, no copy; `direct.sh` knows no mockup. The final test run's coder is handed `before:` (the path of the run's `state.json`), no `base:`. `implementor` hands `done` the word `BLOCKED` after a second `BLOCKED` of a stage or of the final test run, then each issue the change resolves, in the order of the conversation (`done "<FILES>" ["BLOCKED"] ["<issue>" ...]`): on a branch matching a type of the `branching:` group and with no `BLOCKED`, `END` ends on the `/viber:pr-create` hint with those issues (`lib/build-hint.ts`), printed by `done` itself when nothing is left to commit. Change a `simple-coder` label or return line in both `lib/simple-run.ts` and `implementor`; change the `direct.sh` lines `STARTED`, `SKILL: viber:commit` and `END` in `direct.ts`'s header, `lib/direct-run.ts` and the skill together.
+ - `lib/simple-commit.ts` of simple-implementor picks the paths of a commit (every path that differs from HEAD and did not at `start`, whatever a `FILES:` line names) and writes the `Left uncommitted` lines for both `simple.sh` and `direct.sh`: a path holding a blank, a comma or an apostrophe is never handed to `viber:commit`, whose list grammar cannot carry it. The commit of R15 of the branch question (`before-build.md` step 8) leaves such a path out the same way.
+ - The branch question of `intent` and `fixer`: `skills/branch/references/before-build.md`, both skills and the Contract header of `skills/branch/scripts/branch.ts` change together. The fixer's failing test is left out of the uncommitted changes of that question.
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-report.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-report.test.ts
+new file mode 100644
+index 00000000..a4fce9e6
+--- /dev/null
++++ b/tests/skills/simple-implementor/scripts/lib/simple-report.test.ts
+@@ -0,0 +1,86 @@
++/*
++ * simple-report: the three lists a test run's coder writes (R14), the merge of a later report into the earlier ones (R17, R18),
++ * the outcome's lines for them (R15).
++ */
++
++import assert from "node:assert/strict";
++import { describe, it } from "node:test";
++import { applyReport, mergeReport, outcomeLines, readReport } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-report.ts";
++
++describe("readReport", () => {
++  it("gives the missing kinds, the integration tests not run and the judged failures, every other line ignored", () => {
++    const text = [
++      "# Report",
++      "- Missing | unit | the root CLAUDE.md names none",
++      "- Missing | integration | none either",
++      "- Not started | billing | Docker is off",
++      "- Not started | api | the start command fails",
++      "JUDGED | suite a: case 1 | old | fails at the base too",
++      "- JUDGED | suite b: case 2 | unstable | passed alone",
++      "- Missing | e2e | not a kind",
++      "JUDGED | x | sometimes | not a kind",
++      "Some prose | with bars | in it",
++    ].join("\n");
++    assert.deepEqual(readReport(text), {
++      missing: ["unit", "integration"],
++      notStarted: ["billing | Docker is off", "api | the start command fails"],
++      judged: ["suite a: case 1 | old | fails at the base too", "suite b: case 2 | unstable | passed alone"],
++    });
++  });
++
++  it("reads a report with CRLF line ends", () => {
++    assert.deepEqual(readReport("- Missing | unit | none\r\n- Not started | billing | Docker is off\r\n"), { missing: ["unit"], notStarted: ["billing | Docker is off"], judged: [] });
++  });
++
++  it("gives empty lists for a text with none", () => {
++    assert.deepEqual(readReport("nothing\n"), { missing: [], notStarted: [], judged: [] });
++  });
++});
++
++describe("mergeReport", () => {
++  const earlier = { missing: ["unit", "integration"], notStarted: ["billing | Docker is off"], judged: ["a: 1 | old | base"] };
++
++  it("takes the later report's missing commands and integration tests not run in place of the earlier ones", () => {
++    assert.deepEqual(mergeReport(earlier, { missing: ["unit"], notStarted: ["api | down"], judged: [] }), { missing: ["unit"], notStarted: ["api | down"], judged: ["a: 1 | old | base"] });
++  });
++
++  it("empty later lists clear the earlier ones", () => {
++    assert.deepEqual(mergeReport(earlier, { missing: [], notStarted: [], judged: [] }), { missing: [], notStarted: [], judged: ["a: 1 | old | base"] });
++  });
++
++  it("adds the judged failures, a test judged again listed once whatever its kind or reason", () => {
++    const merged = mergeReport(earlier, { missing: [], notStarted: [], judged: ["a: 1 | unstable | passed alone", "b: 2 | parallel | other session"] });
++    assert.deepEqual(merged.judged, ["a: 1 | old | base", "b: 2 | parallel | other session"]);
++  });
++});
++
++describe("applyReport", () => {
++  const earlier = { missing: ["unit"], notStarted: ["billing | Docker is off"], judged: ["a: 1 | old | base"] };
++
++  it("a dispatch that wrote no report leaves every list as it was", () => {
++    assert.deepEqual(applyReport(earlier, null), earlier);
++  });
++
++  it("a report with no lines clears the missing commands and the integration tests not run and keeps the judged ones", () => {
++    assert.deepEqual(applyReport(earlier, ""), { missing: [], notStarted: [], judged: ["a: 1 | old | base"] });
++  });
++
++  it("merges a report text", () => {
++    assert.deepEqual(applyReport(earlier, "- Missing | integration | none\nJUDGED | b | old | base\n"), { missing: ["integration"], notStarted: [], judged: ["a: 1 | old | base", "b | old | base"] });
++  });
++});
++
++describe("outcomeLines", () => {
++  it("words the missing commands, the integration tests not run and the failures not repaired as lines of the outcome's notes", () => {
++    assert.deepEqual(outcomeLines({ missing: ["unit", "integration"], notStarted: ["billing | Docker is off"], judged: ["a: 1 | old | base"] }), [
++      "- tests | no command in the root CLAUDE.md | all unit and component tests",
++      "- tests | no command in the root CLAUDE.md | one package's integration tests",
++      "- tests | integration tests did not run | billing | Docker is off",
++      "- tests | not repaired | a: 1 | old | base",
++    ]);
++  });
++
++  it("gives no line for empty lists", () => {
++    assert.deepEqual(outcomeLines({ missing: [], notStarted: [], judged: [] }), []);
++  });
++});
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+index 7ee9b740..5fa6e0e9 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+@@ -152,9 +152,10 @@ describe("runSimple, what the final test run and the fix are handed", () => {
+     assert.equal(fs.readText(`${DIR}/before.md`), "mine.ts\n");
+     assert.ok(!/^(base|before):/m.test(call("stage1.1", "DONE").stdout));
+     const tests = stageBlock(call("stage2.2", "DONE").stdout);
+-    assert.match(tests, /\nbase: base000\nbefore: .*\/simple\/before\.md\n$/);
++    // Changed on purpose: the tests and fix dispatches carry the report file of their own after before:.
++    assert.match(tests, /\nbase: base000\nbefore: .*\/simple\/before\.md\nreport: .*\/simple\/report\/tests\.3\.md\n$/);
+     call("tests.3", "DONE");
+-    assert.match(stageBlock(call("review.4", "FOUND", "5 2").stdout), /\nbase: base000\nbefore: .*\/simple\/before\.md\n$/);
++    assert.match(stageBlock(call("review.4", "FOUND", "5 2").stdout), /\nbase: base000\nbefore: .*\/simple\/before\.md\nreport: .*\/simple\/report\/fix\.5\.md\n$/);
+   });
+ 
+   it("the second try of the tests dispatch carries them too", () => {
+@@ -162,7 +163,166 @@ describe("runSimple, what the final test run and the fix are handed", () => {
+     call("start");
+     call("stage1.1", "DONE");
+     call("stage2.2", "DONE");
+-    assert.match(stageBlock(call("tests.3", "BLOCKED").stdout), /id: tests\.4\n.*\nbase: base000\nbefore: .*\/simple\/before\.md\n$/s);
++    assert.match(stageBlock(call("tests.3", "BLOCKED").stdout), /id: tests\.4\n.*\nbase: base000\nbefore: .*\/simple\/before\.md\nreport: .*\/simple\/report\/tests\.4\.md\n$/s);
++  });
++});
++
++describe("runSimple, the lists of the final test run", () => {
++  const REPORT_A = "- Missing | unit | the root CLAUDE.md names none\n- Not started | billing | Docker is off\nJUDGED | a: 1 | old | fails at the base too\n";
++  const SENTENCES = ["The root CLAUDE.md names no command for all unit and component tests.", "Integration tests did not run: billing (Docker is off).", "Failures not repaired: a: 1 (old: fails at the base too)."];
++  const NOTES = ["- tests | no command in the root CLAUDE.md | all unit and component tests", "- tests | integration tests did not run | billing | Docker is off", "- tests | not repaired | a: 1 | old | fails at the base too"];
++
++  /** A one-stage run started; the END lines of what the steps after `start` say. */
++  const one = (steps: (call: (...args: string[]) => { stdout: string }, fs: FakeFs) => string, setup: (fs: FakeFs, git: FakeGit) => void = () => {}) => {
++    const { fs, git, call } = run();
++    fs.writeText(PLAN, "## 1. First\n");
++    setup(fs, git);
++    call("start");
++    const end = toEnd(call, steps(call, fs)).trimEnd().split("\n");
++    return { end, fs, outcome: fs.readText(`${ROOT}/${OUTCOME}`) ?? "" };
++  };
++  const report = (fs: FakeFs, id: string, text: string): void => void fs.writeText(`${DIR}/report/${id}.md`, text);
++
++  it("a finished run: the three sentences after the test line, the three lists in the outcome's notes, no other change to the run", () => {
++    const { end, outcome } = one((call, fs) => {
++      call("stage1.1", "DONE");
++      report(fs, "tests.2", REPORT_A);
++      call("tests.2", "DONE");
++      return call("review.3", "FOUND", "0 0").stdout;
++    });
++    const at = end.indexOf("The final test run is done: the whole test list ran and what the change broke was fixed.");
++    assert.deepEqual(end.slice(at + 1, at + 4), SENTENCES);
++    assert.ok(outcome.includes(`## Notes\n\n${NOTES.join("\n")}\n`));
++    assert.equal(end.at(-1), "The writers' files are not committed.");
++  });
++
++  it("both tries of the step: the failures of both, the other lists of the last report", () => {
++    const { end } = one((call, fs) => {
++      call("stage1.1", "DONE");
++      report(fs, "tests.2", "- Not started | billing | Docker is off\nJUDGED | a: 1 | old | first try\n");
++      call("tests.2", "BLOCKED");
++      report(fs, "tests.3", "JUDGED | b: 2 | parallel | other session\nJUDGED | a: 1 | unstable | passed alone\n");
++      call("tests.3", "DONE");
++      return call("review.4", "FOUND", "0 0").stdout;
++    });
++    assert.ok(end.includes("Failures not repaired: a: 1 (old: first try); b: 2 (parallel: other session)."));
++    assert.ok(!end.some((line) => line.startsWith("Integration tests did not run")));
++  });
++
++  it("a dispatch that wrote no report leaves the lists as they were", () => {
++    const { end } = one((call, fs) => {
++      call("stage1.1", "DONE");
++      report(fs, "tests.2", REPORT_A);
++      call("tests.2", "BLOCKED");
++      call("tests.3", "DONE");
++      return call("review.4", "FOUND", "0 0").stdout;
++    });
++    assert.ok(end.includes(SENTENCES[0]) && end.includes(SENTENCES[1]) && end.includes(SENTENCES[2]));
++  });
++
++  it("the final test run and the fix: the failures of both, the other lists from the last run", () => {
++    const { end, outcome } = one((call, fs) => {
++      call("stage1.1", "DONE");
++      report(fs, "tests.2", REPORT_A);
++      call("tests.2", "DONE");
++      call("review.3", "FOUND", "5 2");
++      report(fs, "fix.4", "JUDGED | b: 2 | parallel | other session\n");
++      return call("fix.4", "DONE").stdout;
++    });
++    assert.ok(end.includes("Failures not repaired: a: 1 (old: fails at the base too); b: 2 (parallel: other session)."));
++    assert.ok(!end.some((line) => line.startsWith("The root CLAUDE.md names no command") || line.startsWith("Integration tests did not run")));
++    assert.ok(outcome.includes("- tests | not repaired | b: 2 | parallel | other session"));
++  });
++
++  it("two BLOCKED of the final test run: the sentences and the notes, the run not finished", () => {
++    const { end, outcome } = one((call, fs) => {
++      call("stage1.1", "DONE");
++      report(fs, "tests.2", REPORT_A);
++      call("tests.2", "BLOCKED");
++      return call("tests.3", "BLOCKED").stdout;
++    });
++    assert.ok(end.includes("The final test run did not finish after a second try."));
++    assert.deepEqual(end.filter((line) => SENTENCES.includes(line)), SENTENCES);
++    assert.ok(outcome.includes("## Unfinished") && outcome.includes(`## Notes\n\n${NOTES.join("\n")}\n`));
++  });
++
++  it("two BLOCKED of the fix: the sentences of the lists of both steps", () => {
++    const { end } = one((call, fs) => {
++      call("stage1.1", "DONE");
++      report(fs, "tests.2", REPORT_A);
++      call("tests.2", "DONE");
++      call("review.3", "FOUND", "5 2");
++      call("fix.4", "BLOCKED");
++      return call("fix.5", "BLOCKED").stdout;
++    });
++    assert.ok(end.includes("The fix of the findings did not finish after a second try."));
++    assert.deepEqual(end.filter((line) => SENTENCES.includes(line)), SENTENCES);
++  });
++
++  it("the final test run the user stopped: the sentences, the stopped line and the notes", () => {
++    const { end, outcome } = one((call, fs) => {
++      call("stage1.1", "DONE");
++      report(fs, "tests.2", REPORT_A);
++      call("tests.2", "STOPPED");
++      return call("review.3", "FOUND", "0 0").stdout;
++    });
++    assert.deepEqual(end.filter((line) => SENTENCES.includes(line)), SENTENCES);
++    assert.ok(end.includes("- tests | stopped by the user"));
++    assert.ok(outcome.includes(`- tests | stopped by the user\n${NOTES.join("\n")}\n`));
++  });
++
++  it("the fix the user stopped: the sentences", () => {
++    const { end } = one((call, fs) => {
++      call("stage1.1", "DONE");
++      report(fs, "tests.2", REPORT_A);
++      call("tests.2", "DONE");
++      call("review.3", "FOUND", "5 2");
++      return call("fix.4", "STOPPED").stdout;
++    });
++    assert.deepEqual(end.filter((line) => SENTENCES.includes(line)), SENTENCES);
++  });
++
++  it("a run closed at an earlier stage: no sentence, no note", () => {
++    const { end, outcome } = one((call, fs) => {
++      report(fs, "stage1.1", REPORT_A);
++      fs.writeText(`${DIR}/blocked/stage1.md`, "No way.\n");
++      call("stage1.1", "BLOCKED");
++      return call("stage1.2", "BLOCKED").stdout;
++    });
++    assert.ok(!end.some((line) => SENTENCES.includes(line)));
++    assert.ok(!outcome.includes("- tests |"));
++  });
++
++  it("a state saved without the lists goes on as one with empty lists", () => {
++    const { fs, call } = run();
++    fs.writeText(PLAN, "## 1. First\n");
++    call("start");
++    call("stage1.1", "DONE");
++    const saved = state(fs);
++    for (const key of ["missing", "notStarted", "judged"]) delete saved[key];
++    fs.writeText(`${DIR}/state.json`, JSON.stringify(saved));
++    call("tests.2", "DONE");
++    const end = toEnd(call, call("review.3", "FOUND", "0 0").stdout);
++    assert.match(end, /^END\n/);
++    assert.ok(!end.includes("The root CLAUDE.md names no command"));
++  });
++
++  it("a run with lists still gets the pull request hint and its phase built", () => {
++    const { end, outcome } = one(
++      (call, fs) => {
++        call("stage1.1", "DONE");
++        report(fs, "tests.2", REPORT_A);
++        call("tests.2", "DONE");
++        return call("review.3", "FOUND", "0 0").stdout;
++      },
++      (fs, git) => {
++        fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\n");
++        fs.writeText(`${ROOT}/.claude/viber.yml`, YAML);
++        git.branchName = "feature/12-thing";
++      },
++    );
++    assert.deepEqual(end.slice(-2), [SENTENCE("feature/12-thing"), "/viber:pr-create"]);
++    assert.ok(outcome.includes("### P1 - One (built)"));
+   });
+ });
+ 
+@@ -217,7 +377,8 @@ describe("runSimple", () => {
+     call("start");
+     assert.match(call("stage1.1", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.2\n/);
+     // Changed on purpose: the final test run is the whole test list, handed the commit the run started from and the file of the user's own paths.
+-    assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\n$`));
++    // Changed on purpose: the final test run is handed the report file of its own.
++    assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\nreport: ${DIR}/report/tests\\.3\\.md\\n$`));
+     assert.equal(
+       call("tests.3", "DONE").stdout,
+       // Changed on purpose: the stages are committed by now, so the review is told where the change starts.
+@@ -225,8 +386,8 @@ describe("runSimple", () => {
+     );
+     assert.equal(
+       call("review.4", "FOUND", "5 2").stdout,
+-      // Changed on purpose: the fix has an entry of its own.
+-      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then ${GOAL}\nbase: base000\nbefore: ${DIR}/before.md\n`,
++      // Changed on purpose: the fix has an entry of its own and a report file.
++      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then ${GOAL}\nbase: base000\nbefore: ${DIR}/before.md\nreport: ${DIR}/report/fix.5.md\n`,
+     );
+     // Changed on purpose: every completed run ends with the finalizer of its outcome, then the commit of that outcome.
+     assert.equal(
+diff --git a/viber/agents/simple-coder.md b/viber/agents/simple-coder.md
+index c82d4ae2..8fdbf5b0 100644
+--- a/viber/agents/simple-coder.md
++++ b/viber/agents/simple-coder.md
+@@ -8,7 +8,7 @@ color: yellow
+ 
+ # simple-coder
+ 
+-Deliver the `goal:` of this dispatch. Never ask: no user decides during a build. The prompt is all that was settled: `decisions:` bind you, `assumed:` lines do not, `changed:` lists the files the earlier dispatches changed, `findings:` is the path of the file with the review findings to fix, `base:` the commit the run started from, `before:` the file of the paths that differed from HEAD at the start, one a line (a `.json` file: its `before` list).
++Deliver the `goal:` of this dispatch. Never ask: no user decides during a build. The prompt is all that was settled: `decisions:` bind you, `assumed:` lines do not, `changed:` lists the files the earlier dispatches changed, `findings:` is the path of the file with the review findings to fix, `base:` the commit the run started from, `before:` the file of the paths that differed from HEAD at the start, one a line (a `.json` file: its `before` list), `report:` the file the results of the whole test list go to.
+ 
+ - Before the first check you run, read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md`: its rules bind every test or build command you run.
+ - With `plan:` and `stage:`: read the whole plan file, every settled fact in it binds you; deliver only the stage under the heading `## <stage>.`. A `## Phases` section is the record of a split: nothing under it binds you or is built.
+@@ -32,6 +32,7 @@ Deliver the `goal:` of this dispatch. Never ask: no user decides during a build.
+ - The command of all unit and component tests and the command of one package's integration tests come only from the root `CLAUDE.md`, never guessed. A command it lacks is no failure, nor are integration tests that cannot start: run the rest.
+ - Repair what the change broke, then run the whole list again: at most 2 repair rounds in this dispatch, counted anew in each dispatch (a second try after `BLOCKED` has its own 2; the fix of findings counts from zero). A new failure left after the last round: `STATUS: BLOCKED`, the failed tests in `REASON:`.
+ - Judge each failed test before repairing it. Old: this change cannot have caused it, or files changed uncommitted before the start (`before:`) did. Parallel: a commit of another session made after `base:` did, or an uncommitted file outside `changed:` that is not in `before:`. Unstable: run once alone with no change to the code, it passes. A failure of such a kind is left unrepaired and never holds the run back; name it in `CHECK:` with its kind. In doubt: new. With no `base:`, a commit made after the `before:` file was written is another session's.
++- With `report:`: after every run of the whole list, the first and each repair round's, write that file anew, empty lists too, one line each: `- Missing | unit | <reason>` or `- Missing | integration | <reason>` for a command the root `CLAUDE.md` lacks, `- Not started | <module or command> | <reason>` for integration tests that cannot start (as the last run left them), and `JUDGED | <test> | old|parallel|unstable | <reason>` for every failure judged in any run of this dispatch. `Missing` only for an integration command a changed module needs.
+ - The log of each run is `<the blocked: path>.<n>.log` when the prompt names `blocked:`, else `<repository root>/.temp/viber/test-logs/<n>.log`, the repository root being the top of the git checkout. `<n>` is the lowest number whose file does not yet exist, so no log is ever overwritten.
+ - A run that is unread under `test-run.md` is run once more into a new log. A second unread run of any check you run (the typecheck, the build, a test file you touched, any command of the whole list), or a run stopped after its fifth wait, is not run again: return `STATUS: BLOCKED` with the check's name and both logs in `REASON:`.
+ - Out of scope: every change the goal does not need, and committing.
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-report.ts b/viber/skills/simple-implementor/scripts/lib/simple-report.ts
+new file mode 100644
+index 00000000..40c14797
+--- /dev/null
++++ b/viber/skills/simple-implementor/scripts/lib/simple-report.ts
+@@ -0,0 +1,51 @@
++/*
++ * simple-report.ts - the three lists a final test run's coder writes to its `report:` file (R14): the missing test commands,
++ * the integration tests that did not run, the failures not repaired; their merge across the dispatches of a run (R17, R18) and
++ * their lines in the outcome (R15). The line forms are those of the Full flow's tester and repair coder.
++ */
++
++import { MISSING_COMMANDS } from "../../../../scripts/lib/final-test-run.ts";
++import { missingOf, notStartedOf } from "../../../spec-implementor/scripts/lib/build-close.ts";
++import { judgedIn, testLines } from "../../../spec-implementor/scripts/lib/build-state.ts";
++
++/** `missing` the kinds of MISSING_COMMANDS, `notStarted` entries `<what> | <reason>`, `judged` entries `<test> | <kind> | <reason>`. */
++export interface Lists {
++  missing: string[];
++  notStarted: string[];
++  judged: string[];
++}
++
++export const emptyLists = (): Lists => ({ missing: [], notStarted: [], judged: [] });
++
++/** The lists of a report text: its `- Missing | <kind> | ...`, `- Not started | <what> | <reason>` and `JUDGED | <test> | <kind> | <reason>` lines, every other line ignored. */
++export function readReport(text: string): Lists {
++  const lf = text.replace(/\r\n?/g, "\n");
++  return { missing: missingOf(lf), notStarted: notStartedOf(lf), judged: onePerTest(judgedIn(lf)) };
++}
++
++/** The entries with the first one of each test (the text before the first ` | `) kept. */
++function onePerTest(entries: string[]): string[] {
++  const seen = new Set<string>();
++  return entries.filter((entry) => {
++    const test = entry.split(" | ")[0];
++    if (seen.has(test)) return false;
++    seen.add(test);
++    return true;
++  });
++}
++
++/** A later report over the earlier lists: its missing commands and integration tests not run replace the earlier ones, its judged failures join them, a test once. */
++export const mergeReport = (earlier: Lists, report: Lists): Lists => ({
++  missing: report.missing,
++  notStarted: report.notStarted,
++  judged: onePerTest([...earlier.judged, ...report.judged]),
++});
++
++/** The lists after a dispatch: its report text merged in, or as they were when it wrote none. */
++export const applyReport = (earlier: Lists, text: string | null): Lists => (text === null ? earlier : mergeReport(earlier, readReport(text)));
++
++/** The `- tests | ...` lines of the lists for the outcome's `## Notes`: those of the Full flow, and one for each missing command. */
++export const outcomeLines = (lists: Lists): string[] => [
++  ...MISSING_COMMANDS.filter(([kind]) => lists.missing.includes(kind)).map(([, what]) => `- tests | no command in the root CLAUDE.md | ${what}`),
++  ...testLines(lists),
++];
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-run.ts b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+index c09e7155..26509c0d 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-run.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+@@ -15,7 +15,8 @@ import { buildTimeLine, markBuilt, nextPhase, phaseLeftLine, phasesOf, under, UN
+ import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
+ import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
+ import { changePaths, commitLine, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
+-import { FIXED_AND_RAN, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
++import { FIXED_AND_RAN, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
++import { applyReport, outcomeLines, type Lists } from "./simple-report.ts";
+ import { listOf, TESTS_STOP } from "./simple-list.ts";
+ import { parseStages, type Stage } from "./simple-stages.ts";
+ import { freshState, type State } from "./simple-state.ts";
+@@ -78,6 +79,12 @@ const mockupFile = (dir: string): string => `${dir}/prototype.html`;
+ const mockupOfRun = (ctx: Ctx): string | null => (ctx.fs.exists(mockupFile(ctx.dir)) ? mockupFile(ctx.dir) : null);
+ const lines = (text: string | null): string[] => (text ?? "").split(/\r?\n/).filter((line) => line.trim() !== "");
+ 
++/** The report file of a tests or fix dispatch: its own, named by its id. */
++const reportFile = (ctx: Ctx, id: string): string => `${ctx.dir}/report/${id}.md`;
++
++/** The lists of the final test run and the fix, as the reports gathered them so far. */
++const listsOf = (state: State): Lists => ({ missing: state.missing ?? [], notStarted: state.notStarted ?? [], judged: state.judged ?? [] });
++
+ /** The blocked file of the step in flight: each dispatch of one step shares it, so the second coder reads the first one's reason. */
+ function blockedFile(ctx: Ctx): string {
+   const { step, stage } = ctx.state;
+@@ -110,8 +117,8 @@ function send(ctx: Ctx): void {
+     state.step === "stage"
+       ? [`plan: ${ctx.plan}`, `stage: ${stage.num}`, ...common, ...mockup]
+       : state.step === "tests"
+-        ? [...common, TESTS_GOAL, ...since]
+-        : [...common, ...mockup, `findings: ${ctx.review}`, FIX_GOAL, ...since];
++        ? [...common, TESTS_GOAL, ...since, `report: ${reportFile(ctx, state.open)}`]
++        : [...common, ...mockup, `findings: ${ctx.review}`, FIX_GOAL, ...since, `report: ${reportFile(ctx, state.open)}`];
+   ctx.out.push({ head: `DISPATCH: ${CODER} | id: ${state.open}`, lines: body });
+ }
+ 
+@@ -129,6 +136,7 @@ function summary(ctx: Ctx): string[] {
+   const broken = lines(ctx.fs.readText(deviationsFile(ctx)));
+   if (broken.length > 0) out.push("Settled by the build, off the plan:", ...broken.map((line) => `  ${line.trim()}`));
+   if (state.tested) out.push(TESTS_DONE);
++  out.push(...resultSentences(listsOf(state)));
+   if (state.review === "lost") out.push(`The review gave no numbers, so no finding was fixed. Review file: ${ctx.review}`);
+   else if (state.review !== null) {
+     out.push(`Review findings: ${state.review.count}, not nit: ${state.review.notNit}. Review file: ${ctx.review}`);
+@@ -215,7 +223,7 @@ function writeOutcome(ctx: Ctx): void {
+   if (state.outcome !== undefined) return;
+   const name = outcomeName(ctx);
+   state.outcome = `docs/${directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications}/${name}/outcome.md`;
+-  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, state.stops));
++  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, [...(state.stops ?? []), ...outcomeLines(listsOf(state))]));
+   const copy = mockupOfRun(ctx);
+   const text = copy === null ? null : ctx.fs.readText(copy);
+   if (text !== null) ctx.fs.writeText(`${ctx.root}/${prototypeOf(state.outcome)}`, text);
+@@ -649,6 +657,13 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
+     return;
+   }
+   addChanged(ctx, value);
++  // The report of the final test run or the fix is read on every return of its dispatch, whatever the word.
++  if (state.step === "tests" || state.step === "fix") {
++    const lists = applyReport(listsOf(state), ctx.fs.readText(reportFile(ctx, id)));
++    state.missing = lists.missing;
++    state.notStarted = lists.notStarted;
++    state.judged = lists.judged;
++  }
+   if (word === "STOPPED" && state.step === "stage") return stopped(ctx);
+   if (word === "STOPPED") return stoppedAndGoOn(ctx);
+   if (word !== "DONE") {
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-state.ts b/viber/skills/simple-implementor/scripts/lib/simple-state.ts
+index dcda0039..4eb12544 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-state.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-state.ts
+@@ -63,6 +63,12 @@ export interface State {
+   failed?: string[];
+   /** The lines of the steps the user stopped and the run went on from (`- tests | stopped by the user`): END names them and the outcome's `## Notes` holds them. Absent in a state saved by an earlier version. */
+   stops?: string[];
++  /** The test commands the root CLAUDE.md lacks (the kinds of MISSING_COMMANDS), from the last report of the final test run or the fix. Absent in a state saved by an earlier version. */
++  missing?: string[];
++  /** The integration tests that did not run, `<what> | <reason>`, from the last report. Absent in a state saved by an earlier version. */
++  notStarted?: string[];
++  /** The failures judged not repaired, `<test> | <kind> | <reason>`, from every report, a test once. Absent in a state saved by an earlier version. */
++  judged?: string[];
+   /** The lines under END. */
+   end: string[];
+   /** The time of `start`, ISO 8601. */
+diff --git a/viber/skills/simple-implementor/scripts/simple.ts b/viber/skills/simple-implementor/scripts/simple.ts
+index b5d8c115..59405217 100644
+--- a/viber/skills/simple-implementor/scripts/simple.ts
++++ b/viber/skills/simple-implementor/scripts/simple.ts
+@@ -129,7 +129,12 @@
+  *                      one `- T<n> - <goal>: done` or `: todo` line a stage,
+  *                      `## Unfinished` with the lines of a step that did not
+  *                      finish (see retry), `## Notes` with the lines of a stopped
+- *                      test run, fix or writer (see stopped), then the plan's `## Phases` section
++ *                      test run, fix or writer (see stopped) and the three lists of
++ *                      the report files, whenever a test run took place: `- tests
++ *                      | no command in the root CLAUDE.md | <what>`, `- tests |
++ *                      integration tests did not run | <what> | <reason>`, `-
++ *                      tests | not repaired | <test> | <kind> | <reason>` (the
++ *                      lines of the Full flow's outcome), then the plan's `## Phases` section
+  *                      verbatim when it has one. With a mockup copy,
+  *                      <dir>/prototype.html is copied beside it as
+  *                      prototype.html, a run with a step that did not
+@@ -149,6 +154,22 @@
+  *                      directory of the extension <name>.
+  *            <dir>/before.md : one repo-relative path a line: `before`, written
+  *                      on `start`, the `before:` of the final test run and the fix.
++ *            <dir>/report/<id>.md : not written by the script: the results of
++ *                      the whole test list, the `report:` file of the final test
++ *                      run's and the fix's dispatch `<id>` (one file of its own
++ *                      each), which the coder writes after every run of the list.
++ *                      Its lines: `- Missing | unit | <reason>` or `- Missing |
++ *                      integration | <reason>` (a command the root CLAUDE.md
++ *                      lacks), `- Not started | <module or command> | <reason>`
++ *                      (integration tests that did not run), `JUDGED | <test> |
++ *                      old|parallel|unstable | <reason>` (a failure not repaired);
++ *                      every other line is ignored. The script reads it on every
++ *                      return of that dispatch, whatever the word, a missing file
++ *                      changing nothing: the missing commands and the
++ *                      integration tests not run of the last report replace the
++ *                      earlier ones, the failures not repaired of every report
++ *                      are gathered, a test once (the first entry kept); kept in
++ *                      state.json as `missing`, `notStarted`, `judged`.
+  *            <dir>/changed.md : one repo-relative path a line: the FILES of
+  *                      every awaited coder return so far, each once, `\`
+  *                      turned to `/`, a <root>/ prefix cut, paths under .temp/
+@@ -203,6 +224,7 @@
+  *              goal: run the whole test list: the build or typecheck of the packages holding the files of changed:, all unit and component tests, the integration tests of each changed module and the changed test files the rest does not cover, then repair what the change broke
+  *              base: <HEAD at `start`>
+  *              before: <dir>/before.md
++ *              report: <dir>/report/<id>.md
+  *            the fix of the findings, body:
+  *              changed: <dir>/changed.md
+  *              blocked: <dir>/blocked/fix.md
+@@ -212,6 +234,7 @@
+  *              goal: fix every finding except the nit ones, then run the whole test list: the build or typecheck of the packages holding the files of changed:, all unit and component tests, the integration tests of each changed module and the changed test files the rest does not cover, then repair what the change broke
+  *              base: <HEAD at `start`>
+  *              before: <dir>/before.md
++ *              report: <dir>/report/<id>.md
+  *            or the writers, one block each, both in one printout when both
+  *            are sent:
+  *              DISPATCH: viber:memory-writer | id: memory.<seq>
+@@ -277,6 +300,15 @@
+  *              when it holds one);
+  *              `The final test run is done: the whole test list ran and what the
+  *              change broke was fixed.` (once the test run returned DONE);
++ *              then, for each list that holds an entry, the sentences of the Full
++ *              flow (viber/scripts/lib/final-test-run.ts, `resultSentences`), in
++ *              this order, after a finished run, after two `BLOCKED` of the
++ *              final test run or of the fix and after the user stopped either:
++ *                `The root CLAUDE.md names no command for <all unit and
++ *                component tests and one package's integration tests>.`
++ *                `Integration tests did not run: <what> (<reason>); ....`
++ *                `Failures not repaired: <test> (<kind>: <reason>); ....`
++ *              a run closed at an earlier stage has none;
+  *              `Review findings: <n>, not nit: <m>. Review file: <review
+  *              file>` and then `No finding needed a fix.`, `The findings were
+  *              fixed, except the nit ones, and the whole test list ran

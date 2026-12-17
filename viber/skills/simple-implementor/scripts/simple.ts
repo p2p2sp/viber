@@ -129,7 +129,12 @@
  *                      one `- T<n> - <goal>: done` or `: todo` line a stage,
  *                      `## Unfinished` with the lines of a step that did not
  *                      finish (see retry), `## Notes` with the lines of a stopped
- *                      test run, fix or writer (see stopped), then the plan's `## Phases` section
+ *                      test run, fix or writer (see stopped) and the three lists of
+ *                      the report files, whenever a test run took place: `- tests
+ *                      | no command in the root CLAUDE.md | <what>`, `- tests |
+ *                      integration tests did not run | <what> | <reason>`, `-
+ *                      tests | not repaired | <test> | <kind> | <reason>` (the
+ *                      lines of the Full flow's outcome), then the plan's `## Phases` section
  *                      verbatim when it has one. With a mockup copy,
  *                      <dir>/prototype.html is copied beside it as
  *                      prototype.html, a run with a step that did not
@@ -149,6 +154,22 @@
  *                      directory of the extension <name>.
  *            <dir>/before.md : one repo-relative path a line: `before`, written
  *                      on `start`, the `before:` of the final test run and the fix.
+ *            <dir>/report/<id>.md : not written by the script: the results of
+ *                      the whole test list, the `report:` file of the final test
+ *                      run's and the fix's dispatch `<id>` (one file of its own
+ *                      each), which the coder writes after every run of the list.
+ *                      Its lines: `- Missing | unit | <reason>` or `- Missing |
+ *                      integration | <reason>` (a command the root CLAUDE.md
+ *                      lacks), `- Not started | <module or command> | <reason>`
+ *                      (integration tests that did not run), `JUDGED | <test> |
+ *                      old|parallel|unstable | <reason>` (a failure not repaired);
+ *                      every other line is ignored. The script reads it on every
+ *                      return of that dispatch, whatever the word, a missing file
+ *                      changing nothing: the missing commands and the
+ *                      integration tests not run of the last report replace the
+ *                      earlier ones, the failures not repaired of every report
+ *                      are gathered, a test once (the first entry kept); kept in
+ *                      state.json as `missing`, `notStarted`, `judged`.
  *            <dir>/changed.md : one repo-relative path a line: the FILES of
  *                      every awaited coder return so far, each once, `\`
  *                      turned to `/`, a <root>/ prefix cut, paths under .temp/
@@ -203,6 +224,7 @@
  *              goal: run the whole test list: the build or typecheck of the packages holding the files of changed:, all unit and component tests, the integration tests of each changed module and the changed test files the rest does not cover, then repair what the change broke
  *              base: <HEAD at `start`>
  *              before: <dir>/before.md
+ *              report: <dir>/report/<id>.md
  *            the fix of the findings, body:
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/fix.md
@@ -212,6 +234,7 @@
  *              goal: fix every finding except the nit ones, then run the whole test list: the build or typecheck of the packages holding the files of changed:, all unit and component tests, the integration tests of each changed module and the changed test files the rest does not cover, then repair what the change broke
  *              base: <HEAD at `start`>
  *              before: <dir>/before.md
+ *              report: <dir>/report/<id>.md
  *            or the writers, one block each, both in one printout when both
  *            are sent:
  *              DISPATCH: viber:memory-writer | id: memory.<seq>
@@ -277,6 +300,15 @@
  *              when it holds one);
  *              `The final test run is done: the whole test list ran and what the
  *              change broke was fixed.` (once the test run returned DONE);
+ *              then, for each list that holds an entry, the sentences of the Full
+ *              flow (viber/scripts/lib/final-test-run.ts, `resultSentences`), in
+ *              this order, after a finished run, after two `BLOCKED` of the
+ *              final test run or of the fix and after the user stopped either:
+ *                `The root CLAUDE.md names no command for <all unit and
+ *                component tests and one package's integration tests>.`
+ *                `Integration tests did not run: <what> (<reason>); ....`
+ *                `Failures not repaired: <test> (<kind>: <reason>); ....`
+ *              a run closed at an earlier stage has none;
  *              `Review findings: <n>, not nit: <m>. Review file: <review
  *              file>` and then `No finding needed a fix.`, `The findings were
  *              fixed, except the nit ones, and the whole test list ran

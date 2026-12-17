@@ -3,8 +3,8 @@
 ## Tasks
 
 - T1 - Share the Full flow's final-test parsers and sentences: done 6e618ce
-- T2 - Run the whole test list at the end of Simple and Direct: done
-- T3 - List the final test run's results in the Simple flow: todo
+- T2 - Run the whole test list at the end of Simple and Direct: done 0a4c923
+- T3 - List the final test run's results in the Simple flow: done
 - T4 - Tell the Direct flow's user the final test run's results: todo
 - T5 - State one test scope for all three flows in every text: todo
 
@@ -19,6 +19,13 @@
 - decision | where `before:` lives for the Simple flow | the script writes <dir>/before.md (state.before, a path a line) on `start`; `base:` is state.base
 - decision | `base:` in the Direct flow | none: direct.sh keeps no base and must not change (Must not change), so the coder judges parallel by DoD.7's no-`base:` rule; `before:` is the Direct state.json (its `before` list)
 - decision | order of the new labels | `base:` then `before:` after `goal:` in the tests and fix dispatches
+
+### T3
+
+- decision | where the report file lives and how it is named | <dir>/report/<dispatch id>.md, one per tests or fix dispatch, `report:` last in the body after `before:`
+- decision | which entry of a test judged in several runs is kept | the first (earlier) one
+- decision | how the missing commands reach the outcome, the Full flow having no line for them | `- tests | no command in the root CLAUDE.md | <what>` per kind, before the Full flow's two line forms
+- decision | where the three END sentences stand | right after the `The final test run is done` line (or where it would stand), before the review lines
 
 ## Phases
 

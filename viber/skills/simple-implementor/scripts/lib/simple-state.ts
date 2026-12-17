@@ -63,6 +63,12 @@ export interface State {
   failed?: string[];
   /** The lines of the steps the user stopped and the run went on from (`- tests | stopped by the user`): END names them and the outcome's `## Notes` holds them. Absent in a state saved by an earlier version. */
   stops?: string[];
+  /** The test commands the root CLAUDE.md lacks (the kinds of MISSING_COMMANDS), from the last report of the final test run or the fix. Absent in a state saved by an earlier version. */
+  missing?: string[];
+  /** The integration tests that did not run, `<what> | <reason>`, from the last report. Absent in a state saved by an earlier version. */
+  notStarted?: string[];
+  /** The failures judged not repaired, `<test> | <kind> | <reason>`, from every report, a test once. Absent in a state saved by an earlier version. */
+  judged?: string[];
   /** The lines under END. */
   end: string[];
   /** The time of `start`, ISO 8601. */

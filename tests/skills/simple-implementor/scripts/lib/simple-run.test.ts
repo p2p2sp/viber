@@ -152,9 +152,10 @@ describe("runSimple, what the final test run and the fix are handed", () => {
     assert.equal(fs.readText(`${DIR}/before.md`), "mine.ts\n");
     assert.ok(!/^(base|before):/m.test(call("stage1.1", "DONE").stdout));
     const tests = stageBlock(call("stage2.2", "DONE").stdout);
-    assert.match(tests, /\nbase: base000\nbefore: .*\/simple\/before\.md\n$/);
+    // Changed on purpose: the tests and fix dispatches carry the report file of their own after before:.
+    assert.match(tests, /\nbase: base000\nbefore: .*\/simple\/before\.md\nreport: .*\/simple\/report\/tests\.3\.md\n$/);
     call("tests.3", "DONE");
-    assert.match(stageBlock(call("review.4", "FOUND", "5 2").stdout), /\nbase: base000\nbefore: .*\/simple\/before\.md\n$/);
+    assert.match(stageBlock(call("review.4", "FOUND", "5 2").stdout), /\nbase: base000\nbefore: .*\/simple\/before\.md\nreport: .*\/simple\/report\/fix\.5\.md\n$/);
   });
 
   it("the second try of the tests dispatch carries them too", () => {
@@ -162,7 +163,166 @@ describe("runSimple, what the final test run and the fix are handed", () => {
     call("start");
     call("stage1.1", "DONE");
     call("stage2.2", "DONE");
-    assert.match(stageBlock(call("tests.3", "BLOCKED").stdout), /id: tests\.4\n.*\nbase: base000\nbefore: .*\/simple\/before\.md\n$/s);
+    assert.match(stageBlock(call("tests.3", "BLOCKED").stdout), /id: tests\.4\n.*\nbase: base000\nbefore: .*\/simple\/before\.md\nreport: .*\/simple\/report\/tests\.4\.md\n$/s);
+  });
+});
+
+describe("runSimple, the lists of the final test run", () => {
+  const REPORT_A = "- Missing | unit | the root CLAUDE.md names none\n- Not started | billing | Docker is off\nJUDGED | a: 1 | old | fails at the base too\n";
+  const SENTENCES = ["The root CLAUDE.md names no command for all unit and component tests.", "Integration tests did not run: billing (Docker is off).", "Failures not repaired: a: 1 (old: fails at the base too)."];
+  const NOTES = ["- tests | no command in the root CLAUDE.md | all unit and component tests", "- tests | integration tests did not run | billing | Docker is off", "- tests | not repaired | a: 1 | old | fails at the base too"];
+
+  /** A one-stage run started; the END lines of what the steps after `start` say. */
+  const one = (steps: (call: (...args: string[]) => { stdout: string }, fs: FakeFs) => string, setup: (fs: FakeFs, git: FakeGit) => void = () => {}) => {
+    const { fs, git, call } = run();
+    fs.writeText(PLAN, "## 1. First\n");
+    setup(fs, git);
+    call("start");
+    const end = toEnd(call, steps(call, fs)).trimEnd().split("\n");
+    return { end, fs, outcome: fs.readText(`${ROOT}/${OUTCOME}`) ?? "" };
+  };
+  const report = (fs: FakeFs, id: string, text: string): void => void fs.writeText(`${DIR}/report/${id}.md`, text);
+
+  it("a finished run: the three sentences after the test line, the three lists in the outcome's notes, no other change to the run", () => {
+    const { end, outcome } = one((call, fs) => {
+      call("stage1.1", "DONE");
+      report(fs, "tests.2", REPORT_A);
+      call("tests.2", "DONE");
+      return call("review.3", "FOUND", "0 0").stdout;
+    });
+    const at = end.indexOf("The final test run is done: the whole test list ran and what the change broke was fixed.");
+    assert.deepEqual(end.slice(at + 1, at + 4), SENTENCES);
+    assert.ok(outcome.includes(`## Notes\n\n${NOTES.join("\n")}\n`));
+    assert.equal(end.at(-1), "The writers' files are not committed.");
+  });
+
+  it("both tries of the step: the failures of both, the other lists of the last report", () => {
+    const { end } = one((call, fs) => {
+      call("stage1.1", "DONE");
+      report(fs, "tests.2", "- Not started | billing | Docker is off\nJUDGED | a: 1 | old | first try\n");
+      call("tests.2", "BLOCKED");
+      report(fs, "tests.3", "JUDGED | b: 2 | parallel | other session\nJUDGED | a: 1 | unstable | passed alone\n");
+      call("tests.3", "DONE");
+      return call("review.4", "FOUND", "0 0").stdout;
+    });
+    assert.ok(end.includes("Failures not repaired: a: 1 (old: first try); b: 2 (parallel: other session)."));
+    assert.ok(!end.some((line) => line.startsWith("Integration tests did not run")));
+  });
+
+  it("a dispatch that wrote no report leaves the lists as they were", () => {
+    const { end } = one((call, fs) => {
+      call("stage1.1", "DONE");
+      report(fs, "tests.2", REPORT_A);
+      call("tests.2", "BLOCKED");
+      call("tests.3", "DONE");
+      return call("review.4", "FOUND", "0 0").stdout;
+    });
+    assert.ok(end.includes(SENTENCES[0]) && end.includes(SENTENCES[1]) && end.includes(SENTENCES[2]));
+  });
+
+  it("the final test run and the fix: the failures of both, the other lists from the last run", () => {
+    const { end, outcome } = one((call, fs) => {
+      call("stage1.1", "DONE");
+      report(fs, "tests.2", REPORT_A);
+      call("tests.2", "DONE");
+      call("review.3", "FOUND", "5 2");
+      report(fs, "fix.4", "JUDGED | b: 2 | parallel | other session\n");
+      return call("fix.4", "DONE").stdout;
+    });
+    assert.ok(end.includes("Failures not repaired: a: 1 (old: fails at the base too); b: 2 (parallel: other session)."));
+    assert.ok(!end.some((line) => line.startsWith("The root CLAUDE.md names no command") || line.startsWith("Integration tests did not run")));
+    assert.ok(outcome.includes("- tests | not repaired | b: 2 | parallel | other session"));
+  });
+
+  it("two BLOCKED of the final test run: the sentences and the notes, the run not finished", () => {
+    const { end, outcome } = one((call, fs) => {
+      call("stage1.1", "DONE");
+      report(fs, "tests.2", REPORT_A);
+      call("tests.2", "BLOCKED");
+      return call("tests.3", "BLOCKED").stdout;
+    });
+    assert.ok(end.includes("The final test run did not finish after a second try."));
+    assert.deepEqual(end.filter((line) => SENTENCES.includes(line)), SENTENCES);
+    assert.ok(outcome.includes("## Unfinished") && outcome.includes(`## Notes\n\n${NOTES.join("\n")}\n`));
+  });
+
+  it("two BLOCKED of the fix: the sentences of the lists of both steps", () => {
+    const { end } = one((call, fs) => {
+      call("stage1.1", "DONE");
+      report(fs, "tests.2", REPORT_A);
+      call("tests.2", "DONE");
+      call("review.3", "FOUND", "5 2");
+      call("fix.4", "BLOCKED");
+      return call("fix.5", "BLOCKED").stdout;
+    });
+    assert.ok(end.includes("The fix of the findings did not finish after a second try."));
+    assert.deepEqual(end.filter((line) => SENTENCES.includes(line)), SENTENCES);
+  });
+
+  it("the final test run the user stopped: the sentences, the stopped line and the notes", () => {
+    const { end, outcome } = one((call, fs) => {
+      call("stage1.1", "DONE");
+      report(fs, "tests.2", REPORT_A);
+      call("tests.2", "STOPPED");
+      return call("review.3", "FOUND", "0 0").stdout;
+    });
+    assert.deepEqual(end.filter((line) => SENTENCES.includes(line)), SENTENCES);
+    assert.ok(end.includes("- tests | stopped by the user"));
+    assert.ok(outcome.includes(`- tests | stopped by the user\n${NOTES.join("\n")}\n`));
+  });
+
+  it("the fix the user stopped: the sentences", () => {
+    const { end } = one((call, fs) => {
+      call("stage1.1", "DONE");
+      report(fs, "tests.2", REPORT_A);
+      call("tests.2", "DONE");
+      call("review.3", "FOUND", "5 2");
+      return call("fix.4", "STOPPED").stdout;
+    });
+    assert.deepEqual(end.filter((line) => SENTENCES.includes(line)), SENTENCES);
+  });
+
+  it("a run closed at an earlier stage: no sentence, no note", () => {
+    const { end, outcome } = one((call, fs) => {
+      report(fs, "stage1.1", REPORT_A);
+      fs.writeText(`${DIR}/blocked/stage1.md`, "No way.\n");
+      call("stage1.1", "BLOCKED");
+      return call("stage1.2", "BLOCKED").stdout;
+    });
+    assert.ok(!end.some((line) => SENTENCES.includes(line)));
+    assert.ok(!outcome.includes("- tests |"));
+  });
+
+  it("a state saved without the lists goes on as one with empty lists", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "## 1. First\n");
+    call("start");
+    call("stage1.1", "DONE");
+    const saved = state(fs);
+    for (const key of ["missing", "notStarted", "judged"]) delete saved[key];
+    fs.writeText(`${DIR}/state.json`, JSON.stringify(saved));
+    call("tests.2", "DONE");
+    const end = toEnd(call, call("review.3", "FOUND", "0 0").stdout);
+    assert.match(end, /^END\n/);
+    assert.ok(!end.includes("The root CLAUDE.md names no command"));
+  });
+
+  it("a run with lists still gets the pull request hint and its phase built", () => {
+    const { end, outcome } = one(
+      (call, fs) => {
+        call("stage1.1", "DONE");
+        report(fs, "tests.2", REPORT_A);
+        call("tests.2", "DONE");
+        return call("review.3", "FOUND", "0 0").stdout;
+      },
+      (fs, git) => {
+        fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\n");
+        fs.writeText(`${ROOT}/.claude/viber.yml`, YAML);
+        git.branchName = "feature/12-thing";
+      },
+    );
+    assert.deepEqual(end.slice(-2), [SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+    assert.ok(outcome.includes("### P1 - One (built)"));
   });
 });
 
@@ -217,7 +377,8 @@ describe("runSimple", () => {
     call("start");
     assert.match(call("stage1.1", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.2\n/);
     // Changed on purpose: the final test run is the whole test list, handed the commit the run started from and the file of the user's own paths.
-    assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\n$`));
+    // Changed on purpose: the final test run is handed the report file of its own.
+    assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\nreport: ${DIR}/report/tests\\.3\\.md\\n$`));
     assert.equal(
       call("tests.3", "DONE").stdout,
       // Changed on purpose: the stages are committed by now, so the review is told where the change starts.
@@ -225,8 +386,8 @@ describe("runSimple", () => {
     );
     assert.equal(
       call("review.4", "FOUND", "5 2").stdout,
-      // Changed on purpose: the fix has an entry of its own.
-      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then ${GOAL}\nbase: base000\nbefore: ${DIR}/before.md\n`,
+      // Changed on purpose: the fix has an entry of its own and a report file.
+      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then ${GOAL}\nbase: base000\nbefore: ${DIR}/before.md\nreport: ${DIR}/report/fix.5.md\n`,
     );
     // Changed on purpose: every completed run ends with the finalizer of its outcome, then the commit of that outcome.
     assert.equal(

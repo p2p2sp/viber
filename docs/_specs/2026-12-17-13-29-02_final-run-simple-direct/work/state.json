@@ -30,7 +30,7 @@
         1
       ],
       "extra": [],
-      "sha": null,
+      "sha": "0a4c923553d00d699475604ae5514f49aff23764",
       "fix": null,
       "previous": null,
       "report": "review/T2-2.md",
@@ -42,11 +42,11 @@
       ]
     },
     "3": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
@@ -56,9 +56,14 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T3-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | where the report file lives and how it is named | <dir>/report/<dispatch id>.md, one per tests or fix dispatch, `report:` last in the body after `before:`",
+        "- decision | which entry of a test judged in several runs is kept | the first (earlier) one",
+        "- decision | how the missing commands reach the outcome, the Full flow having no line for them | `- tests | no command in the root CLAUDE.md | <what>` per kind, before the Full flow's two line forms",
+        "- decision | where the three END sentences stand | right after the `The final test run is done` line (or where it would stand), before the review lines"
+      ]
     },
     "4": {
       "state": "todo",
