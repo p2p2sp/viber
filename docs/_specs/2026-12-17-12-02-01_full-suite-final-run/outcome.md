@@ -6,8 +6,8 @@
 - T2 - Run all unit and changed modules' integration tests: done cca918d
 - T3 - Name in END the test command CLAUDE.md lacks: done 627a2e8
 - T4 - List the integration tests that could not start: done 5679b84
-- T5 - List old, parallel and unstable failures, end clean: done
-- T6 - Judge a failure that first shows after the last repair: todo
+- T5 - List old, parallel and unstable failures, end clean: done 75a03b6
+- T6 - Judge a failure that first shows after the last repair: done
 
 ## Notes
 
@@ -40,6 +40,14 @@
 - decision | The notes line the script reads for a judged failure, and how it matches a finding | `JUDGED | <test> | old|parallel|unstable | <reason>` (`judgedOf` in build-state.ts), kept as `<test> | <kind> | <reason>` in the optional `close.judged`; a finding is judged when the text of its fourth field equals `<test>` or starts with `<test>:`.
 - decision | The result word of a final test run failing on judged failures only | `close.tests` becomes `PASS`: the run is clean with no change to `end()`; the judged failures are listed from `close.judged` whatever `tests` is.
 - decision | Where END says it | One line `Failures not repaired: <test> (<kind>: <reason>); ...` before `Left uncommitted`; outcome: `renderOutcome` adds `- tests | not repaired | <test> | <kind> | <reason>` per entry under `### Close` from the state.
+
+### T6
+
+- decision | How a failure "no earlier run reported" is told | optional `close.seen` (state.json) keeps the test names (fourth field before the first `:`) of every final test run's findings; a state saved before it sees all as new.
+- decision | The judging brief | step `test-judge`, id `test-judge.<n>`, `task-coder` sent with `spec:`, `fix: fix/tests-judge.md`, `base:`, `changes:`, `judge: only`, `notes: notes/test-judge.md`, `blocked:`; fails left are noted `- tests | failing after <round> repair rounds:`; a non-DONE return notes `- tests | failing, the judging coder returned <word>:`.
+- decision | Existing tests changed | "a repair round ... no new field" ignores `seen`; the last-round failure test reports B in the first run so the earlier-reported path still closes by it.
+- review | Critical by kind | DoD 1
+- decision | Where the judged failures live across a resume (fix T6-1) | optional `close.judging` `{ unseen, failing }` set on entering `test-judge`, deleted at its return; `enter("test-judge")` rewrites `fix/tests-judge.md` from it; `left` and the non-DONE note come from `failing` (every unjudged failure of that run, not only the ones sent), the report read only under a state without the field.
 
 ## Phases
 

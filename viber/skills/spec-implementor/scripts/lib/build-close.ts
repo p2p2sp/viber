@@ -42,6 +42,9 @@ const isJudged = (finding: string, judged: string[]): boolean => {
   return judged.some((entry) => what === judgedTest(entry) || what.startsWith(`${judgedTest(entry)}:`));
 };
 
+/** The test a failure line names: its fourth field up to the first colon. */
+const testOf = (finding: string): string => (finding.split("|")[3] ?? "").split(":")[0].trim();
+
 const note = (ctx: Ctx, ...lines: string[]): void => void ctx.state.close.notes.push(...lines);
 
 /** Thrown when git cannot read the changes from base, its message the base: build-run.ts refuses the call, which writes no state. */
@@ -285,6 +288,18 @@ function enter(ctx: Ctx, step: Step): void {
       [spec, `fix: ${work}/fix/tests-${close.round}.md`, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `notes: ${work}/notes/test-fix.md`, `blocked: ${work}/blocked/test-fix.md`],
       "opus",
     );
+  } else if (step === "test-judge") {
+    // The failures no earlier run reported, kept in `close.judging` and written to `fix/tests-judge.md` on every entry: a resume, whose start removed the
+    // work files, sends them again. The coder changes no code: nothing to commit, no tester after it.
+    if (close.judging !== undefined) ctx.fs.writeText(`${work}/fix/tests-judge.md`, fixText(close.judging.unseen));
+    changes(ctx);
+    send(
+      ctx,
+      "viber:task-coder",
+      "test-judge",
+      [spec, `fix: ${work}/fix/tests-judge.md`, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, "judge: only", `notes: ${work}/notes/test-judge.md`, `blocked: ${work}/blocked/test-judge.md`],
+      "opus",
+    );
   } else if (step === "writers") {
     // Entered afresh, a resume too: the writes of an earlier try stay in the tree and count toward the limits; the files of `before` never count.
     close.overruns = { memory: 0, rules: 0 };
@@ -373,6 +388,9 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
   } else if (close.step === "tests") {
     const report = ctx.fs.readText(`${work}/review/tests.md`) ?? "";
     const found = readFindings(report);
+    // The tests an earlier run reported: a failure outside them first shows now.
+    const seen = close.seen ?? [];
+    if (found.critical.length > 0) close.seen = [...new Set([...seen, ...found.critical.map(testOf)])];
     // Only the last run's report counts. A missing command is no failure: the word and the rounds below are unchanged.
     const missing = missingOf(report);
     if (missing.length > 0) close.missing = missing;
@@ -413,7 +431,31 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
       ctx.fs.writeText(`${work}/fix/tests-${close.round}.md`, fixText(unjudged));
       return enter(ctx, "test-fix");
     }
+    // A failure that first shows after the last repair round is judged once, never repaired; one an earlier run reported closes the run as it stands.
+    const unseen = unjudged.filter((finding) => !seen.includes(testOf(finding)));
+    if (unseen.length > 0) {
+      close.judging = { unseen, failing: unjudged };
+      return enter(ctx, "test-judge");
+    }
     note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...unjudged.flatMap((finding) => under(finding)));
+    enter(ctx, "writers");
+  } else if (close.step === "test-judge") {
+    // The failures live in the state, not in the work files: a resumed start removes those. The report is read only under a state without the field.
+    const failing = close.judging?.failing ?? readFindings(ctx.fs.readText(`${work}/review/tests.md`) ?? "").critical.filter((finding) => !isJudged(finding, close.judged ?? []));
+    delete close.judging;
+    if (word !== "DONE") {
+      // Not `DONE`: whatever it judged is ignored, `tests` stays `FAIL`, the run is not clean, every failure left is named.
+      const why = word === "STOPPED" ? "was stopped by the user" : `returned ${word}`;
+      note(ctx, `- tests | failing, the judging coder ${why}:`, ...failing.flatMap((finding) => under(finding)));
+      return enter(ctx, "writers");
+    }
+    note(ctx, ...decisionsOf(ctx, "notes/test-judge.md", close.notes));
+    const judged = judgedOf(ctx, "notes/test-judge.md");
+    if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
+    // The last report still stands: what no judgement covers is left.
+    const left = failing.filter((finding) => !isJudged(finding, close.judged ?? []));
+    if (left.length === 0) close.tests = "PASS";
+    else note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...left.flatMap((finding) => under(finding)));
     enter(ctx, "writers");
   } else if (close.step === "test-fix") {
     if (word !== "DONE") {

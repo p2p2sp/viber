@@ -40,7 +40,7 @@ export interface TaskRun {
 }
 
 // `writers` sends the memory, rules and QA writers together. `memory` and `rules` are the steps of a state written before it: resumed as `writers`.
-export type Step = "tasks" | "final-review" | "final-fix" | "tests" | "test-fix" | "writers" | "memory" | "rules" | "extensions" | "finalize" | "end";
+export type Step = "tasks" | "final-review" | "final-fix" | "tests" | "test-fix" | "test-judge" | "writers" | "memory" | "rules" | "extensions" | "finalize" | "end";
 
 export interface Close {
   step: Step;
@@ -61,6 +61,10 @@ export interface Close {
   notStarted?: string[];
   /** The failures the repair coder judged old, parallel or unstable, each `<test> | <kind> | <reason>`, once each over the rounds. Absent: none, or a state saved before it. */
   judged?: string[];
+  /** The tests every final test run reported failing, as `<test>` (the text before the `:` of a finding's fourth field), once each. Absent: none, or a state saved before it. */
+  seen?: string[];
+  /** Kept while the judgement of the run after the last repair round is awaited (step `test-judge`): `unseen` the failures sent to judge, `failing` every unjudged Critical line of that run, so a resume, whose start removes the work files, still has them. Absent: none awaited, or a state saved before it. */
+  judging?: { unseen: string[]; failing: string[] };
   /** True when a task is held or skipped: the run is summed up, never archived. */
   partial: boolean;
   /** The Critical findings of the final review, kept until its fix returns. */

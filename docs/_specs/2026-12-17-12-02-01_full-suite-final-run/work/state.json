@@ -102,7 +102,7 @@
         4
       ],
       "extra": [],
-      "sha": null,
+      "sha": "75a03b624be595f5c772ea060c5beb4e4f427e33",
       "fix": null,
       "previous": null,
       "report": "review/T5-2.md",
@@ -114,11 +114,11 @@
       ]
     },
     "6": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 0,
+      "seq": 4,
       "open": null,
       "after": [
         2,
@@ -128,11 +128,17 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T6-1.md",
+      "previous": "fix/T6-1.md",
+      "report": "review/T6-4.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | How a failure \"no earlier run reported\" is told | optional `close.seen` (state.json) keeps the test names (fourth field before the first `:`) of every final test run's findings; a state saved before it sees all as new.",
+        "- decision | The judging brief | step `test-judge`, id `test-judge.<n>`, `task-coder` sent with `spec:`, `fix: fix/tests-judge.md`, `base:`, `changes:`, `judge: only`, `notes: notes/test-judge.md`, `blocked:`; fails left are noted `- tests | failing after <round> repair rounds:`; a non-DONE return notes `- tests | failing, the judging coder returned <word>:`.",
+        "- decision | Existing tests changed | \"a repair round ... no new field\" ignores `seen`; the last-round failure test reports B in the first run so the earlier-reported path still closes by it.",
+        "- review | Critical by kind | DoD 1",
+        "- decision | Where the judged failures live across a resume (fix T6-1) | optional `close.judging` `{ unseen, failing }` set on entering `test-judge`, deleted at its return; `enter(\"test-judge\")` rewrites `fix/tests-judge.md` from it; `left` and the non-DONE note come from `failing` (every unjudged failure of that run, not only the ones sent), the report read only under a state without the field."
+      ]
     }
   },
   "close": {

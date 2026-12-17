@@ -18,6 +18,12 @@ describe("listOf", () => {
     assert.ok(listOf(fakeCtx({ fs: fakeFs({}), step: "test-fix" })).includes(`in_progress | ${FINAL_TEST_RUN}`));
   });
 
+  it("while the judgement after the last repair round is awaited: the final test run in progress, the final review completed", () => {
+    const entries = listOf(fakeCtx({ fs: fakeFs({}), step: "test-judge" }));
+    assert.ok(entries.includes(`in_progress | ${FINAL_TEST_RUN}`));
+    assert.ok(entries.includes("completed | Final review"));
+  });
+
   it("no config: the rules writer, no QA writer, no extensions", () => {
     assert.deepEqual(list(null), ["pending | Final review", "pending | Final test run", "pending | Update project memory", "pending | Update project rules", "pending | Finalize"]);
   });

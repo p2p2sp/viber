@@ -18,6 +18,7 @@ Build what the prompt's files name, then return. Never ask: the files are all th
 - `notes:` your notes file. One that exists holds an earlier attempt of this job: its work is in the tree, continue from it.
 - `blocked:` where a blocking reason goes. One that exists holds why an earlier attempt stopped: settle it this time by the rule under Limits.
 - `base:` and `changes:` on a test repair: the commit the build started from and the files it changed since.
+- `judge: only` on a test repair: the findings are failures no earlier test run reported, to judge and not repair.
 - `red:` the log of the red run, on a `TDD: required` task. Unused where the task writes no unit or composite test.
 
 ## Build
@@ -47,6 +48,7 @@ With `fix:` the work is in the tree.
   - parallel: a commit of another session on the branch since `base:` (not of this build: the files of `changes:` are this build's, `git log` tells the rest) changed what it needs, and no file of `changes:` can have caused it;
   - unstable: run the failed test once alone with no change to the code: it passes.
   Repair none of the three, and append for each one line `JUDGED | <test> | old|parallel|unstable | <reason>`, `<test>` as the finding names it (its test name, before the `:`).
+- With `judge: only`: judge every finding by those three rules and repair none, whichever way it is judged. The failed test run once alone is the only run, and it needs no `Verify`. Change no file of the project. A finding judged none of the three gets no line.
 
 ## Test runs
 

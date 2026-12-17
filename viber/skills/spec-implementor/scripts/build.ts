@@ -339,7 +339,31 @@
  *                       the outcome's `### Close` notes each as `- tests | not
  *                       repaired | <test> | <kind> | <reason>`, whatever `tests` is;
  *                       a failure not judged left after the last round leaves `FAIL`
- *                       as before.
+ *                       as before. The tests every final test run reported are kept
+ *                       in the optional `close.seen` (`<test>`, once each, read with
+ *                       `?? []`). A failure the run after the last repair round
+ *                       reports and no earlier run did, not judged, sends the
+ *                       step `test-judge` instead: one `viber:task-coder` (id
+ *                       `test-judge.<n>`, task list entry the Final test run)
+ *                       with `spec:`, `fix:` (`fix/tests-judge.md`, those
+ *                       failures only), `base:`, `changes:`, the line `judge:
+ *                       only`, `notes:` and `blocked:`: it judges each by the
+ *                       same three rules, notes `JUDGED | ...` lines the same
+ *                       way and changes no code. Returning `DONE`, the judged
+ *                       ones join `close.judged`; with no unjudged failure of
+ *                       the last report left `tests` is `PASS` (the run is clean,
+ *                       the failures listed as above), else `FAIL` with the
+ *                       failures left noted `- tests | failing after <round> repair
+ *                       rounds:`. Any other word notes `- tests | failing, the
+ *                       judging coder returned <word>:` and every unjudged
+ *                       failure of that run, `tests` stays `FAIL`. Either way the
+ *                       writers follow: no tester, no repair round, no commit.
+ *                       When every failure of that run was reported by an earlier
+ *                       one no coder is sent: the run closes by them as before.
+ *                       The failures sent and every unjudged one of that run are
+ *                       kept in the optional `close.judging` (`{ unseen, failing }`)
+ *                       until the return: a state saved at `test-judge` writes
+ *                       `fix/tests-judge.md` from it and sends the judgement again.
  *                       The word `STOPPED` of the repair coder (`test-fix`, the
  *                       user stopped it) notes `- tests | failing, the repair
  *                       coder was stopped by the user:` and the failures of

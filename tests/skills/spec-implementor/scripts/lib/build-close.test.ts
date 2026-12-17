@@ -677,7 +677,8 @@ describe("final tester", () => {
     assert.equal(ctx.state.close.step, "tests");
     assert.deepEqual(ctx.out[ctx.out.length - 1].lines, [`report: ${WORK}/review/tests.md`, `commands: ${WORK}/verify-commands.md`, `changes: ${WORK}/changes.md`]);
     assert.equal(fs.readText(`${WORK}/verify-commands.md`), first);
-    assert.deepEqual(Object.keys(ctx.state.close).sort(), keys);
+    // Changed on purpose: the tests a run reported are kept in `seen`, so a failure first shown after the last round is told.
+    assert.deepEqual(Object.keys(ctx.state.close).filter((key) => key !== "seen").sort(), keys);
   });
 
   it("each repair round: the tester is sent again with every Verify command and a change list written afresh, holding the repair's files", () => {
@@ -1021,8 +1022,9 @@ describe("final tester", () => {
       assert.equal(coders(ctx), 2);
     });
 
+    // Changed on purpose: the first run reports B too, so the run after the last round is closed by it; a failure first shown there is judged (test-judge).
     it("a failure not judged left after the last round: tests FAIL, the judged ones still listed, the failure noted alone", () => {
-      const { ctx, fs } = repaired(JUDGED_A);
+      const { ctx, fs } = repaired(JUDGED_A, `${A}${B}`);
       ctx.state.close.round = 2;
       fs.writeText(`${WORK}/review/tests.md`, `${A}${B}`);
       closeEvent(ctx, last(ctx), "FAIL", "");
@@ -1115,6 +1117,120 @@ describe("final tester", () => {
       closeEvent(ctx, "tests.1", "FAIL", "");
       assert.equal(ctx.state.close.round, 1);
       assert.equal(ctx.state.close.step, "test-fix");
+    });
+  });
+
+  describe("a failure that first shows after the last repair round", () => {
+    const A = "- Critical | tests/a.test.ts | Test | A old: boom | node --test a\n";
+    const B = "- Critical | tests/b.test.ts | Test | B new: boom | node --test b\n";
+    const C = "- Critical | tests/c.test.ts | Test | C other: boom | node --test c\n";
+    const last = (ctx: ReturnType<typeof fakeCtx>) => ctx.out[ctx.out.length - 1];
+    const coders = (ctx: ReturnType<typeof fakeCtx>) => ctx.out.filter((block) => block.agent === "viber:task-coder").length;
+    // Each report but the last is a final test run followed by a repair round; the last is the run after the last round.
+    const reached = (...reports: string[]) => {
+      const fs = fakeFs();
+      const git = fakeGit();
+      git.changesText = "M\tlib/x.ts";
+      const ctx = fakeCtx({ fs, git, step: "tests" });
+      ctx.state.close.open = ["tests.1"];
+      reports.forEach((report, index) => {
+        fs.writeText(`${WORK}/review/tests.md`, report);
+        closeEvent(ctx, last(ctx)?.id ?? "tests.1", "FAIL", "");
+        if (index < reports.length - 1) closeEvent(ctx, last(ctx).id, "DONE", "");
+      });
+      return { ctx, fs, git };
+    };
+    const judge = (ctx: ReturnType<typeof fakeCtx>, fs: ReturnType<typeof fakeFs>, word: string, notes = "") => {
+      fs.writeText(`${WORK}/notes/test-judge.md`, notes);
+      const before = ctx.git.commits.length;
+      const sent = ctx.out.length;
+      closeEvent(ctx, last(ctx).id, word, "");
+      return { commits: ctx.git.commits.length - before, sent: ctx.out.slice(sent) };
+    };
+
+    it("a failure no earlier run reported: the coder is sent once more with that failure only, judging and changing no code", () => {
+      const { ctx, fs } = reached(A, C, B);
+      assert.equal(ctx.state.close.round, 2);
+      assert.equal(ctx.state.close.step, "test-judge");
+      assert.equal(coders(ctx), 3);
+      const block = last(ctx);
+      assert.equal(block.agent, "viber:task-coder");
+      assert.match(block.id, /^test-judge\./);
+      assert.equal(fs.readText(`${WORK}/fix/tests-judge.md`), B);
+      assert.ok(block.lines.includes(`fix: ${WORK}/fix/tests-judge.md`));
+      assert.ok(block.lines.some((line) => line.startsWith("base: ")));
+      assert.ok(block.lines.includes("judge: only"));
+    });
+
+    it("every failure judged: the run is clean, the failure kept, the writers follow, no tester, no repair round, no commit", () => {
+      const { ctx, fs } = reached(A, C, B);
+      const { commits, sent } = judge(ctx, fs, "DONE", "JUDGED | B new | unstable | passes alone\n");
+      assert.equal(ctx.state.close.tests, "PASS");
+      assert.equal(ctx.state.close.round, 2);
+      assert.deepEqual(ctx.state.close.judged, ["B new | unstable | passes alone"]);
+      assert.equal(ctx.state.close.step, "writers");
+      assert.deepEqual(sent.map((block) => block.agent), ["viber:memory-writer"]);
+      assert.equal(commits, 0);
+    });
+
+    it("a failure it does not judge: tests FAIL, the failure named in the notes, the writers follow", () => {
+      const { ctx, fs } = reached(A, C, B);
+      judge(ctx, fs, "DONE", "");
+      assert.equal(ctx.state.close.tests, "FAIL");
+      assert.equal(ctx.state.close.step, "writers");
+      assert.ok(ctx.state.close.notes.includes(`  ${B.trim()}`));
+    });
+
+    it("a return other than DONE: tests FAIL, what it would have judged ignored, the failure named", () => {
+      const { ctx, fs } = reached(A, C, B);
+      const { commits } = judge(ctx, fs, "BLOCKED", "JUDGED | B new | unstable | passes alone\n");
+      assert.equal(ctx.state.close.tests, "FAIL");
+      assert.ok(!("judged" in ctx.state.close));
+      assert.equal(ctx.state.close.step, "writers");
+      assert.ok(ctx.state.close.notes.includes(`  ${B.trim()}`));
+      assert.equal(commits, 0);
+    });
+
+    it("another unjudged failure left beside the judged one: tests FAIL, only that one named", () => {
+      const { ctx, fs } = reached(A, A, `${A}${B}`);
+      judge(ctx, fs, "DONE", "JUDGED | B new | unstable | passes alone\n");
+      assert.equal(ctx.state.close.tests, "FAIL");
+      assert.ok(ctx.state.close.notes.includes(`  ${A.trim()}`));
+      assert.ok(!ctx.state.close.notes.includes(`  ${B.trim()}`));
+    });
+
+    it("every failure reported by an earlier run: the coder is not sent, the run closes by the failures left", () => {
+      const { ctx } = reached(A, A, A);
+      assert.equal(coders(ctx), 2);
+      assert.equal(ctx.state.close.tests, "FAIL");
+      assert.equal(ctx.state.close.step, "writers");
+      assert.deepEqual(ctx.state.close.notes, ["- tests | failing after 2 repair rounds:", `  ${A.trim()}`]);
+    });
+
+    it("a state saved while the judgement is awaited resumes by sending it again, not the tester", () => {
+      const ctx = fakeCtx({ step: "test-judge" });
+      closeStep(ctx);
+      assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:task-coder"]);
+      assert.match(ctx.out[0].id, /^test-judge\./);
+    });
+
+    it("a resumed state at test-judge with no work files: the fix file holds the failure again, a DONE judging nothing leaves tests FAIL", () => {
+      const { ctx: first } = reached(A, C, B);
+      // The start of a resume removes the review, fix and blocked files: only the state is left.
+      const fs = fakeFs();
+      const git = fakeGit();
+      git.changesText = "M\tlib/x.ts";
+      const ctx = fakeCtx({ fs, git, step: "test-judge" });
+      ctx.state.close = { ...structuredClone(first.state.close), open: [] };
+      closeStep(ctx);
+      const block = last(ctx);
+      assert.match(block.id, /^test-judge\./);
+      assert.ok(block.lines.includes(`fix: ${WORK}/fix/tests-judge.md`));
+      assert.equal(fs.readText(`${WORK}/fix/tests-judge.md`), B);
+      judge(ctx, fs, "DONE", "");
+      assert.equal(ctx.state.close.tests, "FAIL");
+      assert.equal(ctx.state.close.step, "writers");
+      assert.ok(ctx.state.close.notes.includes(`  ${B.trim()}`));
     });
   });
 
