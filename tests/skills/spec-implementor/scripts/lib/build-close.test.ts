@@ -7,7 +7,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { closeEvent, closeStep } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
+import { resultSentences } from "../../../../../viber/scripts/lib/final-test-run.ts";
+import { closeEvent, closeStep, missingOf, notStartedOf } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
 import { phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 import { fakeCtx, fakeFs, fakeGit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
@@ -1250,5 +1251,34 @@ describe("final tester", () => {
     assert.equal(ctx.out.length, sent);
     assert.equal(ctx.git.commits.length, commits);
     assert.equal(fs.readText(`${WORK}/fix/tests-1.md`), null);
+  });
+});
+
+describe("the three END sentences of the final test run's lists", () => {
+  it("are worded word for word, in this order, from the three lists", () => {
+    assert.deepEqual(
+      resultSentences({
+        missing: ["unit", "integration"],
+        notStarted: ["tests/Api.IntegrationTests | Docker is off", "npm run it | the start command fails"],
+        judged: ["A old | old | fails the same at base", "B new | unstable | passes alone"],
+      }),
+      [
+        "The root CLAUDE.md names no command for all unit and component tests and one package's integration tests.",
+        "Integration tests did not run: tests/Api.IntegrationTests (Docker is off); npm run it (the start command fails).",
+        "Failures not repaired: A old (old: fails the same at base); B new (unstable: passes alone).",
+      ],
+    );
+  });
+
+  it("name one missing kind alone and print nothing for an empty or absent list", () => {
+    assert.deepEqual(resultSentences({ missing: ["integration"] }), ["The root CLAUDE.md names no command for one package's integration tests."]);
+    assert.deepEqual(resultSentences({ missing: [], notStarted: [], judged: [] }), []);
+    assert.deepEqual(resultSentences({}), []);
+  });
+
+  it("are read from a tester's report by missingOf and notStartedOf", () => {
+    const report = "- Missing | unit | none named\n- Not started | tests/Api | Docker is off\n- Not started | tests/Api | Docker is off\n";
+    assert.deepEqual(missingOf(report), ["unit"]);
+    assert.deepEqual(notStartedOf(report), ["tests/Api | Docker is off"]);
   });
 });

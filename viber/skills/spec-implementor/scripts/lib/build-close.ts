@@ -7,6 +7,7 @@
  * it to the archive, a run with a held or skipped task too.
  */
 
+import { MISSING_COMMANDS, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { configPath, directoriesOf, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
@@ -21,17 +22,11 @@ const MAX_REPAIRS = 2;
 // The lines of a refused commit's output kept in the outcome: the cause stands at its top.
 const REFUSAL_LINES = 20;
 
-// The test commands the tester reports missing, as `- Missing | <kind> | <reason>` lines of its report: the kind and what END calls it.
-const MISSING: Array<[string, string]> = [
-  ["unit", "all unit and component tests"],
-  ["integration", "one package's integration tests"],
-];
-
-/** The kinds of the `- Missing | <kind> |` lines of a tester's report. */
-const missingOf = (report: string): string[] => MISSING.map(([kind]) => kind).filter((kind) => new RegExp(`^- Missing \\| ${kind}\\b`, "m").test(report));
+/** The kinds of the `- Missing | <kind> |` lines of a tester's report (MISSING_COMMANDS, the kinds END words). */
+export const missingOf = (report: string): string[] => MISSING_COMMANDS.map(([kind]) => kind).filter((kind) => new RegExp(`^- Missing \\| ${kind}\\b`, "m").test(report));
 
 /** The `- Not started | <module or command> | <reason>` lines of a tester's report as `<module or command> | <reason>`, each once. */
-const notStartedOf = (report: string): string[] => [...new Set([...report.matchAll(/^- Not started \| ([^|\n]*?) \| (.*\S)[ \t]*$/gm)].map((line) => `${line[1]} | ${line[2]}`))];
+export const notStartedOf = (report: string): string[] => [...new Set([...report.matchAll(/^- Not started \| ([^|\n]*?) \| (.*\S)[ \t]*$/gm)].map((line) => `${line[1]} | ${line[2]}`))];
 
 /** The test a judged entry `<test> | <kind> | <reason>` names. */
 const judgedTest = (entry: string): string => entry.slice(0, entry.indexOf(" | "));
@@ -217,12 +212,7 @@ function end(ctx: Ctx): void {
   if (close.tests === "FAIL") close.end.push("The tests fail.");
   if (close.tests === "UNKNOWN") close.end.push("The test result could not be read.");
   if (close.tests === "STOPPED") close.end.push("The user stopped the tests.");
-  const lacks = MISSING.filter(([kind]) => (close.missing ?? []).includes(kind)).map(([, what]) => what);
-  if (lacks.length > 0) close.end.push(`The root CLAUDE.md names no command for ${lacks.join(" and ")}.`);
-  const idle = (close.notStarted ?? []).map((each) => each.replace(/^(.*?) \| (.*)$/, "$1 ($2)"));
-  if (idle.length > 0) close.end.push(`Integration tests did not run: ${idle.join("; ")}.`);
-  const judged = (close.judged ?? []).map((each) => each.replace(/^(.*?) \| (.*?) \| (.*)$/, "$1 ($2: $3)"));
-  if (judged.length > 0) close.end.push(`Failures not repaired: ${judged.join("; ")}.`);
+  close.end.push(...resultSentences({ missing: close.missing, notStarted: close.notStarted, judged: close.judged }));
   const left = leftOf(ctx);
   if (left.length > 0) close.end.push(`Left uncommitted: ${left.join(", ")}`);
   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");

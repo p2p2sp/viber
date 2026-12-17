@@ -2,11 +2,17 @@
 
 ## Tasks
 
-- T1 - Share the Full flow's final-test parsers and sentences: todo
+- T1 - Share the Full flow's final-test parsers and sentences: done
 - T2 - Run the whole test list at the end of Simple and Direct: todo
 - T3 - List the final test run's results in the Simple flow: todo
 - T4 - Tell the Direct flow's user the final test run's results: todo
 - T5 - State one test scope for all three flows in every text: todo
+
+## Notes
+
+### T1
+
+- decision | where the missing-command table (kind and END name) lives | moved to final-test-run.ts as MISSING_COMMANDS, so resultSentences owns all three sentences; build-close.ts imports it for missingOf
 
 ## Phases
 

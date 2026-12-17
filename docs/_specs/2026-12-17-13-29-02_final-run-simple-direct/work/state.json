@@ -2,20 +2,22 @@
   "base": "c93f5917895ca1a4611e4e383d7222f19b254e52",
   "tasks": {
     "1": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [],
       "extra": [],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T1-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | where the missing-command table (kind and END name) lives | moved to final-test-run.ts as MISSING_COMMANDS, so resultSentences owns all three sentences; build-close.ts imports it for missingOf"
+      ]
     },
     "2": {
       "state": "todo",

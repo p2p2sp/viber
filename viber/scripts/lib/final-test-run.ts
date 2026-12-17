@@ -4,8 +4,12 @@
  * subject, the goal the Simple flow hands its coder for that run, the END
  * sentences after the run and after the fix of the findings, the commit line's
  * subject and the failed-step line. build-list.ts and simple-list.ts print the
- * subject; simple-run.ts prints the goal, the sentences and the two lines. No
- * import: the module is constants.
+ * subject; simple-run.ts prints the goal, the sentences and the two lines.
+ * Also the three END sentences of the lists a final test run leaves (the test
+ * commands the root CLAUDE.md lacks, the integration tests that did not run,
+ * the failures not repaired): resultSentences makes them for the Full flow's
+ * build-close.ts and for the Simple flow's script (R14, R15), so both print the
+ * same words. No import: the module is constants and pure functions.
  */
 
 export const FINAL_TEST_RUN = "Final test run";
@@ -24,3 +28,24 @@ export const TESTS_COMMIT = "The fixes of the final test run are";
 
 /** The failed-step line of the step `tests` that returned no `DONE` twice. */
 export const TESTS_FAILED = "The final test run did not finish after a second try.";
+
+/** The test commands a final test run may find missing: the kind of a `- Missing | <kind> |` line and what END calls it. */
+export const MISSING_COMMANDS: Array<[string, string]> = [
+  ["unit", "all unit and component tests"],
+  ["integration", "one package's integration tests"],
+];
+
+/**
+ * The three END sentences of the lists a final test run leaves, in this order, a sentence only for a list that holds an entry:
+ * `missing` the kinds of MISSING_COMMANDS, `notStarted` entries `<what> | <reason>`, `judged` entries `<test> | <kind> | <reason>`.
+ */
+export function resultSentences(lists: { missing?: string[]; notStarted?: string[]; judged?: string[] }): string[] {
+  const out: string[] = [];
+  const lacks = MISSING_COMMANDS.filter(([kind]) => (lists.missing ?? []).includes(kind)).map(([, what]) => what);
+  if (lacks.length > 0) out.push(`The root CLAUDE.md names no command for ${lacks.join(" and ")}.`);
+  const idle = (lists.notStarted ?? []).map((each) => each.replace(/^(.*?) \| (.*)$/, "$1 ($2)"));
+  if (idle.length > 0) out.push(`Integration tests did not run: ${idle.join("; ")}.`);
+  const judged = (lists.judged ?? []).map((each) => each.replace(/^(.*?) \| (.*?) \| (.*)$/, "$1 ($2: $3)"));
+  if (judged.length > 0) out.push(`Failures not repaired: ${judged.join("; ")}.`);
+  return out;
+}

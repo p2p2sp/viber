@@ -172,13 +172,18 @@ export const decisionsOf = (ctx: Ctx, file: string, known: string[]): string[] =
   ),
 ];
 
-/** The `JUDGED | <test> | <old|parallel|unstable> | <reason>` lines of a repair coder's notes file under <work> as `<test> | <kind> | <reason>`, each once. */
-export const judgedOf = (ctx: Ctx, file: string): string[] => [
-  ...new Set(
-    (ctx.fs.readText(`${ctx.work}/${file}`) ?? "")
-      .split(/\r?\n/)
-      .flatMap((line) => /^\s*(?:-\s*)?JUDGED\s*\|\s*(.*?)\s*\|\s*(old|parallel|unstable)\s*\|\s*(.*\S)/.exec(line)?.slice(1).join(" | ") ?? []),
-  ),
+/** The `JUDGED | <test> | <old|parallel|unstable> | <reason>` lines of a notes text as `<test> | <kind> | <reason>`, each once. */
+export const judgedIn = (text: string): string[] => [
+  ...new Set(text.split(/\r?\n/).flatMap((line) => /^\s*(?:-\s*)?JUDGED\s*\|\s*(.*?)\s*\|\s*(old|parallel|unstable)\s*\|\s*(.*\S)/.exec(line)?.slice(1).join(" | ") ?? [])),
+];
+
+/** The JUDGED lines of a repair coder's notes file under <work>. */
+export const judgedOf = (ctx: Ctx, file: string): string[] => judgedIn(ctx.fs.readText(`${ctx.work}/${file}`) ?? "");
+
+/** The outcome's `- tests | ...` lines of the lists a final test run leaves: `notStarted` entries `<what> | <reason>`, `judged` entries `<test> | <kind> | <reason>`. */
+export const testLines = (lists: { notStarted?: string[]; judged?: string[] }): string[] => [
+  ...(lists.notStarted ?? []).map((each) => `- tests | integration tests did not run | ${each}`),
+  ...(lists.judged ?? []).map((each) => `- tests | not repaired | ${each}`),
 ];
 
 export function renderOutcome(ctx: Ctx): string {
@@ -187,7 +192,7 @@ export function renderOutcome(ctx: Ctx): string {
   const out = [`# Outcome: ${ctx.title}`, ...issue, "", "## Tasks", ""];
   for (const task of ctx.tasks) out.push(`- T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
   const noted = ctx.tasks.filter((task) => runOf(ctx, task.num).notes.length > 0);
-  const closing = [...ctx.state.close.notes, ...(ctx.state.close.notStarted ?? []).map((each) => `- tests | integration tests did not run | ${each}`), ...(ctx.state.close.judged ?? []).map((each) => `- tests | not repaired | ${each}`)];
+  const closing = [...ctx.state.close.notes, ...testLines(ctx.state.close)];
   if (noted.length > 0 || closing.length > 0) out.push("", "## Notes");
   for (const task of noted) out.push("", `### T${task.num}`, "", ...runOf(ctx, task.num).notes);
   if (closing.length > 0) out.push("", "### Close", "", ...closing);

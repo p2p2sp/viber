@@ -1,0 +1,177 @@
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+index 4e03d4da..f6ab8601 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+@@ -7,7 +7,8 @@
+ 
+ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+-import { closeEvent, closeStep } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
++import { resultSentences } from "../../../../../viber/scripts/lib/final-test-run.ts";
++import { closeEvent, closeStep, missingOf, notStartedOf } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
+ import { phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+ import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
+ import { fakeCtx, fakeFs, fakeGit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+@@ -1252,3 +1253,32 @@ describe("final tester", () => {
+     assert.equal(fs.readText(`${WORK}/fix/tests-1.md`), null);
+   });
+ });
++
++describe("the three END sentences of the final test run's lists", () => {
++  it("are worded word for word, in this order, from the three lists", () => {
++    assert.deepEqual(
++      resultSentences({
++        missing: ["unit", "integration"],
++        notStarted: ["tests/Api.IntegrationTests | Docker is off", "npm run it | the start command fails"],
++        judged: ["A old | old | fails the same at base", "B new | unstable | passes alone"],
++      }),
++      [
++        "The root CLAUDE.md names no command for all unit and component tests and one package's integration tests.",
++        "Integration tests did not run: tests/Api.IntegrationTests (Docker is off); npm run it (the start command fails).",
++        "Failures not repaired: A old (old: fails the same at base); B new (unstable: passes alone).",
++      ],
++    );
++  });
++
++  it("name one missing kind alone and print nothing for an empty or absent list", () => {
++    assert.deepEqual(resultSentences({ missing: ["integration"] }), ["The root CLAUDE.md names no command for one package's integration tests."]);
++    assert.deepEqual(resultSentences({ missing: [], notStarted: [], judged: [] }), []);
++    assert.deepEqual(resultSentences({}), []);
++  });
++
++  it("are read from a tester's report by missingOf and notStartedOf", () => {
++    const report = "- Missing | unit | none named\n- Not started | tests/Api | Docker is off\n- Not started | tests/Api | Docker is off\n";
++    assert.deepEqual(missingOf(report), ["unit"]);
++    assert.deepEqual(notStartedOf(report), ["tests/Api | Docker is off"]);
++  });
++});
+diff --git a/viber/scripts/lib/final-test-run.ts b/viber/scripts/lib/final-test-run.ts
+index 596d9c07..a0addc28 100644
+--- a/viber/scripts/lib/final-test-run.ts
++++ b/viber/scripts/lib/final-test-run.ts
+@@ -4,8 +4,12 @@
+  * subject, the goal the Simple flow hands its coder for that run, the END
+  * sentences after the run and after the fix of the findings, the commit line's
+  * subject and the failed-step line. build-list.ts and simple-list.ts print the
+- * subject; simple-run.ts prints the goal, the sentences and the two lines. No
+- * import: the module is constants.
++ * subject; simple-run.ts prints the goal, the sentences and the two lines.
++ * Also the three END sentences of the lists a final test run leaves (the test
++ * commands the root CLAUDE.md lacks, the integration tests that did not run,
++ * the failures not repaired): resultSentences makes them for the Full flow's
++ * build-close.ts and for the Simple flow's script (R14, R15), so both print the
++ * same words. No import: the module is constants and pure functions.
+  */
+ 
+ export const FINAL_TEST_RUN = "Final test run";
+@@ -24,3 +28,24 @@ export const TESTS_COMMIT = "The fixes of the final test run are";
+ 
+ /** The failed-step line of the step `tests` that returned no `DONE` twice. */
+ export const TESTS_FAILED = "The final test run did not finish after a second try.";
++
++/** The test commands a final test run may find missing: the kind of a `- Missing | <kind> |` line and what END calls it. */
++export const MISSING_COMMANDS: Array<[string, string]> = [
++  ["unit", "all unit and component tests"],
++  ["integration", "one package's integration tests"],
++];
++
++/**
++ * The three END sentences of the lists a final test run leaves, in this order, a sentence only for a list that holds an entry:
++ * `missing` the kinds of MISSING_COMMANDS, `notStarted` entries `<what> | <reason>`, `judged` entries `<test> | <kind> | <reason>`.
++ */
++export function resultSentences(lists: { missing?: string[]; notStarted?: string[]; judged?: string[] }): string[] {
++  const out: string[] = [];
++  const lacks = MISSING_COMMANDS.filter(([kind]) => (lists.missing ?? []).includes(kind)).map(([, what]) => what);
++  if (lacks.length > 0) out.push(`The root CLAUDE.md names no command for ${lacks.join(" and ")}.`);
++  const idle = (lists.notStarted ?? []).map((each) => each.replace(/^(.*?) \| (.*)$/, "$1 ($2)"));
++  if (idle.length > 0) out.push(`Integration tests did not run: ${idle.join("; ")}.`);
++  const judged = (lists.judged ?? []).map((each) => each.replace(/^(.*?) \| (.*?) \| (.*)$/, "$1 ($2: $3)"));
++  if (judged.length > 0) out.push(`Failures not repaired: ${judged.join("; ")}.`);
++  return out;
++}
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-close.ts b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+index d6327e81..cf9e8722 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+@@ -7,6 +7,7 @@
+  * it to the archive, a run with a held or skipped task too.
+  */
+ 
++import { MISSING_COMMANDS, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
+ import { configPath, directoriesOf, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
+ import { fixText, readFindings } from "./build-findings.ts";
+ import { hintLines } from "./build-hint.ts";
+@@ -21,17 +22,11 @@ const MAX_REPAIRS = 2;
+ // The lines of a refused commit's output kept in the outcome: the cause stands at its top.
+ const REFUSAL_LINES = 20;
+ 
+-// The test commands the tester reports missing, as `- Missing | <kind> | <reason>` lines of its report: the kind and what END calls it.
+-const MISSING: Array<[string, string]> = [
+-  ["unit", "all unit and component tests"],
+-  ["integration", "one package's integration tests"],
+-];
+-
+-/** The kinds of the `- Missing | <kind> |` lines of a tester's report. */
+-const missingOf = (report: string): string[] => MISSING.map(([kind]) => kind).filter((kind) => new RegExp(`^- Missing \\| ${kind}\\b`, "m").test(report));
++/** The kinds of the `- Missing | <kind> |` lines of a tester's report (MISSING_COMMANDS, the kinds END words). */
++export const missingOf = (report: string): string[] => MISSING_COMMANDS.map(([kind]) => kind).filter((kind) => new RegExp(`^- Missing \\| ${kind}\\b`, "m").test(report));
+ 
+ /** The `- Not started | <module or command> | <reason>` lines of a tester's report as `<module or command> | <reason>`, each once. */
+-const notStartedOf = (report: string): string[] => [...new Set([...report.matchAll(/^- Not started \| ([^|\n]*?) \| (.*\S)[ \t]*$/gm)].map((line) => `${line[1]} | ${line[2]}`))];
++export const notStartedOf = (report: string): string[] => [...new Set([...report.matchAll(/^- Not started \| ([^|\n]*?) \| (.*\S)[ \t]*$/gm)].map((line) => `${line[1]} | ${line[2]}`))];
+ 
+ /** The test a judged entry `<test> | <kind> | <reason>` names. */
+ const judgedTest = (entry: string): string => entry.slice(0, entry.indexOf(" | "));
+@@ -217,12 +212,7 @@ function end(ctx: Ctx): void {
+   if (close.tests === "FAIL") close.end.push("The tests fail.");
+   if (close.tests === "UNKNOWN") close.end.push("The test result could not be read.");
+   if (close.tests === "STOPPED") close.end.push("The user stopped the tests.");
+-  const lacks = MISSING.filter(([kind]) => (close.missing ?? []).includes(kind)).map(([, what]) => what);
+-  if (lacks.length > 0) close.end.push(`The root CLAUDE.md names no command for ${lacks.join(" and ")}.`);
+-  const idle = (close.notStarted ?? []).map((each) => each.replace(/^(.*?) \| (.*)$/, "$1 ($2)"));
+-  if (idle.length > 0) close.end.push(`Integration tests did not run: ${idle.join("; ")}.`);
+-  const judged = (close.judged ?? []).map((each) => each.replace(/^(.*?) \| (.*?) \| (.*)$/, "$1 ($2: $3)"));
+-  if (judged.length > 0) close.end.push(`Failures not repaired: ${judged.join("; ")}.`);
++  close.end.push(...resultSentences({ missing: close.missing, notStarted: close.notStarted, judged: close.judged }));
+   const left = leftOf(ctx);
+   if (left.length > 0) close.end.push(`Left uncommitted: ${left.join(", ")}`);
+   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-state.ts b/viber/skills/spec-implementor/scripts/lib/build-state.ts
+index 305dd4ef..8a0f87ce 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-state.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-state.ts
+@@ -172,13 +172,18 @@ export const decisionsOf = (ctx: Ctx, file: string, known: string[]): string[] =
+   ),
+ ];
+ 
+-/** The `JUDGED | <test> | <old|parallel|unstable> | <reason>` lines of a repair coder's notes file under <work> as `<test> | <kind> | <reason>`, each once. */
+-export const judgedOf = (ctx: Ctx, file: string): string[] => [
+-  ...new Set(
+-    (ctx.fs.readText(`${ctx.work}/${file}`) ?? "")
+-      .split(/\r?\n/)
+-      .flatMap((line) => /^\s*(?:-\s*)?JUDGED\s*\|\s*(.*?)\s*\|\s*(old|parallel|unstable)\s*\|\s*(.*\S)/.exec(line)?.slice(1).join(" | ") ?? []),
+-  ),
++/** The `JUDGED | <test> | <old|parallel|unstable> | <reason>` lines of a notes text as `<test> | <kind> | <reason>`, each once. */
++export const judgedIn = (text: string): string[] => [
++  ...new Set(text.split(/\r?\n/).flatMap((line) => /^\s*(?:-\s*)?JUDGED\s*\|\s*(.*?)\s*\|\s*(old|parallel|unstable)\s*\|\s*(.*\S)/.exec(line)?.slice(1).join(" | ") ?? [])),
++];
++
++/** The JUDGED lines of a repair coder's notes file under <work>. */
++export const judgedOf = (ctx: Ctx, file: string): string[] => judgedIn(ctx.fs.readText(`${ctx.work}/${file}`) ?? "");
++
++/** The outcome's `- tests | ...` lines of the lists a final test run leaves: `notStarted` entries `<what> | <reason>`, `judged` entries `<test> | <kind> | <reason>`. */
++export const testLines = (lists: { notStarted?: string[]; judged?: string[] }): string[] => [
++  ...(lists.notStarted ?? []).map((each) => `- tests | integration tests did not run | ${each}`),
++  ...(lists.judged ?? []).map((each) => `- tests | not repaired | ${each}`),
+ ];
+ 
+ export function renderOutcome(ctx: Ctx): string {
+@@ -187,7 +192,7 @@ export function renderOutcome(ctx: Ctx): string {
+   const out = [`# Outcome: ${ctx.title}`, ...issue, "", "## Tasks", ""];
+   for (const task of ctx.tasks) out.push(`- T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
+   const noted = ctx.tasks.filter((task) => runOf(ctx, task.num).notes.length > 0);
+-  const closing = [...ctx.state.close.notes, ...(ctx.state.close.notStarted ?? []).map((each) => `- tests | integration tests did not run | ${each}`), ...(ctx.state.close.judged ?? []).map((each) => `- tests | not repaired | ${each}`)];
++  const closing = [...ctx.state.close.notes, ...testLines(ctx.state.close)];
+   if (noted.length > 0 || closing.length > 0) out.push("", "## Notes");
+   for (const task of noted) out.push("", `### T${task.num}`, "", ...runOf(ctx, task.num).notes);
+   if (closing.length > 0) out.push("", "### Close", "", ...closing);
