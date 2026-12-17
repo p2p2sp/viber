@@ -59,6 +59,8 @@ export interface Close {
   missing?: string[];
   /** The integration tests the last final test run could not start, each `<module or command> | <reason>`. Absent: none, or a state saved before it. */
   notStarted?: string[];
+  /** The failures the repair coder judged old, parallel or unstable, each `<test> | <kind> | <reason>`, once each over the rounds. Absent: none, or a state saved before it. */
+  judged?: string[];
   /** True when a task is held or skipped: the run is summed up, never archived. */
   partial: boolean;
   /** The Critical findings of the final review, kept until its fix returns. */
@@ -166,13 +168,22 @@ export const decisionsOf = (ctx: Ctx, file: string, known: string[]): string[] =
   ),
 ];
 
+/** The `JUDGED | <test> | <old|parallel|unstable> | <reason>` lines of a repair coder's notes file under <work> as `<test> | <kind> | <reason>`, each once. */
+export const judgedOf = (ctx: Ctx, file: string): string[] => [
+  ...new Set(
+    (ctx.fs.readText(`${ctx.work}/${file}`) ?? "")
+      .split(/\r?\n/)
+      .flatMap((line) => /^\s*(?:-\s*)?JUDGED\s*\|\s*(.*?)\s*\|\s*(old|parallel|unstable)\s*\|\s*(.*\S)/.exec(line)?.slice(1).join(" | ") ?? []),
+  ),
+];
+
 export function renderOutcome(ctx: Ctx): string {
   // The issue travels in the outcome: the agent of the next phase reads it from there.
   const issue = ctx.issue === null ? [] : ["", `Issue: ${/^\d+$/.test(ctx.issue) ? `#${ctx.issue}` : ctx.issue}`];
   const out = [`# Outcome: ${ctx.title}`, ...issue, "", "## Tasks", ""];
   for (const task of ctx.tasks) out.push(`- T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
   const noted = ctx.tasks.filter((task) => runOf(ctx, task.num).notes.length > 0);
-  const closing = [...ctx.state.close.notes, ...(ctx.state.close.notStarted ?? []).map((each) => `- tests | integration tests did not run | ${each}`)];
+  const closing = [...ctx.state.close.notes, ...(ctx.state.close.notStarted ?? []).map((each) => `- tests | integration tests did not run | ${each}`), ...(ctx.state.close.judged ?? []).map((each) => `- tests | not repaired | ${each}`)];
   if (noted.length > 0 || closing.length > 0) out.push("", "## Notes");
   for (const task of noted) out.push("", `### T${task.num}`, "", ...runOf(ctx, task.num).notes);
   if (closing.length > 0) out.push("", "### Close", "", ...closing);

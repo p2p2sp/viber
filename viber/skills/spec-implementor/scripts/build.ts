@@ -324,6 +324,22 @@
  *                       `- tests | stopped by the user`, opens no repair round
  *                       and enters the writers: such a run is clean like one
  *                       with `SKIP`, and `END` says `The user stopped the tests.`.
+ *                       A repair coder (`test-fix`, returning `DONE`) judges each
+ *                       failure old, parallel or unstable and notes for each one line
+ *                       `JUDGED | <test> | old|parallel|unstable | <reason>` in its
+ *                       `notes:` file instead of repairing it, `<test>` as the finding
+ *                       names it (the text before the `:` of its fourth field). The
+ *                       script keeps the lines in the optional `close.judged` (each
+ *                       `<test> | <kind> | <reason>`, once over the rounds, read
+ *                       with `?? []`); the next tester report's findings of those
+ *                       tests are dropped from the next `fix:` file and, with no
+ *                       other failure, no repair round opens and `tests` is `PASS`:
+ *                       the run is clean. `END` says once, after the test sentences,
+ *                       `Failures not repaired: <test> (<kind>: <reason>); ...`, and
+ *                       the outcome's `### Close` notes each as `- tests | not
+ *                       repaired | <test> | <kind> | <reason>`, whatever `tests` is;
+ *                       a failure not judged left after the last round leaves `FAIL`
+ *                       as before.
  *                       The word `STOPPED` of the repair coder (`test-fix`, the
  *                       user stopped it) notes `- tests | failing, the repair
  *                       coder was stopped by the user:` and the failures of

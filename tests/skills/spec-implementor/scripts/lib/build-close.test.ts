@@ -973,6 +973,151 @@ describe("final tester", () => {
     });
   });
 
+  describe("failures judged old, parallel or unstable", () => {
+    const A = "- Critical | tests/a.test.ts | Test | A old: boom | node --test a\n";
+    const B = "- Critical | tests/b.test.ts | Test | B new: boom | node --test b\n";
+    const JUDGED_A = "JUDGED | A old | old | fails the same at base\n";
+    const coders = (ctx: ReturnType<typeof fakeCtx>) => ctx.out.filter((block) => block.agent === "viber:task-coder").length;
+    const last = (ctx: ReturnType<typeof fakeCtx>) => ctx.out[ctx.out.length - 1].id;
+    // Round 1 on the failure A, its coder judged by `notes`, the tester sent again.
+    const repaired = (notes: string, report = A) => {
+      const fs = fakeFs({ [`${WORK}/review/tests.md`]: report, [`${WORK}/notes/test-fix.md`]: notes });
+      const git = fakeGit();
+      git.changesText = "M\tlib/x.ts";
+      const ctx = fakeCtx({ fs, git, step: "tests" });
+      ctx.state.close.open = ["tests.1"];
+      closeEvent(ctx, "tests.1", "FAIL", "");
+      closeEvent(ctx, last(ctx), "DONE", "");
+      return { ctx, fs };
+    };
+
+    it("the next run failing on judged failures only: no further round, tests PASS, the writers entered, the failure kept", () => {
+      const { ctx, fs } = repaired(JUDGED_A);
+      assert.equal(ctx.state.close.step, "tests");
+      fs.writeText(`${WORK}/review/tests.md`, A);
+      closeEvent(ctx, last(ctx), "FAIL", "");
+      assert.equal(coders(ctx), 1);
+      assert.equal(ctx.state.close.round, 1);
+      assert.equal(ctx.state.close.tests, "PASS");
+      assert.equal(ctx.state.close.step, "writers");
+      assert.deepEqual(ctx.state.close.judged, ["A old | old | fails the same at base"]);
+    });
+
+    it("the judged failures stay listed when the next run returns PASS", () => {
+      const { ctx, fs } = repaired(JUDGED_A);
+      fs.writeText(`${WORK}/review/tests.md`, "");
+      closeEvent(ctx, last(ctx), "PASS", "");
+      assert.equal(ctx.state.close.tests, "PASS");
+      assert.deepEqual(ctx.state.close.judged, ["A old | old | fails the same at base"]);
+    });
+
+    it("a failure not judged opens the next round, its fix file without the judged ones", () => {
+      const { ctx, fs } = repaired(JUDGED_A);
+      fs.writeText(`${WORK}/review/tests.md`, `${A}${B}`);
+      closeEvent(ctx, last(ctx), "FAIL", "");
+      assert.equal(ctx.state.close.round, 2);
+      assert.equal(ctx.state.close.step, "test-fix");
+      assert.equal(fs.readText(`${WORK}/fix/tests-2.md`), B);
+      assert.equal(coders(ctx), 2);
+    });
+
+    it("a failure not judged left after the last round: tests FAIL, the judged ones still listed, the failure noted alone", () => {
+      const { ctx, fs } = repaired(JUDGED_A);
+      ctx.state.close.round = 2;
+      fs.writeText(`${WORK}/review/tests.md`, `${A}${B}`);
+      closeEvent(ctx, last(ctx), "FAIL", "");
+      assert.equal(ctx.state.close.tests, "FAIL");
+      assert.equal(ctx.state.close.step, "writers");
+      assert.deepEqual(ctx.state.close.notes, ["- tests | failing after 2 repair rounds:", `  ${B.trim()}`]);
+      assert.deepEqual(ctx.state.close.judged, ["A old | old | fails the same at base"]);
+    });
+
+    it("each judged failure once whatever the rounds that reported it, each kind read, a line with another kind ignored", () => {
+      const notes = `${JUDGED_A}- JUDGED | B new | unstable | passes alone\nJUDGED | A old | old | fails the same at base\nJUDGED | C | odd | no kind\n`;
+      const { ctx, fs } = repaired(notes);
+      assert.deepEqual(ctx.state.close.judged, ["A old | old | fails the same at base", "B new | unstable | passes alone"]);
+      fs.writeText(`${WORK}/review/tests.md`, `${A}${B}`);
+      closeEvent(ctx, last(ctx), "FAIL", "");
+      const lines = renderOutcome(ctx).split("\n");
+      assert.deepEqual(lines.filter((line) => line.includes("A old")), ["- tests | not repaired | A old | old | fails the same at base"]);
+      assert.deepEqual(lines.filter((line) => line.includes("B new")), ["- tests | not repaired | B new | unstable | passes alone"]);
+    });
+
+    it("a repair coder that did not return DONE judges nothing", () => {
+      const fs = fakeFs({ [`${WORK}/review/tests.md`]: A, [`${WORK}/notes/test-fix.md`]: JUDGED_A });
+      const ctx = fakeCtx({ fs, step: "tests" });
+      ctx.state.close.open = ["tests.1"];
+      closeEvent(ctx, "tests.1", "FAIL", "");
+      closeEvent(ctx, last(ctx), "BLOCKED", "");
+      assert.ok(!("judged" in ctx.state.close));
+    });
+
+    const ending = (judged: string[] | undefined, tests = "PASS") => {
+      const yaml = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n";
+      const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n\n## Tasks\n\n## Phases\n\n### P1 - One\n", [`${ROOT}/.claude/viber.yml`]: yaml });
+      const git = fakeGit();
+      git.branchName = "feature/12-thing";
+      const ctx = fakeCtx({ fs, git, step: "finalize" });
+      ctx.state.close.open = ["finalize.1"];
+      ctx.state.close.tests = tests;
+      if (judged !== undefined) ctx.state.close.judged = judged;
+      closeEvent(ctx, "finalize.1", "DONE", "");
+      return { end: ctx.state.close.end, outcome: fs.files.get(`${ROOT}/docs/specs/run1/outcome.md`) ?? "" };
+    };
+    const JUDGED = ["A old | old | fails the same at base", "B new | unstable | passes alone"];
+    const said = (end: string[]) => end.filter((line) => line.includes("A old"));
+
+    it("a clean run: END lists each judged failure with its kind and reason, no `The tests fail.`, the phase built, the hint last", () => {
+      const { end, outcome } = ending(JUDGED);
+      assert.deepEqual(said(end), ["Failures not repaired: A old (old: fails the same at base); B new (unstable: passes alone)."]);
+      assert.ok(end.indexOf(said(end)[0]) < end.indexOf("Outcome: docs/specs/run1/outcome.md"));
+      assert.ok(!end.includes("The tests fail."));
+      assert.match(outcome, /^### P1 - One \(built\)$/m);
+      assert.equal(end.at(-1), "/viber:pr-create");
+    });
+
+    it("a run with a failure left: `The tests fail.` and the intent line as today, the judged ones listed", () => {
+      const { end, outcome } = ending(JUDGED, "FAIL");
+      assert.ok(end.includes("The tests fail."));
+      assert.equal(said(end).length, 1);
+      assert.equal(end.at(-1), "/viber:intent docs/specs/run1/outcome.md");
+      assert.doesNotMatch(outcome, /\(built\)/);
+    });
+
+    it("the outcome notes each one under Close", () => {
+      const ctx = fakeCtx();
+      ctx.state.close.judged = JUDGED;
+      assert.match(renderOutcome(ctx), /### Close\n\n- tests \| not repaired \| A old \| old \| fails the same at base\n- tests \| not repaired \| B new \| unstable \| passes alone\n/);
+    });
+
+    it("a state saved without the field: no line, and a repair resumes and closes", () => {
+      assert.deepEqual(said(ending(undefined).end), []);
+      assert.deepEqual(said(ending([]).end), []);
+      assert.ok(!renderOutcome(fakeCtx()).includes("not repaired"));
+      const fs = fakeFs({ [`${WORK}/review/tests.md`]: A, [`${WORK}/notes/test-fix.md`]: JUDGED_A });
+      const git = fakeGit();
+      git.changesText = "M\tlib/x.ts";
+      const ctx = fakeCtx({ fs, git, step: "test-fix" });
+      ctx.state.close.open = ["test-fix.2"];
+      ctx.state.close.round = 1;
+      ctx.state.close.tests = "FAIL";
+      closeEvent(ctx, "test-fix.2", "DONE", "");
+      fs.writeText(`${WORK}/review/tests.md`, A);
+      closeEvent(ctx, last(ctx), "FAIL", "");
+      assert.equal(ctx.state.close.tests, "PASS");
+      assert.equal(ctx.state.close.step, "writers");
+    });
+
+    it("a state saved at the step tests without the field: a failure not judged opens the round as before", () => {
+      const fs = fakeFs({ [`${WORK}/review/tests.md`]: A });
+      const ctx = fakeCtx({ fs, step: "tests" });
+      ctx.state.close.open = ["tests.1"];
+      closeEvent(ctx, "tests.1", "FAIL", "");
+      assert.equal(ctx.state.close.round, 1);
+      assert.equal(ctx.state.close.step, "test-fix");
+    });
+  });
+
   it("a second return of an id already taken changes nothing: the state, the sends and the commits stay as the first call left them", () => {
     const fs = fakeFs();
     const ctx = fakeCtx({ fs, step: "tests" });

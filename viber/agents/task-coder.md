@@ -42,7 +42,11 @@ With `fix:` the work is in the tree.
 - Fix against the `DoD.<k>`, `R<n>` or `D<n>` the finding cites, not against its last field alone.
 - A finding that code you read or a command you ran proves wrong: leave the code, and append to `notes:` one line `DISPUTE | <the finding's place> | <the proof>`.
 - With `task:` run `Verify` after the fixes. With `spec:` run the tests the findings name. Both by `## Test runs`.
-- With `base:`: a failing test the diff from `base:` cannot have caused predates the build. Leave it, and append `PRE-EXISTING | <test> | <why>` to `notes:`.
+- With `base:`, before repairing a failure judge it, in doubt it is new and is repaired:
+  - old: the changes since `base:` cannot have caused it;
+  - parallel: a commit of another session on the branch since `base:` (not of this build: the files of `changes:` are this build's, `git log` tells the rest) changed what it needs, and no file of `changes:` can have caused it;
+  - unstable: run the failed test once alone with no change to the code: it passes.
+  Repair none of the three, and append for each one line `JUDGED | <test> | old|parallel|unstable | <reason>`, `<test>` as the finding names it (its test name, before the `:`).
 
 ## Test runs
 

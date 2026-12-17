@@ -1,0 +1,319 @@
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 0b1e75ef..9d8698b2 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -47,6 +47,7 @@ Unit and component tests: `node --test "tests/**/*.test.ts"` from the repo root
+ - `spec-implementor` only relays: `build.sh` owns the task loop and the close (state in `docs/<runs>/<run>/work/state.json`, committed with every commit of the run), prints a `TASKS` block (`<status> | <subject>` lines from `lib/build-list.ts`, which the skill mirrors with the task-list tools and deletes at the end), then `DISPATCH: <agent> | id: <id> [| model: <m>]` blocks, `WAIT` or `END`, and takes each return as `<id> <WORD> [<FILES>]`. Free text travels in files only.
+ - Change together, in `build.ts`'s header, the skill and the agents: the block format, a body label, a return line, and the review report line (`- Critical | <place> | <kind> | <what> | <fix>`, `- Minor | ...`) that `lib/build-findings.ts` cuts.
+ - `decisionsOf` (`lib/build-state.ts`) copies each `DECISION | <open> | <chosen>` line of a coder's notes file into the outcome's `## Notes` as `- decision | ...`: the work directory is gone at the end. Change the line in `task-coder`, `decisionsOf` and the header of `build.ts` together.
++- The `JUDGED | <test> | old|parallel|unstable | <reason>` line of the test repair coder's notes (`judgedOf` in `lib/build-state.ts`, kept in the optional `close.judged`) lists a failure that predates the build, comes from a parallel session or is unstable: it is not repaired, `END` lists it (`Failures not repaired:`) and the outcome's `### Close` too, and a final test run failing on such tests only leaves the run clean (`tests` `PASS`, its phase ` (built)`); a failure not judged left after the last round leaves it not clean. Change the line in `task-coder`, `lib/build-close.ts`, `lib/build-state.ts` and the header of `build.ts` together.
+ - `build.ts` imports across skills: the planner's `lib/plan-parse.ts`, `lib/plan-order.ts` and `lib/adapters/tree.ts`, the commit skill's `lib/adapters/git-write.ts`, the memory skill's `lib/memory-file.ts`. It reads the `Spec:` line `plan.sh land` writes; the skill reads the `Plan:` line.
+ - Simple flow: `intent` or `fixer` -> `simple-plan` (one dispatch of `simple-reviewer` before `ExitPlanMode`) -> `simple-implementor` -> `simple.sh` -> `simple-coder`, one `viber:commit` call after each coder step that left a path (a stage, the final test run, the fix of the findings), then `memory-writer` and `rules-writer`, then the agents of `build.extensions` step by step as the build runs them (the outcome is written before the first one sent), then `finalizer` (`plan:`, `outcome:`, `changes:`, `deviations:`) on `docs/<specifications>/<stamp>_<slug>/outcome.md`, and one `viber:commit` call for the writers' files, the files the extensions reported and that outcome. A run closed in full with no phase left, on a branch matching a type of the `branching:` group, ends `END` on the `/viber:pr-create` hint with the plan's issue only when its `Issue:` value is one reference (`hintIssueOf` in `lib/simple-run.ts`, `lib/build-hint.ts`), a stopped final test run or fix included; a run with the `/viber:intent` line has none. The outcome carries the plan's `Issue:` line and `## Phases` section; a full close appends ` (built)` to the current phase and, with a phase left, `END` ends on `/viber:intent <outcome>`. The script commits nothing, it only names the paths and reads HEAD. The review is handed `base` (HEAD at `start`) as `git diff <base>`, the writers' change lists open with `git diff --name-status <base> HEAD`. A file that differed from HEAD at `start` (`before`) is never committed. A coder's `BLOCKED` or lost return sends the step once more; a second one closes the run with no question: what the step left is committed, no later step, writer or extension runs, the outcome gets `## Unfinished` and no ` (built)`, and `END` ends on `/viber:intent <outcome>`. `intent` states an unverified fact under `Assumed`, `simple-plan` writes it as a line `Assumed: <fact>` and `implementor` as `assumed:`: `simple-coder` may break one for its goal and names it, like each choice the plan left open, in `DEVIATION:` and in the `deviations:` file, which `END` prints under `Settled by the build, off the plan:`. `simple-plan` writes `Plan: <path>`, the facts (an `Issue:` line among them, and a `Mockup: <path>` line from the last `Mockup:` line of the conversation, the one path under a git-ignored directory a plan may name, which `simple-reviewer` does not count), an optional `## Phases`, then `## <n>. <goal>` stages with optional `Files:` lines, which `lib/simple-stages.ts` reads. Before `ExitPlanMode`, `simple-plan` dispatches `viber:simple-reviewer` once per plan with the lines `plan:` and `report: .temp/viber/<session-id>/simple-plan/review.md`; its return holds `VERDICT: PASS | FAIL` and `REVIEW: <path>`. On `PASS` the skill reads nothing more; on `FAIL` it reads the review file of its own agent and fixes the plan once, which is the one exception to the rule that a skill never reads its sub-agents' output (the Simple flow has no writer agent and the session itself writes the plan, so the review file is the agent's own, since plan mode lets an agent write only to its own file). Change together, in the `simple-plan` skill and the `simple-reviewer` agent: the lines `plan:`, `report:`, `VERDICT: PASS | FAIL`, `REVIEW:` and the directory `.temp/viber/<session-id>/simple-plan/`. Change together, in `simple.ts`'s header, `lib/simple-run.ts`, the skill and the agents: the call `start`, the blocks `TASKS`, `DISPATCH:`, `SKILL: code-review`, `SKILL: viber:commit`, `WAIT`, `END`, the line `<step> did not finish after a second try.` and the outcome section `## Unfinished` (the finalizer reads it), the body labels `plan:`, `stage:`, `changed:`, `blocked:`, `deviations:`, `findings:`, `goal:`, `take off:`, `outcome:`, `changes:`, `mockup:`, the lines `Assumed:`, `Mockup:`, `Test:` (the fixer's failing test, left out of `before` on `start` so a stage commit takes it; the commit of R15 of the branch question, `before-build.md` step 8, leaves it out the same way), `DEVIATION:` and `cannot read the mockup: <path>`, the file name `prototype.html`, the return words `DONE`, `BLOCKED`, `STOPPED`, `FOUND`, `LOST`, `UPDATED`, `NONE` and the work directory `.temp/viber/<session-id>/simple/`. Change together, in `viber/scripts/lib/final-test-run.ts` and the files that import it (`build-list.ts`, `simple-list.ts`, `simple-run.ts`): the subject `Final test run`, the goal of the step `tests`, its END sentences and the two lines of the step `tests`.
+ - Direct flow: `intent` -> `implementor` -> `simple-coder`, in the same session, no plan, no review, then `direct.sh` (`start`, `done`, `committed`; state in `.temp/viber/<session-id>/direct/`) and one `viber:commit` call, after a stage `BLOCKED` twice too. `implementor` adds `mockup: <path>` to every stage prompt from the last `Mockup:` line of the conversation, no copy; `direct.sh` knows no mockup. `implementor` hands `done` the word `BLOCKED` after a second `BLOCKED` of a stage or of the final test run, then each issue the change resolves, in the order of the conversation (`done "<FILES>" ["BLOCKED"] ["<issue>" ...]`): on a branch matching a type of the `branching:` group and with no `BLOCKED`, `END` ends on the `/viber:pr-create` hint with those issues (`lib/build-hint.ts`), printed by `done` itself when nothing is left to commit. Change a `simple-coder` label or return line in both `lib/simple-run.ts` and `implementor`; change the `direct.sh` lines `STARTED`, `SKILL: viber:commit` and `END` in `direct.ts`'s header, `lib/direct-run.ts` and the skill together.
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+index a838769b..b823b451 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+@@ -973,6 +973,151 @@ describe("final tester", () => {
+     });
+   });
+ 
++  describe("failures judged old, parallel or unstable", () => {
++    const A = "- Critical | tests/a.test.ts | Test | A old: boom | node --test a\n";
++    const B = "- Critical | tests/b.test.ts | Test | B new: boom | node --test b\n";
++    const JUDGED_A = "JUDGED | A old | old | fails the same at base\n";
++    const coders = (ctx: ReturnType<typeof fakeCtx>) => ctx.out.filter((block) => block.agent === "viber:task-coder").length;
++    const last = (ctx: ReturnType<typeof fakeCtx>) => ctx.out[ctx.out.length - 1].id;
++    // Round 1 on the failure A, its coder judged by `notes`, the tester sent again.
++    const repaired = (notes: string, report = A) => {
++      const fs = fakeFs({ [`${WORK}/review/tests.md`]: report, [`${WORK}/notes/test-fix.md`]: notes });
++      const git = fakeGit();
++      git.changesText = "M\tlib/x.ts";
++      const ctx = fakeCtx({ fs, git, step: "tests" });
++      ctx.state.close.open = ["tests.1"];
++      closeEvent(ctx, "tests.1", "FAIL", "");
++      closeEvent(ctx, last(ctx), "DONE", "");
++      return { ctx, fs };
++    };
++
++    it("the next run failing on judged failures only: no further round, tests PASS, the writers entered, the failure kept", () => {
++      const { ctx, fs } = repaired(JUDGED_A);
++      assert.equal(ctx.state.close.step, "tests");
++      fs.writeText(`${WORK}/review/tests.md`, A);
++      closeEvent(ctx, last(ctx), "FAIL", "");
++      assert.equal(coders(ctx), 1);
++      assert.equal(ctx.state.close.round, 1);
++      assert.equal(ctx.state.close.tests, "PASS");
++      assert.equal(ctx.state.close.step, "writers");
++      assert.deepEqual(ctx.state.close.judged, ["A old | old | fails the same at base"]);
++    });
++
++    it("the judged failures stay listed when the next run returns PASS", () => {
++      const { ctx, fs } = repaired(JUDGED_A);
++      fs.writeText(`${WORK}/review/tests.md`, "");
++      closeEvent(ctx, last(ctx), "PASS", "");
++      assert.equal(ctx.state.close.tests, "PASS");
++      assert.deepEqual(ctx.state.close.judged, ["A old | old | fails the same at base"]);
++    });
++
++    it("a failure not judged opens the next round, its fix file without the judged ones", () => {
++      const { ctx, fs } = repaired(JUDGED_A);
++      fs.writeText(`${WORK}/review/tests.md`, `${A}${B}`);
++      closeEvent(ctx, last(ctx), "FAIL", "");
++      assert.equal(ctx.state.close.round, 2);
++      assert.equal(ctx.state.close.step, "test-fix");
++      assert.equal(fs.readText(`${WORK}/fix/tests-2.md`), B);
++      assert.equal(coders(ctx), 2);
++    });
++
++    it("a failure not judged left after the last round: tests FAIL, the judged ones still listed, the failure noted alone", () => {
++      const { ctx, fs } = repaired(JUDGED_A);
++      ctx.state.close.round = 2;
++      fs.writeText(`${WORK}/review/tests.md`, `${A}${B}`);
++      closeEvent(ctx, last(ctx), "FAIL", "");
++      assert.equal(ctx.state.close.tests, "FAIL");
++      assert.equal(ctx.state.close.step, "writers");
++      assert.deepEqual(ctx.state.close.notes, ["- tests | failing after 2 repair rounds:", `  ${B.trim()}`]);
++      assert.deepEqual(ctx.state.close.judged, ["A old | old | fails the same at base"]);
++    });
++
++    it("each judged failure once whatever the rounds that reported it, each kind read, a line with another kind ignored", () => {
++      const notes = `${JUDGED_A}- JUDGED | B new | unstable | passes alone\nJUDGED | A old | old | fails the same at base\nJUDGED | C | odd | no kind\n`;
++      const { ctx, fs } = repaired(notes);
++      assert.deepEqual(ctx.state.close.judged, ["A old | old | fails the same at base", "B new | unstable | passes alone"]);
++      fs.writeText(`${WORK}/review/tests.md`, `${A}${B}`);
++      closeEvent(ctx, last(ctx), "FAIL", "");
++      const lines = renderOutcome(ctx).split("\n");
++      assert.deepEqual(lines.filter((line) => line.includes("A old")), ["- tests | not repaired | A old | old | fails the same at base"]);
++      assert.deepEqual(lines.filter((line) => line.includes("B new")), ["- tests | not repaired | B new | unstable | passes alone"]);
++    });
++
++    it("a repair coder that did not return DONE judges nothing", () => {
++      const fs = fakeFs({ [`${WORK}/review/tests.md`]: A, [`${WORK}/notes/test-fix.md`]: JUDGED_A });
++      const ctx = fakeCtx({ fs, step: "tests" });
++      ctx.state.close.open = ["tests.1"];
++      closeEvent(ctx, "tests.1", "FAIL", "");
++      closeEvent(ctx, last(ctx), "BLOCKED", "");
++      assert.ok(!("judged" in ctx.state.close));
++    });
++
++    const ending = (judged: string[] | undefined, tests = "PASS") => {
++      const yaml = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n";
++      const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n\n## Tasks\n\n## Phases\n\n### P1 - One\n", [`${ROOT}/.claude/viber.yml`]: yaml });
++      const git = fakeGit();
++      git.branchName = "feature/12-thing";
++      const ctx = fakeCtx({ fs, git, step: "finalize" });
++      ctx.state.close.open = ["finalize.1"];
++      ctx.state.close.tests = tests;
++      if (judged !== undefined) ctx.state.close.judged = judged;
++      closeEvent(ctx, "finalize.1", "DONE", "");
++      return { end: ctx.state.close.end, outcome: fs.files.get(`${ROOT}/docs/specs/run1/outcome.md`) ?? "" };
++    };
++    const JUDGED = ["A old | old | fails the same at base", "B new | unstable | passes alone"];
++    const said = (end: string[]) => end.filter((line) => line.includes("A old"));
++
++    it("a clean run: END lists each judged failure with its kind and reason, no `The tests fail.`, the phase built, the hint last", () => {
++      const { end, outcome } = ending(JUDGED);
++      assert.deepEqual(said(end), ["Failures not repaired: A old (old: fails the same at base); B new (unstable: passes alone)."]);
++      assert.ok(end.indexOf(said(end)[0]) < end.indexOf("Outcome: docs/specs/run1/outcome.md"));
++      assert.ok(!end.includes("The tests fail."));
++      assert.match(outcome, /^### P1 - One \(built\)$/m);
++      assert.equal(end.at(-1), "/viber:pr-create");
++    });
++
++    it("a run with a failure left: `The tests fail.` and the intent line as today, the judged ones listed", () => {
++      const { end, outcome } = ending(JUDGED, "FAIL");
++      assert.ok(end.includes("The tests fail."));
++      assert.equal(said(end).length, 1);
++      assert.equal(end.at(-1), "/viber:intent docs/specs/run1/outcome.md");
++      assert.doesNotMatch(outcome, /\(built\)/);
++    });
++
++    it("the outcome notes each one under Close", () => {
++      const ctx = fakeCtx();
++      ctx.state.close.judged = JUDGED;
++      assert.match(renderOutcome(ctx), /### Close\n\n- tests \| not repaired \| A old \| old \| fails the same at base\n- tests \| not repaired \| B new \| unstable \| passes alone\n/);
++    });
++
++    it("a state saved without the field: no line, and a repair resumes and closes", () => {
++      assert.deepEqual(said(ending(undefined).end), []);
++      assert.deepEqual(said(ending([]).end), []);
++      assert.ok(!renderOutcome(fakeCtx()).includes("not repaired"));
++      const fs = fakeFs({ [`${WORK}/review/tests.md`]: A, [`${WORK}/notes/test-fix.md`]: JUDGED_A });
++      const git = fakeGit();
++      git.changesText = "M\tlib/x.ts";
++      const ctx = fakeCtx({ fs, git, step: "test-fix" });
++      ctx.state.close.open = ["test-fix.2"];
++      ctx.state.close.round = 1;
++      ctx.state.close.tests = "FAIL";
++      closeEvent(ctx, "test-fix.2", "DONE", "");
++      fs.writeText(`${WORK}/review/tests.md`, A);
++      closeEvent(ctx, last(ctx), "FAIL", "");
++      assert.equal(ctx.state.close.tests, "PASS");
++      assert.equal(ctx.state.close.step, "writers");
++    });
++
++    it("a state saved at the step tests without the field: a failure not judged opens the round as before", () => {
++      const fs = fakeFs({ [`${WORK}/review/tests.md`]: A });
++      const ctx = fakeCtx({ fs, step: "tests" });
++      ctx.state.close.open = ["tests.1"];
++      closeEvent(ctx, "tests.1", "FAIL", "");
++      assert.equal(ctx.state.close.round, 1);
++      assert.equal(ctx.state.close.step, "test-fix");
++    });
++  });
++
+   it("a second return of an id already taken changes nothing: the state, the sends and the commits stay as the first call left them", () => {
+     const fs = fakeFs();
+     const ctx = fakeCtx({ fs, step: "tests" });
+diff --git a/viber/agents/task-coder.md b/viber/agents/task-coder.md
+index b825e001..0914cb25 100644
+--- a/viber/agents/task-coder.md
++++ b/viber/agents/task-coder.md
+@@ -42,7 +42,11 @@ With `fix:` the work is in the tree.
+ - Fix against the `DoD.<k>`, `R<n>` or `D<n>` the finding cites, not against its last field alone.
+ - A finding that code you read or a command you ran proves wrong: leave the code, and append to `notes:` one line `DISPUTE | <the finding's place> | <the proof>`.
+ - With `task:` run `Verify` after the fixes. With `spec:` run the tests the findings name. Both by `## Test runs`.
+-- With `base:`: a failing test the diff from `base:` cannot have caused predates the build. Leave it, and append `PRE-EXISTING | <test> | <why>` to `notes:`.
++- With `base:`, before repairing a failure judge it, in doubt it is new and is repaired:
++  - old: the changes since `base:` cannot have caused it;
++  - parallel: a commit of another session on the branch since `base:` (not of this build: the files of `changes:` are this build's, `git log` tells the rest) changed what it needs, and no file of `changes:` can have caused it;
++  - unstable: run the failed test once alone with no change to the code: it passes.
++  Repair none of the three, and append for each one line `JUDGED | <test> | old|parallel|unstable | <reason>`, `<test>` as the finding names it (its test name, before the `:`).
+ 
+ ## Test runs
+ 
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index e7f35f37..94551593 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -324,6 +324,22 @@
+  *                       `- tests | stopped by the user`, opens no repair round
+  *                       and enters the writers: such a run is clean like one
+  *                       with `SKIP`, and `END` says `The user stopped the tests.`.
++ *                       A repair coder (`test-fix`, returning `DONE`) judges each
++ *                       failure old, parallel or unstable and notes for each one line
++ *                       `JUDGED | <test> | old|parallel|unstable | <reason>` in its
++ *                       `notes:` file instead of repairing it, `<test>` as the finding
++ *                       names it (the text before the `:` of its fourth field). The
++ *                       script keeps the lines in the optional `close.judged` (each
++ *                       `<test> | <kind> | <reason>`, once over the rounds, read
++ *                       with `?? []`); the next tester report's findings of those
++ *                       tests are dropped from the next `fix:` file and, with no
++ *                       other failure, no repair round opens and `tests` is `PASS`:
++ *                       the run is clean. `END` says once, after the test sentences,
++ *                       `Failures not repaired: <test> (<kind>: <reason>); ...`, and
++ *                       the outcome's `### Close` notes each as `- tests | not
++ *                       repaired | <test> | <kind> | <reason>`, whatever `tests` is;
++ *                       a failure not judged left after the last round leaves `FAIL`
++ *                       as before.
+  *                       The word `STOPPED` of the repair coder (`test-fix`, the
+  *                       user stopped it) notes `- tests | failing, the repair
+  *                       coder was stopped by the user:` and the failures of
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-close.ts b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+index 9b8a737c..33e3daba 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+@@ -14,7 +14,7 @@ import { readFiles } from "./build-tasks.ts";
+ import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
+ import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "./build-growth.ts";
+ import { VIBER_DIR, matchingRules } from "./build-rules.ts";
+-import { commitRun, decisionsOf, inRepo, leftOf, markBuilt, named, nextPhase, ownDirty, phaseLeftLine, rel, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
++import { commitRun, decisionsOf, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, ownDirty, phaseLeftLine, rel, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
+ 
+ // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
+ const MAX_REPAIRS = 2;
+@@ -33,6 +33,15 @@ const missingOf = (report: string): string[] => MISSING.map(([kind]) => kind).fi
+ /** The `- Not started | <module or command> | <reason>` lines of a tester's report as `<module or command> | <reason>`, each once. */
+ const notStartedOf = (report: string): string[] => [...new Set([...report.matchAll(/^- Not started \| ([^|\n]*?) \| (.*\S)[ \t]*$/gm)].map((line) => `${line[1]} | ${line[2]}`))];
+ 
++/** The test a judged entry `<test> | <kind> | <reason>` names. */
++const judgedTest = (entry: string): string => entry.slice(0, entry.indexOf(" | "));
++
++/** True when a failure line names a judged test: its fourth field is the test, or starts with it and a colon. */
++const isJudged = (finding: string, judged: string[]): boolean => {
++  const what = (finding.split("|")[3] ?? "").trim();
++  return judged.some((entry) => what === judgedTest(entry) || what.startsWith(`${judgedTest(entry)}:`));
++};
++
+ const note = (ctx: Ctx, ...lines: string[]): void => void ctx.state.close.notes.push(...lines);
+ 
+ /** Thrown when git cannot read the changes from base, its message the base: build-run.ts refuses the call, which writes no state. */
+@@ -209,6 +218,8 @@ function end(ctx: Ctx): void {
+   if (lacks.length > 0) close.end.push(`The root CLAUDE.md names no command for ${lacks.join(" and ")}.`);
+   const idle = (close.notStarted ?? []).map((each) => each.replace(/^(.*?) \| (.*)$/, "$1 ($2)"));
+   if (idle.length > 0) close.end.push(`Integration tests did not run: ${idle.join("; ")}.`);
++  const judged = (close.judged ?? []).map((each) => each.replace(/^(.*?) \| (.*?) \| (.*)$/, "$1 ($2: $3)"));
++  if (judged.length > 0) close.end.push(`Failures not repaired: ${judged.join("; ")}.`);
+   const left = leftOf(ctx);
+   if (left.length > 0) close.end.push(`Left uncommitted: ${left.join(", ")}`);
+   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");
+@@ -390,13 +401,19 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
+       note(ctx, "- tests | the tester returned no verdict");
+       return enter(ctx, "writers");
+     }
++    // A failure the repair coder judged old, parallel or unstable is listed, never repaired, and holds the run back no more.
++    const unjudged = found.critical.filter((finding) => !isJudged(finding, close.judged ?? []));
++    if (found.critical.length > 0 && unjudged.length === 0) {
++      close.tests = "PASS";
++      return enter(ctx, "writers");
++    }
+     close.tests = "FAIL";
+-    if (found.critical.length > 0 && close.round < MAX_REPAIRS) {
++    if (unjudged.length > 0 && close.round < MAX_REPAIRS) {
+       close.round++;
+-      ctx.fs.writeText(`${work}/fix/tests-${close.round}.md`, fixText(found.critical));
++      ctx.fs.writeText(`${work}/fix/tests-${close.round}.md`, fixText(unjudged));
+       return enter(ctx, "test-fix");
+     }
+-    note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...found.critical.flatMap((finding) => under(finding)));
++    note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...unjudged.flatMap((finding) => under(finding)));
+     enter(ctx, "writers");
+   } else if (close.step === "test-fix") {
+     if (word !== "DONE") {
+@@ -406,6 +423,8 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
+       return enter(ctx, "writers");
+     }
+     note(ctx, ...decisionsOf(ctx, "notes/test-fix.md", close.notes));
++    const judged = judgedOf(ctx, "notes/test-fix.md");
++    if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
+     commitFiles(ctx, "tests", "fix(viber): post-test repair", readFiles(ctx, files), named("review/tests.md", `fix/tests-${close.round}.md`, "notes/test-fix.md", "blocked/test-fix.md"), () => true, fresh(ctx));
+     enter(ctx, "tests");
+   } else if (close.step === "extensions") {
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-state.ts b/viber/skills/spec-implementor/scripts/lib/build-state.ts
+index 5087b7e2..ee6e8c04 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-state.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-state.ts
+@@ -59,6 +59,8 @@ export interface Close {
+   missing?: string[];
+   /** The integration tests the last final test run could not start, each `<module or command> | <reason>`. Absent: none, or a state saved before it. */
+   notStarted?: string[];
++  /** The failures the repair coder judged old, parallel or unstable, each `<test> | <kind> | <reason>`, once each over the rounds. Absent: none, or a state saved before it. */
++  judged?: string[];
+   /** True when a task is held or skipped: the run is summed up, never archived. */
+   partial: boolean;
+   /** The Critical findings of the final review, kept until its fix returns. */
+@@ -166,13 +168,22 @@ export const decisionsOf = (ctx: Ctx, file: string, known: string[]): string[] =
+   ),
+ ];
+ 
++/** The `JUDGED | <test> | <old|parallel|unstable> | <reason>` lines of a repair coder's notes file under <work> as `<test> | <kind> | <reason>`, each once. */
++export const judgedOf = (ctx: Ctx, file: string): string[] => [
++  ...new Set(
++    (ctx.fs.readText(`${ctx.work}/${file}`) ?? "")
++      .split(/\r?\n/)
++      .flatMap((line) => /^\s*(?:-\s*)?JUDGED\s*\|\s*(.*?)\s*\|\s*(old|parallel|unstable)\s*\|\s*(.*\S)/.exec(line)?.slice(1).join(" | ") ?? []),
++  ),
++];
++
+ export function renderOutcome(ctx: Ctx): string {
+   // The issue travels in the outcome: the agent of the next phase reads it from there.
+   const issue = ctx.issue === null ? [] : ["", `Issue: ${/^\d+$/.test(ctx.issue) ? `#${ctx.issue}` : ctx.issue}`];
+   const out = [`# Outcome: ${ctx.title}`, ...issue, "", "## Tasks", ""];
+   for (const task of ctx.tasks) out.push(`- T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
+   const noted = ctx.tasks.filter((task) => runOf(ctx, task.num).notes.length > 0);
+-  const closing = [...ctx.state.close.notes, ...(ctx.state.close.notStarted ?? []).map((each) => `- tests | integration tests did not run | ${each}`)];
++  const closing = [...ctx.state.close.notes, ...(ctx.state.close.notStarted ?? []).map((each) => `- tests | integration tests did not run | ${each}`), ...(ctx.state.close.judged ?? []).map((each) => `- tests | not repaired | ${each}`)];
+   if (noted.length > 0 || closing.length > 0) out.push("", "## Notes");
+   for (const task of noted) out.push("", `### T${task.num}`, "", ...runOf(ctx, task.num).notes);
+   if (closing.length > 0) out.push("", "### Close", "", ...closing);

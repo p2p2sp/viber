@@ -5,8 +5,8 @@
 - T1 - Ask for the command of all unit and component tests: done 1194f63
 - T2 - Run all unit and changed modules' integration tests: done cca918d
 - T3 - Name in END the test command CLAUDE.md lacks: done 627a2e8
-- T4 - List the integration tests that could not start: done
-- T5 - List old, parallel and unstable failures, end clean: todo
+- T4 - List the integration tests that could not start: done 5679b84
+- T5 - List old, parallel and unstable failures, end clean: done
 - T6 - Judge a failure that first shows after the last repair: todo
 
 ## Notes
@@ -34,6 +34,12 @@
 
 - decision | The report line the script reads for integration tests that cannot start | `- Not started | <module or command> | <reason>`; build-close.ts keeps the last report's lines as `<what> | <reason>` in the optional `close.notStarted`, deleted when the last report has none.
 - decision | Where END and the outcome say it | END: one line `Integration tests did not run: <what> (<reason>); ...` after the CLAUDE.md-lacks sentence; outcome: `renderOutcome` adds a `- tests | integration tests did not run | <what> | <reason>` line per entry under `### Close` from the state, so a repair round never duplicates it.
+
+### T5
+
+- decision | The notes line the script reads for a judged failure, and how it matches a finding | `JUDGED | <test> | old|parallel|unstable | <reason>` (`judgedOf` in build-state.ts), kept as `<test> | <kind> | <reason>` in the optional `close.judged`; a finding is judged when the text of its fourth field equals `<test>` or starts with `<test>:`.
+- decision | The result word of a final test run failing on judged failures only | `close.tests` becomes `PASS`: the run is clean with no change to `end()`; the judged failures are listed from `close.judged` whatever `tests` is.
+- decision | Where END says it | One line `Failures not repaired: <test> (<kind>: <reason>); ...` before `Left uncommitted`; outcome: `renderOutcome` adds `- tests | not repaired | <test> | <kind> | <reason>` per entry under `### Close` from the state.
 
 ## Phases
 

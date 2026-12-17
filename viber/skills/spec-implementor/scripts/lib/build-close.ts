@@ -14,7 +14,7 @@ import { readFiles } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { commitRun, decisionsOf, inRepo, leftOf, markBuilt, named, nextPhase, ownDirty, phaseLeftLine, rel, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
+import { commitRun, decisionsOf, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, ownDirty, phaseLeftLine, rel, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -32,6 +32,15 @@ const missingOf = (report: string): string[] => MISSING.map(([kind]) => kind).fi
 
 /** The `- Not started | <module or command> | <reason>` lines of a tester's report as `<module or command> | <reason>`, each once. */
 const notStartedOf = (report: string): string[] => [...new Set([...report.matchAll(/^- Not started \| ([^|\n]*?) \| (.*\S)[ \t]*$/gm)].map((line) => `${line[1]} | ${line[2]}`))];
+
+/** The test a judged entry `<test> | <kind> | <reason>` names. */
+const judgedTest = (entry: string): string => entry.slice(0, entry.indexOf(" | "));
+
+/** True when a failure line names a judged test: its fourth field is the test, or starts with it and a colon. */
+const isJudged = (finding: string, judged: string[]): boolean => {
+  const what = (finding.split("|")[3] ?? "").trim();
+  return judged.some((entry) => what === judgedTest(entry) || what.startsWith(`${judgedTest(entry)}:`));
+};
 
 const note = (ctx: Ctx, ...lines: string[]): void => void ctx.state.close.notes.push(...lines);
 
@@ -209,6 +218,8 @@ function end(ctx: Ctx): void {
   if (lacks.length > 0) close.end.push(`The root CLAUDE.md names no command for ${lacks.join(" and ")}.`);
   const idle = (close.notStarted ?? []).map((each) => each.replace(/^(.*?) \| (.*)$/, "$1 ($2)"));
   if (idle.length > 0) close.end.push(`Integration tests did not run: ${idle.join("; ")}.`);
+  const judged = (close.judged ?? []).map((each) => each.replace(/^(.*?) \| (.*?) \| (.*)$/, "$1 ($2: $3)"));
+  if (judged.length > 0) close.end.push(`Failures not repaired: ${judged.join("; ")}.`);
   const left = leftOf(ctx);
   if (left.length > 0) close.end.push(`Left uncommitted: ${left.join(", ")}`);
   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");
@@ -390,13 +401,19 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
       note(ctx, "- tests | the tester returned no verdict");
       return enter(ctx, "writers");
     }
+    // A failure the repair coder judged old, parallel or unstable is listed, never repaired, and holds the run back no more.
+    const unjudged = found.critical.filter((finding) => !isJudged(finding, close.judged ?? []));
+    if (found.critical.length > 0 && unjudged.length === 0) {
+      close.tests = "PASS";
+      return enter(ctx, "writers");
+    }
     close.tests = "FAIL";
-    if (found.critical.length > 0 && close.round < MAX_REPAIRS) {
+    if (unjudged.length > 0 && close.round < MAX_REPAIRS) {
       close.round++;
-      ctx.fs.writeText(`${work}/fix/tests-${close.round}.md`, fixText(found.critical));
+      ctx.fs.writeText(`${work}/fix/tests-${close.round}.md`, fixText(unjudged));
       return enter(ctx, "test-fix");
     }
-    note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...found.critical.flatMap((finding) => under(finding)));
+    note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...unjudged.flatMap((finding) => under(finding)));
     enter(ctx, "writers");
   } else if (close.step === "test-fix") {
     if (word !== "DONE") {
@@ -406,6 +423,8 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
       return enter(ctx, "writers");
     }
     note(ctx, ...decisionsOf(ctx, "notes/test-fix.md", close.notes));
+    const judged = judgedOf(ctx, "notes/test-fix.md");
+    if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
     commitFiles(ctx, "tests", "fix(viber): post-test repair", readFiles(ctx, files), named("review/tests.md", `fix/tests-${close.round}.md`, "notes/test-fix.md", "blocked/test-fix.md"), () => true, fresh(ctx));
     enter(ctx, "tests");
   } else if (close.step === "extensions") {
