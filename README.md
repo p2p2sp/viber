@@ -61,7 +61,7 @@ The full path, step by step:
 | 1. Describe | Say what you want with `/viber:intent`, or report a bug with `/viber:fixer` | Asks a few questions at a time, each with options and its recommendation |
 | 2. Confirm | Confirm the understanding, then the spec | Writes the spec from what you settled, checks it with a script and has an agent review it |
 | 3. Approve | Read the plan and say yes | Maps your code and tests, writes the tasks and has the plan reviewed before you see it |
-| 4. Build | Nothing. Go do something else | Builds task by task, reviews and commits each one, reviews the whole build, runs a final test run of the tests it touched |
+| 4. Build | Nothing. Go do something else | Builds task by task, reviews and commits each one, reviews the whole build, runs a final test run: the build, the tasks' tests, all unit and component tests and the integration tests of the modules it changed |
 | 5. Learn | Nothing | Updates the project memory and rules, writes the summary and archives the run |
 
 The plan is reviewed before you see it and reports critical problems only, and a hook refuses to leave plan mode on a plan that did not pass. Each task is checked against its own definition of done before its commit. The run's state is committed as the build goes, so an interrupted build picks up in a new session or on another machine.
@@ -111,7 +111,7 @@ Every step from an idea to an archived build, the short and the direct path incl
 
 - viber runs in Claude Code only, and its issue and pull request steps work with GitHub through the `gh` CLI.
 - It takes your build and test commands from your own `CLAUDE.md`, whatever language you work in.
-- A build runs only the tests it touches: no agent of the three flows runs the full test suite, which is left to CI.
+- The full path's final test run also runs every unit and component test and the integration tests of each module it changed, with the commands from your `CLAUDE.md`, before the build ends. End-to-end tests and the integration tests of unchanged modules are left to CI. The short and direct paths run only the tests they touch, the full suite left to CI.
 - It builds on the branch you are on. Where `.claude/viber.yml` has a `branching:` group, `intent` and `fixer` ask, once you have picked how to go on, whether to create a new branch for it, and `/viber:branch` creates one on your request.
 - The full path commits each task and the short path each stage as it goes. The direct path commits once the tests pass. The short and the direct path name every file they left uncommitted: one you had changed before the build, or one no agent reported. `/viber:memory`, `/viber:rules`, `/viber:extension` and `/viber:e2e` leave their result in your work tree.
 - Its few switches live in `.claude/viber.yml`: `build.qa` (QA scenarios at the close of a build), `build.rules` (the rules step), `build.extensions` (your own agents), `directories` (where runs and archives live under `docs/`) and `branching` (the branch types: what each is cut from, how it is named, where its pull request goes; setup detects them from merged pull requests and writes them on your choice).

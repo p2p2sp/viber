@@ -2,8 +2,8 @@
 
 ## Tasks
 
-- T1 - Ask for the command of all unit and component tests: done
-- T2 - Run all unit and changed modules' integration tests: todo
+- T1 - Ask for the command of all unit and component tests: done 1194f63
+- T2 - Run all unit and changed modules' integration tests: done
 - T3 - Name in END the test command CLAUDE.md lacks: todo
 - T4 - List the integration tests that could not start: todo
 - T5 - List old, parallel and unstable failures, end clean: todo
@@ -17,6 +17,13 @@
 - decision | CI line 7 named the whole test suite, which the new item contradicts (DoD.2) | it names the integration and end-to-end tests of all packages
 - decision | the Commands section copies literally only the commands it names | items 5 and 7 and the Docker command are copied literally, the new unit command included
 - decision | setup missing line had no names for its items, and the new one would be indistinguishable | the missing line names them: targeted test, targeted build, unit and component tests
+
+### T2
+
+- decision | Tests: unit, yet the rule "an integration test is written last on every task" | No integration test written: the task's Tests names unit and no DoD clause needs one.
+- decision | A list item (unit and component tests, or a changed module's integration tests) whose command the root CLAUDE.md names on no line | Not run, nothing searched for (D9); its reason goes to report:, the other items run and the verdict follows them. R13 is outside this task's Covers, so the text is the minimal reading.
+- decision | R3.1 needs the unit test command on a line of its own; the viber root CLAUDE.md had it inside a sentence | Split onto its own line "Unit and component tests: `node --test ...`" so the tester takes it.
+- decision | Viber's root CLAUDE.md names no integration test command | The list's integration item has no command here; the tester reports nothing for it and runs the rest.
 
 ## Phases
 

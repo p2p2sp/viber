@@ -239,9 +239,12 @@ function enter(ctx: Ctx, step: Step): void {
     send(ctx, "viber:task-coder", "final-fix", [spec, `fix: ${work}/fix/final-review.md`, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus");
   } else if (step === "tests") {
     ctx.fs.remove(`${work}/review/tests.md`);
+    // The tester runs the builds of the changed packages, the `commands:` file, then the unit and component tests and the
+    // integration tests of each changed module that the root CLAUDE.md names. Every entry, a repair round's too, sends that list again.
     // The commands are written afresh on every entry, a repair round's too: the plan fixes the list.
     ctx.fs.writeText(`${work}/${COMMANDS}`, commandsOf(ctx));
-    // The changed paths name the packages the tester builds: never the whole repository.
+    // The changed paths name the packages the tester builds and the changed modules whose integration tests it runs: never the whole repository.
+    // Written afresh on every entry, so a repair round's files are in it.
     changes(ctx);
     send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`, `commands: ${work}/${COMMANDS}`, `changes: ${work}/changes.md`]);
   } else if (step === "test-fix") {

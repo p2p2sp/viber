@@ -278,13 +278,20 @@
  *                       each once, then one `expect: <result>` line (the text
  *                       after it) per different result the tasks declare, and
  *                       `changes:`, the file `changes.md` of the changed
- *                       paths, written on each entry too. The tester builds
- *                       the packages holding those paths, never the whole
- *                       repository, then runs each `run:` command, and no
- *                       other test command: one passes when its output meets
- *                       every `expect:` line under it, whatever its exit
- *                       code; one with no `expect:` line, and every build,
- *                       must end with `exit=0`. At the step
+ *                       paths, written on each entry too; its paths name the
+ *                       packages to build and the changed modules (a module
+ *                       with production code changed and integration tests).
+ *                       The tester builds the packages holding those paths,
+ *                       never the whole repository, then runs each `run:`
+ *                       command, then the unit and component tests and the
+ *                       integration tests of each changed module that the
+ *                       root `CLAUDE.md` names, and no other test command:
+ *                       one passes when its output meets every `expect:` line
+ *                       under it, whatever its exit code; one with no
+ *                       `expect:` line, every build and every list command
+ *                       must end with `exit=0`. Each repair round sends the
+ *                       tester the same list again, the change list written
+ *                       afresh with the repair's files. At the step
  *                       `tests` its word `UNKNOWN` (the run stayed unread
  *                       after a second try) sets the close's `tests` to
  *                       `UNKNOWN`, notes `- tests | the tester could not read

@@ -378,8 +378,8 @@
   <rect x="1002" y="2178" width="58" height="16" rx="8" class="badge"/>
   <text x="1031" y="2190" class="badge-t" text-anchor="middle">agent</text>
   <text x="584" y="2198" class="mono-t">final-tester</text>
-  <text x="584" y="2220" class="desc">Runs your build, then each Verify command of the plan, once.</text>
-  <text x="584" y="2240" class="desc-s">a failure goes to a repair coder, at most 2 rounds</text>
+  <text x="584" y="2220" class="desc">Runs your build, the Verify commands, all unit and component</text>
+  <text x="584" y="2240" class="desc-s">tests, the changed modules' integration tests; 2 repair rounds</text>
 
   <path d="M820 2254 L820 2280" class="link l-n"/>
   <path d="M820 2254 L820 2280" class="flow l-n"/>

@@ -680,6 +680,31 @@ describe("final tester", () => {
     assert.deepEqual(Object.keys(ctx.state.close).sort(), keys);
   });
 
+  it("each repair round: the tester is sent again with every Verify command and a change list written afresh, holding the repair's files", () => {
+    const fs = fakeFs();
+    const git = fakeGit();
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs, git, step: "tests" });
+    ctx.tasks = [task(1, "node --test a.test.ts => passes", "unit"), task(2, "tsc --noEmit => exit 0", "none")];
+    closeStep(ctx);
+    assert.equal(fs.readText(`${WORK}/changes.md`), "M\tlib/x.ts\n");
+    fs.writeText(`${WORK}/review/tests.md`, "- Critical | x | Test | t: e | c\n");
+    closeEvent(ctx, "tests.1", "FAIL", "");
+    assert.equal(ctx.state.close.step, "test-fix");
+    // The repair coder changes a file of its own: the next list of changes holds it.
+    git.changesText = "M\tlib/x.ts\nM\tlib/fix.ts";
+    closeEvent(ctx, "test-fix.2", "DONE", "");
+    assert.equal(ctx.state.close.step, "tests");
+    assert.equal(fs.readText(`${WORK}/changes.md`), "M\tlib/x.ts\nM\tlib/fix.ts\n");
+    assert.equal(fs.readText(`${WORK}/verify-commands.md`), "run: node --test a.test.ts\nexpect: passes\nrun: tsc --noEmit\nexpect: exit 0\n");
+    assert.deepEqual(ctx.out[ctx.out.length - 1], {
+      agent: "viber:final-tester",
+      id: "tests.3",
+      model: "",
+      lines: [`report: ${WORK}/review/tests.md`, `commands: ${WORK}/verify-commands.md`, `changes: ${WORK}/changes.md`],
+    });
+  });
+
   it("the word UNKNOWN: tests UNKNOWN, the reason noted, no repair round, the writers entered", () => {
     const fs = fakeFs({ [`${WORK}/review/tests.md`]: "- Critical | x | y | z | w\n\nThe run never ended.\nTwo commands unread.\n" });
     const git = fakeGit();
