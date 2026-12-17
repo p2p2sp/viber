@@ -1,5 +1,12 @@
 # Outcome: Full flow: the final test run runs the whole unit and component suite
 
+## Summary
+
+Delivered: In the Full flow the final test run now runs the build, the tasks' `Verify` commands, all unit and component tests and the integration tests of each changed module (R1 to R4, T2), with the commands taken from the root `CLAUDE.md` only. The root `CLAUDE.md` contents reference has an item for the unit and component command and `/viber:setup` reports it as missing (R5, R6, T1). A missing command is named in one `END` sentence and is no failure (R13, T3). Integration tests that could not start are listed in `END` and `outcome.md` and are no failure (R14, R15, T4). Old, parallel and unstable failures are listed with test name and reason in `END` and `outcome.md`, are not repaired, and leave the run clean (R7 to R12, T5). The whole list runs again after each repair round, and a failure first shown after the last round is only judged by the coder, with no further run (R16 to R20, T6). The texts of R18 were updated.
+Not delivered: none
+Spec drift: none
+Next: P2 is left, the same change for the Simple and Direct flows (`/viber:intent` on this outcome). Viber's own root `CLAUDE.md` names no integration test command, so its integration item runs nothing here.
+
 ## Tasks
 
 - T1 - Ask for the command of all unit and component tests: done 1194f63
@@ -7,7 +14,7 @@
 - T3 - Name in END the test command CLAUDE.md lacks: done 627a2e8
 - T4 - List the integration tests that could not start: done 5679b84
 - T5 - List old, parallel and unstable failures, end clean: done 75a03b6
-- T6 - Judge a failure that first shows after the last repair: done
+- T6 - Judge a failure that first shows after the last repair: done a8752ab
 
 ## Notes
 
@@ -60,7 +67,7 @@
 - Shared, out of scope: writing or proposing rules after a test failure, changes in the WorkTeam.One repository, a linter at the end of a build.
 - Shared, must keep working: a single task runs only its own `Verify`; no agent runs the end-to-end tests or the build of a whole multi-package repository.
 
-### P1 - Full tests at the end of the Full flow
+### P1 - Full tests at the end of the Full flow (built)
 
 - The final test run runs the build of the changed packages and the tasks' `Verify` commands, as before, and all unit and component tests of the project.
 - It runs the whole integration test project of each changed module.
