@@ -147,6 +147,8 @@
  *                      its prototype.html are not.
  *            <dir>/ext/<name>/ : not written by the script: the scratch
  *                      directory of the extension <name>.
+ *            <dir>/before.md : one repo-relative path a line: `before`, written
+ *                      on `start`, the `before:` of the final test run and the fix.
  *            <dir>/changed.md : one repo-relative path a line: the FILES of
  *                      every awaited coder return so far, each once, `\`
  *                      turned to `/`, a <root>/ prefix cut, paths under .temp/
@@ -193,18 +195,23 @@
  *              blocked: <dir>/blocked/stage<n>.md
  *              deviations: <dir>/deviations.md
  *              [mockup: <dir>/prototype.html]
- *            the final test run, body (never a `mockup:` line):
+ *            the final test run, body (never a `mockup:` line), every dispatch
+ *            of it, a second try included:
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/tests.md
  *              deviations: <dir>/deviations.md
- *              goal: run the build or typecheck of the packages holding the files of changed: once, then the test files present in changed: once, and fix what the change broke
+ *              goal: run the whole test list: the build or typecheck of the packages holding the files of changed:, all unit and component tests, the integration tests of each changed module and the changed test files the rest does not cover, then repair what the change broke
+ *              base: <HEAD at `start`>
+ *              before: <dir>/before.md
  *            the fix of the findings, body:
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/fix.md
  *              deviations: <dir>/deviations.md
  *              [mockup: <dir>/prototype.html]
  *              findings: <review file>
- *              goal: fix every finding except the nit ones, then run the build or typecheck of the packages holding the files of changed: once, then the test files present in changed: once, and fix what the change broke
+ *              goal: fix every finding except the nit ones, then run the whole test list: the build or typecheck of the packages holding the files of changed:, all unit and component tests, the integration tests of each changed module and the changed test files the rest does not cover, then repair what the change broke
+ *              base: <HEAD at `start`>
+ *              before: <dir>/before.md
  *            or the writers, one block each, both in one printout when both
  *            are sent:
  *              DISPATCH: viber:memory-writer | id: memory.<seq>
@@ -268,14 +275,12 @@
  *              `Settled by the build, off the plan:` then each
  *              non-blank line of deviations.md indented by two spaces (only
  *              when it holds one);
- *              `The final test run is done: the test files the change touched
- *              ran once and what the change broke was fixed.` (once the test
- *              run returned DONE, the same with or without a test file in
- *              `changed:`);
+ *              `The final test run is done: the whole test list ran and what the
+ *              change broke was fixed.` (once the test run returned DONE);
  *              `Review findings: <n>, not nit: <m>. Review file: <review
  *              file>` and then `No finding needed a fix.`, `The findings were
- *              fixed, except the nit ones, and the final test run ran once
- *              more.` or `The findings were not fixed.`; or `The review gave
+ *              fixed, except the nit ones, and the whole test list ran
+ *              again.` or `The findings were not fixed.`; or `The review gave
  *              no numbers, so no finding was fixed. Review file: <review
  *              file>` (once the review returned);
  *              the writers' lines, in the order their returns came, <name>

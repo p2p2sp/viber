@@ -14,6 +14,7 @@ const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
 const REVIEW = `${ROOT}/.temp/viber/s1/code-review/review.md`;
 const OUTCOME = "docs/specs/2026-11-28-15-04-05_first/outcome.md";
+const GOAL = "run the whole test list: the build or typecheck of the packages holding the files of changed:, all unit and component tests, the integration tests of each changed module and the changed test files the rest does not cover, then repair what the change broke";
 const NOW = () => new Date(2026, 10, 28, 15, 4, 5);
 
 function run() {
@@ -142,6 +143,29 @@ describe("runSimple, the pull request hint at the end", () => {
   });
 });
 
+describe("runSimple, what the final test run and the fix are handed", () => {
+  const stageBlock = (out: string): string => out.slice(out.indexOf("DISPATCH"));
+
+  it("the tests and fix dispatches carry base: and before:, a stage dispatch carries neither; before.md lists the user's files a line each", () => {
+    const { fs, call } = run();
+    assert.ok(!/^(base|before):/m.test(call("start").stdout));
+    assert.equal(fs.readText(`${DIR}/before.md`), "mine.ts\n");
+    assert.ok(!/^(base|before):/m.test(call("stage1.1", "DONE").stdout));
+    const tests = stageBlock(call("stage2.2", "DONE").stdout);
+    assert.match(tests, /\nbase: base000\nbefore: .*\/simple\/before\.md\n$/);
+    call("tests.3", "DONE");
+    assert.match(stageBlock(call("review.4", "FOUND", "5 2").stdout), /\nbase: base000\nbefore: .*\/simple\/before\.md\n$/);
+  });
+
+  it("the second try of the tests dispatch carries them too", () => {
+    const { call } = run();
+    call("start");
+    call("stage1.1", "DONE");
+    call("stage2.2", "DONE");
+    assert.match(stageBlock(call("tests.3", "BLOCKED").stdout), /id: tests\.4\n.*\nbase: base000\nbefore: .*\/simple\/before\.md\n$/s);
+  });
+});
+
 describe("runSimple", () => {
   it("start: every entry, the block of stage 1, the user's files as before", () => {
     const { fs, call } = run();
@@ -192,8 +216,8 @@ describe("runSimple", () => {
     const { git, call } = run();
     call("start");
     assert.match(call("stage1.1", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.2\n/);
-    // Changed on purpose: the final test run is the build or typecheck of the changed packages, then the test files of changed:.
-    assert.match(call("stage2.2", "DONE").stdout, /DISPATCH: viber:simple-coder \| id: tests\.3\nchanged: .*\nblocked: .*\/blocked\/tests\.md\ndeviations: .*\ngoal: run the build or typecheck of the packages holding the files of changed: once, then the test files present in changed: once, and fix what the change broke\n$/);
+    // Changed on purpose: the final test run is the whole test list, handed the commit the run started from and the file of the user's own paths.
+    assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\n$`));
     assert.equal(
       call("tests.3", "DONE").stdout,
       // Changed on purpose: the stages are committed by now, so the review is told where the change starts.
@@ -202,7 +226,7 @@ describe("runSimple", () => {
     assert.equal(
       call("review.4", "FOUND", "5 2").stdout,
       // Changed on purpose: the fix has an entry of its own.
-      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then run the build or typecheck of the packages holding the files of changed: once, then the test files present in changed: once, and fix what the change broke\n`,
+      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then ${GOAL}\nbase: base000\nbefore: ${DIR}/before.md\n`,
     );
     // Changed on purpose: every completed run ends with the finalizer of its outcome, then the commit of that outcome.
     assert.equal(
@@ -232,9 +256,9 @@ describe("runSimple", () => {
         "Build time: 0 s.",
         "Stages done: 2 of 2.",
         // Changed on purpose: the sentence after the final test run, and the one after the fix of the findings.
-        "The final test run is done: the test files the change touched ran once and what the change broke was fixed.",
+        "The final test run is done: the whole test list ran and what the change broke was fixed.",
         `Review findings: 5, not nit: 2. Review file: ${REVIEW}`,
-        "The findings were fixed, except the nit ones, and the final test run ran once more.",
+        "The findings were fixed, except the nit ones, and the whole test list ran again.",
         "The writers' files are committed: 4444444.",
         "",
       ].join("\n"),
@@ -450,7 +474,7 @@ describe("runSimple", () => {
         "Build time: 0 s.",
         "Stages done: 2 of 2.",
         // Changed on purpose: the final test run's sentence and its commit line.
-        "The final test run is done: the test files the change touched ran once and what the change broke was fixed.",
+        "The final test run is done: the whole test list ran and what the change broke was fixed.",
         `Review findings: 0, not nit: 0. Review file: ${REVIEW}`,
         "No finding needed a fix.",
         "- memory | nothing to update",
@@ -476,7 +500,7 @@ describe("runSimple", () => {
     git.dirtyPaths.push("src/a.ts");
     assert.equal(call("fix.5", "DONE", "src/a.ts").stdout, "SKILL: viber:commit | id: commit.6\nsrc/a.ts\n");
     made(git, ["src/a.ts"], "3333333cccc");
-    assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The findings were fixed, except the nit ones, and the final test run ran once more\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\n$/);
+    assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The findings were fixed, except the nit ones, and the whole test list ran again\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\n$/);
   });
 
   // Changed on purpose: a final test run that returned no DONE twice heads END and ## Unfinished with its own failed-step line.

@@ -2,8 +2,8 @@
 
 ## Tasks
 
-- T1 - Share the Full flow's final-test parsers and sentences: done
-- T2 - Run the whole test list at the end of Simple and Direct: todo
+- T1 - Share the Full flow's final-test parsers and sentences: done 6e618ce
+- T2 - Run the whole test list at the end of Simple and Direct: done
 - T3 - List the final test run's results in the Simple flow: todo
 - T4 - Tell the Direct flow's user the final test run's results: todo
 - T5 - State one test scope for all three flows in every text: todo
@@ -13,6 +13,12 @@
 ### T1
 
 - decision | where the missing-command table (kind and END name) lives | moved to final-test-run.ts as MISSING_COMMANDS, so resultSentences owns all three sentences; build-close.ts imports it for missingOf
+
+### T2
+
+- decision | where `before:` lives for the Simple flow | the script writes <dir>/before.md (state.before, a path a line) on `start`; `base:` is state.base
+- decision | `base:` in the Direct flow | none: direct.sh keeps no base and must not change (Must not change), so the coder judges parallel by DoD.7's no-`base:` rule; `before:` is the Direct state.json (its `before` list)
+- decision | order of the new labels | `base:` then `before:` after `goal:` in the tests and fix dispatches
 
 ## Phases
 

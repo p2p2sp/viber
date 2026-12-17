@@ -37,7 +37,7 @@ A return is interim when the harness note in its completion notification ends wi
 
 After the last stage returned `DONE`:
 
-1. Dispatch one `viber:simple-coder` with `changed:` and `goal:` set to `run the build or typecheck of the packages holding the files of changed: once, then the test files present in changed: once, and fix what the change broke`. It returned `BLOCKED` twice: go on to step 2 with `BLOCKED`.
+1. Dispatch one `viber:simple-coder` with `changed:`, `before:` (`.temp/viber/<session-id>/direct/state.json`, the path of this run's state file, on the second try too) and `goal:` set to `run the whole test list: the build or typecheck of the packages holding the files of changed:, all unit and component tests, the integration tests of each changed module and the changed test files the rest does not cover, then repair what the change broke`. It returned `BLOCKED` twice: go on to step 2 with `BLOCKED`.
 2. Run the `done` call. It prints `SKILL: viber:commit`: invoke the `viber:commit` skill with the line under it as its arguments, verbatim, then run the `committed` call.
 3. Clear the task list, then tell the user what was built, which checks passed, every `DEVIATION:` and the `REASON:` of a stage left `BLOCKED`, from the returns alone, then the lines under `END`, each path as it is. A hint (`The branch <name> is ready for a pull request. Run:` and a `/viber:pr-create` line) is relayed as it comes: the sentence in the conversation's language with the branch name as it is, the `/viber:pr-create` line verbatim as the last line you write.
 

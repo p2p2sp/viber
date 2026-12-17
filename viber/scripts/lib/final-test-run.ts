@@ -1,5 +1,10 @@
 /*
- * final-test-run.ts - the wording of the final test run shared by the task
+ * final-test-run.ts - the scope of the final test run, one sentence for all three flows:
+ * "The final test run runs the builds of the changed packages, all unit and component
+ * tests and the integration tests of each changed module; the end-to-end tests and
+ * the integration tests of unchanged modules are left to CI."
+ *
+ * The wording of the final test run shared by the task
  * lists of the Full and the Simple flow and by the Simple flow's script: the
  * subject, the goal the Simple flow hands its coder for that run, the END
  * sentences after the run and after the fix of the findings, the commit line's
@@ -14,14 +19,14 @@
 
 export const FINAL_TEST_RUN = "Final test run";
 
-/** The goal of the Simple flow's test run, after `goal: `: the build or typecheck of the changed packages, then the test files of `changed:`. */
-export const TEST_RUN_GOAL = "run the build or typecheck of the packages holding the files of changed: once, then the test files present in changed: once, and fix what the change broke";
+/** The goal of the Simple and Direct flows' test run, after `goal: `: the whole test list, then the repair of what the change broke. */
+export const TEST_RUN_GOAL = "run the whole test list: the build or typecheck of the packages holding the files of changed:, all unit and component tests, the integration tests of each changed module and the changed test files the rest does not cover, then repair what the change broke";
 
-/** The END sentence once the step `tests` closed, the same whether or not `changed:` names a test file. */
-export const TESTS_DONE = "The final test run is done: the test files the change touched ran once and what the change broke was fixed.";
+/** The END sentence once the step `tests` closed. */
+export const TESTS_DONE = "The final test run is done: the whole test list ran and what the change broke was fixed.";
 
 /** The END sentence once the fix of the findings closed. */
-export const FIXED_AND_RAN = "The findings were fixed, except the nit ones, and the final test run ran once more.";
+export const FIXED_AND_RAN = "The findings were fixed, except the nit ones, and the whole test list ran again.";
 
 /** The subject of the commit line of the step `tests`: `<subject> committed: <sha>.` or `<subject> not committed.`. */
 export const TESTS_COMMIT = "The fixes of the final test run are";

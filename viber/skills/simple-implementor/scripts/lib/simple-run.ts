@@ -69,6 +69,8 @@ interface Ctx {
 const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exit: 2 });
 const isAbsolute = (path: string): boolean => path.startsWith("/") || /^[A-Za-z]:/.test(path);
 const changedFile = (ctx: Ctx): string => `${ctx.dir}/changed.md`;
+/** The paths that differed from HEAD at `start`, one a line: the `before:` of the final test run and the fix. */
+const beforeFile = (ctx: Ctx): string => `${ctx.dir}/before.md`;
 const deviationsFile = (ctx: Ctx): string => `${ctx.dir}/deviations.md`;
 /** The run's copy of the plan's mockup, made on `start`. */
 const mockupFile = (dir: string): string => `${dir}/prototype.html`;
@@ -102,12 +104,14 @@ function send(ctx: Ctx): void {
   // The stage and fix coders build against the mockup; the final test run does not.
   const copy = mockupOfRun(ctx);
   const mockup = copy === null ? [] : [`mockup: ${copy}`];
+  // The test run and the fix judge a failure old or parallel from the commit the run started from and the files that differed then.
+  const since = [`base: ${state.base}`, `before: ${beforeFile(ctx)}`];
   const body =
     state.step === "stage"
       ? [`plan: ${ctx.plan}`, `stage: ${stage.num}`, ...common, ...mockup]
       : state.step === "tests"
-        ? [...common, TESTS_GOAL]
-        : [...common, ...mockup, `findings: ${ctx.review}`, FIX_GOAL];
+        ? [...common, TESTS_GOAL, ...since]
+        : [...common, ...mockup, `findings: ${ctx.review}`, FIX_GOAL, ...since];
   ctx.out.push({ head: `DISPATCH: ${CODER} | id: ${state.open}`, lines: body });
 }
 
@@ -694,6 +698,7 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
     const test = testOf(text);
     state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test), base, now().toISOString());
     if (!fs.writeText(`${dir}/changed.md`, "")) return refuse(`simple.sh: cannot write ${dir}/changed.md`);
+    if (!fs.writeText(`${dir}/before.md`, state.before.map((path) => `${path}\n`).join(""))) return refuse(`simple.sh: cannot write ${dir}/before.md`);
   } else {
     try {
       state = JSON.parse(fs.readText(stateFile) ?? "null");

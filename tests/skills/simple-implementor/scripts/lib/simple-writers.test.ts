@@ -249,7 +249,7 @@ describe("runSimple writers", () => {
         "Build time: 0 s.",
         "Stages done: 1 of 1.",
         // Changed on purpose: the sentence after the final test run.
-        "The final test run is done: the test files the change touched ran once and what the change broke was fixed.",
+        "The final test run is done: the whole test list ran and what the change broke was fixed.",
         `Review findings: 1, not nit: 0. Review file: ${ROOT}/.temp/viber/s1/code-review/review.md`,
         "No finding needed a fix.",
         "- memory | suggested for the root CLAUDE.md:",
