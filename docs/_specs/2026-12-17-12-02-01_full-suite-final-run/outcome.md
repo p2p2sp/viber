@@ -2,12 +2,21 @@
 
 ## Tasks
 
-- T1 - Ask for the command of all unit and component tests: todo
+- T1 - Ask for the command of all unit and component tests: done
 - T2 - Run all unit and changed modules' integration tests: todo
 - T3 - Name in END the test command CLAUDE.md lacks: todo
 - T4 - List the integration tests that could not start: todo
 - T5 - List old, parallel and unstable failures, end clean: todo
 - T6 - Judge a failure that first shows after the last repair: todo
+
+## Notes
+
+### T1
+
+- decision | placement of the new item of R5 in the root contents | item 5, after the targeted build; integration tests move to 6, the CI line to 7, the traps to 8
+- decision | CI line 7 named the whole test suite, which the new item contradicts (DoD.2) | it names the integration and end-to-end tests of all packages
+- decision | the Commands section copies literally only the commands it names | items 5 and 7 and the Docker command are copied literally, the new unit command included
+- decision | setup missing line had no names for its items, and the new one would be indistinguishable | the missing line names them: targeted test, targeted build, unit and component tests
 
 ## Phases
 

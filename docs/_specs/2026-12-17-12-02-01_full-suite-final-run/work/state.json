@@ -2,11 +2,11 @@
   "base": "52b12610f9ee769abe20bc9d27892c0544470571",
   "tasks": {
     "1": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [],
       "extra": [],
@@ -15,7 +15,12 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | placement of the new item of R5 in the root contents | item 5, after the targeted build; integration tests move to 6, the CI line to 7, the traps to 8",
+        "- decision | CI line 7 named the whole test suite, which the new item contradicts (DoD.2) | it names the integration and end-to-end tests of all packages",
+        "- decision | the Commands section copies literally only the commands it names | items 5 and 7 and the Docker command are copied literally, the new unit command included",
+        "- decision | setup missing line had no names for its items, and the new one would be indistinguishable | the missing line names them: targeted test, targeted build, unit and component tests"
+      ]
     },
     "2": {
       "state": "todo",

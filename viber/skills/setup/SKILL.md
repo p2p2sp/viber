@@ -32,9 +32,9 @@ Run each command once, as printed, one Bash call per command. Its output line re
 
 Never edit `CLAUDE.md`. Act on the preload's `CLAUDE.md:` line:
 
-- `CLAUDE.md: present - <path>` - read that file with `Read`, fresh, never from session context. The items come from the reference: read `${CLAUDE_PLUGIN_ROOT}/references/claude-md-root.md` with `Read`. The items are the items 3 and 4 of its `## Contents`; each is named only when the file contains a command for it.
-  - Both named - the line is `CLAUDE.md: names the targeted test and build commands`.
-  - Any item not named - the line is `CLAUDE.md: missing <the missing items> - run /viber:memory update .`.
+- `CLAUDE.md: present - <path>` - read that file with `Read`, fresh, never from session context. The items come from the reference: read `${CLAUDE_PLUGIN_ROOT}/references/claude-md-root.md` with `Read`. The items are the items 3, 4 and 5 of its `## Contents`; each is named only when the file contains a command for it.
+  - All three named - the line is `CLAUDE.md: names the targeted test, build and unit and component test commands`.
+  - Any item not named - the line is `CLAUDE.md: missing <the missing ones of: targeted test, targeted build, unit and component tests> - run /viber:memory update .`.
 - `CLAUDE.md: missing` - read no `CLAUDE.md`; the line is `CLAUDE.md: missing - run /viber:memory, which writes it`.
 
 ## Close
