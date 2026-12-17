@@ -3,8 +3,8 @@
 ## Tasks
 
 - T1 - Ask for the command of all unit and component tests: done 1194f63
-- T2 - Run all unit and changed modules' integration tests: done
-- T3 - Name in END the test command CLAUDE.md lacks: todo
+- T2 - Run all unit and changed modules' integration tests: done cca918d
+- T3 - Name in END the test command CLAUDE.md lacks: done
 - T4 - List the integration tests that could not start: todo
 - T5 - List old, parallel and unstable failures, end clean: todo
 - T6 - Judge a failure that first shows after the last repair: todo
@@ -24,6 +24,11 @@
 - decision | A list item (unit and component tests, or a changed module's integration tests) whose command the root CLAUDE.md names on no line | Not run, nothing searched for (D9); its reason goes to report:, the other items run and the verdict follows them. R13 is outside this task's Covers, so the text is the minimal reading.
 - decision | R3.1 needs the unit test command on a line of its own; the viber root CLAUDE.md had it inside a sentence | Split onto its own line "Unit and component tests: `node --test ...`" so the tester takes it.
 - decision | Viber's root CLAUDE.md names no integration test command | The list's integration item has no command here; the tester reports nothing for it and runs the rest.
+
+### T3
+
+- decision | The report line the script reads | `- Missing | unit | <reason>` and `- Missing | integration | <reason>`; readFindings ignores them, build-close.ts reads them on every return of the tests step into the optional `close.missing`, deleted when the last report has none.
+- decision | Where the END sentence stands | After the test-word sentences, before `Left uncommitted`: "The root CLAUDE.md names no command for <all unit and component tests and one package's integration tests>."
 
 ## Phases
 

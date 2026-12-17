@@ -21,6 +21,15 @@ const MAX_REPAIRS = 2;
 // The lines of a refused commit's output kept in the outcome: the cause stands at its top.
 const REFUSAL_LINES = 20;
 
+// The test commands the tester reports missing, as `- Missing | <kind> | <reason>` lines of its report: the kind and what END calls it.
+const MISSING: Array<[string, string]> = [
+  ["unit", "all unit and component tests"],
+  ["integration", "one package's integration tests"],
+];
+
+/** The kinds of the `- Missing | <kind> |` lines of a tester's report. */
+const missingOf = (report: string): string[] => MISSING.map(([kind]) => kind).filter((kind) => new RegExp(`^- Missing \\| ${kind}\\b`, "m").test(report));
+
 const note = (ctx: Ctx, ...lines: string[]): void => void ctx.state.close.notes.push(...lines);
 
 /** Thrown when git cannot read the changes from base, its message the base: build-run.ts refuses the call, which writes no state. */
@@ -193,6 +202,8 @@ function end(ctx: Ctx): void {
   if (close.tests === "FAIL") close.end.push("The tests fail.");
   if (close.tests === "UNKNOWN") close.end.push("The test result could not be read.");
   if (close.tests === "STOPPED") close.end.push("The user stopped the tests.");
+  const lacks = MISSING.filter(([kind]) => (close.missing ?? []).includes(kind)).map(([, what]) => what);
+  if (lacks.length > 0) close.end.push(`The root CLAUDE.md names no command for ${lacks.join(" and ")}.`);
   const left = leftOf(ctx);
   if (left.length > 0) close.end.push(`Left uncommitted: ${left.join(", ")}`);
   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");
@@ -344,7 +355,12 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, fresh(ctx));
     enter(ctx, "tests");
   } else if (close.step === "tests") {
-    const found = readFindings(ctx.fs.readText(`${work}/review/tests.md`) ?? "");
+    const report = ctx.fs.readText(`${work}/review/tests.md`) ?? "";
+    const found = readFindings(report);
+    // Only the last run's report counts. A missing command is no failure: the word and the rounds below are unchanged.
+    const missing = missingOf(report);
+    if (missing.length > 0) close.missing = missing;
+    else delete close.missing;
     if (word === "PASS" || word === "SKIP") {
       close.tests = word;
       return enter(ctx, "writers");
@@ -358,7 +374,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     if (word === "UNKNOWN") {
       // The tester could not read its own run: no repair coder can mend that, so the reason goes to the outcome and the run is not clean.
       close.tests = "UNKNOWN";
-      note(ctx, "- tests | the tester could not read the result:", ...under(ctx.fs.readText(`${work}/review/tests.md`) ?? ""));
+      note(ctx, "- tests | the tester could not read the result:", ...under(report));
       return enter(ctx, "writers");
     }
     if (word !== "FAIL" && found.critical.length === 0) {

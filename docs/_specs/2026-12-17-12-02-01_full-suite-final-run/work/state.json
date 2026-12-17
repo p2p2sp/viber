@@ -33,7 +33,7 @@
         1
       ],
       "extra": [],
-      "sha": null,
+      "sha": "cca918d372960ffe5b69b73725d9b503ec413d24",
       "fix": null,
       "previous": null,
       "report": null,
@@ -46,11 +46,11 @@
       ]
     },
     "3": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         2
@@ -59,9 +59,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T3-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | The report line the script reads | `- Missing | unit | <reason>` and `- Missing | integration | <reason>`; readFindings ignores them, build-close.ts reads them on every return of the tests step into the optional `close.missing`, deleted when the last report has none.",
+        "- decision | Where the END sentence stands | After the test-word sentences, before `Left uncommitted`: \"The root CLAUDE.md names no command for <all unit and component tests and one package's integration tests>.\""
+      ]
     },
     "4": {
       "state": "todo",

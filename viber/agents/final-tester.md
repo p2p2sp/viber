@@ -16,7 +16,7 @@ Run the build of the changed packages once, then each command of the handed `com
 - Then the list, its commands taken from the project's root `CLAUDE.md` only, each once:
   - every unit and component test command, on a line of its own; a line naming the whole suite, integration or end-to-end tests included, is not one;
   - for each changed module, the command `CLAUDE.md` names for one package's integration tests, run for that module as it says. A changed module is a package holding a path of `changes:` that is production code (a test or documentation alone does not count) and has integration tests.
-  A list item `CLAUDE.md` names no command for is not run and no command is looked for: its reason goes to `report:`, and the others run.
+  A list item `CLAUDE.md` names no command for is not run and no command is looked for: write one line `- Missing | unit | <reason>` (the unit and component command) or `- Missing | integration | <reason>` to `report:`, once per kind, and run the others. Report `integration` only when a changed module needs it. A missing command is no failure: return the verdict of what ran.
 - Run no other test command, and look for none in any other file.
 - A command passes when its output meets every `expect:` line under it, also on a nonzero exit code. A command with no `expect:` line, every build and every list command must end with `exit=0`. A failed test in a run's summary is always a failure.
 - All that is missing is the project's declared dependencies: install them with its own package manager and lockfile, then run.

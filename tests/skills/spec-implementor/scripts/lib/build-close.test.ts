@@ -779,6 +779,107 @@ describe("final tester", () => {
     assert.deepEqual(ctx.state.close.notes, ["- tests | the tester returned no verdict"]);
   });
 
+  describe("a command CLAUDE.md lacks", () => {
+    const UNIT = "all unit and component tests";
+    const INTEGRATION = "one package's integration tests";
+    const returned = (word: string, report: string, round = 0) => {
+      const fs = fakeFs({ [`${WORK}/review/tests.md`]: report });
+      const git = fakeGit();
+      git.changesText = "M\tlib/x.ts";
+      const ctx = fakeCtx({ fs, git, step: "tests" });
+      ctx.state.close.open = ["tests.1"];
+      ctx.state.close.round = round;
+      closeEvent(ctx, "tests.1", word, "");
+      return { ctx, fs };
+    };
+
+    it("the report line for the unit command is read, the tester's PASS decides as before", () => {
+      const { ctx } = returned("PASS", "- Missing | unit | CLAUDE.md names no command\n");
+      assert.deepEqual(ctx.state.close.missing, ["unit"]);
+      assert.equal(ctx.state.close.tests, "PASS");
+      assert.equal(ctx.state.close.round, 0);
+      assert.equal(ctx.state.close.step, "writers");
+      assert.deepEqual(ctx.state.close.notes, []);
+    });
+
+    it("both lines, an integration line per module counted once, in the order unit then integration", () => {
+      const { ctx } = returned("PASS", "- Missing | integration | a\n- Missing | integration | b\n- Missing | unit | c\n");
+      assert.deepEqual(ctx.state.close.missing, ["unit", "integration"]);
+    });
+
+    it("a missing command opens no repair round of its own: a report with it and no failure on FAIL still ends as before", () => {
+      const { ctx } = returned("PASS", "- Missing | integration | x\n");
+      assert.equal(ctx.state.close.round, 0);
+      assert.ok(ctx.out.every((block) => block.agent !== "viber:task-coder"));
+    });
+
+    it("a failure beside it opens the repair round as today", () => {
+      const { ctx } = returned("FAIL", "- Missing | unit | x\n- Critical | x | Test | t: e | c\n");
+      assert.equal(ctx.state.close.round, 1);
+      assert.equal(ctx.state.close.step, "test-fix");
+      assert.deepEqual(ctx.state.close.missing, ["unit"]);
+    });
+
+    it("after a repair round only the last run's report counts", () => {
+      const first = returned("FAIL", "- Missing | unit | x\n- Critical | x | Test | t: e | c\n");
+      assert.deepEqual(first.ctx.state.close.missing, ["unit"]);
+      first.fs.writeText(`${WORK}/review/tests.md`, "");
+      closeEvent(first.ctx, first.ctx.out[first.ctx.out.length - 1].id, "DONE", "");
+      assert.equal(first.ctx.state.close.step, "tests");
+      closeEvent(first.ctx, first.ctx.out[first.ctx.out.length - 1].id, "PASS", "");
+      assert.ok(!("missing" in first.ctx.state.close));
+    });
+
+    it("a report with no such line leaves the state without the field", () => {
+      const { ctx } = returned("PASS", "");
+      assert.ok(!("missing" in ctx.state.close));
+    });
+
+    const ending = (missing: string[] | undefined, tests = "PASS", phases = "") => {
+      const yaml = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n";
+      const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: `# Outcome: Run\n\n## Summary\n\nDone\n\n## Tasks\n\n${phases}`, [`${ROOT}/.claude/viber.yml`]: yaml });
+      const git = fakeGit();
+      git.branchName = "feature/12-thing";
+      const ctx = fakeCtx({ fs, git, step: "finalize" });
+      ctx.state.close.open = ["finalize.1"];
+      ctx.state.close.tests = tests;
+      if (missing !== undefined) ctx.state.close.missing = missing;
+      closeEvent(ctx, "finalize.1", "DONE", "");
+      return { end: ctx.state.close.end, outcome: fs.files.get(`${ROOT}/docs/specs/run1/outcome.md`) ?? "" };
+    };
+    const sentences = (end: string[]) => end.filter((line) => line.includes("CLAUDE.md"));
+
+    it("END names the unit command in one sentence", () => {
+      const lines = sentences(ending(["unit"]).end);
+      assert.equal(lines.length, 1);
+      assert.ok(lines[0].includes(UNIT) && !lines[0].includes(INTEGRATION));
+    });
+
+    it("END names the integration command in one sentence", () => {
+      const lines = sentences(ending(["integration"]).end);
+      assert.equal(lines.length, 1);
+      assert.ok(lines[0].includes(INTEGRATION) && !lines[0].includes(UNIT));
+    });
+
+    it("both missing: still one sentence, naming both", () => {
+      const lines = sentences(ending(["unit", "integration"]).end);
+      assert.equal(lines.length, 1);
+      assert.ok(lines[0].includes(UNIT) && lines[0].includes(INTEGRATION));
+    });
+
+    it("with PASS the phase is built and the pull request hint is last, the sentence before the Outcome line", () => {
+      const { end, outcome } = ending(["unit"], "PASS", "## Phases\n\n### P1 - One\n");
+      assert.match(outcome, /^### P1 - One \(built\)$/m);
+      assert.deepEqual(end.slice(-2), ["The branch feature/12-thing is ready for a pull request. Run:", "/viber:pr-create"]);
+      assert.ok(end.indexOf(sentences(end)[0]) < end.indexOf("Outcome: docs/specs/run1/outcome.md"));
+    });
+
+    it("a state saved without the field: no sentence", () => {
+      assert.deepEqual(sentences(ending(undefined).end), []);
+      assert.deepEqual(sentences(ending([]).end), []);
+    });
+  });
+
   it("a second return of an id already taken changes nothing: the state, the sends and the commits stay as the first call left them", () => {
     const fs = fakeFs();
     const ctx = fakeCtx({ fs, step: "tests" });

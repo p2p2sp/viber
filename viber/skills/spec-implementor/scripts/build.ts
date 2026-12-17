@@ -178,6 +178,8 @@
  *            <total>. With problems: <held and skipped>.`, `The tests fail.`
  *            on FAIL, `The test result could not be read.` on UNKNOWN,
  *            `The user stopped the tests.` on STOPPED,
+ *            `The root CLAUDE.md names no command for <...>.` when the last
+ *            tester report lacked a test command,
  *            `The outcome has no summary.`, `Git refused the commit:
  *            <dir> is left uncommitted.` when the `archive` commit
  *            was refused, `Left uncommitted: <paths>` (the files that differ
@@ -291,7 +293,17 @@
  *                       `expect:` line, every build and every list command
  *                       must end with `exit=0`. Each repair round sends the
  *                       tester the same list again, the change list written
- *                       afresh with the repair's files. At the step
+ *                       afresh with the repair's files. A list command the
+ *                       root `CLAUDE.md` lacks is no failure: the tester writes
+ *                       `- Missing | unit | <reason>` (all unit and component
+ *                       tests) or `- Missing | integration | <reason>` (one
+ *                       package's integration tests) to `report:` and returns
+ *                       the verdict of what ran. The script keeps the kinds of
+ *                       the last run's report in the optional `close.missing`,
+ *                       and `END` says once, after the test sentences, `The
+ *                       root CLAUDE.md names no command for <all unit and
+ *                       component tests | one package's integration tests |
+ *                       both, joined by and>.`; the word decides as before. At the step
  *                       `tests` its word `UNKNOWN` (the run stayed unread
  *                       after a second try) sets the close's `tests` to
  *                       `UNKNOWN`, notes `- tests | the tester could not read

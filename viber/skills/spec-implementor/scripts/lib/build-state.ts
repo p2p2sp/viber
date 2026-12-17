@@ -55,6 +55,8 @@ export interface Close {
   ext: number;
   /** PASS, FAIL, SKIP, UNKNOWN, STOPPED (the user stopped the Final test run), or `not run`. */
   tests: string;
+  /** The test commands (`unit`, `integration`) the root CLAUDE.md lacks, by the last final test run's report. Absent: none, or a state saved before it. */
+  missing?: string[];
   /** True when a task is held or skipped: the run is summed up, never archived. */
   partial: boolean;
   /** The Critical findings of the final review, kept until its fix returns. */
