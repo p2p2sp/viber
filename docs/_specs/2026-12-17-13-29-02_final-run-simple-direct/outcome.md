@@ -5,8 +5,8 @@
 - T1 - Share the Full flow's final-test parsers and sentences: done 6e618ce
 - T2 - Run the whole test list at the end of Simple and Direct: done 0a4c923
 - T3 - List the final test run's results in the Simple flow: done b5f5744
-- T4 - Tell the Direct flow's user the final test run's results: done
-- T5 - State one test scope for all three flows in every text: coder
+- T4 - Tell the Direct flow's user the final test run's results: done 916c67c
+- T5 - State one test scope for all three flows in every text: done
 
 ## Notes
 
@@ -32,6 +32,10 @@
 - decision | where the Direct flow's whole-list coder returns its three lists | its return block, in the report file's line forms and from the same runs (D6: no file, no script reads them)
 - decision | which failures count as not repaired in the Direct lists | the JUDGED lines of both tries, as the Simple flow's END does; a failure a BLOCKED return left failing stays in its REASON, which step 3 already relays
 - decision | wording of the three lists in the Direct flow | the Contracts' END sentences, rendered in the conversation's language, one sentence per list
+
+### T5
+
+- decision | The old scope named the Full flow's Verify commands and the Simple and Direct flows' test files, and R21's sentence names neither | The sentence stands alone in each agent and reference text, word for word; the Verify commands stay in the root CLAUDE.md line on the Full flow's close
 
 ## Phases
 
