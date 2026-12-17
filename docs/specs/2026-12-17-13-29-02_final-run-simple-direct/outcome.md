@@ -1,12 +1,19 @@
 # Outcome: The same final test run in the Simple and Direct flows
 
+## Summary
+
+Delivered: the Simple flow (R1.1, R1.2) and the Direct flow (R1.3) now end on the Full flow's whole test list (R1 to R13): the build of the changed packages, all unit and component tests, the integration tests of each changed module and the changed test files only where nothing else covers them, with at most 2 repair rounds per try (R7 to R9), and old, parallel and unstable failures left unrepaired (R10, R11). The Simple flow prints the three Full-flow `END` sentences and writes them to `outcome.md` (R14, R15, R17 to R19). The Direct flow's coder returns the same lists and the implementor skill relays them to the user (R16). Every text that stated the old scope now states one common sentence (R20, R21).
+Not delivered: none
+Spec drift: none
+Next: the two Minor findings of the final review stand. In `CLAUDE.md:52` the change-together list of `final-test-run.ts` omits `build-close.ts`, which now imports it too, and the literal copy of the goal in `viber/skills/implementor/SKILL.md:40`. The ADR `docs/adr/20261217133304-simple-coder-runs-final-tests.md:5` says the Simple flow's script stays as it is, but it now sends `base:`, `before:` and `report:` and reads the report file.
+
 ## Tasks
 
 - T1 - Share the Full flow's final-test parsers and sentences: done 6e618ce
 - T2 - Run the whole test list at the end of Simple and Direct: done 0a4c923
 - T3 - List the final test run's results in the Simple flow: done b5f5744
 - T4 - Tell the Direct flow's user the final test run's results: done 916c67c
-- T5 - State one test scope for all three flows in every text: done
+- T5 - State one test scope for all three flows in every text: done b57b2a1
 
 ## Notes
 
@@ -37,6 +44,11 @@
 
 - decision | The old scope named the Full flow's Verify commands and the Simple and Direct flows' test files, and R21's sentence names neither | The sentence stands alone in each agent and reference text, word for word; the Verify commands stay in the root CLAUDE.md line on the Full flow's close
 
+### Close
+
+- final review | Minor | CLAUDE.md:52 | The change-together list of `final-test-run.ts` names "the files that import it (`build-list.ts`, `simple-list.ts`, `simple-run.ts`, `simple-report.ts`)", but `viber/skills/spec-implementor/scripts/lib/build-close.ts:10` now imports it too (`import { MISSING_COMMANDS, resultSentences } from "../../../../scripts/lib/final-test-run.ts";`), and the goal's literal copy in `viber/skills/implementor/SKILL.md:40` is not named either.
+- final review | Minor | docs/adr/20261217133304-simple-coder-runs-final-tests.md:5 | The record says "both flows already send it the final test run as one step and their scripts stay as they are", but the Simple flow's script changed: `simple-run.ts` now sends `base:`, `before:` and `report:` and reads the report file on every return (`applyReport(listsOf(state), ctx.fs.readText(reportFile(ctx, id)))`).
+
 ## Phases
 
 - Shared: the commands come from the project's root `CLAUDE.md`: a line of its own with the command of all unit and component tests, without integration and end-to-end tests, and the command of one package's integration tests. The agent guesses no command. Rejected: a key in `.claude/viber.yml`, because every project would have to be filled in.
@@ -63,7 +75,7 @@
 - A failure that first shows in the run after the last repair round: the coder is sent once more only to judge it, changing no code; an old one, one of a parallel session or an unstable test does not hold the run back, a new one does. Rejected: counting it as new with no judgement.
 - Must keep working: the meaning of `PASS`, `SKIP`, `UNKNOWN` and `STOPPED`; the Simple and Direct flows as they are until P2.
 
-### P2 - The same in the Simple and Direct flows
+### P2 - The same in the Simple and Direct flows (built)
 
 - Simple flow: the same `simple-coder` runs the build, the changed test files, all unit and component tests and the integration tests of the changed modules, after the fix of the review's findings too. Rejected: a separate `final-tester` and a separate repair coder as in the Full flow, a much larger change of both flows' scripts.
 - Direct flow: the same list in its final test run.
