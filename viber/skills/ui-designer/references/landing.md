@@ -18,6 +18,7 @@ A tell below is legitimate only when the brief asks for it: as an unexamined def
 - Banned inside the hero: pill tags, fake stats (the stat hero of big number + small label + supporting stats + gradient accent included), badges, trust micro-strips, pricing teasers, feature bullets, avatar rows. All of it moves below; a logo wall goes under the hero, never in it.
 - The badge above the headline is the default opener of every generated hero, in all its costumes: the eyebrow pill with a leading status dot ("dot + Now available", "dot + New"), the bordered chip announcing a release, the gradient "AI-powered" tag, the "Backed by X" strip. It is not a neutral container choice - it is the first thing that marks the page as templated. Never above the headline: real, current news goes below it, as plain text on the grid.
 - First-viewport test on a small laptop: headline, supporting text, one visible CTA, one focal point - without exposing the whole product in one crowded view.
+- The hero image is in the initial HTML with `fetchpriority="high"`, never `loading="lazy"`; only media below the first viewport loads lazily.
 
 ## Composition
 

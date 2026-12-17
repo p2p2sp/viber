@@ -47,6 +47,7 @@ Good: label -8px- input -24px- next label
   - Material window size classes (width): compact <600dp, medium 600-839dp, expanded 840-1199dp, large 1200-1599dp, extra-large >=1600dp
 - Android height size classes when vertical space matters (keyboards, landscape phones): compact <480dp, medium 480-899dp, expanded >=900dp.
 - Column grid per breakpoint: 4 columns <600dp, 8 columns 600-839dp, 12 columns >=840dp. Margins and gutters 16dp up to 719dp, 24dp from 720dp upward.
+- A component used in containers of different widths (a card in a grid and in a sidebar) adapts with `@container`, not viewport breakpoints; those stay for the page layout.
 
 ## Big screens and line length
 - Don't stretch content to fill wide screens: center the page in a max-width container of ~1200-1440px (`max-width: 80rem; margin-inline: auto; padding-inline: 24px`), fluid margins absorb the rest.
