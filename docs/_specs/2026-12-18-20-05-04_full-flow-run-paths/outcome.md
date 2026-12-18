@@ -8,8 +8,8 @@
 - T4 - Count a glob match of Files only when recorded or reported: done f35ad8b
 - T5 - Commit only the run's paths in the close commit: done 36faa27
 - T6 - Commit only recorded files after a fix coder: done 7c74daf
-- T7 - Hold the writers' steps to the files the run wrote: done
-- T8 - Print the three Left uncommitted lines at END: todo
+- T7 - Hold the writers' steps to the files the run wrote: done f3912c4
+- T8 - Print the three Left uncommitted lines at END: done
 - T9 - Make task-coder report files changed by commands in FILES: done 2472c31
 - T10 - Restate the Full flow rule in CLAUDE.md and README.md: todo
 
@@ -44,6 +44,11 @@
 
 - decision | signature of writerPaths and the qa files | writerPaths(ctx, "memory" | "rules" | "qa", named) reads the "writers" mark itself through recordedSince; "qa" covers qa.md and qa.e2e.md of the run directory by the same rule (R14.4), so a stopped QA writer restores a file only when recorded since the entry or named by its FILES line
 - decision | which FILES line a retry's W lines use | the return that triggers the retry: the files it named plus the record since the entry of the step
+
+### T8
+
+- decision | where the three END lines are built | endLeftLines in build-state.ts beside runLeftOf (both read namedOf); build-record.ts needed no change
+- decision | which paths count as "reported" for the before line (R15.2) | the record, the coder's extra paths and conflict notes, the same set R10 uses; the literal Files paths of a sent task only name a run path (R15.1), never a file of before
 
 ## Phases
 

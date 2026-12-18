@@ -1,0 +1,259 @@
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+index 01c6675d..6c9f6e83 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+ import { resultSentences } from "../../../../../viber/scripts/lib/final-test-run.ts";
+ import { closeEvent, closeStep, missingOf, notStartedOf } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
+-import { freshClose, phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
++import { freshClose, freshTask, phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+ import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
+ import { fakeCtx, fakeFs, fakeGit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+ 
+@@ -324,7 +324,8 @@ describe("a stopped extension", () => {
+     ctx.state.close.step = "finalize";
+     ctx.state.close.open = ["finalize.9"];
+     closeEvent(ctx, "finalize.9", "DONE", "");
+-    assert.ok(ctx.state.close.end.includes("Left uncommitted: src/a.ts"));
++    // Changed on purpose: R15.3, no record holds src/a.ts and no task names it, so END words it as written by no agent of this run.
++    assert.ok(ctx.state.close.end.includes("Left uncommitted, written by no agent of this run: src/a.ts"));
+   });
+ 
+   it("every task done, tests PASS, an extension stopped: the phase is marked built", () => {
+@@ -477,20 +478,23 @@ describe("the pull request hint at the end", () => {
+     phases?: string;
+     issue?: string | null;
+     dirty?: string[];
++    before?: string[];
++    record?: string[];
+   }
+ 
+-  const ending = ({ yaml = YAML, branch = "feature/12-thing", tests = "PASS", partial = false, phases = "", issue = null, dirty = [] }: Opts = {}) => {
++  const ending = ({ yaml = YAML, branch = "feature/12-thing", tests = "PASS", partial = false, phases = "", issue = null, dirty = [], before, record }: Opts = {}) => {
+     const files: Record<string, string> = { [`${SPEC_DIR}/outcome.md`]: `${OUTCOME}${phases}` };
+     if (yaml !== null) files[`${ROOT}/.claude/viber.yml`] = yaml;
+     const git = fakeGit(dirty);
+     git.branchName = branch;
+-    const ctx = fakeCtx({ fs: fakeFs(files), git, step: "finalize" });
++    const fs = fakeFs(files);
++    const ctx = fakeCtx({ fs, git, before, record: record === undefined ? undefined : "s1", entries: record, step: "finalize" });
+     ctx.issue = issue;
+     ctx.state.close.open = ["finalize.1"];
+     ctx.state.close.tests = tests;
+     ctx.state.close.partial = partial;
+     closeEvent(ctx, "finalize.1", "DONE", "");
+-    return { end: ctx.state.close.end, gh: ctx.gh };
++    return { end: ctx.state.close.end, gh: ctx.gh, outcome: () => fs.readText(`${ROOT}/docs/specs/run1/outcome.md`) ?? "" };
+   };
+ 
+   it("a run closed in full on a branch of a type: the two lines last, after the Outcome line, the bare command with no issue", () => {
+@@ -549,11 +553,38 @@ describe("the pull request hint at the end", () => {
+     assert.equal(ending({ yaml: "branching:\n  types:\n    b:\n      base: main\n      name: feat/x/{slug}\n", branch: "feat/x/y" }).end.length, 2);
+   });
+ 
+-  it("a file left uncommitted: the hint still ends END, after the Left uncommitted line, and no gh call is made", () => {
+-    const { end, gh } = ending({ dirty: ["src/a.ts"] });
+-    assert.deepEqual(end.slice(-4), ["Left uncommitted: src/a.ts", "Outcome: docs/specs/run1/outcome.md", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
++  it("R16: a file no agent of the run wrote, left uncommitted: the phase is built and the hint still ends END, after the line of R15.3, and no gh call is made", () => {
++    const phases = "## Phases\n\n### P1 - One\n";
++    const { end, gh, outcome } = ending({ dirty: ["src/a.ts"], phases });
++    // Changed on purpose: R15.3, a path nothing attributes is named in its own line, not in `Left uncommitted: <paths>`.
++    assert.deepEqual(end.slice(-4), ["Left uncommitted, written by no agent of this run: src/a.ts", "Outcome: docs/specs/run1/outcome.md", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
++    assert.match(outcome(), /^### P1 - One \(built\)$/m);
+     assert.deepEqual(gh.calls, []);
+   });
++
++  it("R15: END names the run's path, the file of before the record holds and the file no agent wrote, each in its own line, in that order", () => {
++    const { end } = ending({ dirty: ["src/other.ts", "src/mixed.ts", "src/rec.ts", "src/user.ts"], before: ["src/mixed.ts", "src/user.ts"], record: ["src/rec.ts", "src/mixed.ts"] });
++    assert.deepEqual(end.slice(0, 4), [
++      "Tasks: 0. With problems: 0.",
++      "Left uncommitted: src/rec.ts",
++      "Left uncommitted, changed before the run too: src/mixed.ts",
++      "Left uncommitted, written by no agent of this run: src/other.ts",
++    ]);
++  });
++
++  it("R17: a path only a glob of a task's Files matches, named by no FILES: line, with the empty record of a new session: in no commit, named in the line of R15.3", () => {
++    const git = fakeGit(["lib/x.ts"]);
++    const ctx = fakeCtx({ fs: fakeFs({ [`${SPEC_DIR}/outcome.md`]: OUTCOME }), git, record: "s2", entries: [] });
++    ctx.tasks = [{ ...task(1, "v", "none"), fields: new Map([["Files", { value: "lib/*.ts", line: 0 }]]) }];
++    ctx.state.tasks["1"] = { ...freshTask([], 0), state: "done" };
++    closeStep(ctx);
++    assert.deepEqual(ctx.git.commits, []);
++    ctx.state.close.step = "finalize";
++    ctx.state.close.tests = "PASS";
++    ctx.state.close.open = ["finalize.1"];
++    closeEvent(ctx, "finalize.1", "DONE", "");
++    assert.ok(ctx.state.close.end.includes("Left uncommitted, written by no agent of this run: lib/x.ts"));
++  });
+ });
+ 
+ describe("phaseLeftLine", () => {
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-state.test.ts b/tests/skills/spec-implementor/scripts/lib/build-state.test.ts
+index bbeab014..572b600d 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-state.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-state.test.ts
+@@ -4,7 +4,7 @@
+ 
+ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+-import { buildTimeLine, decisionsOf, freshTask, leftOf, markBuilt, phasesOf, renderOutcome, runLeftOf, type TaskState } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
++import { buildTimeLine, decisionsOf, freshTask, leftOf, markBuilt, phasesOf, endLeftLines, renderOutcome, runLeftOf, type TaskState } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+ import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
+ import { fakeCtx, fakeFs, fakeGit, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+ 
+@@ -79,6 +79,37 @@ describe("runLeftOf", () => {
+   });
+ });
+ 
++describe("endLeftLines", () => {
++  const STRAY = "Left uncommitted, written by no agent of this run: ";
++
++  it("R15.1: a dirty path of the run (R10) is named in the line `Left uncommitted:`", () => {
++    const ctx = withTask("done", "src/a.ts", ["src/rec.ts", "src/rep.ts", "src/a.ts"], { record: ["src/rec.ts"], extra: ["src/rep.ts"] });
++    assert.deepEqual(endLeftLines(ctx), ["Left uncommitted: src/rec.ts, src/rep.ts, src/a.ts"]);
++  });
++
++  it("R15.2: a dirty file of before the record holds or a FILES: line named is named in its own line, one nothing attributes in none", () => {
++    const dirty = ["src/rec.ts", "src/rep.ts", "src/user.ts"];
++    const ctx = withTask("done", "src/a.ts", dirty, { before: dirty, record: ["src/rec.ts"], extra: ["src/rep.ts"] });
++    assert.deepEqual(endLeftLines(ctx), ["Left uncommitted, changed before the run too: src/rec.ts, src/rep.ts"]);
++  });
++
++  it("R15.3: every other dirty file, none of before, is named in the line of the files no agent wrote", () => {
++    const ctx = withTask("done", "src/a.ts", ["src/rec.ts", "src/other.ts", "src/user.ts"], { before: ["src/user.ts"], record: ["src/rec.ts"] });
++    assert.deepEqual(endLeftLines(ctx), ["Left uncommitted: src/rec.ts", `${STRAY}src/other.ts`]);
++  });
++
++  it("R15: no line names a file of the run directory or of .temp/, and a group with no path prints no line", () => {
++    const ctx = withTask("done", "src/a.ts", ["docs/_specs/run1/outcome.md", ".temp/x", "src/other.ts"], { record: [".temp/x", "docs/_specs/run1/outcome.md"] });
++    assert.deepEqual(endLeftLines(ctx), [`${STRAY}src/other.ts`]);
++    assert.deepEqual(endLeftLines(withTask("done", "src/a.ts", [".temp/x"])), []);
++  });
++
++  it("R17: with an empty record a dirty path only a glob of Files matches is named in the line of the files no agent wrote", () => {
++    const ctx = withTask("done", "lib/*.ts", ["lib/x.ts"]);
++    assert.deepEqual(endLeftLines(ctx), [`${STRAY}lib/x.ts`]);
++  });
++});
++
+ describe("renderOutcome", () => {
+   it("an issue: the Issue line under the title, a number as #<n>", () => {
+     assert.equal(renderOutcome({ ...fakeCtx(), issue: "42" }), "# Outcome: Run\n\nIssue: #42\n\n## Tasks\n\n");
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index 562d9795..469ea58a 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -219,9 +219,17 @@
+  *            tester report lacked a test command,
+  *            `The outcome has no summary.`, `Git refused the commit:
+  *            <dir> is left uncommitted.` when the `archive` commit
+- *            was refused, `Left uncommitted: <paths>` (the files that differ
+- *            from HEAD, those of `before`, of <spec dir> and of .temp/ left
+- *            out), `Outcome: <path>`, and last `/viber:intent <path of
++ *            was refused, up to three lines naming the files that differ from
++ *            HEAD, none of <spec dir> or .temp/ (a group with no path prints
++ *            no line): `Left uncommitted: <paths>` (the run's own paths: the
++ *            session record holds them, or a `FILES:` line, a conflict note
++ *            or a literal `Files` entry of a task named them), `Left
++ *            uncommitted, changed before the run too: <paths>` (a file of
++ *            `before` the record holds or a `FILES:` line named; it is only
++ *            named, never committed or restored) and `Left uncommitted,
++ *            written by no agent of this run: <paths>` (every other file,
++ *            none of `before`; it leaves the run clean: the phase is still
++ *            marked built and the pull request hint stays), `Outcome: <path>`, and last `/viber:intent <path of
+  *            outcome.md>`, when that ` (built)` left a phase heading without
+  *            it or the run is not clean (a held or skipped task, tests other
+  *            than PASS, SKIP or STOPPED): the next intent run goes on from the outcome,
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-close.ts b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+index 66ad2852..e4a4ec0b 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+@@ -16,7 +16,7 @@ import { readFiles } from "./build-tasks.ts";
+ import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
+ import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
+ import { VIBER_DIR, matchingRules } from "./build-rules.ts";
+-import { commitRun, decisionsOf, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, phaseLeftLine, rel, runLeftOf, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
++import { commitRun, decisionsOf, endLeftLines, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, phaseLeftLine, rel, runLeftOf, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
+ 
+ // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
+ const MAX_REPAIRS = 2;
+@@ -222,8 +222,8 @@ function end(ctx: Ctx): void {
+   close.end.push(...resultSentences({ missing: close.missing, notStarted: close.notStarted, judged: close.judged }));
+   // Every END closes the session record: the hook then records nothing more for the session. Read before the run's .temp directory goes.
+   endRecord(ctx.fs, ctx.root, ctx.name);
+-  const left = leftOf(ctx);
+-  if (left.length > 0) close.end.push(`Left uncommitted: ${left.join(", ")}`);
++  // The files left in the tree, in the three lines of R15; a file no agent of the run wrote leaves the run clean (R16).
++  close.end.push(...endLeftLines(ctx));
+   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");
+ 
+   let dir = ctx.specDir;
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-state.ts b/viber/skills/spec-implementor/scripts/lib/build-state.ts
+index 91f072d0..48e43cfc 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-state.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-state.ts
+@@ -7,6 +7,7 @@
+ import { fileEntries } from "../../../planner/scripts/lib/plan-order.ts";
+ import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
+ import type { Tree } from "../../../planner/scripts/lib/ports.ts";
++import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+ import type { Committed, Fs, Gh, Git } from "./ports.ts";
+ 
+ export type TaskState = "todo" | "coder" | "review" | "done" | "held" | "skipped";
+@@ -158,26 +159,46 @@ export function leftOf(ctx: Ctx): string[] {
+ }
+ 
+ /**
+- * The files of leftOf that are the run's own (R10): the session record holds them, or a task named them: a path its coder
+- * reported outside its `Files`, one noted as `- conflict | <path> | ...`, a literal `Files` path of a task whose coder was
+- * sent (on entering the close: `done` or `held`, never `skipped`). A glob match of `Files` is no literal path.
++ * What names a path as the run's own (R10): `reported` the paths the session record holds, a task's coder reported outside
++ * its `Files` or noted as `- conflict | <path> | ...`; `own` the literal `Files` paths of a task whose coder was sent (on
++ * entering the close: `done` or `held`, never `skipped`). A glob match of `Files` is no literal path.
+  */
+-export function runLeftOf(ctx: Ctx): string[] {
+-  const named = new Set(ctx.recorded);
++function namedOf(ctx: Ctx): { reported: string[]; own: string[] } {
++  const reported = new Set(ctx.recorded);
++  const own = new Set<string>();
+   for (const task of ctx.tasks) {
+     const run = runOf(ctx, task.num);
+     if (run === undefined) continue;
+-    for (const path of run.extra) named.add(path);
++    for (const path of run.extra) reported.add(path);
+     for (const note of run.notes) {
+       const conflict = /^- conflict \| ([^|]*?) \|/.exec(note);
+-      if (conflict !== null) named.add(conflict[1]);
++      if (conflict !== null) reported.add(conflict[1]);
+     }
+     if (run.state === "skipped") continue;
+-    for (const entry of fileEntries(task.fields.get("Files")?.value ?? "").entries) if (entry.kind !== "glob") named.add(entry.path);
++    for (const entry of fileEntries(task.fields.get("Files")?.value ?? "").entries) if (entry.kind !== "glob") own.add(entry.path);
+   }
++  return { reported: [...reported], own: [...own] };
++}
++
++/** The files of leftOf that are the run's own (R10), by namedOf. */
++export function runLeftOf(ctx: Ctx): string[] {
++  const { reported, own } = namedOf(ctx);
++  const named = new Set([...reported, ...own]);
+   return leftOf(ctx).filter((path) => named.has(path));
+ }
+ 
++/**
++ * The lines END names the files left in the tree in (R15), worded by leftLines: the run's own paths, the files of `before`
++ * the record holds or a `FILES:` line named, and every other dirty file. None names a file of the run directory or of .temp/.
++ * Nothing is restored, committed or removed.
++ */
++export function endLeftLines(ctx: Ctx): string[] {
++  const dir = `${rel(ctx, ctx.specDir)}/`;
++  const dirty = runDirty(ctx.git.dirty(ctx.root, ["."])).filter((path) => !path.startsWith(dir));
++  const { reported, own } = namedOf(ctx);
++  return leftLines(dirty, ctx.state.before ?? [], reported, own);
++}
++
+ /** A task's state in words: `done 1a2b3c4, unreviewed`, `held (review)`. */
+ export function statusOf(run: TaskRun): string {
+   if (run.state === "done") return ["done", run.sha === null ? "" : ` ${run.sha.slice(0, 7)}`, run.why === "" ? "" : `, ${run.why}`].join("");

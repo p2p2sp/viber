@@ -16,7 +16,7 @@ import { readFiles } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { commitRun, decisionsOf, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, phaseLeftLine, rel, runLeftOf, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
+import { commitRun, decisionsOf, endLeftLines, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, phaseLeftLine, rel, runLeftOf, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -222,8 +222,8 @@ function end(ctx: Ctx): void {
   close.end.push(...resultSentences({ missing: close.missing, notStarted: close.notStarted, judged: close.judged }));
   // Every END closes the session record: the hook then records nothing more for the session. Read before the run's .temp directory goes.
   endRecord(ctx.fs, ctx.root, ctx.name);
-  const left = leftOf(ctx);
-  if (left.length > 0) close.end.push(`Left uncommitted: ${left.join(", ")}`);
+  // The files left in the tree, in the three lines of R15; a file no agent of the run wrote leaves the run clean (R16).
+  close.end.push(...endLeftLines(ctx));
   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");
 
   let dir = ctx.specDir;

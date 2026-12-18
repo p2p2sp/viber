@@ -219,9 +219,17 @@
  *            tester report lacked a test command,
  *            `The outcome has no summary.`, `Git refused the commit:
  *            <dir> is left uncommitted.` when the `archive` commit
- *            was refused, `Left uncommitted: <paths>` (the files that differ
- *            from HEAD, those of `before`, of <spec dir> and of .temp/ left
- *            out), `Outcome: <path>`, and last `/viber:intent <path of
+ *            was refused, up to three lines naming the files that differ from
+ *            HEAD, none of <spec dir> or .temp/ (a group with no path prints
+ *            no line): `Left uncommitted: <paths>` (the run's own paths: the
+ *            session record holds them, or a `FILES:` line, a conflict note
+ *            or a literal `Files` entry of a task named them), `Left
+ *            uncommitted, changed before the run too: <paths>` (a file of
+ *            `before` the record holds or a `FILES:` line named; it is only
+ *            named, never committed or restored) and `Left uncommitted,
+ *            written by no agent of this run: <paths>` (every other file,
+ *            none of `before`; it leaves the run clean: the phase is still
+ *            marked built and the pull request hint stays), `Outcome: <path>`, and last `/viber:intent <path of
  *            outcome.md>`, when that ` (built)` left a phase heading without
  *            it or the run is not clean (a held or skipped task, tests other
  *            than PASS, SKIP or STOPPED): the next intent run goes on from the outcome,

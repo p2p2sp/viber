@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildTimeLine, decisionsOf, freshTask, leftOf, markBuilt, phasesOf, renderOutcome, runLeftOf, type TaskState } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import { buildTimeLine, decisionsOf, freshTask, leftOf, markBuilt, phasesOf, endLeftLines, renderOutcome, runLeftOf, type TaskState } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 import { fakeCtx, fakeFs, fakeGit, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
@@ -76,6 +76,37 @@ describe("runLeftOf", () => {
     const held = ["src/user.ts", "docs/_specs/run1/outcome.md", ".temp/x", "src/ok.ts"];
     const ctx = withTask("done", "src/user.ts, src/ok.ts", held, { before: ["src/user.ts"], record: held, extra: held });
     assert.deepEqual(runLeftOf(ctx), ["src/ok.ts"]);
+  });
+});
+
+describe("endLeftLines", () => {
+  const STRAY = "Left uncommitted, written by no agent of this run: ";
+
+  it("R15.1: a dirty path of the run (R10) is named in the line `Left uncommitted:`", () => {
+    const ctx = withTask("done", "src/a.ts", ["src/rec.ts", "src/rep.ts", "src/a.ts"], { record: ["src/rec.ts"], extra: ["src/rep.ts"] });
+    assert.deepEqual(endLeftLines(ctx), ["Left uncommitted: src/rec.ts, src/rep.ts, src/a.ts"]);
+  });
+
+  it("R15.2: a dirty file of before the record holds or a FILES: line named is named in its own line, one nothing attributes in none", () => {
+    const dirty = ["src/rec.ts", "src/rep.ts", "src/user.ts"];
+    const ctx = withTask("done", "src/a.ts", dirty, { before: dirty, record: ["src/rec.ts"], extra: ["src/rep.ts"] });
+    assert.deepEqual(endLeftLines(ctx), ["Left uncommitted, changed before the run too: src/rec.ts, src/rep.ts"]);
+  });
+
+  it("R15.3: every other dirty file, none of before, is named in the line of the files no agent wrote", () => {
+    const ctx = withTask("done", "src/a.ts", ["src/rec.ts", "src/other.ts", "src/user.ts"], { before: ["src/user.ts"], record: ["src/rec.ts"] });
+    assert.deepEqual(endLeftLines(ctx), ["Left uncommitted: src/rec.ts", `${STRAY}src/other.ts`]);
+  });
+
+  it("R15: no line names a file of the run directory or of .temp/, and a group with no path prints no line", () => {
+    const ctx = withTask("done", "src/a.ts", ["docs/_specs/run1/outcome.md", ".temp/x", "src/other.ts"], { record: [".temp/x", "docs/_specs/run1/outcome.md"] });
+    assert.deepEqual(endLeftLines(ctx), [`${STRAY}src/other.ts`]);
+    assert.deepEqual(endLeftLines(withTask("done", "src/a.ts", [".temp/x"])), []);
+  });
+
+  it("R17: with an empty record a dirty path only a glob of Files matches is named in the line of the files no agent wrote", () => {
+    const ctx = withTask("done", "lib/*.ts", ["lib/x.ts"]);
+    assert.deepEqual(endLeftLines(ctx), [`${STRAY}lib/x.ts`]);
   });
 });
 

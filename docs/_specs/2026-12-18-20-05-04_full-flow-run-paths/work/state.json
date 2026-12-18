@@ -148,7 +148,7 @@
         6
       ],
       "extra": [],
-      "sha": null,
+      "sha": "f3912c40336d4b58076e0d22ea828779ace8ab23",
       "fix": null,
       "previous": null,
       "report": "review/T7-2.md",
@@ -159,11 +159,11 @@
       ]
     },
     "8": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
@@ -178,9 +178,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T8-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | where the three END lines are built | endLeftLines in build-state.ts beside runLeftOf (both read namedOf); build-record.ts needed no change",
+        "- decision | which paths count as \"reported\" for the before line (R15.2) | the record, the coder's extra paths and conflict notes, the same set R10 uses; the literal Files paths of a sent task only name a run path (R15.1), never a file of before"
+      ]
     },
     "9": {
       "state": "done",

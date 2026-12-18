@@ -7,6 +7,7 @@
 import { fileEntries } from "../../../planner/scripts/lib/plan-order.ts";
 import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
+import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import type { Committed, Fs, Gh, Git } from "./ports.ts";
 
 export type TaskState = "todo" | "coder" | "review" | "done" | "held" | "skipped";
@@ -158,24 +159,44 @@ export function leftOf(ctx: Ctx): string[] {
 }
 
 /**
- * The files of leftOf that are the run's own (R10): the session record holds them, or a task named them: a path its coder
- * reported outside its `Files`, one noted as `- conflict | <path> | ...`, a literal `Files` path of a task whose coder was
- * sent (on entering the close: `done` or `held`, never `skipped`). A glob match of `Files` is no literal path.
+ * What names a path as the run's own (R10): `reported` the paths the session record holds, a task's coder reported outside
+ * its `Files` or noted as `- conflict | <path> | ...`; `own` the literal `Files` paths of a task whose coder was sent (on
+ * entering the close: `done` or `held`, never `skipped`). A glob match of `Files` is no literal path.
  */
-export function runLeftOf(ctx: Ctx): string[] {
-  const named = new Set(ctx.recorded);
+function namedOf(ctx: Ctx): { reported: string[]; own: string[] } {
+  const reported = new Set(ctx.recorded);
+  const own = new Set<string>();
   for (const task of ctx.tasks) {
     const run = runOf(ctx, task.num);
     if (run === undefined) continue;
-    for (const path of run.extra) named.add(path);
+    for (const path of run.extra) reported.add(path);
     for (const note of run.notes) {
       const conflict = /^- conflict \| ([^|]*?) \|/.exec(note);
-      if (conflict !== null) named.add(conflict[1]);
+      if (conflict !== null) reported.add(conflict[1]);
     }
     if (run.state === "skipped") continue;
-    for (const entry of fileEntries(task.fields.get("Files")?.value ?? "").entries) if (entry.kind !== "glob") named.add(entry.path);
+    for (const entry of fileEntries(task.fields.get("Files")?.value ?? "").entries) if (entry.kind !== "glob") own.add(entry.path);
   }
+  return { reported: [...reported], own: [...own] };
+}
+
+/** The files of leftOf that are the run's own (R10), by namedOf. */
+export function runLeftOf(ctx: Ctx): string[] {
+  const { reported, own } = namedOf(ctx);
+  const named = new Set([...reported, ...own]);
   return leftOf(ctx).filter((path) => named.has(path));
+}
+
+/**
+ * The lines END names the files left in the tree in (R15), worded by leftLines: the run's own paths, the files of `before`
+ * the record holds or a `FILES:` line named, and every other dirty file. None names a file of the run directory or of .temp/.
+ * Nothing is restored, committed or removed.
+ */
+export function endLeftLines(ctx: Ctx): string[] {
+  const dir = `${rel(ctx, ctx.specDir)}/`;
+  const dirty = runDirty(ctx.git.dirty(ctx.root, ["."])).filter((path) => !path.startsWith(dir));
+  const { reported, own } = namedOf(ctx);
+  return leftLines(dirty, ctx.state.before ?? [], reported, own);
 }
 
 /** A task's state in words: `done 1a2b3c4, unreviewed`, `held (review)`. */

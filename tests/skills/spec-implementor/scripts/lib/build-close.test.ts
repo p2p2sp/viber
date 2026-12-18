@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { resultSentences } from "../../../../../viber/scripts/lib/final-test-run.ts";
 import { closeEvent, closeStep, missingOf, notStartedOf } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
-import { freshClose, phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import { freshClose, freshTask, phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 import { fakeCtx, fakeFs, fakeGit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
@@ -324,7 +324,8 @@ describe("a stopped extension", () => {
     ctx.state.close.step = "finalize";
     ctx.state.close.open = ["finalize.9"];
     closeEvent(ctx, "finalize.9", "DONE", "");
-    assert.ok(ctx.state.close.end.includes("Left uncommitted: src/a.ts"));
+    // Changed on purpose: R15.3, no record holds src/a.ts and no task names it, so END words it as written by no agent of this run.
+    assert.ok(ctx.state.close.end.includes("Left uncommitted, written by no agent of this run: src/a.ts"));
   });
 
   it("every task done, tests PASS, an extension stopped: the phase is marked built", () => {
@@ -477,20 +478,23 @@ describe("the pull request hint at the end", () => {
     phases?: string;
     issue?: string | null;
     dirty?: string[];
+    before?: string[];
+    record?: string[];
   }
 
-  const ending = ({ yaml = YAML, branch = "feature/12-thing", tests = "PASS", partial = false, phases = "", issue = null, dirty = [] }: Opts = {}) => {
+  const ending = ({ yaml = YAML, branch = "feature/12-thing", tests = "PASS", partial = false, phases = "", issue = null, dirty = [], before, record }: Opts = {}) => {
     const files: Record<string, string> = { [`${SPEC_DIR}/outcome.md`]: `${OUTCOME}${phases}` };
     if (yaml !== null) files[`${ROOT}/.claude/viber.yml`] = yaml;
     const git = fakeGit(dirty);
     git.branchName = branch;
-    const ctx = fakeCtx({ fs: fakeFs(files), git, step: "finalize" });
+    const fs = fakeFs(files);
+    const ctx = fakeCtx({ fs, git, before, record: record === undefined ? undefined : "s1", entries: record, step: "finalize" });
     ctx.issue = issue;
     ctx.state.close.open = ["finalize.1"];
     ctx.state.close.tests = tests;
     ctx.state.close.partial = partial;
     closeEvent(ctx, "finalize.1", "DONE", "");
-    return { end: ctx.state.close.end, gh: ctx.gh };
+    return { end: ctx.state.close.end, gh: ctx.gh, outcome: () => fs.readText(`${ROOT}/docs/specs/run1/outcome.md`) ?? "" };
   };
 
   it("a run closed in full on a branch of a type: the two lines last, after the Outcome line, the bare command with no issue", () => {
@@ -549,10 +553,37 @@ describe("the pull request hint at the end", () => {
     assert.equal(ending({ yaml: "branching:\n  types:\n    b:\n      base: main\n      name: feat/x/{slug}\n", branch: "feat/x/y" }).end.length, 2);
   });
 
-  it("a file left uncommitted: the hint still ends END, after the Left uncommitted line, and no gh call is made", () => {
-    const { end, gh } = ending({ dirty: ["src/a.ts"] });
-    assert.deepEqual(end.slice(-4), ["Left uncommitted: src/a.ts", "Outcome: docs/specs/run1/outcome.md", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+  it("R16: a file no agent of the run wrote, left uncommitted: the phase is built and the hint still ends END, after the line of R15.3, and no gh call is made", () => {
+    const phases = "## Phases\n\n### P1 - One\n";
+    const { end, gh, outcome } = ending({ dirty: ["src/a.ts"], phases });
+    // Changed on purpose: R15.3, a path nothing attributes is named in its own line, not in `Left uncommitted: <paths>`.
+    assert.deepEqual(end.slice(-4), ["Left uncommitted, written by no agent of this run: src/a.ts", "Outcome: docs/specs/run1/outcome.md", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+    assert.match(outcome(), /^### P1 - One \(built\)$/m);
     assert.deepEqual(gh.calls, []);
+  });
+
+  it("R15: END names the run's path, the file of before the record holds and the file no agent wrote, each in its own line, in that order", () => {
+    const { end } = ending({ dirty: ["src/other.ts", "src/mixed.ts", "src/rec.ts", "src/user.ts"], before: ["src/mixed.ts", "src/user.ts"], record: ["src/rec.ts", "src/mixed.ts"] });
+    assert.deepEqual(end.slice(0, 4), [
+      "Tasks: 0. With problems: 0.",
+      "Left uncommitted: src/rec.ts",
+      "Left uncommitted, changed before the run too: src/mixed.ts",
+      "Left uncommitted, written by no agent of this run: src/other.ts",
+    ]);
+  });
+
+  it("R17: a path only a glob of a task's Files matches, named by no FILES: line, with the empty record of a new session: in no commit, named in the line of R15.3", () => {
+    const git = fakeGit(["lib/x.ts"]);
+    const ctx = fakeCtx({ fs: fakeFs({ [`${SPEC_DIR}/outcome.md`]: OUTCOME }), git, record: "s2", entries: [] });
+    ctx.tasks = [{ ...task(1, "v", "none"), fields: new Map([["Files", { value: "lib/*.ts", line: 0 }]]) }];
+    ctx.state.tasks["1"] = { ...freshTask([], 0), state: "done" };
+    closeStep(ctx);
+    assert.deepEqual(ctx.git.commits, []);
+    ctx.state.close.step = "finalize";
+    ctx.state.close.tests = "PASS";
+    ctx.state.close.open = ["finalize.1"];
+    closeEvent(ctx, "finalize.1", "DONE", "");
+    assert.ok(ctx.state.close.end.includes("Left uncommitted, written by no agent of this run: lib/x.ts"));
   });
 });
 
