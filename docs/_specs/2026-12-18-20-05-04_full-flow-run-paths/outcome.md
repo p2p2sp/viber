@@ -2,7 +2,7 @@
 
 ## Tasks
 
-- T1 - Take the record id on build.sh start and open the record: todo
+- T1 - Take the record id on build.sh start and open the record: coder
 - T2 - Keep or replace the record on a resumed start: todo
 - T3 - Read the session record into every call of the build: todo
 - T4 - Count a glob match of Files only when recorded or reported: todo
@@ -10,7 +10,7 @@
 - T6 - Commit only recorded files after a fix coder: todo
 - T7 - Hold the writers' steps to the files the run wrote: todo
 - T8 - Print the three Left uncommitted lines at END: todo
-- T9 - Make task-coder report files changed by commands in FILES: todo
+- T9 - Make task-coder report files changed by commands in FILES: done
 - T10 - Restate the Full flow rule in CLAUDE.md and README.md: todo
 
 ## Phases

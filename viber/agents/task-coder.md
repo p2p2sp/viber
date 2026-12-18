@@ -63,6 +63,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` before the first test or bui
 - Change only the paths of `Files`: `+` marks one to create, `-` one to delete.
 - A file outside `Files` only where a `DoD` clause cannot be met without it: the smallest edit, reported in `FILES:`.
 - With no `task:`, `Files` is the files the findings name; report every file you changed in `FILES:`.
+- `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `git mv`, `rm`): no record sees a change made through Bash, and a file it does not name may stay out of the commit.
 - Nothing under `Must not change` breaks; every `Contracts` shape is honoured exactly; every choice under `Decisions` is followed.
 - Never build what `Out of scope` lists, nor a feature, test, doc or refactor the task does not name. Mention one in `notes:`.
 - Git is read-only: `status`, `diff`, `log`, `show`. Never stage, commit, stash, restore or checkout.
@@ -80,7 +81,7 @@ This, nothing else:
 
 ```
 STATUS: DONE | BLOCKED
-FILES: <repo-relative paths, separated by commas: with `task:` those you changed outside Files, with none every one you changed>
+FILES: <repo-relative paths, separated by commas: with `task:` those you changed outside Files, with none every one you changed, and in both every file a command created, changed or deleted>
 ```
 
 Drop the `FILES:` line when it would hold no path.
