@@ -29,9 +29,20 @@ const reviewed = (task: Task): boolean => task.fields.get("TDD")?.value !== "non
 /** The `red:` line of a `TDD: required` task: the log of its coder's red run (`references/tdd.md`), which its reviewer reads. */
 const redLine = (ctx: Ctx, task: Task): string[] => (task.fields.get("TDD")?.value === "required" ? [`red: ${ctx.work}/blocked/T${task.num}.md.red.log`] : []);
 
-/** What the task commits: its `Files`, a glob as the files it matches now, and the paths its coder reported. */
+/** The paths of the task's `Files` that are no glob, as written: the task's by the plan alone. */
+const literalFiles = (task: Task): Set<string> =>
+  new Set(fileEntries(task.fields.get("Files")?.value ?? "").entries.filter((entry) => entry.kind !== "glob").map((entry) => entry.path));
+
+/**
+ * What the task commits: its literal `Files`, the paths its coder reported, and
+ * of the tree files only a glob of its `Files` matches those the session record
+ * of the call holds: a parallel edit of any other match stays out.
+ */
 export function taskPaths(ctx: Ctx, task: Task): string[] {
-  return [...new Set([...ownedFiles(task, ctx.files()), ...runOf(ctx, task.num).extra])];
+  const literal = literalFiles(task);
+  const recorded = new Set(ctx.recorded);
+  const globbed = [...ownedFiles(task, ctx.files())].filter((path) => literal.has(path) || recorded.has(path));
+  return [...new Set([...literal, ...globbed, ...runOf(ctx, task.num).extra])];
 }
 
 /** The paths of a `FILES:` value as repo-relative ones; `bad` holds, as written, each that is no file of the repository (a directory included) or lies under .temp/. */
@@ -53,9 +64,9 @@ export function readFiles(ctx: Ctx, value: string): { paths: string[]; bad: stri
 
 /**
  * Holds the tree to the task's `Files` and reads the coder's `FILES:`. Returns
- * the fix lines of what is wrong, none when the tree passes. A reported path
- * another unfinished task owns or reported is that task's to commit: noted,
- * never taken.
+ * the fix lines of what is wrong, none when the tree passes. A reported path a
+ * glob of the task's own `Files` matches is taken as named; one another
+ * unfinished task owns or reported is that task's to commit: noted, never taken.
  */
 function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
   const run = runOf(ctx, task.num);
@@ -70,9 +81,15 @@ function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
   }
   const files = readFiles(ctx, value);
   for (const raw of files.bad) item("-", `FILES names '${raw}', which is no file of this repository outside .temp/`, "return in FILES only repo-relative paths of files this task changed");
+  const literal = literalFiles(task);
   const own = ownedFiles(task, ctx.files());
   for (const path of files.paths) {
-    if (own.has(path) || run.extra.includes(path)) continue;
+    if (literal.has(path) || run.extra.includes(path)) continue;
+    // A path a glob of the task's own Files matches is named by the coder: the task's, whatever the record holds.
+    if (own.has(path)) {
+      run.extra.push(path);
+      continue;
+    }
     const owner = ctx.tasks.find((each) => each.num !== task.num && runOf(ctx, each.num).state !== "done" && (ownedFiles(each, ctx.files()).has(path) || runOf(ctx, each.num).extra.includes(path)));
     if (owner === undefined) run.extra.push(path);
     else {

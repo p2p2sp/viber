@@ -1,0 +1,161 @@
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts b/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
+index bd96966e..9862b2a4 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
+@@ -143,3 +143,75 @@ describe("a stopped task reviewer", () => {
+     assert.equal(runOf(ctx, 1).open, "T1.review.2");
+   });
+ });
++
++// A task whose `Files` hold a literal path and a glob; the tree holds three files the glob matches. The test commits at once (no review).
++const globTask = (num: number, files: string) =>
++  `### T${num} - task ${num}\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: none (no-runtime)\nTests: none\nSeam: none\nDoD:\n- it works (R1)\nVerify: true\n`;
++
++const TREE = ["src/gen/a.ts", "src/gen/b.ts", "src/gen/c.ts", "src/lit.ts", "src/other.ts"];
++
++/** T1 owns `src/lit.ts` and the glob `src/gen/*.ts`, T2 owns `src/other.ts`; every tree file is dirty; `recorded` is what the session record holds. */
++function globRun(recorded: string[]) {
++  const plan = parsePlan(`# T\n\n## Tasks\n\n${globTask(1, "src/lit.ts, src/gen/*.ts")}\n${globTask(2, "src/other.ts")}`);
++  const ctx = fakeCtx({ fs: fakeFs(Object.fromEntries(TREE.map((file) => [`/r/${file}`, file]))), git: fakeGit([...TREE]), files: TREE, record: "rec1", entries: recorded });
++  ctx.tasks = plan.tasks;
++  for (const each of plan.tasks) ctx.state.tasks[String(each.num)] = freshTask([], 0);
++  const diffs: string[][] = [];
++  ctx.git.diff = (_root, paths) => (diffs.push(paths), "");
++  dispatchReady(ctx);
++  ctx.out.length = 0;
++  return { ctx, diffs };
++}
++
++const commitOf = (ctx: ReturnType<typeof globRun>["ctx"]) => ctx.git.commits.find((commit) => commit.message === "T1 - task 1")?.paths ?? [];
++
++describe("the paths a glob of Files gives a task", () => {
++  it("R8.1: the commit takes every literal path and the glob matches recorded or named, not a dirty one neither recorded nor named", () => {
++    const { ctx } = globRun(["src/gen/a.ts"]);
++    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/gen/b.ts");
++    const paths = commitOf(ctx);
++    assert.ok(paths.includes("src/lit.ts") && paths.includes("src/gen/a.ts") && paths.includes("src/gen/b.ts"));
++    assert.ok(!paths.includes("src/gen/c.ts"));
++  });
++
++  it("R8.1: with an empty record every glob match no FILES: line named stays out of the commit", () => {
++    const { ctx } = globRun([]);
++    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/gen/b.ts");
++    const paths = commitOf(ctx);
++    assert.ok(paths.includes("src/lit.ts") && paths.includes("src/gen/b.ts"));
++    assert.ok(!paths.includes("src/gen/a.ts") && !paths.includes("src/gen/c.ts"));
++  });
++
++  it("R8.2: the diff of the reviewer is cut over the same paths, a glob match neither recorded nor named is not in it", () => {
++    const { ctx, diffs } = globRun(["src/gen/a.ts"]);
++    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/gen/b.ts");
++    assert.equal(diffs.length, 1);
++    assert.ok(diffs[0].includes("src/lit.ts") && diffs[0].includes("src/gen/a.ts") && diffs[0].includes("src/gen/b.ts"));
++    assert.ok(!diffs[0].includes("src/gen/c.ts"));
++  });
++
++  it("R8.3: the left in the tree note of a held task names no dirty glob match neither recorded nor named", () => {
++    const { ctx } = globRun(["src/gen/a.ts"]);
++    taskEvent(ctx, 1, "T1.coder.1", "BLOCKED", "");
++    taskEvent(ctx, 1, "T1.coder.2", "BLOCKED", "");
++    assert.equal(runOf(ctx, 1).state, "held");
++    const left = runOf(ctx, 1).notes.find((note) => note.startsWith("- left in the tree | ")) ?? "";
++    assert.ok(left.includes("src/lit.ts") && left.includes("src/gen/a.ts"));
++    assert.ok(!left.includes("src/gen/b.ts") && !left.includes("src/gen/c.ts"));
++  });
++
++  it("R9: a FILES: path a glob of its own Files matches is kept as named and committed with an empty record, a path of another unfinished task stays a conflict", () => {
++    const { ctx } = globRun([]);
++    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/gen/c.ts, src/other.ts");
++    const paths = commitOf(ctx);
++    assert.ok(paths.includes("src/gen/c.ts"));
++    assert.ok(!paths.includes("src/other.ts"));
++    assert.ok(runOf(ctx, 1).notes.includes("- conflict | src/other.ts | in Files of T2, left out of the commit of T1"));
++  });
++
++  it("R18: a recorded path a glob of its Files matches enters the commit whichever coder of the session wrote it", () => {
++    const { ctx } = globRun(["src/gen/c.ts"]);
++    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
++    assert.ok(commitOf(ctx).includes("src/gen/c.ts"));
++  });
++});
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index 28b04302..20a1ec23 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -124,8 +124,17 @@
+  *                      records under docs/adr/ the plan names that differ from
+  *                      HEAD; a refusal is noted in the outcome and the records
+  *                      stay in the tree. One commit a task, `T<n> - <title>`,
+- *                      of its `Files` and
+- *                      the paths its coder reported, none when they hold no
++ *                      of its literal `Files` paths, the paths its coder
++ *                      reported and, of the files a glob of its `Files`
++ *                      matches, only those the session record of the call
++ *                      holds or a `FILES:` value named (a path a glob of its
++ *                      own `Files` matches is kept as named; one in the
++ *                      `Files` or the reports of another unfinished task is
++ *                      noted as `conflict` and left out): a parallel edit of
++ *                      a glob match neither recorded nor named stays out of
++ *                      the commit, of `diff/T<n>.diff` (cut over the same
++ *                      paths) and of the note `- left in the tree | ...` of a
++ *                      held task. None when they hold no
+  *                      change. Every call, before its event, finishes the
+  *                      commit of each task done with no sha and no
+  *                      `no-change` (a call killed in that commit): its sha is
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-tasks.ts b/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
+index b67e6999..041e7ce6 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
+@@ -29,9 +29,20 @@ const reviewed = (task: Task): boolean => task.fields.get("TDD")?.value !== "non
+ /** The `red:` line of a `TDD: required` task: the log of its coder's red run (`references/tdd.md`), which its reviewer reads. */
+ const redLine = (ctx: Ctx, task: Task): string[] => (task.fields.get("TDD")?.value === "required" ? [`red: ${ctx.work}/blocked/T${task.num}.md.red.log`] : []);
+ 
+-/** What the task commits: its `Files`, a glob as the files it matches now, and the paths its coder reported. */
++/** The paths of the task's `Files` that are no glob, as written: the task's by the plan alone. */
++const literalFiles = (task: Task): Set<string> =>
++  new Set(fileEntries(task.fields.get("Files")?.value ?? "").entries.filter((entry) => entry.kind !== "glob").map((entry) => entry.path));
++
++/**
++ * What the task commits: its literal `Files`, the paths its coder reported, and
++ * of the tree files only a glob of its `Files` matches those the session record
++ * of the call holds: a parallel edit of any other match stays out.
++ */
+ export function taskPaths(ctx: Ctx, task: Task): string[] {
+-  return [...new Set([...ownedFiles(task, ctx.files()), ...runOf(ctx, task.num).extra])];
++  const literal = literalFiles(task);
++  const recorded = new Set(ctx.recorded);
++  const globbed = [...ownedFiles(task, ctx.files())].filter((path) => literal.has(path) || recorded.has(path));
++  return [...new Set([...literal, ...globbed, ...runOf(ctx, task.num).extra])];
+ }
+ 
+ /** The paths of a `FILES:` value as repo-relative ones; `bad` holds, as written, each that is no file of the repository (a directory included) or lies under .temp/. */
+@@ -53,9 +64,9 @@ export function readFiles(ctx: Ctx, value: string): { paths: string[]; bad: stri
+ 
+ /**
+  * Holds the tree to the task's `Files` and reads the coder's `FILES:`. Returns
+- * the fix lines of what is wrong, none when the tree passes. A reported path
+- * another unfinished task owns or reported is that task's to commit: noted,
+- * never taken.
++ * the fix lines of what is wrong, none when the tree passes. A reported path a
++ * glob of the task's own `Files` matches is taken as named; one another
++ * unfinished task owns or reported is that task's to commit: noted, never taken.
+  */
+ function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
+   const run = runOf(ctx, task.num);
+@@ -70,9 +81,15 @@ function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
+   }
+   const files = readFiles(ctx, value);
+   for (const raw of files.bad) item("-", `FILES names '${raw}', which is no file of this repository outside .temp/`, "return in FILES only repo-relative paths of files this task changed");
++  const literal = literalFiles(task);
+   const own = ownedFiles(task, ctx.files());
+   for (const path of files.paths) {
+-    if (own.has(path) || run.extra.includes(path)) continue;
++    if (literal.has(path) || run.extra.includes(path)) continue;
++    // A path a glob of the task's own Files matches is named by the coder: the task's, whatever the record holds.
++    if (own.has(path)) {
++      run.extra.push(path);
++      continue;
++    }
+     const owner = ctx.tasks.find((each) => each.num !== task.num && runOf(ctx, each.num).state !== "done" && (ownedFiles(each, ctx.files()).has(path) || runOf(ctx, each.num).extra.includes(path)));
+     if (owner === undefined) run.extra.push(path);
+     else {

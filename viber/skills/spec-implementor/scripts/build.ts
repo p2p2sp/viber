@@ -124,8 +124,17 @@
  *                      records under docs/adr/ the plan names that differ from
  *                      HEAD; a refusal is noted in the outcome and the records
  *                      stay in the tree. One commit a task, `T<n> - <title>`,
- *                      of its `Files` and
- *                      the paths its coder reported, none when they hold no
+ *                      of its literal `Files` paths, the paths its coder
+ *                      reported and, of the files a glob of its `Files`
+ *                      matches, only those the session record of the call
+ *                      holds or a `FILES:` value named (a path a glob of its
+ *                      own `Files` matches is kept as named; one in the
+ *                      `Files` or the reports of another unfinished task is
+ *                      noted as `conflict` and left out): a parallel edit of
+ *                      a glob match neither recorded nor named stays out of
+ *                      the commit, of `diff/T<n>.diff` (cut over the same
+ *                      paths) and of the note `- left in the tree | ...` of a
+ *                      held task. None when they hold no
  *                      change. Every call, before its event, finishes the
  *                      commit of each task done with no sha and no
  *                      `no-change` (a call killed in that commit): its sha is

@@ -143,3 +143,75 @@ describe("a stopped task reviewer", () => {
     assert.equal(runOf(ctx, 1).open, "T1.review.2");
   });
 });
+
+// A task whose `Files` hold a literal path and a glob; the tree holds three files the glob matches. The test commits at once (no review).
+const globTask = (num: number, files: string) =>
+  `### T${num} - task ${num}\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: none (no-runtime)\nTests: none\nSeam: none\nDoD:\n- it works (R1)\nVerify: true\n`;
+
+const TREE = ["src/gen/a.ts", "src/gen/b.ts", "src/gen/c.ts", "src/lit.ts", "src/other.ts"];
+
+/** T1 owns `src/lit.ts` and the glob `src/gen/*.ts`, T2 owns `src/other.ts`; every tree file is dirty; `recorded` is what the session record holds. */
+function globRun(recorded: string[]) {
+  const plan = parsePlan(`# T\n\n## Tasks\n\n${globTask(1, "src/lit.ts, src/gen/*.ts")}\n${globTask(2, "src/other.ts")}`);
+  const ctx = fakeCtx({ fs: fakeFs(Object.fromEntries(TREE.map((file) => [`/r/${file}`, file]))), git: fakeGit([...TREE]), files: TREE, record: "rec1", entries: recorded });
+  ctx.tasks = plan.tasks;
+  for (const each of plan.tasks) ctx.state.tasks[String(each.num)] = freshTask([], 0);
+  const diffs: string[][] = [];
+  ctx.git.diff = (_root, paths) => (diffs.push(paths), "");
+  dispatchReady(ctx);
+  ctx.out.length = 0;
+  return { ctx, diffs };
+}
+
+const commitOf = (ctx: ReturnType<typeof globRun>["ctx"]) => ctx.git.commits.find((commit) => commit.message === "T1 - task 1")?.paths ?? [];
+
+describe("the paths a glob of Files gives a task", () => {
+  it("R8.1: the commit takes every literal path and the glob matches recorded or named, not a dirty one neither recorded nor named", () => {
+    const { ctx } = globRun(["src/gen/a.ts"]);
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/gen/b.ts");
+    const paths = commitOf(ctx);
+    assert.ok(paths.includes("src/lit.ts") && paths.includes("src/gen/a.ts") && paths.includes("src/gen/b.ts"));
+    assert.ok(!paths.includes("src/gen/c.ts"));
+  });
+
+  it("R8.1: with an empty record every glob match no FILES: line named stays out of the commit", () => {
+    const { ctx } = globRun([]);
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/gen/b.ts");
+    const paths = commitOf(ctx);
+    assert.ok(paths.includes("src/lit.ts") && paths.includes("src/gen/b.ts"));
+    assert.ok(!paths.includes("src/gen/a.ts") && !paths.includes("src/gen/c.ts"));
+  });
+
+  it("R8.2: the diff of the reviewer is cut over the same paths, a glob match neither recorded nor named is not in it", () => {
+    const { ctx, diffs } = globRun(["src/gen/a.ts"]);
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/gen/b.ts");
+    assert.equal(diffs.length, 1);
+    assert.ok(diffs[0].includes("src/lit.ts") && diffs[0].includes("src/gen/a.ts") && diffs[0].includes("src/gen/b.ts"));
+    assert.ok(!diffs[0].includes("src/gen/c.ts"));
+  });
+
+  it("R8.3: the left in the tree note of a held task names no dirty glob match neither recorded nor named", () => {
+    const { ctx } = globRun(["src/gen/a.ts"]);
+    taskEvent(ctx, 1, "T1.coder.1", "BLOCKED", "");
+    taskEvent(ctx, 1, "T1.coder.2", "BLOCKED", "");
+    assert.equal(runOf(ctx, 1).state, "held");
+    const left = runOf(ctx, 1).notes.find((note) => note.startsWith("- left in the tree | ")) ?? "";
+    assert.ok(left.includes("src/lit.ts") && left.includes("src/gen/a.ts"));
+    assert.ok(!left.includes("src/gen/b.ts") && !left.includes("src/gen/c.ts"));
+  });
+
+  it("R9: a FILES: path a glob of its own Files matches is kept as named and committed with an empty record, a path of another unfinished task stays a conflict", () => {
+    const { ctx } = globRun([]);
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/gen/c.ts, src/other.ts");
+    const paths = commitOf(ctx);
+    assert.ok(paths.includes("src/gen/c.ts"));
+    assert.ok(!paths.includes("src/other.ts"));
+    assert.ok(runOf(ctx, 1).notes.includes("- conflict | src/other.ts | in Files of T2, left out of the commit of T1"));
+  });
+
+  it("R18: a recorded path a glob of its Files matches enters the commit whichever coder of the session wrote it", () => {
+    const { ctx } = globRun(["src/gen/c.ts"]);
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    assert.ok(commitOf(ctx).includes("src/gen/c.ts"));
+  });
+});

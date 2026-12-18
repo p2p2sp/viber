@@ -52,7 +52,7 @@
         2
       ],
       "extra": [],
-      "sha": null,
+      "sha": "28394d1748a0c1c8299221d2fe57c705325233ff",
       "fix": null,
       "previous": null,
       "report": "review/T3-2.md",
@@ -63,11 +63,11 @@
       ]
     },
     "4": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
@@ -78,9 +78,11 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T4-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | a FILES: path a glob of the task's own Files matches, also owned by another unfinished task | kept as named in `extra` with no conflict check (the own match is checked first, as the old own-skip was); only paths outside the task's own Files are checked for a conflict"
+      ]
     },
     "5": {
       "state": "todo",
