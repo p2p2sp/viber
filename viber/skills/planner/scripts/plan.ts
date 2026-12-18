@@ -13,7 +13,7 @@
  * task block and the order have one reader.
  *
  * Contract:
- *   argv   : paths <spec> | maps <code map> <tests map> [<spec>] | sizes <code map> |
+ *   argv   : paths <spec> | maps <code map> <tests map> [<spec>] | sizes <code map> <spec> |
  *            split <spec> <code map> <tests map> | check <draft> <spec>
  *            <code map> | land <draft> <spec> <code map> <plan> [<issue>] |
  *            order <plan> | adr <adr dir> | drop <adr dir> <file>... <issue> is `#<n>`, `<n>` or a GitHub issue link.
@@ -22,9 +22,10 @@
  *            git reports for it, the cwd itself outside a repository.
  *   reads  : the files named in argv (for `adr` and `drop` the `.md` files of <adr dir>), the tree's file list (tracked and
  *            untracked, ignored left out), and for `check` and `land` the
- *            names in <work>/adr,
+ *            names in <work>/adr, for `split` <work>/split-before.md,
  *            <work> being <root>/.temp/viber/<the spec's directory name>.
- *   writes : `land` only <plan>, its directories created; `split` <spec> and
+ *   writes : `land` only <plan>, its directories created; `sizes`
+ *            <work>/split-before.md, a copy of <spec>; `split` <spec> and
  *            <code map>, in place; `paths` removes
  *            <work>/adr; `drop` removes the named files of <adr dir>.
  *   stdout :
@@ -60,7 +61,8 @@
  *             entry counted for each of its R's. The budget is what the sizes
  *             of the R's a split keeps may sum to: each limit of `maps` times
  *             the sum of the sizes over the entries of the map, rounded down,
- *             never under the limit. Nothing on a map naming no R.
+ *             never under the limit. Nothing on a map naming no R. Saves
+ *             <spec> as it is, before the writer splits it, for `split`.
  *             The ids of an entry are its last field that is nothing but
  *             `R<n>` and `R<n>.<k>` ids, separated by blanks or commas; a
  *             sub-item counts for its R, here and in `split`.
@@ -76,9 +78,15 @@
  *             still past a limit, both files written all the same. Or `FIX:`
  *             lines, nothing written: Requirements holds no R item, an id is
  *             declared twice, `## Phases` holds no phase after the current
- *             one, or `line <n>` outside `## Phases` names an id that went
+ *             one, `## Phases` lost or changed what it held in the spec
+ *             `sizes` saved (its shared facts, a phase other than the
+ *             current one, a phase behind it only renumbered; one new
+ *             unbuilt phase right after the current one, which stays
+ *             unbuilt; nothing held on a saved spec with no unbuilt phase),
+ *             or `line <n>` outside `## Phases` names an id that went
  *             (an R the map still names or below the highest declared, a D
- *             below the highest declared). A second call changes nothing.
+ *             below the highest declared). No saved spec: refused, exit 2.
+ *             A second call changes nothing.
  *     check : `PASS`, followed by `LARGE: <n> tasks, past 20` on a plan of
  *             more than 25 tasks; or one line per problem: `OPEN: line <n>:
  *             <text>` for an `OPEN:` line of the draft, `UNMAPPED: <path> |

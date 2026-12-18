@@ -21,7 +21,7 @@ const past = (value: number, limit: number): boolean => value > Math.floor(limit
 const USAGE = [
   "usage: plan.sh paths <spec>",
   "       plan.sh maps <code map> <tests map> [<spec>]",
-  "       plan.sh sizes <code map>",
+  "       plan.sh sizes <code map> <spec>",
   "       plan.sh split <spec> <code map> <tests map>",
   "       plan.sh check <draft> <spec> <code map>",
   "       plan.sh land <draft> <spec> <code map> <plan> [<issue>]",
@@ -53,6 +53,11 @@ function absolute(path: string, cwd: string): string {
 /** The work directory of a spec's run: named by the directory holding the spec, so its work files sit beside the spec's own. */
 function workDir(spec: string, root: string): string {
   return `${root}/.temp/viber/${spec.split("/").slice(-2, -1)[0] ?? "plan"}`;
+}
+
+/** The spec as `sizes` saw it, before the writer split it. */
+function beforeOf(spec: string, root: string): string {
+  return `${workDir(spec, root)}/split-before.md`;
 }
 
 /** The decision records the adr agent staged for a spec, as paths: every `.md` file of the run's `adr` directory. */
@@ -169,9 +174,13 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     return held.length > 0 ? ok([...held, ...met], 1) : ok(["PASS", ...met]);
   }
 
-  if (command === "sizes" && args.length === 1) {
+  if (command === "sizes" && args.length === 2) {
     const code = ports.fs.readText(args[0]);
     if (code === null) return refuse(`plan.sh: cannot read ${args[0]}`);
+    const spec = ports.fs.readText(args[1]);
+    if (spec === null) return refuse(`plan.sh: cannot read ${args[1]}`);
+    // The spec before the writer splits it: `split` holds its `## Phases` to it.
+    if (!ports.fs.writeText(beforeOf(args[1], ports.tree.root(cwd)), spec)) return refuse(`plan.sh: cannot write ${beforeOf(args[1], ports.tree.root(cwd))}`);
     const lines = sizeLines(code, MAX_CODE_MAP, MAX_READ);
     return lines.length === 0 ? { stdout: "", stderr: "", exit: 0 } : ok(lines);
   }
@@ -180,7 +189,9 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     const [spec, code, tests] = args.map((path) => ports.fs.readText(path));
     const missing = args.find((_, index) => [spec, code, tests][index] === null);
     if (spec === null || code === null || tests === null) return refuse(`plan.sh: cannot read ${missing}`);
-    const split = splitSpec(spec, code);
+    const before = ports.fs.readText(beforeOf(args[0], ports.tree.root(cwd)));
+    if (before === null) return refuse(`plan.sh: no spec saved by 'plan.sh sizes' for ${args[0]}: run it before the split`);
+    const split = splitSpec(spec, code, before);
     if ("fix" in split) return ok(split.fix, 1);
     if (split.spec !== spec && !ports.fs.writeText(args[0], split.spec)) return refuse(`plan.sh: cannot write ${args[0]}`);
     if (split.map !== code && !ports.fs.writeText(args[1], split.map)) return refuse(`plan.sh: cannot write ${args[1]}`);

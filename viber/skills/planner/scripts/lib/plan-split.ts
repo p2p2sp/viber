@@ -42,6 +42,66 @@ export function sizeLines(map: string, maxEntries: number, maxRead: number): str
   ];
 }
 
+interface Phase {
+  title: string;
+  built: boolean;
+  body: string;
+}
+
+/** The `## Phases` section of a spec: its shared facts and its phases, each text cut of trailing blanks and of blank lines at its ends; null with none. */
+function phasesOf(text: string): { shared: string; phases: Phase[] } | null {
+  let section = "";
+  let fenced = false;
+  let found = false;
+  const shared: string[] = [];
+  const phases: { title: string; built: boolean; body: string[] }[] = [];
+  for (const raw of text.split("\n")) {
+    const line = bare(raw).trimEnd();
+    const fence = /^\s*```/.test(line);
+    const heading = fenced || fence ? null : /^## +(.*\S)$/.exec(line);
+    if (fence) fenced = !fenced;
+    if (heading) {
+      section = heading[1];
+      found ||= section === "Phases";
+      continue;
+    }
+    if (section !== "Phases") continue;
+    const phase = fenced || fence ? null : /^### P\d+ - (.*\S)$/.exec(line);
+    if (phase) phases.push({ title: phase[1].endsWith(BUILT) ? phase[1].slice(0, -BUILT.length) : phase[1], built: phase[1].endsWith(BUILT), body: [] });
+    else (phases.length === 0 ? shared : phases[phases.length - 1].body).push(line);
+  }
+  const block = (lines: string[]): string => lines.join("\n").replace(/^\n+|\n+$/g, "");
+  return found ? { shared: block(shared), phases: phases.map((phase) => ({ ...phase, body: block(phase.body) })) } : null;
+}
+
+/**
+ * The `FIX:` lines of a split that lost or changed what `## Phases` held
+ * before it (`before`, the spec as `sizes` saw it): the shared facts and
+ * every phase but the current one stay as they were, a phase behind it only
+ * renumbered, and one new unbuilt phase comes right after it. The current
+ * phase may change but stays unbuilt. A spec that had no `## Phases`, or no
+ * unbuilt phase, had no split to lose.
+ */
+function phaseFix(before: string, after: string): string[] {
+  const old = phasesOf(before);
+  const current = old === null ? -1 : old.phases.findIndex((phase) => !phase.built);
+  if (old === null || current < 0) return [];
+  const now = phasesOf(after);
+  const restore = "restore it as it was before the split";
+  if (now === null) return ["FIX: '## Phases' is gone: restore it as it was before the split, plus the new phase"];
+  if (now.phases.length !== old.phases.length + 1) return [`FIX: '## Phases' holds ${now.phases.length} phases: it keeps the ${old.phases.length} it had before the split, P${current + 1} the current one, and gains one new phase right after it`];
+  const fix: string[] = [];
+  if (now.shared !== old.shared) fix.push(`FIX: the shared facts of '## Phases' changed: restore them as they were before the split`);
+  const same = (a: Phase, b: Phase): boolean => a.title === b.title && a.built === b.built && a.body === b.body;
+  const name = (phase: Phase, num: number): string => `'P${num} - ${phase.title}${phase.built ? BUILT : ""}'`;
+  old.phases.forEach((phase, index) => {
+    if (index < current && !same(now.phases[index], phase)) fix.push(`FIX: P${index + 1} must stay ${name(phase, index + 1)}: ${restore}`);
+    if (index > current && !same(now.phases[index + 1], phase)) fix.push(`FIX: P${index + 2} must be ${name(phase, index + 1)}, renumbered only: ${restore}`);
+  });
+  for (const at of [current, current + 1]) if (now.phases[at].built) fix.push(`FIX: P${at + 1} is not built: take ' (built)' off its heading`);
+  return fix;
+}
+
 export interface Split {
   spec: string;
   map: string;
@@ -58,11 +118,12 @@ export interface Split {
  * its ids field (its path and its text are the code's); a map entry keeps the R's the spec
  * still holds and goes when it holds none. `fix` instead, nothing changed,
  * when the split is not one: no R left, an id declared twice, no phase after
- * the current one, or a line outside `## Phases` naming an id that went (an R
- * the map knows or below the highest kept, a D below the highest kept).
+ * the current one, `## Phases` lost or changed against `before` (phaseFix), or
+ * a line outside `## Phases` naming an id that went (an R the map knows or
+ * below the highest kept, a D below the highest kept).
  * Running it on its own result changes nothing.
  */
-export function splitSpec(specText: string, mapText: string): Split | { fix: string[] } {
+export function splitSpec(specText: string, mapText: string, before: string): Split | { fix: string[] } {
   const lines = specText.split("\n");
   const inPhases: boolean[] = [];
   const inCode: boolean[] = [];
@@ -90,6 +151,7 @@ export function splitSpec(specText: string, mapText: string): Split | { fix: str
   for (const id of [...declared.R, ...declared.D].filter((each, index, all) => all.indexOf(each) !== index)) fix.push(`FIX: ${id} is declared twice`);
   const now = phases.findIndex((phase) => !phase.endsWith(BUILT));
   if (now < 0 || now === phases.length - 1) fix.push("FIX: '## Phases' holds no phase after the current one: the R's taken out of Requirements go there, under a new '### P<n> - <title>' heading");
+  else fix.push(...phaseFix(before, specText));
 
   const to = new Map<string, string>();
   declared.R.forEach((id, index) => to.set(id, `R${index + 1}`));

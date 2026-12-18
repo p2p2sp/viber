@@ -38,7 +38,7 @@ A `CONFLICT:` line on an `R` this step reworded twice: show the user the lines a
 
 On "Split the spec": part of the spec moves to a later phase of its `## Phases`, the rest is planned now, with no new interview, spec or mapping.
 
-1. Run `plan.sh sizes "<code-map>"`.
+1. Run `plan.sh sizes "<code-map>" "<spec>"`.
 2. Dispatch `viber:spec-writer` with `spec: <spec>`, then `split:`, the `OVER:` or `LARGE:` lines and the lines of step 1. It returns `SPEC: <path>`.
 3. Run `plan.sh split "<spec>" "<code-map>" "<tests-map>"`.
    - `FIX:` lines: dispatch the writer with `spec: <spec>`, `fix:` and those lines, then this step again.

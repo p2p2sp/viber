@@ -48,8 +48,11 @@ const SPLIT_SPEC = [
 ].join("\n");
 const MAP = "src/a.ts | x | R1 | read\nsrc/b.ts | y | R2\nsrc/c.ts | z | R2 R3\n# src/d.ts | no entry\nmet | src/e.ts | does it | R3\n";
 
+// The spec `sizes` saved before the writer split it: by default one with no `## Phases`, which holds the split to nothing.
+const BEFORE = `${ROOT}/.temp/viber/run1/split-before.md`;
+
 function run(argv: string[], initial: Record<string, string>): { stdout: string; exit: number; files: Map<string, string>; written: string[] } {
-  const files = new Map(Object.entries(initial));
+  const files = new Map(Object.entries({ [BEFORE]: "# S\n", ...initial }));
   const written: string[] = [];
   const result = runPlan(argv, ROOT, {
     fs: {
@@ -71,9 +74,14 @@ function run(argv: string[], initial: Record<string, string>): { stdout: string;
 describe("plan.sh sizes", () => {
   // 4 entries carry 5 ids: the budget is the limit of 60 scaled by 5/4.
   it("counts each entry, and each read entry, for every R it carries", () => {
-    const sized = run(["sizes", CODE], { [CODE]: MAP });
+    const sized = run(["sizes", CODE, SPEC], { [CODE]: MAP, [SPEC]: SPLIT_SPEC });
     assert.equal(sized.exit, 0);
     assert.equal(sized.stdout, "BUDGET: 75 entries | 8 read\nSIZE: R1 | 1 entries | 1 read\nSIZE: R2 | 2 entries | 0 read\nSIZE: R3 | 2 entries | 0 read\n");
+  });
+
+  it("saves the spec for the split", () => {
+    const sized = run(["sizes", CODE, SPEC], { [CODE]: MAP, [SPEC]: SPLIT_SPEC });
+    assert.equal(sized.files.get(BEFORE), SPLIT_SPEC);
   });
 });
 
@@ -120,6 +128,49 @@ describe("plan.sh split", () => {
     assert.deepEqual(split.written, []);
   });
 
+  describe("against the phases of the spec before the split", () => {
+    const PHASES_BEFORE = "## Phases\n\nShared: s.\n\n### P1 - one (built)\n\n- z\n\n### P2 - two\n\n- a\n- b\n\n### P3 - later\n\n- c\n";
+    const PHASES_AFTER = "## Phases\n\nShared: s.\n\n### P1 - one (built)\n\n- z\n\n### P2 - two kept\n\n- a\n\n### P3 - new\n\n- b\n\n### P4 - later\n\n- c\n";
+    const before = `# S\n\n## Requirements\n\n- R1: a\n- R2: b\n- R3: c\n\n${PHASES_BEFORE}`;
+    const after = SPLIT_SPEC.slice(0, SPLIT_SPEC.indexOf("## Phases")) + PHASES_AFTER;
+    const split = (spec: string) => run(["split", SPEC, CODE, TESTS], { [BEFORE]: before, [SPEC]: spec, [CODE]: MAP, [TESTS]: "" });
+
+    it("passes the built phase and a later one kept, renumbered behind the new one", () => {
+      const passed = split(after);
+      assert.equal(passed.exit, 0);
+      assert.equal(passed.stdout, "PASS\nNOW: P2 - two kept\nLATER: P3 - new\nLATER: P4 - later\n");
+    });
+
+    it("refuses a later phase the split lost", () => {
+      const lost = split(after.replace("\n### P4 - later\n\n- c\n", ""));
+      assert.equal(lost.stdout, "FIX: '## Phases' holds 3 phases: it keeps the 3 it had before the split, P2 the current one, and gains one new phase right after it\n");
+      assert.deepEqual(lost.written, []);
+    });
+
+    it("refuses a built phase whose mark went, a later phase and shared facts changed", () => {
+      const changed = split(after.replace("P1 - one (built)", "P1 - one").replace("- c\n", "- d\n").replace("Shared: s.", "Shared: t."));
+      assert.equal(
+        changed.stdout,
+        [
+          "FIX: the shared facts of '## Phases' changed: restore them as they were before the split",
+          "FIX: P1 must stay 'P1 - one (built)': restore it as it was before the split",
+          "FIX: P4 must be 'P3 - later', renumbered only: restore it as it was before the split",
+          "",
+        ].join("\n"),
+      );
+    });
+
+    it("is refused with no spec saved by sizes", () => {
+      const files = { [SPEC]: after, [CODE]: MAP, [TESTS]: "" };
+      const refused = runPlan(["split", SPEC, CODE, TESTS], ROOT, {
+        fs: { readText: (path) => (files as Record<string, string>)[path] ?? null, writeText: () => true, list: () => [], remove: () => {} },
+        tree: { root: () => ROOT, files: () => [] },
+        clock: { now: () => new Date(0) },
+      });
+      assert.equal(refused.exit, 2);
+    });
+  });
+
   it("prints the OVER: lines when the cut map is still past a limit", () => {
     // Changed on purpose: up to a quarter past the limit of 60 passes, so 76 is the first count over.
     const big = Array.from({ length: 76 }, (_, index) => `src/f${index}.ts | x | R1`).join("\n");
@@ -158,7 +209,7 @@ describe("sub-items in the maps", () => {
   });
 
   it("weighs a sub-item for its R", () => {
-    assert.equal(run(["sizes", CODE], { [CODE]: PLACES_MAP }).stdout, "BUDGET: 60 entries | 8 read\nSIZE: R1 | 1 entries | 0 read\nSIZE: R2 | 1 entries | 0 read\nSIZE: R3 | 2 entries | 0 read\n");
+    assert.equal(run(["sizes", CODE, SPEC], { [CODE]: PLACES_MAP, [SPEC]: PLACES_SPEC }).stdout, "BUDGET: 60 entries | 8 read\nSIZE: R1 | 1 entries | 0 read\nSIZE: R2 | 1 entries | 0 read\nSIZE: R3 | 2 entries | 0 read\n");
   });
 
   it("renumbers a sub-item with its R", () => {
