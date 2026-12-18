@@ -1,7 +1,8 @@
 /*
  * runDirect: the files kept as the user's at start, the paths handed to the
- * commit skill, the END lines of a commit made, not made and not needed, and
- * a project with no git repository.
+ * commit skill (only those the session record holds or a FILES value names),
+ * the record opened and closed, the END lines of a commit made, not made and
+ * not needed, and a project with no git repository.
  */
 
 import assert from "node:assert/strict";
@@ -10,6 +11,7 @@ import { runDirect } from "../../../../../viber/skills/implementor/scripts/lib/d
 import { fakeFs, fakeGit, ROOT } from "../../../../fake-ports.ts";
 
 const STATE = `${ROOT}/.temp/viber/s1/direct/state.json`;
+const RECORD = `${ROOT}/.temp/viber/records/rec`;
 const YAML = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n";
 const SENTENCE = (branch: string) => `The branch ${branch} is ready for a pull request. Run:`;
 
@@ -25,27 +27,40 @@ function run(config: string | null = null, branch: string | null = null) {
 describe("runDirect", () => {
   it("start keeps what differs from HEAD as the user's files, .temp/ dropped", () => {
     const { fs, call } = run();
-    assert.deepEqual(call("start"), { stdout: "STARTED\n", stderr: "", exit: 0 });
+    assert.deepEqual(call("start", "rec"), { stdout: "STARTED\n", stderr: "", exit: 0 });
     assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "null").before, ["mine.ts"]);
   });
 
-  // Changed on purpose: the fixer leads to a plan, never to this flow, so start takes no test path.
-  it("start refuses an argument and keeps no state", () => {
+  // Changed on purpose: start takes the record's id, and the fixer leads to a plan, never to this flow, so no test path.
+  it("start refuses no record id, a second argument and a record id that cannot name a file, and keeps no state", () => {
     const { fs, call } = run();
-    const { stdout, stderr, exit } = call("start", "tests/a.test.ts");
-    assert.deepEqual({ stdout, exit }, { stdout: "", exit: 2 });
-    assert.match(stderr, /^usage: direct\.sh <session-id> start\n/);
+    for (const args of [[], ["rec", "tests/a.test.ts"]]) {
+      const { stdout, stderr, exit } = call("start", ...args);
+      assert.deepEqual({ stdout, exit }, { stdout: "", exit: 2 });
+      assert.match(stderr, /^usage: direct\.sh <session-id> start <record-id>\n/);
+    }
+    assert.deepEqual(call("start", "a/b"), { stdout: "", stderr: "direct.sh: a/b is no session id\n", exit: 2 });
     assert.equal(fs.readText(STATE), null);
   });
 
-  // Changed on purpose: a file no coder reported is committed with the change.
-  it("done: every file the build changed goes to the commit skill, reported or not; committed names the commit and the rest", () => {
-    const { git, clock, call } = run();
-    call("start");
+  it("start begins the record anew, an END closes it", () => {
+    const { fs, call } = run();
+    fs.writeText(RECORD, `${ROOT}/left.ts\n`);
+    call("start", "rec");
+    assert.equal(fs.readText(RECORD), "");
+    call("done");
+    assert.equal(fs.exists(RECORD), false);
+  });
+
+  // Changed on purpose: only a file the session record holds or a FILES value names goes to the commit skill.
+  it("done: the files the agents wrote or reported go to the commit skill, the rest stays; committed names the commit and what is left", () => {
+    const { fs, git, clock, call } = run();
+    call("start", "rec");
     clock.at += 3_725_000;
-    git.dirtyPaths.push("src/a.ts", "src/b.ts", "my file.ts", "stray.log");
-    assert.equal(call("done", `src\\a.ts, ${ROOT}/src/b.ts, ./mine.ts, my file.ts, .temp/x, gone.ts`).stdout, "SKILL: viber:commit\nsrc/a.ts src/b.ts stray.log\n");
-    git.dirtyPaths = ["mine.ts", ".temp/x", "my file.ts"];
+    fs.writeText(RECORD, `${ROOT}/src/c.ts\n${ROOT}/user.ts\n`);
+    git.dirtyPaths.push("src/a.ts", "src/b.ts", "src/c.ts", "my file.ts", "stray.log");
+    assert.equal(call("done", `src\\a.ts, ${ROOT}/src/b.ts, ./mine.ts, my file.ts, .temp/x, gone.ts`).stdout, "SKILL: viber:commit\nsrc/a.ts src/b.ts src/c.ts\n");
+    git.dirtyPaths = ["mine.ts", ".temp/x", "my file.ts", "stray.log"];
     git.head = () => "1111111aaaa";
     assert.equal(
       call("committed").stdout,
@@ -56,6 +71,7 @@ describe("runDirect", () => {
         "The change is committed: 1111111.",
         "Left uncommitted: my file.ts",
         "Left uncommitted, changed before the run too: mine.ts",
+        "Left uncommitted, written by no agent of this run: stray.log",
         "",
       ].join("\n"),
     );
@@ -63,7 +79,7 @@ describe("runDirect", () => {
 
   it("committed with HEAD where it was: not committed, the files named", () => {
     const { git, call } = run();
-    call("start");
+    call("start", "rec");
     git.dirtyPaths.push("src/a.ts");
     call("done", "src/a.ts");
     assert.equal(call("committed").stdout, "END\nBuild time: 0 s.\nThe change is not committed.\nLeft uncommitted: src/a.ts\n");
@@ -71,7 +87,7 @@ describe("runDirect", () => {
 
   it("done with no file that differs: END, nothing to commit", () => {
     const { call } = run();
-    call("start");
+    call("start", "rec");
     assert.equal(call("done").stdout, "END\nBuild time: 0 s.\nNothing to commit.\n");
     assert.equal(call("committed").stdout, "END\nBuild time: 0 s.\nNothing to commit.\n");
   });
@@ -79,14 +95,14 @@ describe("runDirect", () => {
   it("no git repository with a commit: start succeeds, done ends with no commit", () => {
     const { git, call } = run();
     git.head = () => null;
-    assert.equal(call("start").stdout, "STARTED\n");
+    assert.equal(call("start", "rec").stdout, "STARTED\n");
     assert.equal(call("done", "src/a.ts").stdout, "END\nBuild time: 0 s.\nNo git repository with a commit: nothing is committed.\n");
   });
 
   it("refused: a call before start, a bad session id, a call of no form", () => {
     const { fs, git, call } = run();
     assert.deepEqual(call("done"), { stdout: "", stderr: "direct.sh: no build of this session: call 'direct.sh <session-id> start' first\n", exit: 2 });
-    assert.equal(runDirect(["..", "start"], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).stderr, "direct.sh: .. is no session id\n");
+    assert.equal(runDirect(["..", "start", "rec"], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).stderr, "direct.sh: .. is no session id\n");
     assert.equal(call("start", "x", "y").exit, 2);
     assert.equal(call("finish").exit, 2);
     // Changed on purpose: a build that could not finish is closed by `done` too, so its files are committed.
@@ -100,20 +116,21 @@ describe("runDirect", () => {
 
     it("committed after a done on a branch of a type: the hint is the last two lines, after the lines on what is left", () => {
       const { git, call } = run(YAML, BRANCH);
-      call("start");
+      call("start", "rec");
       git.dirtyPaths.push("src/a.ts", "stray.log");
-      assert.equal(call("done", "src/a.ts", "#12").stdout, "SKILL: viber:commit\nsrc/a.ts stray.log\n");
+      // Changed on purpose: a file of no agent stays out of the commit.
+      assert.equal(call("done", "src/a.ts", "#12").stdout, "SKILL: viber:commit\nsrc/a.ts\n");
       git.dirtyPaths = ["mine.ts", "left.ts"];
       git.head = () => "1111111aaaa";
       assert.equal(
         call("committed").stdout,
-        ["END", "Build time: 0 s.", "The change is committed: 1111111.", "Left uncommitted, reported by no coder: left.ts", SENTENCE(BRANCH), "/viber:pr-create #12", ""].join("\n"),
+        ["END", "Build time: 0 s.", "The change is committed: 1111111.", "Left uncommitted, written by no agent of this run: left.ts", SENTENCE(BRANCH), "/viber:pr-create #12", ""].join("\n"),
       );
     });
 
     it("committed with HEAD where it was still ends on the hint", () => {
       const { git, call } = run(YAML, BRANCH);
-      call("start");
+      call("start", "rec");
       git.dirtyPaths.push("src/a.ts");
       call("done", "src/a.ts", "#12");
       assert.equal(call("committed").stdout, `END\nBuild time: 0 s.\nThe change is not committed.\nLeft uncommitted: src/a.ts\n${SENTENCE(BRANCH)}\n/viber:pr-create #12\n`);
@@ -121,7 +138,7 @@ describe("runDirect", () => {
 
     it("done with nothing to commit prints the hint at the end of its own END, and committed after it too", () => {
       const { call } = run(YAML, BRANCH);
-      call("start");
+      call("start", "rec");
       const end = `END\nBuild time: 0 s.\nNothing to commit.\n${SENTENCE(BRANCH)}\n/viber:pr-create #12\n`;
       assert.equal(call("done", "", "#12").stdout, end);
       assert.equal(call("committed").stdout, end);
@@ -130,23 +147,23 @@ describe("runDirect", () => {
     it("the hint names every issue handed over on its one command line, in the order handed over; none gives the bare command", () => {
       const link = "https://github.com/acme/app/issues/7";
       const { call } = run(YAML, BRANCH);
-      call("start");
+      call("start", "rec");
       assert.equal(call("done", "", "#15", link, "#12").stdout.split("\n").at(-2), `/viber:pr-create #15 ${link} #12`);
-      call("start");
+      call("start", "rec");
       assert.equal(call("done", "").stdout.split("\n").at(-2), "/viber:pr-create");
-      call("start");
+      call("start", "rec");
       assert.equal(call("done").stdout.split("\n").at(-2), "/viber:pr-create");
     });
 
     it("done with BLOCKED beside the files still hands the change to the commit skill, and neither committed nor done prints the hint", () => {
       const { git, call } = run(YAML, BRANCH);
-      call("start");
+      call("start", "rec");
       git.dirtyPaths.push("src/a.ts");
       assert.equal(call("done", "src/a.ts", "BLOCKED", "#12").stdout, COMMIT_LINE);
       git.head = () => "1111111aaaa";
       const end = call("committed").stdout;
       assert.equal(end, "END\nBuild time: 0 s.\nThe change is committed: 1111111.\nLeft uncommitted: src/a.ts\n");
-      call("start");
+      call("start", "rec");
       assert.equal(call("done", "", "BLOCKED").stdout, "END\nBuild time: 0 s.\nNothing to commit.\n");
     });
 
@@ -158,12 +175,12 @@ describe("runDirect", () => {
         [YAML, null],
       ] as const) {
         const { call } = run(config, branch);
-        call("start");
+        call("start", "rec");
         assert.equal(call("done", "", "#12").stdout, "END\nBuild time: 0 s.\nNothing to commit.\n");
       }
       const { git, call } = run(YAML, BRANCH);
       git.head = () => null;
-      call("start");
+      call("start", "rec");
       assert.equal(call("done", "", "#12").stdout, "END\nBuild time: 0 s.\nNo git repository with a commit: nothing is committed.\n");
     });
   });

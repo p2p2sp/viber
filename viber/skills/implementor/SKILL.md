@@ -12,7 +12,7 @@ Build what the conversation settled, in this session, through sub-agents: you sp
 
 1. Split the change into stages: each one a part a sub-agent can finish and check alone, ordered so a stage needs only the stages before it. A change that fits one stage gets one. No stage is only tests and no goal names a test, bar a test the conversation settled: an integration test is its own stage, and only then.
 2. Run the `start` call, then dispatch one `viber:simple-coder` per stage, in order. Dispatch several stages in one message only when the conversation named the files of each, they share none, and no stage needs another's result.
-3. A dispatch returned `BLOCKED`, here or in Finish: dispatch it once more with the return added. `BLOCKED` again: dispatch no further stage and go to step 2 of Finish, handing `BLOCKED` to `done`, so what was built is committed.
+3. A dispatch returned `BLOCKED`, here or in Finish: dispatch it once more with the return added. `BLOCKED` again: dispatch no further stage and go to step 2 of Finish, handing `BLOCKED` to `done`, so what the agents built is committed.
 
 ## Stage prompt
 
@@ -49,13 +49,14 @@ After the last stage returned `DONE`:
 ## Calls
 
 ```
-"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" start
+"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" start "${CLAUDE_SESSION_ID}"
 "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" done "<FILES>" ["BLOCKED"] ["<issue>" ...]
 "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" committed
 ```
 
 - Run each call as that one line, every argument double-quoted, nothing chained.
 - `<session-id>`: the manifest's `<session-id>`.
+- `start` opens the record of the files this session's agents write, `END` closes it: `done` hands `viber:commit` only the paths it holds or a `FILES:` value names, and `END` names the rest as written by no agent of this run.
 - `<FILES>`: the `FILES:` value of every return of this build, joined with commas; an empty `""` when no return named a file and a word follows.
 - `"BLOCKED"`: only when a stage or the final test run returned `BLOCKED` twice (Stages step 3), right after `<FILES>`; otherwise leave it out.
 - `"<issue>"`: each issue the built change is to resolve, as `#<n>` or the issue's link, in the order of the conversation, one argument each, after `"BLOCKED"` when that is there. An issue the conversation mentions only as context is left out; with none, no issue argument.

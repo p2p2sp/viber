@@ -24,17 +24,22 @@ export const runDirty = (dirty: string[]): string[] => dirty.map((path) => path.
 /** True for a path the commit skill reads inside a list: it splits on blanks and commas, and no argument carries an apostrophe. */
 export const listable = (path: string): boolean => !/[\s,']/.test(path);
 
-/** The change to commit: every dirty path that did not differ before the run, whatever the coders reported: a `FILES:` line that names too little loses nothing. */
-export function changePaths(dirty: string[], before: string[]): string[] {
-  return dirty.filter((path) => !before.includes(path) && listable(path));
+/**
+ * The change to commit: every dirty path that did not differ before the run. With `own` (the Direct flow: the paths
+ * the session record holds and the `FILES:` values), only those of them; without it (the Simple flow), whatever the
+ * coders reported: a `FILES:` line that names too little loses nothing.
+ */
+export function changePaths(dirty: string[], before: string[], own?: string[]): string[] {
+  return dirty.filter((path) => !before.includes(path) && listable(path) && (own === undefined || own.includes(path)));
 }
 
 /**
  * The END lines naming what still differs from HEAD: the run's own files (reported by a coder or handed to a commit),
- * the reported ones that differed before the run too, and those no coder reported. A file of `before` no coder
- * reported is the user's and is never named.
+ * the reported ones that differed before the run too, and the rest, under `label`: `reported by no coder` (the
+ * Simple flow) or `written by no agent of this run` (the Direct flow). A file of `before` no coder reported is the
+ * user's and is never named.
  */
-export function leftLines(dirty: string[], before: string[], reported: string[], own: string[]): string[] {
+export function leftLines(dirty: string[], before: string[], reported: string[], own: string[], label = "reported by no coder"): string[] {
   const mixed = dirty.filter((path) => before.includes(path) && reported.includes(path));
   const run = dirty.filter((path) => !before.includes(path));
   const mine = run.filter((path) => reported.includes(path) || own.includes(path));
@@ -42,7 +47,7 @@ export function leftLines(dirty: string[], before: string[], reported: string[],
   const out: string[] = [];
   if (mine.length > 0) out.push(`Left uncommitted: ${mine.join(", ")}`);
   if (mixed.length > 0) out.push(`Left uncommitted, changed before the run too: ${mixed.join(", ")}`);
-  if (stray.length > 0) out.push(`Left uncommitted, reported by no coder: ${stray.join(", ")}`);
+  if (stray.length > 0) out.push(`Left uncommitted, ${label}: ${stray.join(", ")}`);
   return out;
 }
 

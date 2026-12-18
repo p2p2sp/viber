@@ -1,10 +1,12 @@
 /*
  * direct-run.ts - one call of direct.ts: keeps what differed from HEAD before
- * the build, hands the commit skill the change the build left and names
- * what the build left uncommitted. The contract lives in the header of
+ * the build, opens and closes the session's record of written files, hands the
+ * commit skill the change the build's agents left and names what the build
+ * left uncommitted. The contract lives in the header of
  * ../direct.ts.
  */
 
+import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { changePaths, commitLine, leftLines, pathsOf, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
@@ -12,7 +14,7 @@ import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { buildTimeLine } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 
-const USAGE = ["usage: direct.sh <session-id> start", "       direct.sh <session-id> done [<FILES> [BLOCKED] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
+const USAGE = ["usage: direct.sh <session-id> start <record-id>", "       direct.sh <session-id> done [<FILES> [BLOCKED] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
 
 export interface Result {
   stdout: string;
@@ -30,8 +32,12 @@ interface Ports {
 interface State {
   /** The repo-relative paths that differed from HEAD at `start`: the user's own files. Null outside a git repository with a commit. */
   before: string[] | null;
+  /** The session id keying the record of written files (`${CLAUDE_SESSION_ID}`). Absent in a state of an older version: no record. */
+  record?: string;
   /** The paths of the FILES value of `done`. */
   reported: string[];
+  /** The paths the record held at `done`. */
+  recorded?: string[];
   /** The paths handed to the commit skill. */
   paths: string[];
   /** HEAD when they were handed over. */
@@ -54,9 +60,11 @@ const print = (...out: string[]): Result => ({ stdout: `${out.join("\n")}\n`, st
 export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, tree, now = () => new Date() } = ports;
   const word = argv[1] ?? "";
-  if (!["start", "done", "committed"].includes(word) || (word !== "done" && argv.length > 2)) return refuse(USAGE);
+  if (!["start", "done", "committed"].includes(word) || (word === "start" ? argv.length !== 3 : word !== "done" && argv.length > 2)) return refuse(USAGE);
   const session = argv[0].trim();
   if (!/^[A-Za-z0-9._-]+$/.test(session) || /^\.+$/.test(session)) return refuse(`direct.sh: ${argv[0]} is no session id`);
+  const record = word === "start" ? argv[2].trim() : "";
+  if (word === "start" && recordFile("/", record) === null) return refuse(`direct.sh: ${argv[2]} is no session id`);
   const root = tree.root(rawCwd.replaceAll("\\", "/").replace(/\/$/, ""));
   const stateFile = `${root}/.temp/viber/${session}/direct/state.json`;
   const dirty = (): string[] => runDirty(git.dirty(root, ["."]));
@@ -66,8 +74,10 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   if (word === "start") {
     // No resume: a start replaces what an earlier build of this session kept.
     const before = git.head(root) === null ? null : dirty();
-    const state: State = { before, reported: [], paths: [], head: "", started: now().toISOString() };
-    return save(state) ? print("STARTED") : unsaved();
+    const state: State = { before, record, reported: [], paths: [], head: "", started: now().toISOString() };
+    if (!save(state)) return unsaved();
+    // Begun anew: a record a run left open with no END counts for nothing.
+    return openRecord(fs, root, record) ? print("STARTED") : refuse(`direct.sh: cannot write ${recordFile(root, record)}`);
   }
 
   let state: State | null = null;
@@ -79,17 +89,30 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   if (state === null) return refuse(`direct.sh: no build of this session: call 'direct.sh <session-id> start' first`);
   const { before } = state;
   const time = buildTimeLine(state.started, now());
-  if (before === null) return print("END", ...time, "No git repository with a commit: nothing is committed.");
+  // Every END closes the record: the hook then records nothing more for the session.
+  const close = (): void => {
+    if (state.record !== undefined) closeRecord(fs, root, state.record);
+  };
+  if (before === null) {
+    close();
+    return print("END", ...time, "No git repository with a commit: nothing is committed.");
+  }
   // The hint of a build that did not end on `BLOCKED`, as the last lines: a branch of a type only (hintLines).
   const hint = (): string[] => (state.blocked === true ? [] : hintLines(fs.readText(configPath(root)), git.branch(root), state.issues ?? []));
-  const end = (made: string): Result => print("END", ...time, made, ...leftLines(dirty(), before, state.reported, state.paths), ...hint());
+  const end = (made: string): Result => {
+    close();
+    const own = [...state.reported, ...(state.recorded ?? [])];
+    return print("END", ...time, made, ...leftLines(dirty(), before, own, state.paths, "written by no agent of this run"), ...hint());
+  };
 
   if (word === "committed") return end(state.paths.length === 0 ? "Nothing to commit." : commitLine("The change is", state.head, git.head(root)));
   state.reported = pathsOf(root, argv[2] ?? "");
   const rest = argv.slice(3);
   state.blocked = rest.includes("BLOCKED");
   state.issues = rest.filter((arg) => ISSUE.test(arg));
-  state.paths = changePaths(dirty(), before);
+  state.recorded = state.record === undefined ? [] : recordedPaths(fs, root, state.record);
+  // Only the paths of the run's agents: the hook recorded it or a FILES: value names it.
+  state.paths = changePaths(dirty(), before, [...state.reported, ...state.recorded]);
   state.head = git.head(root) ?? "";
   if (!save(state)) return unsaved();
   return state.paths.length === 0 ? end("Nothing to commit.") : print("SKILL: viber:commit", state.paths.join(" "));

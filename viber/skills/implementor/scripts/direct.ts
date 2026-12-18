@@ -4,17 +4,23 @@
  * lib/direct-run.ts does all of it.
  *
  * It exists because what a build left in the work tree is a fact of git, not
- * of the coders' returns: which files are the user's own, which the build
- * changed, whether the commit was made.
+ * of the coders' returns: which files are the user's own, which the build's
+ * agents changed, whether the commit was made.
  *
  * Contract:
- *   argv   : <session-id> start
+ *   argv   : <session-id> start <record-id>
  *            <session-id> done [<FILES> [BLOCKED] [<issue>...]]
  *            <session-id> committed
  *            every argument double-quoted by the caller.
  *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
  *            start        : before the first dispatch. No resume: it replaces
  *                           the state an earlier build of the session kept.
+ *            <record-id>  : the session's own id (`${CLAUDE_SESSION_ID}`), the
+ *                           same letters: it keys the record of the files the
+ *                           agents wrote (../../../scripts/lib/session-record.ts),
+ *                           which the PostToolUse hook on Edit, Write and
+ *                           NotebookEdit appends to. `start` begins it anew,
+ *                           every `END` closes it.
  *            done         : the build ended: every stage and the final test
  *                           run returned `DONE`, or a dispatch returned
  *                           `BLOCKED` twice. What it left is committed either
@@ -37,21 +43,25 @@
  *            with a commit `start` still succeeds and every later call prints
  *            `END` and `No git repository with a commit: nothing is
  *            committed.`.
- *   reads  : git status and HEAD, <dir>/state.json.
+ *   reads  : git status and HEAD, <dir>/state.json, the record.
  *   writes : <dir> is <root>/.temp/viber/<session-id>/direct/, never committed.
  *            <dir>/state.json : `before` (the repo-relative paths that differed
  *                      from HEAD at `start`: the user's own files), the
- *                      reported paths, the paths handed to the commit skill,
+ *                      reported paths, `record` (<record-id>), the recorded
+ *                      paths at `done`, the paths handed to the commit skill,
  *                      HEAD at that moment and `started` (the time of `start`).
+ *            <root>/.temp/viber/records/<record-id> : the record, written
+ *                      empty by `start`, removed by every call printing `END`.
  *            git    : nothing: the commit skill commits.
  *   stdout : `start`: the line `STARTED`.
  *            `done` with a path to commit:
  *              SKILL: viber:commit
  *              <one line: the arguments of the skill, verbatim>
- *            its line: every path that differs from HEAD and is none of
- *            `before`, reported or not, separated by spaces. A path holding a blank, a
- *            comma or an apostrophe is left out: the commit skill cannot read
- *            it in a list.
+ *            its line: the run's paths, separated by spaces: every path that
+ *            differs from HEAD, is none of `before`, and the record holds or
+ *            <FILES> names. A path holding a blank, a comma or an apostrophe
+ *            is left out: the commit skill cannot read it in a list. Every
+ *            other path stays in the tree, untouched.
  *            Any other call: `END` followed by plain lines the caller shows the
  *            user, each path as it is, in this order:
  *              `Build time: [<h> h ][<m> min ]<s> s.`, from `start` to this
@@ -60,13 +70,14 @@
  *              HEAD moved since `done`), `The change is not committed.`
  *              (`committed`, HEAD did not move), `Nothing to commit.` (`done`
  *              with no path, `committed` after such a `done`);
- *              `Left uncommitted: <paths>`: the reported paths, none of
- *              `before`, that still differ from HEAD;
+ *              `Left uncommitted: <paths>`: the run's paths (recorded or
+ *              reported), none of `before`, that still differ from HEAD;
  *              `Left uncommitted, changed before the run too: <paths>`: the
- *              reported paths of `before`, never committed: git cannot tell
- *              the user's change from the coder's;
- *              `Left uncommitted, reported by no coder: <paths>`: the paths
- *              that differ from HEAD, none of `before`, that no return named;
+ *              recorded or reported paths of `before`, never committed: git
+ *              cannot tell the user's change from the agent's;
+ *              `Left uncommitted, written by no agent of this run: <paths>`:
+ *              the paths that differ from HEAD, none of `before`, that the
+ *              record does not hold and no return named;
  *              the hint, the last two lines, only when `done` was not handed
  *              `BLOCKED`, the project's `branching:` group is set and the
  *              current branch matches one of its types (the rule of
@@ -74,14 +85,15 @@
  *              request. Run:`, then `/viber:pr-create` with each issue of
  *              `done`, separated by spaces, or alone when it had none. `done`
  *              prints it itself when there is nothing to commit; the call
- *              `committed` otherwise. Uncommitted files hold it back never.
- *            A path of `before` no coder reported and a path under .temp/ are
- *            never named. Paths are separated by `, `.
+ *              `committed` otherwise. Uncommitted files, a path of no agent
+ *              included, hold it back never.
+ *            A path of `before` neither recorded nor reported and a path under
+ *            .temp/ are never named. Paths are separated by `, `.
  *   stderr : one line naming the cause when the exit is 2, the usage on a call
  *            that matches no form.
- *   exit   : 0 with lines on stdout; 2 on bad usage, a bad session id, a call
- *            before `start`, or a state that cannot be read or written (stdout
- *            empty).
+ *   exit   : 0 with lines on stdout; 2 on bad usage, a bad session id or
+ *            record id, a call before `start`, or a state or a record that
+ *            cannot be read or written (stdout empty).
  */
 
 import { projectTree } from "../../planner/scripts/lib/adapters/tree.ts";
