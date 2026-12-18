@@ -34,7 +34,7 @@ export interface Plan {
   title: string | null;
   /** The `OPEN:` lines above `## Tasks`. */
   open: Field[];
-  /** The `Dropped: <map path> | <Out of scope item>` lines above `## Tasks`, the label cut: code-map entries whose change the spec puts out of scope. */
+  /** The `Dropped: <map path> | <Out of scope item>` and `Dropped: <map path> | no change: <why>` lines above `## Tasks`, the label cut: code-map entries whose change the spec puts out of scope, or whose file no R changes. */
   dropped: Field[];
   /** The `Unmapped: <path> | <R ids>` lines above `## Tasks`, the label cut: files an R needs that the code map lacks. */
   unmapped: Field[];

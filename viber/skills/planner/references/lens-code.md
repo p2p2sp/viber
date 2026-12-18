@@ -14,6 +14,8 @@ One entry per file the change creates, changes or deletes, and per file that has
 - An `R` with sub-items (`R<n>.<k>`): an entry names the sub-items it carries, never the bare `R<n>`, and every sub-item has an entry, a `met` or a `none` line.
 - A file to create: `+<path>`, placed and named as its neighbours are.
 - One mechanical change repeated across files (a rename, a changed call): one entry, `<glob> (<n> files) | <the change> | <R ids>`, never a line per file, never a `{a,b}` list. Files the change creates: one line each, no glob.
+- A name the change removes or renames (a symbol, a route, a field, a file): one line `gone | <its exact text> | <R ids>`, as the code spells it, never a word the code also uses for another thing. A script searches it in every file and sends back each one no line of the map names.
+- A file a grep finds: an entry only when, left as it is, it stops compiling, fails a test, behaves otherwise or states what is no longer true. Any other: one line `# <path or glob> | <why it stays>`, a directory of them as one glob.
 - An R no code carries: `none | <why> | R<n>`.
 - No entry for a file that only a change named in the spec's Out of scope would touch.
 - The spec's `## Phases` is no work of this plan: only an `R` earns an entry or a `conflict`. Open no file that section alone names, and never write a `P<n>` as an id.

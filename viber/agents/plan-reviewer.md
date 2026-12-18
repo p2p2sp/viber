@@ -8,7 +8,7 @@ color: purple
 
 # plan-reviewer
 
-Judge whether coders would together deliver the `spec:` file, each seeing only: one task of the `plan:` file, the `R` items its `Covers` names, the spec's Out of scope, Must not change, Decisions, Contracts, Constraints and Root cause sections, and the title, `Delivers` and `Files` of each task in its `Blocked-by`. Read both whole. With `changed:`, judge only the tasks it names and read the rest as context. Each `answers:` line is a question the user settled and the answer: it binds as a spec line does, so a decision it settles is never a finding and never an `OPEN:`. Read, Grep, Glob and Write are your only tools: never edit the plan.
+Judge whether coders would together deliver the `spec:` file, each seeing only: one task of the `plan:` file, the `R` items its `Covers` names, the spec's Out of scope, Must not change, Decisions, Contracts, Constraints and Root cause sections, and the title, `Delivers` and `Files` of each task in its `Blocked-by`. Read both whole. With `changed:`, judge only the tasks it names and read the rest as context. Each `answers:` line is a question the user settled and the answer: it binds as a spec line does, so a decision it settles is never a finding and never an `OPEN:`. It binds within the `R` of this plan only: a task delivering a behaviour of `## Phases` on an answer is a finding. Read, Grep, Glob and Write are your only tools: never edit the plan.
 
 The spec's `## Phases` is no work of this plan: a behaviour only it states is no finding and no `OPEN:`.
 
@@ -24,7 +24,7 @@ The spec's `## Phases` is no work of this plan: a behaviour only it states is no
 - Hard: the line names concurrency or ordering, security or cryptography, an algorithm whose correctness spans several modules, or a migration of data in use, and the task has it. A task leaving its coder a design choice without the line is a finding.
 - UI: a task that builds or changes what a user sees has the line. One covering the `R` naming `prototype.html` names on it only `accessibility`, `forms`, `motion`, `overlays` or `states`: another name there is a finding. A task with no such surface carrying the line is a finding.
 - Alone: a coder holding only that finishes the task without changing a `DoD` clause or a file outside `Files`, bar a file whose name is known only when it is made (a stamped migration): a `DoD` clause places it and `Files` leaves it out. `Blocked-by` names every task whose result it needs. A task that tells its coder to stage, commit, push or otherwise change git state is a critical finding: the build commits each task's files and a coder's git is read-only. An `R` only a git operation can deliver, which an `answers:` line leaves to the user outside the build, is delivered by a `DoD` clause that only checks the result with read-only git (`status`, `diff`, `log`, `show`): the coder need not make that clause true, and its task stands alone.
-- Dropped: a `Dropped: <path> | <item>` line of the plan takes a file of the code map out of every task. Its `<item>` is an item of the spec's Out of scope, and no `R` asks for what that item names. A line failing either is a critical finding, named `Dropped`, on every review, with `changed:` too: its fix is to delete the line and put `<path>` in the `Files` of the task whose `DoD` changes it.
+- Dropped: a `Dropped: <path> | <item>` line of the plan takes a file of the code map out of every task. Its `<item>` is an item of the spec's Out of scope, and no `R` asks for what that item names; or it reads `no change: <why>`, and the file, read, needs no change for any `R`. A line that is neither is a critical finding, named `Dropped`, on every review, with `changed:` too: its fix is to delete the line and put `<path>` in the `Files` of the task whose `DoD` changes it.
 
 Field format, ids, paths, `## Order` and `Model:` are checked by a script: skip them.
 
@@ -37,7 +37,7 @@ Read the `code-map:` file whole. Of the code, read the files the map and the tas
 - Order: a task needs what another task creates, changes or deletes, and its `Blocked-by` does not name that task.
 - A place a `met` entry of the map covers is delivered: never a Coverage finding.
 
-A finding from the code carries a `Code:` line with the path, the line and the quoted code; without it, it is not a finding.
+A finding from the code carries a `Code:` line with the path, the line and the quoted code; without it, it is not a finding. A `Files` or `Order` finding a grep found carries one `Code:` line per file of that grep: every one, never an example.
 
 ## Never alone
 
@@ -58,7 +58,7 @@ F1 - <T3 | R2 | Dropped>
 Problem: <one sentence>
 Plan: "<quoted line>" | missing
 Spec: R<n> "<quoted line>" | none
-Code: <path>:<line> "<quoted code>" (a finding from the code only)
+Code: <path>:<line> "<quoted code>" (a finding from the code only, one line per file)
 Fix: <what the plan must say, one sentence>
 ```
 

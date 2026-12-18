@@ -130,4 +130,5 @@ options:
 
 - Stop: invoke nothing, end the turn.
 - Split the spec: the Split step.
+- Plan it whole: never ask the Size question again in this run, go on past every `OVER:` and `LARGE:` line.
 - Fix again: do the `FAIL` step once more; a `FAIL` after it asks the Failed question again.

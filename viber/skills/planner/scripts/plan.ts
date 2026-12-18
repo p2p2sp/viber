@@ -17,39 +17,53 @@
  *            split <spec> <code map> <tests map> | check <draft> <spec>
  *            <code map> | land <draft> <spec> <code map> <plan> [<issue>] |
  *            order <plan> | adr <adr dir> | drop <adr dir> <file>... <issue> is `#<n>`, `<n>` or a GitHub issue link.
- *            A relative path resolves against the cwd, a backslash read as "/".
+ *            A relative path resolves against the cwd, or, when no file is
+ *            there, against the work tree root if one is there; a backslash
+ *            read as "/".
  *   cwd    : any directory inside the host project: the tree is the work tree
  *            git reports for it, the cwd itself outside a repository.
  *   reads  : the files named in argv (for `adr` and `drop` the `.md` files of <adr dir>), the tree's file list (tracked and
- *            untracked, ignored left out), and for `check` and `land` the
- *            names in <work>/adr, for `split` <work>/split-before.md,
+ *            untracked, ignored left out), for `maps` on a code map with a
+ *            `gone` line the text of the tree's files, and for `check` and
+ *            `land` the names in <work>/adr, for `split` <work>/split-before.md,
  *            <work> being <root>/.temp/viber/<the spec's directory name>.
  *   writes : `land` only <plan>, its directories created; `sizes`
  *            <work>/split-before.md, a copy of <spec>; `split` <spec> and
  *            <code map>, in place; `paths` removes
- *            <work>/adr; `drop` removes the named files of <adr dir>.
+ *            <work>/adr and <work>/plan-draft.md; `drop` removes the named
+ *            files of <adr dir>.
  *   stdout :
  *     paths : `draft:`, `code-map:`, `tests-map:`, `review:`, each an absolute
  *             path under <work>/. On a spec holding a `- D<n>: ` item also
  *             `adr: <work>/adr`, the directory the adr agent stages its
  *             decision records in, and `stamp: <yyyyMMddHHmmss>`, the local
  *             time that names them. Creates nothing; removes <work>/adr, the
- *             records an earlier run of the spec staged.
+ *             records an earlier run of the spec staged, and the draft, void
+ *             once the spec is planned anew, reworded or split.
  *     maps  : with <spec>, one `FIX: R<n>.<k> has no map line` line per
  *             sub-item of an R (an indented `- R<n>.<k>: ` line of
  *             Requirements) that no entry, `met` or `none` line of the code
  *             map names in its ids. Also
  *             one `FIX: map line <n>: <problem>` line per code-map entry
  *             whose first field (read as for `check`) is not one path Files
- *             takes (a `+` glob neither) and is not `none`, `conflict` or
- *             `met`, and nothing else:
- *             the mapper rewrites it. Else
+ *             takes (a `+` glob neither) and is not `none`, `conflict`,
+ *             `met` or `gone`. Also one `FIX: gone '<name>' is in <n> files
+ *             the map does not name: <path>, <path>: ...` line per name of a
+ *             `gone | <name> | <R ids>` line (what the change removes or
+ *             renames, backticks cut) that a tree file holds whole, not
+ *             inside a longer identifier, while no line of the map names
+ *             that file: an entry (a glob as the files it matches), a `met`
+ *             or `conflict` line, or a `# <path or glob> | <why>` line, a
+ *             path ending in `/` as every file below it. The maps, the files
+ *             beside <spec> and a file past 1,000,000 characters are not
+ *             searched. `FIX:` lines and nothing else:
+ *             the mapper rewrites the map. Else
  *             `PASS`, or one `CONFLICT: <path> | <what the code does> | R<n>`
  *             line per `conflict | ...` entry of the code map (the code
  *             contradicts that R), then one `OVER:` line per map more than a
  *             quarter past its limit (rounded down): 60 entries for the code
  *             map, 8 of them marked `read`, 20 for the tests map. An entry is a written line that is no `#`
- *             comment and whose ids field (the last, ` | read` left out) does
+ *             comment, no `gone` line and whose ids field (the last, ` | read` left out) does
  *             not name a phase (`P<n>`) with no `R<n>`: a later phase's work
  *             is no entry, for `check` and `land` too. Last, under `PASS` too,
  *             one `MET: <path> | <what the
@@ -91,11 +105,13 @@
  *             more than 25 tasks; or one line per problem: `OPEN: line <n>:
  *             <text>` for an `OPEN:` line of the draft, `UNMAPPED: <path> |
  *             <R ids>` for an `Unmapped:` line of the draft (a file an R needs
- *             that the code map lacks: the planner sends it to the mapper),
+ *             that the code map lacks: the planner sends it to the mapper;
+ *             a path a line of the map names, as for `maps`, under whatever
+ *             R, is a `FIX: line <n>:` for the writer instead),
  *             `FIX: <T<n> | line <n> | R<n> | map line <n>>: <problem>` for a
  *             broken rule.
  *             A draft is `# <title>`, optional `OPEN:` lines, `Dropped:
- *             <map path> | <Out of scope item>` lines and `Unmapped: <path> |
+ *             <map path> | <Out of scope item or no change: <why>>` lines and `Unmapped: <path> |
  *             <R ids>` lines, `## Tasks`, then
  *             `### T<n> - <title>` blocks numbered from 1; the title is the
  *             subject of the task's commit, the template asks for at most 64
@@ -153,7 +169,7 @@
  *                            typography.
  *               DoD        : `- ` clauses on the lines below, at least one.
  *               Verify     : one line, not wrapped in backticks.
- *               Code map   : every entry but `none`, `conflict` and `met` (its path before the
+ *               Code map   : every entry but `none`, `conflict`, `met` and `gone` (its path before the
  *                            first `|`, `+` with its blanks and a ` (<n>
  *                            files)` tail left out) is a file some task's
  *                            Files holds, a glob as every tree file it
@@ -166,7 +182,7 @@
  *                            The script does not judge a `Dropped:` line:
  *                            `land` carries it into the plan, where the plan
  *                            reviewer holds its item to the spec's Out of
- *                            scope.
+ *                            scope, or its `no change: <why>` to the code.
  *     land  : the lines of `check` when the draft fails it, nothing written.
  *             Else `LANDED: <plan>` and `changed: all | none | T<n>,T<n>`:
  *             the tasks whose text differs from the plan <plan> held before,

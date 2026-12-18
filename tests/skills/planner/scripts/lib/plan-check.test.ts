@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { checkMap, checkPlaces, checkPlan, mapEntries, mapFix, placeFix, UI_REFS } from "../../../../../viber/skills/planner/scripts/lib/plan-check.ts";
+import { checkMap, checkPlaces, checkPlan, goneFix, mapEntries, mapFix, placeFix, UI_REFS } from "../../../../../viber/skills/planner/scripts/lib/plan-check.ts";
 import { parsePlan, specPlaces } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 
 const TREE = ["src/a.ts", "tests/a.test.ts", "tests/b.test.ts", "app/(shop)/cart.test.ts"];
@@ -178,13 +178,15 @@ describe("checkMap docs/adr", () => {
 
   it("wants the record in some task's Files when the adr agent staged none", () => {
     assert.deepEqual(checkMap(parsePlan(draft), `+${RECORD} | record | R1\n`, TREE, []), [
-      `FIX: map line 1: no task's Files holds '${RECORD}': add it to the task whose DoD changes it`,
+      // Changed on purpose: the writer gets a second way out, a file no R changes.
+      `FIX: map line 1: no task's Files holds '${RECORD}': add it to the task whose DoD changes it, or, when no R changes that file, write the line 'Dropped: ${RECORD} | no change: <why>'`,
     ]);
   });
 
   it("still wants an existing file under docs/adr/ in some task's Files", () => {
     assert.deepEqual(checkMap(parsePlan(draft), "docs/adr/README.md | index | R1\n", [...TREE, "docs/adr/README.md"], [RECORD]), [
-      "FIX: map line 1: no task's Files holds 'docs/adr/README.md': add it to the task whose DoD changes it",
+      // Changed on purpose: the writer gets a second way out, a file no R changes.
+      "FIX: map line 1: no task's Files holds 'docs/adr/README.md': add it to the task whose DoD changes it, or, when no R changes that file, write the line 'Dropped: docs/adr/README.md | no change: <why>'",
     ]);
   });
 });
@@ -300,6 +302,17 @@ describe("checkMap dropped entry", () => {
     assert.deepEqual(checked.fix.filter((line) => line.includes("only the title")), []);
     assert.deepEqual(checked.unmapped, ["UNMAPPED: src/c.ts | R1"]);
   });
+
+  // The mapper answered the line, under whatever R: the writer deletes it, the mapper is not asked again.
+  it("turns an Unmapped: line whose path the map names into a FIX: for the writer", () => {
+    const draft = parsePlan(`# T\n\nUnmapped: src/c.ts | R1\nUnmapped: docs/old/x.md | R1\nUnmapped: src/d.ts | R1\n\n${tasks}`);
+    const checked = checkPlan(draft, new Set(["R1"]), TREE, [], "src/c.ts | other | R2\n# docs/old/ | archive\n");
+    assert.deepEqual(checked.unmapped, ["UNMAPPED: src/d.ts | R1"]);
+    assert.deepEqual(checked.fix.filter((line) => line.includes("Unmapped")), [
+      "FIX: line 3: the code map names 'src/c.ts': plan it as the map has it and delete the Unmapped: line",
+      "FIX: line 4: the code map names 'docs/old/x.md': plan it as the map has it and delete the Unmapped: line",
+    ]);
+  });
 });
 
 describe("UI_REFS", () => {
@@ -314,5 +327,40 @@ describe("UI_REFS", () => {
   it("leaves no reference file out of the index, bar the two preloaded ones", () => {
     const files = readdirSync(dir).map((name) => name.replace(/.md$/, "")).sort();
     assert.deepEqual(files, [...named("Build"), ...named("Direction"), "anti-slop", "index"].sort());
+  });
+});
+
+// A name the change removes or renames is searched in the tree: a file holding it that the map does not name goes back to the mapper.
+describe("goneFix", () => {
+  const texts: Record<string, string> = {
+    "src/a.ts": "export const teamId = 1;",
+    "src/b.ts": "use(teamId)",
+    "src/c.ts": "const projectTeamId = teamId2;",
+    "src/d.ts": "x.teamId.y",
+    "docs/old/spec.md": "teamId",
+    "web/e.ts": "GET /teams/:id",
+  };
+  const read = (file: string): string | null => texts[file] ?? null;
+  const files = Object.keys(texts);
+
+  it("names every file holding the name whole that no line of the map names", () => {
+    const map = "gone | `teamId` | R1\nsrc/a.ts | the field | R1\n# docs/old/** | archive\n";
+    assert.deepEqual(goneFix(map, files, read), [
+      "FIX: gone 'teamId' is in 2 files the map does not name: src/b.ts, src/d.ts: give each the entry it earns, or one line '# <path or glob> | <why it stays>'",
+    ]);
+  });
+
+  it("takes an entry, a glob, a met line and a # line as naming a file", () => {
+    assert.deepEqual(goneFix("gone | teamId | R1\ngone | /teams/:id | R2\nsrc/*.ts (4 files) | rename | R1\nmet | web/e.ts | already | R2\n# docs/old/ | archive\n", files, read), []);
+  });
+
+  it("prints nothing for a map with no gone line and reads no file", () => {
+    assert.deepEqual(goneFix("src/a.ts | x | R1\n", files, () => assert.fail("read")), []);
+  });
+
+  it("keeps a gone line out of the entries and out of the map check", () => {
+    assert.deepEqual(mapEntries("gone | teamId | R1\nsrc/a.ts | x | R1\n"), ["src/a.ts | x | R1"]);
+    const draft = parsePlan("# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: none (refactor)\nTests: none\nSeam: none\nDoD:\n- done\nVerify: true\n");
+    assert.deepEqual(checkMap(draft, "gone | teamId | R1\nsrc/a.ts | x | R1\n", ["src/a.ts"]), []);
   });
 });

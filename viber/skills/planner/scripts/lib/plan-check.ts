@@ -46,9 +46,19 @@ export interface Checked {
   unmapped: string[];
 }
 
-/** Checks a parsed draft against its spec ids, the files of the tree and the decision records the adr agent staged (`docs/adr/<name>`). */
-export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records: string[] = []): Checked {
+/**
+ * Checks a parsed draft against its spec ids, the files of the tree and the decision records the adr agent staged (`docs/adr/<name>`).
+ * An `Unmapped:` line whose path the code `map` names is the writer's to delete (`FIX:`), whatever R the map gives it: the mapper has answered it.
+ */
+export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records: string[] = [], map = ""): Checked {
   const fix: string[] = [];
+  const unmapped: string[] = [];
+  const named = namedIn(map);
+  for (const entry of plan.unmapped) {
+    const path = mapPath(entry.value.split("|")[0]);
+    if (named(path)) fix.push(`FIX: line ${entry.line}: the code map names '${path}': plan it as the map has it and delete the Unmapped: line`);
+    else unmapped.push(`UNMAPPED: ${entry.value}`);
+  }
   const open = plan.open.map((entry) => `OPEN: line ${entry.line}: ${entry.value}`);
   const held = new Set(tree);
 
@@ -155,7 +165,7 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
   for (const id of [...ids].filter((each) => each.startsWith("R"))) {
     if (!covered.has(id)) fix.push(`FIX: ${id} is covered by no task: add it to the Covers of the task that delivers it, or add that task`);
   }
-  return { fix, open, unmapped: plan.unmapped.map((entry) => `UNMAPPED: ${entry.value}`) };
+  return { fix, open, unmapped };
 }
 
 /**
@@ -168,7 +178,8 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
  * `{`, `}`, `yyyy`), a name known only when the file is made, which `checkPlan`
  * refuses too. So is an entry whose path a `Dropped:` line of the draft names:
  * the spec puts its change out of scope, and the plan reviewer judges that
- * claim on the landed line. So is an entry of a later phase only (`phaseOnly`).
+ * claim on the landed line. So is an entry of a later phase only (`phaseOnly`)
+ * and a `gone` line, which names no file.
  */
 export function checkMap(plan: Plan, map: string, tree: string[], records: string[] = []): string[] {
   const owned = new Set<string>();
@@ -176,7 +187,7 @@ export function checkMap(plan: Plan, map: string, tree: string[], records: strin
   const dropped = new Set(plan.dropped.map((entry) => mapPath(entry.value.split("|")[0])));
   const fix: string[] = [];
   map.split(/\r?\n/).forEach((line, index) => {
-    if (line.trim() === "" || line.trimStart().startsWith("#") || phaseOnly(line)) return;
+    if (line.trim() === "" || line.trimStart().startsWith("#") || phaseOnly(line) || isGone(line)) return;
     const path = mapPath(line.split("|")[0]);
     if (path === "none" || path === "conflict" || path === "met" || dropped.has(path)) return;
     const problem = notOnePath(line);
@@ -184,15 +195,82 @@ export function checkMap(plan: Plan, map: string, tree: string[], records: strin
     if (isPlaceholder(path)) return;
     if (!/[*?]/.test(path) && isStaged(path, records, tree)) return;
     const files = /[*?]/.test(path) ? tree.filter((file) => globRegex(path).test(file)) : [path];
-    if (files.some((file) => !owned.has(file))) fix.push(`FIX: map line ${index + 1}: no task's Files holds '${path}': add it to the task whose DoD changes it`);
+    if (files.some((file) => !owned.has(file))) fix.push(`FIX: map line ${index + 1}: no task's Files holds '${path}': add it to the task whose DoD changes it, or, when no R changes that file, write the line 'Dropped: ${path} | no change: <why>'`);
   });
   return fix;
 }
 
+const isGone = (line: string): boolean => /^\s*gone\s*\|/.test(line);
+
+/** The names of the `gone | <name> | <R ids>` lines of a code map: what the change removes or renames, backticks cut. */
+export function goneNames(map: string): string[] {
+  const names = map.split(/\r?\n/).filter((line) => isGone(line) && !phaseOnly(line)).map((line) => (line.split("|")[1] ?? "").trim().replace(/^`(.*)`$/, "$1"));
+  return [...new Set(names.filter((name) => name !== ""))];
+}
+
+/**
+ * Whether a line of the code map names a file: an entry (a glob as the files
+ * it matches), a `met` or `conflict` line, or a `# <path or glob> | <why>`
+ * line, a path ending in `/` as every file below it. A `none` line, a `gone`
+ * line and an entry of a later phase only name none.
+ */
+export function namedIn(map: string): (file: string) => boolean {
+  const paths = new Set<string>();
+  const dirs: string[] = [];
+  const globs: RegExp[] = [];
+  for (const raw of map.split(/\r?\n/)) {
+    if (raw.trim() === "" || phaseOnly(raw) || isGone(raw)) continue;
+    const fields = raw.replace(/^\s*#\s*/, "").split("|");
+    const kind = mapPath(fields[0]);
+    const path = kind === "met" || kind === "conflict" ? mapPath(fields[1] ?? "") : kind;
+    if (path === "" || path === "none") continue;
+    if (/[*?]/.test(path)) globs.push(globRegex(path));
+    else if (path.endsWith("/")) dirs.push(path);
+    else paths.add(path);
+  }
+  return (file) => paths.has(file) || dirs.some((dir) => file.startsWith(dir)) || globs.some((glob) => glob.test(file));
+}
+
+// A file past this many characters is no source a person edits: a bundle, a lock file, a dump.
+const MAX_SCAN = 1_000_000;
+const isWord = (char: string | undefined): boolean => char !== undefined && /\w/.test(char);
+
+/** Whether the text holds the name as a whole: not inside a longer identifier. */
+function holds(text: string, name: string): boolean {
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
+    const inside = (isWord(name[0]) && isWord(text[at - 1])) || (isWord(name[name.length - 1]) && isWord(text[at + name.length]));
+    if (!inside) return true;
+  }
+  return false;
+}
+
+/**
+ * One `FIX:` line per `gone` name of the code map that a file of `files`
+ * holds while no line of the map names that file (`namedIn`): a place the
+ * change reaches and the mapper did not weigh. `read` gives a file's text,
+ * null for one it cannot read.
+ */
+export function goneFix(map: string, files: string[], read: (file: string) => string | null): string[] {
+  const names = goneNames(map);
+  if (names.length === 0) return [];
+  const named = namedIn(map);
+  const found = new Map<string, string[]>(names.map((name) => [name, []]));
+  for (const file of files) {
+    if (named(file)) continue;
+    const text = read(file);
+    if (text === null || text.length > MAX_SCAN) continue;
+    for (const name of names) if (holds(text, name)) found.get(name)?.push(file);
+  }
+  return names.flatMap((name) => {
+    const at = found.get(name) ?? [];
+    return at.length === 0 ? [] : [`FIX: gone '${name}' is in ${at.length} ${at.length === 1 ? "file" : "files"} the map does not name: ${at.join(", ")}: give each the entry it earns, or one line '# <path or glob> | <why it stays>'`];
+  });
+}
+
 /**
  * One `FIX:` line per code-map entry whose first field is not one repo-relative
- * path, as `Files` takes one: no task could hold it. `none`, `conflict` and
- * `met` are no path.
+ * path, as `Files` takes one: no task could hold it. `none`, `conflict`,
+ * `met` and `gone` are no path.
  */
 export function mapFix(map: string): string[] {
   const fix: string[] = [];
@@ -204,11 +282,11 @@ export function mapFix(map: string): string[] {
   return fix;
 }
 
-/** The problem of a map entry whose first field is not one path Files takes (a created glob included), `null` for one that is or for `none`, `conflict`, `met`. */
+/** The problem of a map entry whose first field is not one path Files takes (a created glob included), `null` for one that is or for `none`, `conflict`, `met`, `gone`. */
 function notOnePath(line: string): string | null {
   const raw = line.split("|")[0];
   const path = mapPath(raw);
-  if (path === "none" || path === "conflict" || path === "met") return null;
+  if (path === "none" || path === "conflict" || path === "met" || path === "gone") return null;
   const { entries, bad } = fileEntries(/^\s*\+/.test(raw) ? `+${path}` : path);
   return entries.length !== 1 || bad.length > 0 ? `'${path}' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..', no glob on a created file` : null;
 }
@@ -231,9 +309,9 @@ function phaseOnly(line: string): boolean {
   return /\bP\d+\b/.test(ids) && !/\bR\d+\b/.test(ids);
 }
 
-/** The lines of a map file that carry an entry: written, no `#` comment and no entry of a later phase only. */
+/** The lines of a map file that carry an entry: written, no `#` comment, no `gone` line and no entry of a later phase only. */
 export function mapEntries(text: string): string[] {
-  return text.split(/\r?\n/).filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#") && !phaseOnly(line));
+  return text.split(/\r?\n/).filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#") && !phaseOnly(line) && !isGone(line));
 }
 
 const IDS_RE = /^R\d+(?:\.\d+)?(?:[\s,]+R\d+(?:\.\d+)?)*$/;

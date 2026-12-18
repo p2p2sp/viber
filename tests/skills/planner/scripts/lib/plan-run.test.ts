@@ -248,3 +248,53 @@ describe("plan.sh drop", () => {
     assert.deepEqual(adrLines, ["ADR: .temp/viber/run1/adr/20261208-other.md"]);
   });
 });
+
+// `maps` searches the names a `gone` line gives in the tree, the maps and the spec's own directory left out.
+describe("plan.sh maps gone", () => {
+  const SPEC_FILE = `${ROOT}/docs/specs/run1/spec.md`;
+  const maps = (code: string, cwd = ROOT, spec = SPEC_FILE) => {
+    const files = new Map([
+      [`${ROOT}/code.md`, code],
+      [`${ROOT}/tests.md`, ""],
+      [SPEC_FILE, "# S\n\n## Requirements\n\n- R1: drop teamId\n"],
+      [`${ROOT}/src/a.ts`, "teamId"],
+      [`${ROOT}/src/b.ts`, "x(teamId)"],
+    ]);
+    const result = runPlan(["maps", `${ROOT}/code.md`, `${ROOT}/tests.md`, spec], cwd, {
+      fs: { readText: (path) => files.get(path) ?? null, writeText: () => true, list: () => [], remove: () => {} },
+      tree: { root: () => ROOT, files: () => ["code.md", "tests.md", "docs/specs/run1/spec.md", "src/a.ts", "src/b.ts"] },
+      clock: { now: () => new Date(0) },
+    });
+    return { stdout: result.stdout, exit: result.exit };
+  };
+
+  it("sends a file holding a gone name back before any OVER: or CONFLICT: line", () => {
+    assert.deepEqual(maps("gone | teamId | R1\nsrc/a.ts | the field | R1\nconflict | src/a.ts | does z | R1\n"), {
+      stdout: "FIX: gone 'teamId' is in 1 file the map does not name: src/b.ts: give each the entry it earns, or one line '# <path or glob> | <why it stays>'\n",
+      exit: 1,
+    });
+  });
+
+  it("passes once every file holding the name is named", () => {
+    assert.deepEqual(maps("gone | teamId | R1\nsrc/a.ts | the field | R1\n# src/b.ts | a comment only\n"), { stdout: "PASS\n", exit: 0 });
+  });
+
+  // The session's cwd moved below the root: a repo-relative spec is still found.
+  it("reads a relative path under the tree root when the cwd holds no such file", () => {
+    assert.equal(maps("src/a.ts | x | R1\n", `${ROOT}/src`, "docs/specs/run1/spec.md").stdout, "PASS\n");
+  });
+});
+
+// A draft of an earlier run, or of the spec before it was reworded or split, names ids the spec no longer has.
+describe("plan.sh paths", () => {
+  it("removes the draft and the staged records, and keeps the maps", () => {
+    const removed: string[] = [];
+    const result = runPlan(["paths", SPEC], ROOT, {
+      fs: { readText: (path) => (path === SPEC ? "# S\n\n## Requirements\n\n- R1: x\n" : null), writeText: () => true, list: () => [], remove: (path) => void removed.push(path) },
+      tree: { root: () => ROOT, files: () => [] },
+      clock: { now: () => new Date(0) },
+    });
+    assert.equal(result.stdout.split("\n")[0], `draft: ${ROOT}/.temp/viber/run1/plan-draft.md`);
+    assert.deepEqual(removed, [`${ROOT}/.temp/viber/run1/adr`, `${ROOT}/.temp/viber/run1/plan-draft.md`]);
+  });
+});

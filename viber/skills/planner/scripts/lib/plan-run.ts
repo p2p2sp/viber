@@ -4,7 +4,7 @@
  */
 
 import { adrLines, dropRecords } from "./plan-adr.ts";
-import { LARGE_PLAN, checkMap, checkPlaces, checkPlan, mapEntries, mapFix, placeFix } from "./plan-check.ts";
+import { LARGE_PLAN, checkMap, checkPlaces, checkPlan, goneFix, goneNames, mapEntries, mapFix, placeFix } from "./plan-check.ts";
 import { blockers, isIntegration, modelOf, orderOf, wavesOf } from "./plan-order.ts";
 import { parsePlan, specIds, specPlaces, type Plan, type Task } from "./plan-parse.ts";
 import { sizeLines, splitSpec } from "./plan-split.ts";
@@ -45,9 +45,14 @@ interface Ports {
 const ok = (lines: string[], exit = 0): Result => ({ stdout: `${lines.join("\n")}\n`, stderr: "", exit });
 const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exit: 2 });
 
-function absolute(path: string, cwd: string): string {
+/** A path of argv as an absolute one: a relative path lies under the cwd, or, when no file is there, under the work tree root if one is there (a session whose cwd moved into the tree). */
+function absolute(path: string, cwd: string, ports: Ports): string {
   const slashed = path.replaceAll("\\", "/");
-  return slashed.startsWith("/") || /^[A-Za-z]:/.test(slashed) ? slashed : `${cwd}/${slashed.replace(/^\.\//, "")}`;
+  if (slashed.startsWith("/") || /^[A-Za-z]:/.test(slashed)) return slashed;
+  const below = (dir: string): string => `${dir}/${slashed.replace(/^\.\//, "")}`;
+  if (ports.fs.readText(below(cwd)) !== null) return below(cwd);
+  const root = ports.tree.root(cwd);
+  return root !== cwd && ports.fs.readText(below(root)) !== null ? below(root) : below(cwd);
 }
 
 /** The work directory of a spec's run: named by the directory holding the spec, so its work files sit beside the spec's own. */
@@ -114,7 +119,7 @@ function checked(draft: string, spec: string, map: string, cwd: string, ports: P
   const plan = parsePlan(text);
   // The records the adr agent staged, as the build lands them: no task and no map entry holds one.
   const records = staged(spec, ports.tree.root(cwd), ports.fs).map((path) => `docs/adr/${path.split("/").pop()}`);
-  const result = checkPlan(plan, ids, tree, records);
+  const result = checkPlan(plan, ids, tree, records, mapText);
   return { plan, tree, lines: [...result.open, ...result.unmapped, ...result.fix, ...checkMap(plan, mapText, tree, records), ...checkPlaces(plan, specPlaces(specText), mapText)] };
 }
 
@@ -127,6 +132,20 @@ function overLines(code: string, tests: string): string[] {
   if (past(read, MAX_READ)) over.push(`OVER: the code map marks ${read} files 'read', the limit is ${MAX_READ}`);
   if (past(mapEntries(tests).length, MAX_TESTS_MAP)) over.push(`OVER: the tests map holds ${mapEntries(tests).length} entries, the limit is ${MAX_TESTS_MAP}`);
   return over;
+}
+
+/**
+ * The `FIX:` lines of the `gone` names of a code map (`maps <code map> <tests map> [<spec>]`), searched in every file of
+ * the tree but the maps and the files beside the spec, which restate the names and are no code.
+ */
+function goneLines(code: string, args: string[], cwd: string, ports: Ports): string[] {
+  if (goneNames(code).length === 0) return [];
+  const root = ports.tree.root(cwd);
+  const inTree = (path: string): string => (path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path);
+  const own = [inTree(args[0]), inTree(args[1])];
+  const specDir = args.length === 3 ? `${inTree(args[2]).split("/").slice(0, -1).join("/")}/` : null;
+  const files = ports.tree.files(root).filter((file) => !own.includes(file) && (specDir === null || !file.startsWith(specDir)));
+  return goneFix(code, files, (file) => ports.fs.readText(`${root}/${file}`));
 }
 
 /** The entries of a code map opening with `<kind> | `, as `<LABEL>: <the rest>` lines. */
@@ -142,7 +161,7 @@ const ISSUE_RE = /^(?:#?\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+
 export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
   const cwd = rawCwd.replaceAll("\\", "/").replace(/\/$/, "");
   const [command, ...rest] = argv;
-  const args = rest.map((arg) => absolute(arg, cwd));
+  const args = rest.map((arg) => absolute(arg, cwd, ports));
 
   if (command === "paths" && args.length === 1) {
     const spec = ports.fs.readText(args[0]);
@@ -151,6 +170,8 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     const lines = [`draft: ${dir}/plan-draft.md`, `code-map: ${dir}/map-code.md`, `tests-map: ${dir}/map-tests.md`, `review: ${dir}/plan-review.md`];
     // The records an earlier run of this spec staged would land beside the ones of this run.
     ports.fs.remove(`${dir}/adr`);
+    // A draft written before this call is void (an earlier run, a reworded or split spec): the writer starts from the template, not from its ids.
+    ports.fs.remove(`${dir}/plan-draft.md`);
     // A spec with no decision has nothing to record: no `adr:` line, no agent.
     if ([...specIds(spec)].some((id) => id.startsWith("D"))) lines.push(`adr: ${dir}/adr`, `stamp: ${stampOf(ports.clock.now())}`);
     return ok(lines);
@@ -167,7 +188,7 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     const spec = args.length === 3 ? ports.fs.readText(args[2]) : "";
     if (spec === null) return refuse(`plan.sh: cannot read ${args[2]}`);
     // A sub-item of an R the map names in no line is the mapper's too.
-    const fix = [...mapFix(code), ...placeFix(specPlaces(spec), code)];
+    const fix = [...mapFix(code), ...placeFix(specPlaces(spec), code), ...goneLines(code, args, cwd, ports)];
     if (fix.length > 0) return ok(fix, 1);
     const held = [...marked(code, "conflict", "CONFLICT"), ...overLines(code, tests)];
     const met = marked(code, "met", "MET");

@@ -10,13 +10,13 @@ color: green
 
 Cut the change of the `spec:` file into tasks. A coder builds one task in a fresh context, seeing only: that task, the `R` items its `Covers` names, the spec's Out of scope, Must not change, Decisions, Contracts, Constraints and Root cause sections, and the title, `Delivers` and `Files` of each task in its `Blocked-by`.
 
-Read the `spec:`, `code-map:` and `tests-map:` files whole. Of the code, read only the files a code-map entry marks `read`; Glob only confirms a path. Read, Glob, Write and Edit are your only tools.
+Read the `spec:`, `code-map:` and `tests-map:` files whole. Of the code, read only the files a code-map entry marks `read` and a file before its `no change` line; Glob only confirms a path. Read, Glob, Write and Edit are your only tools.
 
 - No `fix:`, `review:` or `answers:`: fill the `template:` file, each placeholder saying what its field holds.
 - `fix:` lines: correct each one in the `draft:` file. An `UNMAPPED:` line among them is answered in the code map: plan the entries it gained and delete the `Unmapped:` line.
-- `review:` path: fix each finding of that report against the spec line it cites, not against the finding alone. A finding whose fix is `OPEN: <question>` becomes one `OPEN: <the finding's T<n> or R<n>>: <question>` line above `## Tasks`: leave its task as it is until `answers:` settle it.
+- `review:` path: fix each finding of that report against the spec line it cites, not against the finding alone. A finding whose fix is `OPEN: <question>` becomes one `OPEN: <the finding's T<n> or R<n>>: <question>` line above `## Tasks`: leave its task as it is until `answers:` settle it. A file a finding names that the code map lacks gets its `Unmapped:` line too.
 - After fixing a finding, check the changed task once more against the template's fields `Hard`, `TDD`, `Tests` and `UI`.
-- `answers:` lines: settle the draft's `OPEN:` lines with them and delete those lines. An answer to a line naming a `T<n>` changes that task, one naming an `R<n>` the task covering it.
+- `answers:` lines: settle the draft's `OPEN:` lines with them and delete those lines. An answer to a line naming a `T<n>` changes that task, one naming an `R<n>` the task covering it. An answer settles its question within the `R` of this plan: it brings in no behaviour of `## Phases`.
 - When fixing, change no task a line does not name.
 
 Write the result to `draft:`. When a plan-mode notice names a plan file as yours, write the whole corrected draft there instead. Return exactly `DRAFT: <the path written>`.
@@ -55,5 +55,6 @@ Write the result to `draft:`. When a plan-mode notice names a plan file as yours
 - A decision the spec does not settle: one `OPEN: <question>` line above `## Tasks`, never your own answer.
 - A `conflict` entry of the code map is settled by the user: plan the spec as written, no `OPEN:` line for it.
 - A `met` entry of the code map: the code already does that `R`, so no task changes code for it. The `R` stays in the `Covers` of the task whose behaviour reaches it, delivered by one `DoD` clause a test of that task proves; an `R` whose sub-items are all `met` gets that one clause too, naming none.
-- A code-map entry whose change the spec puts out of scope: no task holds its file, and one line `Dropped: <its path, as the map writes it> | <the Out of scope item, in the spec's words>` above `## Tasks`. The line stays in the plan and the reviewer holds it to the spec: never write one for an entry an `R` needs, and never to silence a `fix:` line on the map. Never an `OPEN:` line for it, never an edit of the map. A map line starting with `#` is no entry.
-- A file an `R` needs that the code map lacks: one line `Unmapped: <its path> | <R ids>` above `## Tasks`, and the rest planned as the map stands. The planner's mapper answers it: never an `OPEN:` line for it, never an edit of the map, never a return other than `DRAFT:`, and never a line for a path a `#` line of the map names.
+- A code-map entry whose change the spec puts out of scope: no task holds its file, and one line `Dropped: <its path, as the map writes it> | <the Out of scope item, in the spec's words>` above `## Tasks`. The line stays in the plan and the reviewer holds it to the spec: never write one for an entry an `R` needs, and never to silence a `fix:` line on the map. Never an `OPEN:` line for it, never an edit of the map. A map line starting with `#` or `gone |` is no entry.
+- A code-map entry whose file, read, no `R` changes: no task holds it, and one line `Dropped: <its path, as the map writes it> | no change: <why>`. Never a `DoD` clause written only to hold a map entry.
+- A file an `R` needs that the code map lacks: one line `Unmapped: <its path> | <R ids>` above `## Tasks`, and the rest planned as the map stands. A file the map names under another `R` is mapped: plan it, no line. The planner's mapper answers it: never an `OPEN:` line for it, never an edit of the map, never a return other than `DRAFT:`, and never a line for a path a `#` line of the map names.
