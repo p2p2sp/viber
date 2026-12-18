@@ -1,0 +1,82 @@
+/*
+ * session-record.ts - the record of the files the agents of one session wrote
+ * while a run of a build is open: the PostToolUse hook on Edit, Write and
+ * NotebookEdit (hooks/scripts/write-record.ts) appends each written path, a
+ * build script opens the record on its start, reads it before a commit and
+ * closes it on its END.
+ *
+ * Contract:
+ *   place  : <repository root>/.temp/viber/records/<session id>, one absolute
+ *            path a line, never committed. A session id holding anything but
+ *            letters, digits, `.`, `_` and `-` (or only dots) has no record.
+ *   open   : writes the record empty: a record a run left open counts for
+ *            nothing.
+ *   close  : removes it; the hook then records nothing for the session.
+ *   read   : the recorded paths repo-relative with `/`, each once, in the
+ *            order first written; a path outside the repository is left out.
+ *            No record: none.
+ *   paths  : every `\` is turned to `/`, a drive letter is lowercased, and a
+ *            path is absolute when it opens on `/` or `<letter>:`. A drive
+ *            path is compared with the root ignoring case.
+ */
+
+import path from "node:path";
+import type { Fs } from "../../skills/spec-implementor/scripts/lib/ports.ts";
+
+const SESSION_RE = /^[A-Za-z0-9._-]+$/;
+
+/** The path with `/` separators, `.` and `..` resolved and a lowercase drive letter. */
+export function normalPath(raw: string): string {
+  const slashed = raw.replace(/\\/g, "/");
+  const drive = /^[A-Za-z]:/.test(slashed) ? slashed.slice(0, 2).toLowerCase() : "";
+  const rest = path.posix.normalize(slashed.slice(drive.length) || "/");
+  const out = `${drive}${rest}`;
+  return out.length > 1 && out.endsWith("/") && !/^[a-z]:\/$/.test(out) ? out.slice(0, -1) : out;
+}
+
+export function isAbsolutePath(raw: string): boolean {
+  return /^(\/|\\|[A-Za-z]:)/.test(raw);
+}
+
+/** The record file of the session under the root; null for a session id that cannot name a file. */
+export function recordFile(root: string, session: string): string | null {
+  if (!SESSION_RE.test(session) || /^\.+$/.test(session)) return null;
+  return `${normalPath(root)}/.temp/viber/records/${session}`;
+}
+
+/** Begins the session's record anew; false when it could not be written. */
+export function openRecord(fs: Fs, root: string, session: string): boolean {
+  const file = recordFile(root, session);
+  return file !== null && fs.writeText(file, "");
+}
+
+export function closeRecord(fs: Fs, root: string, session: string): void {
+  const file = recordFile(root, session);
+  if (file !== null) fs.remove(file);
+}
+
+/** The path relative to the root with `/`; null when it lies outside the root or is the root itself. */
+export function relativeTo(root: string, raw: string): string | null {
+  if (!isAbsolutePath(raw)) return null;
+  const base = normalPath(root);
+  const full = normalPath(raw);
+  const drive = /^[a-z]:/.test(base);
+  const prefix = base.endsWith("/") ? base : `${base}/`;
+  const head = full.slice(0, prefix.length);
+  const same = drive ? head.toLowerCase() === prefix.toLowerCase() : head === prefix;
+  if (!same || full.length === prefix.length) return null;
+  return full.slice(prefix.length);
+}
+
+/** The paths the session's record holds, repo-relative, each once. */
+export function recordedPaths(fs: Fs, root: string, session: string): string[] {
+  const file = recordFile(root, session);
+  const text = file === null ? null : fs.readText(file);
+  if (text === null) return [];
+  const seen = new Set<string>();
+  for (const line of text.split(/\r?\n/)) {
+    const relative = line.trim() === "" ? null : relativeTo(root, line.trim());
+    if (relative !== null) seen.add(relative);
+  }
+  return [...seen];
+}

@@ -1,0 +1,33 @@
+/*
+ * write-record.ts - viber / PostToolUse hook on Edit, Write and NotebookEdit:
+ * records the path of each file written while a run of a build holds the
+ * session's record open, so the build commits only the files its agents
+ * wrote. The entry holds no logic: lib/write-record.ts decides, the record
+ * itself is scripts/lib/session-record.ts.
+ *
+ * Contract:
+ *   stdin  : the PostToolUse payload: "session_id", "cwd" and
+ *            "tool_input.file_path" (Edit, Write) or
+ *            "tool_input.notebook_path" (NotebookEdit).
+ *   env    : CLAUDE_PROJECT_DIR, used when the payload has no "cwd".
+ *   reads  : the repository root, the first directory at or above "cwd"
+ *            holding `.git`, and whether
+ *            <root>/.temp/viber/records/<session_id> exists.
+ *   writes : with that record present, appends the written path, absolute
+ *            with `/`, as one line. With none it writes nothing.
+ *   stdout : nothing.
+ *   exit   : 0, always. Unreadable input, no root or a failed write end it
+ *            silently: the hook never blocks a tool call.
+ */
+
+import fs from "node:fs";
+import { writeRecord } from "./lib/write-record.ts";
+
+try {
+  writeRecord(JSON.parse(fs.readFileSync(0, "utf-8")), process.env.CLAUDE_PROJECT_DIR ?? "", {
+    exists: (file) => fs.existsSync(file),
+    append: (file, text) => fs.appendFileSync(file, text),
+  });
+} catch {
+  // Fail open: a record not written leaves the file to the coder's FILES: line.
+}
