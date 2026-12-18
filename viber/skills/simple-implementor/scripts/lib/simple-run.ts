@@ -77,6 +77,8 @@ const deviationsFile = (ctx: Ctx): string => `${ctx.dir}/deviations.md`;
 const mockupFile = (dir: string): string => `${dir}/prototype.html`;
 /** The mockup copy when the run has one, else null. */
 const mockupOfRun = (ctx: Ctx): string | null => (ctx.fs.exists(mockupFile(ctx.dir)) ? mockupFile(ctx.dir) : null);
+/** The `## Phases` section of the plan's `From:` outcome, copied on `start`: the outcome's phases, not the plan's copy of them. */
+const phasesFile = (dir: string): string => `${dir}/phases.md`;
 const lines = (text: string | null): string[] => (text ?? "").split(/\r?\n/).filter((line) => line.trim() !== "");
 
 /** The report file of a tests or fix dispatch: its own, named by its id. */
@@ -192,6 +194,9 @@ function factOf(text: string, key: string): string | null {
 /** The plan's `Mockup:` line, as factOf reads it. */
 export const mockupOf = (text: string): string | null => factOf(text, "Mockup");
 
+/** The plan's `From:` line (the outcome its interview started from), as factOf reads it. */
+export const fromOf = (text: string): string | null => factOf(text, "From");
+
 /** The repo-relative path of the plan's `Test:` line (the fixer's failing test), a leading `./` cut; null with none. */
 export const testOf = (text: string): string | null => factOf(text, "Test")?.replace(/^\.\//, "") ?? null;
 
@@ -202,14 +207,13 @@ export function mockupPaths(mockup: string, root: string): string[] {
   return drive === null ? [mockup] : [mockup, `${drive[1].toUpperCase()}:/${drive[2]}`];
 }
 
-/** The outcome before the finalizer's summary: the title, the `Issue:` line, the stages with their status, `## Unfinished` with the lines of a step that did not finish, the plan's `## Phases` section verbatim. */
-export function renderOutcome(name: string, text: string, stages: Stage[], done: number, failed: string[] = [], stops: string[] = []): string {
+/** The outcome before the finalizer's summary: the title, the `Issue:` line, the stages with their status, `## Unfinished` with the lines of a step that did not finish, `phases` (by default the plan's `## Phases` section) verbatim. */
+export function renderOutcome(name: string, text: string, stages: Stage[], done: number, failed: string[] = [], stops: string[] = [], phases: string[] | null = phasesOf(text)): string {
   const issue = issueOf(text);
   const out = [`# Outcome: ${name}`, ...(issue === null ? [] : ["", `Issue: ${issue}`]), "", "## Stages", ""];
   for (const [index, stage] of stages.entries()) out.push(`- T${stage.num} - ${stage.goal}: ${index < done ? "done" : "todo"}`);
   if (failed.length > 0) out.push("", "## Unfinished", "", ...failed);
   if (stops.length > 0) out.push("", "## Notes", "", ...stops);
-  const phases = phasesOf(text);
   if (phases !== null) out.push("", ...phases);
   return `${out.join("\n")}\n`;
 }
@@ -223,7 +227,9 @@ function writeOutcome(ctx: Ctx): void {
   if (state.outcome !== undefined) return;
   const name = outcomeName(ctx);
   state.outcome = `docs/${directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications}/${name}/outcome.md`;
-  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, [...(state.stops ?? []), ...outcomeLines(listsOf(state))]));
+  const from = ctx.fs.readText(phasesFile(ctx.dir));
+  const phases = from === null ? phasesOf(ctx.text) : from.replace(/\n$/, "").split("\n");
+  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, [...(state.stops ?? []), ...outcomeLines(listsOf(state))], phases));
   const copy = mockupOfRun(ctx);
   const text = copy === null ? null : ctx.fs.readText(copy);
   if (text !== null) ctx.fs.writeText(`${ctx.root}/${prototypeOf(state.outcome)}`, text);
@@ -705,10 +711,16 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
     const mockup = mockupOf(text);
     const mockupText = mockup === null ? null : (mockupPaths(mockup, root).map((path) => fs.readText(path)).find((read) => read !== null) ?? null);
     if (mockup !== null && mockupText === null) return refuse(`cannot read the mockup: ${mockup}`);
+    // The outcome the interview started from: its `## Phases` go to the new outcome, so a phase the plan's copy lost or changed is not lost.
+    const from = fromOf(text);
+    const fromText = from === null ? null : (mockupPaths(from, root).map((path) => fs.readText(path)).find((read) => read !== null) ?? null);
+    if (from !== null && fromText === null) return refuse(`cannot read the outcome: ${from}`);
+    const fromPhases = fromText === null ? null : phasesOf(fromText);
     // No resume: a start clears what an earlier run of this session left.
     fs.remove(dir);
     fs.remove(review);
     if (mockupText !== null && !fs.writeText(mockupFile(dir), mockupText)) return refuse(`simple.sh: cannot write ${mockupFile(dir)}`);
+    if (fromPhases !== null && !fs.writeText(phasesFile(dir), `${fromPhases.join("\n")}\n`)) return refuse(`simple.sh: cannot write ${phasesFile(dir)}`);
     // The plan's failing test is the run's own: left out of `before`, the commit of its stage takes it.
     const test = testOf(text);
     state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test), base, now().toISOString());

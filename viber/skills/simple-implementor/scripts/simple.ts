@@ -29,7 +29,10 @@
  *                           quotes or angle brackets), a `Test: <path>` line
  *                           is (the fixer's failing test, repo-relative, read
  *                           as `Mockup:` is: left out of `before`, so a
- *                           commit takes it); then
+ *                           commit takes it), a `From: <path>` line is (the
+ *                           outcome.md the interview started from, read as
+ *                           `Mockup:` is: its `## Phases` section, when it has
+ *                           one, stands in the outcome for the plan's); then
  *                           optionally a `## Phases` section, its phases as
  *                           headings `### P<n> - <title>`, a built one ending in
  *                           ` (built)`), then one heading `## <n>. <goal>` per stage in
@@ -44,7 +47,10 @@
  *                           <dir>/prototype.html; one that cannot be read
  *                           (missing, no regular file) fails the start
  *                           with the line `cannot read the mockup: <path>`
- *                           and no build runs.
+ *                           and no build runs. With a `From:` line its
+ *                           `## Phases` section is copied to <dir>/phases.md;
+ *                           an outcome that cannot be read fails the start
+ *                           with `cannot read the outcome: <path>`.
  *            <id>         : the `id:` of the block that sent the return.
  *            <WORD>       : a coder's return: the word of its `STATUS:` line
  *                           (`DONE`, `BLOCKED`), `LOST` when it held none,
@@ -93,6 +99,8 @@
  *                      `started` (the time of `start`).
  *            <dir>/prototype.html : the copy of the plan's mockup, written on
  *                      `start` when the plan has a `Mockup:` line.
+ *            <dir>/phases.md : the `## Phases` section of the plan's `From:`
+ *                      outcome, written on `start` when it has one.
  *            <dir>/kept/<path> : the content of each `kept` path present on
  *                      entering the writers step, written on that entry.
  *            <dir>/memory-changes.md, <dir>/rules-changes.md : each writer's
@@ -134,8 +142,9 @@
  *                      | no command in the root CLAUDE.md | <what>`, `- tests |
  *                      integration tests did not run | <what> | <reason>`, `-
  *                      tests | not repaired | <test> | <kind> | <reason>` (the
- *                      lines of the Full flow's outcome), then the plan's `## Phases` section
- *                      verbatim when it has one. With a mockup copy,
+ *                      lines of the Full flow's outcome), then <dir>/phases.md,
+ *                      else the plan's `## Phases` section, verbatim when it
+ *                      has one. With a mockup copy,
  *                      <dir>/prototype.html is copied beside it as
  *                      prototype.html, a run with a step that did not
  *                      finish too. The finalizer inserts
@@ -521,8 +530,8 @@
  *            that matches no form.
  *   exit   : 0 with blocks on stdout; 2 on bad usage, a bad session id, an
  *            unreadable plan, a plan with no stage heading, a `start` outside a
- *            git repository with a commit, a `start` whose mockup cannot be
- *            read, a return before `start`, or a
+ *            git repository with a commit, a `start` whose mockup or `From:`
+ *            outcome cannot be read, a return before `start`, or a
  *            state that cannot be read or written (stdout empty).
  */
 

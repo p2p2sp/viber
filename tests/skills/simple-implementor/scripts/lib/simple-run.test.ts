@@ -808,6 +808,25 @@ describe("runSimple", () => {
     assert.equal(fs.readText(`${DIR}/prototype.html`), "<p>d</p>");
   });
 
+  it("a From line: the outcome's Phases, not the plan's copy, go to the new outcome and get the built mark", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "From: docs/specs/old/outcome.md\n\n## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n\n## 1. First\n");
+    fs.writeText(`${ROOT}/docs/specs/old/outcome.md`, "# Outcome: old\n\n## Phases\n\nShared.\n\n### P1 - One (built)\n\n### P2 - Two\n- b\n\n### P3 - Three\n- c\n");
+    call("start");
+    call("stage1.1", "DONE");
+    call("tests.2", "DONE");
+    const end = toEnd(call, call("review.3", "FOUND", "0 0").stdout).trimEnd().split("\n");
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\n## Phases\n\nShared\.\n\n### P1 - One \(built\)\n\n### P2 - Two \(built\)\n- b\n\n### P3 - Three\n- c\n$/);
+    assert.deepEqual(end.slice(-2), ["Phase P2 is built. Left to build: P3 - Three. Run:", `/viber:intent ${OUTCOME}`]);
+  });
+
+  it("a From line that cannot be read fails the start, no build runs", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "From: gone/outcome.md\n\n## 1. First\n");
+    assert.deepEqual(call("start"), { stdout: "", stderr: "cannot read the outcome: gone/outcome.md\n", exit: 2 });
+    assert.equal(fs.readText(`${DIR}/state.json`), null);
+  });
+
   it("no Mockup line: no mockup line, no copy, no prototype.html", () => {
     const { fs, call } = run();
     assert.doesNotMatch(call("start").stdout, /mockup/);
