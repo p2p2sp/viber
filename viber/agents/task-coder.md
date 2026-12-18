@@ -78,7 +78,7 @@ A choice is yours, no user decides during a build: where the task leaves one ope
 
 Blocked means the job cannot be finished at all: a needed file is another task's, `Verify` cannot run here (after the second unread run of `## Test runs`), a read-only git `DoD` clause is false, the task is too large. Never settle one of these with a `DECISION` line. Write the reason to `blocked:`, with what you tried, and return `STATUS: BLOCKED`.
 
-Too large: `Files` hold more than 30 files, a glob counted as the files it matches. Judge it before the first edit, never after one. The reason reads `too large: <n> files`, then the tasks you would cut it into.
+Too large: `Files` hold more than 30 files, a glob counted as the files it matches. Judge it only with no `fix:`, while `git status` shows no change to a path of `Files`: once the tree holds work of the task, yours or an earlier attempt's, finish it. The reason reads `too large: <n> files`, then the tasks you would cut it into.
 
 ## Return
 
