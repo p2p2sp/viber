@@ -36,8 +36,11 @@
  *                           only as context.
  *            <FILES>      : the `FILES:` values of every coder return of the
  *                           build, paths separated by commas; `\` is turned to
- *                           `/`, a leading `./` and a <root>/ prefix are cut, a
- *                           path under .temp/ is dropped.
+ *                           `/`, a leading `./` is cut, an absolute path below
+ *                           the root is made repo-relative (a drive in any
+ *                           case, a Git Bash `/<letter>/` path too), a path
+ *                           under .temp/ is dropped. A path naming a directory
+ *                           covers every path below it.
  *            committed    : the commit skill returned, whatever it said.
  *   cwd    : any directory inside the host project. Outside a git repository
  *            with a commit `start` still succeeds and every later call prints

@@ -15,9 +15,11 @@
  *   read   : the recorded paths repo-relative with `/`, each once, in the
  *            order first written; a path outside the repository is left out.
  *            No record: none.
- *   paths  : every `\` is turned to `/`, a drive letter is lowercased, and a
- *            path is absolute when it opens on `/` or `<letter>:`. A drive
- *            path is compared with the root ignoring case.
+ *   paths  : every `\` is turned to `/`, a drive letter is lowercased, a
+ *            leading `//` (a UNC path) is kept, and a path is absolute when
+ *            it opens on `/` or `<letter>:`. A drive path is compared with
+ *            the root ignoring case, and against a drive root a Git Bash path
+ *            `/<letter>/...` stands for `<letter>:/...`.
  */
 
 import path from "node:path";
@@ -25,12 +27,14 @@ import type { Fs } from "../../skills/spec-implementor/scripts/lib/ports.ts";
 
 const SESSION_RE = /^[A-Za-z0-9._-]+$/;
 
-/** The path with `/` separators, `.` and `..` resolved and a lowercase drive letter. */
+/** The path with `/` separators, `.` and `..` resolved, a lowercase drive letter and the leading `//` of a UNC path kept. */
 export function normalPath(raw: string): string {
   const slashed = raw.replace(/\\/g, "/");
   const drive = /^[A-Za-z]:/.test(slashed) ? slashed.slice(0, 2).toLowerCase() : "";
+  // posix.normalize collapses the leading `//` of a UNC path, which then names a directory of the current drive.
+  const unc = drive === "" && /^\/\/[^/]/.test(slashed) ? "/" : "";
   const rest = path.posix.normalize(slashed.slice(drive.length) || "/");
-  const out = `${drive}${rest}`;
+  const out = `${drive}${unc}${rest}`;
   return out.length > 1 && out.endsWith("/") && !/^[a-z]:\/$/.test(out) ? out.slice(0, -1) : out;
 }
 
@@ -59,8 +63,10 @@ export function closeRecord(fs: Fs, root: string, session: string): void {
 export function relativeTo(root: string, raw: string): string | null {
   if (!isAbsolutePath(raw)) return null;
   const base = normalPath(root);
-  const full = normalPath(raw);
   const drive = /^[a-z]:/.test(base);
+  // A Git Bash path (`/c/...`) against a drive root names `c:/...`.
+  const bash = /^[/\\]([A-Za-z])([/\\]|$)/.exec(raw);
+  const full = normalPath(drive && bash !== null ? `${bash[1]}:/${raw.slice(3)}` : raw);
   const prefix = base.endsWith("/") ? base : `${base}/`;
   const head = full.slice(0, prefix.length);
   const same = drive ? head.toLowerCase() === prefix.toLowerCase() : head === prefix;

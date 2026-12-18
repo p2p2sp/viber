@@ -10,9 +10,9 @@ import { writeRecord, type RecordIo } from "../../../../viber/hooks/scripts/lib/
 
 const RECORD = "/r/.temp/viber/records/s1";
 
-function io(existing: string[]): RecordIo & { appended: Array<[string, string]> } {
+function io(existing: string[], real: Record<string, string> = {}): RecordIo & { appended: Array<[string, string]> } {
   const appended: Array<[string, string]> = [];
-  return { appended, exists: (path) => existing.includes(path), append: (path, text) => void appended.push([path, text]) };
+  return { appended, exists: (path) => existing.includes(path), append: (path, text) => void appended.push([path, text]), real: (path) => real[path] ?? null };
 }
 
 describe("writeRecord", () => {
@@ -34,6 +34,20 @@ describe("writeRecord", () => {
     const fake = io(["c:/Projects/app/.git", record]);
     writeRecord({ session_id: "s1", cwd: "C:\\Projects\\app", tool_input: { notebook_path: "C:\\Projects\\app\\n.ipynb" } }, "", fake);
     assert.deepEqual(fake.appended, [[record, "c:/Projects/app/n.ipynb\n"]]);
+  });
+
+  it("records the path as the file system spells it", () => {
+    const record = "c:/Projects/app/.temp/viber/records/s1";
+    const fake = io(["c:/Projects/app/.git", record], { "c:/Projects/app/Src/A.ts": "C:\\Projects\\app\\src\\a.ts" });
+    writeRecord({ session_id: "s1", cwd: "C:/Projects/app", tool_input: { file_path: "C:\\Projects\\app\\Src\\A.ts" } }, "", fake);
+    assert.deepEqual(fake.appended, [[record, "c:/Projects/app/src/a.ts\n"]]);
+  });
+
+  it("finds the repository of a UNC cwd and keeps its record on the share", () => {
+    const record = "//server/share/proj/.temp/viber/records/s1";
+    const fake = io(["//server/share/proj/.git", record]);
+    writeRecord({ session_id: "s1", cwd: "\\\\server\\share\\proj\\sub", tool_input: { file_path: "\\\\server\\share\\proj\\a.ts" } }, "", fake);
+    assert.deepEqual(fake.appended, [[record, "//server/share/proj/a.ts\n"]]);
   });
 
   it("takes the project directory when the payload has no cwd, and a relative path against it", () => {

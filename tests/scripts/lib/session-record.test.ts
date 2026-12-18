@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { closeRecord, openRecord, recordedPaths } from "../../../viber/scripts/lib/session-record.ts";
+import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../viber/scripts/lib/session-record.ts";
 import { fakeFs } from "../../fake-ports.ts";
 
 const RECORD = "/r/.temp/viber/records/s1";
@@ -25,6 +25,17 @@ describe("session record", () => {
   it("matches Windows paths with backslashes and another drive case against the root git prints", () => {
     const fs = fakeFs({ "c:/Projects/app/.temp/viber/records/s1": "C:\\Projects\\app\\src\\a.ts\r\nc:/projects/app/b.ts\r\n" });
     assert.deepEqual(recordedPaths(fs, "C:/Projects/app", "s1"), ["src/a.ts", "b.ts"]);
+  });
+
+  it("matches a Git Bash path against a drive root", () => {
+    const fs = fakeFs({ "c:/Projects/app/.temp/viber/records/s1": "/c/Projects/app/src/a.ts\n" });
+    assert.deepEqual(recordedPaths(fs, "C:/Projects/app", "s1"), ["src/a.ts"]);
+  });
+
+  it("keeps the record of a UNC root on its share", () => {
+    const fs = fakeFs({ "//wsl.localhost/Ubuntu/proj/.temp/viber/records/s1": "\\\\wsl.localhost\\Ubuntu\\proj\\a.ts\n" });
+    assert.equal(recordFile("\\\\wsl.localhost\\Ubuntu\\proj", "s1"), "//wsl.localhost/Ubuntu/proj/.temp/viber/records/s1");
+    assert.deepEqual(recordedPaths(fs, "//wsl.localhost/Ubuntu/proj", "s1"), ["a.ts"]);
   });
 
   it("open begins the record anew and close ends it", () => {

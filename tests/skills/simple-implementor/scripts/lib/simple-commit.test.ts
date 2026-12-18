@@ -1,0 +1,36 @@
+/*
+ * simple-commit: a FILES value made repo-relative whatever the spelling of the
+ * root, and an entry naming a directory covering the paths below it.
+ */
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { changePaths, leftLines, pathsOf } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-commit.ts";
+
+describe("pathsOf", () => {
+  it("makes an absolute path below the root repo-relative in another drive case, with backslashes or in Git Bash form", () => {
+    const files = "c:\\Projects\\app\\package-lock.json, /c/Projects/app/src/a.ts, C:/Projects/app/b.ts, D:/other/c.ts";
+    assert.deepEqual(pathsOf("C:/Projects/app", files), ["package-lock.json", "src/a.ts", "b.ts", "D:/other/c.ts"]);
+  });
+
+  it("reads a Git Bash form as a plain path against a root with no drive", () => {
+    assert.deepEqual(pathsOf("/c/app", "/c/app/a.ts"), ["a.ts"]);
+    assert.deepEqual(pathsOf("/home/app", "/c/app/a.ts"), ["/c/app/a.ts"]);
+  });
+});
+
+describe("own paths naming a directory", () => {
+  const dirty = ["src/gen/a.ts", "src/gen/b.ts", "src/generated.ts", "ok.ts"];
+
+  it("commits every path below a directory entry, with or without its trailing slash", () => {
+    assert.deepEqual(changePaths(dirty, [], ["src/gen/", "ok.ts"]), ["src/gen/a.ts", "src/gen/b.ts", "ok.ts"]);
+    assert.deepEqual(changePaths(dirty, [], ["src/gen"]), ["src/gen/a.ts", "src/gen/b.ts"]);
+  });
+
+  it("names the paths below a reported directory as the run's in the END lines", () => {
+    assert.deepEqual(leftLines(dirty, [], ["src/gen/"], [], "written by no agent of this run"), [
+      "Left uncommitted: src/gen/a.ts, src/gen/b.ts",
+      "Left uncommitted, written by no agent of this run: src/generated.ts, ok.ts",
+    ]);
+  });
+});

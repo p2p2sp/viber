@@ -14,7 +14,8 @@
  *            holding `.git`, and whether
  *            <root>/.temp/viber/records/<session_id> exists.
  *   writes : with that record present, appends the written path, absolute
- *            with `/`, as one line. With none it writes nothing.
+ *            with `/` and spelled as the file system holds it (its true
+ *            case) when it can be resolved, as one line. With none it writes nothing.
  *   stdout : nothing.
  *   exit   : 0, always. Unreadable input, no root or a failed write end it
  *            silently: the hook never blocks a tool call.
@@ -27,6 +28,13 @@ try {
   writeRecord(JSON.parse(fs.readFileSync(0, "utf-8")), process.env.CLAUDE_PROJECT_DIR ?? "", {
     exists: (file) => fs.existsSync(file),
     append: (file, text) => fs.appendFileSync(file, text),
+    real: (file) => {
+      try {
+        return fs.realpathSync.native(file);
+      } catch {
+        return null;
+      }
+    },
   });
 } catch {
   // Fail open: a record not written leaves the file to the coder's FILES: line.
