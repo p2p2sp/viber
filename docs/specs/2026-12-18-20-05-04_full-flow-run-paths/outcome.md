@@ -1,5 +1,12 @@
 # Outcome: The Full flow takes only the run's paths
 
+## Summary
+
+Delivered: a Full flow build (R1 to R20) now commits only the paths its own run wrote. `build.sh "<plan>" start "<record-id>"` opens the session record, with `spec-implementor` handing `${CLAUDE_SESSION_ID}`. A resume in a new session replaces the record and a resume in the same session keeps it (R1 to R7). A glob of a task's `Files` counts only for a file the hook recorded or a `FILES:` line named (R8, R9). The close commit, the fix coders' commits and the writers' steps (measure, `W` lines, restores) take only the run's paths (R10 to R14). `END` prints the three `Left uncommitted` lines and the run stays clean (R15 to R17). `task-coder` reports every file a command changed (R19). The rule is restated in the root `CLAUDE.md`, `README.md`, the header of `build.ts` and the tests (R20). The final tests pass.
+Not delivered: none
+Spec drift: none
+Next: one Minor finding of the final review is left standing: the `close.left` comment at `viber/skills/spec-implementor/scripts/lib/build-state.ts:74` still states the old R13 rule, while `fresh` in `build-close.ts` now takes a file only when the record holds an entry appended after the dispatch mark. Also, a resumed start loses the fix coders' marks (T6), so a fix coder returning after a resume commits only the files it reported.
+
 ## Tasks
 
 - T1 - Take the record id on build.sh start and open the record: done 354e75d
@@ -11,7 +18,7 @@
 - T7 - Hold the writers' steps to the files the run wrote: done f3912c4
 - T8 - Print the three Left uncommitted lines at END: done 297f7a2
 - T9 - Make task-coder report files changed by commands in FILES: done 2472c31
-- T10 - Restate the Full flow rule in CLAUDE.md and README.md: done
+- T10 - Restate the Full flow rule in CLAUDE.md and README.md: done 4f10e6b
 
 ## Notes
 
@@ -56,6 +63,10 @@
 - decision | where the Full flow commit rule sits in root CLAUDE.md | one new bullet "Full flow commits:" right after the Full flow bullet, the two sentences of that bullet that stated the old rule (the close commit, the writers' step) reworded in place
 - decision | README line of the "It runs without you" section stated the old Full rule ("every file the build touched is committed") | reworded to the files its agents wrote or reported, the rest left in the work tree
 
+### Close
+
+- final review | Minor | viber/skills/spec-implementor/scripts/lib/build-state.ts:74 | The `close.left` comment still states the old R13 rule: "What leftOf gave when a fix coder was sent: a file it gives after the return and did not then is that coder's change." Since T6, `fresh` in `build-close.ts:164-167` takes such a file only when the record holds an entry for it appended after the dispatch mark (`since.includes(path)`), so a newly dirty file is not the coder's change by itself.
+
 ## Phases
 
 - Attribution rule, shared: a path is the run's when it differs from HEAD, did not at `start`, and the hook recorded it, a `FILES:` line of an agent of the run names it, or the plan names it.
@@ -88,7 +99,7 @@
 - The change lists of the writers, the extensions and the finalizer (`changeList`) name what the run's commits hold and the dirty paths of the run, no other dirty path.
 - The writers' steps (growth measure, `W` lines, the `kept` snapshot, restore, `commitWriters`) take only the memory and rules files of the run. Rejected: changing the commits only (a restore to HEAD would still destroy the user's parallel edit of a memory or rules file).
 
-### P3 - The Full flow
+### P3 - The Full flow (built)
 
 - `build.sh <plan> start` takes the session id from the `spec-implementor` skill and opens the record, `END` closes it. After a resume only the session of the current `start` counts; the same session resuming its run keeps its record. Rejected: the state keeping the id of every session that started the run (the user's later edits in the old session would enter the commit).
 - The task commit, the reviewer's diff (`diff/T<n>.diff`) and the note `- left in the tree`: a literal `Files` path is the task's by the plan alone, a path only a glob matches is the task's only when the hook recorded it or `FILES:` named it. Rejected: globs as today (`ownedFiles` expands a glob over the whole tree, so a parallel edit of any matching file enters the task's commit).
