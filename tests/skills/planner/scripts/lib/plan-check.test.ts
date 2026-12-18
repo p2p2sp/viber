@@ -354,6 +354,19 @@ describe("goneFix", () => {
     assert.deepEqual(goneFix("gone | teamId | R1\ngone | /teams/:id | R2\nsrc/*.ts (4 files) | rename | R1\nmet | web/e.ts | already | R2\n# docs/old/ | archive\n", files, read), []);
   });
 
+  it("finds the last member of a qualified name in quotes, never bare", () => {
+    const enums: Record<string, string> = {
+      "src/status.ts": "enum Status { Started }",
+      "test/parse.test.ts": "expect(parse(\"Started\")).toBe(Status.Started)",
+      "test/label.test.ts": "getByText('Started')",
+      "src/other.ts": "const Started = 1; started()",
+    };
+    const map = "gone | Status.Started | R1\nsrc/status.ts | the value | R1\n";
+    assert.deepEqual(goneFix(map, Object.keys(enums), (file) => enums[file] ?? null), [
+      "FIX: gone 'Status.Started' is in 2 files the map does not name: test/parse.test.ts, test/label.test.ts: give each the entry it earns, or one line '# <path or glob> | <why it stays>'",
+    ]);
+  });
+
   it("prints nothing for a map with no gone line and reads no file", () => {
     assert.deepEqual(goneFix("src/a.ts | x | R1\n", files, () => assert.fail("read")), []);
   });

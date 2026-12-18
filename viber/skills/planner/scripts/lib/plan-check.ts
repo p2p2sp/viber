@@ -244,11 +244,17 @@ function holds(text: string, name: string): boolean {
   return false;
 }
 
+/** The last member of a qualified name (`A.B`, `A::B`) in quotes, as a test or a parser spells it as text: none for a plain name. */
+function quotedTail(name: string): string[] {
+  const tail = name.split(/\.|::/).pop() ?? "";
+  return tail === name || !/^\w+$/.test(tail) ? [] : [`"${tail}"`, `'${tail}'`, `\`${tail}\``];
+}
+
 /**
  * One `FIX:` line per `gone` name of the code map that a file of `files`
- * holds while no line of the map names that file (`namedIn`): a place the
- * change reaches and the mapper did not weigh. `read` gives a file's text,
- * null for one it cannot read.
+ * holds (whole, or as its quoted last member) while no line of the map names
+ * that file (`namedIn`): a place the change reaches and the mapper did not
+ * weigh. `read` gives a file's text, null for one it cannot read.
  */
 export function goneFix(map: string, files: string[], read: (file: string) => string | null): string[] {
   const names = goneNames(map);
@@ -259,7 +265,7 @@ export function goneFix(map: string, files: string[], read: (file: string) => st
     if (named(file)) continue;
     const text = read(file);
     if (text === null || text.length > MAX_SCAN) continue;
-    for (const name of names) if (holds(text, name)) found.get(name)?.push(file);
+    for (const name of names) if (holds(text, name) || quotedTail(name).some((quoted) => text.includes(quoted))) found.get(name)?.push(file);
   }
   return names.flatMap((name) => {
     const at = found.get(name) ?? [];
