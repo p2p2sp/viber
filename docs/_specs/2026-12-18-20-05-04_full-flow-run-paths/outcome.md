@@ -9,9 +9,9 @@
 - T5 - Commit only the run's paths in the close commit: done 36faa27
 - T6 - Commit only recorded files after a fix coder: done 7c74daf
 - T7 - Hold the writers' steps to the files the run wrote: done f3912c4
-- T8 - Print the three Left uncommitted lines at END: done
+- T8 - Print the three Left uncommitted lines at END: done 297f7a2
 - T9 - Make task-coder report files changed by commands in FILES: done 2472c31
-- T10 - Restate the Full flow rule in CLAUDE.md and README.md: todo
+- T10 - Restate the Full flow rule in CLAUDE.md and README.md: done
 
 ## Notes
 
@@ -49,6 +49,12 @@
 
 - decision | where the three END lines are built | endLeftLines in build-state.ts beside runLeftOf (both read namedOf); build-record.ts needed no change
 - decision | which paths count as "reported" for the before line (R15.2) | the record, the coder's extra paths and conflict notes, the same set R10 uses; the literal Files paths of a sent task only name a run path (R15.1), never a file of before
+
+### T10
+
+- decision | the Direct-flow lead of the "No user decides" bullet ("Every file the build changed is committed") now covers the Full flow too | lead reworded to "The files the build changed are committed", the Direct parenthetical kept, the Full flow named by a pointer to the new Full flow bullet
+- decision | where the Full flow commit rule sits in root CLAUDE.md | one new bullet "Full flow commits:" right after the Full flow bullet, the two sentences of that bullet that stated the old rule (the close commit, the writers' step) reworded in place
+- decision | README line of the "It runs without you" section stated the old Full rule ("every file the build touched is committed") | reworded to the files its agents wrote or reported, the rest left in the work tree
 
 ## Phases
 
