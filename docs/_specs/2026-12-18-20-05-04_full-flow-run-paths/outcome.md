@@ -6,8 +6,8 @@
 - T2 - Keep or replace the record on a resumed start: done ddd2bfd
 - T3 - Read the session record into every call of the build: done 28394d1
 - T4 - Count a glob match of Files only when recorded or reported: done f35ad8b
-- T5 - Commit only the run's paths in the close commit: done
-- T6 - Commit only recorded files after a fix coder: todo
+- T5 - Commit only the run's paths in the close commit: done 36faa27
+- T6 - Commit only recorded files after a fix coder: done
 - T7 - Hold the writers' steps to the files the run wrote: todo
 - T8 - Print the three Left uncommitted lines at END: todo
 - T9 - Make task-coder report files changed by commands in FILES: done 2472c31
@@ -35,6 +35,10 @@
 
 - decision | where the run's-own-paths filter lives | runLeftOf in build-state.ts beside leftOf (build-tasks.ts is no Files entry); leftOf stays unchanged for before, close.left and END
 - review | Critical by kind | Test 2
+
+### T6
+
+- decision | where the marks of D8 live and their keys | record.json gains an optional `marks` object (`{"final-fix": n, "test-fix": n}`), written by `markRecord` in build-record.ts when the fix coder is sent and read by `recordedSince`; a repair round overwrites the key of `test-fix`. `beginRecord` rewrites record.json without marks, so a resumed start loses them and a later return commits the reported files only
 
 ## Phases
 

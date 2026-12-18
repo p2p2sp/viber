@@ -9,7 +9,7 @@
 
 import { MISSING_COMMANDS, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { configPath, directoriesOf, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
-import { endRecord } from "./build-record.ts";
+import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
 import { readFiles } from "./build-tasks.ts";
@@ -157,8 +157,14 @@ function commandsOf(ctx: Ctx): string {
   return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
 }
 
-/** The files a fix coder changed, whatever its `FILES:` line holds: those that differ from HEAD now and did not when it was sent. */
-const fresh = (ctx: Ctx): string[] => leftOf(ctx).filter((path) => !ctx.state.close.left.includes(path));
+/**
+ * The files a fix coder changed beyond its `FILES:` line (R13): those that differ from HEAD now, did not when it was sent
+ * and the hook recorded after it was sent (the entries since the mark `key` of its dispatch, D8). With no record: none.
+ */
+const fresh = (ctx: Ctx, key: string): string[] => {
+  const since = recordedSince(ctx.fs, ctx.root, ctx.name, key);
+  return leftOf(ctx).filter((path) => !ctx.state.close.left.includes(path) && since.includes(path));
+};
 
 /**
  * Commits the reported files `keep` lets through, and `more`, with the run's own files and the work files `own` lets through.
@@ -259,6 +265,7 @@ function enter(ctx: Ctx, step: Step): void {
     send(ctx, "viber:final-reviewer", "final-review", [spec, plan, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `report: ${work}/review/final.md`]);
   } else if (step === "final-fix") {
     close.left = leftOf(ctx);
+    markRecord(ctx.fs, ctx.root, ctx.name, "final-fix");
     send(ctx, "viber:task-coder", "final-fix", [spec, `fix: ${work}/fix/final-review.md`, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus");
   } else if (step === "tests") {
     ctx.fs.remove(`${work}/review/tests.md`);
@@ -273,6 +280,7 @@ function enter(ctx: Ctx, step: Step): void {
   } else if (step === "test-fix") {
     changes(ctx);
     close.left = leftOf(ctx);
+    markRecord(ctx.fs, ctx.root, ctx.name, "test-fix");
     // No list of failures from before the run exists: the coder tells them apart by the diff from base.
     send(
       ctx,
@@ -377,7 +385,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     note(ctx, `- final review | ${outcome}:`, ...close.found.flatMap((finding) => under(finding)));
     close.found = [];
     note(ctx, ...decisionsOf(ctx, "notes/final-fix.md", close.notes));
-    if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, fresh(ctx));
+    if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, fresh(ctx, "final-fix"));
     enter(ctx, "tests");
   } else if (close.step === "tests") {
     const report = ctx.fs.readText(`${work}/review/tests.md`) ?? "";
@@ -461,7 +469,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     note(ctx, ...decisionsOf(ctx, "notes/test-fix.md", close.notes));
     const judged = judgedOf(ctx, "notes/test-fix.md");
     if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
-    commitFiles(ctx, "tests", "fix(viber): post-test repair", readFiles(ctx, files), named("review/tests.md", `fix/tests-${close.round}.md`, "notes/test-fix.md", "blocked/test-fix.md"), () => true, fresh(ctx));
+    commitFiles(ctx, "tests", "fix(viber): post-test repair", readFiles(ctx, files), named("review/tests.md", `fix/tests-${close.round}.md`, "notes/test-fix.md", "blocked/test-fix.md"), () => true, fresh(ctx, "test-fix"));
     enter(ctx, "tests");
   } else if (close.step === "extensions") {
     const name = id.slice("ext.".length, id.lastIndexOf("."));

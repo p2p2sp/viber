@@ -307,8 +307,16 @@
  *                       from a state whose close step is `memory` or `rules`,
  *                       sends the trio again. The commit of a fix coder (final
  *                       review, post-test repair) takes the files it reported
- *                       and each file that differs from HEAD after it and did
- *                       not when it was sent: a missing `FILES:` loses nothing.
+ *                       and each file that differs from HEAD after its return,
+ *                       did not when it was sent (those of `before`, of <spec
+ *                       dir> and of .temp/ left out) and that the hook recorded
+ *                       after it was sent: only the entries appended to the
+ *                       session record since its dispatch count, the record
+ *                       length of that moment kept in `<root>/.temp/viber/
+ *                       <name>/record.json` (never in `state.json`, each
+ *                       repair round counting from its own dispatch). A parallel
+ *                       edit nothing records stays in the tree; with no
+ *                       readable record the commit takes the reported files only.
  *                       The brief of `final-tester` names `report:`,
  *                       `commands:`, the file `verify-commands.md` of the work
  *                       directory, written on each entry of the step: the

@@ -5,7 +5,7 @@
  * removed with that directory. state.json holds no record field.
  */
 
-import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
+import { closeRecord, openRecord, recordedPaths, recordFile, recordLength } from "../../../../scripts/lib/session-record.ts";
 import type { Fs } from "./ports.ts";
 
 /** The file keeping the record id of the run between two calls. */
@@ -60,4 +60,39 @@ export function beginRecord(fs: Fs, root: string, name: string, id: string): str
 export function endRecord(fs: Fs, root: string, name: string): void {
   const id = keptRecord(fs, root, name);
   if (id !== null) closeRecord(fs, root, id);
+}
+
+/** The marks record.json keeps: the record length at the moment a step was entered, by key (D8); empty with none. */
+function marksOf(fs: Fs, root: string, name: string): Record<string, number> {
+  try {
+    const kept: unknown = JSON.parse(fs.readText(recordPath(root, name)) ?? "null");
+    const marks = typeof kept === "object" && kept !== null ? (kept as { marks?: unknown }).marks : undefined;
+    if (typeof marks !== "object" || marks === null) return {};
+    return Object.fromEntries(Object.entries(marks).filter(([, at]) => typeof at === "number" && Number.isInteger(at) && at >= 0)) as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Keeps the number of entries the record holds now under `key` in record.json (D8), replacing the mark of that key and
+ * keeping the others. With no readable record.json or record file it writes nothing.
+ */
+export function markRecord(fs: Fs, root: string, name: string, key: string): void {
+  const id = keptRecord(fs, root, name);
+  const file = id === null ? null : recordFile(root, id);
+  if (id === null || file === null || !fs.exists(file)) return;
+  const marks = { ...marksOf(fs, root, name), [key]: recordLength(fs, root, id) };
+  fs.writeText(recordPath(root, name), `${JSON.stringify({ record: id, marks })}\n`);
+}
+
+/** The repo-relative paths of the entries appended after the mark of `key`; none with no record, or a key never marked. */
+export function recordedSince(fs: Fs, root: string, name: string, key: string): string[] {
+  try {
+    const id = keptRecord(fs, root, name);
+    const from = marksOf(fs, root, name)[key];
+    return id === null || from === undefined ? [] : recordedPaths(fs, root, id, from);
+  } catch {
+    return [];
+  }
 }

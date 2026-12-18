@@ -98,7 +98,7 @@
         4
       ],
       "extra": [],
-      "sha": null,
+      "sha": "36faa27caccd750f19eb83e283b419be0c4667d5",
       "fix": "fix/T5-1.md",
       "previous": "fix/T5-1.md",
       "report": "review/T5-4.md",
@@ -109,11 +109,11 @@
       ]
     },
     "6": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
@@ -126,9 +126,11 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T6-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | where the marks of D8 live and their keys | record.json gains an optional `marks` object (`{\"final-fix\": n, \"test-fix\": n}`), written by `markRecord` in build-record.ts when the fix coder is sent and read by `recordedSince`; a repair round overwrites the key of `test-fix`. `beginRecord` rewrites record.json without marks, so a resumed start loses them and a later return commits the reported files only"
+      ]
     },
     "7": {
       "state": "todo",

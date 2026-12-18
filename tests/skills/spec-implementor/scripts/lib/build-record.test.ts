@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { beginRecord, endRecord, keptRecord, readRecord, recordPath } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-record.ts";
+import { beginRecord, endRecord, keptRecord, markRecord, readRecord, recordedSince, recordPath } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-record.ts";
 import { recordFile } from "../../../../../viber/scripts/lib/session-record.ts";
 import { fakeFs, NAME, ROOT } from "../../../../fake-ports.ts";
 
@@ -89,5 +89,42 @@ describe("readRecord", () => {
   it("R7: a record.json that does not parse reads an empty record", () => {
     const fs = fakeFs({ [kept]: "{ not json", [file("s1")]: "/r/src/a.ts\n" });
     assert.deepEqual(readRecord(fs, ROOT, NAME), { record: null, recorded: [] });
+  });
+});
+
+describe("marks of the record", () => {
+  it("D8: a mark keeps the record length of that moment under its key in record.json, the id still read", () => {
+    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [file("s1")]: "/r/a.ts\n/r/b.ts\n" });
+    markRecord(fs, ROOT, NAME, "final-fix");
+    assert.deepEqual(JSON.parse(fs.readText(kept) ?? "null"), { record: "s1", marks: { "final-fix": 2 } });
+    assert.equal(keptRecord(fs, ROOT, NAME), "s1");
+  });
+
+  it("D8: recordedSince gives only the paths of the entries appended after the mark", () => {
+    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [file("s1")]: "/r/a.ts\n/r/b.ts\n" });
+    markRecord(fs, ROOT, NAME, "final-fix");
+    fs.writeText(file("s1"), "/r/a.ts\n/r/b.ts\n/r/c.ts\n/r/a.ts\n");
+    assert.deepEqual(recordedSince(fs, ROOT, NAME, "final-fix"), ["c.ts", "a.ts"]);
+  });
+
+  it("D8: a second mark of the same key replaces the first and keeps the other keys", () => {
+    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [file("s1")]: "/r/a.ts\n" });
+    markRecord(fs, ROOT, NAME, "test-fix");
+    markRecord(fs, ROOT, NAME, "final-fix");
+    fs.writeText(file("s1"), "/r/a.ts\n/r/b.ts\n");
+    markRecord(fs, ROOT, NAME, "test-fix");
+    assert.deepEqual(JSON.parse(fs.readText(kept) ?? "null").marks, { "test-fix": 2, "final-fix": 1 });
+  });
+
+  it("R7: with no readable record.json a mark writes nothing and nothing is recorded since it", () => {
+    const fs = fakeFs({ [file("s1")]: "/r/a.ts\n" });
+    markRecord(fs, ROOT, NAME, "final-fix");
+    assert.equal(fs.exists(kept), false);
+    assert.deepEqual(recordedSince(fs, ROOT, NAME, "final-fix"), []);
+  });
+
+  it("D8: a key never marked records nothing since, never the whole record", () => {
+    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [file("s1")]: "/r/a.ts\n" });
+    assert.deepEqual(recordedSince(fs, ROOT, NAME, "final-fix"), []);
   });
 });

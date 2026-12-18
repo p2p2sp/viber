@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { resultSentences } from "../../../../../viber/scripts/lib/final-test-run.ts";
 import { closeEvent, closeStep, missingOf, notStartedOf } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
-import { phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import { freshClose, phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 import { fakeCtx, fakeFs, fakeGit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
@@ -660,6 +660,101 @@ describe("final fix", () => {
     closeEvent(ctx, "final-fix.1", "BLOCKED", "");
     assert.deepEqual(ctx.state.close.notes, ["- final review | not fixed, the coder returned BLOCKED:", ...FOUND.map((line) => `  ${line}`)]);
     assert.equal(ctx.state.close.step, "tests");
+  });
+});
+
+/** The fields of a close a fix coder's dispatch leaves as they are. */
+const freshStateClose = () => ({ ...freshClose(0), found: ["x"], seq: 1, open: ["final-fix.1"], step: "final-fix", left: [] });
+
+describe("the commits of the fix coders (R13)", () => {
+  const kept = `${ROOT}/.temp/viber/run1/record.json`;
+  const record = `${ROOT}/.temp/viber/records/s1`;
+  const line = (path: string): string => `${ROOT}/${path}\n`;
+  const RUN = ["docs/_specs/run1/plan.md", "docs/_specs/run1/outcome.md", "docs/_specs/run1/work/state.json", "docs/_specs/run1/work/tasks"];
+
+  /** A context whose final review found one Critical: closing it sends the fix coder, the record holding `entries` at that moment. */
+  function reviewed(entries: string[], dirty: string[], withRecord = true) {
+    const fs = fakeFs({
+      [`${WORK}/review/final.md`]: "- Critical | x | y | z | w\n",
+      [`${ROOT}/src/reported.ts`]: "x",
+      ...(withRecord ? { [kept]: JSON.stringify({ record: "s1" }), [record]: entries.map(line).join("") } : {}),
+    });
+    const git = fakeGit(dirty);
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs, git, step: "final-review" });
+    ctx.state.close.open = ["final-review.1"];
+    closeEvent(ctx, "final-review.1", "DONE", "");
+    assert.equal(ctx.state.close.step, "final-fix");
+    return { ctx, fs, git };
+  }
+
+  it("R13.1: the final fix commit takes the reported files and a file dirty after the return that the record holds since the dispatch, clean when sent", () => {
+    const { ctx, fs, git } = reviewed(["src/old.ts"], ["src/held.ts"]);
+    fs.writeText(record, `${line("src/old.ts")}${line("src/new.ts")}${line("src/held.ts")}`);
+    git.dirtyPaths = ["src/held.ts", "src/reported.ts", "src/new.ts"];
+    closeEvent(ctx, "final-fix.1", "DONE", "src/reported.ts");
+    assert.deepEqual(git.commits, [{ message: "fix(viber): final review", paths: ["src/reported.ts", "src/new.ts", ...RUN] }]);
+  });
+
+  it("R13.1: a file dirty after the return that no entry since the dispatch names stays in the tree", () => {
+    const { ctx, fs, git } = reviewed([], []);
+    fs.writeText(record, line("src/new.ts"));
+    git.dirtyPaths = ["src/new.ts", "src/parallel.ts"];
+    closeEvent(ctx, "final-fix.1", "DONE", "src/reported.ts");
+    assert.deepEqual(git.commits[0].paths, ["src/reported.ts", "src/new.ts", ...RUN]);
+    assert.equal(git.commits[0].paths.includes("src/parallel.ts"), false);
+  });
+
+  it("R13.1 (D8): a file the record held before the dispatch that turns dirty after it with no new entry stays out of the commit", () => {
+    const { ctx, git } = reviewed(["src/early.ts"], []);
+    git.dirtyPaths = ["src/early.ts", "src/reported.ts"];
+    closeEvent(ctx, "final-fix.1", "DONE", "src/reported.ts");
+    assert.deepEqual(git.commits, [{ message: "fix(viber): final review", paths: ["src/reported.ts", ...RUN] }]);
+  });
+
+  it("R13.2: the post-test repair takes its files by the same rule, each round counting from its own dispatch", () => {
+    const fs = fakeFs({
+      [kept]: JSON.stringify({ record: "s1" }),
+      [record]: "",
+      [`${ROOT}/src/reported.ts`]: "x",
+      [`${WORK}/review/tests.md`]: "- Critical | x | Test | t: e | c\n",
+    });
+    const git = fakeGit();
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs, git, step: "tests" });
+    ctx.state.close.open = ["tests.1"];
+    ctx.state.close.seq = 1;
+    closeEvent(ctx, "tests.1", "FAIL", "");
+    assert.equal(ctx.state.close.step, "test-fix");
+    // Round 1: src/first.ts is recorded and committed; src/parallel.ts is dirty with no entry.
+    fs.writeText(record, line("src/first.ts"));
+    git.dirtyPaths = ["src/first.ts", "src/parallel.ts"];
+    closeEvent(ctx, "test-fix.2", "DONE", "");
+    assert.deepEqual(git.commits, [{ message: "fix(viber): post-test repair", paths: ["src/first.ts", ...RUN] }]);
+    // Round 2: src/first.ts was clean at its dispatch and is recorded from round 1 only, so it stays out.
+    git.dirtyPaths = ["src/parallel.ts"];
+    fs.writeText(`${WORK}/review/tests.md`, "- Critical | x | Test | t: e | c\n");
+    closeEvent(ctx, "tests.3", "FAIL", "");
+    assert.equal(ctx.state.close.step, "test-fix");
+    fs.writeText(record, `${line("src/first.ts")}${line("src/second.ts")}`);
+    git.dirtyPaths = ["src/parallel.ts", "src/first.ts", "src/second.ts", "src/reported.ts"];
+    closeEvent(ctx, "test-fix.4", "DONE", "src/reported.ts");
+    assert.deepEqual(git.commits[1], { message: "fix(viber): post-test repair", paths: ["src/reported.ts", "src/second.ts", ...RUN] });
+  });
+
+  it("D8: sending a fix coder keeps the record length in record.json and adds no field to the state", () => {
+    const keys = Object.keys(freshStateClose()).sort();
+    const { ctx, fs } = reviewed(["a.ts", "b.ts"], []);
+    assert.deepEqual(JSON.parse(fs.readText(kept) ?? "null"), { record: "s1", marks: { "final-fix": 2 } });
+    assert.deepEqual(Object.keys(ctx.state.close).sort(), keys);
+  });
+
+  it("R7: with no readable record.json the commit takes the reported files only", () => {
+    const { ctx, fs, git } = reviewed([], [], false);
+    assert.equal(fs.exists(kept), false);
+    git.dirtyPaths = ["src/new.ts", "src/reported.ts"];
+    closeEvent(ctx, "final-fix.1", "DONE", "src/reported.ts");
+    assert.deepEqual(git.commits, [{ message: "fix(viber): final review", paths: ["src/reported.ts", ...RUN] }]);
   });
 });
 
