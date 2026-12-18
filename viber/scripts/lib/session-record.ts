@@ -14,7 +14,8 @@
  *   close  : removes it; the hook then records nothing for the session.
  *   read   : the recorded paths repo-relative with `/`, each once, in the
  *            order first written; a path outside the repository is left out.
- *            No record: none.
+ *            No record: none. With `from`, only the entries after the first
+ *            `from` ones (`recordLength` gives the count of entries so far).
  *   paths  : every `\` is turned to `/`, a drive letter is lowercased, a
  *            leading `//` (a UNC path) is kept, and a path is absolute when
  *            it opens on `/` or `<letter>:`. A drive path is compared with
@@ -74,14 +75,23 @@ export function relativeTo(root: string, raw: string): string | null {
   return full.slice(prefix.length);
 }
 
-/** The paths the session's record holds, repo-relative, each once. */
-export function recordedPaths(fs: Fs, root: string, session: string): string[] {
+/** The record's entries as written, blank lines left out; none with no record. */
+function entriesOf(fs: Fs, root: string, session: string): string[] {
   const file = recordFile(root, session);
   const text = file === null ? null : fs.readText(file);
-  if (text === null) return [];
+  return text === null ? [] : text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
+}
+
+/** The number of entries the session's record holds so far: a mark for `recordedPaths`' `from`. */
+export function recordLength(fs: Fs, root: string, session: string): number {
+  return entriesOf(fs, root, session).length;
+}
+
+/** The paths the session's record holds, repo-relative, each once; with `from`, only those of the entries after the first `from`. */
+export function recordedPaths(fs: Fs, root: string, session: string, from = 0): string[] {
   const seen = new Set<string>();
-  for (const line of text.split(/\r?\n/)) {
-    const relative = line.trim() === "" ? null : relativeTo(root, line.trim());
+  for (const line of entriesOf(fs, root, session).slice(from)) {
+    const relative = relativeTo(root, line);
     if (relative !== null) seen.add(relative);
   }
   return [...seen];

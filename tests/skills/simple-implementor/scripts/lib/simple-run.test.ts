@@ -988,6 +988,8 @@ describe("runSimple, a writer the user stopped", () => {
     git.changesText = "A\tlib/CLAUDE.md\n";
     assert.match(call("review.5", "FOUND", "1 0").stdout, /id: memory\.6\n/);
     fs.writeText(`${ROOT}/lib/CLAUDE.md`, "coder and writer");
+    // Changed on purpose: only a write after entering the writers step makes a node the writer's, so the hook records the writer's write.
+    fs.writeText(`${ROOT}/.temp/viber/records/r1`, `${fs.readText(`${ROOT}/.temp/viber/records/r1`) ?? ""}${ROOT}/lib/CLAUDE.md\n`);
     call("memory.6", "STOPPED", "lib/CLAUDE.md");
     assert.equal(fs.readText(`${ROOT}/lib/CLAUDE.md`), "coder");
     assert.deepEqual(git.restores, []);

@@ -39,6 +39,14 @@ export interface State {
   kept: string[];
   /** The paths of `kept` absent from disk on entering `writers`: no snapshot, restored by removal. */
   gone?: string[];
+  /**
+   * The entries of the session record and the lines of changed.md on entering `writers`: a writer's file is one a later entry or
+   * line names, so an earlier write of the path by a coder never makes a parallel edit of it the writer's. Absent before `writers`
+   * and in a state saved by an earlier version: every entry counts.
+   */
+  mark?: { record: number; changed: number };
+  /** The paths the memory and rules writers named in `FILES:` of an `UPDATED`. Absent before the first one. */
+  updated?: string[];
   /** The change list handed to the writers, `<status>\t<path>` lines, set on entering `writers`: empty when no writer was sent. */
   listed: string[];
   /** The overrun dispatches of each writer: a second overrun restores its files. */

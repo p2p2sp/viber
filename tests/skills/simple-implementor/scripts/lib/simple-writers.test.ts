@@ -130,6 +130,16 @@ describe("runSimple writers", () => {
     assert.match(out, /\nLeft uncommitted, written by no agent of this run: docs\/CLAUDE\.md\n$/);
   });
 
+  it("a node a coder wrote and the stage committed, edited by the user while the writer runs, is never measured or committed", () => {
+    const { fs, call, edit, close } = run();
+    close("src/CLAUDE.md", ["src/CLAUDE.md"]);
+    edit("src/CLAUDE.md", "u".repeat(900));
+    // 900 bytes of the user's would be 600 over the limit: the writer is not sent back and the node stays out of its commit.
+    assert.match(call("memory.5", "NONE").stdout, /DISPATCH: viber:finalizer \| id: finalize\.6\n/);
+    assert.equal(call("finalize.6", "DONE").stdout, `SKILL: viber:commit | id: commit.7\n${OUTCOME}\n`);
+    assert.equal(fs.readText(`${ROOT}/src/CLAUDE.md`), "u".repeat(900));
+  });
+
   it("a node the writer reported and the hook did not record is the run's: measured and committed", () => {
     const { call, edit, close } = run();
     close("src/a.ts", ["src/a.ts"]);

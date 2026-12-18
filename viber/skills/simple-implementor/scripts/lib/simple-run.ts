@@ -4,7 +4,7 @@
  * lives in the header of ../simple.ts.
  */
 
-import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
+import { closeRecord, openRecord, recordedPaths, recordFile, recordLength } from "../../../../scripts/lib/session-record.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close.ts";
@@ -140,6 +140,18 @@ const writtenOf = (ctx: Ctx): string[] => [...lines(ctx.fs.readText(changedFile(
 
 /** The paths an agent of the run wrote: recorded by the hook, or named by a FILES: line (changed.md, the extensions' `WRITTEN`). */
 const reportedOf = (ctx: Ctx): string[] => [...writtenOf(ctx), ...ctx.state.written];
+
+/**
+ * The paths an agent wrote since entering the writers step: recorded by the hook or named in changed.md after the mark, named
+ * by a writer's `UPDATED` or an extension's `WRITTEN`. With no mark (a state of an earlier version), every path of `reportedOf`.
+ */
+function sinceWritersOf(ctx: Ctx): string[] {
+  const { state } = ctx;
+  if (state.mark === undefined) return reportedOf(ctx);
+  const changed = lines(ctx.fs.readText(changedFile(ctx))).slice(state.mark.changed);
+  const recorded = state.record === undefined ? [] : recordedPaths(ctx.fs, ctx.root, state.record, state.mark.record);
+  return [...changed, ...recorded, ...(state.updated ?? []), ...state.written];
+}
 
 /** The plan's own paths among `dirty`: a `Files:` entry of a stage sent so far, or the `Test:` path, equal to the path; a directory or glob entry names none. */
 function plannedOf(ctx: Ctx, dirty: string[]): string[] {
@@ -446,13 +458,14 @@ const entryText = (ctx: Ctx, path: string): string | null => (goneAtEntry(ctx, p
 const touched = (ctx: Ctx, path: string): boolean => !ctx.state.kept.includes(path) || ctx.fs.readText(`${ctx.root}/${path}`) !== entryText(ctx, path);
 
 /**
- * The writer's files that changed since entering the writers step, none of `before`, and that an agent of the run wrote:
- * the hook recorded it or a FILES: line named it (a coder's, a writer's `UPDATED`, an extension's `WRITTEN`). A file
- * the user edits in parallel and no agent of the run writes is never measured, listed as `W`, restored or committed.
+ * The writer's files that changed since entering the writers step, none of `before`, and that an agent wrote since then:
+ * the hook recorded it or a FILES: line named it (a writer's `UPDATED`, an extension's `WRITTEN`). A file the user edits
+ * in parallel and no agent writes after that entry is never measured, listed as `W`, restored or committed, even when a
+ * coder of the run wrote it earlier.
  */
 function writtenBy(ctx: Ctx, writer: Writer): string[] {
   const dirty = writer.paths(buildCtx(ctx)).map((path) => path.replaceAll("\\", "/"));
-  const run = reportedOf(ctx);
+  const run = sinceWritersOf(ctx);
   return [...new Set([...dirty, ...ctx.state.kept.filter(writer.owns)])].filter((path) => !ctx.state.before.includes(path) && covers(run, path) && touched(ctx, path));
 }
 
@@ -512,6 +525,7 @@ function writers(ctx: Ctx): void {
     else ctx.fs.writeText(snapshotOf(ctx, path), text);
   }
   state.listed = changeList(ctx);
+  state.mark = { record: state.record === undefined ? 0 : recordLength(ctx.fs, ctx.root, state.record), changed: lines(ctx.fs.readText(changedFile(ctx))).length };
   if (state.listed.length > 0) sendWriter(ctx, MEMORY);
   if (rulesOn(ctx.fs.readText(configPath(ctx.root))) && matchingRules(build, state.listed.join("\n")).length > 0) sendWriter(ctx, RULES);
   if (state.waiting.length === 0) extensions(ctx);
@@ -551,7 +565,10 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
   const noted = under(ctx.fs.readText(`${ctx.dir}/${writer.notes}`) ?? "");
   if (noted.length > 0) note(writer.header, ...noted);
   // The files it reported are the run's, as a coder's: measured, restored and committed even when the hook recorded none.
-  if (word === "UPDATED") addChanged(ctx, value);
+  if (word === "UPDATED") {
+    addChanged(ctx, value);
+    state.updated = [...new Set([...(state.updated ?? []), ...pathsOf(ctx.root, value)])];
+  }
   const build = buildCtx(ctx);
   const paths = writtenBy(ctx, writer);
   const over = growthSinceEntry(ctx, paths) - writer.limit;
