@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { planArgument, runBuild } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-run.ts";
-import { fakeFs, fakeGh, fakeGit, NAME, ROOT, WORK } from "../../../../fake-ports.ts";
+import { fakeFs, fakeGh, fakeGit, NAME, OWNED, ROOT, WORK } from "../../../../fake-ports.ts";
 
 function archived(yaml: string | null, runs: string, specifications: string) {
   const fs = fakeFs({ [`${ROOT}/plan.md`]: `Spec: docs/${runs}/run1/spec.md\n\n# Plan\n`, [`${ROOT}/docs/${specifications}/run1/spec.md`]: "spec" });
@@ -67,6 +67,25 @@ function started(argv: string[], extra: Record<string, string> = {}) {
   return { fs, result };
 }
 
+describe("a decision record whose commit on start was refused", () => {
+  it("is taken by the close commit of the files the tasks left: the plan names it, no agent wrote it", () => {
+    const plan = `${PLAN.replace("TDD: none (shape)", "TDD: none (no-runtime)")}`.replace("# Plan\n", "# Plan\n\nADR: .temp/viber/run1/adr/0001-x.md\n");
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: plan, [`${ROOT}/docs/_specs/run1/spec.md`]: "spec", [`${ROOT}/.temp/viber/run1/adr/0001-x.md`]: "# X\n", [`${ROOT}/src/a.ts`]: "a" });
+    // Clean at the start, so `before` is empty: the start itself moves the record in.
+    const git = fakeGit([]);
+    fs.move = ((move) => (from: string, to: string) => (git.dirtyPaths.push("docs/adr/0001-x.md", "docs/adr/stray.md"), move(from, to)))(fs.move);
+    const commit = git.commit;
+    git.commit = (root, message, paths) => (message === "docs(viber): decision records" ? { kind: "refused", output: "hook said no" } : commit(root, message, paths));
+    const ports = { fs, git, gh: fakeGh(), tree: { root: () => ROOT, files: () => ["src/a.ts"] } };
+    assert.equal(runBuild(["plan.md", "start", "s1"], ROOT, ports).exit, 0);
+    assert.equal(fs.readText(`${ROOT}/docs/adr/0001-x.md`), "# X\n");
+    assert.equal(runBuild(["plan.md", "T1.coder.1", "DONE"], ROOT, ports).exit, 0);
+    const left = git.commits.find((each) => each.message === "chore(viber): files the tasks left");
+    assert.ok(left?.paths.includes("docs/adr/0001-x.md"));
+    assert.ok(!left?.paths.includes("docs/adr/stray.md"));
+  });
+});
+
 describe("start and the record id", () => {
   it("R1: the call that starts a build is `<plan> start <record-id>`, the usage and the refusals show it", () => {
     assert.equal(started(["plan.md"]).result.stderr, "usage: build.sh <plan> start <record-id>\n       build.sh <plan> <id> <WORD> [<FILES>]\n");
@@ -77,23 +96,25 @@ describe("start and the record id", () => {
   it("R2: a start opens the record file of its id, record.json keeps the id and state.json gains no field", () => {
     const { fs, result } = started(["plan.md", "start", "sess-1"]);
     assert.equal(result.exit, 0);
-    assert.equal(fs.readText(recordOf("sess-1")), "");
+    // Changed on purpose: an opened record names its run on the first line, which is no entry.
+    assert.equal(fs.readText(recordOf("sess-1")), OWNED);
     assert.deepEqual(JSON.parse(fs.readText(KEPT) ?? "null"), { record: "sess-1" });
     assert.deepEqual(Object.keys(JSON.parse(fs.readText(STATE) ?? "null")).sort(), ["base", "before", "close", "started", "tasks"]);
   });
 
   it("R4: a resumed start in another session removes the record of the kept id and counts only the new one", () => {
-    const { fs, result } = started(["plan.md", "start", "s2"], { [KEPT]: JSON.stringify({ record: "s1" }), [recordOf("s1")]: "/r/a.ts\n" });
+    const { fs, result } = started(["plan.md", "start", "s2"], { [KEPT]: JSON.stringify({ record: "s1" }), [recordOf("s1")]: `${OWNED}/r/a.ts\n` });
     assert.equal(result.exit, 0);
     assert.equal(fs.exists(recordOf("s1")), false);
-    assert.equal(fs.readText(recordOf("s2")), "");
+    // Changed on purpose: the owner line.
+    assert.equal(fs.readText(recordOf("s2")), OWNED);
     assert.deepEqual(JSON.parse(fs.readText(KEPT) ?? "null"), { record: "s2" });
   });
 
   it("R5: a resumed start in the same session keeps what its record holds", () => {
-    const { fs, result } = started(["plan.md", "start", "s1"], { [KEPT]: JSON.stringify({ record: "s1" }), [recordOf("s1")]: "/r/a.ts\n" });
+    const { fs, result } = started(["plan.md", "start", "s1"], { [KEPT]: JSON.stringify({ record: "s1" }), [recordOf("s1")]: `${OWNED}/r/a.ts\n` });
     assert.equal(result.exit, 0);
-    assert.equal(fs.readText(recordOf("s1")), "/r/a.ts\n");
+    assert.equal(fs.readText(recordOf("s1")), `${OWNED}/r/a.ts\n`);
     assert.deepEqual(JSON.parse(fs.readText(KEPT) ?? "null"), { record: "s1" });
   });
 

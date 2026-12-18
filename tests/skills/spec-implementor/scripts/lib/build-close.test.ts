@@ -11,7 +11,7 @@ import { resultSentences } from "../../../../../viber/scripts/lib/final-test-run
 import { closeEvent, closeStep, missingOf, notStartedOf } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
 import { freshClose, freshTask, phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
-import { fakeCtx, fakeFs, fakeGit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+import { fakeCtx, fakeFs, fakeGit, OWNED, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
 const RUN_FILES = ["docs/_specs/run1/plan.md", "docs/_specs/run1/outcome.md", "docs/_specs/run1/work/state.json", "docs/_specs/run1/work/tasks"];
 const V = ".claude/rules/viber";
@@ -257,7 +257,7 @@ describe("the record at END", () => {
   const record = `${ROOT}/.temp/viber/records/s1`;
 
   it("R2: the call that prints END leaves no record file of the kept id, read from record.json before .temp/viber/<name> is removed", () => {
-    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [record]: `${ROOT}/src/a.ts\n`, [`${ROOT}/.temp/viber/records/s2`]: "" });
+    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [record]: `${OWNED}${ROOT}/src/a.ts\n`, [`${ROOT}/.temp/viber/records/s2`]: "" });
     const ctx = fakeCtx({ fs, step: "finalize" });
     ctx.state.close.open = ["finalize.1"];
     closeEvent(ctx, "finalize.1", "DONE", "");
@@ -709,7 +709,7 @@ describe("the commits of the fix coders (R13)", () => {
     const fs = fakeFs({
       [`${WORK}/review/final.md`]: "- Critical | x | y | z | w\n",
       [`${ROOT}/src/reported.ts`]: "x",
-      ...(withRecord ? { [kept]: JSON.stringify({ record: "s1" }), [record]: entries.map(line).join("") } : {}),
+      ...(withRecord ? { [kept]: JSON.stringify({ record: "s1" }), [record]: OWNED + entries.map(line).join("") } : {}),
     });
     const git = fakeGit(dirty);
     git.changesText = "M\tlib/x.ts";
@@ -722,7 +722,7 @@ describe("the commits of the fix coders (R13)", () => {
 
   it("R13.1: the final fix commit takes the reported files and a file dirty after the return that the record holds since the dispatch, clean when sent", () => {
     const { ctx, fs, git } = reviewed(["src/old.ts"], ["src/held.ts"]);
-    fs.writeText(record, `${line("src/old.ts")}${line("src/new.ts")}${line("src/held.ts")}`);
+    fs.writeText(record, `${OWNED}${line("src/old.ts")}${line("src/new.ts")}${line("src/held.ts")}`);
     git.dirtyPaths = ["src/held.ts", "src/reported.ts", "src/new.ts"];
     closeEvent(ctx, "final-fix.1", "DONE", "src/reported.ts");
     assert.deepEqual(git.commits, [{ message: "fix(viber): final review", paths: ["src/reported.ts", "src/new.ts", ...RUN] }]);
@@ -730,7 +730,7 @@ describe("the commits of the fix coders (R13)", () => {
 
   it("R13.1: a file dirty after the return that no entry since the dispatch names stays in the tree", () => {
     const { ctx, fs, git } = reviewed([], []);
-    fs.writeText(record, line("src/new.ts"));
+    fs.writeText(record, OWNED + line("src/new.ts"));
     git.dirtyPaths = ["src/new.ts", "src/parallel.ts"];
     closeEvent(ctx, "final-fix.1", "DONE", "src/reported.ts");
     assert.deepEqual(git.commits[0].paths, ["src/reported.ts", "src/new.ts", ...RUN]);
@@ -747,7 +747,7 @@ describe("the commits of the fix coders (R13)", () => {
   it("R13.2: the post-test repair takes its files by the same rule, each round counting from its own dispatch", () => {
     const fs = fakeFs({
       [kept]: JSON.stringify({ record: "s1" }),
-      [record]: "",
+      [record]: OWNED,
       [`${ROOT}/src/reported.ts`]: "x",
       [`${WORK}/review/tests.md`]: "- Critical | x | Test | t: e | c\n",
     });
@@ -759,7 +759,7 @@ describe("the commits of the fix coders (R13)", () => {
     closeEvent(ctx, "tests.1", "FAIL", "");
     assert.equal(ctx.state.close.step, "test-fix");
     // Round 1: src/first.ts is recorded and committed; src/parallel.ts is dirty with no entry.
-    fs.writeText(record, line("src/first.ts"));
+    fs.writeText(record, OWNED + line("src/first.ts"));
     git.dirtyPaths = ["src/first.ts", "src/parallel.ts"];
     closeEvent(ctx, "test-fix.2", "DONE", "");
     assert.deepEqual(git.commits, [{ message: "fix(viber): post-test repair", paths: ["src/first.ts", ...RUN] }]);
@@ -768,7 +768,7 @@ describe("the commits of the fix coders (R13)", () => {
     fs.writeText(`${WORK}/review/tests.md`, "- Critical | x | Test | t: e | c\n");
     closeEvent(ctx, "tests.3", "FAIL", "");
     assert.equal(ctx.state.close.step, "test-fix");
-    fs.writeText(record, `${line("src/first.ts")}${line("src/second.ts")}`);
+    fs.writeText(record, `${OWNED}${line("src/first.ts")}${line("src/second.ts")}`);
     git.dirtyPaths = ["src/parallel.ts", "src/first.ts", "src/second.ts", "src/reported.ts"];
     closeEvent(ctx, "test-fix.4", "DONE", "src/reported.ts");
     assert.deepEqual(git.commits[1], { message: "fix(viber): post-test repair", paths: ["src/reported.ts", "src/second.ts", ...RUN] });
@@ -1448,7 +1448,7 @@ describe("the files a writer's step takes (R14)", () => {
   function recorded(id: string, files: Record<string, string>, dirty: string[], early: string[], late: string[], withRecord = true) {
     const fs = fakeFs({
       ...Object.fromEntries(Object.entries(files).map(([path, text]) => [path.startsWith("/") ? path : `${ROOT}/${path}`, text])),
-      ...(withRecord ? { [kept]: JSON.stringify({ record: "s1", marks: { writers: early.length } }), [record]: [...early, ...late].map(line).join("") } : {}),
+      ...(withRecord ? { [kept]: JSON.stringify({ record: "s1", marks: { writers: early.length } }), [record]: OWNED + [...early, ...late].map(line).join("") } : {}),
     });
     const git = fakeGit(dirty);
     git.changesText = "M\tlib/x.ts";
@@ -1549,7 +1549,7 @@ describe("the files a writer's step takes (R14)", () => {
 
   it("DoD.6: entering the step writers keeps the record length of that moment in record.json and adds no field to the state", () => {
     const keys = Object.keys(freshClose(0)).sort();
-    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [record]: `${line("a.ts")}${line("b.ts")}`, [`${WORK}/review/tests.md`]: "" });
+    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [record]: `${OWNED}${line("a.ts")}${line("b.ts")}`, [`${WORK}/review/tests.md`]: "" });
     const ctx = fakeCtx({ fs, step: "tests" });
     ctx.state.close.open = ["tests.1"];
     closeEvent(ctx, "tests.1", "PASS", "");

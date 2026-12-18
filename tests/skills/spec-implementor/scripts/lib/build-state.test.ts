@@ -49,6 +49,13 @@ describe("runLeftOf", () => {
     assert.deepEqual(runLeftOf(ctx), ["src/rec.ts"]);
   });
 
+  it("a dirty decision record the plan names is the run's with no task, record or report naming it, and END lists it as left by the run", () => {
+    const ctx = withTask("done", "src/a.ts", ["docs/adr/0001-x.md", "docs/adr/other.md"]);
+    ctx.adr = ["docs/adr/0001-x.md"];
+    assert.deepEqual(runLeftOf(ctx), ["docs/adr/0001-x.md"]);
+    assert.deepEqual(endLeftLines(ctx), ["Left uncommitted: docs/adr/0001-x.md", "Left uncommitted, written by no agent of this run: docs/adr/other.md"]);
+  });
+
   it("R10.2: a dirty path a task reported outside its Files is the run's with an empty record", () => {
     const ctx = withTask("done", "src/a.ts", ["src/rep.ts", "src/other.ts"], { extra: ["src/rep.ts"] });
     assert.deepEqual(runLeftOf(ctx), ["src/rep.ts"]);

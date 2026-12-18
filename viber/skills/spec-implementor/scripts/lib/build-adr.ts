@@ -11,6 +11,15 @@ const ADR_DIR = "docs/adr";
 // The lines of a refused commit's output kept in the outcome: the cause stands at its top.
 const REFUSAL_LINES = 20;
 
+/** The staged file each `ADR:` line of the landed plan names, `\` read as `/`, as written. */
+const stagedOf = (landed: string): string[] => [...landed.matchAll(/^ADR:[ \t]*(\S.*?)\s*$/gm)].map((line) => line[1].replaceAll("\\", "/"));
+
+/** Where a staged record lands: docs/adr/ under its own name. */
+const targetOf = (staged: string): string => `${ADR_DIR}/${staged.slice(staged.lastIndexOf("/") + 1)}`;
+
+/** The docs/adr/ path of each record the landed plan names: the run's own paths, whatever wrote them, so the close commits one a refused commit left. */
+export const recordTargets = (landed: string): string[] => [...new Set(stagedOf(landed).map(targetOf))];
+
 /**
  * Moves each staged record to docs/adr/ under its own name, a record of that
  * name replaced: the agent staged it as the new text of that record. A start
@@ -19,10 +28,9 @@ const REFUSAL_LINES = 20;
  */
 export function landRecords(ctx: Ctx, landed: string): void {
   const targets: string[] = [];
-  for (const line of landed.matchAll(/^ADR:[ \t]*(\S.*?)\s*$/gm)) {
-    const staged = line[1].replaceAll("\\", "/");
+  for (const staged of stagedOf(landed)) {
     const source = staged.startsWith("/") || /^[A-Za-z]:/.test(staged) ? staged : `${ctx.root}/${staged}`;
-    const target = `${ADR_DIR}/${source.slice(source.lastIndexOf("/") + 1)}`;
+    const target = targetOf(staged);
     if (ctx.fs.exists(source) && !ctx.fs.move(source, `${ctx.root}/${target}`)) ctx.state.close.notes.push(`- decision record | cannot move ${rel(ctx, source)} to ${target}`);
     else if (ctx.fs.exists(`${ctx.root}/${target}`)) targets.push(target);
     else ctx.state.close.notes.push(`- decision record | ${rel(ctx, source)} is gone, ${target} was not written`);

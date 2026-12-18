@@ -10,12 +10,16 @@
  *            path a line, never committed. A session id holding anything but
  *            letters, digits, `.`, `_` and `-` (or only dots) has no record.
  *   open   : writes the record empty: a record a run left open counts for
- *            nothing.
+ *            nothing. With an owner (the Full flow: the name of its run) the
+ *            first line is `# run: <owner>`, which is no entry; any other
+ *            open leaves none, so `recordOwner` tells a run whether the
+ *            session's record is still the one it opened.
  *   close  : removes it; the hook then records nothing for the session.
  *   read   : the recorded paths repo-relative with `/`, each once, in the
  *            order first written; a path outside the repository is left out.
  *            No record: none. With `from`, only the entries after the first
  *            `from` ones (`recordLength` gives the count of entries so far).
+ *            A line opening on `#` is no entry and counts in neither.
  *   paths  : every `\` is turned to `/`, a drive letter is lowercased, a
  *            leading `//` (a UNC path) is kept, and a path is absolute when
  *            it opens on `/` or `<letter>:`. A drive path is compared with
@@ -49,10 +53,19 @@ export function recordFile(root: string, session: string): string | null {
   return `${normalPath(root)}/.temp/viber/records/${session}`;
 }
 
-/** Begins the session's record anew; false when it could not be written. */
-export function openRecord(fs: Fs, root: string, session: string): boolean {
+const OWNER = "# run: ";
+
+/** Begins the session's record anew, its first line naming `owner` when one is given; false when it could not be written. */
+export function openRecord(fs: Fs, root: string, session: string, owner = ""): boolean {
   const file = recordFile(root, session);
-  return file !== null && fs.writeText(file, "");
+  return file !== null && fs.writeText(file, owner === "" ? "" : `${OWNER}${owner}\n`);
+}
+
+/** The owner the first line of the session's record names; null with no record or a record opened with none. */
+export function recordOwner(fs: Fs, root: string, session: string): string | null {
+  const file = recordFile(root, session);
+  const first = (file === null ? null : fs.readText(file))?.split(/\r?\n/)[0] ?? "";
+  return first.startsWith(OWNER) ? first.slice(OWNER.length).trim() : null;
 }
 
 export function closeRecord(fs: Fs, root: string, session: string): void {
@@ -75,11 +88,11 @@ export function relativeTo(root: string, raw: string): string | null {
   return full.slice(prefix.length);
 }
 
-/** The record's entries as written, blank lines left out; none with no record. */
+/** The record's entries as written, blank lines and `#` lines (the owner) left out; none with no record. */
 function entriesOf(fs: Fs, root: string, session: string): string[] {
   const file = recordFile(root, session);
   const text = file === null ? null : fs.readText(file);
-  return text === null ? [] : text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
+  return text === null ? [] : text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "" && !line.startsWith("#"));
 }
 
 /** The number of entries the session's record holds so far: a mark for `recordedPaths`' `from`. */

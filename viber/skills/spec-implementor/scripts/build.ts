@@ -35,9 +35,14 @@
  *                      (`${CLAUDE_SESSION_ID}`): `start` opens the session
  *                      record of that id (lib/build-record.ts, through
  *                      scripts/lib/session-record.ts: <root>/.temp/viber/
- *                      records/<id>, begun empty unless the id kept by an
- *                      earlier `start` has its file still) and every `END`
- *                      closes it. The id is kept between two calls in
+ *                      records/<id>, begun with the one line `# run: <name>`,
+ *                      no entry, unless the id kept by an earlier `start` has
+ *                      its file still) and every `END` closes it. The record is
+ *                      the run's while that first line names it: one another
+ *                      run opened since for the same session (the Simple and
+ *                      Direct flows open theirs empty, a Full flow run under
+ *                      its own name) is read as none and is neither marked
+ *                      nor closed. The id is kept between two calls in
  *                      <root>/.temp/viber/<name>/record.json, beside the lock,
  *                      never committed, removed with that directory; state.json
  *                      holds no record field. A `start` with no record id, one
@@ -46,10 +51,11 @@
  *                      exits 2 with one stderr line and writes no state.
  *                      After a resume only the session of the current `start`
  *                      counts: a `start` whose id differs from the kept one
- *                      removes the record file of the kept id, opens an empty
- *                      record for the new id and keeps the new id; a `start`
- *                      with the kept id whose record file is still there
- *                      leaves every entry of it in place.
+ *                      removes the record file of the kept id while it is the
+ *                      run's, opens a record with no entry for the new id and
+ *                      keeps the new id; a `start` with the kept id whose
+ *                      record is still the run's leaves every entry of it in
+ *                      place, and begins anew one another run opened since.
  *            <id>    : the `id:` of the block that sent the agent returning.
  *            <WORD>  : the word of the `STATUS:` or `VERDICT:` line of its
  *                      return, `LOST` when it returned none, `STOPPED` when
@@ -123,7 +129,8 @@
  *                      `docs(viber): decision records` on `start`, of the
  *                      records under docs/adr/ the plan names that differ from
  *                      HEAD; a refusal is noted in the outcome and the records
- *                      stay in the tree. One commit a task, `T<n> - <title>`,
+ *                      stay in the tree, for the next `start` or the close
+ *                      commit below. One commit a task, `T<n> - <title>`,
  *                      of its literal `Files` paths, the paths its coder
  *                      reported and, of the files a glob of its `Files`
  *                      matches, only those the session record of the call
@@ -152,7 +159,8 @@
  *                      `Files` or it is noted as `conflict`, or it is a
  *                      literal `Files` path of a task done or held (a skipped
  *                      task's only by the record or a report; a glob match
- *                      only by the record or a report). Any other dirty path,
+ *                      only by the record or a report) or the docs/adr/ path
+ *                      of an `ADR:` line of the plan. Any other dirty path,
  *                      a parallel edit of the user, stays uncommitted and no
  *                      commit is made when no path of the run is left; a
  *                      refusal is noted in the outcome. Then
@@ -222,8 +230,9 @@
  *            was refused, up to three lines naming the files that differ from
  *            HEAD, none of <spec dir> or .temp/ (a group with no path prints
  *            no line): `Left uncommitted: <paths>` (the run's own paths: the
- *            session record holds them, or a `FILES:` line, a conflict note
- *            or a literal `Files` entry of a task named them), `Left
+ *            session record holds them, or a `FILES:` line, a conflict note,
+ *            a literal `Files` entry of a task or an `ADR:` line of the plan
+ *            named them), `Left
  *            uncommitted, changed before the run too: <paths>` (a file of
  *            `before` the record holds or a `FILES:` line named; it is only
  *            named, never committed or restored) and `Left uncommitted,
@@ -268,7 +277,12 @@
  *                       directory fails); a `FILES` path in the `Files` of
  *                       another unfinished task, or that one reported, is
  *                       noted as `conflict` and left out of the commit (the
- *                       close commits it, see git). A
+ *                       close commits it, see git). A path a glob of `Files`
+ *                       matches that differs from HEAD, none of `before`,
+ *                       while neither the session record nor `FILES` names it
+ *                       (a command's change, or a parallel edit) fails the
+ *                       check once a path (`asked` in the task's state): one
+ *                       the coder leaves out again stays out of the commit. A
  *                       failed check, `BLOCKED` and `LOST` each send the coder
  *                       once more; the second in a row holds the task.
  *                       `STOPPED` holds the task at once, with the reason

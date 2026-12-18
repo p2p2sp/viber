@@ -248,10 +248,17 @@ function holds(text: string, name: string): boolean {
   return false;
 }
 
-/** The last member of a qualified name (`A.B`, `A::B`) in quotes, as a test or a parser spells it as text: none for a plain name. */
+/**
+ * The last member of a qualified name (`A.B`, `A::B`) in quotes, as a test or a parser spells it as text. None for a
+ * plain name, for one whose parts are not all identifiers (a path, a route) and for a last member that opens on no
+ * capital letter: the extension of a file name (`old.ts`) and the last word of a dotted key (`home.title`) are words
+ * any file may hold in quotes.
+ */
 function quotedTail(name: string): string[] {
-  const tail = name.split(/\.|::/).pop() ?? "";
-  return tail === name || !/^\w+$/.test(tail) ? [] : [`"${tail}"`, `'${tail}'`, `\`${tail}\``];
+  const parts = name.split(/\.|::/);
+  const tail = parts[parts.length - 1];
+  if (parts.length < 2 || !parts.every((part) => /^[A-Za-z_]\w*$/.test(part)) || !/^[A-Z]/.test(tail)) return [];
+  return [`"${tail}"`, `'${tail}'`, `\`${tail}\``];
 }
 
 /**

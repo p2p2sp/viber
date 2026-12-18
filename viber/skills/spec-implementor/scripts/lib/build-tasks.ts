@@ -4,10 +4,10 @@
  * Every decision is a rule over the state, the tree and the report file.
  */
 
-import { fileEntries, isIntegration, modelOf, ownedFiles } from "../../../planner/scripts/lib/plan-order.ts";
+import { fileEntries, globRegex, isIntegration, modelOf, ownedFiles } from "../../../planner/scripts/lib/plan-order.ts";
 import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
-import { commitRun, decisionsOf, runOf, under, type Ctx } from "./build-state.ts";
+import { commitRun, decisionsOf, leftOf, runOf, under, type Ctx } from "./build-state.ts";
 
 // Agents at once: past it their returns pile up in the one context that routes them.
 const MAX_FLIGHT = 5;
@@ -67,6 +67,10 @@ export function readFiles(ctx: Ctx, value: string): { paths: string[]; bad: stri
  * the fix lines of what is wrong, none when the tree passes. A reported path a
  * glob of the task's own `Files` matches is taken as named; one another
  * unfinished task owns or reported is that task's to commit: noted, never taken.
+ * A glob match of `Files` that differs from HEAD, none of `before`, which neither
+ * the session record nor `FILES` names is a change the hook did not see (a
+ * command's) or a parallel edit: it is sent back once, and one the coder leaves
+ * out again stays out of the commit.
  */
 function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
   const run = runOf(ctx, task.num);
@@ -98,6 +102,18 @@ function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
       if (!run.notes.includes(note)) run.notes.push(note);
     }
   }
+  const globs = fileEntries(task.fields.get("Files")?.value ?? "").entries.filter((entry) => entry.kind === "glob").map((entry) => globRegex(entry.path));
+  if (globs.length === 0) return lines;
+  const recorded = new Set(ctx.recorded);
+  const asked = run.asked ?? [];
+  // The dirty paths, not the tree: a file a command deleted or moved away is a match too.
+  for (const path of leftOf(ctx)) {
+    if (!globs.some((glob) => glob.test(path)) || literal.has(path) || recorded.has(path) || run.extra.includes(path) || asked.includes(path)) continue;
+    if (run.notes.some((note) => note.startsWith(`- conflict | ${path} |`))) continue;
+    asked.push(path);
+    item(path, "a glob of Files matches it, it differs from HEAD and neither the session record nor FILES names it", "name it in FILES when this task changed it, by a command too; leave it out when it did not");
+  }
+  if (asked.length > 0) run.asked = asked;
   return lines;
 }
 

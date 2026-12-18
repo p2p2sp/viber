@@ -380,6 +380,16 @@ describe("goneFix", () => {
     ]);
   });
 
+  it("searches no quoted last member for a path, a file name, a dotted key or a member opening on a small letter", () => {
+    const texts: Record<string, string> = {
+      "src/api.ts": "if (ext === 'ts') load()",
+      "package.json": '{ "title": "x", "started": 1 }',
+      "src/keys.ts": "t(`title`)",
+    };
+    const map = "gone | src/old.ts | R1\ngone | old.ts | R1\ngone | home.title | R2\ngone | Status.started | R3\ngone | a/b::Ts | R4\n";
+    assert.deepEqual(goneFix(map, Object.keys(texts), (file) => texts[file] ?? null), []);
+  });
+
   it("prints nothing for a map with no gone line and reads no file", () => {
     assert.deepEqual(goneFix("src/a.ts | x | R1\n", files, () => assert.fail("read")), []);
   });

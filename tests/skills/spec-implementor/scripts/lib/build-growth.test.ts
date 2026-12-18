@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { memoryPaths, rulesPaths, writerPaths } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-growth.ts";
-import { fakeCtx, fakeFs, fakeGit, NAME, ROOT } from "../../../../fake-ports.ts";
+import { fakeCtx, fakeFs, fakeGit, NAME, OWNED, ROOT } from "../../../../fake-ports.ts";
 
 // [path, a memory file of the build]
 const TABLE: Array<[string, boolean]> = [
@@ -61,7 +61,7 @@ describe("writerPaths: the files a writer's step takes (R14)", () => {
 
   /** A record holding `early` when the step was entered and `late` after it; `withRecord` false leaves record.json out. */
   function recorded(early: string[], late: string[], dirty: string[], before?: string[], withRecord = true) {
-    const fs = fakeFs(withRecord ? { [kept]: JSON.stringify({ record: "s1", marks: { writers: early.length } }), [record]: [...early, ...late].map(line).join("") } : {});
+    const fs = fakeFs(withRecord ? { [kept]: JSON.stringify({ record: "s1", marks: { writers: early.length } }), [record]: OWNED + [...early, ...late].map(line).join("") } : {});
     return fakeCtx({ fs, git: fakeGit(dirty), before });
   }
 
@@ -99,7 +99,7 @@ describe("writerPaths: the files a writer's step takes (R14)", () => {
   });
 
   it("DoD.6: a record never marked at the entry of the step records nothing since", () => {
-    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [record]: line("a/CLAUDE.md") });
+    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [record]: OWNED + line("a/CLAUDE.md") });
     const ctx = fakeCtx({ fs, git: fakeGit(["a/CLAUDE.md"]) });
     assert.deepEqual(writerPaths(ctx, "memory", []), []);
   });

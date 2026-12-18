@@ -163,12 +163,18 @@ function globRun(recorded: string[]) {
   return { ctx, diffs };
 }
 
+/** The coder's `DONE` twice. Changed on purpose: a dirty glob match nothing names sends the coder back once, its second return stands. */
+function doneTwice(ctx: ReturnType<typeof globRun>["ctx"], files: string): void {
+  taskEvent(ctx, 1, "T1.coder.1", "DONE", files);
+  taskEvent(ctx, 1, "T1.coder.2", "DONE", files);
+}
+
 const commitOf = (ctx: ReturnType<typeof globRun>["ctx"]) => ctx.git.commits.find((commit) => commit.message === "T1 - task 1")?.paths ?? [];
 
 describe("the paths a glob of Files gives a task", () => {
   it("R8.1: the commit takes every literal path and the glob matches recorded or named, not a dirty one neither recorded nor named", () => {
     const { ctx } = globRun(["src/gen/a.ts"]);
-    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/gen/b.ts");
+    doneTwice(ctx, "src/gen/b.ts");
     const paths = commitOf(ctx);
     assert.ok(paths.includes("src/lit.ts") && paths.includes("src/gen/a.ts") && paths.includes("src/gen/b.ts"));
     assert.ok(!paths.includes("src/gen/c.ts"));
@@ -176,7 +182,7 @@ describe("the paths a glob of Files gives a task", () => {
 
   it("R8.1: with an empty record every glob match no FILES: line named stays out of the commit", () => {
     const { ctx } = globRun([]);
-    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/gen/b.ts");
+    doneTwice(ctx, "src/gen/b.ts");
     const paths = commitOf(ctx);
     assert.ok(paths.includes("src/lit.ts") && paths.includes("src/gen/b.ts"));
     assert.ok(!paths.includes("src/gen/a.ts") && !paths.includes("src/gen/c.ts"));
@@ -184,7 +190,7 @@ describe("the paths a glob of Files gives a task", () => {
 
   it("R8.2: the diff of the reviewer is cut over the same paths, a glob match neither recorded nor named is not in it", () => {
     const { ctx, diffs } = globRun(["src/gen/a.ts"]);
-    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/gen/b.ts");
+    doneTwice(ctx, "src/gen/b.ts");
     assert.equal(diffs.length, 1);
     assert.ok(diffs[0].includes("src/lit.ts") && diffs[0].includes("src/gen/a.ts") && diffs[0].includes("src/gen/b.ts"));
     assert.ok(!diffs[0].includes("src/gen/c.ts"));
@@ -202,7 +208,7 @@ describe("the paths a glob of Files gives a task", () => {
 
   it("R9: a FILES: path a glob of its own Files matches is kept as named and committed with an empty record, a path of another unfinished task stays a conflict", () => {
     const { ctx } = globRun([]);
-    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/gen/c.ts, src/other.ts");
+    doneTwice(ctx, "src/gen/c.ts, src/other.ts");
     const paths = commitOf(ctx);
     assert.ok(paths.includes("src/gen/c.ts"));
     assert.ok(!paths.includes("src/other.ts"));
@@ -211,7 +217,48 @@ describe("the paths a glob of Files gives a task", () => {
 
   it("R18: a recorded path a glob of its Files matches enters the commit whichever coder of the session wrote it", () => {
     const { ctx } = globRun(["src/gen/c.ts"]);
-    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    doneTwice(ctx, "");
     assert.ok(commitOf(ctx).includes("src/gen/c.ts"));
+  });
+});
+
+describe("a dirty glob match of Files that nothing names", () => {
+  const ask = (path: string): string =>
+    `- Critical | ${path} | Files | a glob of Files matches it, it differs from HEAD and neither the session record nor FILES names it | name it in FILES when this task changed it, by a command too; leave it out when it did not`;
+
+  it("sends the coder back once with one line a path, and commits nothing", () => {
+    const { ctx } = globRun(["src/gen/a.ts"]);
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    assert.equal(runOf(ctx, 1).state, "coder");
+    assert.equal(runOf(ctx, 1).open, "T1.coder.2");
+    assert.equal(ctx.fs.readText(`${ctx.work}/fix/T1-check.md`), `${ask("src/gen/b.ts")}\n${ask("src/gen/c.ts")}\n`);
+    assert.deepEqual(runOf(ctx, 1).asked, ["src/gen/b.ts", "src/gen/c.ts"]);
+    assert.deepEqual(ctx.git.commits, []);
+  });
+
+  it("commits the paths the second return names and leaves out the one it does not, with no third coder", () => {
+    const { ctx } = globRun(["src/gen/a.ts"]);
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    taskEvent(ctx, 1, "T1.coder.2", "DONE", "src/gen/b.ts");
+    assert.equal(runOf(ctx, 1).state, "done");
+    const paths = commitOf(ctx);
+    assert.ok(paths.includes("src/gen/a.ts") && paths.includes("src/gen/b.ts"));
+    assert.ok(!paths.includes("src/gen/c.ts"));
+  });
+
+  it("asks for a file a command deleted, which the tree no longer lists", () => {
+    const { ctx } = globRun(["src/gen/a.ts", "src/gen/b.ts", "src/gen/c.ts"]);
+    ctx.git.dirtyPaths.push("src/gen/moved.ts");
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    assert.equal(ctx.fs.readText(`${ctx.work}/fix/T1-check.md`), `${ask("src/gen/moved.ts")}\n`);
+  });
+
+  it("asks for no file of before, no recorded or named one and none a glob does not match: the first return is committed", () => {
+    const { ctx } = globRun(["src/gen/a.ts"]);
+    ctx.state.before = ["src/gen/c.ts"];
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "src/gen/b.ts");
+    assert.equal(runOf(ctx, 1).state, "done");
+    assert.equal(runOf(ctx, 1).asked, undefined);
+    assert.ok(!commitOf(ctx).includes("src/gen/c.ts"));
   });
 });

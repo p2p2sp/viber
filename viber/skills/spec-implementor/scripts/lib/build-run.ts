@@ -8,7 +8,7 @@ import { orderOf } from "../../../planner/scripts/lib/plan-order.ts";
 import { parsePlan } from "../../../planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { recordFile } from "../../../../scripts/lib/session-record.ts";
-import { landRecords } from "./build-adr.ts";
+import { landRecords, recordTargets } from "./build-adr.ts";
 import { BaseUnreadable, closeEvent, closeStep } from "./build-close.ts";
 import { beginRecord, readRecord } from "./build-record.ts";
 import { configPath, directoriesOf } from "./build-config.ts";
@@ -144,6 +144,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       tasks: plan.tasks,
       state: state ?? { base: "", tasks: {}, close: freshClose(0) },
       ...readRecord(fs, root, name),
+      adr: recordTargets(landed),
       out: [],
       files: () => (listed ??= tree.files(root)),
       fs,

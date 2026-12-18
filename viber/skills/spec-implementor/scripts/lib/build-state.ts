@@ -28,6 +28,8 @@ export interface TaskRun {
   after: number[];
   /** The paths outside `Files` its coder reported in `FILES:`. */
   extra: string[];
+  /** The glob matches of its `Files` the tree check sent back as named by nothing: asked once each. Absent: none, or a state saved before it. */
+  asked?: string[];
   sha: string | null;
   /** The fix file the coder is handed. This path and the two below are relative to the work directory: the state is committed and read on another machine. */
   fix: string | null;
@@ -124,6 +126,8 @@ export interface Ctx {
   record: string | null;
   /** The repo-relative paths that record holds, each once; none with no record. */
   recorded: string[];
+  /** The docs/adr/ paths of the decision records the plan's `ADR:` lines name: the run's own, as a literal `Files` path is. */
+  adr: string[];
   /** The dispatches this call prints. */
   out: Block[];
   /** The files of the tree, listed once a call. */
@@ -161,11 +165,12 @@ export function leftOf(ctx: Ctx): string[] {
 /**
  * What names a path as the run's own (R10): `reported` the paths the session record holds, a task's coder reported outside
  * its `Files` or noted as `- conflict | <path> | ...`; `own` the literal `Files` paths of a task whose coder was sent (on
- * entering the close: `done` or `held`, never `skipped`). A glob match of `Files` is no literal path.
+ * entering the close: `done` or `held`, never `skipped`) and the decision records the plan names, which `start` moves
+ * with no agent (a refused records commit leaves them to the close). A glob match of `Files` is no literal path.
  */
 function namedOf(ctx: Ctx): { reported: string[]; own: string[] } {
   const reported = new Set(ctx.recorded);
-  const own = new Set<string>();
+  const own = new Set<string>(ctx.adr);
   for (const task of ctx.tasks) {
     const run = runOf(ctx, task.num);
     if (run === undefined) continue;

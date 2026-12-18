@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../viber/scripts/lib/session-record.ts";
+import { closeRecord, openRecord, recordedPaths, recordFile, recordLength, recordOwner } from "../../../viber/scripts/lib/session-record.ts";
 import { fakeFs } from "../../fake-ports.ts";
 
 const RECORD = "/r/.temp/viber/records/s1";
@@ -45,6 +45,18 @@ describe("session record", () => {
     assert.equal(fs.readText(RECORD), "");
     closeRecord(fs, "/r", "s1");
     assert.equal(fs.exists(RECORD), false);
+  });
+
+  it("a record opened with an owner names it on a first line that is no entry; one opened with none names no owner", () => {
+    const fs = fakeFs();
+    assert.equal(openRecord(fs, "/r", "s1", "run1"), true);
+    assert.equal(recordOwner(fs, "/r", "s1"), "run1");
+    fs.writeText(RECORD, `${fs.readText(RECORD)}/r/a.ts\n/r/b.ts\n`);
+    assert.equal(recordLength(fs, "/r", "s1"), 2);
+    assert.deepEqual(recordedPaths(fs, "/r", "s1", 1), ["b.ts"]);
+    assert.equal(openRecord(fs, "/r", "s1"), true);
+    assert.equal(recordOwner(fs, "/r", "s1"), null);
+    assert.equal(recordOwner(fs, "/r", "none"), null);
   });
 
   it("keeps no record for a session id that cannot name a file", () => {

@@ -102,6 +102,8 @@ export const ROOT = "/r";
 export const NAME = "run1";
 export const SPEC_DIR = `${ROOT}/docs/_specs/${NAME}`;
 export const WORK = `${SPEC_DIR}/work`;
+/** The first line of a session record the run NAME opened: its owner. */
+export const OWNED = `# run: ${NAME}\n`;
 
 /** A context of a run in the repository at /r, its close at `step`, no task. */
 export function fakeCtx(
@@ -110,7 +112,7 @@ export function fakeCtx(
   const fs = opts.fs ?? fakeFs();
   // An empty record, unless a test hands a record id: its file then holds the entries (absolute paths or repo-relative ones).
   const entries = opts.entries ?? [];
-  if (opts.record !== undefined) fs.writeText(`${ROOT}/.temp/viber/records/${opts.record}`, entries.map((entry) => (entry.startsWith("/") ? entry : `${ROOT}/${entry}`)).join("\n"));
+  if (opts.record !== undefined) fs.writeText(`${ROOT}/.temp/viber/records/${opts.record}`, OWNED + entries.map((entry) => (entry.startsWith("/") ? entry : `${ROOT}/${entry}`)).join("\n"));
   const close = freshClose(0);
   close.step = opts.step ?? "tasks";
   const state: State = { base: "base000", tasks: {}, close };
@@ -126,6 +128,7 @@ export function fakeCtx(
     state,
     record: opts.record ?? null,
     recorded: opts.record === undefined ? [] : entries.map((entry) => (entry.startsWith("/") ? entry.slice(ROOT.length + 1) : entry)),
+    adr: [],
     out: [],
     files: () => opts.files ?? [],
     fs,

@@ -52,7 +52,9 @@
  *             `gone | <name> | <R ids>` line (what the change removes or
  *             renames, backticks cut) that a tree file holds whole, not
  *             inside a longer identifier, or, for a qualified name (`A.B`,
- *             `A::B`), as its last member in `"`, `'` or backtick quotes,
+ *             `A::B`) whose parts are all identifiers and whose last member
+ *             opens on a capital letter (no path, file name or dotted key),
+ *             as that member in `"`, `'` or backtick quotes,
  *             while no line of the map names
  *             that file: an entry (a glob as the files it matches), a `met`
  *             or `conflict` line, or a `# <path or glob> | <why>` line, a
