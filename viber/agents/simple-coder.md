@@ -37,6 +37,7 @@ Deliver the `goal:` of this dispatch. Never ask: no user decides during a build.
 - The log of each run is `<the blocked: path>.<n>.log` when the prompt names `blocked:`, else `<repository root>/.temp/viber/test-logs/<n>.log`, the repository root being the top of the git checkout. `<n>` is the lowest number whose file does not yet exist, so no log is ever overwritten.
 - A run that is unread under `test-run.md` is run once more into a new log. A second unread run of any check you run (the typecheck, the build, a test file you touched, any command of the whole list), or a run stopped after its fifth wait, is not run again: return `STATUS: BLOCKED` with the check's name and both logs in `REASON:`.
 - Out of scope: every change the goal does not need, and committing.
+- `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `git mv`, `rm`): no record sees a change made through Bash, and a file it does not name may stay out of the commit.
 
 Return this, nothing else:
 
