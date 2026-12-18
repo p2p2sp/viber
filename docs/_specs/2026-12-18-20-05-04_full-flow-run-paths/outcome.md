@@ -7,8 +7,8 @@
 - T3 - Read the session record into every call of the build: done 28394d1
 - T4 - Count a glob match of Files only when recorded or reported: done f35ad8b
 - T5 - Commit only the run's paths in the close commit: done 36faa27
-- T6 - Commit only recorded files after a fix coder: done
-- T7 - Hold the writers' steps to the files the run wrote: todo
+- T6 - Commit only recorded files after a fix coder: done 7c74daf
+- T7 - Hold the writers' steps to the files the run wrote: done
 - T8 - Print the three Left uncommitted lines at END: todo
 - T9 - Make task-coder report files changed by commands in FILES: done 2472c31
 - T10 - Restate the Full flow rule in CLAUDE.md and README.md: todo
@@ -39,6 +39,11 @@
 ### T6
 
 - decision | where the marks of D8 live and their keys | record.json gains an optional `marks` object (`{"final-fix": n, "test-fix": n}`), written by `markRecord` in build-record.ts when the fix coder is sent and read by `recordedSince`; a repair round overwrites the key of `test-fix`. `beginRecord` rewrites record.json without marks, so a resumed start loses them and a later return commits the reported files only
+
+### T7
+
+- decision | signature of writerPaths and the qa files | writerPaths(ctx, "memory" | "rules" | "qa", named) reads the "writers" mark itself through recordedSince; "qa" covers qa.md and qa.e2e.md of the run directory by the same rule (R14.4), so a stopped QA writer restores a file only when recorded since the entry or named by its FILES line
+- decision | which FILES line a retry's W lines use | the return that triggers the retry: the files it named plus the record since the entry of the step
 
 ## Phases
 

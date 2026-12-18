@@ -123,7 +123,7 @@
         5
       ],
       "extra": [],
-      "sha": null,
+      "sha": "7c74daf1bd0d9ad7e92b7764f95ccdfd9dba716d",
       "fix": null,
       "previous": null,
       "report": "review/T6-2.md",
@@ -133,11 +133,11 @@
       ]
     },
     "7": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
@@ -151,9 +151,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T7-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | signature of writerPaths and the qa files | writerPaths(ctx, \"memory\" | \"rules\" | \"qa\", named) reads the \"writers\" mark itself through recordedSince; \"qa\" covers qa.md and qa.e2e.md of the run directory by the same rule (R14.4), so a stopped QA writer restores a file only when recorded since the entry or named by its FILES line",
+        "- decision | which FILES line a retry's W lines use | the return that triggers the retry: the files it named plus the record since the entry of the step"
+      ]
     },
     "8": {
       "state": "todo",

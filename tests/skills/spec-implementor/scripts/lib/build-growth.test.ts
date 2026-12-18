@@ -1,13 +1,13 @@
 /*
  * Characterization of which paths the build measures: the memory-file pattern
- * of memoryPaths (on a repo-relative path) and the `before` filter of
- * memoryPaths and rulesPaths.
+ * of memoryPaths (on a repo-relative path), the `before` filter of
+ * memoryPaths and rulesPaths and the record filter of writerPaths.
  */
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { memoryPaths, rulesPaths } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-growth.ts";
-import { fakeCtx, fakeGit } from "../../../../fake-ports.ts";
+import { memoryPaths, rulesPaths, writerPaths } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-growth.ts";
+import { fakeCtx, fakeFs, fakeGit, NAME, ROOT } from "../../../../fake-ports.ts";
 
 // [path, a memory file of the build]
 const TABLE: Array<[string, boolean]> = [
@@ -50,5 +50,57 @@ describe("the before filter", () => {
     assert.equal(ctx.state.before, undefined);
     assert.deepEqual(memoryPaths(ctx), ["src/CLAUDE.md"]);
     assert.deepEqual(rulesPaths(ctx), [".claude/rules/viber/a.md"]);
+  });
+});
+
+describe("writerPaths: the files a writer's step takes (R14)", () => {
+  const kept = `${ROOT}/.temp/viber/${NAME}/record.json`;
+  const record = `${ROOT}/.temp/viber/records/s1`;
+  const line = (path: string): string => `${ROOT}/${path}\n`;
+  const V = ".claude/rules/viber";
+
+  /** A record holding `early` when the step was entered and `late` after it; `withRecord` false leaves record.json out. */
+  function recorded(early: string[], late: string[], dirty: string[], before?: string[], withRecord = true) {
+    const fs = fakeFs(withRecord ? { [kept]: JSON.stringify({ record: "s1", marks: { writers: early.length } }), [record]: [...early, ...late].map(line).join("") } : {});
+    return fakeCtx({ fs, git: fakeGit(dirty), before });
+  }
+
+  it("R14.1: a memory file recorded since the entry or named by FILES: is taken, one recorded before the entry or by neither is not", () => {
+    const ctx = recorded(["b/CLAUDE.md"], ["a/CLAUDE.md"], ["a/CLAUDE.md", "b/CLAUDE.md", "c/CLAUDE.md", "d/CLAUDE.md"]);
+    assert.deepEqual(writerPaths(ctx, "memory", ["c/CLAUDE.md"]), ["a/CLAUDE.md", "c/CLAUDE.md"]);
+  });
+
+  it("R14.1: a path under .claude/rules/viber/ follows the same rule, one outside it is never taken", () => {
+    const ctx = recorded([`${V}/early.md`], [`${V}/late.md`, ".claude/rules/other.md"], [`${V}/early.md`, `${V}/late.md`, `${V}/named.md`, `${V}/user.md`, ".claude/rules/other.md"]);
+    assert.deepEqual(writerPaths(ctx, "rules", [`${V}/named.md`]), [`${V}/late.md`, `${V}/named.md`]);
+  });
+
+  it("R14.1: a file that is not a memory file is never taken, though recorded and named", () => {
+    const ctx = recorded([], ["README.md", "src/CLAUDE.local.md"], ["README.md", "src/CLAUDE.local.md"]);
+    assert.deepEqual(writerPaths(ctx, "memory", ["README.md", "src/CLAUDE.local.md"]), []);
+  });
+
+  it("R14.4: qa.md and qa.e2e.md of the run directory follow the same rule", () => {
+    const dir = "docs/_specs/run1";
+    const ctx = recorded([`${dir}/qa.md`], [`${dir}/qa.e2e.md`], [`${dir}/qa.md`, `${dir}/qa.e2e.md`, `${dir}/spec.md`]);
+    assert.deepEqual(writerPaths(ctx, "qa", [`${dir}/spec.md`]), [`${dir}/qa.e2e.md`]);
+    assert.deepEqual(writerPaths(ctx, "qa", [`${dir}/qa.md`]), [`${dir}/qa.md`, `${dir}/qa.e2e.md`]);
+  });
+
+  it("DoD.5: a file of before is taken whatever the record and FILES: say", () => {
+    const ctx = recorded([], ["src/CLAUDE.md", "lib/CLAUDE.md"], ["src/CLAUDE.md", "lib/CLAUDE.md"], ["src/CLAUDE.md"]);
+    assert.deepEqual(writerPaths(ctx, "memory", ["src/CLAUDE.md"]), ["lib/CLAUDE.md"]);
+  });
+
+  it("DoD.6 (R7): with no readable record.json only the files FILES: named count", () => {
+    const ctx = recorded([], [], ["a/CLAUDE.md", "b/CLAUDE.md"], undefined, false);
+    assert.deepEqual(writerPaths(ctx, "memory", ["b/CLAUDE.md"]), ["b/CLAUDE.md"]);
+    assert.deepEqual(writerPaths(ctx, "memory", []), []);
+  });
+
+  it("DoD.6: a record never marked at the entry of the step records nothing since", () => {
+    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [record]: line("a/CLAUDE.md") });
+    const ctx = fakeCtx({ fs, git: fakeGit(["a/CLAUDE.md"]) });
+    assert.deepEqual(writerPaths(ctx, "memory", []), []);
   });
 });

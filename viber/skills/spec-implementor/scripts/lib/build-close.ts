@@ -14,9 +14,9 @@ import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
 import { readFiles } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
-import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "./build-growth.ts";
+import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { commitRun, decisionsOf, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, ownDirty, phaseLeftLine, rel, runLeftOf, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
+import { commitRun, decisionsOf, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, phaseLeftLine, rel, runLeftOf, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -81,8 +81,8 @@ interface Limited {
   name: "memory" | "rules";
   agent: string;
   limit: number;
-  /** The paths it may write that differ from HEAD, none of `before`: measured, listed on a retry, restored. */
-  paths: (ctx: Ctx) => string[];
+  /** The paths it wrote that differ from HEAD, none of `before` (R14: recorded since the step was entered, or the `named` of its `FILES:` line): measured, listed on a retry, restored. */
+  paths: (ctx: Ctx, named: string[]) => string[];
   /** Its notes file in the work directory and the note line that heads its lines in the outcome. */
   notes: string;
   header: string;
@@ -100,7 +100,7 @@ const MEMORY: Limited = {
   name: "memory",
   agent: "viber:memory-writer",
   limit: MEMORY_LIMIT,
-  paths: memoryPaths,
+  paths: (ctx, named) => writerPaths(ctx, "memory", named),
   notes: "suggest.md",
   // The suggestions reach the outcome whatever becomes of the writes.
   header: "- memory | suggested for the root CLAUDE.md:",
@@ -114,7 +114,7 @@ const RULES: Limited = {
   name: "rules",
   agent: "viber:rules-writer",
   limit: RULES_LIMIT,
-  paths: rulesPaths,
+  paths: (ctx, named) => writerPaths(ctx, "rules", named),
   notes: "rules.md",
   // The notes reach the outcome whatever the return.
   header: "- rules | notes:",
@@ -126,9 +126,9 @@ const RULES: Limited = {
   hook: (ctx, paths) => removeEmptied(ctx, paths),
 };
 
-/** Sends a limited writer; `over`, the bytes of a first overrun, makes it the retry, its earlier writes listed as `W`, none of `before`. */
-function sendLimited(ctx: Ctx, writer: Limited, over = 0): void {
-  changes(ctx, LIST[writer.name], over > 0 ? writer.paths(ctx) : []);
+/** Sends a limited writer; `over`, the bytes of a first overrun, makes it the retry, its earlier writes (the record since the entry of the step and `named`) listed as `W`, none of `before`. */
+function sendLimited(ctx: Ctx, writer: Limited, over = 0, named: string[] = []): void {
+  changes(ctx, LIST[writer.name], over > 0 ? writer.paths(ctx, named) : []);
   ctx.fs.remove(`${ctx.work}/${writer.notes}`);
   send(ctx, writer.agent, writer.name, [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])]);
 }
@@ -304,6 +304,8 @@ function enter(ctx: Ctx, step: Step): void {
   } else if (step === "writers") {
     // Entered afresh, a resume too: the writes of an earlier try stay in the tree and count toward the limits; the files of `before` never count.
     close.overruns = { memory: 0, rules: 0 };
+    // The record length of this moment (D8): the writers take only the files recorded after it, a retry counting from here too.
+    markRecord(ctx.fs, ctx.root, ctx.name, "writers");
     const yaml = ctx.fs.readText(configPath(ctx.root));
     const listed = changes(ctx);
     // No change: no memory writer. `build.rules: false` or no matching rule: no rules writer. `build.qa` other than `true`: no QA writer.
@@ -490,7 +492,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
 function trioEvent(ctx: Ctx, id: string, word: string, files: string): void {
   // A return awaited under a state written before the joint step: its counters start here.
   ctx.state.close.overruns ??= { memory: 0, rules: 0 };
-  if (word === "STOPPED") return stoppedWriter(ctx, id);
+  if (word === "STOPPED") return stoppedWriter(ctx, id, files);
   if (id.startsWith("memory."))limitedEvent(ctx, MEMORY, word, files);
   else if (id.startsWith("rules.")) limitedEvent(ctx, RULES, word, files);
   else if (word === "WRITTEN") {
@@ -507,10 +509,9 @@ function trioEvent(ctx: Ctx, id: string, word: string, files: string): void {
  * The user stopped a writer of the trio: whatever it reported is ignored, nothing is committed or posted, its paths
  * (the memory nodes, the rules, `qa.md` and `qa.e2e.md` beside the spec), none of `before`, are restored to HEAD.
  */
-function stoppedWriter(ctx: Ctx, id: string): void {
+function stoppedWriter(ctx: Ctx, id: string, files: string): void {
   const name = id.slice(0, id.indexOf("."));
-  const dir = rel(ctx, ctx.specDir);
-  const paths = name === "memory" ? memoryPaths(ctx) : name === "rules" ? rulesPaths(ctx) : ownDirty(ctx, [`${dir}/qa.md`, `${dir}/qa.e2e.md`]);
+  const paths = writerPaths(ctx, name === "memory" || name === "rules" ? name : "qa", readFiles(ctx, files).paths);
   note(ctx, `- ${name} | stopped by the user`);
   if (!ctx.git.restore(ctx.root, paths)) note(ctx, `- ${name} | restore to HEAD failed, the files are left in the tree`);
 }
@@ -521,12 +522,12 @@ function limitedEvent(ctx: Ctx, writer: Limited, word: string, value: string): v
   const name = writer.name;
   const noted = under(ctx.fs.readText(`${ctx.work}/${writer.notes}`) ?? "");
   if (noted.length > 0) note(ctx, writer.header, ...noted);
-  const paths = writer.paths(ctx);
+  const paths = writer.paths(ctx, readFiles(ctx, value).paths);
   const over = growthOf(ctx, paths) - writer.limit;
   if (over > 0 && close.overruns[name] === 0) {
     close.overruns[name] = 1;
     note(ctx, `- ${name} | ${over} bytes over the limit, the writer dispatched once more`);
-    return sendLimited(ctx, writer, over);
+    return sendLimited(ctx, writer, over, readFiles(ctx, value).paths);
   }
   if (over > 0) {
     note(ctx, `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, any the user changed before the run left as they are`);

@@ -1,0 +1,403 @@
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+index 1a0abbdc..01c6675d 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+@@ -213,7 +213,8 @@ describe("a stopped writer of the trio", () => {
+     const ctx = awaiting("qa.2", { [`${DIR}/qa.md`]: "q", [`${DIR}/qa.e2e.md`]: "e" }, [`${DIR}/qa.md`, `${DIR}/qa.e2e.md`], {});
+     ctx.state.close.open = ["qa.2", "memory.1"];
+     ctx.issue = "7";
+-    closeEvent(ctx, "qa.2", "STOPPED", `${DIR}/qa.md`);
++    // Changed on purpose: R14.4, a file is restored only when the record or the FILES: line names it, so the line names both.
++    closeEvent(ctx, "qa.2", "STOPPED", `${DIR}/qa.md, ${DIR}/qa.e2e.md`);
+     assert.deepEqual(ctx.state.close.notes, ["- qa | stopped by the user"]);
+     assert.deepEqual(ctx.git.restores, [[`${DIR}/qa.md`, `${DIR}/qa.e2e.md`]]);
+     assert.deepEqual(ctx.git.commits, []);
+@@ -1405,3 +1406,132 @@ describe("the three END sentences of the final test run's lists", () => {
+     assert.deepEqual(notStartedOf(report), ["tests/Api | Docker is off"]);
+   });
+ });
++
++describe("the files a writer's step takes (R14)", () => {
++  const kept = `${ROOT}/.temp/viber/run1/record.json`;
++  const record = `${ROOT}/.temp/viber/records/s1`;
++  const line = (path: string): string => `${ROOT}/${path}\n`;
++  const DIR = "docs/_specs/run1";
++
++  /** A context awaiting `id`: the record held `early` when the step `writers` was entered and holds `late` since. */
++  function recorded(id: string, files: Record<string, string>, dirty: string[], early: string[], late: string[], withRecord = true) {
++    const fs = fakeFs({
++      ...Object.fromEntries(Object.entries(files).map(([path, text]) => [path.startsWith("/") ? path : `${ROOT}/${path}`, text])),
++      ...(withRecord ? { [kept]: JSON.stringify({ record: "s1", marks: { writers: early.length } }), [record]: [...early, ...late].map(line).join("") } : {}),
++    });
++    const git = fakeGit(dirty);
++    git.changesText = "M\tlib/x.ts";
++    const ctx = fakeCtx({ fs, git, step: "writers" });
++    ctx.state.close.open = [id, "qa.2"];
++    ctx.state.close.seq = 2;
++    return ctx;
++  }
++
++  it("R14.1: the growth measure counts no byte of a memory file neither recorded since the entry nor named", () => {
++    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a".repeat(100), "user/CLAUDE.md": "u".repeat(5000) }, ["lib/CLAUDE.md", "user/CLAUDE.md"], [], ["lib/CLAUDE.md"]);
++    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
++    assert.deepEqual(ctx.state.close.overruns, { memory: 0, rules: 0 });
++    assert.deepEqual(ctx.out, []);
++    assert.deepEqual(ctx.git.commits, [{ message: "docs(viber): project memory", paths: ["lib/CLAUDE.md", ...RUN_FILES] }]);
++  });
++
++  it("R14.1: the same for the rules", () => {
++    const ctx = recorded("rules.1", { [`${V}/a.md`]: "a".repeat(100), [`${V}/user.md`]: "u".repeat(5000) }, [`${V}/a.md`, `${V}/user.md`], [], [`${V}/a.md`]);
++    closeEvent(ctx, "rules.1", "UPDATED", `${V}/a.md`);
++    assert.deepEqual(ctx.state.close.overruns, { memory: 0, rules: 0 });
++    assert.deepEqual(ctx.out, []);
++  });
++
++  it("R14.2: the W lines of a retry name the files recorded since the entry or named, none the user edited", () => {
++    const ctx = recorded(
++      "memory.1",
++      { "lib/CLAUDE.md": "a".repeat(700), "src/CLAUDE.md": "b".repeat(50), "user/CLAUDE.md": "u".repeat(5000) },
++      ["lib/CLAUDE.md", "src/CLAUDE.md", "user/CLAUDE.md"],
++      [],
++      ["lib/CLAUDE.md"],
++    );
++    closeEvent(ctx, "memory.1", "UPDATED", "src/CLAUDE.md");
++    assert.deepEqual(ctx.state.close.overruns, { memory: 1, rules: 0 });
++    assert.equal(ctx.fs.readText(`${WORK}/memory-changes.md`), "M\tlib/x.ts\nW\tlib/CLAUDE.md\nW\tsrc/CLAUDE.md\n");
++  });
++
++  it("R14.2: the retry counts from the entry of the step, not from its own dispatch", () => {
++    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a".repeat(700) }, ["lib/CLAUDE.md"], [], ["lib/CLAUDE.md"]);
++    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
++    // The retry is dispatched with the record unchanged: the file stays the run's, whatever its return names.
++    closeEvent(ctx, "memory.3", "UPDATED", "");
++    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
++  });
++
++  it("R14.3: the restore after a second overrun leaves a dirty file neither recorded since the entry nor named as it is", () => {
++    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a".repeat(700), "user/CLAUDE.md": "u".repeat(5000) }, ["lib/CLAUDE.md", "user/CLAUDE.md"], [], ["lib/CLAUDE.md"]);
++    ctx.state.close.overruns.memory = 1;
++    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
++    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
++  });
++
++  it("R14.3: the same for the rules, a path named by FILES: counting with no record", () => {
++    const ctx = recorded("rules.1", { [`${V}/a.md`]: "a".repeat(300), [`${V}/user.md`]: "u".repeat(5000) }, [`${V}/a.md`, `${V}/user.md`], [], [], false);
++    ctx.state.close.overruns.rules = 1;
++    closeEvent(ctx, "rules.1", "UPDATED", `${V}/a.md`);
++    assert.deepEqual(ctx.git.restores, [[`${V}/a.md`]]);
++  });
++
++  it("R14.4: a stopped memory writer leaves a file neither recorded since the entry nor named as it is", () => {
++    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a", "user/CLAUDE.md": "u" }, ["lib/CLAUDE.md", "user/CLAUDE.md"], [], ["lib/CLAUDE.md"]);
++    closeEvent(ctx, "memory.1", "STOPPED", "");
++    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
++    assert.deepEqual(ctx.git.commits, []);
++  });
++
++  it("R14.4: a stopped rules writer takes the files its FILES: line names too", () => {
++    const ctx = recorded("rules.1", { [`${V}/a.md`]: "a", [`${V}/b.md`]: "b", [`${V}/user.md`]: "u" }, [`${V}/a.md`, `${V}/b.md`, `${V}/user.md`], [], [`${V}/a.md`]);
++    closeEvent(ctx, "rules.1", "STOPPED", `${V}/b.md`);
++    assert.deepEqual(ctx.git.restores, [[`${V}/a.md`, `${V}/b.md`]]);
++  });
++
++  it("R14.4: a stopped QA writer restores qa.md and qa.e2e.md only when an entry since the entry of the step names them", () => {
++    const ctx = recorded("qa.2", { [`${DIR}/qa.md`]: "q", [`${DIR}/qa.e2e.md`]: "e" }, [`${DIR}/qa.md`, `${DIR}/qa.e2e.md`], [`${DIR}/qa.e2e.md`], [`${DIR}/qa.md`]);
++    ctx.state.close.open = ["qa.2", "memory.1"];
++    closeEvent(ctx, "qa.2", "STOPPED", "");
++    assert.deepEqual(ctx.git.restores, [[`${DIR}/qa.md`]]);
++  });
++
++  it("R14.4: with no entry since the entry of the step naming them, a stopped QA writer restores neither", () => {
++    const ctx = recorded("qa.2", { [`${DIR}/qa.md`]: "q", [`${DIR}/qa.e2e.md`]: "e" }, [`${DIR}/qa.md`, `${DIR}/qa.e2e.md`], [], []);
++    ctx.state.close.open = ["qa.2", "memory.1"];
++    closeEvent(ctx, "qa.2", "STOPPED", "");
++    assert.deepEqual(ctx.git.restores.flat(), []);
++  });
++
++  it("DoD.5: a file the record held before the entry that changes after it with no new entry is taken by none of the four", () => {
++    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a".repeat(5000) }, ["lib/CLAUDE.md"], ["lib/CLAUDE.md"], []);
++    closeEvent(ctx, "memory.1", "STOPPED", "");
++    assert.deepEqual(ctx.git.restores.flat(), []);
++    // A second return, now over the limit on that file: nothing to measure, so no retry and no restore.
++    ctx.state.close.open = ["memory.3"];
++    ctx.state.close.overruns.memory = 1;
++    closeEvent(ctx, "memory.3", "NONE", "");
++    assert.deepEqual(ctx.state.close.notes, ["- memory | stopped by the user"]);
++    assert.deepEqual(ctx.git.restores.flat(), []);
++  });
++
++  it("DoD.6: entering the step writers keeps the record length of that moment in record.json and adds no field to the state", () => {
++    const keys = Object.keys(freshClose(0)).sort();
++    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [record]: `${line("a.ts")}${line("b.ts")}`, [`${WORK}/review/tests.md`]: "" });
++    const ctx = fakeCtx({ fs, step: "tests" });
++    ctx.state.close.open = ["tests.1"];
++    closeEvent(ctx, "tests.1", "PASS", "");
++    assert.equal(ctx.state.close.step, "finalize");
++    assert.deepEqual(JSON.parse(fs.readText(kept) ?? "null"), { record: "s1", marks: { writers: 2 } });
++    assert.deepEqual(Object.keys(ctx.state.close).sort(), keys);
++  });
++
++  it("DoD.6 (R7): with no readable record.json only the files the writer's FILES: line named count, and nothing is kept", () => {
++    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a", "user/CLAUDE.md": "u" }, ["lib/CLAUDE.md", "user/CLAUDE.md"], [], [], false);
++    assert.equal(ctx.fs.exists(kept), false);
++    closeEvent(ctx, "memory.1", "STOPPED", "lib/CLAUDE.md");
++    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
++    assert.equal(ctx.fs.exists(kept), false);
++  });
++});
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-growth.test.ts b/tests/skills/spec-implementor/scripts/lib/build-growth.test.ts
+index 329d1705..85f6959f 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-growth.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-growth.test.ts
+@@ -1,13 +1,13 @@
+ /*
+  * Characterization of which paths the build measures: the memory-file pattern
+- * of memoryPaths (on a repo-relative path) and the `before` filter of
+- * memoryPaths and rulesPaths.
++ * of memoryPaths (on a repo-relative path), the `before` filter of
++ * memoryPaths and rulesPaths and the record filter of writerPaths.
+  */
+ 
+ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+-import { memoryPaths, rulesPaths } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-growth.ts";
+-import { fakeCtx, fakeGit } from "../../../../fake-ports.ts";
++import { memoryPaths, rulesPaths, writerPaths } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-growth.ts";
++import { fakeCtx, fakeFs, fakeGit, NAME, ROOT } from "../../../../fake-ports.ts";
+ 
+ // [path, a memory file of the build]
+ const TABLE: Array<[string, boolean]> = [
+@@ -52,3 +52,55 @@ describe("the before filter", () => {
+     assert.deepEqual(rulesPaths(ctx), [".claude/rules/viber/a.md"]);
+   });
+ });
++
++describe("writerPaths: the files a writer's step takes (R14)", () => {
++  const kept = `${ROOT}/.temp/viber/${NAME}/record.json`;
++  const record = `${ROOT}/.temp/viber/records/s1`;
++  const line = (path: string): string => `${ROOT}/${path}\n`;
++  const V = ".claude/rules/viber";
++
++  /** A record holding `early` when the step was entered and `late` after it; `withRecord` false leaves record.json out. */
++  function recorded(early: string[], late: string[], dirty: string[], before?: string[], withRecord = true) {
++    const fs = fakeFs(withRecord ? { [kept]: JSON.stringify({ record: "s1", marks: { writers: early.length } }), [record]: [...early, ...late].map(line).join("") } : {});
++    return fakeCtx({ fs, git: fakeGit(dirty), before });
++  }
++
++  it("R14.1: a memory file recorded since the entry or named by FILES: is taken, one recorded before the entry or by neither is not", () => {
++    const ctx = recorded(["b/CLAUDE.md"], ["a/CLAUDE.md"], ["a/CLAUDE.md", "b/CLAUDE.md", "c/CLAUDE.md", "d/CLAUDE.md"]);
++    assert.deepEqual(writerPaths(ctx, "memory", ["c/CLAUDE.md"]), ["a/CLAUDE.md", "c/CLAUDE.md"]);
++  });
++
++  it("R14.1: a path under .claude/rules/viber/ follows the same rule, one outside it is never taken", () => {
++    const ctx = recorded([`${V}/early.md`], [`${V}/late.md`, ".claude/rules/other.md"], [`${V}/early.md`, `${V}/late.md`, `${V}/named.md`, `${V}/user.md`, ".claude/rules/other.md"]);
++    assert.deepEqual(writerPaths(ctx, "rules", [`${V}/named.md`]), [`${V}/late.md`, `${V}/named.md`]);
++  });
++
++  it("R14.1: a file that is not a memory file is never taken, though recorded and named", () => {
++    const ctx = recorded([], ["README.md", "src/CLAUDE.local.md"], ["README.md", "src/CLAUDE.local.md"]);
++    assert.deepEqual(writerPaths(ctx, "memory", ["README.md", "src/CLAUDE.local.md"]), []);
++  });
++
++  it("R14.4: qa.md and qa.e2e.md of the run directory follow the same rule", () => {
++    const dir = "docs/_specs/run1";
++    const ctx = recorded([`${dir}/qa.md`], [`${dir}/qa.e2e.md`], [`${dir}/qa.md`, `${dir}/qa.e2e.md`, `${dir}/spec.md`]);
++    assert.deepEqual(writerPaths(ctx, "qa", [`${dir}/spec.md`]), [`${dir}/qa.e2e.md`]);
++    assert.deepEqual(writerPaths(ctx, "qa", [`${dir}/qa.md`]), [`${dir}/qa.md`, `${dir}/qa.e2e.md`]);
++  });
++
++  it("DoD.5: a file of before is taken whatever the record and FILES: say", () => {
++    const ctx = recorded([], ["src/CLAUDE.md", "lib/CLAUDE.md"], ["src/CLAUDE.md", "lib/CLAUDE.md"], ["src/CLAUDE.md"]);
++    assert.deepEqual(writerPaths(ctx, "memory", ["src/CLAUDE.md"]), ["lib/CLAUDE.md"]);
++  });
++
++  it("DoD.6 (R7): with no readable record.json only the files FILES: named count", () => {
++    const ctx = recorded([], [], ["a/CLAUDE.md", "b/CLAUDE.md"], undefined, false);
++    assert.deepEqual(writerPaths(ctx, "memory", ["b/CLAUDE.md"]), ["b/CLAUDE.md"]);
++    assert.deepEqual(writerPaths(ctx, "memory", []), []);
++  });
++
++  it("DoD.6: a record never marked at the entry of the step records nothing since", () => {
++    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [record]: line("a/CLAUDE.md") });
++    const ctx = fakeCtx({ fs, git: fakeGit(["a/CLAUDE.md"]) });
++    assert.deepEqual(writerPaths(ctx, "memory", []), []);
++  });
++});
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index 454e6429..562d9795 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -420,7 +420,9 @@
+  *                       or posted to the issue, `- <memory|rules|qa> | stopped by
+  *                       the user` is noted and its paths are restored to HEAD,
+  *                       none of `before`: the memory nodes, the rules, and
+- *                       <spec dir>/qa.md and qa.e2e.md. The other writers finish
++ *                       <spec dir>/qa.md and qa.e2e.md, each by that same rule
++ *                       (recorded since the entry of the step or named by the
++ *                       `FILES:` line of its return). The other writers finish
+  *                       as usual and the extensions follow the last return. A
+  *                       stopped writer alone leaves the run clean.
+  *                       The word `STOPPED` of an extension (`ext.<name>.`; the
+@@ -448,7 +450,23 @@
+  *                       A file of `before` is the user's: never measured,
+  *                       listed as `W`, restored, removed or committed; a
+  *                       reported one is noted as not committed and its edit
+- *                       stays in the tree. The same holds for rules.
++ *                       stays in the tree. The same holds for rules. Of the
++ *                       memory files and the paths under .claude/rules/viber/
++ *                       that differ from HEAD and are none of `before`, a
++ *                       writer's step takes only the run's files (R14,
++ *                       `writerPaths` of lib/build-growth.ts): those the hook
++ *                       recorded after the step `writers` was entered (the
++ *                       record length of that moment kept in `<root>/.temp/
++ *                       viber/<name>/record.json`, never in `state.json`; a
++ *                       retry carrying `take off:` counts from that same
++ *                       entry) or that a `FILES:` line of that writer's return
++ *                       named. The growth measure, the `W` lines of a retry,
++ *                       the restore after a second overrun and the restore
++ *                       after a stop take no other file: a file the user edited
++ *                       meanwhile, one the record held before the entry that
++ *                       changes with no new entry, stays as it is. With no
++ *                       readable record only the files a `FILES:` line named
++ *                       count.
+  *              rules  : beside memory, not with `build.rules: false`. A
+  *                       changed path that a rule under .claude/rules/ covers
+  *                       (its `paths:` globs, lib/build-rules.ts) sends the
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-close.ts b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+index f9621ae5..66ad2852 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+@@ -14,9 +14,9 @@ import { fixText, readFindings } from "./build-findings.ts";
+ import { hintLines } from "./build-hint.ts";
+ import { readFiles } from "./build-tasks.ts";
+ import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
+-import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "./build-growth.ts";
++import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
+ import { VIBER_DIR, matchingRules } from "./build-rules.ts";
+-import { commitRun, decisionsOf, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, ownDirty, phaseLeftLine, rel, runLeftOf, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
++import { commitRun, decisionsOf, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, phaseLeftLine, rel, runLeftOf, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
+ 
+ // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
+ const MAX_REPAIRS = 2;
+@@ -81,8 +81,8 @@ interface Limited {
+   name: "memory" | "rules";
+   agent: string;
+   limit: number;
+-  /** The paths it may write that differ from HEAD, none of `before`: measured, listed on a retry, restored. */
+-  paths: (ctx: Ctx) => string[];
++  /** The paths it wrote that differ from HEAD, none of `before` (R14: recorded since the step was entered, or the `named` of its `FILES:` line): measured, listed on a retry, restored. */
++  paths: (ctx: Ctx, named: string[]) => string[];
+   /** Its notes file in the work directory and the note line that heads its lines in the outcome. */
+   notes: string;
+   header: string;
+@@ -100,7 +100,7 @@ const MEMORY: Limited = {
+   name: "memory",
+   agent: "viber:memory-writer",
+   limit: MEMORY_LIMIT,
+-  paths: memoryPaths,
++  paths: (ctx, named) => writerPaths(ctx, "memory", named),
+   notes: "suggest.md",
+   // The suggestions reach the outcome whatever becomes of the writes.
+   header: "- memory | suggested for the root CLAUDE.md:",
+@@ -114,7 +114,7 @@ const RULES: Limited = {
+   name: "rules",
+   agent: "viber:rules-writer",
+   limit: RULES_LIMIT,
+-  paths: rulesPaths,
++  paths: (ctx, named) => writerPaths(ctx, "rules", named),
+   notes: "rules.md",
+   // The notes reach the outcome whatever the return.
+   header: "- rules | notes:",
+@@ -126,9 +126,9 @@ const RULES: Limited = {
+   hook: (ctx, paths) => removeEmptied(ctx, paths),
+ };
+ 
+-/** Sends a limited writer; `over`, the bytes of a first overrun, makes it the retry, its earlier writes listed as `W`, none of `before`. */
+-function sendLimited(ctx: Ctx, writer: Limited, over = 0): void {
+-  changes(ctx, LIST[writer.name], over > 0 ? writer.paths(ctx) : []);
++/** Sends a limited writer; `over`, the bytes of a first overrun, makes it the retry, its earlier writes (the record since the entry of the step and `named`) listed as `W`, none of `before`. */
++function sendLimited(ctx: Ctx, writer: Limited, over = 0, named: string[] = []): void {
++  changes(ctx, LIST[writer.name], over > 0 ? writer.paths(ctx, named) : []);
+   ctx.fs.remove(`${ctx.work}/${writer.notes}`);
+   send(ctx, writer.agent, writer.name, [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])]);
+ }
+@@ -304,6 +304,8 @@ function enter(ctx: Ctx, step: Step): void {
+   } else if (step === "writers") {
+     // Entered afresh, a resume too: the writes of an earlier try stay in the tree and count toward the limits; the files of `before` never count.
+     close.overruns = { memory: 0, rules: 0 };
++    // The record length of this moment (D8): the writers take only the files recorded after it, a retry counting from here too.
++    markRecord(ctx.fs, ctx.root, ctx.name, "writers");
+     const yaml = ctx.fs.readText(configPath(ctx.root));
+     const listed = changes(ctx);
+     // No change: no memory writer. `build.rules: false` or no matching rule: no rules writer. `build.qa` other than `true`: no QA writer.
+@@ -490,7 +492,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
+ function trioEvent(ctx: Ctx, id: string, word: string, files: string): void {
+   // A return awaited under a state written before the joint step: its counters start here.
+   ctx.state.close.overruns ??= { memory: 0, rules: 0 };
+-  if (word === "STOPPED") return stoppedWriter(ctx, id);
++  if (word === "STOPPED") return stoppedWriter(ctx, id, files);
+   if (id.startsWith("memory."))limitedEvent(ctx, MEMORY, word, files);
+   else if (id.startsWith("rules.")) limitedEvent(ctx, RULES, word, files);
+   else if (word === "WRITTEN") {
+@@ -507,10 +509,9 @@ function trioEvent(ctx: Ctx, id: string, word: string, files: string): void {
+  * The user stopped a writer of the trio: whatever it reported is ignored, nothing is committed or posted, its paths
+  * (the memory nodes, the rules, `qa.md` and `qa.e2e.md` beside the spec), none of `before`, are restored to HEAD.
+  */
+-function stoppedWriter(ctx: Ctx, id: string): void {
++function stoppedWriter(ctx: Ctx, id: string, files: string): void {
+   const name = id.slice(0, id.indexOf("."));
+-  const dir = rel(ctx, ctx.specDir);
+-  const paths = name === "memory" ? memoryPaths(ctx) : name === "rules" ? rulesPaths(ctx) : ownDirty(ctx, [`${dir}/qa.md`, `${dir}/qa.e2e.md`]);
++  const paths = writerPaths(ctx, name === "memory" || name === "rules" ? name : "qa", readFiles(ctx, files).paths);
+   note(ctx, `- ${name} | stopped by the user`);
+   if (!ctx.git.restore(ctx.root, paths)) note(ctx, `- ${name} | restore to HEAD failed, the files are left in the tree`);
+ }
+@@ -521,12 +522,12 @@ function limitedEvent(ctx: Ctx, writer: Limited, word: string, value: string): v
+   const name = writer.name;
+   const noted = under(ctx.fs.readText(`${ctx.work}/${writer.notes}`) ?? "");
+   if (noted.length > 0) note(ctx, writer.header, ...noted);
+-  const paths = writer.paths(ctx);
++  const paths = writer.paths(ctx, readFiles(ctx, value).paths);
+   const over = growthOf(ctx, paths) - writer.limit;
+   if (over > 0 && close.overruns[name] === 0) {
+     close.overruns[name] = 1;
+     note(ctx, `- ${name} | ${over} bytes over the limit, the writer dispatched once more`);
+-    return sendLimited(ctx, writer, over);
++    return sendLimited(ctx, writer, over, readFiles(ctx, value).paths);
+   }
+   if (over > 0) {
+     note(ctx, `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, any the user changed before the run left as they are`);
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-growth.ts b/viber/skills/spec-implementor/scripts/lib/build-growth.ts
+index e2f46522..5388ac1d 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-growth.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-growth.ts
+@@ -7,7 +7,8 @@
+ 
+ import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
+ import { VIBER_DIR } from "./build-rules.ts";
+-import { ownDirty, type Ctx } from "./build-state.ts";
++import { recordedSince } from "./build-record.ts";
++import { ownDirty, rel, type Ctx } from "./build-state.ts";
+ 
+ // The bytes of net growth one build may add to the memory: a constant, not configurable.
+ export const MEMORY_LIMIT = 300;
+@@ -23,6 +24,19 @@ export function rulesPaths(ctx: Ctx): string[] {
+   return ownDirty(ctx, [VIBER_DIR]);
+ }
+ 
++/**
++ * The paths of a writer's step (R14): of the dirty ones outside `before` (the memory files, the paths under VIBER_DIR, or
++ * qa.md and qa.e2e.md of the run directory) only those the hook recorded since the step `writers` was entered (D8) or that
++ * `named`, the paths of that writer's `FILES:` line, name. With no readable record only `named` count. memoryPaths and
++ * rulesPaths stay as they are: the Simple flow calls them with a context that holds no record.
++ */
++export function writerPaths(ctx: Ctx, kind: "memory" | "rules" | "qa", named: string[]): string[] {
++  const dir = rel(ctx, ctx.specDir);
++  const dirty = kind === "memory" ? memoryPaths(ctx) : kind === "rules" ? rulesPaths(ctx) : ownDirty(ctx, [`${dir}/qa.md`, `${dir}/qa.e2e.md`]);
++  const mine = new Set([...recordedSince(ctx.fs, ctx.root, ctx.name, "writers"), ...named]);
++  return dirty.filter((path) => mine.has(path));
++}
++
+ /** The net growth in bytes of the paths against HEAD. */
+ export function growthOf(ctx: Ctx, paths: string[]): number {
+   let net = 0;

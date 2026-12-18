@@ -213,7 +213,8 @@ describe("a stopped writer of the trio", () => {
     const ctx = awaiting("qa.2", { [`${DIR}/qa.md`]: "q", [`${DIR}/qa.e2e.md`]: "e" }, [`${DIR}/qa.md`, `${DIR}/qa.e2e.md`], {});
     ctx.state.close.open = ["qa.2", "memory.1"];
     ctx.issue = "7";
-    closeEvent(ctx, "qa.2", "STOPPED", `${DIR}/qa.md`);
+    // Changed on purpose: R14.4, a file is restored only when the record or the FILES: line names it, so the line names both.
+    closeEvent(ctx, "qa.2", "STOPPED", `${DIR}/qa.md, ${DIR}/qa.e2e.md`);
     assert.deepEqual(ctx.state.close.notes, ["- qa | stopped by the user"]);
     assert.deepEqual(ctx.git.restores, [[`${DIR}/qa.md`, `${DIR}/qa.e2e.md`]]);
     assert.deepEqual(ctx.git.commits, []);
@@ -1403,5 +1404,134 @@ describe("the three END sentences of the final test run's lists", () => {
     const report = "- Missing | unit | none named\n- Not started | tests/Api | Docker is off\n- Not started | tests/Api | Docker is off\n";
     assert.deepEqual(missingOf(report), ["unit"]);
     assert.deepEqual(notStartedOf(report), ["tests/Api | Docker is off"]);
+  });
+});
+
+describe("the files a writer's step takes (R14)", () => {
+  const kept = `${ROOT}/.temp/viber/run1/record.json`;
+  const record = `${ROOT}/.temp/viber/records/s1`;
+  const line = (path: string): string => `${ROOT}/${path}\n`;
+  const DIR = "docs/_specs/run1";
+
+  /** A context awaiting `id`: the record held `early` when the step `writers` was entered and holds `late` since. */
+  function recorded(id: string, files: Record<string, string>, dirty: string[], early: string[], late: string[], withRecord = true) {
+    const fs = fakeFs({
+      ...Object.fromEntries(Object.entries(files).map(([path, text]) => [path.startsWith("/") ? path : `${ROOT}/${path}`, text])),
+      ...(withRecord ? { [kept]: JSON.stringify({ record: "s1", marks: { writers: early.length } }), [record]: [...early, ...late].map(line).join("") } : {}),
+    });
+    const git = fakeGit(dirty);
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs, git, step: "writers" });
+    ctx.state.close.open = [id, "qa.2"];
+    ctx.state.close.seq = 2;
+    return ctx;
+  }
+
+  it("R14.1: the growth measure counts no byte of a memory file neither recorded since the entry nor named", () => {
+    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a".repeat(100), "user/CLAUDE.md": "u".repeat(5000) }, ["lib/CLAUDE.md", "user/CLAUDE.md"], [], ["lib/CLAUDE.md"]);
+    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
+    assert.deepEqual(ctx.state.close.overruns, { memory: 0, rules: 0 });
+    assert.deepEqual(ctx.out, []);
+    assert.deepEqual(ctx.git.commits, [{ message: "docs(viber): project memory", paths: ["lib/CLAUDE.md", ...RUN_FILES] }]);
+  });
+
+  it("R14.1: the same for the rules", () => {
+    const ctx = recorded("rules.1", { [`${V}/a.md`]: "a".repeat(100), [`${V}/user.md`]: "u".repeat(5000) }, [`${V}/a.md`, `${V}/user.md`], [], [`${V}/a.md`]);
+    closeEvent(ctx, "rules.1", "UPDATED", `${V}/a.md`);
+    assert.deepEqual(ctx.state.close.overruns, { memory: 0, rules: 0 });
+    assert.deepEqual(ctx.out, []);
+  });
+
+  it("R14.2: the W lines of a retry name the files recorded since the entry or named, none the user edited", () => {
+    const ctx = recorded(
+      "memory.1",
+      { "lib/CLAUDE.md": "a".repeat(700), "src/CLAUDE.md": "b".repeat(50), "user/CLAUDE.md": "u".repeat(5000) },
+      ["lib/CLAUDE.md", "src/CLAUDE.md", "user/CLAUDE.md"],
+      [],
+      ["lib/CLAUDE.md"],
+    );
+    closeEvent(ctx, "memory.1", "UPDATED", "src/CLAUDE.md");
+    assert.deepEqual(ctx.state.close.overruns, { memory: 1, rules: 0 });
+    assert.equal(ctx.fs.readText(`${WORK}/memory-changes.md`), "M\tlib/x.ts\nW\tlib/CLAUDE.md\nW\tsrc/CLAUDE.md\n");
+  });
+
+  it("R14.2: the retry counts from the entry of the step, not from its own dispatch", () => {
+    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a".repeat(700) }, ["lib/CLAUDE.md"], [], ["lib/CLAUDE.md"]);
+    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
+    // The retry is dispatched with the record unchanged: the file stays the run's, whatever its return names.
+    closeEvent(ctx, "memory.3", "UPDATED", "");
+    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
+  });
+
+  it("R14.3: the restore after a second overrun leaves a dirty file neither recorded since the entry nor named as it is", () => {
+    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a".repeat(700), "user/CLAUDE.md": "u".repeat(5000) }, ["lib/CLAUDE.md", "user/CLAUDE.md"], [], ["lib/CLAUDE.md"]);
+    ctx.state.close.overruns.memory = 1;
+    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
+    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
+  });
+
+  it("R14.3: the same for the rules, a path named by FILES: counting with no record", () => {
+    const ctx = recorded("rules.1", { [`${V}/a.md`]: "a".repeat(300), [`${V}/user.md`]: "u".repeat(5000) }, [`${V}/a.md`, `${V}/user.md`], [], [], false);
+    ctx.state.close.overruns.rules = 1;
+    closeEvent(ctx, "rules.1", "UPDATED", `${V}/a.md`);
+    assert.deepEqual(ctx.git.restores, [[`${V}/a.md`]]);
+  });
+
+  it("R14.4: a stopped memory writer leaves a file neither recorded since the entry nor named as it is", () => {
+    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a", "user/CLAUDE.md": "u" }, ["lib/CLAUDE.md", "user/CLAUDE.md"], [], ["lib/CLAUDE.md"]);
+    closeEvent(ctx, "memory.1", "STOPPED", "");
+    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
+    assert.deepEqual(ctx.git.commits, []);
+  });
+
+  it("R14.4: a stopped rules writer takes the files its FILES: line names too", () => {
+    const ctx = recorded("rules.1", { [`${V}/a.md`]: "a", [`${V}/b.md`]: "b", [`${V}/user.md`]: "u" }, [`${V}/a.md`, `${V}/b.md`, `${V}/user.md`], [], [`${V}/a.md`]);
+    closeEvent(ctx, "rules.1", "STOPPED", `${V}/b.md`);
+    assert.deepEqual(ctx.git.restores, [[`${V}/a.md`, `${V}/b.md`]]);
+  });
+
+  it("R14.4: a stopped QA writer restores qa.md and qa.e2e.md only when an entry since the entry of the step names them", () => {
+    const ctx = recorded("qa.2", { [`${DIR}/qa.md`]: "q", [`${DIR}/qa.e2e.md`]: "e" }, [`${DIR}/qa.md`, `${DIR}/qa.e2e.md`], [`${DIR}/qa.e2e.md`], [`${DIR}/qa.md`]);
+    ctx.state.close.open = ["qa.2", "memory.1"];
+    closeEvent(ctx, "qa.2", "STOPPED", "");
+    assert.deepEqual(ctx.git.restores, [[`${DIR}/qa.md`]]);
+  });
+
+  it("R14.4: with no entry since the entry of the step naming them, a stopped QA writer restores neither", () => {
+    const ctx = recorded("qa.2", { [`${DIR}/qa.md`]: "q", [`${DIR}/qa.e2e.md`]: "e" }, [`${DIR}/qa.md`, `${DIR}/qa.e2e.md`], [], []);
+    ctx.state.close.open = ["qa.2", "memory.1"];
+    closeEvent(ctx, "qa.2", "STOPPED", "");
+    assert.deepEqual(ctx.git.restores.flat(), []);
+  });
+
+  it("DoD.5: a file the record held before the entry that changes after it with no new entry is taken by none of the four", () => {
+    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a".repeat(5000) }, ["lib/CLAUDE.md"], ["lib/CLAUDE.md"], []);
+    closeEvent(ctx, "memory.1", "STOPPED", "");
+    assert.deepEqual(ctx.git.restores.flat(), []);
+    // A second return, now over the limit on that file: nothing to measure, so no retry and no restore.
+    ctx.state.close.open = ["memory.3"];
+    ctx.state.close.overruns.memory = 1;
+    closeEvent(ctx, "memory.3", "NONE", "");
+    assert.deepEqual(ctx.state.close.notes, ["- memory | stopped by the user"]);
+    assert.deepEqual(ctx.git.restores.flat(), []);
+  });
+
+  it("DoD.6: entering the step writers keeps the record length of that moment in record.json and adds no field to the state", () => {
+    const keys = Object.keys(freshClose(0)).sort();
+    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [record]: `${line("a.ts")}${line("b.ts")}`, [`${WORK}/review/tests.md`]: "" });
+    const ctx = fakeCtx({ fs, step: "tests" });
+    ctx.state.close.open = ["tests.1"];
+    closeEvent(ctx, "tests.1", "PASS", "");
+    assert.equal(ctx.state.close.step, "finalize");
+    assert.deepEqual(JSON.parse(fs.readText(kept) ?? "null"), { record: "s1", marks: { writers: 2 } });
+    assert.deepEqual(Object.keys(ctx.state.close).sort(), keys);
+  });
+
+  it("DoD.6 (R7): with no readable record.json only the files the writer's FILES: line named count, and nothing is kept", () => {
+    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a", "user/CLAUDE.md": "u" }, ["lib/CLAUDE.md", "user/CLAUDE.md"], [], [], false);
+    assert.equal(ctx.fs.exists(kept), false);
+    closeEvent(ctx, "memory.1", "STOPPED", "lib/CLAUDE.md");
+    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
+    assert.equal(ctx.fs.exists(kept), false);
   });
 });

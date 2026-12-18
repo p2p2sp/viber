@@ -7,7 +7,8 @@
 
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { VIBER_DIR } from "./build-rules.ts";
-import { ownDirty, type Ctx } from "./build-state.ts";
+import { recordedSince } from "./build-record.ts";
+import { ownDirty, rel, type Ctx } from "./build-state.ts";
 
 // The bytes of net growth one build may add to the memory: a constant, not configurable.
 export const MEMORY_LIMIT = 300;
@@ -21,6 +22,19 @@ export function memoryPaths(ctx: Ctx): string[] {
 /** Every path of the work tree under VIBER_DIR that differs from HEAD, none of `before`: new and deleted ones included. */
 export function rulesPaths(ctx: Ctx): string[] {
   return ownDirty(ctx, [VIBER_DIR]);
+}
+
+/**
+ * The paths of a writer's step (R14): of the dirty ones outside `before` (the memory files, the paths under VIBER_DIR, or
+ * qa.md and qa.e2e.md of the run directory) only those the hook recorded since the step `writers` was entered (D8) or that
+ * `named`, the paths of that writer's `FILES:` line, name. With no readable record only `named` count. memoryPaths and
+ * rulesPaths stay as they are: the Simple flow calls them with a context that holds no record.
+ */
+export function writerPaths(ctx: Ctx, kind: "memory" | "rules" | "qa", named: string[]): string[] {
+  const dir = rel(ctx, ctx.specDir);
+  const dirty = kind === "memory" ? memoryPaths(ctx) : kind === "rules" ? rulesPaths(ctx) : ownDirty(ctx, [`${dir}/qa.md`, `${dir}/qa.e2e.md`]);
+  const mine = new Set([...recordedSince(ctx.fs, ctx.root, ctx.name, "writers"), ...named]);
+  return dirty.filter((path) => mine.has(path));
 }
 
 /** The net growth in bytes of the paths against HEAD. */

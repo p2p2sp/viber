@@ -420,7 +420,9 @@
  *                       or posted to the issue, `- <memory|rules|qa> | stopped by
  *                       the user` is noted and its paths are restored to HEAD,
  *                       none of `before`: the memory nodes, the rules, and
- *                       <spec dir>/qa.md and qa.e2e.md. The other writers finish
+ *                       <spec dir>/qa.md and qa.e2e.md, each by that same rule
+ *                       (recorded since the entry of the step or named by the
+ *                       `FILES:` line of its return). The other writers finish
  *                       as usual and the extensions follow the last return. A
  *                       stopped writer alone leaves the run clean.
  *                       The word `STOPPED` of an extension (`ext.<name>.`; the
@@ -448,7 +450,23 @@
  *                       A file of `before` is the user's: never measured,
  *                       listed as `W`, restored, removed or committed; a
  *                       reported one is noted as not committed and its edit
- *                       stays in the tree. The same holds for rules.
+ *                       stays in the tree. The same holds for rules. Of the
+ *                       memory files and the paths under .claude/rules/viber/
+ *                       that differ from HEAD and are none of `before`, a
+ *                       writer's step takes only the run's files (R14,
+ *                       `writerPaths` of lib/build-growth.ts): those the hook
+ *                       recorded after the step `writers` was entered (the
+ *                       record length of that moment kept in `<root>/.temp/
+ *                       viber/<name>/record.json`, never in `state.json`; a
+ *                       retry carrying `take off:` counts from that same
+ *                       entry) or that a `FILES:` line of that writer's return
+ *                       named. The growth measure, the `W` lines of a retry,
+ *                       the restore after a second overrun and the restore
+ *                       after a stop take no other file: a file the user edited
+ *                       meanwhile, one the record held before the entry that
+ *                       changes with no new entry, stays as it is. With no
+ *                       readable record only the files a `FILES:` line named
+ *                       count.
  *              rules  : beside memory, not with `build.rules: false`. A
  *                       changed path that a rule under .claude/rules/ covers
  *                       (its `paths:` globs, lib/build-rules.ts) sends the
