@@ -71,7 +71,7 @@ export interface Close {
   partial: boolean;
   /** The Critical findings of the final review, kept until its fix returns. */
   found: string[];
-  /** What leftOf gave when a fix coder was sent: a file it gives after the return and did not then is that coder's change. */
+  /** What leftOf gave when a fix coder was sent: a file it gives after the return and did not then is that coder's change only when the record holds an entry of it since that dispatch (R13). */
   left: string[];
   notes: string[];
   /** The lines under END. */
