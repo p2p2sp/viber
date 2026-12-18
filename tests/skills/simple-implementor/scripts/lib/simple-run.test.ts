@@ -909,9 +909,13 @@ describe("runSimple, a writer the user stopped", () => {
       return true;
     };
     const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [RULE] }, now: NOW });
-    const write = (path: string, text: string) => {
+    const record = `${ROOT}/.temp/viber/records/r1`;
+    /** An agent of the run writes the file: the hook records it. The user's edit is the same with `recorded` false. */
+    const write = (path: string, text: string, recorded = true) => {
       fs.writeText(`${ROOT}/${path}`, text);
       if (!git.dirtyPaths.includes(path)) git.dirtyPaths.push(path);
+      // Changed on purpose: the writers' steps take only the files an agent of the run wrote, so a writer's write is recorded as the hook does.
+      if (recorded) fs.writeText(record, `${fs.readText(record) ?? ""}${ROOT}/${path}\n`);
     };
     call("start", "r1");
     write("src/a.ts", "a");
@@ -929,7 +933,7 @@ describe("runSimple, a writer the user stopped", () => {
   it("a stopped memory writer: its files back to HEAD, the user's file left, none in the writers' commit, the note under ## Notes, the rules writer still awaited, the run closes in full", () => {
     const { fs, git, call, write } = atWriters();
     write("src/CLAUDE.md", "m");
-    write("docs/CLAUDE.md", "user, edited");
+    write("docs/CLAUDE.md", "user, edited", false);
     assert.equal(call("memory.5", "STOPPED", "src/CLAUDE.md").stdout, "TASKS\ncompleted | Update project memory\n\nWAIT\n");
     assert.deepEqual(git.restores, [["src/CLAUDE.md"]]);
     assert.ok(git.dirtyPaths.includes("docs/CLAUDE.md"));

@@ -15,7 +15,7 @@ import { VIBER_DIR, matchingRules } from "../../../spec-implementor/scripts/lib/
 import { buildTimeLine, markBuilt, nextPhase, phaseLeftLine, phasesOf, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
-import { changePaths, commitLine, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
+import { changePaths, commitLine, covers, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
 import { FIXED_AND_RAN, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import { applyReport, outcomeLines, type Lists } from "./simple-report.ts";
 import { listOf, TESTS_STOP } from "./simple-list.ts";
@@ -137,6 +137,9 @@ const recordedOf = (ctx: Ctx): string[] => (ctx.state.record === undefined ? [] 
 
 /** The run's paths an entry naming a directory covers: those a FILES: line named and those the hook recorded. */
 const writtenOf = (ctx: Ctx): string[] => [...lines(ctx.fs.readText(changedFile(ctx))), ...recordedOf(ctx)];
+
+/** The paths an agent of the run wrote: recorded by the hook, or named by a FILES: line (changed.md, the extensions' `WRITTEN`). */
+const reportedOf = (ctx: Ctx): string[] => [...writtenOf(ctx), ...ctx.state.written];
 
 /** The plan's own paths among `dirty`: a `Files:` entry of a stage sent so far, or the `Test:` path, equal to the path; a directory or glob entry names none. */
 function plannedOf(ctx: Ctx, dirty: string[]): string[] {
@@ -442,10 +445,15 @@ const entryText = (ctx: Ctx, path: string): string | null => (goneAtEntry(ctx, p
 /** True when a writer changed the path: a `kept` one against its entry snapshot, any other against HEAD. */
 const touched = (ctx: Ctx, path: string): boolean => !ctx.state.kept.includes(path) || ctx.fs.readText(`${ctx.root}/${path}`) !== entryText(ctx, path);
 
-/** The writer's files that changed since entering the writers step, none of `before`. */
+/**
+ * The writer's files that changed since entering the writers step, none of `before`, and that an agent of the run wrote:
+ * the hook recorded it or a FILES: line named it (a coder's, a writer's `UPDATED`, an extension's `WRITTEN`). A file
+ * the user edits in parallel and no agent of the run writes is never measured, listed as `W`, restored or committed.
+ */
 function writtenBy(ctx: Ctx, writer: Writer): string[] {
   const dirty = writer.paths(buildCtx(ctx)).map((path) => path.replaceAll("\\", "/"));
-  return [...new Set([...dirty, ...ctx.state.kept.filter(writer.owns)])].filter((path) => touched(ctx, path));
+  const run = reportedOf(ctx);
+  return [...new Set([...dirty, ...ctx.state.kept.filter(writer.owns)])].filter((path) => !ctx.state.before.includes(path) && covers(run, path) && touched(ctx, path));
 }
 
 /** The net growth of the paths since entering the writers step: against HEAD, less what each `kept` one had grown from HEAD by then. */
@@ -469,19 +477,21 @@ function sendWriter(ctx: Ctx, writer: Writer, over = 0): void {
   ctx.out.push({ head: `DISPATCH: ${writer.agent} | id: ${id}`, lines: [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])] });
 }
 
-/** The change list of the run, `<status>\t<path>` lines: what its commits hold, then what still differs from HEAD and is not in `before` or was reported by a coder. */
+/**
+ * The change list of the run, `<status>\t<path>` lines: what its commits hold, then the run's paths that still differ
+ * from HEAD: none of `before` and recorded by the hook, named by a FILES: line, named by the plan or handed to a commit;
+ * of `before`, only those the hook recorded or a FILES: line named. No other dirty path.
+ */
 function changeList(ctx: Ctx): string[] {
   const { state } = ctx;
-  const reported = lines(ctx.fs.readText(changedFile(ctx)));
   const status = (path: string): string => (!ctx.fs.exists(`${ctx.root}/${path}`) ? "D" : ctx.git.sizeAtHead(ctx.root, path) === null ? "A" : "M");
   const committed = lines(ctx.git.changes(ctx.root, state.base));
   const held = committed.flatMap((line) => line.split("\t").slice(1));
-  const dirty = ctx.git
-    .dirty(ctx.root, ["."])
-    .map((path) => path.replaceAll("\\", "/"))
-    .filter((path) => !path.startsWith(".temp/") && !held.includes(path) && (!state.before.includes(path) || reported.includes(path)))
-    .map((path) => `${status(path)}\t${path}`);
-  return [...committed, ...dirty];
+  const dirty = runDirty(ctx.git.dirty(ctx.root, ["."])).filter((path) => !held.includes(path));
+  const reported = reportedOf(ctx);
+  const own = [...state.handed, ...plannedOf(ctx, dirty)];
+  const run = dirty.filter((path) => covers(reported, path) || (!state.before.includes(path) && covers(own, path)));
+  return [...committed, ...run.map((path) => `${status(path)}\t${path}`)];
 }
 
 /**
@@ -540,6 +550,8 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
   }
   const noted = under(ctx.fs.readText(`${ctx.dir}/${writer.notes}`) ?? "");
   if (noted.length > 0) note(writer.header, ...noted);
+  // The files it reported are the run's, as a coder's: measured, restored and committed even when the hook recorded none.
+  if (word === "UPDATED") addChanged(ctx, value);
   const build = buildCtx(ctx);
   const paths = writtenBy(ctx, writer);
   const over = growthSinceEntry(ctx, paths) - writer.limit;

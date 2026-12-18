@@ -116,9 +116,13 @@
  *                      <base> HEAD` (what the commits of the run hold, both
  *                      paths of a rename), then one `<status>\t<path>` line a
  *                      repo-relative path, none of those, that differs from
- *                      HEAD on entering the writers step and is either not in
- *                      `before` or named in some coder return's FILES, never
- *                      one under .temp/; <status> `A` (HEAD lacks it), `D`
+ *                      HEAD on entering the writers step and is the run's:
+ *                      not in `before` and recorded by the hook, named by a
+ *                      FILES (changed.md, an extension's `WRITTEN`), named by
+ *                      the plan or handed to a commit block; or in `before`
+ *                      and recorded by the hook or named by a FILES (an entry
+ *                      naming a directory covers the paths below it). No
+ *                      other dirty path, never one under .temp/; <status> `A` (HEAD lacks it), `D`
  *                      (gone from disk) or `M`. On a retry, a `W\t<path>`
  *                      line follows for each of that writer's earlier writes
  *                      (see limits).
@@ -187,7 +191,8 @@
  *                      are gathered, a test once (the first entry kept); kept in
  *                      state.json as `missing`, `notStarted`, `judged`.
  *            <dir>/changed.md : one repo-relative path a line: the FILES of
- *                      every awaited coder return so far, each once, `\`
+ *                      every awaited coder return so far and of each writer's
+ *                      `UPDATED`, each once, `\`
  *                      turned to `/`, a <root>/ prefix cut, paths under .temp/
  *                      dropped. Written empty on `start`.
  *            <dir>/blocked/<key>.md : not written by the script: the file a
@@ -502,7 +507,14 @@
  *                       finalizer. A run with a step that did not finish
  *                       sends none.
  *              protect: `before` is never the writers': never measured,
- *                       listed as `W`, restored or removed.
+ *                       listed as `W`, restored or removed. The writer's
+ *                       files are only those an agent of the run wrote: the
+ *                       hook recorded them or a FILES (changed.md, which takes
+ *                       a writer's `UPDATED` too, an extension's `WRITTEN`)
+ *                       named them; a memory or rules file the user edits in
+ *                       parallel and no agent of the run writes is never
+ *                       measured, listed as `W`, restored or committed.
+ *                       `kept` is taken as before, whoever changed its files.
  *              limits : on each return, the net growth in bytes since
  *                       entering the writers step of the writer's files, none
  *                       of `before`: the memory files (300) or the files under
@@ -531,7 +543,8 @@
  *                       the next step follows its return, or the `DONE` at
  *                       once when it holds no path. After the finalizer: the
  *                       files a writer changed since entering the writers
- *                       step and may write, none of `before`, then the paths
+ *                       step and may write, none of `before`, an agent of the
+ *                       run wrote (see protect), then the paths
  *                       the extensions reported that differ from HEAD, then
  *                       the outcome and its prototype.html. A path holding
  *                       a blank, a comma or an apostrophe is in none: the

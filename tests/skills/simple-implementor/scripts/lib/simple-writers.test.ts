@@ -51,9 +51,14 @@ function run(opts: { before?: string[]; files?: string[]; disk?: Record<string, 
     const review = commits(call(/id: (tests\.\d+)/.exec(tests)![1], "DONE").stdout, made);
     return call(/id: (review\.\d+)/.exec(review)![1], "FOUND", "1 0").stdout;
   };
+  /** The user edits the file in parallel: no agent of the run wrote it, the hook records nothing. */
+  const edit = (path: string, text: string) => {
+    fs.writeText(`${ROOT}/${path}`, text);
+    if (!git.dirtyPaths.includes(path)) git.dirtyPaths.push(path);
+  };
   /** Answers the finalizer and every commit block of `out` and the ones that follow, up to END; no commit is made. */
   const end = (out: string): string => commits(out, false);
-  return { fs, git, call, write, close, end };
+  return { fs, git, call, write, edit, commits, close, end };
 }
 
 const bothRules = { files: [RULE], disk: { [`${ROOT}/${RULE}`]: RULE_TEXT } };
@@ -94,10 +99,43 @@ describe("runSimple writers", () => {
   });
 
   // Changed on purpose: the stages are committed before the writers run, so their list opens with what those commits hold.
-  it("the change list opens with what the commits of the run hold, then what still differs from HEAD", () => {
-    const { fs, close } = run();
-    close("src/a.ts, src/b.ts", ["src/a.ts", "src/b.ts", "stray.ts"]);
-    assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tsrc/a.ts\nA\tsrc/b.ts\nA\tstray.ts\n");
+  it("the change list opens with what the commits of the run hold, then the run's paths that still differ from HEAD, no other dirty path", () => {
+    const { fs, call, write, edit, commits } = run();
+    call("start", "r1");
+    write("src/a.ts", "x");
+    write("src/b.ts", "x");
+    // Changed on purpose: a file the user edits in parallel is no path of the run, so neither a commit nor the list takes it.
+    edit("stray.ts", "x");
+    const tests = commits(call("stage1.1", "DONE", "src/a.ts, src/b.ts").stdout, true);
+    // Left in the tree by the test run: recorded by the hook, not committed.
+    write("src/c.ts", "x");
+    const review = call(/id: (tests\.\d+)/.exec(tests)![1], "DONE").stdout;
+    call(/id: (commit\.\d+)/.exec(review)![1], "DONE");
+    call("review.5", "FOUND", "1 0");
+    assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tsrc/a.ts\nA\tsrc/b.ts\nA\tsrc/c.ts\n");
+  });
+
+  it("a memory file the user edits in parallel and no agent of the run writes is never measured, listed as W, restored or committed", () => {
+    const { fs, git, call, write, edit, close, end } = run();
+    close("src/a.ts", ["src/a.ts"]);
+    edit("docs/CLAUDE.md", "u".repeat(900));
+    write("src/CLAUDE.md", "m".repeat(400));
+    const back = call("memory.5", "UPDATED", "src/CLAUDE.md").stdout;
+    // 400 bytes of the writer's own node, 100 over the limit of 300: the user's 900 bytes count nothing.
+    assert.match(back, /take off: 100 bytes\n$/);
+    assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tsrc/a.ts\nW\tsrc/CLAUDE.md\n");
+    const out = end(call("memory.6", "UPDATED", "src/CLAUDE.md").stdout);
+    assert.deepEqual(git.restores, [["src/CLAUDE.md"]]);
+    assert.equal(fs.readText(`${ROOT}/docs/CLAUDE.md`), "u".repeat(900));
+    assert.match(out, /\nLeft uncommitted, written by no agent of this run: docs\/CLAUDE\.md\n$/);
+  });
+
+  it("a node the writer reported and the hook did not record is the run's: measured and committed", () => {
+    const { call, edit, close } = run();
+    close("src/a.ts", ["src/a.ts"]);
+    edit("src/CLAUDE.md", "m");
+    assert.match(call("memory.5", "UPDATED", "src/CLAUDE.md").stdout, /DISPATCH: viber:finalizer \| id: finalize\.6\n/);
+    assert.equal(call("finalize.6", "DONE").stdout, `SKILL: viber:commit | id: commit.7\nsrc/CLAUDE.md ${OUTCOME}\n`);
   });
 
   it("build.rules: false: no rules writer though a rule matches", () => {
@@ -164,9 +202,10 @@ describe("runSimple writers", () => {
     // Changed on purpose: the writers' commit holds the writer's node and the outcome alone: not the coder's untouched one, not the user's.
     assert.match(sent, /^SKILL: viber:commit \| id: commit\.8\nsrc\/CLAUDE\.md docs\/specs\/2026-11-28-15-04-05_only\/outcome\.md\n$/);
     const out = end(sent);
+    // Changed on purpose: the writer's FILES named the user's file, so END names it as changed before the run too; it is still never committed.
     assert.match(
       out,
-      /\n- memory \| updated \| src\/CLAUDE\.md, lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the final test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md, src\/CLAUDE\.md\n$/,
+      /\n- memory \| updated \| src\/CLAUDE\.md, lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the final test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md, src\/CLAUDE\.md\nLeft uncommitted, changed before the run too: docs\/CLAUDE\.md\n$/,
     );
   });
 
