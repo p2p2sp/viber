@@ -14,12 +14,12 @@ Build the plan by relaying between `build.sh` and the agents it names. The scrip
 ## Calls
 
 ```
-"${CLAUDE_SKILL_DIR}/scripts/build.sh" "<plan>" start
+"${CLAUDE_SKILL_DIR}/scripts/build.sh" "<plan>" start "${CLAUDE_SESSION_ID}"
 "${CLAUDE_SKILL_DIR}/scripts/build.sh" "<plan>" "<id>" "<WORD>" "<FILES>"
 ```
 
 - Run each call as that one line, every argument double-quoted, nothing chained, one call a message with no other tool call beside it.
-- `start`: the first call, once.
+- `start`: the first call, once; its last argument is the session id `${CLAUDE_SESSION_ID}`, the record id.
 - After an agent returns, one call for it: `<id>` is the `id:` of the block that sent it, `<WORD>` the word after `STATUS:` or `VERDICT:` in its return, `LOST` when it holds neither line and no interim note.
 - An interim return is a completion notification whose note reads `This agent stopped with background work of its own still running.` and says the result below may be interim.
   - It holds a `STATUS:` or `VERDICT:` line: final; its one call is made at once.

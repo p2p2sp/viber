@@ -1,0 +1,392 @@
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+index f6ab8601..6073c9dc 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+@@ -251,6 +251,22 @@ describe("a stopped writer of the trio", () => {
+   });
+ });
+ 
++describe("the record at END", () => {
++  const kept = `${ROOT}/.temp/viber/run1/record.json`;
++  const record = `${ROOT}/.temp/viber/records/s1`;
++
++  it("R2: the call that prints END leaves no record file of the kept id, read from record.json before .temp/viber/<name> is removed", () => {
++    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [record]: `${ROOT}/src/a.ts\n`, [`${ROOT}/.temp/viber/records/s2`]: "" });
++    const ctx = fakeCtx({ fs, step: "finalize" });
++    ctx.state.close.open = ["finalize.1"];
++    closeEvent(ctx, "finalize.1", "DONE", "");
++    assert.equal(ctx.state.close.step, "end");
++    assert.equal(fs.exists(record), false);
++    assert.equal(fs.exists(kept), false);
++    assert.equal(fs.exists(`${ROOT}/.temp/viber/records/s2`), true);
++  });
++});
++
+ describe("a stopped extension", () => {
+   const YAML = "build:\n  extensions:\n    alpha:\n      parallel: true\n    beta:\n      parallel: true\n    gamma:\n";
+   const agents = Object.fromEntries(["alpha", "beta", "gamma"].map((name) => [`${ROOT}/.claude/agents/${name}.md`, "agent"]));
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-record.test.ts b/tests/skills/spec-implementor/scripts/lib/build-record.test.ts
+new file mode 100644
+index 00000000..f0fb32f6
+--- /dev/null
++++ b/tests/skills/spec-implementor/scripts/lib/build-record.test.ts
+@@ -0,0 +1,56 @@
++/*
++ * The session record of a Full flow run at its seam: what `start` opens and what the record file of the kept id
++ * becomes. Titles name the rule each test pins.
++ */
++
++import assert from "node:assert/strict";
++import { describe, it } from "node:test";
++import { beginRecord, endRecord, keptRecord, recordPath } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-record.ts";
++import { recordFile } from "../../../../../viber/scripts/lib/session-record.ts";
++import { fakeFs, NAME, ROOT } from "../../../../fake-ports.ts";
++
++const kept = `${ROOT}/.temp/viber/${NAME}/record.json`;
++const file = (id: string): string => `${ROOT}/.temp/viber/records/${id}`;
++
++describe("build-record", () => {
++  it("R6.2: a start that finds no kept id opens an empty record for its id", () => {
++    const fs = fakeFs({ [file("s1")]: "/r/old.ts\n" });
++    assert.equal(beginRecord(fs, ROOT, NAME, "s1"), null);
++    assert.equal(fs.readText(file("s1")), "");
++    assert.equal(keptRecord(fs, ROOT, NAME), "s1");
++  });
++
++  it("R6.1: a start with the kept id whose record file is gone opens an empty record for it", () => {
++    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }) });
++    assert.equal(fs.exists(file("s1")), false);
++    assert.equal(beginRecord(fs, ROOT, NAME, "s1"), null);
++    assert.equal(fs.readText(file("s1")), "");
++  });
++
++  it("R2: record.json keeps the id, in the file beside the lock", () => {
++    const fs = fakeFs();
++    beginRecord(fs, ROOT, NAME, "s1");
++    assert.equal(recordPath(ROOT, NAME), kept);
++    assert.deepEqual(JSON.parse(fs.readText(kept) ?? "null"), { record: "s1" });
++  });
++
++  it("R3.3: a record that cannot be written is refused with one line and keeps no id", () => {
++    const fs = fakeFs();
++    fs.writeText = () => false;
++    assert.equal(beginRecord(fs, ROOT, NAME, "s1"), `build.sh: cannot write ${recordFile(ROOT, "s1")}`);
++    assert.equal(fs.exists(kept), false);
++  });
++
++  it("R2: END closes the record of the kept id", () => {
++    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [file("s1")]: "/r/a.ts\n", [file("s2")]: "" });
++    endRecord(fs, ROOT, NAME);
++    assert.equal(fs.exists(file("s1")), false);
++    assert.equal(fs.exists(file("s2")), true);
++  });
++
++  it("R2: END with no kept id removes no record", () => {
++    const fs = fakeFs({ [file("s1")]: "" });
++    endRecord(fs, ROOT, NAME);
++    assert.equal(fs.exists(file("s1")), true);
++  });
++});
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-run.test.ts b/tests/skills/spec-implementor/scripts/lib/build-run.test.ts
+index 909ae46b..fce98341 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-run.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-run.test.ts
+@@ -1,20 +1,22 @@
+ /*
+- * Characterization of the config read of runBuild: the `directories` names in
+- * the refusal of a run archived by a call that died in the archive commit.
++ * Characterization of runBuild: the `directories` names in the refusal of a run
++ * archived by a call that died in the archive commit, the plan argument, and the
++ * record id `start` takes and the session record it opens.
+  */
+ 
+ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+ import { planArgument, runBuild } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-run.ts";
+-import { fakeFs, fakeGh, fakeGit, ROOT } from "../../../../fake-ports.ts";
++import { fakeFs, fakeGh, fakeGit, NAME, ROOT, WORK } from "../../../../fake-ports.ts";
+ 
+ function archived(yaml: string | null, runs: string, specifications: string) {
+   const fs = fakeFs({ [`${ROOT}/plan.md`]: `Spec: docs/${runs}/run1/spec.md\n\n# Plan\n`, [`${ROOT}/docs/${specifications}/run1/spec.md`]: "spec" });
+   if (yaml !== null) fs.writeText(`${ROOT}/.claude/viber.yml`, yaml);
+   const git = fakeGit([`docs/${runs}/run1/outcome.md`]);
+-  return runBuild(["plan.md", "start"], ROOT, { fs, git, gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
++  return runBuild(["plan.md", "start", "s1"], ROOT, { fs, git, gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
+ }
+ 
++// Changed on purpose: `start` takes the record id (R1), so every start call of these tests hands one.
+ describe("runBuild", () => {
+   it("reads directories from <root>/.claude/viber.yml", () => {
+     assert.deepEqual(archived("directories:\n  runs: open-runs\n  specifications: done\n", "open-runs", "done"), {
+@@ -33,7 +35,7 @@ describe("runBuild", () => {
+   it("reads the plan path from a 'Plan:' line of the argument", () => {
+     const run = (plan: string) => {
+       const fs = fakeFs({ [`${ROOT}/plan.md`]: "Spec: docs/_specs/run1/spec.md\n\n# Plan\n", [`${ROOT}/docs/specs/run1/spec.md`]: "spec" });
+-      return runBuild([plan, "start"], ROOT, { fs, git: fakeGit(["docs/_specs/run1/outcome.md"]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } }).stderr;
++      return runBuild([plan, "start", "s1"], ROOT, { fs, git: fakeGit(["docs/_specs/run1/outcome.md"]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } }).stderr;
+     };
+     const read = run("plan.md");
+     assert.equal(run("Spec: docs/_specs/run1/spec.md Plan: plan.md Issue: #7"), read);
+@@ -43,17 +45,67 @@ describe("runBuild", () => {
+   // A session once passed the spec and plan paths bare, with no field: the plan is the word holding a `Spec:` line.
+   it("reads the plan from bare paths with no 'Plan:' field", () => {
+     const fs = fakeFs({ [`${ROOT}/plan.md`]: "Spec: docs/_specs/run1/spec.md\n\n# Plan\n", [`${ROOT}/docs/_specs/run1/spec.md`]: "spec" });
+-    const result = runBuild(["docs/_specs/run1/spec.md plan.md", "start"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
++    const result = runBuild(["docs/_specs/run1/spec.md plan.md", "start", "s1"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
+     assert.doesNotMatch(result.stderr, /cannot read the plan|no landed plan/);
+   });
+ 
+   it("keeps the whole argument when it reads as a file, though it holds ' Plan:'", () => {
+     const fs = fakeFs({ [`${ROOT}/My Plan: v2/plan.md`]: "Spec: docs/_specs/run1/spec.md\n\n# Plan\n" });
+-    const result = runBuild(["My Plan: v2/plan.md", "start"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
++    const result = runBuild(["My Plan: v2/plan.md", "start", "s1"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
+     assert.doesNotMatch(result.stderr, /cannot read the plan/);
+   });
+ });
+ 
++const PLAN = "Spec: docs/_specs/run1/spec.md\n\n# Plan\n\n## Tasks\n\n### T1 - one\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: none (shape)\nTests: none\nSeam: none\nDoD:\n- it works (R1)\nVerify: true\n";
++const STATE = `${WORK}/state.json`;
++const KEPT = `${ROOT}/.temp/viber/${NAME}/record.json`;
++const recordOf = (id: string): string => `${ROOT}/.temp/viber/records/${id}`;
++
++function started(argv: string[], extra: Record<string, string> = {}) {
++  const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${ROOT}/docs/_specs/run1/spec.md`]: "spec", ...extra });
++  const result = runBuild(argv, ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
++  return { fs, result };
++}
++
++describe("start and the record id", () => {
++  it("R1: the call that starts a build is `<plan> start <record-id>`, the usage and the refusals show it", () => {
++    assert.equal(started(["plan.md"]).result.stderr, "usage: build.sh <plan> start <record-id>\n       build.sh <plan> <id> <WORD> [<FILES>]\n");
++    assert.equal(started(["plan.md", "T1.coder.1", "DONE"]).result.stderr, "build.sh: no run of this plan: call 'build.sh <plan> start <record-id>' first\n");
++    assert.equal(started(["plan.md", "start", "s1"]).result.exit, 0);
++  });
++
++  it("R2: a start opens the record file of its id, record.json keeps the id and state.json gains no field", () => {
++    const { fs, result } = started(["plan.md", "start", "sess-1"]);
++    assert.equal(result.exit, 0);
++    assert.equal(fs.readText(recordOf("sess-1")), "");
++    assert.deepEqual(JSON.parse(fs.readText(KEPT) ?? "null"), { record: "sess-1" });
++    assert.deepEqual(Object.keys(JSON.parse(fs.readText(STATE) ?? "null")).sort(), ["base", "before", "close", "started", "tasks"]);
++  });
++
++  it("R3.1: a start with no record id exits 2 with one stderr line and leaves no state.json", () => {
++    const { fs, result } = started(["plan.md", "start"]);
++    assert.deepEqual(result, { stdout: "", stderr: "build.sh: start takes the record id: build.sh <plan> start <record-id>\n", exit: 2 });
++    assert.equal(fs.exists(STATE), false);
++  });
++
++  it("R3.2: a start whose record id names no file exits 2 with one stderr line and leaves no state.json", () => {
++    for (const id of ["a/b", "..", "a b"]) {
++      const { fs, result } = started(["plan.md", "start", id]);
++      assert.deepEqual(result, { stdout: "", stderr: `build.sh: ${id} is no record id\n`, exit: 2 });
++      assert.equal(fs.exists(STATE), false);
++    }
++  });
++
++  it("R3.3: a start whose record cannot be written exits 2 with one stderr line and leaves no state.json", () => {
++    const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${ROOT}/docs/_specs/run1/spec.md`]: "spec" });
++    const write = fs.writeText;
++    fs.writeText = (path, text) => !path.startsWith(`${ROOT}/.temp/viber/records/`) && write(path, text);
++    const result = runBuild(["plan.md", "start", "s1"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
++    assert.deepEqual(result, { stdout: "", stderr: `build.sh: cannot write ${recordOf("s1")}\n`, exit: 2 });
++    assert.equal(fs.exists(STATE), false);
++  });
++});
++
+ describe("planArgument", () => {
+   it("an argument with no 'Plan:' field is the path itself", () => {
+     assert.equal(planArgument("docs/_specs/run1/plan.md"), "docs/_specs/run1/plan.md");
+diff --git a/viber/skills/spec-implementor/SKILL.md b/viber/skills/spec-implementor/SKILL.md
+index a1a68a62..d0bc1c81 100644
+--- a/viber/skills/spec-implementor/SKILL.md
++++ b/viber/skills/spec-implementor/SKILL.md
+@@ -14,12 +14,12 @@ Build the plan by relaying between `build.sh` and the agents it names. The scrip
+ ## Calls
+ 
+ ```
+-"${CLAUDE_SKILL_DIR}/scripts/build.sh" "<plan>" start
++"${CLAUDE_SKILL_DIR}/scripts/build.sh" "<plan>" start "${CLAUDE_SESSION_ID}"
+ "${CLAUDE_SKILL_DIR}/scripts/build.sh" "<plan>" "<id>" "<WORD>" "<FILES>"
+ ```
+ 
+ - Run each call as that one line, every argument double-quoted, nothing chained, one call a message with no other tool call beside it.
+-- `start`: the first call, once.
++- `start`: the first call, once; its last argument is the session id `${CLAUDE_SESSION_ID}`, the record id.
+ - After an agent returns, one call for it: `<id>` is the `id:` of the block that sent it, `<WORD>` the word after `STATUS:` or `VERDICT:` in its return, `LOST` when it holds neither line and no interim note.
+ - An interim return is a completion notification whose note reads `This agent stopped with background work of its own still running.` and says the result below may be interim.
+   - It holds a `STATUS:` or `VERDICT:` line: final; its one call is made at once.
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index f5c8667c..c825bea9 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -11,7 +11,7 @@
+  * reasons, findings and notes travel in files.
+  *
+  * Contract:
+- *   argv   : <plan> start
++ *   argv   : <plan> start <record-id>
+  *            <plan> <id> <WORD> [<FILES>]
+  *            <plan>  : the landed plan (plan.sh land); a relative path resolves
+  *                      against the cwd, then the project root. Its `Spec:` line
+@@ -31,6 +31,19 @@
+  *                      git), every other starts over, a held one included.
+  *                      On another machine the run resumes from its commits:
+  *                      <plan> is then <spec dir>/plan.md.
++ *                      <record-id> is the session id the skill hands
++ *                      (`${CLAUDE_SESSION_ID}`): `start` opens the session
++ *                      record of that id (lib/build-record.ts, through
++ *                      scripts/lib/session-record.ts: <root>/.temp/viber/
++ *                      records/<id>, begun empty unless the id kept by an
++ *                      earlier `start` has its file still) and every `END`
++ *                      closes it. The id is kept between two calls in
++ *                      <root>/.temp/viber/<name>/record.json, beside the lock,
++ *                      never committed, removed with that directory; state.json
++ *                      holds no record field. A `start` with no record id, one
++ *                      naming no file (anything but letters, digits, `.`, `_`,
++ *                      `-`, or only dots) or one whose record cannot be written
++ *                      exits 2 with one stderr line and writes no state.
+  *            <id>    : the `id:` of the block that sent the agent returning.
+  *            <WORD>  : the word of the `STATUS:` or `VERDICT:` line of its
+  *                      return, `LOST` when it returned none, `STOPPED` when
+@@ -89,6 +102,8 @@
+  *                      replaced (lib/build-adr.ts). A file that is gone with
+  *                      no record of its name here, or that cannot be moved, is
+  *                      noted in the outcome.
++ *            <root>/.temp/viber/<name>/record.json : `{"record": "<id>"}`,
++ *                      the record id of the last `start`.
+  *            <root>/.temp/viber/<name>/lock/ : held for the length of
+  *                      one call; it names a process, so it is never committed.
+  *            <root>/.temp/viber/<name>/qa-comment.md : the body of the
+@@ -445,7 +460,8 @@
+  *                       never retried, the build goes on.
+  *   stderr : one line naming the cause when the exit is 2, the usage on a call
+  *            that matches neither form.
+- *   exit   : 0 with blocks on stdout; 2 on bad usage, an unreadable plan, spec
++ *   exit   : 0 with blocks on stdout; 2 on bad usage, a `start` with no
++ *            usable record id (see argv), an unreadable plan, spec
+  *            or state, a plan with no `Spec:` line or no task, an event before
+  *            start, changes from base that git cannot read (a base the
+  *            repository lacks: the call writes no state, its stderr line
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-close.ts b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+index cf9e8722..3fe9b62c 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+@@ -9,6 +9,7 @@
+ 
+ import { MISSING_COMMANDS, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
+ import { configPath, directoriesOf, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
++import { endRecord } from "./build-record.ts";
+ import { fixText, readFindings } from "./build-findings.ts";
+ import { hintLines } from "./build-hint.ts";
+ import { readFiles } from "./build-tasks.ts";
+@@ -213,6 +214,8 @@ function end(ctx: Ctx): void {
+   if (close.tests === "UNKNOWN") close.end.push("The test result could not be read.");
+   if (close.tests === "STOPPED") close.end.push("The user stopped the tests.");
+   close.end.push(...resultSentences({ missing: close.missing, notStarted: close.notStarted, judged: close.judged }));
++  // Every END closes the session record: the hook then records nothing more for the session. Read before the run's .temp directory goes.
++  endRecord(ctx.fs, ctx.root, ctx.name);
+   const left = leftOf(ctx);
+   if (left.length > 0) close.end.push(`Left uncommitted: ${left.join(", ")}`);
+   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-record.ts b/viber/skills/spec-implementor/scripts/lib/build-record.ts
+new file mode 100644
+index 00000000..43ae7490
+--- /dev/null
++++ b/viber/skills/spec-implementor/scripts/lib/build-record.ts
+@@ -0,0 +1,42 @@
++/*
++ * build-record.ts - the session record of a Full flow run: `start` opens it,
++ * every `END` closes it. The id is kept between two calls in
++ * <root>/.temp/viber/<name>/record.json, beside the lock: never committed,
++ * removed with that directory. state.json holds no record field.
++ */
++
++import { closeRecord, openRecord, recordFile } from "../../../../scripts/lib/session-record.ts";
++import type { Fs } from "./ports.ts";
++
++/** The file keeping the record id of the run between two calls. */
++export const recordPath = (root: string, name: string): string => `${root}/.temp/viber/${name}/record.json`;
++
++/** The record id the last `start` kept; null with none or a file that cannot be read. */
++export function keptRecord(fs: Fs, root: string, name: string): string | null {
++  try {
++    const kept: unknown = JSON.parse(fs.readText(recordPath(root, name)) ?? "null");
++    const id = typeof kept === "object" && kept !== null ? (kept as { record?: unknown }).record : undefined;
++    return typeof id === "string" && recordFile(root, id) !== null ? id : null;
++  } catch {
++    return null;
++  }
++}
++
++/**
++ * Opens the record of `id` for a `start` and keeps the id. The record the kept id already has, with that id again, stays as
++ * it is (a resumed run); any other record is begun anew, since one a run left open counts for nothing. Returns the stderr
++ * line of a record that cannot be written, else null.
++ */
++export function beginRecord(fs: Fs, root: string, name: string, id: string): string | null {
++  const file = recordFile(root, id);
++  if (file === null) return `build.sh: ${id} is no record id`;
++  if (!(keptRecord(fs, root, name) === id && fs.exists(file)) && !openRecord(fs, root, id)) return `build.sh: cannot write ${file}`;
++  if (!fs.writeText(recordPath(root, name), `${JSON.stringify({ record: id })}\n`)) return `build.sh: cannot write ${recordPath(root, name)}`;
++  return null;
++}
++
++/** Closes the record of the kept id: read from record.json, so before .temp/viber/<name> is removed. */
++export function endRecord(fs: Fs, root: string, name: string): void {
++  const id = keptRecord(fs, root, name);
++  if (id !== null) closeRecord(fs, root, id);
++}
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-run.ts b/viber/skills/spec-implementor/scripts/lib/build-run.ts
+index 57b87b16..f5d713d9 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-run.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-run.ts
+@@ -7,8 +7,10 @@
+ import { orderOf } from "../../../planner/scripts/lib/plan-order.ts";
+ import { parsePlan } from "../../../planner/scripts/lib/plan-parse.ts";
+ import type { Tree } from "../../../planner/scripts/lib/ports.ts";
++import { recordFile } from "../../../../scripts/lib/session-record.ts";
+ import { landRecords } from "./build-adr.ts";
+ import { BaseUnreadable, closeEvent, closeStep } from "./build-close.ts";
++import { beginRecord } from "./build-record.ts";
+ import { configPath, directoriesOf } from "./build-config.ts";
+ import { cutTask, MOCKUP, readSpec } from "./build-cut.ts";
+ import { listOf } from "./build-list.ts";
+@@ -21,7 +23,7 @@ const LOCK_WAIT_MS = 90_000;
+ // The lines of a refused commit's output kept in the outcome: the cause stands at its top.
+ const REFUSAL_LINES = 20;
+ 
+-const USAGE = ["usage: build.sh <plan> start", "       build.sh <plan> <id> <WORD> [<FILES>]"].join("\n");
++const USAGE = ["usage: build.sh <plan> start <record-id>", "       build.sh <plan> <id> <WORD> [<FILES>]"].join("\n");
+ 
+ export interface Result {
+   stdout: string;
+@@ -64,8 +66,11 @@ function printed(ctx: Ctx, list: string[]): Result {
+ /** One call of build.ts. Never throws. */
+ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
+   const { fs, git, gh, tree, now = () => new Date() } = ports;
+-  const starting = argv.length === 2 && argv[1] === "start";
+-  if (!starting && argv.length !== 3 && argv.length !== 4) return refuse(USAGE);
++  const starting = argv[1] === "start";
++  if (starting && argv.length === 2) return refuse("build.sh: start takes the record id: build.sh <plan> start <record-id>");
++  if (argv.length < 2 || argv.length > (starting ? 3 : 4) || (!starting && argv.length === 2)) return refuse(USAGE);
++  const record = starting ? argv[2].trim() : "";
++  if (starting && recordFile("/", record) === null) return refuse(`build.sh: ${argv[2]} is no record id`);
+   const cwd = rawCwd.replaceAll("\\", "/").replace(/\/$/, "");
+   const root = tree.root(cwd);
+ 
+@@ -114,7 +119,13 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
+     } catch {
+       return refuse(`build.sh: cannot read ${work}/state.json`);
+     }
+-    if (!starting && state === null) return refuse(`build.sh: no run of this plan: call 'build.sh <plan> start' first`);
++    if (!starting && state === null) return refuse(`build.sh: no run of this plan: call 'build.sh <plan> start <record-id>' first`);
++
++    // Before any write of the run: a record that cannot be opened leaves no state.
++    if (starting) {
++      const refused = beginRecord(fs, root, name, record);
++      if (refused !== null) return refuse(refused);
++    }
+ 
+     const copy = `${specDir}/plan.md`;
+     if (starting && planPath !== copy && !fs.writeText(copy, landed)) return refuse(`build.sh: cannot write ${copy}`);

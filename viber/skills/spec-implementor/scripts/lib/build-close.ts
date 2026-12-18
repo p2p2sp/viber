@@ -9,6 +9,7 @@
 
 import { MISSING_COMMANDS, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { configPath, directoriesOf, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
+import { endRecord } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
 import { readFiles } from "./build-tasks.ts";
@@ -213,6 +214,8 @@ function end(ctx: Ctx): void {
   if (close.tests === "UNKNOWN") close.end.push("The test result could not be read.");
   if (close.tests === "STOPPED") close.end.push("The user stopped the tests.");
   close.end.push(...resultSentences({ missing: close.missing, notStarted: close.notStarted, judged: close.judged }));
+  // Every END closes the session record: the hook then records nothing more for the session. Read before the run's .temp directory goes.
+  endRecord(ctx.fs, ctx.root, ctx.name);
   const left = leftOf(ctx);
   if (left.length > 0) close.end.push(`Left uncommitted: ${left.join(", ")}`);
   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");

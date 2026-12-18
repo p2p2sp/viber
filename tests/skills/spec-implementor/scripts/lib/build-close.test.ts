@@ -251,6 +251,22 @@ describe("a stopped writer of the trio", () => {
   });
 });
 
+describe("the record at END", () => {
+  const kept = `${ROOT}/.temp/viber/run1/record.json`;
+  const record = `${ROOT}/.temp/viber/records/s1`;
+
+  it("R2: the call that prints END leaves no record file of the kept id, read from record.json before .temp/viber/<name> is removed", () => {
+    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [record]: `${ROOT}/src/a.ts\n`, [`${ROOT}/.temp/viber/records/s2`]: "" });
+    const ctx = fakeCtx({ fs, step: "finalize" });
+    ctx.state.close.open = ["finalize.1"];
+    closeEvent(ctx, "finalize.1", "DONE", "");
+    assert.equal(ctx.state.close.step, "end");
+    assert.equal(fs.exists(record), false);
+    assert.equal(fs.exists(kept), false);
+    assert.equal(fs.exists(`${ROOT}/.temp/viber/records/s2`), true);
+  });
+});
+
 describe("a stopped extension", () => {
   const YAML = "build:\n  extensions:\n    alpha:\n      parallel: true\n    beta:\n      parallel: true\n    gamma:\n";
   const agents = Object.fromEntries(["alpha", "beta", "gamma"].map((name) => [`${ROOT}/.claude/agents/${name}.md`, "agent"]));

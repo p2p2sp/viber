@@ -2,20 +2,25 @@
   "base": "0e2cd95b5445cc270e137e307da27d7adbfcb990",
   "tasks": {
     "1": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 1,
-      "open": "T1.coder.1",
+      "seq": 4,
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T1-1.md",
+      "previous": "fix/T1-1.md",
+      "report": "review/T1-4.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | what a start does with a record file that exists for the kept id | it keeps it (a resumed run); any other id, or no kept id, begins the record empty (R6 lists only those two cases)",
+        "- decision | where a start opens the record | right after the lock and the state read, before the plan.md copy and any state write, so a refusal leaves no state.json; a later refusal (unreadable base) leaves the record open until the next start or END",
+        "- decision | closing the record of an earlier, different kept id on a start (D4/R4) | not done here: not in this task's Covers",
+        "- review | Critical by kind | Test 1"
+      ]
     },
     "2": {
       "state": "todo",
@@ -173,7 +178,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "2472c3163c1128d3e74be6e37ddfbc46459847fa",
       "fix": null,
       "previous": null,
       "report": null,

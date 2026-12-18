@@ -7,8 +7,10 @@
 import { orderOf } from "../../../planner/scripts/lib/plan-order.ts";
 import { parsePlan } from "../../../planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
+import { recordFile } from "../../../../scripts/lib/session-record.ts";
 import { landRecords } from "./build-adr.ts";
 import { BaseUnreadable, closeEvent, closeStep } from "./build-close.ts";
+import { beginRecord } from "./build-record.ts";
 import { configPath, directoriesOf } from "./build-config.ts";
 import { cutTask, MOCKUP, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
@@ -21,7 +23,7 @@ const LOCK_WAIT_MS = 90_000;
 // The lines of a refused commit's output kept in the outcome: the cause stands at its top.
 const REFUSAL_LINES = 20;
 
-const USAGE = ["usage: build.sh <plan> start", "       build.sh <plan> <id> <WORD> [<FILES>]"].join("\n");
+const USAGE = ["usage: build.sh <plan> start <record-id>", "       build.sh <plan> <id> <WORD> [<FILES>]"].join("\n");
 
 export interface Result {
   stdout: string;
@@ -64,8 +66,11 @@ function printed(ctx: Ctx, list: string[]): Result {
 /** One call of build.ts. Never throws. */
 export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, gh, tree, now = () => new Date() } = ports;
-  const starting = argv.length === 2 && argv[1] === "start";
-  if (!starting && argv.length !== 3 && argv.length !== 4) return refuse(USAGE);
+  const starting = argv[1] === "start";
+  if (starting && argv.length === 2) return refuse("build.sh: start takes the record id: build.sh <plan> start <record-id>");
+  if (argv.length < 2 || argv.length > (starting ? 3 : 4) || (!starting && argv.length === 2)) return refuse(USAGE);
+  const record = starting ? argv[2].trim() : "";
+  if (starting && recordFile("/", record) === null) return refuse(`build.sh: ${argv[2]} is no record id`);
   const cwd = rawCwd.replaceAll("\\", "/").replace(/\/$/, "");
   const root = tree.root(cwd);
 
@@ -114,7 +119,13 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
     } catch {
       return refuse(`build.sh: cannot read ${work}/state.json`);
     }
-    if (!starting && state === null) return refuse(`build.sh: no run of this plan: call 'build.sh <plan> start' first`);
+    if (!starting && state === null) return refuse(`build.sh: no run of this plan: call 'build.sh <plan> start <record-id>' first`);
+
+    // Before any write of the run: a record that cannot be opened leaves no state.
+    if (starting) {
+      const refused = beginRecord(fs, root, name, record);
+      if (refused !== null) return refuse(refused);
+    }
 
     const copy = `${specDir}/plan.md`;
     if (starting && planPath !== copy && !fs.writeText(copy, landed)) return refuse(`build.sh: cannot write ${copy}`);

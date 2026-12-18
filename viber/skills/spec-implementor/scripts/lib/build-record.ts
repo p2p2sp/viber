@@ -1,0 +1,42 @@
+/*
+ * build-record.ts - the session record of a Full flow run: `start` opens it,
+ * every `END` closes it. The id is kept between two calls in
+ * <root>/.temp/viber/<name>/record.json, beside the lock: never committed,
+ * removed with that directory. state.json holds no record field.
+ */
+
+import { closeRecord, openRecord, recordFile } from "../../../../scripts/lib/session-record.ts";
+import type { Fs } from "./ports.ts";
+
+/** The file keeping the record id of the run between two calls. */
+export const recordPath = (root: string, name: string): string => `${root}/.temp/viber/${name}/record.json`;
+
+/** The record id the last `start` kept; null with none or a file that cannot be read. */
+export function keptRecord(fs: Fs, root: string, name: string): string | null {
+  try {
+    const kept: unknown = JSON.parse(fs.readText(recordPath(root, name)) ?? "null");
+    const id = typeof kept === "object" && kept !== null ? (kept as { record?: unknown }).record : undefined;
+    return typeof id === "string" && recordFile(root, id) !== null ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Opens the record of `id` for a `start` and keeps the id. The record the kept id already has, with that id again, stays as
+ * it is (a resumed run); any other record is begun anew, since one a run left open counts for nothing. Returns the stderr
+ * line of a record that cannot be written, else null.
+ */
+export function beginRecord(fs: Fs, root: string, name: string, id: string): string | null {
+  const file = recordFile(root, id);
+  if (file === null) return `build.sh: ${id} is no record id`;
+  if (!(keptRecord(fs, root, name) === id && fs.exists(file)) && !openRecord(fs, root, id)) return `build.sh: cannot write ${file}`;
+  if (!fs.writeText(recordPath(root, name), `${JSON.stringify({ record: id })}\n`)) return `build.sh: cannot write ${recordPath(root, name)}`;
+  return null;
+}
+
+/** Closes the record of the kept id: read from record.json, so before .temp/viber/<name> is removed. */
+export function endRecord(fs: Fs, root: string, name: string): void {
+  const id = keptRecord(fs, root, name);
+  if (id !== null) closeRecord(fs, root, id);
+}

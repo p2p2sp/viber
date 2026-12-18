@@ -2,7 +2,7 @@
 
 ## Tasks
 
-- T1 - Take the record id on build.sh start and open the record: coder
+- T1 - Take the record id on build.sh start and open the record: done
 - T2 - Keep or replace the record on a resumed start: todo
 - T3 - Read the session record into every call of the build: todo
 - T4 - Count a glob match of Files only when recorded or reported: todo
@@ -10,8 +10,17 @@
 - T6 - Commit only recorded files after a fix coder: todo
 - T7 - Hold the writers' steps to the files the run wrote: todo
 - T8 - Print the three Left uncommitted lines at END: todo
-- T9 - Make task-coder report files changed by commands in FILES: done
+- T9 - Make task-coder report files changed by commands in FILES: done 2472c31
 - T10 - Restate the Full flow rule in CLAUDE.md and README.md: todo
+
+## Notes
+
+### T1
+
+- decision | what a start does with a record file that exists for the kept id | it keeps it (a resumed run); any other id, or no kept id, begins the record empty (R6 lists only those two cases)
+- decision | where a start opens the record | right after the lock and the state read, before the plan.md copy and any state write, so a refusal leaves no state.json; a later refusal (unreadable base) leaves the record open until the next start or END
+- decision | closing the record of an earlier, different kept id on a start (D4/R4) | not done here: not in this task's Covers
+- review | Critical by kind | Test 1
 
 ## Phases
 

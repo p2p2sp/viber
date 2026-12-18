@@ -11,7 +11,7 @@
  * reasons, findings and notes travel in files.
  *
  * Contract:
- *   argv   : <plan> start
+ *   argv   : <plan> start <record-id>
  *            <plan> <id> <WORD> [<FILES>]
  *            <plan>  : the landed plan (plan.sh land); a relative path resolves
  *                      against the cwd, then the project root. Its `Spec:` line
@@ -31,6 +31,19 @@
  *                      git), every other starts over, a held one included.
  *                      On another machine the run resumes from its commits:
  *                      <plan> is then <spec dir>/plan.md.
+ *                      <record-id> is the session id the skill hands
+ *                      (`${CLAUDE_SESSION_ID}`): `start` opens the session
+ *                      record of that id (lib/build-record.ts, through
+ *                      scripts/lib/session-record.ts: <root>/.temp/viber/
+ *                      records/<id>, begun empty unless the id kept by an
+ *                      earlier `start` has its file still) and every `END`
+ *                      closes it. The id is kept between two calls in
+ *                      <root>/.temp/viber/<name>/record.json, beside the lock,
+ *                      never committed, removed with that directory; state.json
+ *                      holds no record field. A `start` with no record id, one
+ *                      naming no file (anything but letters, digits, `.`, `_`,
+ *                      `-`, or only dots) or one whose record cannot be written
+ *                      exits 2 with one stderr line and writes no state.
  *            <id>    : the `id:` of the block that sent the agent returning.
  *            <WORD>  : the word of the `STATUS:` or `VERDICT:` line of its
  *                      return, `LOST` when it returned none, `STOPPED` when
@@ -89,6 +102,8 @@
  *                      replaced (lib/build-adr.ts). A file that is gone with
  *                      no record of its name here, or that cannot be moved, is
  *                      noted in the outcome.
+ *            <root>/.temp/viber/<name>/record.json : `{"record": "<id>"}`,
+ *                      the record id of the last `start`.
  *            <root>/.temp/viber/<name>/lock/ : held for the length of
  *                      one call; it names a process, so it is never committed.
  *            <root>/.temp/viber/<name>/qa-comment.md : the body of the
@@ -445,7 +460,8 @@
  *                       never retried, the build goes on.
  *   stderr : one line naming the cause when the exit is 2, the usage on a call
  *            that matches neither form.
- *   exit   : 0 with blocks on stdout; 2 on bad usage, an unreadable plan, spec
+ *   exit   : 0 with blocks on stdout; 2 on bad usage, a `start` with no
+ *            usable record id (see argv), an unreadable plan, spec
  *            or state, a plan with no `Spec:` line or no task, an event before
  *            start, changes from base that git cannot read (a base the
  *            repository lacks: the call writes no state, its stderr line

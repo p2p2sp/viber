@@ -1,20 +1,22 @@
 /*
- * Characterization of the config read of runBuild: the `directories` names in
- * the refusal of a run archived by a call that died in the archive commit.
+ * Characterization of runBuild: the `directories` names in the refusal of a run
+ * archived by a call that died in the archive commit, the plan argument, and the
+ * record id `start` takes and the session record it opens.
  */
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { planArgument, runBuild } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-run.ts";
-import { fakeFs, fakeGh, fakeGit, ROOT } from "../../../../fake-ports.ts";
+import { fakeFs, fakeGh, fakeGit, NAME, ROOT, WORK } from "../../../../fake-ports.ts";
 
 function archived(yaml: string | null, runs: string, specifications: string) {
   const fs = fakeFs({ [`${ROOT}/plan.md`]: `Spec: docs/${runs}/run1/spec.md\n\n# Plan\n`, [`${ROOT}/docs/${specifications}/run1/spec.md`]: "spec" });
   if (yaml !== null) fs.writeText(`${ROOT}/.claude/viber.yml`, yaml);
   const git = fakeGit([`docs/${runs}/run1/outcome.md`]);
-  return runBuild(["plan.md", "start"], ROOT, { fs, git, gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
+  return runBuild(["plan.md", "start", "s1"], ROOT, { fs, git, gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
 }
 
+// Changed on purpose: `start` takes the record id (R1), so every start call of these tests hands one.
 describe("runBuild", () => {
   it("reads directories from <root>/.claude/viber.yml", () => {
     assert.deepEqual(archived("directories:\n  runs: open-runs\n  specifications: done\n", "open-runs", "done"), {
@@ -33,7 +35,7 @@ describe("runBuild", () => {
   it("reads the plan path from a 'Plan:' line of the argument", () => {
     const run = (plan: string) => {
       const fs = fakeFs({ [`${ROOT}/plan.md`]: "Spec: docs/_specs/run1/spec.md\n\n# Plan\n", [`${ROOT}/docs/specs/run1/spec.md`]: "spec" });
-      return runBuild([plan, "start"], ROOT, { fs, git: fakeGit(["docs/_specs/run1/outcome.md"]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } }).stderr;
+      return runBuild([plan, "start", "s1"], ROOT, { fs, git: fakeGit(["docs/_specs/run1/outcome.md"]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } }).stderr;
     };
     const read = run("plan.md");
     assert.equal(run("Spec: docs/_specs/run1/spec.md Plan: plan.md Issue: #7"), read);
@@ -43,14 +45,64 @@ describe("runBuild", () => {
   // A session once passed the spec and plan paths bare, with no field: the plan is the word holding a `Spec:` line.
   it("reads the plan from bare paths with no 'Plan:' field", () => {
     const fs = fakeFs({ [`${ROOT}/plan.md`]: "Spec: docs/_specs/run1/spec.md\n\n# Plan\n", [`${ROOT}/docs/_specs/run1/spec.md`]: "spec" });
-    const result = runBuild(["docs/_specs/run1/spec.md plan.md", "start"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
+    const result = runBuild(["docs/_specs/run1/spec.md plan.md", "start", "s1"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
     assert.doesNotMatch(result.stderr, /cannot read the plan|no landed plan/);
   });
 
   it("keeps the whole argument when it reads as a file, though it holds ' Plan:'", () => {
     const fs = fakeFs({ [`${ROOT}/My Plan: v2/plan.md`]: "Spec: docs/_specs/run1/spec.md\n\n# Plan\n" });
-    const result = runBuild(["My Plan: v2/plan.md", "start"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
+    const result = runBuild(["My Plan: v2/plan.md", "start", "s1"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
     assert.doesNotMatch(result.stderr, /cannot read the plan/);
+  });
+});
+
+const PLAN = "Spec: docs/_specs/run1/spec.md\n\n# Plan\n\n## Tasks\n\n### T1 - one\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: none (shape)\nTests: none\nSeam: none\nDoD:\n- it works (R1)\nVerify: true\n";
+const STATE = `${WORK}/state.json`;
+const KEPT = `${ROOT}/.temp/viber/${NAME}/record.json`;
+const recordOf = (id: string): string => `${ROOT}/.temp/viber/records/${id}`;
+
+function started(argv: string[], extra: Record<string, string> = {}) {
+  const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${ROOT}/docs/_specs/run1/spec.md`]: "spec", ...extra });
+  const result = runBuild(argv, ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
+  return { fs, result };
+}
+
+describe("start and the record id", () => {
+  it("R1: the call that starts a build is `<plan> start <record-id>`, the usage and the refusals show it", () => {
+    assert.equal(started(["plan.md"]).result.stderr, "usage: build.sh <plan> start <record-id>\n       build.sh <plan> <id> <WORD> [<FILES>]\n");
+    assert.equal(started(["plan.md", "T1.coder.1", "DONE"]).result.stderr, "build.sh: no run of this plan: call 'build.sh <plan> start <record-id>' first\n");
+    assert.equal(started(["plan.md", "start", "s1"]).result.exit, 0);
+  });
+
+  it("R2: a start opens the record file of its id, record.json keeps the id and state.json gains no field", () => {
+    const { fs, result } = started(["plan.md", "start", "sess-1"]);
+    assert.equal(result.exit, 0);
+    assert.equal(fs.readText(recordOf("sess-1")), "");
+    assert.deepEqual(JSON.parse(fs.readText(KEPT) ?? "null"), { record: "sess-1" });
+    assert.deepEqual(Object.keys(JSON.parse(fs.readText(STATE) ?? "null")).sort(), ["base", "before", "close", "started", "tasks"]);
+  });
+
+  it("R3.1: a start with no record id exits 2 with one stderr line and leaves no state.json", () => {
+    const { fs, result } = started(["plan.md", "start"]);
+    assert.deepEqual(result, { stdout: "", stderr: "build.sh: start takes the record id: build.sh <plan> start <record-id>\n", exit: 2 });
+    assert.equal(fs.exists(STATE), false);
+  });
+
+  it("R3.2: a start whose record id names no file exits 2 with one stderr line and leaves no state.json", () => {
+    for (const id of ["a/b", "..", "a b"]) {
+      const { fs, result } = started(["plan.md", "start", id]);
+      assert.deepEqual(result, { stdout: "", stderr: `build.sh: ${id} is no record id\n`, exit: 2 });
+      assert.equal(fs.exists(STATE), false);
+    }
+  });
+
+  it("R3.3: a start whose record cannot be written exits 2 with one stderr line and leaves no state.json", () => {
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${ROOT}/docs/_specs/run1/spec.md`]: "spec" });
+    const write = fs.writeText;
+    fs.writeText = (path, text) => !path.startsWith(`${ROOT}/.temp/viber/records/`) && write(path, text);
+    const result = runBuild(["plan.md", "start", "s1"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
+    assert.deepEqual(result, { stdout: "", stderr: `build.sh: cannot write ${recordOf("s1")}\n`, exit: 2 });
+    assert.equal(fs.exists(STATE), false);
   });
 });
 
