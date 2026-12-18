@@ -4,6 +4,7 @@ description: Writes a finished build's QA scenarios, the manual acceptance docum
 tools: Read, Write, Grep, Glob
 model: sonnet
 effort: high
+autoCompactWindow: 400000
 color: orange
 ---
 

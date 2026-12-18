@@ -69,7 +69,9 @@
  *             map, 8 of them marked `read`, 100 files named by its entries
  *             (a glob counted as the tree files it matches, a `none`,
  *             `conflict` or `met` line as none), 20 entries for the tests
- *             map. An entry is a written line that is no `#`
+ *             map. The line of a limit one R of the code map breaks alone
+ *             ends in `; R<n> alone holds|names|marks <count>, which no
+ *             split of the spec brings under`. An entry is a written line that is no `#`
  *             comment, no `gone` line and whose ids field (the last, ` | read` left out) does
  *             not name a phase (`P<n>`) with no `R<n>`: a later phase's work
  *             is no entry, for `check` and `land` too. Last, under `PASS` too,
@@ -97,8 +99,10 @@
  *             declared, renumbered, and goes when none is left. Then `PASS`,
  *             `NOW: P<n> - <title>` (the first phase heading not ending in
  *             ` (built)`) and one `LATER: P<n> - <title>` line per phase
- *             after it; or the `OVER:` lines of `maps` when the cut maps are
- *             still past a limit, both files written all the same. Or `FIX:`
+ *             after it, then one `WHOLE: <the text of that OVER: line>` line
+ *             per limit the cut maps are still past that one kept R breaks
+ *             alone; or, past any other limit, the `OVER:` lines of `maps`,
+ *             both files written all the same. Or `FIX:`
  *             lines, nothing written: Requirements holds no R item, an id is
  *             declared twice, `## Phases` holds no phase after the current
  *             one, `## Phases` lost or changed what it held in the spec

@@ -4,6 +4,7 @@ description: {{What the agent produces and from what, one sentence in the third 
 tools: Read, Write, Edit, Grep, Glob
 model: sonnet
 effort: medium
+autoCompactWindow: 400000
 ---
 
 # {{name}}

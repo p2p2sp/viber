@@ -4,6 +4,7 @@ description: Indexes where one spec lands in the code or in the tests. Invoked o
 tools: Read, Grep, Glob, Write
 model: sonnet
 effort: high
+autoCompactWindow: 400000
 color: cyan
 ---
 

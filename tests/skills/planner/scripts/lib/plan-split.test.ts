@@ -179,11 +179,26 @@ describe("plan.sh split", () => {
   });
 
   it("prints the OVER: lines when the cut map is still past a limit", () => {
-    // Changed on purpose: up to a quarter past the limit of 60 passes, so 76 is the first count over.
-    const big = Array.from({ length: 76 }, (_, index) => `src/f${index}.ts | x | R1`).join("\n");
+    // Changed on purpose: up to a quarter past the limit of 60 passes, so 76 is the first count over; no kept R holds them alone.
+    const big = Array.from({ length: 76 }, (_, index) => `src/f${index}.ts | x | ${index % 2 === 0 ? "R1" : "R3"}`).join("\n");
     const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC, [CODE]: `${big}\nsrc/b.ts | y | R2\n`, [TESTS]: "" });
     assert.equal(split.exit, 1);
     assert.equal(split.stdout, "OVER: the code map holds 76 entries, the limit is 60\n");
+  });
+
+  it("passes a cut map one kept R holds past a limit alone, and says so", () => {
+    const big = Array.from({ length: 76 }, (_, index) => `src/f${index}.ts | x | R1`).join("\n");
+    const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC, [CODE]: `${big}\nsrc/b.ts | y | R2\n`, [TESTS]: "" });
+    assert.equal(split.exit, 0);
+    assert.equal(split.stdout, "PASS\nNOW: P2 - two\nLATER: P3 - three\nWHOLE: the code map holds 76 entries, the limit is 60; R1 alone holds 76, which no split of the spec brings under\n");
+  });
+
+  it("holds a split on a limit no kept R breaks alone, beside one that an R does", () => {
+    const tree = Array.from({ length: 126 }, (_, index) => `src/m/f${index}.ts`);
+    const reads = Array.from({ length: 11 }, (_, index) => `src/r${index}.ts | x | ${index % 2 === 0 ? "R1" : "R3"} | read`).join("\n");
+    const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC, [CODE]: `src/m/*.ts (126 files) | renamed | R1\n${reads}\n`, [TESTS]: "" }, tree);
+    assert.equal(split.exit, 1);
+    assert.equal(split.stdout, "OVER: the code map names 137 files, a glob counted as the files it matches, the limit is 100; R1 alone names 132, which no split of the spec brings under\nOVER: the code map marks 11 files 'read', the limit is 8\n");
   });
 
   it("passes a cut map up to a quarter past a limit", () => {
@@ -200,7 +215,10 @@ describe("plan.sh maps", () => {
     const map = "src/m/*.ts (126 files) | renamed | R1\n";
     const held = run(["maps", CODE, TESTS], { [CODE]: map, [TESTS]: "" }, tree(126));
     assert.equal(held.exit, 1);
-    assert.equal(held.stdout, "OVER: the code map names 126 files, a glob counted as the files it matches, the limit is 100\n");
+    assert.equal(held.stdout, "OVER: the code map names 126 files, a glob counted as the files it matches, the limit is 100; R1 alone names 126, which no split of the spec brings under\n");
+    // Changed on purpose: the line of a limit one R breaks alone says so. R1 naming 100 files and R2 116 break none alone.
+    const shared = "src/m/f?.ts | a | R1\nsrc/m/f??.ts | a | R1, R2\nsrc/m/f1??.ts | b | R2\n";
+    assert.equal(run(["maps", CODE, TESTS], { [CODE]: shared, [TESTS]: "" }, tree(126)).stdout, "OVER: the code map names 126 files, a glob counted as the files it matches, the limit is 100\n");
     assert.equal(run(["maps", CODE, TESTS], { [CODE]: map, [TESTS]: "" }, tree(125)).stdout, "PASS\n");
   });
 

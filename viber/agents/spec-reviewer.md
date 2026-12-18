@@ -4,6 +4,7 @@ description: Reviews one spec against its intent file and returns PASS or FAIL w
 tools: Read, Write
 model: inherit
 effort: high
+autoCompactWindow: 400000
 color: purple
 ---
 

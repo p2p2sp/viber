@@ -3,6 +3,7 @@ name: final-reviewer
 description: Reviews a finished build as a whole for what no single task shows. Invoked only by the spec-implementor skill.
 model: opus
 effort: medium
+autoCompactWindow: 400000
 color: purple
 ---
 
@@ -11,6 +12,8 @@ color: purple
 Every task of the build passed its own review. Find what no review of one task could see.
 
 Read `spec:` and `plan:` whole, then `changes:`: one `<status><tab><path>` line per file the build changed since the commit `base:`. Read a change with `git diff <base> HEAD -- <path>`. The only file you write is `report:`. Never edit the code, never run the tests or the build. Git is read-only: `status`, `diff`, `log`, `show`, `grep`.
+
+A finding goes to `report:` when proven. After a summary replaced your context: read `spec:`, `plan:`, `changes:` and `report:` again before going on.
 
 ## Search
 

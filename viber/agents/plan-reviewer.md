@@ -3,6 +3,7 @@ name: plan-reviewer
 description: Reviews one plan against its spec and returns PASS or FAIL with the critical problems. Invoked only by the planner skill.
 tools: Read, Grep, Glob, Write
 model: inherit
+autoCompactWindow: 400000
 color: purple
 ---
 
@@ -17,7 +18,7 @@ The spec's `## Phases` is no work of this plan: a behaviour only it states is no
 ## Checks
 
 - Coverage: every `R` is delivered by a `DoD` clause of a task covering it, not only listed in `Covers`. An `R` with sub-items (`R<n>.<k>`) is delivered only when each one is: by the clause naming it, or by `met` or `none` lines of the code map, or entries a `Dropped:` line names, alone. An `R` asking for a decision record is delivered by an `ADR:` line of the plan when it holds one: a task covering it needs no clause and no file for the record. No task delivers behaviour the spec lacks or puts out of scope, none contradicts an `R` or a `D`. An `R` ending in `[REMOVES - reason: ...]` (in an old spec `[REMOVED - reason: ...]`) or in `[CHANGED - was: ...]` is work a task must deliver, never a requirement struck from the spec. An `R`, or the part of one, saying only that the project builds or that the tests of the change are green is delivered by the close of the build only, within the tests of the final test run, and needs no `DoD` clause and no `Verify`. The final test run runs the builds of the changed packages, all unit and component tests and the integration tests of each changed module; the end-to-end tests and the integration tests of unchanged modules are left to CI. A narrower condition in that `R` (a named project within a time limit) still needs its clause.
-- Cut: each task delivers one behaviour a person can observe. A task that is one layer of a behaviour (all the data, all the interface), or that carries two behaviours, is a finding. One behaviour past 30 files cut into a task adding the new form beside the old, tasks moving its files over by group and a last one deleting the old form is none.
+- Cut: each task delivers one behaviour a person can observe. A task that is one layer of a behaviour (all the data, all the interface), or that carries two behaviours, is a finding. One behaviour cut into a task per place or case, each observable alone, is none. Nor is a change of a key, an owner or a shape, or a mechanical one, cut into a task adding the new form beside the old, tasks moving the files over by group and a last one deleting the old form.
 - DoD: each clause states an outcome a caller observes, can be false on the code as it stands, and is provable inside its own task. A clause that needs another task's work or restates the title is a finding.
 - TDD: `required` wherever the task adds or changes a decision in the logic; the reason of a `none` is true of that task. On a `required` task a clause ends in ` (no test)` exactly when it holds no decision in the logic: a decision marked so, or a clause without one left unmarked, is a finding.
 - Tests: `integration` only for what a real dependency alone reveals: such a test proves that the code works with the dependency, never a behaviour. A decision in the logic the plan proves by an integration test is a finding, with a unit test beside it too, and so is an integration clause listing several cases of one path.

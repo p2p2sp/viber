@@ -4,6 +4,7 @@ description: Screens the decisions of one spec against the ADR admission test an
 tools: Read, Grep, Glob, Write
 model: opus
 effort: medium
+autoCompactWindow: 400000
 color: yellow
 ---
 

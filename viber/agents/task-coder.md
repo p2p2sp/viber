@@ -22,7 +22,7 @@ Build what the prompt's files name, then return. Never ask: the files are all th
 - `judge: only` on a test repair: the findings are failures no earlier test run reported, to judge and not repair.
 - `red:` the log of the red run, on a `TDD: required` task. Unused where the task writes no unit or composite test.
 
-After a summary replaced your context: read the files the prompt names (`task:`, `fix:`, `notes:`) and `git diff` again before going on. The tree holds what is done.
+After a summary replaced your context: read the files the prompt names (`task:`, `fix:`, `notes:`, `blocked:`) and `git diff` again before going on, and each reference a rule below names again before its step. The tree holds what is done.
 
 ## Build
 
@@ -74,11 +74,9 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` before the first test or bui
 
 Append to `notes:` what the next reader cannot see in the diff: a decision the task left open and how you settled it, a trap of the code. Nothing else.
 
-A choice is yours, no user decides during a build: where the task leaves one open, or a `DoD` clause contradicts the code or another clause, take the reading closest to the `R` lines the task covers, build it, and append to `notes:` one line `DECISION | <what was open> | <what you chose>`.
+A choice is yours, no user decides during a build: where the task leaves one open, or a `DoD` clause contradicts the code or another clause, take the reading closest to the `R` lines the task covers, append to `notes:` one line `DECISION | <what was open> | <what you chose>`, then build it.
 
-Blocked means the job cannot be finished at all: a needed file is another task's, `Verify` cannot run here (after the second unread run of `## Test runs`), a read-only git `DoD` clause is false, the task is too large. Never settle one of these with a `DECISION` line. Write the reason to `blocked:`, with what you tried, and return `STATUS: BLOCKED`.
-
-Too large: `Files` hold more than 30 files, a glob counted as the files it matches. Judge it only with no `fix:`, while `git status` shows no change to a path of `Files`: once the tree holds work of the task, yours or an earlier attempt's, finish it. The reason reads `too large: <n> files`, then the tasks you would cut it into.
+Blocked means the job cannot be finished at all: a needed file is another task's, `Verify` cannot run here (after the second unread run of `## Test runs`), a read-only git `DoD` clause is false. Never settle one of these with a `DECISION` line. Write the reason to `blocked:`, with what you tried, and return `STATUS: BLOCKED`.
 
 ## Return
 

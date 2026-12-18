@@ -2,6 +2,7 @@
 name: lens-auditor
 description: Audits one path through one lens and writes the proven findings. Invoked only by the code-auditor skill.
 tools: Read, Grep, Glob, Bash, Write
+autoCompactWindow: 400000
 color: purple
 ---
 

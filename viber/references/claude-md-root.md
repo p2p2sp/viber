@@ -33,7 +33,11 @@ A root never holds:
 ## Commands
 
 - Take each command from the project's own scripts and configuration: package manifests, Makefile, CI workflows, task runners, compose files.
-- Copy literally the commands of items 5 and 7 and the command of the Docker environment. Never guess or derive one.
+- Copy literally the commands of items 5 and 7 and the command of the Docker environment. Never guess or derive one, bar the flag below.
+- A test or build command of the items 3 to 6 that calls one of these runners itself takes its flag: the log then holds the result line of each test project and the failures, no warning and no line per passing test. A command through a script of the project, and any other runner, stays as copied. Never another flag for a shorter log: `-v q` on `dotnet test` hides the message of a failure.
+  - `dotnet test`, `dotnet build`: `-clp:ErrorsOnly`
+  - `pytest`: `-q --tb=short`
+  - `cargo test`: `-q`
 - A targeted command may be composed of the runner the project's scripts or CI already use and a placeholder `<file>`, `<package>`, `<project>` or `<name>`: `node --test <file>`, `pnpm --filter <package> build`, `dotnet test <project> --filter <name>`.
 - An item with no command found and no runner to compose it from is left out. Write no placeholder in its place.
 

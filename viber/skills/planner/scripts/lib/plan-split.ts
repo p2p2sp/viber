@@ -13,16 +13,16 @@ const BUILT = " (built)";
 const num = (id: string): number => Number(id.slice(1));
 const bare = (line: string): string => line.replace(/\r$/, "");
 
-/**
- * One `SIZE: R<n> | <e> entries | <r> read | <f> files` line per R of a code
- * map, in id order: an entry counts for every R it carries, so the sizes sum
- * past the map; `files` are the files its entries name, a glob as the tree
- * files it matches. The `BUDGET:` line above them is each limit scaled by
- * that overlap: what the sizes of the R's a split keeps may sum to.
- */
-export function sizeLines(map: string, tree: string[], maxEntries: number, maxRead: number, maxFiles: number): string[] {
-  const sizes = new Map<string, { entries: number; read: number; files: Set<string> }>();
-  const all = { entries: 0, read: 0, files: new Set<string>() };
+interface Size {
+  entries: number;
+  read: number;
+  files: Set<string>;
+}
+
+/** What each R of a code map weighs, and the map as a whole: an entry counts for every R it carries, `files` are the files its entries name, a glob as the tree files it matches. */
+function sizesOf(map: string, tree: string[]): { sizes: Map<string, Size>; all: Size } {
+  const sizes = new Map<string, Size>();
+  const all: Size = { entries: 0, read: 0, files: new Set<string>() };
   for (const line of mapEntries(map)) {
     const read = /\|\s*read\s*$/.test(line);
     const files = entryFiles(line, tree);
@@ -37,8 +37,32 @@ export function sizeLines(map: string, tree: string[], maxEntries: number, maxRe
       sizes.set(id, size);
     }
   }
+  return { sizes, all };
+}
+
+export interface Heaviest {
+  id: string;
+  count: number;
+}
+
+/** Per measure, the R of a code map that weighs most and its weight, the lowest id of equals: what no split of the spec brings the map under. Null for a map naming no R. */
+export function heaviest(map: string, tree: string[]): Record<"entries" | "read" | "files", Heaviest> | null {
+  const sizes = [...sizesOf(map, tree).sizes].sort(([a], [b]) => num(a) - num(b));
+  if (sizes.length === 0) return null;
+  const top = (of: (size: Size) => number): Heaviest => sizes.reduce<Heaviest>((most, [id, size]) => (of(size) > most.count ? { id, count: of(size) } : most), { id: sizes[0][0], count: of(sizes[0][1]) });
+  return { entries: top((size) => size.entries), read: top((size) => size.read), files: top((size) => size.files.size) };
+}
+
+/**
+ * One `SIZE: R<n> | <e> entries | <r> read | <f> files` line per R of a code
+ * map, in id order: the sizes sum past the map (sizesOf). The `BUDGET:` line
+ * above them is each limit scaled by that overlap: what the sizes of the R's
+ * a split keeps may sum to.
+ */
+export function sizeLines(map: string, tree: string[], maxEntries: number, maxRead: number, maxFiles: number): string[] {
+  const { sizes, all } = sizesOf(map, tree);
   if (sizes.size === 0) return [];
-  const total = (of: (size: { entries: number; read: number; files: Set<string> }) => number): number => [...sizes.values()].reduce((sum, size) => sum + of(size), 0);
+  const total = (of: (size: Size) => number): number => [...sizes.values()].reduce((sum, size) => sum + of(size), 0);
   const scaled = (limit: number, sum: number, whole: number): number => (whole === 0 ? limit : Math.max(limit, Math.floor((limit * sum) / whole)));
   return [
     `BUDGET: ${scaled(maxEntries, total((size) => size.entries), all.entries)} entries | ${scaled(maxRead, total((size) => size.read), all.read)} read | ${scaled(maxFiles, total((size) => size.files.size), all.files.size)} files`,

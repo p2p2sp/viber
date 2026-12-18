@@ -123,7 +123,7 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
         }
       }
       const count = ownedFiles(task, tree).size;
-      if (count > MAX_TASK_FILES) say(`Files holds ${count} files, a glob counted as the files it matches, and the limit is ${MAX_TASK_FILES}: split the task by behaviour, or one behaviour into a task adding the new form beside the old, one task per group of its files moving them over (a narrower glob each) and a last task deleting the old form`);
+      if (count > MAX_TASK_FILES) say(`Files holds ${count} files, a glob counted as the files it matches, and the limit is ${MAX_TASK_FILES}: split the task by behaviour, one behaviour by place or case, and a change of a key, an owner or a shape, or a mechanical one, into a task adding the new form beside the old, one task per group of its files moving them over (a narrower glob each) and a last task deleting the old form`);
     }
 
     const tests = value("Tests");

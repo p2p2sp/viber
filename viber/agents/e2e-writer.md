@@ -4,6 +4,7 @@ description: Turns one QA scenario into one Playwright spec and proves it green 
 tools: Read, Write, Edit, Grep, Glob, Bash
 model: opus
 effort: high
+autoCompactWindow: 500000
 color: green
 ---
 

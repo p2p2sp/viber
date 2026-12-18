@@ -7,7 +7,7 @@ import { adrLines, dropRecords } from "./plan-adr.ts";
 import { LARGE_PLAN, checkMap, checkPlaces, checkPlan, entryFiles, goneFix, goneNames, mapEntries, mapFix, placeFix } from "./plan-check.ts";
 import { blockers, isIntegration, modelOf, orderOf, wavesOf } from "./plan-order.ts";
 import { parsePlan, specIds, specPlaces, type Plan, type Task } from "./plan-parse.ts";
-import { sizeLines, splitSpec } from "./plan-split.ts";
+import { heaviest, sizeLines, splitSpec, type Heaviest } from "./plan-split.ts";
 import type { Clock, Fs, Tree } from "./ports.ts";
 
 // A map is an index the writer reads whole: past these it fills the context it was meant to spare.
@@ -125,16 +125,25 @@ function checked(draft: string, spec: string, map: string, cwd: string, ports: P
   return { plan, tree, lines: [...result.open, ...result.unmapped, ...result.fix, ...checkMap(plan, mapText, tree, records), ...checkPlaces(plan, specPlaces(specText), mapText)] };
 }
 
-/** One `OVER:` line per map past its limit. */
-function overLines(code: string, tests: string, tree: string[]): string[] {
+/**
+ * What each map past its limit says, in the order of the limits. `lone` marks a limit of the code map that one R
+ * breaks alone: no split of the spec brings the map under it, so it never holds a split.
+ */
+function overLines(code: string, tests: string, tree: string[]): { text: string; lone: boolean }[] {
   const entries = mapEntries(code);
   const read = entries.filter((line) => /\|\s*read\s*$/.test(line)).length;
   const files = new Set(entries.flatMap((line) => entryFiles(line, tree))).size;
-  const over: string[] = [];
-  if (past(entries.length, MAX_CODE_MAP)) over.push(`OVER: the code map holds ${entries.length} entries, the limit is ${MAX_CODE_MAP}`);
-  if (past(files, MAX_MAP_FILES)) over.push(`OVER: the code map names ${files} files, a glob counted as the files it matches, the limit is ${MAX_MAP_FILES}`);
-  if (past(read, MAX_READ)) over.push(`OVER: the code map marks ${read} files 'read', the limit is ${MAX_READ}`);
-  if (past(mapEntries(tests).length, MAX_TESTS_MAP)) over.push(`OVER: the tests map holds ${mapEntries(tests).length} entries, the limit is ${MAX_TESTS_MAP}`);
+  const top = heaviest(code, tree);
+  const over: { text: string; lone: boolean }[] = [];
+  const say = (count: number, limit: number, text: string, most: Heaviest | null, verb: string): void => {
+    if (!past(count, limit)) return;
+    const lone = most !== null && past(most.count, limit);
+    over.push({ text: `${text}, the limit is ${limit}${lone ? `; ${most.id} alone ${verb} ${most.count}, which no split of the spec brings under` : ""}`, lone });
+  };
+  say(entries.length, MAX_CODE_MAP, `the code map holds ${entries.length} entries`, top?.entries ?? null, "holds");
+  say(files, MAX_MAP_FILES, `the code map names ${files} files, a glob counted as the files it matches`, top?.files ?? null, "names");
+  say(read, MAX_READ, `the code map marks ${read} files 'read'`, top?.read ?? null, "marks");
+  say(mapEntries(tests).length, MAX_TESTS_MAP, `the tests map holds ${mapEntries(tests).length} entries`, null, "");
   return over;
 }
 
@@ -194,7 +203,7 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     // A sub-item of an R the map names in no line is the mapper's too.
     const fix = [...mapFix(code), ...placeFix(specPlaces(spec), code), ...goneLines(code, args, cwd, ports)];
     if (fix.length > 0) return ok(fix, 1);
-    const held = [...marked(code, "conflict", "CONFLICT"), ...overLines(code, tests, ports.tree.files(ports.tree.root(cwd)))];
+    const held = [...marked(code, "conflict", "CONFLICT"), ...overLines(code, tests, ports.tree.files(ports.tree.root(cwd))).map((line) => `OVER: ${line.text}`)];
     const met = marked(code, "met", "MET");
     return held.length > 0 ? ok([...held, ...met], 1) : ok(["PASS", ...met]);
   }
@@ -221,7 +230,9 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     if (split.spec !== spec && !ports.fs.writeText(args[0], split.spec)) return refuse(`plan.sh: cannot write ${args[0]}`);
     if (split.map !== code && !ports.fs.writeText(args[1], split.map)) return refuse(`plan.sh: cannot write ${args[1]}`);
     const over = overLines(split.map, tests, ports.tree.files(ports.tree.root(cwd)));
-    return over.length > 0 ? ok(over, 1) : ok(["PASS", `NOW: ${split.now}`, ...split.later.map((phase) => `LATER: ${phase}`)]);
+    const held = over.filter((line) => !line.lone);
+    if (held.length > 0) return ok(over.map((line) => `OVER: ${line.text}`), 1);
+    return ok(["PASS", `NOW: ${split.now}`, ...split.later.map((phase) => `LATER: ${phase}`), ...over.map((line) => `WHOLE: ${line.text}`)]);
   }
 
   if (command === "check" && args.length === 3) {

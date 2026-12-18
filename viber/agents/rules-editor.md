@@ -4,6 +4,7 @@ description: Verifies, compresses and writes the project rules of one directory.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: opus
 effort: high
+autoCompactWindow: 400000
 color: green
 ---
 

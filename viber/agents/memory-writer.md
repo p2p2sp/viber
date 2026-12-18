@@ -4,6 +4,7 @@ description: Records what a finished build taught in the CLAUDE.md nodes below t
 tools: Read, Write, Edit, Grep, Glob
 model: sonnet
 effort: medium
+autoCompactWindow: 400000
 color: blue
 ---
 

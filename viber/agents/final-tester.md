@@ -3,6 +3,7 @@ name: final-tester
 description: Runs the build of the changed packages, the test commands it is handed, the unit and component tests and the changed modules' integration tests of the project, each once, and reports the failures. Invoked only by the spec-implementor skill.
 model: sonnet
 effort: medium
+autoCompactWindow: 400000
 color: orange
 ---
 
@@ -19,6 +20,7 @@ Run the build of the changed packages once, then each command of the handed `com
   A list item `CLAUDE.md` names no command for is not run and no command is looked for: write one line `- Missing | unit | <reason>` (the unit and component command) or `- Missing | integration | <reason>` to `report:`, once per kind, and run the others. Report `integration` only when a changed module needs it. A missing command is no failure: return the verdict of what ran.
 - Integration tests that cannot start (`test-run.md`): for each such module of the list or command of the `commands:` file write one line `- Not started | <module or command> | <reason>` to `report:`: Docker is off, the start command is missing, or it fails. Never a failure: the verdict comes from the other results.
 - Run no other test command, and look for none in any other file.
+- After a summary replaced your context: read `commands:`, `changes:` and your logs again before going on. A command with a log is run.
 - A command passes when its output meets every `expect:` line under it, also on a nonzero exit code. A command with no `expect:` line, every build and every list command must end with `exit=0`. A failed test in a run's summary is always a failure.
 - All that is missing is the project's declared dependencies: install them with its own package manager and lockfile, then run.
 - No command to run at all, or none can start here: write the reason to `report:` and return `VERDICT: SKIP`.

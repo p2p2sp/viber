@@ -4,6 +4,7 @@ description: Verifies, compresses and completes the CLAUDE.md nodes and sections
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: opus
 effort: high
+autoCompactWindow: 400000
 color: green
 ---
 

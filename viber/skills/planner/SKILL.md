@@ -49,7 +49,7 @@ On "Split the spec": part of the spec moves to a later phase of its `## Phases`,
    - `OVER:` lines: steps 1 to 3 once more. `OVER:` after that: show the user the lines and stop.
    - `PASS`: run `"${CLAUDE_PLUGIN_ROOT}/skills/spec/scripts/spec-check.sh" "<spec>"`. Lines other than `PASS`: the writer as for `FIX:` lines, then this step again.
    - Third writer fix in a row: show the user the lines and stop.
-4. Tell the user in one line: the `NOW:` phase is planned now, each `LATER:` phase waits in the spec.
+4. Tell the user in one line: the `NOW:` phase is planned now, each `LATER:` phase waits in the spec. Each `WHOLE:` line too: no split brings that `R` under the limit, it is planned whole.
 5. Run `plan.sh paths "<spec>"` again; dispatch the tests mapper of step 2 of Map, on an `adr:` line `viber:adr` beside it. Then go on from step 4 of Map: a draft written before the split is void, the Draft step starts with `draft: <the draft: path>`.
 
 ## 2. Draft

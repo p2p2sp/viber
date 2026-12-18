@@ -19,6 +19,7 @@ Read the `spec:`, `code-map:` and `tests-map:` files whole. Of the code, read on
 - After fixing a finding, check the changed task once more against the template's fields `Hard`, `TDD`, `Tests` and `UI`.
 - `answers:` lines: settle the draft's `OPEN:` lines with them and delete those lines. An answer to a line naming a `T<n>` changes that task, one naming an `R<n>` the task covering it. An answer settles its question within the `R` of this plan: it brings in no behaviour of `## Phases`.
 - A later message holding only `fix:`, `review:` or `answers:` lines: the lines given first stand, the draft is the one you wrote last.
+- After a summary replaced your context: read the `spec:`, `code-map:`, `tests-map:` and `template:` files and the draft you wrote last again before going on.
 - When fixing, change no task a line does not name.
 
 Write the result to `draft:`. When a plan-mode notice names a plan file as yours, write the whole corrected draft there instead. Return exactly `DRAFT: <the path written>`.
@@ -29,8 +30,9 @@ Write the result to `draft:`. When a plan-mode notice names a plan file as yours
 - Fold setup, configuration, scaffolding and docs into the task whose behaviour needs them.
 - A shape a behaviour needs before it can be built test-first (a type, a migration, a registration) is its own `TDD: none (shape)` task ahead of it.
 - Prefactoring that makes the change easy comes first, as `TDD: none (refactor)`.
-- A mechanical change the code map gives as groups: one task adding the new form beside the old, one task per group moving its files over, one last task deleting the old form, blocked by all of those.
-- A coder finishes a task in one context: its `Files` hold 30 files at most, a glob counted as the files it matches. A task carrying two behaviours: split it by behaviour. Never split one behaviour to make a task smaller, bar one past 30 files: cut it as the mechanical change above, its files grouped by module, each task leaving the build green.
+- A coder finishes a task in one context: its `Files` hold 30 files at most, a glob counted as the files it matches. A task carrying two behaviours: split it by behaviour.
+- One behaviour that holds in several places or cases (the sub-items of an `R`, a screen, an endpoint, a consuming module): one task, or one task per place or case, each cut through every layer and observable alone, what they share in the first. Past 30 files always per place or case.
+- A mechanical change the code map gives as groups, or a change of a key, an owner or a shape that more files depend on than one task holds: one task adding the new form beside the old, one task per group moving its files over (a map group, a module, a place), one last task deleting the old form, blocked by all of those. The code builds after each task.
 - Every `R` of the spec is delivered by the `DoD` of a task covering it. A task delivers nothing the spec lacks.
 - An `R` with sub-items (`R<n>.<k>`): `Covers` names `R<n>`, and the `DoD` clause delivering a sub-item names it as `R<n>.<k>`. A sub-item the code map gives only `met` or `none` lines, or entries a `Dropped:` line names, needs no clause of its own.
 - The spec's `## Phases` is no work of this plan: no task, clause or `Unmapped:` line for a behaviour only that section states. A `fix:` line on a map entry no `R` needs is answered by no task.

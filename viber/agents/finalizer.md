@@ -4,6 +4,7 @@ description: Writes the summary of a finished run on top of its outcome file. In
 tools: Read, Edit, Grep, Glob
 model: sonnet
 effort: medium
+autoCompactWindow: 400000
 color: green
 ---
 

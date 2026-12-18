@@ -4,6 +4,7 @@ description: Corrects the project rules the build made false. Invoked only by th
 tools: Read, Write, Edit, Grep, Glob
 model: sonnet
 effort: medium
+autoCompactWindow: 400000
 color: blue
 ---
 
