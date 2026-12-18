@@ -61,3 +61,19 @@ Good: pre-filled "15 Oct - 20 Oct", "1 Adult", "Standard Room", auto code "AUTO1
 
 - Fewer visible options can help, never as a general law: evidence and caveats -> ux-psychology.md "Verified study numbers".
 - Hide advanced options by default behind a collapsed "Advanced" section - clean surface, full configurability retained.
+
+## Form page layout
+
+The create or edit page of a main record (-> overlays.md). The project's design system and its existing pages set the values.
+
+- Two zones: the main one on the left with the fields that say what the record is, a right one with the properties that say how it is handled.
+- Main zone: a value the user types, or the reason the record exists. Right zone: a value picked from a list or holding a default, and each property the record's detail view shows in a side aside.
+- Under 2 fields for the right zone: one zone, as wide as the main zone of a two-zone page.
+- The longest input (an editor, a description) is the widest and tallest control of the page.
+- Two fields share a row only when both are short and belong together; every other field takes a full row of its zone. Never a grid of unrelated fields: the reading order stays one line down.
+- Groups are built as the project builds form sections, each a `fieldset`, one title placement per page. A group of the right zone answers one question; a field that depends on another stays in its group.
+- Container: that of the record's detail page. The right zone has a fixed width (320-400px), the main zone takes the rest.
+- Two zones appear by the width of the content area (`@container`), never of the window; a shared row folds by the width of its zone. Below the threshold one column: main zone, right zone, actions. The DOM holds that order.
+- Actions: a bar pinned to the bottom of the canvas, outside the scroll, aligned to the page container, the primary action last.
+- The right zone stays pinned while the main zone scrolls, only while it fits the visible height.
+- A message about the whole form spans both zones, above them.

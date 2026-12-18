@@ -35,9 +35,10 @@ A `revise`, `narrow` or `settle` whose `file:` does not exist, a `narrow` with `
 
 ## Shape
 
-On `create`, and on a `revise` whose remarks touch the surface or a state, read `<ui>/overlays.md` and `<ui>/states.md` first. What the brief or a remark names overrides them.
+On `create`, and on a `revise` whose remarks touch the surface or a state, read `<ui>/overlays.md` and `<ui>/states.md` first, for a change holding a form `<ui>/forms.md` too. What the brief or a remark names overrides them.
 
 - Surface: where the brief names none, the change lives on a page, a drawer, a modal, a popover or inline, picked by the order of `overlays.md` and built to that file's contract.
+- Form: the create or edit page of a main record is laid out by `forms.md` "Form page layout".
 - States: every view that loads data and every action that can fail holds its loading, empty and error state by `states.md`, each reached through a `data-mock` switcher. The states stay unmarked: they bind the build.
 
 ## Tweaks

@@ -9,7 +9,7 @@
 - `cards` - card anatomy and hierarchy tiers, shadows and elevation, glass, nested radii
 - `color` - neutral foundation and elevation, accent scale and interactive states, semantic colors, dark mode, OKLCH theming
 - `data-display` - dashboards, data tables and lists, KPI tiles, charts
-- `forms` - validation timing, error copy and placement, required marking, mobile input, smart defaults
+- `forms` - validation timing, error copy and placement, required marking, mobile input, smart defaults, form page layout
 - `icons` - icon family, style and size, inline SVG
 - `landing` - landing, marketing and pricing pages: page skeleton, hero, decoration and copy tells, plan cards
 - `layout-spacing` - spacing scale, white space, grouping, containment, alignment, control sizes, breakpoints, max-width and line length
