@@ -300,11 +300,14 @@ function runSpec(briefArg: string, cwd: string): string[] {
   const log = `${work}/${id}.log`;
   const out = fs.openSync(log, "w");
   // The line reporter: an html one serves its report on red and never returns. --output keeps test-results/ out of the project tree.
-  const done = spawnSync("npx", ["playwright", "test", slash(relative(base, file)), "--reporter=line", `--output=${work}/test-results`], {
+  // On Windows npx runs through the shell, which joins the arguments with blanks: one holding a blank is quoted (no Windows path holds `"`).
+  const shell = process.platform === "win32";
+  const args = ["playwright", "test", slash(relative(base, file)), "--reporter=line", `--output=${work}/test-results`];
+  const done = spawnSync("npx", shell ? args.map((arg) => (/\s/.test(arg) ? `"${arg}"` : arg)) : args, {
     cwd: base,
     stdio: ["ignore", out, out],
     timeout: MAX_SECONDS * 1000,
-    shell: process.platform === "win32",
+    shell,
   });
   fs.closeSync(out);
   const lines = (read(log) ?? "").split(/\r?\n/).filter(filled);

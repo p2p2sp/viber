@@ -14,7 +14,8 @@ import { isMemoryFile } from "./memory-file.ts";
 class Usage extends Error {}
 
 function git(cwd: string, args: string[]): { exit: number; out: string } {
-  const done = spawnSync("git", args, { cwd, encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] });
+  // A large repository lists many paths: the default 1 MB buffer would cut the answer.
+  const done = spawnSync("git", args, { cwd, encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 256 * 1024 * 1024 });
   return { exit: done.status ?? 1, out: done.stdout ?? "" };
 }
 

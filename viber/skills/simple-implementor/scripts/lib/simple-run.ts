@@ -191,14 +191,10 @@ function outcomeName(ctx: Ctx): string {
   return `${stamp}_${words.length === 0 ? "change" : words.slice(0, 4).join("-")}`;
 }
 
-/** The value of the plan's `Issue:` line among its facts (above the first `## ` heading), `#n` for a bare number; null with none. */
+/** The value of the plan's `Issue:` line, as factOf reads it, `#n` for a bare number; null with none. */
 export function issueOf(text: string): string | null {
-  for (const line of text.split(/\r?\n/)) {
-    if (line.startsWith("## ")) break;
-    const issue = /^Issue:\s*(\S.*?)\s*$/.exec(line);
-    if (issue !== null) return /^\d+$/.test(issue[1]) ? `#${issue[1]}` : issue[1];
-  }
-  return null;
+  const issue = factOf(text, "Issue");
+  return issue !== null && /^\d+$/.test(issue) ? `#${issue}` : issue;
 }
 
 /** The plan's `Issue:` value when the whole of it is one issue reference (`#<n>` or a link to a GitHub issue), else null: several issues and free text are no issue for the hint. */

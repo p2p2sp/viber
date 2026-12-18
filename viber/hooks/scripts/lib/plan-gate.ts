@@ -4,6 +4,8 @@
  * header of ../plan-gate.ts.
  */
 
+import { normalPath } from "../../../scripts/lib/session-record.ts";
+
 export interface Use {
   kind: "use";
   id: string;
@@ -145,7 +147,9 @@ export function gateReason(lines: string[]): string | null {
     return `Next step: answer the failed review. Dispatch viber:plan-writer with the review path, land its draft with plan.sh land, dispatch viber:plan-reviewer again and retry ExitPlanMode only on VERDICT: PASS.${suffix}`;
   }
 
-  const edited = events.slice(review + 1).some((event) => event.kind === "use" && (event.name === "Write" || event.name === "Edit") && String(event.input.file_path ?? "") === plan);
+  // `land` prints the plan with `/`, a Write or Edit call may name it with `\` and another drive-letter case.
+  const target = normalPath(plan);
+  const edited = events.slice(review + 1).some((event) => event.kind === "use" && (event.name === "Write" || event.name === "Edit") && normalPath(String(event.input.file_path ?? "")) === target);
   if (edited) {
     return `Next step: review the changed plan. The plan file was edited after its PASS: change it through viber:plan-writer and plan.sh land, then dispatch viber:plan-reviewer again.${suffix}`;
   }

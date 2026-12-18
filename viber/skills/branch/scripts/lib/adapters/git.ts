@@ -8,7 +8,8 @@ import type { Git } from "../ports.ts";
 
 /** Runs git in cwd, its standard input closed; status 127 when git cannot start. */
 function git(cwd: string, args: string[], extra: Record<string, string> = {}): { status: number; out: string; err: string } {
-  const done = spawnSync("git", args, { cwd, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...extra } });
+  // A large work tree lists many paths: the default 1 MB buffer would cut the answer.
+  const done = spawnSync("git", args, { cwd, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024, env:{ ...process.env, GIT_TERMINAL_PROMPT: "0", ...extra } });
   return { status: done.error === undefined ? (done.status ?? 1) : 127, out: done.stdout ?? "", err: done.stderr ?? "" };
 }
 

@@ -9,6 +9,7 @@ import { blockers, isIntegration, modelOf, orderOf, wavesOf } from "./plan-order
 import { parsePlan, specIds, specPlaces, type Plan, type Task } from "./plan-parse.ts";
 import { heaviest, sizeLines, splitSpec, type Heaviest } from "./plan-split.ts";
 import type { Clock, Fs, Tree } from "./ports.ts";
+import { relativeTo } from "../../../../scripts/lib/session-record.ts";
 
 // A map is an index the writer reads whole: past these it fills the context it was meant to spare.
 const MAX_CODE_MAP = 60;
@@ -254,7 +255,7 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     const before = new Map(parsePlan(ports.fs.readText(args[3]) ?? "").tasks.map((task) => [task.num, written(task)]));
     const changed = result.plan.tasks.filter((task) => before.get(task.num) !== written(task)).map((task) => `T${task.num}`);
     const root = ports.tree.root(cwd);
-    const inTree = (path: string): string => (path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path);
+    const inTree = (path: string): string => relativeTo(root, path) ?? path;
     const records = staged(args[1], root, ports.fs).map(inTree);
     if (!ports.fs.writeText(args[3], landedText(result.plan, inTree(args[1]), inTree(args[3]), issue === null ? null : issue.replace(/^(\d)/, "#$1"), records, result.tree))) return refuse(`plan.sh: cannot write ${args[3]}`);
     return ok([`LANDED: ${args[3]}`, `changed: ${before.size === 0 ? "all" : changed.length === 0 ? "none" : changed.join(",")}`]);

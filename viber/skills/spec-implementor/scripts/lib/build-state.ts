@@ -8,6 +8,7 @@ import { fileEntries } from "../../../planner/scripts/lib/plan-order.ts";
 import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+import { relativeTo } from "../../../../scripts/lib/session-record.ts";
 import type { Committed, Fs, Gh, Git } from "./ports.ts";
 
 export type TaskState = "todo" | "coder" | "review" | "done" | "held" | "skipped";
@@ -144,11 +145,11 @@ export const freshClose = (seq: number): Close => ({ step: "tasks", open: [], se
 
 export const runOf = (ctx: Ctx, num: number): TaskRun => ctx.state.tasks[String(num)];
 
-/** A path of the tree as repo-relative; any other path as it is. */
-export const rel = (ctx: Ctx, path: string): string => (path.startsWith(`${ctx.root}/`) ? path.slice(ctx.root.length + 1) : path);
+/** A path of the tree as repo-relative, a drive letter compared ignoring case; any other path as it is. */
+export const rel = (ctx: Ctx, path: string): string => relativeTo(ctx.root, path) ?? path;
 
 /** True when the run directory lies in the repository: only then is it committed, and cleaned and archived at the close. */
-export const inRepo = (ctx: Ctx): boolean => ctx.specDir.startsWith(`${ctx.root}/`);
+export const inRepo = (ctx: Ctx): boolean => relativeTo(ctx.root, ctx.specDir) !== null;
 
 /** The paths under `paths` that differ from HEAD, none of `before`, the user's own, which the close neither measures, lists, restores, commits nor removes. A state with no `before` has none. */
 export function ownDirty(ctx: Ctx, paths: string[]): string[] {

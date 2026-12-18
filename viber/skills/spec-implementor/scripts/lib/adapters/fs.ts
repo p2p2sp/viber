@@ -20,6 +20,38 @@ function alive(pid: number): boolean {
   }
 }
 
+// A take older than this was left by a killed waiter: judging a holder takes milliseconds.
+const TAKE_STALE_MS = 5000;
+
+/**
+ * Removes the lock when its holder is dead, judged by one waiter at a time under `<dir>.take`, the pid read again there:
+ * two waiters judging one stale pid would each remove the lock the other had just taken. True when it removed the lock.
+ */
+function takeOver(dir: string): boolean {
+  const take = `${dir}.take`;
+  try {
+    fs.mkdirSync(take);
+  } catch {
+    try {
+      if (Date.now() - fs.statSync(take).mtimeMs > TAKE_STALE_MS) fs.rmdirSync(take);
+    } catch {}
+    return false;
+  }
+  try {
+    let holder = 0;
+    try {
+      holder = Number(fs.readFileSync(`${dir}/pid`, "utf-8"));
+    } catch {}
+    if (!(holder > 0) || alive(holder)) return false;
+    fs.rmSync(dir, { recursive: true, force: true });
+    return true;
+  } finally {
+    try {
+      fs.rmdirSync(take);
+    } catch {}
+  }
+}
+
 export const nodeFs: Fs = {
   readText(file) {
     try {
@@ -74,10 +106,7 @@ export const nodeFs: Fs = {
         // Held: by a living call, or by one that died before it could leave.
       }
       const holder = Number(nodeFs.readText(`${dir}/pid`) ?? "");
-      if (holder > 0 && !alive(holder)) {
-        fs.rmSync(dir, { recursive: true, force: true });
-        continue;
-      }
+      if (holder > 0 && !alive(holder) && takeOver(dir)) continue;
       if (Date.now() > until) return false;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RETRY_MS);
     }
