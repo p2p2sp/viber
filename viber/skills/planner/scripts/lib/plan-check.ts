@@ -8,6 +8,8 @@ import { FIELDS, type Plan } from "./plan-parse.ts";
 
 // Past this many tasks one plan is too much for one build: the user decides whether to split the spec.
 export const LARGE_PLAN = 20;
+// Past this many files, a glob counted as the tree files it matches, a coder does not finish a task in one context.
+export const MAX_TASK_FILES = 30;
 
 const TDD_NONE = ["no-runtime", "refactor", "shape", "repro"];
 const TESTS = ["none", "unit", "composite", "integration"];
@@ -120,6 +122,8 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
           say(`Files names '${entry.path}', which the tree does not hold and no earlier task creates: correct the path or mark it '+'`);
         }
       }
+      const count = ownedFiles(task, tree).size;
+      if (count > MAX_TASK_FILES) say(`Files holds ${count} files, a glob counted as the files it matches, and the limit is ${MAX_TASK_FILES}: split the task by behaviour, or one behaviour into a task adding the new form beside the old, one task per group of its files moving them over (a narrower glob each) and a last task deleting the old form`);
     }
 
     const tests = value("Tests");
@@ -318,6 +322,13 @@ function phaseOnly(line: string): boolean {
 /** The lines of a map file that carry an entry: written, no `#` comment, no `gone` line and no entry of a later phase only. */
 export function mapEntries(text: string): string[] {
   return text.split(/\r?\n/).filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#") && !phaseOnly(line) && !isGone(line));
+}
+
+/** The files a code-map entry names: its path, a glob as the tree files it matches; none for a `none`, `conflict` or `met` line. */
+export function entryFiles(line: string, tree: string[]): string[] {
+  const path = mapPath(line.split("|")[0]);
+  if (path === "none" || path === "conflict" || path === "met") return [];
+  return /[*?]/.test(path) ? tree.filter((file) => globRegex(path).test(file)) : [path];
 }
 
 const IDS_RE = /^R\d+(?:\.\d+)?(?:[\s,]+R\d+(?:\.\d+)?)*$/;

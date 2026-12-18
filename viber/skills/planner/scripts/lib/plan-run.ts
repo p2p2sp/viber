@@ -4,7 +4,7 @@
  */
 
 import { adrLines, dropRecords } from "./plan-adr.ts";
-import { LARGE_PLAN, checkMap, checkPlaces, checkPlan, goneFix, goneNames, mapEntries, mapFix, placeFix } from "./plan-check.ts";
+import { LARGE_PLAN, checkMap, checkPlaces, checkPlan, entryFiles, goneFix, goneNames, mapEntries, mapFix, placeFix } from "./plan-check.ts";
 import { blockers, isIntegration, modelOf, orderOf, wavesOf } from "./plan-order.ts";
 import { parsePlan, specIds, specPlaces, type Plan, type Task } from "./plan-parse.ts";
 import { sizeLines, splitSpec } from "./plan-split.ts";
@@ -15,6 +15,8 @@ const MAX_CODE_MAP = 60;
 const MAX_TESTS_MAP = 20;
 // The files a writer may open on top of the maps.
 const MAX_READ = 8;
+// The files a code map names, a glob counted as the tree files it matches: a glob shortens the map, not the build.
+const MAX_MAP_FILES = 100;
 // Up to a quarter past a limit is planned whole, with no question.
 const past = (value: number, limit: number): boolean => value > Math.floor(limit * 1.25);
 
@@ -124,11 +126,13 @@ function checked(draft: string, spec: string, map: string, cwd: string, ports: P
 }
 
 /** One `OVER:` line per map past its limit. */
-function overLines(code: string, tests: string): string[] {
+function overLines(code: string, tests: string, tree: string[]): string[] {
   const entries = mapEntries(code);
   const read = entries.filter((line) => /\|\s*read\s*$/.test(line)).length;
+  const files = new Set(entries.flatMap((line) => entryFiles(line, tree))).size;
   const over: string[] = [];
   if (past(entries.length, MAX_CODE_MAP)) over.push(`OVER: the code map holds ${entries.length} entries, the limit is ${MAX_CODE_MAP}`);
+  if (past(files, MAX_MAP_FILES)) over.push(`OVER: the code map names ${files} files, a glob counted as the files it matches, the limit is ${MAX_MAP_FILES}`);
   if (past(read, MAX_READ)) over.push(`OVER: the code map marks ${read} files 'read', the limit is ${MAX_READ}`);
   if (past(mapEntries(tests).length, MAX_TESTS_MAP)) over.push(`OVER: the tests map holds ${mapEntries(tests).length} entries, the limit is ${MAX_TESTS_MAP}`);
   return over;
@@ -190,7 +194,7 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     // A sub-item of an R the map names in no line is the mapper's too.
     const fix = [...mapFix(code), ...placeFix(specPlaces(spec), code), ...goneLines(code, args, cwd, ports)];
     if (fix.length > 0) return ok(fix, 1);
-    const held = [...marked(code, "conflict", "CONFLICT"), ...overLines(code, tests)];
+    const held = [...marked(code, "conflict", "CONFLICT"), ...overLines(code, tests, ports.tree.files(ports.tree.root(cwd)))];
     const met = marked(code, "met", "MET");
     return held.length > 0 ? ok([...held, ...met], 1) : ok(["PASS", ...met]);
   }
@@ -202,7 +206,7 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     if (spec === null) return refuse(`plan.sh: cannot read ${args[1]}`);
     // The spec before the writer splits it: `split` holds its `## Phases` to it.
     if (!ports.fs.writeText(beforeOf(args[1], ports.tree.root(cwd)), spec)) return refuse(`plan.sh: cannot write ${beforeOf(args[1], ports.tree.root(cwd))}`);
-    const lines = sizeLines(code, MAX_CODE_MAP, MAX_READ);
+    const lines = sizeLines(code, ports.tree.files(ports.tree.root(cwd)), MAX_CODE_MAP, MAX_READ, MAX_MAP_FILES);
     return lines.length === 0 ? { stdout: "", stderr: "", exit: 0 } : ok(lines);
   }
 
@@ -216,7 +220,7 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     if ("fix" in split) return ok(split.fix, 1);
     if (split.spec !== spec && !ports.fs.writeText(args[0], split.spec)) return refuse(`plan.sh: cannot write ${args[0]}`);
     if (split.map !== code && !ports.fs.writeText(args[1], split.map)) return refuse(`plan.sh: cannot write ${args[1]}`);
-    const over = overLines(split.map, tests);
+    const over = overLines(split.map, tests, ports.tree.files(ports.tree.root(cwd)));
     return over.length > 0 ? ok(over, 1) : ok(["PASS", `NOW: ${split.now}`, ...split.later.map((phase) => `LATER: ${phase}`)]);
   }
 

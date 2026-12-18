@@ -1,7 +1,7 @@
 ---
 name: planner
 description: Run only by the spec skill.
-allowed-tools: Agent, AskUserQuestion, EnterPlanMode, ExitPlanMode, Bash(${CLAUDE_SKILL_DIR}/scripts/plan.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/spec/scripts/spec-check.sh:*)
+allowed-tools: Agent, SendMessage, AskUserQuestion, EnterPlanMode, ExitPlanMode, Bash(${CLAUDE_SKILL_DIR}/scripts/plan.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/spec/scripts/spec-check.sh:*)
 ---
 
 # planner
@@ -9,7 +9,11 @@ allowed-tools: Agent, AskUserQuestion, EnterPlanMode, ExitPlanMode, Bash(${CLAUD
 Turn the spec at `$ARGUMENTS` into a checked, reviewed plan. Agents map the code, write the plan and review it; `plan.sh` checks and lands it. Never read the spec, a map, the draft, the plan or a review yourself, and never write plan text.
 
 - `plan.sh` below is `"${CLAUDE_SKILL_DIR}/scripts/plan.sh"`: run each call as that one line, every argument double-quoted, nothing chained.
-- Every dispatch is a new `Agent` call, never a `SendMessage` to an earlier agent: each starts on an empty context.
+- Every dispatch is a new `Agent` call on an empty context, never a `SendMessage` to an earlier agent, bar a writer round.
+- A writer round is a `viber:plan-writer` dispatch after step 1 of Draft, which is always a new `Agent` call. Send it to the last writer through `SendMessage` (`to`: the agent id its `Agent` call returned; a deferred tool is loaded with `ToolSearch` first), holding only the lines the step adds to the five (`fix:`, `answers:`, `review:`). Its `DRAFT:` line arrives as that agent's next result: wait for it. A new `Agent` call with all the lines instead:
+  - after two messages to that writer;
+  - after a `viber:plan-mapper` or `viber:spec-writer` dispatch, or `EnterPlanMode`, since its last return;
+  - when the message fails or its result holds no `DRAFT:` line.
 - `<draft>` is the path of the writer's last `DRAFT:` line, `<code-map>` and `<tests-map>` those of each mapper's last `MAP:` line: in plan mode an agent writes to a file of its own.
 - A dispatch that fails or returns without its line (`MAP:`, `ADR:`, `DRAFT:`, `SPEC:`, `VERDICT:`): dispatch it once more with the same lines, asking the user nothing. A second one: name the agent to the user and stop.
 

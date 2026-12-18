@@ -34,10 +34,10 @@ Write the spec of one change: what and why, never how. The `intent:` file is you
 
 ## Split
 
-The spec is too large to plan as one. The `OVER:` and `LARGE:` lines say by how much, each `SIZE: R<n> | <entries> entries | <read> read` line what one `R` weighs in the code, the `BUDGET:` line what the kept `R` may weigh together. Move part of it to a later phase, rewording nothing but what a rule below names.
+The spec is too large to plan as one. The `OVER:` and `LARGE:` lines say by how much, each `SIZE: R<n> | <entries> entries | <read> read | <files> files` line what one `R` weighs in the code, the `BUDGET:` line what the kept `R` may weigh together. Move part of it to a later phase, rewording nothing but what a rule below names.
 
 - Requirements keeps a vertical slice: once it is built, the project builds, the tests of the change are green and at least one new behaviour is observable, and no kept line relies on a moved `R`. The final test run runs the builds of the changed packages, all unit and component tests and the integration tests of each changed module; the end-to-end tests and the integration tests of unchanged modules are left to CI.
-- Under `OVER:`, the `entries` of the kept `R` sum to no more than those of `BUDGET:`, and so do their `read`. Under `LARGE:` alone, keep about half the `R`.
+- Under `OVER:`, the `entries` of the kept `R` sum to no more than those of `BUDGET:`, and so do their `read` and their `files`. Under `LARGE:` alone, keep about half the `R`.
 - Every other `R` moves to `## Phases`, into a new phase right after the current one (the first `### P<n> - <title>` not ending in ` (built)`), the phases behind it numbered on, every other line of `## Phases` kept as it is. No `## Phases` yet: append it as the last section, `### P1 - <title>` with the kept `R` as `- ` lines without ids, then the new phase.
 - The new phase holds, as `- ` lines without ids: each moved `R` whole, then each `D` (with the rejected option and reason it has) and each line of the other sections (`## Code` too) that concerns moved `R` only, taken out of its section. A line of the current phase that concerns moved `R` only moves there too. It states no fact twice.
 - Title the current and the new phase by what each builds. Reword the spec's `# ` title, Goal and Tests to the kept `R`.

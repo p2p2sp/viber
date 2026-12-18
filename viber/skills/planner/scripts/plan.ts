@@ -64,16 +64,21 @@
  *             line per `conflict | ...` entry of the code map (the code
  *             contradicts that R), then one `OVER:` line per map more than a
  *             quarter past its limit (rounded down): 60 entries for the code
- *             map, 8 of them marked `read`, 20 for the tests map. An entry is a written line that is no `#`
+ *             map, 8 of them marked `read`, 100 files named by its entries
+ *             (a glob counted as the tree files it matches, a `none`,
+ *             `conflict` or `met` line as none), 20 entries for the tests
+ *             map. An entry is a written line that is no `#`
  *             comment, no `gone` line and whose ids field (the last, ` | read` left out) does
  *             not name a phase (`P<n>`) with no `R<n>`: a later phase's work
  *             is no entry, for `check` and `land` too. Last, under `PASS` too,
  *             one `MET: <path> | <what the
  *             code does> | R<n>` line per `met | ...` entry (the code already
  *             does that R): the user is told, nothing is asked.
- *     sizes : `BUDGET: <e> entries | <r> read`, then one `SIZE: R<n> | <e>
- *             entries | <r> read` line per R the code map names, in id order:
- *             the entries carrying that R and those of them marked `read`, an
+ *     sizes : `BUDGET: <e> entries | <r> read | <f> files`, then one `SIZE:
+ *             R<n> | <e> entries | <r> read | <f> files` line per R the code
+ *             map names, in id order: the entries carrying that R, those of
+ *             them marked `read` and the files they name (counted as for
+ *             `maps`), an
  *             entry counted for each of its R's. The budget is what the sizes
  *             of the R's a split keeps may sum to: each limit of `maps` times
  *             the sum of the sizes over the entries of the map, rounded down,
@@ -144,7 +149,9 @@
  *                            `yyyy`, `YYYY`): a name known only when the
  *                            file is made is left out, a DoD clause places
  *                            it, the coder reports it in FILES. `none`
- *                            when that file is the task's only one.
+ *                            when that file is the task's only one. At most
+ *                            30 files, a glob counted as the tree files it
+ *                            matches: past it the task is split.
  *               Blocked-by : `none` or lower-numbered task ids.
  *               TDD        : `required`, or `none (<reason>)` with no-runtime,
  *                            refactor, shape or repro.

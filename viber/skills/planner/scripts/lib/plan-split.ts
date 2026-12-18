@@ -6,7 +6,7 @@
  * contract lives in the header of ../plan.ts.
  */
 
-import { baseOf, idsField, idsOf, mapEntries } from "./plan-check.ts";
+import { baseOf, entryFiles, idsField, idsOf, mapEntries } from "./plan-check.ts";
 
 const BUILT = " (built)";
 
@@ -14,31 +14,35 @@ const num = (id: string): number => Number(id.slice(1));
 const bare = (line: string): string => line.replace(/\r$/, "");
 
 /**
- * One `SIZE: R<n> | <e> entries | <r> read` line per R of a code map, in id
- * order: an entry counts for every R it carries, so the sizes sum past the
- * map. The `BUDGET:` line above them is each limit scaled by that overlap:
- * what the sizes of the R's a split keeps may sum to.
+ * One `SIZE: R<n> | <e> entries | <r> read | <f> files` line per R of a code
+ * map, in id order: an entry counts for every R it carries, so the sizes sum
+ * past the map; `files` are the files its entries name, a glob as the tree
+ * files it matches. The `BUDGET:` line above them is each limit scaled by
+ * that overlap: what the sizes of the R's a split keeps may sum to.
  */
-export function sizeLines(map: string, maxEntries: number, maxRead: number): string[] {
-  const sizes = new Map<string, { entries: number; read: number }>();
-  const all = { entries: 0, read: 0 };
+export function sizeLines(map: string, tree: string[], maxEntries: number, maxRead: number, maxFiles: number): string[] {
+  const sizes = new Map<string, { entries: number; read: number; files: Set<string> }>();
+  const all = { entries: 0, read: 0, files: new Set<string>() };
   for (const line of mapEntries(map)) {
     const read = /\|\s*read\s*$/.test(line);
+    const files = entryFiles(line, tree);
     all.entries++;
     if (read) all.read++;
+    for (const file of files) all.files.add(file);
     for (const id of new Set(idsOf(line).map(baseOf))) {
-      const size = sizes.get(id) ?? { entries: 0, read: 0 };
+      const size = sizes.get(id) ?? { entries: 0, read: 0, files: new Set<string>() };
       size.entries++;
       if (read) size.read++;
+      for (const file of files) size.files.add(file);
       sizes.set(id, size);
     }
   }
   if (sizes.size === 0) return [];
-  const sum = (key: "entries" | "read"): number => [...sizes.values()].reduce((total, size) => total + size[key], 0);
-  const scaled = (limit: number, key: "entries" | "read"): number => (all[key] === 0 ? limit : Math.max(limit, Math.floor((limit * sum(key)) / all[key])));
+  const total = (of: (size: { entries: number; read: number; files: Set<string> }) => number): number => [...sizes.values()].reduce((sum, size) => sum + of(size), 0);
+  const scaled = (limit: number, sum: number, whole: number): number => (whole === 0 ? limit : Math.max(limit, Math.floor((limit * sum) / whole)));
   return [
-    `BUDGET: ${scaled(maxEntries, "entries")} entries | ${scaled(maxRead, "read")} read`,
-    ...[...sizes].sort(([a], [b]) => num(a) - num(b)).map(([id, size]) => `SIZE: ${id} | ${size.entries} entries | ${size.read} read`),
+    `BUDGET: ${scaled(maxEntries, total((size) => size.entries), all.entries)} entries | ${scaled(maxRead, total((size) => size.read), all.read)} read | ${scaled(maxFiles, total((size) => size.files.size), all.files.size)} files`,
+    ...[...sizes].sort(([a], [b]) => num(a) - num(b)).map(([id, size]) => `SIZE: ${id} | ${size.entries} entries | ${size.read} read | ${size.files.size} files`),
   ];
 }
 

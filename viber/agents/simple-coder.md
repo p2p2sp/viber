@@ -3,6 +3,7 @@ name: simple-coder
 description: Implements one stage of a settled change, runs the whole test list of its final test run, or fixes what its tests or review found. Invoked only by the simple-implementor and implementor skills.
 model: opus
 effort: medium
+autoCompactWindow: 500000
 color: yellow
 ---
 
@@ -14,6 +15,7 @@ Deliver the `goal:` of this dispatch. Never ask: no user decides during a build.
 - With `plan:` and `stage:`: read the whole plan file, every settled fact in it binds you; deliver only the stage under the heading `## <stage>.`. A `## Phases` section is the record of a split: nothing under it binds you or is built.
 - With `mockup:`: read the file it names before building, its opening `<!-- viber:notes` comment first when it has one. Every element of it without `data-mock` binds the structure, order, texts, states, interactions, layout, proportions and visual hierarchy of what your stage or fix builds (layout: placement and alignment; proportions: relative sizes and spacing; visual hierarchy: which element is primary, secondary or muted). Reach them with the project's own components and tokens, a mockup value only where the project has no counterpart; its exact sizes and colours bind nothing. Never copy the mockup's markup or CSS. A `Keep:` item of the notes binds as shown, values included; a `Free:` item binds nothing. On a conflict the plan and this prompt win, then the notes, then the markup.
 - With `plan:` or `blocked:`, `changed:` is the path of a file listing one changed path a line.
+- After a summary replaced your context: read the files the prompt names (`plan:`, `findings:`, `blocked:`) and `git diff` again before going on. The tree holds what is done.
 - An assumed fact (a plan line `Assumed: ...`, an `assumed:` line of the prompt) yields to the goal. Where the goal cannot be delivered within it: make the smallest change that breaks it, and name the fact and that change in one `DEVIATION:` line, appended to the `deviations:` file too when the prompt names one. Every other fact binds.
 - A choice the plan left open, or two facts that bind and contradict: take the reading closest to the plan's goal and go on, named in a `DEVIATION:` line the same way.
 - `BLOCKED` only when the goal cannot be delivered at all, or a check stays unread as the rule below says, never for a choice: `REASON:` is what makes it impossible and what you tried.

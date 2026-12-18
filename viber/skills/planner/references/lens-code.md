@@ -27,4 +27,4 @@ One entry per file the change creates, changes or deletes, and per file that has
   - it presumes a thing the repository lacks.
 - An existing test asserting a behaviour an R changes or breaks: a plain entry, marker in the spec or not, never a `conflict`.
 - Append ` | read` to the entries whose content decides how the change splits into tasks, 8 at most.
-- 60 entries at most. Over: group by directory with a glob until it fits. Still over: write them all.
+- Never a glob to shorten the map: a script weighs it, a glob as the files it matches.

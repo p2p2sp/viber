@@ -51,7 +51,7 @@ const MAP = "src/a.ts | x | R1 | read\nsrc/b.ts | y | R2\nsrc/c.ts | z | R2 R3\n
 // The spec `sizes` saved before the writer split it: by default one with no `## Phases`, which holds the split to nothing.
 const BEFORE = `${ROOT}/.temp/viber/run1/split-before.md`;
 
-function run(argv: string[], initial: Record<string, string>): { stdout: string; exit: number; files: Map<string, string>; written: string[] } {
+function run(argv: string[], initial: Record<string, string>, tree: string[] = []): { stdout: string; exit: number; files: Map<string, string>; written: string[] } {
   const files = new Map(Object.entries({ [BEFORE]: "# S\n", ...initial }));
   const written: string[] = [];
   const result = runPlan(argv, ROOT, {
@@ -65,7 +65,7 @@ function run(argv: string[], initial: Record<string, string>): { stdout: string;
       list: () => [],
       remove: () => {},
     },
-    tree: { root: () => ROOT, files: () => [] },
+    tree: { root: () => ROOT, files: () => tree },
     clock: { now: () => new Date(0) },
   });
   return { stdout: result.stdout, exit: result.exit, files, written };
@@ -76,7 +76,14 @@ describe("plan.sh sizes", () => {
   it("counts each entry, and each read entry, for every R it carries", () => {
     const sized = run(["sizes", CODE, SPEC], { [CODE]: MAP, [SPEC]: SPLIT_SPEC });
     assert.equal(sized.exit, 0);
-    assert.equal(sized.stdout, "BUDGET: 75 entries | 8 read\nSIZE: R1 | 1 entries | 1 read\nSIZE: R2 | 2 entries | 0 read\nSIZE: R3 | 2 entries | 0 read\n");
+    // Changed on purpose: each line carries the files too, 3 files named 4 times scale the limit of 100 by 4/3.
+    assert.equal(sized.stdout, "BUDGET: 75 entries | 8 read | 133 files\nSIZE: R1 | 1 entries | 1 read | 1 files\nSIZE: R2 | 2 entries | 0 read | 2 files\nSIZE: R3 | 2 entries | 0 read | 1 files\n");
+  });
+
+  it("counts a glob entry as the tree files it matches", () => {
+    const tree = ["src/a.ts", "src/m/x.ts", "src/m/y.ts", "src/m/deep/z.ts"];
+    const sized = run(["sizes", CODE, SPEC], { [CODE]: "src/a.ts | x | R1\nsrc/m/*.ts (2 files) | y | R1, R2\n+src/new.ts | z | R2\n", [SPEC]: SPLIT_SPEC }, tree);
+    assert.equal(sized.stdout, "BUDGET: 80 entries | 8 read | 150 files\nSIZE: R1 | 2 entries | 0 read | 3 files\nSIZE: R2 | 2 entries | 0 read | 3 files\n");
   });
 
   it("saves the spec for the split", () => {
@@ -187,6 +194,16 @@ describe("plan.sh split", () => {
 });
 
 describe("plan.sh maps", () => {
+  // Up to a quarter past the limit of 100 files passes, so 126 is the first count over.
+  it("holds the run on a map whose globs match more files than the limit", () => {
+    const tree = (count: number): string[] => Array.from({ length: count }, (_, index) => `src/m/f${index}.ts`);
+    const map = "src/m/*.ts (126 files) | renamed | R1\n";
+    const held = run(["maps", CODE, TESTS], { [CODE]: map, [TESTS]: "" }, tree(126));
+    assert.equal(held.exit, 1);
+    assert.equal(held.stdout, "OVER: the code map names 126 files, a glob counted as the files it matches, the limit is 100\n");
+    assert.equal(run(["maps", CODE, TESTS], { [CODE]: map, [TESTS]: "" }, tree(125)).stdout, "PASS\n");
+  });
+
   it("tells a met entry under PASS and holds the run on a conflict entry", () => {
     const met = run(["maps", CODE, TESTS], { [CODE]: MAP, [TESTS]: "" });
     assert.equal(met.exit, 0);
@@ -209,7 +226,8 @@ describe("sub-items in the maps", () => {
   });
 
   it("weighs a sub-item for its R", () => {
-    assert.equal(run(["sizes", CODE, SPEC], { [CODE]: PLACES_MAP, [SPEC]: PLACES_SPEC }).stdout, "BUDGET: 60 entries | 8 read\nSIZE: R1 | 1 entries | 0 read\nSIZE: R2 | 1 entries | 0 read\nSIZE: R3 | 2 entries | 0 read\n");
+    // Changed on purpose: each line carries the files too.
+    assert.equal(run(["sizes", CODE, SPEC], { [CODE]: PLACES_MAP, [SPEC]: PLACES_SPEC }).stdout, "BUDGET: 60 entries | 8 read | 100 files\nSIZE: R1 | 1 entries | 0 read | 1 files\nSIZE: R2 | 1 entries | 0 read | 1 files\nSIZE: R3 | 2 entries | 0 read | 1 files\n");
   });
 
   it("renumbers a sub-item with its R", () => {

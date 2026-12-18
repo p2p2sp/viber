@@ -26,6 +26,19 @@ describe("checkPlan title", () => {
   });
 });
 
+describe("checkPlan task size", () => {
+  const tree = Array.from({ length: 31 }, (_, index) => `src/m/f${index}.ts`);
+  const draft = (files: string) => parsePlan(`# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: none (refactor)\nTests: none\nSeam: none\nDoD:\n- done\nVerify: true\n`);
+
+  it("refuses a task whose Files hold more than 30 files, a glob counted as the files it matches", () => {
+    const fix = checkPlan(draft("src/m/*.ts"), new Set(["R1"]), tree).fix;
+    assert.equal(fix.length, 1);
+    assert.match(fix[0], /^FIX: T1: Files holds 31 files, a glob counted as the files it matches, and the limit is 30: split the task /);
+    assert.equal(checkPlan(draft("src/m/f?.ts, src/m/f1?.ts, +src/new.ts"), new Set(["R1"]), tree).fix.length, 0);
+    assert.equal(checkPlan(draft("src/m/*.ts"), new Set(["R1"]), tree.slice(0, 30)).fix.length, 0);
+  });
+});
+
 describe("sub-items of an R", () => {
   const SPEC = "# S\n\n## Requirements\n\n- R1: every place:\n  - R1.1: the list\n  - R1.2: the export\n  - R1.3: the feed\n- R2: b\n\n## Out of scope\n\n- R9.1: no item\n";
   const PLACES = ["R1.1", "R1.2", "R1.3"];

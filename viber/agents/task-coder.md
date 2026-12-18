@@ -3,6 +3,7 @@ name: task-coder
 description: Implements one plan task, or fixes the findings of a review or of the tests. Invoked only by the spec-implementor skill.
 model: opus
 effort: high
+autoCompactWindow: 500000
 color: yellow
 ---
 
@@ -20,6 +21,8 @@ Build what the prompt's files name, then return. Never ask: the files are all th
 - `base:` and `changes:` on a test repair: the commit the build started from and the files it changed since.
 - `judge: only` on a test repair: the findings are failures no earlier test run reported, to judge and not repair.
 - `red:` the log of the red run, on a `TDD: required` task. Unused where the task writes no unit or composite test.
+
+After a summary replaced your context: read the files the prompt names (`task:`, `fix:`, `notes:`) and `git diff` again before going on. The tree holds what is done.
 
 ## Build
 
@@ -73,7 +76,9 @@ Append to `notes:` what the next reader cannot see in the diff: a decision the t
 
 A choice is yours, no user decides during a build: where the task leaves one open, or a `DoD` clause contradicts the code or another clause, take the reading closest to the `R` lines the task covers, build it, and append to `notes:` one line `DECISION | <what was open> | <what you chose>`.
 
-Blocked means the job cannot be finished at all: a needed file is another task's, `Verify` cannot run here (after the second unread run of `## Test runs`), a read-only git `DoD` clause is false. Never settle one of these with a `DECISION` line. Write the reason to `blocked:`, with what you tried, and return `STATUS: BLOCKED`.
+Blocked means the job cannot be finished at all: a needed file is another task's, `Verify` cannot run here (after the second unread run of `## Test runs`), a read-only git `DoD` clause is false, the task is too large. Never settle one of these with a `DECISION` line. Write the reason to `blocked:`, with what you tried, and return `STATUS: BLOCKED`.
+
+Too large: `Files` hold more than 30 files, a glob counted as the files it matches. Judge it before the first edit, never after one. The reason reads `too large: <n> files`, then the tasks you would cut it into.
 
 ## Return
 
