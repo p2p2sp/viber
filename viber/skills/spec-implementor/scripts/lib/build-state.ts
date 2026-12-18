@@ -118,6 +118,10 @@ export interface Ctx {
   issue: string | null;
   tasks: Task[];
   state: State;
+  /** The id of the session record this call works on (the kept id with a record file); null with none. */
+  record: string | null;
+  /** The repo-relative paths that record holds, each once; none with no record. */
+  recorded: string[];
   /** The dispatches this call prints. */
   out: Block[];
   /** The files of the tree, listed once a call. */

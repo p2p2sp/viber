@@ -3,8 +3,8 @@
 ## Tasks
 
 - T1 - Take the record id on build.sh start and open the record: done 354e75d
-- T2 - Keep or replace the record on a resumed start: done
-- T3 - Read the session record into every call of the build: todo
+- T2 - Keep or replace the record on a resumed start: done ddd2bfd
+- T3 - Read the session record into every call of the build: done
 - T4 - Count a glob match of Files only when recorded or reported: todo
 - T5 - Commit only the run's paths in the close commit: todo
 - T6 - Commit only recorded files after a fix coder: todo
@@ -21,6 +21,11 @@
 - decision | where a start opens the record | right after the lock and the state read, before the plan.md copy and any state write, so a refusal leaves no state.json; a later refusal (unreadable base) leaves the record open until the next start or END
 - decision | closing the record of an earlier, different kept id on a start (D4/R4) | not done here: not in this task's Covers
 - review | Critical by kind | Test 1
+
+### T3
+
+- decision | the Ctx fields for the record | `record: string | null` (the kept id, only when its record file exists) and `recorded: string[]` (repo-relative, from `recordedPaths`), filled by `readRecord` of build-record.ts for every call, start included, after `beginRecord`
+- decision | a kept id whose record file is gone | reads as no record (`record` null, `recorded` empty), same as no or unreadable record.json
 
 ## Phases
 

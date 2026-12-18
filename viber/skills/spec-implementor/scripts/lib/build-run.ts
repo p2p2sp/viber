@@ -10,7 +10,7 @@ import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { recordFile } from "../../../../scripts/lib/session-record.ts";
 import { landRecords } from "./build-adr.ts";
 import { BaseUnreadable, closeEvent, closeStep } from "./build-close.ts";
-import { beginRecord } from "./build-record.ts";
+import { beginRecord, readRecord } from "./build-record.ts";
 import { configPath, directoriesOf } from "./build-config.ts";
 import { cutTask, MOCKUP, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
@@ -143,6 +143,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       issue,
       tasks: plan.tasks,
       state: state ?? { base: "", tasks: {}, close: freshClose(0) },
+      ...readRecord(fs, root, name),
       out: [],
       files: () => (listed ??= tree.files(root)),
       fs,

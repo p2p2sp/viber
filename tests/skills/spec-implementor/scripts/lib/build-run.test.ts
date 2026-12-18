@@ -121,6 +121,30 @@ describe("start and the record id", () => {
   });
 });
 
+describe("a call after the start works on the record it can read", () => {
+  const later = (damage: (fs: ReturnType<typeof fakeFs>) => void) => {
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${ROOT}/docs/_specs/run1/spec.md`]: "spec" });
+    const ports = { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } };
+    assert.equal(runBuild(["plan.md", "start", "s1"], ROOT, ports).exit, 0);
+    damage(fs);
+    return runBuild(["plan.md", "T1.coder.1", "DONE", "src/a.ts"], ROOT, ports);
+  };
+
+  it("R7: a call other than start that finds no record.json prints its blocks with exit 0", () => {
+    const result = later((fs) => fs.files.delete(KEPT));
+    assert.equal(result.exit, 0);
+    assert.equal(result.stderr, "");
+    assert.match(result.stdout, /^DISPATCH: viber:task-coder \| id: T1\.coder\.2 /);
+  });
+
+  it("R7: a call whose record.json cannot be parsed prints its blocks with exit 0", () => {
+    const result = later((fs) => fs.files.set(KEPT, "{ not json"));
+    assert.equal(result.exit, 0);
+    assert.equal(result.stderr, "");
+    assert.match(result.stdout, /^DISPATCH: viber:task-coder \| id: T1\.coder\.2 /);
+  });
+});
+
 describe("planArgument", () => {
   it("an argument with no 'Plan:' field is the path itself", () => {
     assert.equal(planArgument("docs/_specs/run1/plan.md"), "docs/_specs/run1/plan.md");

@@ -104,7 +104,13 @@ export const SPEC_DIR = `${ROOT}/docs/_specs/${NAME}`;
 export const WORK = `${SPEC_DIR}/work`;
 
 /** A context of a run in the repository at /r, its close at `step`, no task. */
-export function fakeCtx(opts: { fs?: FakeFs; git?: FakeGit; before?: string[]; step?: State["close"]["step"]; files?: string[] } = {}): Ctx & { fs: FakeFs; git: FakeGit; gh: FakeGh } {
+export function fakeCtx(
+  opts: { fs?: FakeFs; git?: FakeGit; before?: string[]; step?: State["close"]["step"]; files?: string[]; record?: string; entries?: string[] } = {},
+): Ctx & { fs: FakeFs; git: FakeGit; gh: FakeGh } {
+  const fs = opts.fs ?? fakeFs();
+  // An empty record, unless a test hands a record id: its file then holds the entries (absolute paths or repo-relative ones).
+  const entries = opts.entries ?? [];
+  if (opts.record !== undefined) fs.writeText(`${ROOT}/.temp/viber/records/${opts.record}`, entries.map((entry) => (entry.startsWith("/") ? entry : `${ROOT}/${entry}`)).join("\n"));
   const close = freshClose(0);
   close.step = opts.step ?? "tasks";
   const state: State = { base: "base000", tasks: {}, close };
@@ -118,9 +124,11 @@ export function fakeCtx(opts: { fs?: FakeFs; git?: FakeGit; before?: string[]; s
     issue: null,
     tasks: [],
     state,
+    record: opts.record ?? null,
+    recorded: opts.record === undefined ? [] : entries.map((entry) => (entry.startsWith("/") ? entry.slice(ROOT.length + 1) : entry)),
     out: [],
     files: () => opts.files ?? [],
-    fs: opts.fs ?? fakeFs(),
+    fs,
     git: opts.git ?? fakeGit(),
     gh: fakeGh(),
     tree: { root: () => ROOT, files: () => opts.files ?? [] },

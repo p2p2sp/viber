@@ -1,0 +1,180 @@
+diff --git a/tests/fake-ports.ts b/tests/fake-ports.ts
+index 23f992cc..42e7fd79 100644
+--- a/tests/fake-ports.ts
++++ b/tests/fake-ports.ts
+@@ -104,7 +104,13 @@ export const SPEC_DIR = `${ROOT}/docs/_specs/${NAME}`;
+ export const WORK = `${SPEC_DIR}/work`;
+ 
+ /** A context of a run in the repository at /r, its close at `step`, no task. */
+-export function fakeCtx(opts: { fs?: FakeFs; git?: FakeGit; before?: string[]; step?: State["close"]["step"]; files?: string[] } = {}): Ctx & { fs: FakeFs; git: FakeGit; gh: FakeGh } {
++export function fakeCtx(
++  opts: { fs?: FakeFs; git?: FakeGit; before?: string[]; step?: State["close"]["step"]; files?: string[]; record?: string; entries?: string[] } = {},
++): Ctx & { fs: FakeFs; git: FakeGit; gh: FakeGh } {
++  const fs = opts.fs ?? fakeFs();
++  // An empty record, unless a test hands a record id: its file then holds the entries (absolute paths or repo-relative ones).
++  const entries = opts.entries ?? [];
++  if (opts.record !== undefined) fs.writeText(`${ROOT}/.temp/viber/records/${opts.record}`, entries.map((entry) => (entry.startsWith("/") ? entry : `${ROOT}/${entry}`)).join("\n"));
+   const close = freshClose(0);
+   close.step = opts.step ?? "tasks";
+   const state: State = { base: "base000", tasks: {}, close };
+@@ -118,9 +124,11 @@ export function fakeCtx(opts: { fs?: FakeFs; git?: FakeGit; before?: string[]; s
+     issue: null,
+     tasks: [],
+     state,
++    record: opts.record ?? null,
++    recorded: opts.record === undefined ? [] : entries.map((entry) => (entry.startsWith("/") ? entry.slice(ROOT.length + 1) : entry)),
+     out: [],
+     files: () => opts.files ?? [],
+-    fs: opts.fs ?? fakeFs(),
++    fs,
+     git: opts.git ?? fakeGit(),
+     gh: fakeGh(),
+     tree: { root: () => ROOT, files: () => opts.files ?? [] },
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-record.test.ts b/tests/skills/spec-implementor/scripts/lib/build-record.test.ts
+index 3445108a..df3e6d7e 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-record.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-record.test.ts
+@@ -5,7 +5,7 @@
+ 
+ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+-import { beginRecord, endRecord, keptRecord, recordPath } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-record.ts";
++import { beginRecord, endRecord, keptRecord, readRecord, recordPath } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-record.ts";
+ import { recordFile } from "../../../../../viber/scripts/lib/session-record.ts";
+ import { fakeFs, NAME, ROOT } from "../../../../fake-ports.ts";
+ 
+@@ -69,3 +69,25 @@ describe("build-record", () => {
+     assert.equal(fs.exists(file("s1")), true);
+   });
+ });
++
++describe("readRecord", () => {
++  it("DoD.1: the kept id with a record file gives the id and the repo-relative paths the record holds", () => {
++    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [file("s1")]: "/r/src/a.ts\n/r/src/b.ts\n/elsewhere/c.ts\n/r/src/a.ts\n" });
++    assert.deepEqual(readRecord(fs, ROOT, NAME), { record: "s1", recorded: ["src/a.ts", "src/b.ts"] });
++  });
++
++  it("R7: a kept id whose record file is gone reads an empty record", () => {
++    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }) });
++    assert.deepEqual(readRecord(fs, ROOT, NAME), { record: null, recorded: [] });
++  });
++
++  it("R7: no record.json reads an empty record", () => {
++    const fs = fakeFs({ [file("s1")]: "/r/src/a.ts\n" });
++    assert.deepEqual(readRecord(fs, ROOT, NAME), { record: null, recorded: [] });
++  });
++
++  it("R7: a record.json that does not parse reads an empty record", () => {
++    const fs = fakeFs({ [kept]: "{ not json", [file("s1")]: "/r/src/a.ts\n" });
++    assert.deepEqual(readRecord(fs, ROOT, NAME), { record: null, recorded: [] });
++  });
++});
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-run.test.ts b/tests/skills/spec-implementor/scripts/lib/build-run.test.ts
+index ae9df2c1..d2ed2add 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-run.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-run.test.ts
+@@ -121,6 +121,30 @@ describe("start and the record id", () => {
+   });
+ });
+ 
++describe("a call after the start works on the record it can read", () => {
++  const later = (damage: (fs: ReturnType<typeof fakeFs>) => void) => {
++    const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${ROOT}/docs/_specs/run1/spec.md`]: "spec" });
++    const ports = { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } };
++    assert.equal(runBuild(["plan.md", "start", "s1"], ROOT, ports).exit, 0);
++    damage(fs);
++    return runBuild(["plan.md", "T1.coder.1", "DONE", "src/a.ts"], ROOT, ports);
++  };
++
++  it("R7: a call other than start that finds no record.json prints its blocks with exit 0", () => {
++    const result = later((fs) => fs.files.delete(KEPT));
++    assert.equal(result.exit, 0);
++    assert.equal(result.stderr, "");
++    assert.match(result.stdout, /^DISPATCH: viber:task-coder \| id: T1\.coder\.2 /);
++  });
++
++  it("R7: a call whose record.json cannot be parsed prints its blocks with exit 0", () => {
++    const result = later((fs) => fs.files.set(KEPT, "{ not json"));
++    assert.equal(result.exit, 0);
++    assert.equal(result.stderr, "");
++    assert.match(result.stdout, /^DISPATCH: viber:task-coder \| id: T1\.coder\.2 /);
++  });
++});
++
+ describe("planArgument", () => {
+   it("an argument with no 'Plan:' field is the path itself", () => {
+     assert.equal(planArgument("docs/_specs/run1/plan.md"), "docs/_specs/run1/plan.md");
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-record.ts b/viber/skills/spec-implementor/scripts/lib/build-record.ts
+index be26dd3a..6830c1f7 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-record.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-record.ts
+@@ -5,7 +5,7 @@
+  * removed with that directory. state.json holds no record field.
+  */
+ 
+-import { closeRecord, openRecord, recordFile } from "../../../../scripts/lib/session-record.ts";
++import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
+ import type { Fs } from "./ports.ts";
+ 
+ /** The file keeping the record id of the run between two calls. */
+@@ -22,6 +22,24 @@ export function keptRecord(fs: Fs, root: string, name: string): string | null {
+   }
+ }
+ 
++/** The session record a call works on: the kept id with the paths its record holds, or none. */
++export interface SessionRecord {
++  record: string | null;
++  recorded: string[];
++}
++
++/** What a call reads of the record: an empty record where nothing can be read. */
++export function readRecord(fs: Fs, root: string, name: string): SessionRecord {
++  try {
++    const id = keptRecord(fs, root, name);
++    const file = id === null ? null : recordFile(root, id);
++    if (id === null || file === null || !fs.exists(file)) return { record: null, recorded: [] };
++    return { record: id, recorded: recordedPaths(fs, root, id) };
++  } catch {
++    return { record: null, recorded: [] };
++  }
++}
++
+ /**
+  * Opens the record of `id` for a `start` and keeps the id. The record the kept id already has, with that id again, stays as
+  * it is (a resumed run, R5); any other record is begun anew, since one a run left open counts for nothing. A kept id that
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-run.ts b/viber/skills/spec-implementor/scripts/lib/build-run.ts
+index f5d713d9..5c21d0dc 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-run.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-run.ts
+@@ -10,7 +10,7 @@ import type { Tree } from "../../../planner/scripts/lib/ports.ts";
+ import { recordFile } from "../../../../scripts/lib/session-record.ts";
+ import { landRecords } from "./build-adr.ts";
+ import { BaseUnreadable, closeEvent, closeStep } from "./build-close.ts";
+-import { beginRecord } from "./build-record.ts";
++import { beginRecord, readRecord } from "./build-record.ts";
+ import { configPath, directoriesOf } from "./build-config.ts";
+ import { cutTask, MOCKUP, readSpec } from "./build-cut.ts";
+ import { listOf } from "./build-list.ts";
+@@ -143,6 +143,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
+       issue,
+       tasks: plan.tasks,
+       state: state ?? { base: "", tasks: {}, close: freshClose(0) },
++      ...readRecord(fs, root, name),
+       out: [],
+       files: () => (listed ??= tree.files(root)),
+       fs,
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-state.ts b/viber/skills/spec-implementor/scripts/lib/build-state.ts
+index 8a0f87ce..8bd18d4d 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-state.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-state.ts
+@@ -118,6 +118,10 @@ export interface Ctx {
+   issue: string | null;
+   tasks: Task[];
+   state: State;
++  /** The id of the session record this call works on (the kept id with a record file); null with none. */
++  record: string | null;
++  /** The repo-relative paths that record holds, each once; none with no record. */
++  recorded: string[];
+   /** The dispatches this call prints. */
+   out: Block[];
+   /** The files of the tree, listed once a call. */

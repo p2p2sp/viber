@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { beginRecord, endRecord, keptRecord, recordPath } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-record.ts";
+import { beginRecord, endRecord, keptRecord, readRecord, recordPath } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-record.ts";
 import { recordFile } from "../../../../../viber/scripts/lib/session-record.ts";
 import { fakeFs, NAME, ROOT } from "../../../../fake-ports.ts";
 
@@ -67,5 +67,27 @@ describe("build-record", () => {
     const fs = fakeFs({ [file("s1")]: "" });
     endRecord(fs, ROOT, NAME);
     assert.equal(fs.exists(file("s1")), true);
+  });
+});
+
+describe("readRecord", () => {
+  it("DoD.1: the kept id with a record file gives the id and the repo-relative paths the record holds", () => {
+    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [file("s1")]: "/r/src/a.ts\n/r/src/b.ts\n/elsewhere/c.ts\n/r/src/a.ts\n" });
+    assert.deepEqual(readRecord(fs, ROOT, NAME), { record: "s1", recorded: ["src/a.ts", "src/b.ts"] });
+  });
+
+  it("R7: a kept id whose record file is gone reads an empty record", () => {
+    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }) });
+    assert.deepEqual(readRecord(fs, ROOT, NAME), { record: null, recorded: [] });
+  });
+
+  it("R7: no record.json reads an empty record", () => {
+    const fs = fakeFs({ [file("s1")]: "/r/src/a.ts\n" });
+    assert.deepEqual(readRecord(fs, ROOT, NAME), { record: null, recorded: [] });
+  });
+
+  it("R7: a record.json that does not parse reads an empty record", () => {
+    const fs = fakeFs({ [kept]: "{ not json", [file("s1")]: "/r/src/a.ts\n" });
+    assert.deepEqual(readRecord(fs, ROOT, NAME), { record: null, recorded: [] });
   });
 });

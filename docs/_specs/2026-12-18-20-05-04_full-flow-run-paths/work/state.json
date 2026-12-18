@@ -33,7 +33,7 @@
         1
       ],
       "extra": [],
-      "sha": null,
+      "sha": "ddd2bfdb048011bbc16842613d0853ae36356411",
       "fix": null,
       "previous": null,
       "report": "review/T2-2.md",
@@ -41,11 +41,11 @@
       "notes": []
     },
     "3": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
@@ -55,9 +55,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T3-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the Ctx fields for the record | `record: string | null` (the kept id, only when its record file exists) and `recorded: string[]` (repo-relative, from `recordedPaths`), filled by `readRecord` of build-record.ts for every call, start included, after `beginRecord`",
+        "- decision | a kept id whose record file is gone | reads as no record (`record` null, `recorded` empty), same as no or unreadable record.json"
+      ]
     },
     "4": {
       "state": "todo",

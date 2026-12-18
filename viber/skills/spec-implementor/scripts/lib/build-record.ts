@@ -5,7 +5,7 @@
  * removed with that directory. state.json holds no record field.
  */
 
-import { closeRecord, openRecord, recordFile } from "../../../../scripts/lib/session-record.ts";
+import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
 import type { Fs } from "./ports.ts";
 
 /** The file keeping the record id of the run between two calls. */
@@ -19,6 +19,24 @@ export function keptRecord(fs: Fs, root: string, name: string): string | null {
     return typeof id === "string" && recordFile(root, id) !== null ? id : null;
   } catch {
     return null;
+  }
+}
+
+/** The session record a call works on: the kept id with the paths its record holds, or none. */
+export interface SessionRecord {
+  record: string | null;
+  recorded: string[];
+}
+
+/** What a call reads of the record: an empty record where nothing can be read. */
+export function readRecord(fs: Fs, root: string, name: string): SessionRecord {
+  try {
+    const id = keptRecord(fs, root, name);
+    const file = id === null ? null : recordFile(root, id);
+    if (id === null || file === null || !fs.exists(file)) return { record: null, recorded: [] };
+    return { record: id, recorded: recordedPaths(fs, root, id) };
+  } catch {
+    return { record: null, recorded: [] };
   }
 }
 
