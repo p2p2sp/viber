@@ -47,7 +47,7 @@ A file holding one variant carries a tweak panel, so the user settles a choice o
 - A tweak is one choice the brief or a remark left open, between two to four values that each hold up as the final design: a layout, a density, an order, a component's form, an emphasis, a text. Never one for what the brief or a remark settled, nor for a state.
 - On `create` and `narrow` add at most five, where you weighed close options. Each opens on the value you would ship: that value binds the build, the others bind nothing.
 - On `revise`: a remark open between such values becomes a tweak, never a guess; `add tweak: <name> - <values>` adds that one; a `Tweaks:` line sets the opening values.
-- The panel is one collapsible `data-mock` element clear of the screen it tunes. A change applies at once, survives a refresh (`location.hash`) and rewrites the panel's one selectable line `Tweaks: <name>=<value>; <name>=<value>`. Names and values hold no `=`, `;` or ` - `.
+- The panel is one collapsible `data-mock` element clear of the screen it tunes. A change applies at once, survives a refresh (`location.hash`) and rewrites the panel's one selectable line `Tweaks: <name>=<value>; <name>=<value>`. A button beside that line, in every panel, copies it to the clipboard and confirms the copy on itself: `navigator.clipboard.writeText`, else the line selected and `document.execCommand('copy')`. Names and values hold no `=`, `;` or ` - `.
 - Offer, in `OFFER:` lines only, two to four further tweaks worth having, or none.
 
 ## Look
