@@ -19,6 +19,12 @@ const ENV = {
   GIT_INDEX_FILE: undefined,
 };
 
+/** Runs the script under sh. On Windows each argument goes double-quoted and verbatim: the MSYS runtime reads a bare `'` in its command line as a quote and joins the words after it. */
+const runScript = (args: string[], cwd: string, bin: string) =>
+  process.platform === "win32"
+    ? spawnSync("sh", [SCRIPT, ...args].map((arg) => `"${arg}"`), { cwd, env: { ...ENV, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf-8", windowsVerbatimArguments: true })
+    : spawnSync("sh", [SCRIPT, ...args], { cwd, env: { ...ENV, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf-8" });
+
 const git = (cwd: string, ...args: string[]) =>
   spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, env: ENV, encoding: "utf-8" });
 
@@ -69,7 +75,7 @@ function setup(branch: string, yaml: string | null, issues: Issues = {}, message
 }
 
 function facts(dir: string, bin: string, args: string[] = []): string[] {
-  const done = spawnSync("sh", [SCRIPT, ...args], { cwd: dir, env: { ...ENV, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf-8" });
+  const done = runScript(args, dir, bin);
   return done.stdout.split("\n").filter((line) => line !== "");
 }
 
@@ -152,7 +158,7 @@ test("a closed, absent or failing issue of the branch name is left out with a si
   for (const issues of cases) {
     const { dir, bin } = setup("feature/12-login", FEATURE, issues);
     try {
-      const done = spawnSync("sh", [SCRIPT], { cwd: dir, env: { ...ENV, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf-8" });
+      const done = runScript([], dir, bin);
       assert.equal(done.status, 0);
       assert.equal(done.stderr, "");
       assert.ok(done.stdout.includes("STATUS=ready"));
@@ -325,7 +331,7 @@ test("issue arguments of any form, at any place among other words, join after th
   const args = ["now", "12", "#7", "https://github.com/o/r/issues/9", "it's", "https://github.com/x/y/issues/4", "#7", "--target", "main", "#20"];
   const { dir, bin } = setup("feature/20-login", FEATURE, issues, "work\n\nResolves #3");
   try {
-    const done = spawnSync("sh", [SCRIPT, ...args], { cwd: dir, env: { ...ENV, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf-8" });
+    const done = runScript(args, dir, bin);
     const lines = done.stdout.split("\n").filter((line) => line !== "");
     assert.equal(done.status, 0);
     assert.equal(done.stderr, "");
@@ -395,7 +401,7 @@ test("--target with a missing or empty value ends with exit 2 and nothing on std
   const { dir, bin } = setup("chore/x", null);
   try {
     for (const args of [["--target"], ["#7", "--target"], ["--target", ""], ["word", "--target", "", "#7"]]) {
-      const done = spawnSync("sh", [SCRIPT, ...args], { cwd: dir, env: { ...ENV, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf-8" });
+      const done = runScript(args, dir, bin);
       assert.equal(done.status, 2);
       assert.equal(done.stdout, "");
       assert.match(done.stderr, /^ERROR pr-facts\.sh: usage/);
