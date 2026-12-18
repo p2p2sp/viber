@@ -75,7 +75,7 @@
         3
       ],
       "extra": [],
-      "sha": null,
+      "sha": "f35ad8b0493d28fe16ef38f405b0cdf90e30594e",
       "fix": null,
       "previous": null,
       "report": "review/T4-2.md",
@@ -85,11 +85,11 @@
       ]
     },
     "5": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 0,
+      "seq": 4,
       "open": null,
       "after": [
         1,
@@ -99,11 +99,14 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T5-1.md",
+      "previous": "fix/T5-1.md",
+      "report": "review/T5-4.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | where the run's-own-paths filter lives | runLeftOf in build-state.ts beside leftOf (build-tasks.ts is no Files entry); leftOf stays unchanged for before, close.left and END",
+        "- review | Critical by kind | Test 2"
+      ]
     },
     "6": {
       "state": "todo",

@@ -145,10 +145,17 @@
  *                      runs after the work files are cleared: that commit
  *                      carries the task's notes alone. Then, on entering
  *                      the close, `chore(viber): files the tasks left`, of
- *                      every file that differs from HEAD (those of `before`,
- *                      of <spec dir> and of .temp/ left out): a path no task
- *                      commit took, unreported, in conflict or of a held
- *                      task; a refusal is noted in the outcome. Then
+ *                      the paths of the run that differ from HEAD and no task
+ *                      commit took, none of `before`, of <spec dir> or of
+ *                      .temp/: a path is the run's when the session record
+ *                      holds it, a task's coder reported it outside its
+ *                      `Files` or it is noted as `conflict`, or it is a
+ *                      literal `Files` path of a task done or held (a skipped
+ *                      task's only by the record or a report; a glob match
+ *                      only by the record or a report). Any other dirty path,
+ *                      a parallel edit of the user, stays uncommitted and no
+ *                      commit is made when no path of the run is left; a
+ *                      refusal is noted in the outcome. Then
  *                      `fix(viber): final review`,
  *                      `fix(viber): post-test repair`, `docs(viber):
  *                      project memory`, `docs(viber): project rules`,

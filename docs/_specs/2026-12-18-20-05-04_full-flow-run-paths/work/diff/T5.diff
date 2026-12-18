@@ -1,0 +1,199 @@
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+index 6073c9dc..df40a802 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+@@ -563,13 +563,25 @@ describe("phaseLeftLine", () => {
+ });
+ 
+ describe("entering the close", () => {
+-  // Changed on purpose: a path no task commit took is committed before the final review, never left for the user.
+-  it("commits what the tasks left in the tree, none of before, of the run directory or of .temp/", () => {
+-    const ctx = fakeCtx({ git: fakeGit(["src/stray.ts", "mine.ts", "docs/_specs/run1/work/notes/T1.md", ".temp/x"]), before: ["mine.ts"] });
++  // Changed on purpose: R12, only a path of the run (R10) is committed before the final review; the record holds src/stray.ts here.
++  it("R12: commits a dirty path of the run, none of before, of the run directory or of .temp/", () => {
++    const ctx = fakeCtx({ git: fakeGit(["src/stray.ts", "mine.ts", "docs/_specs/run1/work/notes/T1.md", ".temp/x"]), before: ["mine.ts"], record: "s1", entries: ["src/stray.ts", "mine.ts", ".temp/x"] });
+     closeStep(ctx);
+     assert.deepEqual(ctx.git.commits, [{ message: "chore(viber): files the tasks left", paths: ["src/stray.ts", ...RUN_FILES] }]);
+   });
+ 
++  it("R12: a dirty path nothing attributes stays in the tree, and with no path of the run no commit is made", () => {
++    const ctx = fakeCtx({ git: fakeGit(["src/parallel.ts", "docs/_specs/run1/work/notes/T1.md"]) });
++    closeStep(ctx);
++    assert.deepEqual(ctx.git.commits, []);
++  });
++
++  it("R12: the list kept in close.left still holds every file that differs from HEAD, whoever wrote it", () => {
++    const ctx = fakeCtx({ git: fakeGit(["src/parallel.ts", "mine.ts", "docs/_specs/run1/outcome.md"]), before: ["mine.ts"], step: "final-fix" });
++    closeStep(ctx);
++    assert.deepEqual(ctx.state.close.left, ["src/parallel.ts"]);
++  });
++
+   it("a clean tree: no commit", () => {
+     const ctx = fakeCtx({ git: fakeGit(["mine.ts"]), before: ["mine.ts"] });
+     closeStep(ctx);
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-state.test.ts b/tests/skills/spec-implementor/scripts/lib/build-state.test.ts
+index daf69c79..bbeab014 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-state.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-state.test.ts
+@@ -4,7 +4,8 @@
+ 
+ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+-import { buildTimeLine, decisionsOf, leftOf, markBuilt, phasesOf, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
++import { buildTimeLine, decisionsOf, freshTask, leftOf, markBuilt, phasesOf, renderOutcome, runLeftOf, type TaskState } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
++import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
+ import { fakeCtx, fakeFs, fakeGit, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+ 
+ describe("buildTimeLine", () => {
+@@ -33,6 +34,51 @@ describe("leftOf", () => {
+   });
+ });
+ 
++/** A context with one task of the given state, Files and reported paths, over the dirty paths. */
++function withTask(state: TaskState, files: string, dirty: string[], opts: { extra?: string[]; notes?: string[]; record?: string[]; before?: string[] } = {}) {
++  const ctx = fakeCtx({ git: fakeGit(dirty), before: opts.before, record: opts.record === undefined ? undefined : "s1", entries: opts.record });
++  const task: Task = { num: 1, title: "one", line: 0, fields: new Map([["Files", { value: files, line: 0 }]]), repeated: [], dod: [], stray: [], block: [] };
++  ctx.tasks = [task];
++  ctx.state.tasks["1"] = { ...freshTask([], 0), state, extra: opts.extra ?? [], notes: opts.notes ?? [] };
++  return ctx;
++}
++
++describe("runLeftOf", () => {
++  it("R10.1: a dirty path the record holds is the run's, with no task naming it", () => {
++    const ctx = withTask("done", "src/a.ts", ["src/rec.ts", "src/other.ts"], { record: ["src/rec.ts"] });
++    assert.deepEqual(runLeftOf(ctx), ["src/rec.ts"]);
++  });
++
++  it("R10.2: a dirty path a task reported outside its Files is the run's with an empty record", () => {
++    const ctx = withTask("done", "src/a.ts", ["src/rep.ts", "src/other.ts"], { extra: ["src/rep.ts"] });
++    assert.deepEqual(runLeftOf(ctx), ["src/rep.ts"]);
++  });
++
++  it("R10.2: a dirty path noted as a conflict is the run's with an empty record", () => {
++    const ctx = withTask("held", "src/a.ts", ["src/clash.ts", "src/other.ts"], { notes: ["- conflict | src/clash.ts | in Files of T2, left out of the commit of T1"] });
++    assert.deepEqual(runLeftOf(ctx), ["src/clash.ts"]);
++  });
++
++  it("R10.3: a dirty literal Files path of a task done or held is the run's with an empty record, a glob match is not", () => {
++    for (const state of ["done", "held"] as const) {
++      const ctx = withTask(state, "src/a.ts, +src/new.ts, -src/gone.ts, lib/*.ts", ["src/a.ts", "src/new.ts", "src/gone.ts", "lib/x.ts", "src/other.ts"]);
++      assert.deepEqual(runLeftOf(ctx), ["src/a.ts", "src/new.ts", "src/gone.ts"]);
++    }
++  });
++
++  it("R11: a dirty literal Files path of a skipped task is the run's only when the record holds it or a FILES: line named it", () => {
++    const dirty = ["src/a.ts", "src/b.ts", "src/c.ts"];
++    assert.deepEqual(runLeftOf(withTask("skipped", "src/a.ts, src/b.ts, src/c.ts", dirty)), []);
++    assert.deepEqual(runLeftOf(withTask("skipped", "src/a.ts, src/b.ts, src/c.ts", dirty, { record: ["src/b.ts"], extra: ["src/c.ts"] })), ["src/b.ts", "src/c.ts"]);
++  });
++
++  it("R10: a path of before, of the run directory or under .temp/ is never the run's, though the record holds it", () => {
++    const held = ["src/user.ts", "docs/_specs/run1/outcome.md", ".temp/x", "src/ok.ts"];
++    const ctx = withTask("done", "src/user.ts, src/ok.ts", held, { before: ["src/user.ts"], record: held, extra: held });
++    assert.deepEqual(runLeftOf(ctx), ["src/ok.ts"]);
++  });
++});
++
+ describe("renderOutcome", () => {
+   it("an issue: the Issue line under the title, a number as #<n>", () => {
+     assert.equal(renderOutcome({ ...fakeCtx(), issue: "42" }), "# Outcome: Run\n\nIssue: #42\n\n## Tasks\n\n");
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index 20a1ec23..2affdc77 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -145,10 +145,17 @@
+  *                      runs after the work files are cleared: that commit
+  *                      carries the task's notes alone. Then, on entering
+  *                      the close, `chore(viber): files the tasks left`, of
+- *                      every file that differs from HEAD (those of `before`,
+- *                      of <spec dir> and of .temp/ left out): a path no task
+- *                      commit took, unreported, in conflict or of a held
+- *                      task; a refusal is noted in the outcome. Then
++ *                      the paths of the run that differ from HEAD and no task
++ *                      commit took, none of `before`, of <spec dir> or of
++ *                      .temp/: a path is the run's when the session record
++ *                      holds it, a task's coder reported it outside its
++ *                      `Files` or it is noted as `conflict`, or it is a
++ *                      literal `Files` path of a task done or held (a skipped
++ *                      task's only by the record or a report; a glob match
++ *                      only by the record or a report). Any other dirty path,
++ *                      a parallel edit of the user, stays uncommitted and no
++ *                      commit is made when no path of the run is left; a
++ *                      refusal is noted in the outcome. Then
+  *                      `fix(viber): final review`,
+  *                      `fix(viber): post-test repair`, `docs(viber):
+  *                      project memory`, `docs(viber): project rules`,
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-close.ts b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+index 3fe9b62c..c0aecf88 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+@@ -16,7 +16,7 @@ import { readFiles } from "./build-tasks.ts";
+ import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
+ import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "./build-growth.ts";
+ import { VIBER_DIR, matchingRules } from "./build-rules.ts";
+-import { commitRun, decisionsOf, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, ownDirty, phaseLeftLine, rel, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
++import { commitRun, decisionsOf, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, ownDirty, phaseLeftLine, rel, runLeftOf, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
+ 
+ // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
+ const MAX_REPAIRS = 2;
+@@ -328,8 +328,8 @@ function enter(ctx: Ctx, step: Step): void {
+ }
+ 
+ /**
+- * Moves the close on. Entering it, what the tasks left in the tree (a path their commits did not take: unreported, in
+- * conflict, of a held task) is committed, so the run ends with nothing of its own uncommitted. A run with a held or
++ * Moves the close on. Entering it, what the tasks left in the tree of the run's own paths (R10: a path their commits did
++ * not take, unreported, in conflict, of a held task) is committed; no other dirty path is. A run with a held or
+  * skipped task goes straight to its summary.
+  */
+ export function closeStep(ctx: Ctx): void {
+@@ -338,7 +338,8 @@ export function closeStep(ctx: Ctx): void {
+   // A state written before the joint step resumes it from its start.
+   if (close.step === "memory" || close.step === "rules") return enter(ctx, "writers");
+   if (close.step !== "tasks") return enter(ctx, close.step);
+-  const left = leftOf(ctx);
++  // Only the run's own paths (R10): a file nothing attributes, a parallel edit of the user, stays in the tree.
++  const left = runLeftOf(ctx);
+   if (left.length > 0 && commitRun(ctx, "chore(viber): files the tasks left", left, () => false).kind === "refused") note(ctx, `- close | git refused the commit of the files the tasks left | ${left.join(", ")}`);
+   close.partial = ctx.tasks.some((task) => runOf(ctx, task.num).state !== "done");
+   enter(ctx, close.partial ? "finalize" : "final-review");
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-state.ts b/viber/skills/spec-implementor/scripts/lib/build-state.ts
+index 8bd18d4d..91f072d0 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-state.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-state.ts
+@@ -4,6 +4,7 @@
+  * commit that carries both.
+  */
+ 
++import { fileEntries } from "../../../planner/scripts/lib/plan-order.ts";
+ import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
+ import type { Tree } from "../../../planner/scripts/lib/ports.ts";
+ import type { Committed, Fs, Gh, Git } from "./ports.ts";
+@@ -156,6 +157,27 @@ export function leftOf(ctx: Ctx): string[] {
+   return ownDirty(ctx, ["."]).filter((path) => !path.startsWith(own) && !path.startsWith(".temp/"));
+ }
+ 
++/**
++ * The files of leftOf that are the run's own (R10): the session record holds them, or a task named them: a path its coder
++ * reported outside its `Files`, one noted as `- conflict | <path> | ...`, a literal `Files` path of a task whose coder was
++ * sent (on entering the close: `done` or `held`, never `skipped`). A glob match of `Files` is no literal path.
++ */
++export function runLeftOf(ctx: Ctx): string[] {
++  const named = new Set(ctx.recorded);
++  for (const task of ctx.tasks) {
++    const run = runOf(ctx, task.num);
++    if (run === undefined) continue;
++    for (const path of run.extra) named.add(path);
++    for (const note of run.notes) {
++      const conflict = /^- conflict \| ([^|]*?) \|/.exec(note);
++      if (conflict !== null) named.add(conflict[1]);
++    }
++    if (run.state === "skipped") continue;
++    for (const entry of fileEntries(task.fields.get("Files")?.value ?? "").entries) if (entry.kind !== "glob") named.add(entry.path);
++  }
++  return leftOf(ctx).filter((path) => named.has(path));
++}
++
+ /** A task's state in words: `done 1a2b3c4, unreviewed`, `held (review)`. */
+ export function statusOf(run: TaskRun): string {
+   if (run.state === "done") return ["done", run.sha === null ? "" : ` ${run.sha.slice(0, 7)}`, run.why === "" ? "" : `, ${run.why}`].join("");

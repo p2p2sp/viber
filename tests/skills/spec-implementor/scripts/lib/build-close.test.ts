@@ -563,11 +563,23 @@ describe("phaseLeftLine", () => {
 });
 
 describe("entering the close", () => {
-  // Changed on purpose: a path no task commit took is committed before the final review, never left for the user.
-  it("commits what the tasks left in the tree, none of before, of the run directory or of .temp/", () => {
-    const ctx = fakeCtx({ git: fakeGit(["src/stray.ts", "mine.ts", "docs/_specs/run1/work/notes/T1.md", ".temp/x"]), before: ["mine.ts"] });
+  // Changed on purpose: R12, only a path of the run (R10) is committed before the final review; the record holds src/stray.ts here.
+  it("R12: commits a dirty path of the run, none of before, of the run directory or of .temp/", () => {
+    const ctx = fakeCtx({ git: fakeGit(["src/stray.ts", "mine.ts", "docs/_specs/run1/work/notes/T1.md", ".temp/x"]), before: ["mine.ts"], record: "s1", entries: ["src/stray.ts", "mine.ts", ".temp/x"] });
     closeStep(ctx);
     assert.deepEqual(ctx.git.commits, [{ message: "chore(viber): files the tasks left", paths: ["src/stray.ts", ...RUN_FILES] }]);
+  });
+
+  it("R12: a dirty path nothing attributes stays in the tree, and with no path of the run no commit is made", () => {
+    const ctx = fakeCtx({ git: fakeGit(["src/parallel.ts", "docs/_specs/run1/work/notes/T1.md"]) });
+    closeStep(ctx);
+    assert.deepEqual(ctx.git.commits, []);
+  });
+
+  it("R12: the list kept in close.left still holds every file that differs from HEAD, whoever wrote it", () => {
+    const ctx = fakeCtx({ git: fakeGit(["src/parallel.ts", "mine.ts", "docs/_specs/run1/outcome.md"]), before: ["mine.ts"], step: "final-fix" });
+    closeStep(ctx);
+    assert.deepEqual(ctx.state.close.left, ["src/parallel.ts"]);
   });
 
   it("a clean tree: no commit", () => {

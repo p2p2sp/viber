@@ -16,7 +16,7 @@ import { readFiles } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { commitRun, decisionsOf, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, ownDirty, phaseLeftLine, rel, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
+import { commitRun, decisionsOf, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, ownDirty, phaseLeftLine, rel, runLeftOf, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -328,8 +328,8 @@ function enter(ctx: Ctx, step: Step): void {
 }
 
 /**
- * Moves the close on. Entering it, what the tasks left in the tree (a path their commits did not take: unreported, in
- * conflict, of a held task) is committed, so the run ends with nothing of its own uncommitted. A run with a held or
+ * Moves the close on. Entering it, what the tasks left in the tree of the run's own paths (R10: a path their commits did
+ * not take, unreported, in conflict, of a held task) is committed; no other dirty path is. A run with a held or
  * skipped task goes straight to its summary.
  */
 export function closeStep(ctx: Ctx): void {
@@ -338,7 +338,8 @@ export function closeStep(ctx: Ctx): void {
   // A state written before the joint step resumes it from its start.
   if (close.step === "memory" || close.step === "rules") return enter(ctx, "writers");
   if (close.step !== "tasks") return enter(ctx, close.step);
-  const left = leftOf(ctx);
+  // Only the run's own paths (R10): a file nothing attributes, a parallel edit of the user, stays in the tree.
+  const left = runLeftOf(ctx);
   if (left.length > 0 && commitRun(ctx, "chore(viber): files the tasks left", left, () => false).kind === "refused") note(ctx, `- close | git refused the commit of the files the tasks left | ${left.join(", ")}`);
   close.partial = ctx.tasks.some((task) => runOf(ctx, task.num).state !== "done");
   enter(ctx, close.partial ? "finalize" : "final-review");

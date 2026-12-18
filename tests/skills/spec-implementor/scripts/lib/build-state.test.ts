@@ -4,7 +4,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildTimeLine, decisionsOf, leftOf, markBuilt, phasesOf, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import { buildTimeLine, decisionsOf, freshTask, leftOf, markBuilt, phasesOf, renderOutcome, runLeftOf, type TaskState } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 import { fakeCtx, fakeFs, fakeGit, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
 describe("buildTimeLine", () => {
@@ -30,6 +31,51 @@ describe("leftOf", () => {
     const ctx = fakeCtx({ git: fakeGit(dirty) });
     assert.equal(ctx.state.before, undefined);
     assert.deepEqual(leftOf(ctx), ["src/a.ts", "src/user.ts"]);
+  });
+});
+
+/** A context with one task of the given state, Files and reported paths, over the dirty paths. */
+function withTask(state: TaskState, files: string, dirty: string[], opts: { extra?: string[]; notes?: string[]; record?: string[]; before?: string[] } = {}) {
+  const ctx = fakeCtx({ git: fakeGit(dirty), before: opts.before, record: opts.record === undefined ? undefined : "s1", entries: opts.record });
+  const task: Task = { num: 1, title: "one", line: 0, fields: new Map([["Files", { value: files, line: 0 }]]), repeated: [], dod: [], stray: [], block: [] };
+  ctx.tasks = [task];
+  ctx.state.tasks["1"] = { ...freshTask([], 0), state, extra: opts.extra ?? [], notes: opts.notes ?? [] };
+  return ctx;
+}
+
+describe("runLeftOf", () => {
+  it("R10.1: a dirty path the record holds is the run's, with no task naming it", () => {
+    const ctx = withTask("done", "src/a.ts", ["src/rec.ts", "src/other.ts"], { record: ["src/rec.ts"] });
+    assert.deepEqual(runLeftOf(ctx), ["src/rec.ts"]);
+  });
+
+  it("R10.2: a dirty path a task reported outside its Files is the run's with an empty record", () => {
+    const ctx = withTask("done", "src/a.ts", ["src/rep.ts", "src/other.ts"], { extra: ["src/rep.ts"] });
+    assert.deepEqual(runLeftOf(ctx), ["src/rep.ts"]);
+  });
+
+  it("R10.2: a dirty path noted as a conflict is the run's with an empty record", () => {
+    const ctx = withTask("held", "src/a.ts", ["src/clash.ts", "src/other.ts"], { notes: ["- conflict | src/clash.ts | in Files of T2, left out of the commit of T1"] });
+    assert.deepEqual(runLeftOf(ctx), ["src/clash.ts"]);
+  });
+
+  it("R10.3: a dirty literal Files path of a task done or held is the run's with an empty record, a glob match is not", () => {
+    for (const state of ["done", "held"] as const) {
+      const ctx = withTask(state, "src/a.ts, +src/new.ts, -src/gone.ts, lib/*.ts", ["src/a.ts", "src/new.ts", "src/gone.ts", "lib/x.ts", "src/other.ts"]);
+      assert.deepEqual(runLeftOf(ctx), ["src/a.ts", "src/new.ts", "src/gone.ts"]);
+    }
+  });
+
+  it("R11: a dirty literal Files path of a skipped task is the run's only when the record holds it or a FILES: line named it", () => {
+    const dirty = ["src/a.ts", "src/b.ts", "src/c.ts"];
+    assert.deepEqual(runLeftOf(withTask("skipped", "src/a.ts, src/b.ts, src/c.ts", dirty)), []);
+    assert.deepEqual(runLeftOf(withTask("skipped", "src/a.ts, src/b.ts, src/c.ts", dirty, { record: ["src/b.ts"], extra: ["src/c.ts"] })), ["src/b.ts", "src/c.ts"]);
+  });
+
+  it("R10: a path of before, of the run directory or under .temp/ is never the run's, though the record holds it", () => {
+    const held = ["src/user.ts", "docs/_specs/run1/outcome.md", ".temp/x", "src/ok.ts"];
+    const ctx = withTask("done", "src/user.ts, src/ok.ts", held, { before: ["src/user.ts"], record: held, extra: held });
+    assert.deepEqual(runLeftOf(ctx), ["src/ok.ts"]);
   });
 });
 

@@ -5,8 +5,8 @@
 - T1 - Take the record id on build.sh start and open the record: done 354e75d
 - T2 - Keep or replace the record on a resumed start: done ddd2bfd
 - T3 - Read the session record into every call of the build: done 28394d1
-- T4 - Count a glob match of Files only when recorded or reported: done
-- T5 - Commit only the run's paths in the close commit: todo
+- T4 - Count a glob match of Files only when recorded or reported: done f35ad8b
+- T5 - Commit only the run's paths in the close commit: done
 - T6 - Commit only recorded files after a fix coder: todo
 - T7 - Hold the writers' steps to the files the run wrote: todo
 - T8 - Print the three Left uncommitted lines at END: todo
@@ -30,6 +30,11 @@
 ### T4
 
 - decision | a FILES: path a glob of the task's own Files matches, also owned by another unfinished task | kept as named in `extra` with no conflict check (the own match is checked first, as the old own-skip was); only paths outside the task's own Files are checked for a conflict
+
+### T5
+
+- decision | where the run's-own-paths filter lives | runLeftOf in build-state.ts beside leftOf (build-tasks.ts is no Files entry); leftOf stays unchanged for before, close.left and END
+- review | Critical by kind | Test 2
 
 ## Phases
 
