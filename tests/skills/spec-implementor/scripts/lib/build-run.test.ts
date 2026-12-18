@@ -82,6 +82,21 @@ describe("start and the record id", () => {
     assert.deepEqual(Object.keys(JSON.parse(fs.readText(STATE) ?? "null")).sort(), ["base", "before", "close", "started", "tasks"]);
   });
 
+  it("R4: a resumed start in another session removes the record of the kept id and counts only the new one", () => {
+    const { fs, result } = started(["plan.md", "start", "s2"], { [KEPT]: JSON.stringify({ record: "s1" }), [recordOf("s1")]: "/r/a.ts\n" });
+    assert.equal(result.exit, 0);
+    assert.equal(fs.exists(recordOf("s1")), false);
+    assert.equal(fs.readText(recordOf("s2")), "");
+    assert.deepEqual(JSON.parse(fs.readText(KEPT) ?? "null"), { record: "s2" });
+  });
+
+  it("R5: a resumed start in the same session keeps what its record holds", () => {
+    const { fs, result } = started(["plan.md", "start", "s1"], { [KEPT]: JSON.stringify({ record: "s1" }), [recordOf("s1")]: "/r/a.ts\n" });
+    assert.equal(result.exit, 0);
+    assert.equal(fs.readText(recordOf("s1")), "/r/a.ts\n");
+    assert.deepEqual(JSON.parse(fs.readText(KEPT) ?? "null"), { record: "s1" });
+  });
+
   it("R3.1: a start with no record id exits 2 with one stderr line and leaves no state.json", () => {
     const { fs, result } = started(["plan.md", "start"]);
     assert.deepEqual(result, { stdout: "", stderr: "build.sh: start takes the record id: build.sh <plan> start <record-id>\n", exit: 2 });

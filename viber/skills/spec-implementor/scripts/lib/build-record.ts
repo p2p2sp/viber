@@ -24,13 +24,16 @@ export function keptRecord(fs: Fs, root: string, name: string): string | null {
 
 /**
  * Opens the record of `id` for a `start` and keeps the id. The record the kept id already has, with that id again, stays as
- * it is (a resumed run); any other record is begun anew, since one a run left open counts for nothing. Returns the stderr
- * line of a record that cannot be written, else null.
+ * it is (a resumed run, R5); any other record is begun anew, since one a run left open counts for nothing. A kept id that
+ * differs from `id` has its record closed (R4): after a resume only the session of the current `start` counts. Returns the
+ * stderr line of a record that cannot be written, else null.
  */
 export function beginRecord(fs: Fs, root: string, name: string, id: string): string | null {
   const file = recordFile(root, id);
   if (file === null) return `build.sh: ${id} is no record id`;
-  if (!(keptRecord(fs, root, name) === id && fs.exists(file)) && !openRecord(fs, root, id)) return `build.sh: cannot write ${file}`;
+  const kept = keptRecord(fs, root, name);
+  if (!(kept === id && fs.exists(file)) && !openRecord(fs, root, id)) return `build.sh: cannot write ${file}`;
+  if (kept !== null && kept !== id) closeRecord(fs, root, kept);
   if (!fs.writeText(recordPath(root, name), `${JSON.stringify({ record: id })}\n`)) return `build.sh: cannot write ${recordPath(root, name)}`;
   return null;
 }

@@ -44,6 +44,12 @@
  *                      naming no file (anything but letters, digits, `.`, `_`,
  *                      `-`, or only dots) or one whose record cannot be written
  *                      exits 2 with one stderr line and writes no state.
+ *                      After a resume only the session of the current `start`
+ *                      counts: a `start` whose id differs from the kept one
+ *                      removes the record file of the kept id, opens an empty
+ *                      record for the new id and keeps the new id; a `start`
+ *                      with the kept id whose record file is still there
+ *                      leaves every entry of it in place.
  *            <id>    : the `id:` of the block that sent the agent returning.
  *            <WORD>  : the word of the `STATUS:` or `VERDICT:` line of its
  *                      return, `LOST` when it returned none, `STOPPED` when

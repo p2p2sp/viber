@@ -2,8 +2,8 @@
 
 ## Tasks
 
-- T1 - Take the record id on build.sh start and open the record: done
-- T2 - Keep or replace the record on a resumed start: todo
+- T1 - Take the record id on build.sh start and open the record: done 354e75d
+- T2 - Keep or replace the record on a resumed start: done
 - T3 - Read the session record into every call of the build: todo
 - T4 - Count a glob match of Files only when recorded or reported: todo
 - T5 - Commit only the run's paths in the close commit: todo

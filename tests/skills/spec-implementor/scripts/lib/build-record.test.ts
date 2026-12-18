@@ -27,6 +27,21 @@ describe("build-record", () => {
     assert.equal(fs.readText(file("s1")), "");
   });
 
+  it("R4: a start whose id differs from the kept one removes the kept id's record, opens an empty one and keeps the new id", () => {
+    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [file("s1")]: "/r/a.ts\n" });
+    assert.equal(beginRecord(fs, ROOT, NAME, "s2"), null);
+    assert.equal(fs.exists(file("s1")), false);
+    assert.equal(fs.readText(file("s2")), "");
+    assert.equal(keptRecord(fs, ROOT, NAME), "s2");
+  });
+
+  it("R5: a start with the kept id whose record file is still there leaves every entry in place", () => {
+    const fs = fakeFs({ [kept]: JSON.stringify({ record: "s1" }), [file("s1")]: "/r/a.ts\n/r/b.ts\n" });
+    assert.equal(beginRecord(fs, ROOT, NAME, "s1"), null);
+    assert.equal(fs.readText(file("s1")), "/r/a.ts\n/r/b.ts\n");
+    assert.equal(keptRecord(fs, ROOT, NAME), "s1");
+  });
+
   it("R2: record.json keeps the id, in the file beside the lock", () => {
     const fs = fakeFs();
     beginRecord(fs, ROOT, NAME, "s1");
