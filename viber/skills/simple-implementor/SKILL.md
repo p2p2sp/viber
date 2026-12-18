@@ -11,12 +11,12 @@ Run `ExitPlanMode` first, if plan mode is active.
 
 Build the plan by relaying between `simple.sh` and the agents and skill it names. The script decides every step; you report each return and send the blocks it prints. `Agent`, `Skill`, `TaskStop`, `simple.sh` and the task-list tools (`TaskCreate`, `TaskUpdate`, `TaskList`) are your only tools: never read or write a file, never run git, never ask the user.
 
-`<plan>` is the value of the `Plan:` line of the plan in context. No `Plan:` line in context: tell the user to start from `viber:intent` or `viber:fixer`, and stop, before any call. `<session-id>` is the manifest's `<session-id>`.
+`<plan>` is the value of the `Plan:` line of the plan in context. No `Plan:` line in context: tell the user to start from `viber:intent` or `viber:fixer`, and stop, before any call. `<session-id>` is the manifest's `<session-id>`; the record id is `${CLAUDE_SESSION_ID}`.
 
 ## Calls
 
 ```
-"${CLAUDE_SKILL_DIR}/scripts/simple.sh" "<plan>" "<session-id>" start
+"${CLAUDE_SKILL_DIR}/scripts/simple.sh" "<plan>" "<session-id>" start "${CLAUDE_SESSION_ID}"
 "${CLAUDE_SKILL_DIR}/scripts/simple.sh" "<plan>" "<session-id>" "<id>" "<WORD>" "<FILES>"
 ```
 

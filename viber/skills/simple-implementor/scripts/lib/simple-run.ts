@@ -4,6 +4,7 @@
  * lives in the header of ../simple.ts.
  */
 
+import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close.ts";
@@ -27,7 +28,7 @@ const FIX_GOAL = `goal: fix every finding except the nit ones, then ${TEST_RUN_G
 // Returns of one coder step that may be no `DONE` in a row: the second try reads the first one's reason and settles it.
 const MAX_TRIES = 2;
 
-const USAGE = ["usage: simple.sh <plan> <session-id> start", "       simple.sh <plan> <session-id> <id> <WORD> [<FILES>]"].join("\n");
+const USAGE = ["usage: simple.sh <plan> <session-id> start <record-id>", "       simple.sh <plan> <session-id> <id> <WORD> [<FILES>]"].join("\n");
 
 export interface Result {
   stdout: string;
@@ -129,6 +130,19 @@ function addChanged(ctx: Ctx, files: string): void {
   const known = lines(ctx.fs.readText(changedFile(ctx)));
   for (const path of pathsOf(ctx.root, files)) if (!known.includes(path)) known.push(path);
   ctx.fs.writeText(changedFile(ctx), known.map((path) => `${path}\n`).join(""));
+}
+
+/** The paths the session record holds; none for a state saved with no record id. */
+const recordedOf = (ctx: Ctx): string[] => (ctx.state.record === undefined ? [] : recordedPaths(ctx.fs, ctx.root, ctx.state.record));
+
+/** The run's paths an entry naming a directory covers: those a FILES: line named and those the hook recorded. */
+const writtenOf = (ctx: Ctx): string[] => [...lines(ctx.fs.readText(changedFile(ctx))), ...recordedOf(ctx)];
+
+/** The plan's own paths among `dirty`: a `Files:` entry of a stage sent so far, or the `Test:` path, equal to the path; a directory or glob entry names none. */
+function plannedOf(ctx: Ctx, dirty: string[]): string[] {
+  const test = testOf(ctx.text);
+  const entries = [...ctx.stages.slice(0, ctx.state.stage + 1).flatMap((stage) => stage.files), ...(test === null ? [] : [test])];
+  return pathsOf(ctx.root, entries.join(",")).filter((path) => dirty.includes(path));
 }
 
 /** The END lines every end carries before those of the commits: what ran and what it gave. */
@@ -354,7 +368,10 @@ function finalizeEvent(ctx: Ctx): void {
 function finish(ctx: Ctx): void {
   const { state } = ctx;
   const made = state.committed.length === 0 ? ["Nothing to commit."] : state.committed;
-  const left = leftLines(runDirty(ctx.git.dirty(ctx.root, ["."])), state.before, lines(ctx.fs.readText(changedFile(ctx))), state.handed);
+  const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
+  const left = leftLines(dirty, state.before, writtenOf(ctx), [...state.handed, ...plannedOf(ctx, dirty)]);
+  // Every END closes the record: the hook then records nothing more for the session.
+  if (state.record !== undefined) closeRecord(ctx.fs, ctx.root, state.record);
   // A phase left after the one this run built, or a step that did not finish: the line saying why, then the command that goes on from the outcome, last.
   // A state saved without `lead` (by a version before it): the line follows `failed`, never the unfinished one for a run closed in full.
   const lead = state.lead ?? (state.failed !== undefined ? UNFINISHED_LINE : phaseLeftLine("", ""));
@@ -568,11 +585,12 @@ function sendCommit(ctx: Ctx, paths: string[]): void {
 }
 
 /**
- * A coder step returned `DONE`, or did not finish: the commit of what the run left in the tree (every dirty path, none of
- * `before`), whatever the coders reported. No such path: the next step at once.
+ * A coder step returned `DONE`, or did not finish: the commit of the run's paths left in the tree, none of `before`:
+ * those the hook recorded, a FILES: line named or the plan names. No such path: the next step at once.
  */
 function commitStep(ctx: Ctx): void {
-  const paths = changePaths(runDirty(ctx.git.dirty(ctx.root, ["."])), ctx.state.before);
+  const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
+  const paths = changePaths(dirty, ctx.state.before, [...writtenOf(ctx), ...plannedOf(ctx, dirty)]);
   if (paths.length === 0) advance(ctx);
   else sendCommit(ctx, paths);
 }
@@ -686,10 +704,13 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
 /** One call of simple.ts. Never throws. */
 export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, tree, now = () => new Date() } = ports;
-  const starting = argv.length === 3 && argv[2] === "start";
-  if (!starting && argv.length !== 4 && argv.length !== 5) return refuse(USAGE);
+  const starting = argv[2] === "start";
+  if (starting && argv.length === 3) return refuse("simple.sh: start takes the record id: simple.sh <plan> <session-id> start <record-id>");
+  if (starting ? argv.length !== 4 : argv.length !== 4 && argv.length !== 5) return refuse(USAGE);
   const session = argv[1].trim();
   if (!/^[A-Za-z0-9._-]+$/.test(session) || /^\.+$/.test(session)) return refuse(`simple.sh: ${argv[1]} is no session id`);
+  const record = starting ? argv[3].trim() : "";
+  if (starting && recordFile("/", record) === null) return refuse(`simple.sh: ${argv[3]} is no record id`);
   const cwd = rawCwd.replaceAll("\\", "/").replace(/\/$/, "");
   const root = tree.root(cwd);
 
@@ -724,15 +745,18 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
     // The plan's failing test is the run's own: left out of `before`, the commit of its stage takes it.
     const test = testOf(text);
     state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test), base, now().toISOString());
+    state.record = record;
     if (!fs.writeText(`${dir}/changed.md`, "")) return refuse(`simple.sh: cannot write ${dir}/changed.md`);
     if (!fs.writeText(`${dir}/before.md`, state.before.map((path) => `${path}\n`).join(""))) return refuse(`simple.sh: cannot write ${dir}/before.md`);
+    // Begun anew: a record a run left open with no END counts for nothing.
+    if (!openRecord(fs, root, record)) return refuse(`simple.sh: cannot write ${recordFile(root, record)}`);
   } else {
     try {
       state = JSON.parse(fs.readText(stateFile) ?? "null");
     } catch {
       return refuse(`simple.sh: cannot read ${stateFile}`);
     }
-    if (state === null) return refuse(`simple.sh: no run of this session: call 'simple.sh <plan> <session-id> start' first`);
+    if (state === null) return refuse(`simple.sh: no run of this session: call 'simple.sh <plan> <session-id> start <record-id>' first`);
   }
 
   const ctx: Ctx = { root, plan, text, stages, dir, review, state, fs, git, files: () => tree.files(root), now, out: [] };

@@ -73,6 +73,8 @@ export interface State {
   end: string[];
   /** The time of `start`, ISO 8601. */
   started?: string;
+  /** The session id keying the record of written files (`${CLAUDE_SESSION_ID}`). Absent in a state of an older version: no record. */
+  record?: string;
 }
 
 export const freshState = (before: string[], base: string, started: string): State => ({

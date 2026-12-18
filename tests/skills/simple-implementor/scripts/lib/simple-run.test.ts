@@ -32,6 +32,13 @@ function toEnd(call: (...args: string[]) => { stdout: string }, out: string): st
 
 const state = (fs: FakeFs) => JSON.parse(fs.readText(`${DIR}/state.json`) ?? "null");
 
+const RECORD = `${ROOT}/.temp/viber/records/r1`;
+
+/** The hook recorded each path as written by an agent of the session. */
+function hook(fs: FakeFs, ...paths: string[]): void {
+  fs.writeText(RECORD, `${fs.readText(RECORD) ?? ""}${paths.map((path) => `${ROOT}/${path}\n`).join("")}`);
+}
+
 const YAML = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n";
 const SENTENCE = (branch: string) => `The branch ${branch} is ready for a pull request. Run:`;
 
@@ -51,7 +58,7 @@ describe("runSimple, the pull request hint at the end", () => {
     fs.writeText(PLAN, `${plan}\n## 1. First\n`);
     if (yaml !== null) fs.writeText(`${ROOT}/.claude/viber.yml`, yaml);
     git.branchName = branch;
-    call("start");
+    call("start", "r1");
     let out: string;
     if (failed) {
       fs.writeText(`${DIR}/blocked/stage1.md`, "No way.\n");
@@ -76,7 +83,7 @@ describe("runSimple, the pull request hint at the end", () => {
     fs.writeText(`${ROOT}/.claude/viber.yml`, YAML);
     fs.writeText(PLAN, "## 1. First\n");
     git.branchName = "feature/12-thing";
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE", "src/a.ts");
     call("tests.2", "DONE");
     git.dirtyPaths.push("src/a.ts");
@@ -98,7 +105,7 @@ describe("runSimple, the pull request hint at the end", () => {
     }
     const { fs, call } = run();
     fs.writeText(PLAN, "Issue: #12 #15\n\n## 1. First\n");
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
     call("review.3", "FOUND", "0 0");
@@ -148,7 +155,7 @@ describe("runSimple, what the final test run and the fix are handed", () => {
 
   it("the tests and fix dispatches carry base: and before:, a stage dispatch carries neither; before.md lists the user's files a line each", () => {
     const { fs, call } = run();
-    assert.ok(!/^(base|before):/m.test(call("start").stdout));
+    assert.ok(!/^(base|before):/m.test(call("start", "r1").stdout));
     assert.equal(fs.readText(`${DIR}/before.md`), "mine.ts\n");
     assert.ok(!/^(base|before):/m.test(call("stage1.1", "DONE").stdout));
     const tests = stageBlock(call("stage2.2", "DONE").stdout);
@@ -160,7 +167,7 @@ describe("runSimple, what the final test run and the fix are handed", () => {
 
   it("the second try of the tests dispatch carries them too", () => {
     const { call } = run();
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("stage2.2", "DONE");
     assert.match(stageBlock(call("tests.3", "BLOCKED").stdout), /id: tests\.4\n.*\nbase: base000\nbefore: .*\/simple\/before\.md\nreport: .*\/simple\/report\/tests\.4\.md\n$/s);
@@ -177,7 +184,7 @@ describe("runSimple, the lists of the final test run", () => {
     const { fs, git, call } = run();
     fs.writeText(PLAN, "## 1. First\n");
     setup(fs, git);
-    call("start");
+    call("start", "r1");
     const end = toEnd(call, steps(call, fs)).trimEnd().split("\n");
     return { end, fs, outcome: fs.readText(`${ROOT}/${OUTCOME}`) ?? "" };
   };
@@ -296,7 +303,7 @@ describe("runSimple, the lists of the final test run", () => {
   it("a state saved without the lists goes on as one with empty lists", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, "## 1. First\n");
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     const saved = state(fs);
     for (const key of ["missing", "notStarted", "judged"]) delete saved[key];
@@ -330,7 +337,7 @@ describe("runSimple", () => {
   it("start: every entry, the block of stage 1, the user's files as before", () => {
     const { fs, call } = run();
     assert.equal(
-      call("start").stdout,
+      call("start", "r1").stdout,
       [
         "TASKS",
         "in_progress | T1 - First",
@@ -362,19 +369,65 @@ describe("runSimple", () => {
     const { fs, git, call } = run();
     fs.writeText(PLAN, "Plan: x\n- Test: `./tests/bug.test.ts`\n\n## 1. First\nFiles: a.ts, tests/bug.test.ts\n");
     git.dirtyPaths.push("tests/bug.test.ts");
-    call("start");
+    call("start", "r1");
     assert.deepEqual(state(fs).before, ["mine.ts"]);
+  });
+
+  it("start: no record id, or one that can name no file, is refused and no build runs", () => {
+    const { fs, call } = run();
+    assert.deepEqual(call("start"), { stdout: "", stderr: "simple.sh: start takes the record id: simple.sh <plan> <session-id> start <record-id>\n", exit: 2 });
+    assert.deepEqual(call("start", ".."), { stdout: "", stderr: "simple.sh: .. is no record id\n", exit: 2 });
+    assert.equal(fs.readText(`${DIR}/state.json`), null);
+  });
+
+  it("start: a record that cannot be written is refused", () => {
+    const { fs, call } = run();
+    const write = fs.writeText;
+    fs.writeText = (path, text) => path !== RECORD && write(path, text);
+    assert.deepEqual(call("start", "r1"), { stdout: "", stderr: `simple.sh: cannot write ${RECORD}\n`, exit: 2 });
+  });
+
+  it("start opens the record anew, END closes it", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "## 1. First\n");
+    fs.writeText(RECORD, `${ROOT}/old.ts\n`);
+    call("start", "r1");
+    assert.equal(fs.readText(RECORD), "");
+    call("stage1.1", "DONE");
+    call("tests.2", "DONE");
+    toEnd(call, call("review.3", "FOUND", "0 0").stdout);
+    assert.equal(fs.readText(RECORD), null);
+  });
+
+  it("a Files entry naming a directory or a glob commits nothing below it by itself; a recorded path below it is committed", () => {
+    const { fs, git, call } = run();
+    fs.writeText(PLAN, "## 1. First\nFiles: src/gen/, src/*.ts\n");
+    call("start", "r1");
+    git.dirtyPaths.push("src/gen/a.ts", "src/b.ts", "src/gen/c.ts");
+    hook(fs, "src/gen/c.ts");
+    assert.equal(call("stage1.1", "DONE").stdout, "SKILL: viber:commit | id: commit.2\nsrc/gen/c.ts\n");
+  });
+
+  it("a state saved with no record id: the commit takes only what FILES and the plan name", () => {
+    const { fs, git, call } = run();
+    call("start", "r1");
+    const { record, ...old } = state(fs);
+    assert.equal(record, "r1");
+    fs.writeText(`${DIR}/state.json`, JSON.stringify(old));
+    git.dirtyPaths.push("src/a.ts", "a.ts", "src/c.ts");
+    hook(fs, "src/c.ts");
+    assert.equal(call("stage1.1", "DONE", "src/a.ts").stdout, "SKILL: viber:commit | id: commit.2\nsrc/a.ts a.ts\n");
   });
 
   it("a plan with no stage heading is refused", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, "Facts only.\n");
-    assert.deepEqual(call("start"), { stdout: "", stderr: `simple.sh: ${PLAN} holds no stage heading '## <n>. <goal>'\n`, exit: 2 });
+    assert.deepEqual(call("start", "r1"), { stdout: "", stderr: `simple.sh: ${PLAN} holds no stage heading '## <n>. <goal>'\n`, exit: 2 });
   });
 
   it("stages in order, then the test run, the review, the fix, the end", () => {
     const { git, call } = run();
-    call("start");
+    call("start", "r1");
     assert.match(call("stage1.1", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.2\n/);
     // Changed on purpose: the final test run is the whole test list, handed the commit the run started from and the file of the user's own paths.
     // Changed on purpose: the final test run is handed the report file of its own.
@@ -428,7 +481,7 @@ describe("runSimple", () => {
 
   it("no finding above nit: no fix, the end", () => {
     const { call } = run();
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("stage2.2", "DONE");
     call("tests.3", "DONE");
@@ -439,7 +492,7 @@ describe("runSimple", () => {
 
   it("a review that gave no numbers: no fix, the end says so", () => {
     const { call } = run();
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("stage2.2", "DONE");
     call("tests.3", "DONE");
@@ -452,7 +505,7 @@ describe("runSimple", () => {
   // Changed on purpose: a step that did not finish stops no run: its outcome is written and committed, END names the intent run that goes on.
   it("LOST: the same block once more under a new id; a second one writes the outcome and ends on the intent command", () => {
     const { fs, call } = run();
-    call("start");
+    call("start", "r1");
     assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nplan: .*\nstage: 1\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\n$/);
     fs.writeText(`${DIR}/blocked/stage1.md`, "The API is missing.\n\nNo way around it.\n");
     const out = call("stage1.2", "LOST").stdout;
@@ -471,7 +524,7 @@ describe("runSimple", () => {
   // Changed on purpose: no user decides in a build, so a blocked coder is sent once more and settles its reason itself.
   it("BLOCKED: a second try like a lost return, then the outcome", () => {
     const { fs, call } = run();
-    call("start");
+    call("start", "r1");
     fs.writeText(`${DIR}/blocked/stage1.md`, "The plan forbids the reference the fake needs.\n");
     assert.match(call("stage1.1", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\n/);
     assert.match(call("stage1.2", "BLOCKED").stdout, /DISPATCH: viber:finalizer \| id: finalize\.3\n/);
@@ -482,12 +535,13 @@ describe("runSimple", () => {
   // Changed on purpose: a stopped stage coder gets no second try, as a second BLOCKED closes the run.
   it("STOPPED: no second coder, what the step left is committed, then the finalizer and the end on the intent command", () => {
     const { fs, git, call } = run();
-    call("start");
+    call("start", "r1");
     git.dirtyPaths.push("src/a.ts");
     call("stage1.1", "DONE", "src/a.ts");
     made(git, ["src/a.ts"], "1111111aaaa");
     call("commit.2", "DONE");
     git.dirtyPaths.push("src/b.ts");
+    hook(fs, "src/b.ts");
     const out = call("stage2.3", "STOPPED").stdout;
     assert.equal(out, "SKILL: viber:commit | id: commit.4\nsrc/b.ts\n");
     made(git, ["src/b.ts"], "2222222bbbb");
@@ -504,7 +558,7 @@ describe("runSimple", () => {
   it("STOPPED with nothing left in the tree: the finalizer at once, no phase marked built", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\n");
-    call("start");
+    call("start", "r1");
     assert.match(call("stage1.1", "STOPPED").stdout, /DISPATCH: viber:finalizer \| id: finalize\.2\n/);
     assert.doesNotMatch(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\(built\)/);
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 was stopped by the user\./);
@@ -514,9 +568,10 @@ describe("runSimple", () => {
   it("tests STOPPED: no second try, what it left is committed, the review follows, the note stands under ## Notes, no test sentence, the run closes in full", () => {
     const { fs, git, call } = run();
     fs.writeText(PLAN, "Facts.\n\n## Phases\n\n### P1 - One\n\n## 1. First\n");
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     git.dirtyPaths.push("src/t.ts");
+    hook(fs, "src/t.ts");
     assert.equal(call("tests.2", "STOPPED").stdout, "SKILL: viber:commit | id: commit.3\nsrc/t.ts\n");
     made(git, ["src/t.ts"], "3333333ccc");
     assert.match(call("commit.3", "DONE").stdout, /SKILL: code-review \| id: review\.4\n/);
@@ -533,7 +588,7 @@ describe("runSimple", () => {
 
   it("tests STOPPED after a first BLOCKED: still no second try", () => {
     const { call } = run();
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("stage2.2", "DONE");
     call("tests.3", "BLOCKED");
@@ -543,11 +598,12 @@ describe("runSimple", () => {
   it("fix STOPPED: no second try, what it left is committed, the writers follow, the note stands under ## Notes, END says the findings were not fixed, the run closes in full", () => {
     const { fs, git, call } = run();
     fs.writeText(PLAN, "Facts.\n\n## Phases\n\n### P1 - One\n\n## 1. First\n");
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
     call("review.3", "FOUND", "5 2");
     git.dirtyPaths.push("src/f.ts");
+    hook(fs, "src/f.ts");
     assert.equal(call("fix.4", "STOPPED").stdout, "SKILL: viber:commit | id: commit.5\nsrc/f.ts\n");
     made(git, ["src/f.ts"], "4444444ddd");
     git.changesText = "A\tsrc/f.ts";
@@ -566,7 +622,7 @@ describe("runSimple", () => {
 
   it("fix STOPPED with nothing left in the tree: the writers at once", () => {
     const { call } = run();
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("stage2.2", "DONE");
     call("tests.3", "DONE");
@@ -576,7 +632,7 @@ describe("runSimple", () => {
 
   it("the deviations a coder wrote are named under END", () => {
     const { fs, call } = run();
-    call("start");
+    call("start", "r1");
     fs.writeText(`${DIR}/deviations.md`, "project files unchanged | added a reference to X.Contracts\n\n");
     call("stage1.1", "BLOCKED");
     assert.match(toEnd(call, call("stage1.2", "BLOCKED").stdout), /\nStages done: 0 of 2\.\nSettled by the build, off the plan:\n  project files unchanged \| added a reference to X\.Contracts\nThe writers/);
@@ -584,7 +640,7 @@ describe("runSimple", () => {
 
   it("a return of an id not awaited changes nothing", () => {
     const { fs, call } = run();
-    call("start");
+    call("start", "r1");
     call("stage1.1", "LOST");
     const saved = fs.readText(`${DIR}/state.json`);
     assert.equal(call("stage1.1", "DONE", "x.ts").stdout, "WAIT\n");
@@ -594,7 +650,7 @@ describe("runSimple", () => {
 
   it("FILES of every awaited return accumulate in the changed file, .temp/ dropped", () => {
     const { fs, call } = run();
-    call("start");
+    call("start", "r1");
     call("stage1.1", "LOST", "src\\a.ts, .temp/viber/s1/x.md");
     call("stage1.2", "DONE", `${ROOT}/src/a.ts,./src/b.ts`);
     assert.equal(fs.readText(`${DIR}/changed.md`), "src/a.ts\nsrc/b.ts\n");
@@ -607,16 +663,17 @@ describe("runSimple", () => {
   }
 
   // Changed on purpose: every coder step is committed on its own, before the next step.
-  it("each stage is committed before the next: every file the run changed, reported or not, none changed before the run; a path a commit did not take rides along", () => {
+  it("each stage is committed before the next: the run's files (reported, recorded by the hook, named by the plan), none changed before the run; a path a commit did not take rides along", () => {
     const { fs, git, call } = run();
     fs.writeText(`${ROOT}/.claude/viber.yml`, "build:\n  rules: false\n");
-    call("start");
-    git.dirtyPaths.push("src/a.ts", "my file.ts", "stray.log");
+    call("start", "r1");
+    git.dirtyPaths.push("src/a.ts", "my file.ts", "stray.log", "src/gen.ts", "a.ts");
+    hook(fs, "src/gen.ts");
     // The stage's entry stays in_progress through its commit: no TASKS block.
-    // Changed on purpose: a file no coder reported is committed with the step that left it.
-    assert.equal(call("stage1.1", "DONE", "src/a.ts, mine.ts, my file.ts").stdout, "SKILL: viber:commit | id: commit.2\nsrc/a.ts stray.log\n");
+    // Changed on purpose: only the run's files are committed, a file no agent of the run wrote stays.
+    assert.equal(call("stage1.1", "DONE", "src/a.ts, mine.ts, my file.ts").stdout, "SKILL: viber:commit | id: commit.2\nsrc/a.ts src/gen.ts a.ts\n");
     assert.equal(call("stage1.1", "DONE").stdout, "WAIT\n");
-    made(git, ["src/a.ts", "stray.log"], "1111111aaaa");
+    made(git, ["src/a.ts", "src/gen.ts", "a.ts"], "1111111aaaa");
     assert.match(call("commit.2", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.3\n/);
     git.dirtyPaths.push("src/b.ts");
     assert.equal(call("stage2.3", "DONE", "src/b.ts").stdout, "SKILL: viber:commit | id: commit.4\nsrc/b.ts\n");
@@ -646,6 +703,8 @@ describe("runSimple", () => {
         "The writers' files are not committed.",
         "Left uncommitted: my file.ts",
         "Left uncommitted, changed before the run too: mine.ts",
+        // Changed on purpose: a file no agent of the run wrote is named apart, never committed.
+        "Left uncommitted, written by no agent of this run: stray.log",
         "",
       ].join("\n"),
     );
@@ -653,7 +712,7 @@ describe("runSimple", () => {
 
   it("the fix of the findings is committed before the close", () => {
     const { git, call } = run();
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("stage2.2", "DONE");
     call("tests.3", "DONE");
@@ -667,7 +726,7 @@ describe("runSimple", () => {
   // Changed on purpose: a final test run that returned no DONE twice heads END and ## Unfinished with its own failed-step line.
   it("the final test run that did not finish twice: its line heads END and ## Unfinished, the outcome gets no sentence of the run", () => {
     const { fs, call } = run();
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("stage2.2", "DONE");
     fs.writeText(`${DIR}/blocked/tests.md`, "The build tool is missing.\n");
@@ -684,26 +743,27 @@ describe("runSimple", () => {
   // Changed on purpose: what a step that did not finish left in the tree is committed too, then the outcome.
   it("a step that did not finish: what it left is committed, then the outcome, END ends on the intent command", () => {
     const { git, call } = run();
-    call("start");
+    call("start", "r1");
     git.dirtyPaths.push("src/a.ts");
     call("stage1.1", "DONE", "src/a.ts");
     made(git, ["src/a.ts"], "1111111aaaa");
     call("commit.2", "DONE");
     git.dirtyPaths.push("src/b.ts", "stray.log");
     assert.match(call("stage2.3", "BLOCKED", "src/b.ts").stdout, /DISPATCH: viber:simple-coder \| id: stage2\.4\n/);
-    assert.equal(call("stage2.4", "BLOCKED").stdout, "SKILL: viber:commit | id: commit.5\nsrc/b.ts stray.log\n");
-    made(git, ["src/b.ts", "stray.log"], "2222222bbbb");
+    // Changed on purpose: a file no agent of the run wrote stays out of the commit of a step that did not finish too.
+    assert.equal(call("stage2.4", "BLOCKED").stdout, "SKILL: viber:commit | id: commit.5\nsrc/b.ts\n");
+    made(git, ["src/b.ts"], "2222222bbbb");
     assert.equal(
       toEnd(call, call("commit.5", "DONE").stdout),
       // Changed on purpose: END opens with the build time.
-      `END\nBuild time: 0 s.\nStage 2 did not finish after a second try.\nNo reason was written.\nStages done: 1 of 2.\nStage 1 is committed: 1111111.\nThe step that did not finish is committed: 2222222.\nThe writers' files are not committed.\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
+      `END\nBuild time: 0 s.\nStage 2 did not finish after a second try.\nNo reason was written.\nStages done: 1 of 2.\nStage 1 is committed: 1111111.\nThe step that did not finish is committed: 2222222.\nThe writers' files are not committed.\nLeft uncommitted, written by no agent of this run: stray.log\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
     );
   });
 
   it("the outcome: title, the plan's issue, the stages, its Phases verbatim; a full close marks the phase built and ends on the intent command", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, "Plan: x\nIssue: 42\n\n## Phases\n\nShared.\n\n### P1 - One\n- a\n\n### P2 - Two\n- b\n\n## 1. First\n");
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
     call("review.3", "FOUND", "0 0");
@@ -718,7 +778,7 @@ describe("runSimple", () => {
   it("the outcome directory: the goal's diacritics fold to ASCII letters", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, "## 1. Przepływ pełny: Zażółć gęślą jaźń\n");
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
     call("review.3", "FOUND", "0 0");
@@ -728,7 +788,7 @@ describe("runSimple", () => {
   it("a state saved without the lead line: a run closed in full with a phase left does not say the build did not finish", () => {
     const { fs, git, call } = run();
     fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n### P2 - Two\n\n## 1. First\n");
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
     call("review.3", "FOUND", "0 0");
@@ -744,7 +804,7 @@ describe("runSimple", () => {
   it("the last phase built: no intent command; a run whose step did not finish marks no phase and ends on the intent command", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, "## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n\n## 1. First\n");
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
     const out = toEnd(call, call("review.3", "FOUND", "0 0").stdout);
@@ -753,7 +813,7 @@ describe("runSimple", () => {
     // Changed on purpose: the outcome of such a run is what the next intent run starts from.
     const failed = run();
     failed.fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n### P2 - Two (built)\n\n## 1. First\n");
-    failed.call("start");
+    failed.call("start", "r1");
     failed.call("stage1.1", "BLOCKED");
     const end = toEnd(failed.call, failed.call("stage1.2", "BLOCKED").stdout);
     assert.match(failed.fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 did not finish after a second try\.\nNo reason was written\.\n\n## Phases\n\n### P1 - One\n/);
@@ -766,7 +826,7 @@ describe("runSimple", () => {
     fs.writeText(PLAN, "Plan: x\nMockup: .temp\\viber\\ui-prototype\\m.html\n\n## 1. First\n");
     fs.writeText(`${ROOT}/.temp/viber/ui-prototype/m.html`, "<main>M</main>\n");
     const copy = `${DIR}/prototype.html`;
-    assert.ok(call("start").stdout.endsWith(`deviations: ${DIR}/deviations.md\nmockup: ${copy}\n`));
+    assert.ok(call("start", "r1").stdout.endsWith(`deviations: ${DIR}/deviations.md\nmockup: ${copy}\n`));
     assert.equal(fs.readText(copy), "<main>M</main>\n");
     assert.doesNotMatch(call("stage1.1", "DONE").stdout, /mockup:/);
     // Changed on purpose: the review line names the notes comment and the wider binding list.
@@ -785,7 +845,7 @@ describe("runSimple", () => {
   it("a Mockup line that cannot be read fails the start, no build runs", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, "Mockup: gone.html\n\n## 1. First\n");
-    assert.deepEqual(call("start"), { stdout: "", stderr: "cannot read the mockup: gone.html\n", exit: 2 });
+    assert.deepEqual(call("start", "r1"), { stdout: "", stderr: "cannot read the mockup: gone.html\n", exit: 2 });
     assert.equal(fs.readText(`${DIR}/state.json`), null);
   });
 
@@ -793,7 +853,7 @@ describe("runSimple", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, `Mockup: ${ROOT}/m.html\n\n## 1. First\n`);
     fs.writeText(`${ROOT}/m.html`, "<p>x</p>");
-    call("start");
+    call("start", "r1");
     call("stage1.1", "BLOCKED");
     call("stage1.2", "BLOCKED");
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished/);
@@ -804,7 +864,7 @@ describe("runSimple", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, "Mockup: /c/p/m.html\n\n## 1. First\n");
     fs.writeText("C:/p/m.html", "<p>d</p>");
-    call("start");
+    call("start", "r1");
     assert.equal(fs.readText(`${DIR}/prototype.html`), "<p>d</p>");
   });
 
@@ -812,7 +872,7 @@ describe("runSimple", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, "From: docs/specs/old/outcome.md\n\n## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n\n## 1. First\n");
     fs.writeText(`${ROOT}/docs/specs/old/outcome.md`, "# Outcome: old\n\n## Phases\n\nShared.\n\n### P1 - One (built)\n\n### P2 - Two\n- b\n\n### P3 - Three\n- c\n");
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
     const end = toEnd(call, call("review.3", "FOUND", "0 0").stdout).trimEnd().split("\n");
@@ -823,13 +883,13 @@ describe("runSimple", () => {
   it("a From line that cannot be read fails the start, no build runs", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, "From: gone/outcome.md\n\n## 1. First\n");
-    assert.deepEqual(call("start"), { stdout: "", stderr: "cannot read the outcome: gone/outcome.md\n", exit: 2 });
+    assert.deepEqual(call("start", "r1"), { stdout: "", stderr: "cannot read the outcome: gone/outcome.md\n", exit: 2 });
     assert.equal(fs.readText(`${DIR}/state.json`), null);
   });
 
   it("no Mockup line: no mockup line, no copy, no prototype.html", () => {
     const { fs, call } = run();
-    assert.doesNotMatch(call("start").stdout, /mockup/);
+    assert.doesNotMatch(call("start", "r1").stdout, /mockup/);
     assert.equal(fs.exists(`${DIR}/prototype.html`), false);
   });
 });
@@ -853,7 +913,7 @@ describe("runSimple, a writer the user stopped", () => {
       fs.writeText(`${ROOT}/${path}`, text);
       if (!git.dirtyPaths.includes(path)) git.dirtyPaths.push(path);
     };
-    call("start");
+    call("start", "r1");
     write("src/a.ts", "a");
     call("stage1.1", "DONE", "src/a.ts");
     git.dirtyPaths = git.dirtyPaths.filter((path) => path !== "src/a.ts");
@@ -913,7 +973,7 @@ describe("runSimple, a writer the user stopped", () => {
     const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n" });
     const git = fakeGit(["docs/CLAUDE.md"]);
     const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: NOW });
-    call("start");
+    call("start", "r1");
     fs.writeText(`${ROOT}/lib/CLAUDE.md`, "coder");
     git.dirtyPaths.push("lib/CLAUDE.md");
     // HEAD does not move: the coder's node is still dirty on entering the writers step.

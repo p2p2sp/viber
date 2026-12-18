@@ -25,7 +25,7 @@ function run(yaml: string, disk: Record<string, string> = {}, before: string[] =
     if (!git.dirtyPaths.includes(path)) git.dirtyPaths.push(path);
   };
   const close = () => {
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
     return call("review.3", "FOUND", "0 0");
@@ -38,7 +38,7 @@ const brief = (name: string): string[] => [`spec: ${PLAN}`, `plan: ${PLAN}`, `ou
 describe("runSimple extensions", () => {
   it("one extension: sent after the writers with the build's brief, the outcome written first; its file rides in the commit after the finalizer", () => {
     const { fs, git, call, write } = run("build:\n  extensions:\n    help-builder:\n", agent("help-builder"));
-    assert.match(call("start"), /\npending \| Update project rules\npending \| Run extensions\npending \| Finalize\n/);
+    assert.match(call("start", "r1"), /\npending \| Update project rules\npending \| Run extensions\npending \| Finalize\n/);
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
     assert.equal(
@@ -92,7 +92,7 @@ describe("runSimple extensions", () => {
 
   it("a step that did not finish runs no extension", () => {
     const { call } = run("build:\n  extensions:\n    one:\n", agent("one"));
-    call("start");
+    call("start", "r1");
     call("stage1.1", "BLOCKED");
     const out = call("stage1.2", "BLOCKED");
     assert.doesNotMatch(out, /DISPATCH: one/);
@@ -134,7 +134,7 @@ describe("runSimple extensions", () => {
 
   it("a stopped extension after a stopped test run: its line follows the earlier note under the one ## Notes, the next step follows", () => {
     const { fs, call } = run("build:\n  extensions:\n    first:\n    second:\n", { ...agent("first"), ...agent("second") });
-    call("start");
+    call("start", "r1");
     call("stage1.1", "DONE");
     call("tests.2", "STOPPED");
     assert.match(call("review.3", "FOUND", "0 0"), /\nDISPATCH: first \| id: ext\.first\.4\n/);

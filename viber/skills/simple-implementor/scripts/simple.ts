@@ -12,7 +12,7 @@
  * findings travel in files.
  *
  * Contract:
- *   argv   : <plan> <session-id> start
+ *   argv   : <plan> <session-id> start <record-id>
  *            <plan> <session-id> <id> <WORD> [<FILES>]
  *            every argument double-quoted by the caller.
  *            <plan>       : the plan file (the plan-mode file, outside the
@@ -40,6 +40,11 @@
  *                           `Files: <paths>` (comma-separated). No fact lies
  *                           under a heading.
  *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
+ *            <record-id>  : `${CLAUDE_SESSION_ID}`, the key of the session
+ *                           record (viber/scripts/lib/session-record.ts,
+ *                           <root>/.temp/viber/records/<record-id>), kept in
+ *                           state.json. Missing, naming no file, or a record
+ *                           that cannot be written: exit 2, no build runs.
  *            start        : opens the run at stage 1, always: no resume, an
  *                           earlier state and work files of the session, and
  *                           its review file, are removed first. With a
@@ -50,7 +55,8 @@
  *                           and no build runs. With a `From:` line its
  *                           `## Phases` section is copied to <dir>/phases.md;
  *                           an outcome that cannot be read fails the start
- *                           with `cannot read the outcome: <path>`.
+ *                           with `cannot read the outcome: <path>`. It
+ *                           opens the record anew; every END closes it.
  *            <id>         : the `id:` of the block that sent the return.
  *            <WORD>       : a coder's return: the word of its `STATUS:` line
  *                           (`DONE`, `BLOCKED`), `LOST` when it held none,
@@ -71,7 +77,7 @@
  *            END again once the run ended.
  *   cwd    : any directory inside the host project, a git repository with a
  *            commit.
- *   reads  : the plan, its mockup on `start`, git status, HEAD and HEAD sizes, the names `git diff`
+ *   reads  : the plan, its mockup on `start`, the session record, git status, HEAD and HEAD sizes, the names `git diff`
  *            gives from <base> to HEAD, the files below <dir>,
  *            .claude/viber.yml (`build.rules`, `build.extensions`,
  *            `specifications` of `directories:`, as lib/build-config.ts of
@@ -96,7 +102,8 @@
  *                      paths of the commit awaited and HEAD when it was sent,
  *                      every path a commit block named, the commits' lines,
  *                      the lines of a step that did not finish, the END lines,
- *                      `started` (the time of `start`).
+ *                      `started` (the time of `start`), `record` (the record
+ *                      id; a state without it reads no record).
  *            <dir>/prototype.html : the copy of the plan's mockup, written on
  *                      `start` when the plan has a `Mockup:` line.
  *            <dir>/phases.md : the `## Phases` section of the plan's `From:`
@@ -375,14 +382,14 @@
  *              `Nothing to commit.` alone (no commit block sent);
  *              what still differs from HEAD, none under .temp/, paths
  *              separated by `, `:
- *                `Left uncommitted: <paths>`: the paths, none of `before`,
- *                that a coder reported or a commit block named;
+ *                `Left uncommitted: <paths>`: the run's paths (see
+ *                commits) and those a commit block named, none of `before`;
  *                `Left uncommitted, changed before the run too: <paths>`:
- *                the paths of `before` a coder reported;
- *                `Left uncommitted, reported by no coder: <paths>`: the
- *                paths, none of `before`, that no coder reported and no
- *                commit block named (one a commit cannot name, see commits).
- *              A path of `before` no coder reported is never named.
+ *                the paths of `before` the record holds or a coder reported;
+ *                `Left uncommitted, written by no agent of this run:
+ *                <paths>`: the rest, none of `before`; the run stays clean.
+ *              A path of `before` neither recorded nor reported is never
+ *              named.
  *              Last, when that ` (built)` left a phase heading without it,
  *              or a step did not finish: the line saying why, then
  *              `/viber:intent <outcome>`. That line is `The build did not
@@ -513,10 +520,14 @@
  *              commits: one block at a time, each only when it holds a
  *                       path. After the `DONE` of a stage, of the final test
  *                       run and of the fix, and after a step that did not
- *                       finish: every path that differs from HEAD and is none
- *                       of `before`, whatever the coders reported, so a file a
- *                       `FILES:` line missed and a path an earlier commit did
- *                       not take ride along;
+ *                       finish: the run's paths that differ from HEAD and are
+ *                       none of `before`: those the record holds or a coder's
+ *                       FILES (changed.md) names (an entry naming a directory
+ *                       covers the paths below it), and those equal to a
+ *                       `Files:` entry of a stage sent so far or to the
+ *                       `Test:` path (a directory or glob entry names none);
+ *                       a run's path an earlier commit did not take rides
+ *                       along;
  *                       the next step follows its return, or the `DONE` at
  *                       once when it holds no path. After the finalizer: the
  *                       files a writer changed since entering the writers
@@ -530,8 +541,9 @@
  *            that matches no form.
  *   exit   : 0 with blocks on stdout; 2 on bad usage, a bad session id, an
  *            unreadable plan, a plan with no stage heading, a `start` outside a
- *            git repository with a commit, a `start` whose mockup or `From:`
- *            outcome cannot be read, a return before `start`, or a
+ *            git repository with a commit, a `start` with no record id, one
+ *            naming no file or a record that cannot be written, a `start`
+ *            whose mockup or `From:` outcome cannot be read, a return before `start`, or a
  *            state that cannot be read or written (stdout empty).
  */
 

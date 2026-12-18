@@ -24,9 +24,12 @@ function run(opts: { before?: string[]; files?: string[]; disk?: Record<string, 
   const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n", ...opts.disk });
   const git = fakeGit([...(opts.before ?? [])]);
   const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => opts.files ?? [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) });
+  const record = `${ROOT}/.temp/viber/records/r1`;
+  /** A coder of the run writes the file: the hook records it. */
   const write = (path: string, text: string) => {
     fs.writeText(`${ROOT}/${path}`, text);
     if (!git.dirtyPaths.includes(path)) git.dirtyPaths.push(path);
+    fs.writeText(record, `${fs.readText(record) ?? ""}${ROOT}/${path}\n`);
   };
   /** Answers the finalizer and every commit block of `out` and the ones that follow. With `made` a commit's paths leave the dirty ones, join what the run committed and HEAD moves; without, HEAD stays where it was. */
   const commits = (out: string, made: boolean): string => {
@@ -42,7 +45,7 @@ function run(opts: { before?: string[]; files?: string[]; disk?: Record<string, 
     return out;
   };
   const close = (stageFiles = "", dirty: string[] = [], text = "x", made = true) => {
-    call("start");
+    call("start", "r1");
     for (const path of dirty) write(path, text);
     const tests = commits(call("stage1.1", "DONE", stageFiles).stdout, made);
     const review = commits(call(/id: (tests\.\d+)/.exec(tests)![1], "DONE").stdout, made);
@@ -209,7 +212,7 @@ describe("runSimple writers", () => {
   it("a coder's file absent on entering the writers step is removed on restore", () => {
     const { fs, git, call, write } = run();
     git.heads.set("lib/CLAUDE.md", 50);
-    call("start");
+    call("start", "r1");
     git.dirtyPaths.push("lib/CLAUDE.md");
     // No commit of the coder steps is made: the deletion is still in the tree on entering the writers step.
     call("stage1.1", "DONE", "lib/CLAUDE.md");
