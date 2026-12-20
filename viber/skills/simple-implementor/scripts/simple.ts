@@ -396,17 +396,19 @@
  *              A path of `before` neither recorded nor reported is never
  *              named.
  *              Last, when that ` (built)` left a phase heading without it,
- *              or a step did not finish: the line saying why, then
+ *              a step did not finish, or the outcome notes a gap (a step
+ *              the user stopped, a `- tests | ...` line): the line saying why, then
  *              `/viber:intent <outcome>`. That line is `The build did not
  *              finish. To go on from its outcome, run:` for a step that did
  *              not finish, `Phase P<n> is built. Left to build: P<m> -
  *              <title>. Run:` for a phase left (P<n> the phase marked built,
  *              P<m> the first heading after it without ` (built)`), or `A
  *              phase is left to build. Run:` when either heading is off
- *              `### P<n> - <title>`.
- *              Instead, a run closed in full (no step that did not finish, a
- *              final test run or a fix the user stopped included) with no
- *              phase left, on a git branch matching a type of the
+ *              `### P<n> - <title>`, or `The build is done, with gaps its
+ *              outcome notes. To go on from its outcome, run:` for a gap
+ *              with no phase left.
+ *              Instead, a run closed in full (no step that did not finish)
+ *              with no phase left and no gap, on a git branch matching a type of the
  *              `branching:` group of .claude/viber.yml (by the prefix rule of
  *              `pr-create`, ../../spec-implementor/scripts/lib/build-hint.ts),
  *              ends on two lines after every other line, the Left uncommitted

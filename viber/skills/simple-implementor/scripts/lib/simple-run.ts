@@ -12,7 +12,7 @@ import { configPath, directoriesOf, extensionSteps, rulesOn } from "../../../spe
 import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
 import { VIBER_DIR, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
-import { buildTimeLine, markBuilt, nextPhase, phaseLeftLine, phasesOf, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
+import { buildTimeLine, GAPS_LINE, markBuilt, nextPhase, phaseLeftLine, phasesOf, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
@@ -363,15 +363,18 @@ function finalize(ctx: Ctx): void {
   });
 }
 
-/** The finalizer's return, whatever it says: a run closed in full has its phase marked built, one that did not finish leaves it; then the commit of the writers' and extensions' files and the outcome. */
+/** The finalizer's return, whatever it says: a run closed in full has its phase marked built, one that did not finish leaves it; a step that did not finish, a phase left or a gap the outcome notes sets the `/viber:intent` line; then the commit of the writers' and extensions' files and the outcome. */
 function finalizeEvent(ctx: Ctx): void {
   const { state } = ctx;
   const outcome = `${ctx.root}/${state.outcome}`;
   const built = state.failed === undefined ? markBuilt(ctx.fs.readText(outcome) ?? "") : null;
   if (built !== null) ctx.fs.writeText(outcome, built.text);
-  state.next = state.failed !== undefined || built?.next === true;
+  // A gap the outcome notes: a step the user stopped or a `- tests | ...` line.
+  const gaps = (state.stops ?? []).length > 0 || outcomeLines(listsOf(state)).length > 0;
+  state.next = state.failed !== undefined || built?.next === true || gaps;
   if (state.failed !== undefined) state.lead = UNFINISHED_LINE;
   else if (built?.next === true) state.lead = phaseLeftLine(built.phase, nextPhase(built.text));
+  else if (gaps) state.lead = GAPS_LINE;
   commitWriters(ctx);
 }
 

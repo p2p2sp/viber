@@ -8,6 +8,7 @@ import { fileEntries } from "../../../planner/scripts/lib/plan-order.ts";
 import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+import { MISSING_COMMANDS } from "../../../../scripts/lib/final-test-run.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
 import type { Committed, Fs, Gh, Git } from "./ports.ts";
 
@@ -233,8 +234,9 @@ export const judgedIn = (text: string): string[] => [
 /** The JUDGED lines of a repair coder's notes file under <work>. */
 export const judgedOf = (ctx: Ctx, file: string): string[] => judgedIn(ctx.fs.readText(`${ctx.work}/${file}`) ?? "");
 
-/** The outcome's `- tests | ...` lines of the lists a final test run leaves: `notStarted` entries `<what> | <reason>`, `judged` entries `<test> | <kind> | <reason>`. */
-export const testLines = (lists: { notStarted?: string[]; judged?: string[] }): string[] => [
+/** The outcome's `- tests | ...` lines of the lists a final test run leaves: `missing` kinds of MISSING_COMMANDS, `notStarted` entries `<what> | <reason>`, `judged` entries `<test> | <kind> | <reason>`. */
+export const testLines = (lists: { missing?: string[]; notStarted?: string[]; judged?: string[] }): string[] => [
+  ...MISSING_COMMANDS.filter(([kind]) => (lists.missing ?? []).includes(kind)).map(([, what]) => `- tests | no command in the root CLAUDE.md | ${what}`),
   ...(lists.notStarted ?? []).map((each) => `- tests | integration tests did not run | ${each}`),
   ...(lists.judged ?? []).map((each) => `- tests | not repaired | ${each}`),
 ];
@@ -324,6 +326,9 @@ export function nextPhase(text: string): string {
 
 /** The line END prints before `/viber:intent` for a run that did not close in full. */
 export const UNFINISHED_LINE = "The build did not finish. To go on from its outcome, run:";
+
+/** The line END prints before `/viber:intent` for a run closed in full with no phase left whose outcome notes a gap: a stopped step or a `- tests | ...` line. */
+export const GAPS_LINE = "The build is done, with gaps its outcome notes. To go on from its outcome, run:";
 
 /**
  * The line END prints before `/viber:intent` for a run closed in full with a

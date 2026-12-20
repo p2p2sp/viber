@@ -16,7 +16,7 @@ import { readFiles } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { commitRun, decisionsOf, endLeftLines, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, phaseLeftLine, rel, runLeftOf, runOf, statusOf, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
+import { commitRun, decisionsOf, endLeftLines, GAPS_LINE, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, phaseLeftLine, rel, runLeftOf, runOf, statusOf, testLines, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -206,9 +206,10 @@ function facts(ctx: Ctx): string {
  * lying elsewhere, or whose archive exists, stays in place), leaving no empty
  * docs/<runs>/, and is committed: no run stays behind for a user to resume. A
  * clean one (every task done, its tests PASS, SKIP or STOPPED) first marks its phase
- * built in the outcome. A phase left, or a run that is not clean, adds a line
+ * built in the outcome. A phase left, a run that is not clean, or a clean one
+ * with a step the user stopped or a `- tests | ...` line in the outcome, adds a line
  * saying why and `/viber:intent <outcome>` last: the next intent run goes on
- * from the outcome. A clean run with no phase left, on a branch matching a type
+ * from the outcome. Any other clean run with no phase left, on a branch matching a type
  * of the `branching:` group, ends on the two lines of the pull request hint
  * (build-hint.ts) after the `Outcome:` line.
  */
@@ -246,7 +247,9 @@ function end(ctx: Ctx): void {
     if (ctx.git.commit(ctx.root, `chore(viber): archive ${ctx.name}`, paths).kind === "refused") close.end.push(refused());
   }
   close.end.push(`Outcome: ${rel(ctx, dir)}/outcome.md`);
-  const lead = !clean ? UNFINISHED_LINE : built?.next === true ? phaseLeftLine(built.phase, nextPhase(built.text)) : null;
+  // A gap the outcome notes: a step the user stopped or a `- tests | ...` line.
+  const gaps = close.tests === "STOPPED" || testLines(close).length > 0 || close.notes.some((line) => /\| (?:not fixed, )?stopped by the user:?$/.test(line));
+  const lead = !clean ? UNFINISHED_LINE : built?.next === true ? phaseLeftLine(built.phase, nextPhase(built.text)) : gaps ? GAPS_LINE : null;
   if (lead !== null) close.end.push(lead, `/viber:intent ${rel(ctx, dir)}/outcome.md`);
   else close.end.push(...hintLines(ctx.fs.readText(configPath(ctx.root)), ctx.git.branch(ctx.root), ctx.issue === null ? [] : [ctx.issue]));
 }

@@ -240,16 +240,19 @@
  *            none of `before`; it leaves the run clean: the phase is still
  *            marked built and the pull request hint stays), `Outcome: <path>`, and last `/viber:intent <path of
  *            outcome.md>`, when that ` (built)` left a phase heading without
- *            it or the run is not clean (a held or skipped task, tests other
- *            than PASS, SKIP or STOPPED): the next intent run goes on from the outcome,
+ *            it, the run is not clean (a held or skipped task, tests other
+ *            than PASS, SKIP or STOPPED), or a clean one has a gap (a step
+ *            the user stopped, a `- tests | ...` line in the outcome): the next intent run goes on from the outcome,
  *            no step is handed to the user. The line before it says why: `The
  *            build did not finish. To go on from its outcome, run:` for a run
  *            not clean, `Phase P<n> is built. Left to build: P<m> - <title>.
  *            Run:` for a phase left (P<n> the phase marked built, P<m> the
- *            first heading after it without ` (built)`), or `A phase is left
- *            to build. Run:` when either heading is off `### P<n> - <title>`.
+ *            first heading after it without ` (built)`), `A phase is left
+ *            to build. Run:` when either heading is off `### P<n> - <title>`,
+ *            or `The build is done, with gaps its outcome notes. To go on from
+ *            its outcome, run:` for a gap with no phase left.
  *            A run closed in full (a ` (built)` phase, tests PASS, SKIP or
- *            STOPPED, no held or skipped task) with no phase left, on a git
+ *            STOPPED, no held or skipped task) with no phase left and no gap, on a git
  *            branch matching a type of the `branching:` group of
  *            .claude/viber.yml (by the prefix rule of `pr-create`, lib/
  *            build-hint.ts), ends instead on two lines after `Outcome:`: `The

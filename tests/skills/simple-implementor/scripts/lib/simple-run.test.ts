@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { mockupOf, mockupPaths, runSimple } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-run.ts";
+import { GAPS_LINE } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import { fakeFs, fakeGit, ROOT, type FakeFs, type FakeGit } from "../../../../fake-ports.ts";
 
 const PLAN = "/plans/plan.md";
@@ -112,16 +113,18 @@ describe("runSimple, the pull request hint at the end", () => {
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^# Outcome: .*\n\nIssue: #12 #15\n/);
   });
 
-  it("the final tests the user stopped: the hint, and the stopped line stays in END", () => {
+  // Changed on purpose: a stopped step is a gap the outcome notes, so END ends on the gaps line and the intent command instead of the hint.
+  it("the final tests the user stopped: no hint, the stopped line stays in END, the intent command last", () => {
     const end = ending({ tests: "STOPPED" });
     assert.ok(end.includes("- tests | stopped by the user"));
-    assert.deepEqual(end.slice(-2), [SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+    assert.deepEqual(end.slice(-2), [GAPS_LINE, `/viber:intent ${OUTCOME}`]);
   });
 
-  it("the fix of the findings the user stopped: the hint, and the stopped line stays in END", () => {
+  // Changed on purpose: as above.
+  it("the fix of the findings the user stopped: no hint, the stopped line stays in END, the intent command last", () => {
     const end = ending({ fix: "STOPPED" });
     assert.ok(end.includes("- fix | stopped by the user"));
-    assert.deepEqual(end.slice(-2), [SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+    assert.deepEqual(end.slice(-2), [GAPS_LINE, `/viber:intent ${OUTCOME}`]);
   });
 
   it("the last phase built: the hint", () => {
@@ -200,7 +203,8 @@ describe("runSimple, the lists of the final test run", () => {
     const at = end.indexOf("The final test run is done: the whole test list ran and what the change broke was fixed.");
     assert.deepEqual(end.slice(at + 1, at + 4), SENTENCES);
     assert.ok(outcome.includes(`## Notes\n\n${NOTES.join("\n")}\n`));
-    assert.equal(end.at(-1), "The writers' files are not committed.");
+    // Changed on purpose: the lists are a gap the outcome notes, so END ends on the gaps line and the intent command.
+    assert.deepEqual(end.slice(-2), [GAPS_LINE, `/viber:intent ${OUTCOME}`]);
   });
 
   it("both tries of the step: the failures of both, the other lists of the last report", () => {
@@ -328,7 +332,8 @@ describe("runSimple, the lists of the final test run", () => {
         git.branchName = "feature/12-thing";
       },
     );
-    assert.deepEqual(end.slice(-2), [SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+    // Changed on purpose: the lists are a gap the outcome notes, so the intent command ends END instead of the hint.
+    assert.deepEqual(end.slice(-2), [GAPS_LINE, `/viber:intent ${OUTCOME}`]);
     assert.ok(outcome.includes("### P1 - One (built)"));
   });
 });
@@ -946,7 +951,8 @@ describe("runSimple, a writer the user stopped", () => {
     assert.equal(call("finalize.7", "DONE").stdout, `SKILL: viber:commit | id: commit.8\n${ONLY}\n`);
     const end = toEnd(call, `SKILL: viber:commit | id: commit.8\n`);
     assert.match(end, /\n- memory \| stopped by the user\n/);
-    assert.doesNotMatch(end, /viber:intent/);
+    // Changed on purpose: a stopped writer is a gap the outcome notes, so END ends on the gaps line and the intent command.
+    assert.ok(end.trimEnd().endsWith(`${GAPS_LINE}\n/viber:intent ${ONLY}`));
     assert.match(fs.readText(`${ROOT}/${ONLY}`) ?? "", /### P1 - One \(built\)/);
   });
 

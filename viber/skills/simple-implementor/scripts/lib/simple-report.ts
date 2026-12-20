@@ -4,7 +4,6 @@
  * their lines in the outcome (R15). The line forms are those of the Full flow's tester and repair coder.
  */
 
-import { MISSING_COMMANDS } from "../../../../scripts/lib/final-test-run.ts";
 import { missingOf, notStartedOf } from "../../../spec-implementor/scripts/lib/build-close.ts";
 import { judgedIn, testLines } from "../../../spec-implementor/scripts/lib/build-state.ts";
 
@@ -44,8 +43,5 @@ export const mergeReport = (earlier: Lists, report: Lists): Lists => ({
 /** The lists after a dispatch: its report text merged in, or as they were when it wrote none. */
 export const applyReport = (earlier: Lists, text: string | null): Lists => (text === null ? earlier : mergeReport(earlier, readReport(text)));
 
-/** The `- tests | ...` lines of the lists for the outcome's `## Notes`: those of the Full flow, and one for each missing command. */
-export const outcomeLines = (lists: Lists): string[] => [
-  ...MISSING_COMMANDS.filter(([kind]) => lists.missing.includes(kind)).map(([, what]) => `- tests | no command in the root CLAUDE.md | ${what}`),
-  ...testLines(lists),
-];
+/** The `- tests | ...` lines of the lists for the outcome's `## Notes`: those of the Full flow. */
+export const outcomeLines = (lists: Lists): string[] => testLines(lists);
