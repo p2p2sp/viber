@@ -400,9 +400,10 @@
  *              the user stopped, a `- tests | ...` line): the line saying why, then
  *              `/viber:intent <outcome>`. That line is `The build did not
  *              finish. To go on from its outcome, run:` for a step that did
- *              not finish, `Phase P<n> is built. Left to build: P<m> -
+ *              not finish, `Phase P<n>/P<t> is built. Left to build: P<m>/P<t> -
  *              <title>. Run:` for a phase left (P<n> the phase marked built,
- *              P<m> the first heading after it without ` (built)`), or `A
+ *              P<m> the first heading after it without ` (built)`, <t> the
+ *              number of `### P<n> - <title>` headings), or `A
  *              phase is left to build. Run:` when either heading is off
  *              `### P<n> - <title>`, or `The build is done, with gaps its
  *              outcome notes. To go on from its outcome, run:` for a gap

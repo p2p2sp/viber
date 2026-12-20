@@ -135,7 +135,8 @@ describe("runSimple, the pull request hint at the end", () => {
   it("a phase left: no hint, the intent command last", () => {
     const end = ending({ plan: "## Phases\n\n### P1 - One\n\n### P2 - Two\n" });
     assert.ok(!end.some((line) => line.includes("pr-create")));
-    assert.deepEqual(end.slice(-2), ["Phase P1 is built. Left to build: P2 - Two. Run:", `/viber:intent ${OUTCOME}`]);
+    // Changed on purpose: the phase line counts the phases (P<n>/P<t>).
+    assert.deepEqual(end.slice(-2), ["Phase P1/P2 is built. Left to build: P2/P2 - Two. Run:", `/viber:intent ${OUTCOME}`]);
   });
 
   it("a failed step: no hint, the intent command last", () => {
@@ -777,7 +778,8 @@ describe("runSimple", () => {
     const out = toEnd(call, call("finalize.4", "DONE").stdout);
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^### P1 - One \(built\)\n- a\n\n### P2 - Two\n/m);
     // Changed on purpose: the line before the command names the phase built and the one left.
-    assert.deepEqual(out.split("\n").slice(-3, -1), ["Phase P1 is built. Left to build: P2 - Two. Run:", `/viber:intent ${OUTCOME}`]);
+    // Changed on purpose: the phase line counts the phases (P<n>/P<t>).
+    assert.deepEqual(out.split("\n").slice(-3, -1), ["Phase P1/P2 is built. Left to build: P2/P2 - Two. Run:", `/viber:intent ${OUTCOME}`]);
   });
 
   it("the outcome directory: the goal's diacritics fold to ASCII letters", () => {
@@ -801,7 +803,8 @@ describe("runSimple", () => {
     const out = call("finalize.4", "DONE").stdout;
     assert.match(out, /^SKILL: viber:commit \| id: commit\.5\n/);
     const { lead, ...old } = state(fs);
-    assert.equal(lead, "Phase P1 is built. Left to build: P2 - Two. Run:");
+    // Changed on purpose: the phase line counts the phases (P<n>/P<t>).
+    assert.equal(lead, "Phase P1/P2 is built. Left to build: P2/P2 - Two. Run:");
     fs.writeText(`${DIR}/state.json`, JSON.stringify(old));
     assert.deepEqual(toEnd(call, out).split("\n").slice(-3, -1), ["A phase is left to build. Run:", `/viber:intent ${OUTCOME}`]);
   });
@@ -882,7 +885,8 @@ describe("runSimple", () => {
     call("tests.2", "DONE");
     const end = toEnd(call, call("review.3", "FOUND", "0 0").stdout).trimEnd().split("\n");
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\n## Phases\n\nShared\.\n\n### P1 - One \(built\)\n\n### P2 - Two \(built\)\n- b\n\n### P3 - Three\n- c\n$/);
-    assert.deepEqual(end.slice(-2), ["Phase P2 is built. Left to build: P3 - Three. Run:", `/viber:intent ${OUTCOME}`]);
+    // Changed on purpose: the phase line counts the phases (P<n>/P<t>).
+    assert.deepEqual(end.slice(-2), ["Phase P2/P3 is built. Left to build: P3/P3 - Three. Run:", `/viber:intent ${OUTCOME}`]);
   });
 
   it("a From line that cannot be read fails the start, no build runs", () => {

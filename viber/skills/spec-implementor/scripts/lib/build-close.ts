@@ -16,7 +16,7 @@ import { readFiles } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { commitRun, decisionsOf, endLeftLines, GAPS_LINE, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, phaseLeftLine, rel, runLeftOf, runOf, statusOf, testLines, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
+import { commitRun, decisionsOf, endLeftLines, GAPS_LINE, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, phaseCount, phaseLeftLine, rel, runLeftOf, runOf, statusOf, testLines, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -249,7 +249,7 @@ function end(ctx: Ctx): void {
   close.end.push(`Outcome: ${rel(ctx, dir)}/outcome.md`);
   // A gap the outcome notes: a step the user stopped or a `- tests | ...` line.
   const gaps = close.tests === "STOPPED" || testLines(close).length > 0 || close.notes.some((line) => /\| (?:not fixed, )?stopped by the user:?$/.test(line));
-  const lead = !clean ? UNFINISHED_LINE : built?.next === true ? phaseLeftLine(built.phase, nextPhase(built.text)) : gaps ? GAPS_LINE : null;
+  const lead = !clean ? UNFINISHED_LINE : built?.next === true ? phaseLeftLine(built.phase, nextPhase(built.text), phaseCount(built.text)) : gaps ? GAPS_LINE : null;
   if (lead !== null) close.end.push(lead, `/viber:intent ${rel(ctx, dir)}/outcome.md`);
   else close.end.push(...hintLines(ctx.fs.readText(configPath(ctx.root)), ctx.git.branch(ctx.root), ctx.issue === null ? [] : [ctx.issue]));
 }

@@ -12,7 +12,7 @@ import { configPath, directoriesOf, extensionSteps, rulesOn } from "../../../spe
 import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
 import { VIBER_DIR, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
-import { buildTimeLine, GAPS_LINE, markBuilt, nextPhase, phaseLeftLine, phasesOf, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
+import { buildTimeLine, GAPS_LINE, markBuilt, nextPhase, phaseCount, phaseLeftLine, phasesOf, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
@@ -373,7 +373,7 @@ function finalizeEvent(ctx: Ctx): void {
   const gaps = (state.stops ?? []).length > 0 || outcomeLines(listsOf(state)).length > 0;
   state.next = state.failed !== undefined || built?.next === true || gaps;
   if (state.failed !== undefined) state.lead = UNFINISHED_LINE;
-  else if (built?.next === true) state.lead = phaseLeftLine(built.phase, nextPhase(built.text));
+  else if (built?.next === true) state.lead = phaseLeftLine(built.phase, nextPhase(built.text), phaseCount(built.text));
   else if (gaps) state.lead = GAPS_LINE;
   commitWriters(ctx);
 }
@@ -388,7 +388,7 @@ function finish(ctx: Ctx): void {
   if (state.record !== undefined) closeRecord(ctx.fs, ctx.root, state.record);
   // A phase left after the one this run built, or a step that did not finish: the line saying why, then the command that goes on from the outcome, last.
   // A state saved without `lead` (by a version before it): the line follows `failed`, never the unfinished one for a run closed in full.
-  const lead = state.lead ?? (state.failed !== undefined ? UNFINISHED_LINE : phaseLeftLine("", ""));
+  const lead = state.lead ?? (state.failed !== undefined ? UNFINISHED_LINE : phaseLeftLine("", "", 0));
   const next = state.next === true ? [lead, `/viber:intent ${state.outcome}`] : [];
   // A run closed in full with no phase left: the hint of the branch, after every other line (a stopped test run or fix, a file left uncommitted hold nothing back).
   const issue = hintIssueOf(ctx.text);

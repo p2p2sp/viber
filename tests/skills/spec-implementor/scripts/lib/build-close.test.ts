@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { resultSentences } from "../../../../../viber/scripts/lib/final-test-run.ts";
 import { closeEvent, closeStep, missingOf, notStartedOf } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
-import { freshClose, freshTask, GAPS_LINE, phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import { freshClose, freshTask, GAPS_LINE, phaseCount, phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 import { fakeCtx, fakeFs, fakeGit, OWNED, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
@@ -410,7 +410,8 @@ describe("phases at the end", () => {
     const { end, outcome } = ending("PASS", "## Phases\n\nShared\n\n### P1 - One (built)\n- a\n\n### P2 - Two\n- b\n\n### P3 - Three\n- c\n");
     assert.match(outcome ?? "", /^### P1 - One \(built\)$\n- a\n\n### P2 - Two \(built\)$\n- b\n\n### P3 - Three$/m);
     // Changed on purpose: a line saying why stands before the intent command.
-    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", "Phase P2 is built. Left to build: P3 - Three. Run:", "/viber:intent docs/specs/run1/outcome.md"]);
+    // Changed on purpose: the phase line counts the phases (P<n>/P<t>).
+    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", "Phase P2/P3 is built. Left to build: P3/P3 - Three. Run:", "/viber:intent docs/specs/run1/outcome.md"]);
   });
 
   it("the last phase built: no intent command", () => {
@@ -556,7 +557,8 @@ describe("the pull request hint at the end", () => {
   it("a phase left: no hint, the intent command last", () => {
     const { end } = ending({ phases: "## Phases\n\n### P1 - One\n\n### P2 - Two\n" });
     assert.ok(!end.some((line) => line.includes("pr-create")));
-    assert.deepEqual(end.slice(-2), ["Phase P1 is built. Left to build: P2 - Two. Run:", "/viber:intent docs/specs/run1/outcome.md"]);
+    // Changed on purpose: the phase line counts the phases (P<n>/P<t>).
+    assert.deepEqual(end.slice(-2), ["Phase P1/P2 is built. Left to build: P2/P2 - Two. Run:", "/viber:intent docs/specs/run1/outcome.md"]);
   });
 
   it("no branching group, a detached HEAD, a branch of no type: no line of the hint", () => {
@@ -609,8 +611,20 @@ describe("the pull request hint at the end", () => {
 
 describe("phaseLeftLine", () => {
   it("names neither phase when a heading is off `### P<n> - <title>`", () => {
-    assert.equal(phaseLeftLine("", "P3 - Three"), "A phase is left to build. Run:");
-    assert.equal(phaseLeftLine("P2", "P3 -"), "A phase is left to build. Run:");
+    assert.equal(phaseLeftLine("", "P3 - Three", 3), "A phase is left to build. Run:");
+    assert.equal(phaseLeftLine("P2", "P3 -", 3), "A phase is left to build. Run:");
+  });
+  it("counts both phases against the total, and leaves the counts out below 1", () => {
+    assert.equal(phaseLeftLine("P14", "P15 - Fifteen", 26), "Phase P14/P26 is built. Left to build: P15/P26 - Fifteen. Run:");
+    assert.equal(phaseLeftLine("P14", "P15 - Fifteen", 0), "Phase P14 is built. Left to build: P15 - Fifteen. Run:");
+  });
+});
+
+describe("phaseCount", () => {
+  it("counts the phase headings of ## Phases, built or not, none in a code block or another section", () => {
+    const text = ["## Phases", "### P1 - One (built)", "```", "### P9 - Fenced", "```", "### P2 - Two", "## Notes", "### P3 - Out"].join("\n");
+    assert.equal(phaseCount(text), 2);
+    assert.equal(phaseCount("## Notes\n"), 0);
   });
 });
 

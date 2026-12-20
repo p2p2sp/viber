@@ -324,6 +324,14 @@ export function nextPhase(text: string): string {
   return at < 0 ? "" : lines[at].slice("### ".length).trim();
 }
 
+/** The number of `### P<n> - <title>` headings outside a code block of the `## Phases` section of `text`, built or not; 0 with none. */
+export function phaseCount(text: string): number {
+  const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
+  const range = phasesRange(lines);
+  if (range === null) return 0;
+  return lines.filter((line, i) => i > range.start && i < range.stop && !range.fenced[i] && PHASE_RE.test(line)).length;
+}
+
 /** The line END prints before `/viber:intent` for a run that did not close in full. */
 export const UNFINISHED_LINE = "The build did not finish. To go on from its outcome, run:";
 
@@ -333,10 +341,14 @@ export const GAPS_LINE = "The build is done, with gaps its outcome notes. To go 
 /**
  * The line END prints before `/viber:intent` for a run closed in full with a
  * phase left: `phase` the `P<n>` it marked built, `next` the `P<m> - <title>`
- * left. A value off those shapes gives the line naming neither.
+ * left, `total` the number of phases, written after each as `P<n>/P<total>`. A
+ * phase or next value off those shapes gives the line naming neither; a total
+ * below 1 leaves the counts out.
  */
-export function phaseLeftLine(phase: string, next: string): string {
-  return /^P\d+$/.test(phase) && /^P\d+ - \S/.test(next) ? `Phase ${phase} is built. Left to build: ${next}. Run:` : "A phase is left to build. Run:";
+export function phaseLeftLine(phase: string, next: string, total: number): string {
+  if (!/^P\d+$/.test(phase) || !/^P\d+ - \S/.test(next)) return "A phase is left to build. Run:";
+  const of = total >= 1 ? `/P${total}` : "";
+  return `Phase ${phase}${of} is built. Left to build: ${next.replace(/^(P\d+)/, `$1${of}`)}. Run:`;
 }
 
 /** Writes outcome.md, until the finalizer returned and its text stands, then state.json. False when the state could not be written. */
