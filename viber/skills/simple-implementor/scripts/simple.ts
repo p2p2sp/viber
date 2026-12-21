@@ -29,11 +29,15 @@
  *                           quotes or angle brackets), a `Test: <path>` line
  *                           is (the fixer's failing test, repo-relative, read
  *                           as `Mockup:` is: left out of `before`, so a
- *                           commit takes it), a `From: <path>` line is (the
- *                           outcome.md the interview started from, read as
- *                           `Mockup:` is: its `## Phases` section, when it has
- *                           one, stands in the outcome for the plan's); then
- *                           optionally a `## Phases` section, its phases as
+ *                           commit takes it), a `Phases: <path>` line is (the
+ *                           phases file of the change of a later phase or a
+ *                           run of gaps, absolute or relative to the root,
+ *                           read as `Mockup:` is; see phase), a `Gaps of:
+ *                           <title>` line is (the title of the outcome a run
+ *                           of gaps started from, with `Phases:` only; see
+ *                           phase); then, on a plan with no `Phases:` line,
+ *                           optionally a `## Phases` section (a change split
+ *                           into phases: the shared facts, then its phases as
  *                           headings `### P<n> - <title>`, a built one ending in
  *                           ` (built)`), then one heading `## <n>. <goal>` per stage in
  *                           order, each optionally followed by a line
@@ -52,11 +56,42 @@
  *                           <dir>/prototype.html; one that cannot be read
  *                           (missing, no regular file) fails the start
  *                           with the line `cannot read the mockup: <path>`
- *                           and no build runs. With a `From:` line its
- *                           `## Phases` section is copied to <dir>/phases.md;
- *                           an outcome that cannot be read fails the start
- *                           with `cannot read the outcome: <path>`. It
- *                           opens the record anew; every END closes it.
+ *                           and no build runs. It chooses the run's phase
+ *                           directory and writes the phases file (see
+ *                           phase); a refusal there fails the start with its
+ *                           line and no build runs. It opens the record
+ *                           anew; every END closes it.
+ *            phase        : where the run writes, chosen on `start`, kept in
+ *                           state.json. No `Phases:` line: a new change,
+ *                           docs/<specifications>/<stamp>_<slug>/ (<stamp> the
+ *                           local time to the second as `YYYY-MM-DD-HH-MM-SS`,
+ *                           <slug> the first four words of stage 1's goal,
+ *                           lowercased, diacritics folded to ASCII, joined by
+ *                           `-`, `change` with none), phase directory `P1/`;
+ *                           with a `## Phases` section, what lies below its
+ *                           heading (leading blank lines cut) is written to
+ *                           <change>/phases.md. A `Phases:` line: the change
+ *                           is the directory holding that file; the start
+ *                           fails with `the run is still open: <change>/<P
+ *                           dir>/outcome.md` while a phase directory of it
+ *                           holds `work/` (a run of the Full flow not closed),
+ *                           with `cannot read the phases file: <path>` when
+ *                           the file is missing and no `Gaps of:` line is
+ *                           there, with `the phases file lies in no change of
+ *                           the repository: <path>` for one outside the
+ *                           repository. With a `Gaps of: <title>` line and no
+ *                           heading of the file without ` (built)`, the phase
+ *                           of gaps is appended: `### P<n> - <stage 1's
+ *                           goal>`, n one past the highest phase of the file
+ *                           and the change's phase directories, then each
+ *                           stage's goal as a `- ` line; a missing file is
+ *                           made with `### P1 - <title> (built)` first. The
+ *                           phase directory: viber/scripts/lib/phase-dir.ts,
+ *                           `P<n>` for the first heading without ` (built)`
+ *                           (none: one past the highest phase), `P<n>-<k>`
+ *                           with the lowest free k >= 2 while `P<n>` exists.
+ *                           The phases file the start writes is written
+ *                           after `before` is read: a path of the run.
  *            <id>         : the `id:` of the block that sent the return.
  *            <WORD>       : a coder's return: the word of its `STATUS:` line
  *                           (`DONE`, `BLOCKED`), `LOST` when it held none,
@@ -77,7 +112,9 @@
  *            END again once the run ended.
  *   cwd    : any directory inside the host project, a git repository with a
  *            commit.
- *   reads  : the plan, its mockup on `start`, the session record, git status, HEAD and HEAD sizes, the names `git diff`
+ *   reads  : the plan, its mockup on `start`, the phases file and the
+ *            phase directories of its change on `start` (the tree's files),
+ *            the phases file at the close, the session record, git status, HEAD and HEAD sizes, the names `git diff`
  *            gives from <base> to HEAD, the files below <dir>,
  *            .claude/viber.yml (`build.rules`, `build.extensions`,
  *            `specifications` of `directories:`, as lib/build-config.ts of
@@ -103,11 +140,11 @@
  *                      every path a commit block named, the commits' lines,
  *                      the lines of a step that did not finish, the END lines,
  *                      `started` (the time of `start`), `record` (the record
- *                      id; a state without it reads no record).
+ *                      id; a state without it reads no record), `phaseDir`
+ *                      and `phases` (the run's phase directory and the
+ *                      change's phases file, repo-relative, see phase).
  *            <dir>/prototype.html : the copy of the plan's mockup, written on
  *                      `start` when the plan has a `Mockup:` line.
- *            <dir>/phases.md : the `## Phases` section of the plan's `From:`
- *                      outcome, written on `start` when it has one.
  *            <dir>/kept/<path> : the content of each `kept` path present on
  *                      entering the writers step, written on that entry.
  *            <dir>/memory-changes.md, <dir>/rules-changes.md : each writer's
@@ -136,39 +173,41 @@
  *                      on its second overrun, a `kept` one from its entry
  *                      snapshot (removed when `gone`), any other from HEAD.
  *                      Never a file of `before`.
- *            <root>/<outcome> : <outcome> is docs/<specifications>/<stamp>_<slug>/outcome.md,
- *                      <stamp> the local time to the second as
- *                      `YYYY-MM-DD-HH-MM-SS`, <slug> the first four words of
- *                      stage 1's goal, lowercased, diacritics folded to
- *                      ASCII, joined by `-` (`change` with none); written
+ *            <root>/<change>/phases.md : the phases file (see phase),
+ *                      written on `start` from the plan's `## Phases`
+ *                      section or with the phase of gaps; on the
+ *                      finalizer's return of a run with no step that did
+ *                      not finish, ` (built)` is appended to the heading
+ *                      `### P<n> - <title>` outside a code block of the run's
+ *                      phase (the <n> of its phase directory) when it lacks
+ *                      it.
+ *            <root>/<outcome> : <outcome> is <change>/<P dir>/outcome.md
+ *                      (see phase); written
  *                      once, before the first extension
  *                      sent, else on entering the finalize step:
- *                      `# Outcome: <stamp>_<slug>`, `Issue: <#n or link>`
- *                      when the plan has an `Issue:` line, `## Stages` with
+ *                      `# Outcome: <change name>/<P dir>`, `Issue: <#n or link>`
+ *                      when the plan has an `Issue:` line, `Phases:
+ *                      <change>/phases.md` (repo-relative) when the change
+ *                      has a phases file, `## Stages` with
  *                      one `- T<n> - <goal>: done` or `: todo` line a stage,
  *                      `## Unfinished` with the lines of a step that did not
  *                      finish (see retry), `## Notes` with the lines of a stopped
  *                      test run, fix or writer (see stopped) and the failures
  *                      not repaired of the report files, whenever a test run
  *                      took place: `- tests | not repaired | <test> | <kind> |
- *                      <reason>` (the lines of the Full flow's outcome), then
- *                      <dir>/phases.md,
- *                      else the plan's `## Phases` section, verbatim when it
- *                      has one. With a mockup copy,
+ *                      <reason>` (the lines of the Full flow's outcome).
+ *                      With a mockup copy,
  *                      <dir>/prototype.html is copied beside it as
  *                      prototype.html, a run with a step that did not
  *                      finish too. The finalizer inserts
- *                      `## Summary`. On its return ` (built)` is appended to
- *                      the first `### P<n> - <title>` heading of that section
- *                      without it, never on a run with a step that did not
- *                      finish.
+ *                      `## Summary`.
  *            <dir>/outcome-changes.md : the writers' change list, written
  *                      for the finalizer on entering the finalize step.
  *            <dir>/ext-changes.md : the extensions' change list, rewritten
  *                      before each extension step by the rule of the writers'
  *                      lists, read then: what the writers and the steps
- *                      before it left in the tree is listed, the outcome and
- *                      its prototype.html are not.
+ *                      before it left in the tree is listed, the outcome,
+ *                      its prototype.html and the phases file are not.
  *            <dir>/ext/<name>/ : not written by the script: the scratch
  *                      directory of the extension <name>.
  *            <dir>/before.md : one repo-relative path a line: `before`, written
@@ -389,7 +428,8 @@
  *                <paths>`: the rest, none of `before`; the run stays clean.
  *              A path of `before` neither recorded nor reported is never
  *              named.
- *              Last, when that ` (built)` left a phase heading without it,
+ *              Last, when that ` (built)` left a phase heading of the
+ *              phases file without it,
  *              a step did not finish, or the outcome notes a gap (a step
  *              the user stopped, a `- tests | ...` line): the line saying why, then
  *              `/viber:intent <outcome>`. That line is `The build did not
@@ -534,7 +574,8 @@
  *                       FILES (changed.md) names (an entry naming a directory
  *                       covers the paths below it), and those equal to a
  *                       `Files:` entry of a stage sent so far or to the
- *                       `Test:` path (a directory or glob entry names none);
+ *                       `Test:` path (a directory or glob entry names none),
+ *                       and the phases file;
  *                       a run's path an earlier commit did not take rides
  *                       along;
  *                       the next step follows its return, or the `DONE` at
@@ -543,7 +584,8 @@
  *                       step and may write, none of `before`, an agent of the
  *                       run wrote (see protect), then the paths
  *                       the extensions reported that differ from HEAD, then
- *                       the outcome and its prototype.html. A path holding
+ *                       the outcome and its prototype.html, then the phases
+ *                       file when it differs from HEAD. A path holding
  *                       a blank, a comma or an apostrophe is in none: the
  *                       commit skill cannot read it in a list. The script never reads what the skill
  *                       returned: a commit is made when HEAD moved.
@@ -553,7 +595,8 @@
  *            unreadable plan, a plan with no stage heading, a `start` outside a
  *            git repository with a commit, a `start` with no record id, one
  *            naming no file or a record that cannot be written, a `start`
- *            whose mockup or `From:` outcome cannot be read, a return before `start`, or a
+ *            whose mockup cannot be read or whose phase is refused (see
+ *            phase), a return before `start`, or a
  *            state that cannot be read or written (stdout empty).
  */
 

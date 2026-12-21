@@ -14,7 +14,7 @@ const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
 const RULE = ".claude/rules/viber/src.md";
 const RULE_TEXT = '---\npaths:\n  - "src/**"\n---\n\n# Src\n';
-const OUTCOME = "docs/specs/2026-11-28-15-04-05_only/outcome.md";
+const OUTCOME = "docs/specs/2026-11-28-15-04-05_only/P1/outcome.md";
 
 /**
  * A one-stage run with `before` dirty at start; `close` returns the review with no finding above nit, so the writers step is
@@ -210,7 +210,7 @@ describe("runSimple writers", () => {
     const sent = call("finalize.7", "DONE").stdout;
     assert.deepEqual(git.restores, []);
     // Changed on purpose: the writers' commit holds the writer's node and the outcome alone: not the coder's untouched one, not the user's.
-    assert.match(sent, /^SKILL: viber:commit \| id: commit\.8\nsrc\/CLAUDE\.md docs\/specs\/2026-11-28-15-04-05_only\/outcome\.md\n$/);
+    assert.match(sent, /^SKILL: viber:commit \| id: commit\.8\nsrc\/CLAUDE\.md docs\/specs\/2026-11-28-15-04-05_only\/P1\/outcome\.md\n$/);
     const out = end(sent);
     // Changed on purpose: the writer's FILES named the user's file, so END names it as changed before the run too; it is still never committed.
     assert.match(

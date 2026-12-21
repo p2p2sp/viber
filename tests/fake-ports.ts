@@ -99,17 +99,23 @@ export function fakeGh(answer: (args: string[]) => Partial<GhDone> = () => ({}))
 }
 
 export const ROOT = "/r";
-export const NAME = "run1";
-export const SPEC_DIR = `${ROOT}/docs/_specs/${NAME}`;
+/** The change the run belongs to, under docs/specs/. */
+export const CHANGE = "run1";
+/** The run's key: its change and its phase directory. */
+export const NAME = `${CHANGE}-P1`;
+export const SPEC_DIR = `${ROOT}/docs/specs/${CHANGE}/P1`;
 export const WORK = `${SPEC_DIR}/work`;
+/** The phases file of the change, beside its phase directories. */
+export const PHASES = `${ROOT}/docs/specs/${CHANGE}/phases.md`;
 /** The first line of a session record the run NAME opened: its owner. */
 export const OWNED = `# run: ${NAME}\n`;
 
-/** A context of a run in the repository at /r, its close at `step`, no task. */
+/** A context of a run in the repository at /r, its close at `step`, no task; with `phases`, a split change whose phases file PHASES holds that text. */
 export function fakeCtx(
-  opts: { fs?: FakeFs; git?: FakeGit; before?: string[]; step?: State["close"]["step"]; files?: string[]; record?: string; entries?: string[] } = {},
+  opts: { fs?: FakeFs; git?: FakeGit; before?: string[]; step?: State["close"]["step"]; files?: string[]; record?: string; entries?: string[]; phases?: string } = {},
 ): Ctx & { fs: FakeFs; git: FakeGit; gh: FakeGh } {
   const fs = opts.fs ?? fakeFs();
+  if (opts.phases !== undefined) fs.writeText(PHASES, opts.phases);
   // An empty record, unless a test hands a record id: its file then holds the entries (absolute paths or repo-relative ones).
   const entries = opts.entries ?? [];
   if (opts.record !== undefined) fs.writeText(`${ROOT}/.temp/viber/records/${opts.record}`, OWNED + entries.map((entry) => (entry.startsWith("/") ? entry : `${ROOT}/${entry}`)).join("\n"));
@@ -122,6 +128,7 @@ export function fakeCtx(
     name: NAME,
     work: WORK,
     specDir: SPEC_DIR,
+    phases: opts.phases === undefined ? null : PHASES,
     title: "Run",
     issue: null,
     tasks: [],

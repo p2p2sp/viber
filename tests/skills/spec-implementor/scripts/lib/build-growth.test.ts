@@ -81,7 +81,7 @@ describe("writerPaths: the files a writer's step takes (R14)", () => {
   });
 
   it("R14.4: qa.md and qa.e2e.md of the run directory follow the same rule", () => {
-    const dir = "docs/_specs/run1";
+    const dir = "docs/specs/run1/P1";
     const ctx = recorded([`${dir}/qa.md`], [`${dir}/qa.e2e.md`], [`${dir}/qa.md`, `${dir}/qa.e2e.md`, `${dir}/spec.md`]);
     assert.deepEqual(writerPaths(ctx, "qa", [`${dir}/spec.md`]), [`${dir}/qa.e2e.md`]);
     assert.deepEqual(writerPaths(ctx, "qa", [`${dir}/qa.md`]), [`${dir}/qa.md`, `${dir}/qa.e2e.md`]);

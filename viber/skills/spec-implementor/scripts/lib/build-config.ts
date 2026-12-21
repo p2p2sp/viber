@@ -2,8 +2,8 @@
  * build-config.ts - reads the settings a build takes from
  * .claude/viber.yml: `build.rules`, whether its close runs the rules
  * writer, `build.qa`, whether it runs the QA writer, `build.extensions`, the
- * host agents it runs at its close, and `directories`, where a run lives
- * under docs/ and where its archive lands.
+ * host agents it runs at its close, and `directories`, where a change lives
+ * under docs/.
  */
 
 /** The path of the config file in the project at `root`. */
@@ -128,23 +128,21 @@ export function extensionSteps(yaml: string | null): Extensions {
 }
 
 export interface Directories {
-  /** The directory under docs/ holding the open runs. */
-  runs: string;
-  /** The directory under docs/ a finished run is archived to. */
+  /** The directory under docs/ holding the changes. */
   specifications: string;
 }
 
 /**
- * The two names of the `directories:` group, read from inside it only. A value
+ * The names of the `directories:` group, read from inside it only. A value
  * that is empty, `.`, `..` or holds a slash is no directory name: the default
- * stands. spec-paths.sh of the spec skill reads `runs` by the same rules.
+ * stands. spec-paths.sh of the spec skill reads `specifications` by the same rules.
  */
 export function directoriesOf(yaml: string | null): Directories {
-  const dirs: Directories = { runs: "_specs", specifications: "specs" };
+  const dirs: Directories = { specifications: "specs" };
   let inside = false;
   for (const { indent, key, value } of linesOf(yaml)) {
     if (indent === 0) inside = key === "directories";
-    else if (inside && (key === "runs" || key === "specifications")) {
+    else if (inside && key === "specifications") {
       if (value !== "" && value !== "." && value !== ".." && !/[\\/]/.test(value)) dirs[key] = value;
     }
   }

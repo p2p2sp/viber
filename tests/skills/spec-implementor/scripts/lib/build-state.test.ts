@@ -4,9 +4,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildTimeLine, decisionsOf, freshTask, leftOf, markBuilt, phasesOf, endLeftLines, renderOutcome, runLeftOf, type TaskState } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import { buildTimeLine, decisionsOf, freshTask, leftOf, markBuilt, phaseCount, phasesOf, endLeftLines, renderOutcome, runKey, runLabel, runLeftOf, type TaskState } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
-import { fakeCtx, fakeFs, fakeGit, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+import { fakeCtx, fakeFs, fakeGit, PHASES, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
 describe("buildTimeLine", () => {
   const at = (s: number) => new Date(Date.UTC(2026, 0, 1) + s * 1000);
@@ -20,7 +20,7 @@ describe("buildTimeLine", () => {
 });
 
 describe("leftOf", () => {
-  const dirty = ["src/a.ts", "src/user.ts", "docs/_specs/run1/outcome.md", ".temp/x"];
+  const dirty = ["src/a.ts", "src/user.ts", "docs/specs/run1/P1/outcome.md", ".temp/x"];
 
   it("leaves out a path of before, the run directory and .temp/", () => {
     const ctx = fakeCtx({ git: fakeGit(dirty), before: ["src/user.ts"] });
@@ -80,7 +80,7 @@ describe("runLeftOf", () => {
   });
 
   it("R10: a path of before, of the run directory or under .temp/ is never the run's, though the record holds it", () => {
-    const held = ["src/user.ts", "docs/_specs/run1/outcome.md", ".temp/x", "src/ok.ts"];
+    const held = ["src/user.ts", "docs/specs/run1/P1/outcome.md", ".temp/x", "src/ok.ts"];
     const ctx = withTask("done", "src/user.ts, src/ok.ts", held, { before: ["src/user.ts"], record: held, extra: held });
     assert.deepEqual(runLeftOf(ctx), ["src/ok.ts"]);
   });
@@ -106,7 +106,7 @@ describe("endLeftLines", () => {
   });
 
   it("R15: no line names a file of the run directory or of .temp/, and a group with no path prints no line", () => {
-    const ctx = withTask("done", "src/a.ts", ["docs/_specs/run1/outcome.md", ".temp/x", "src/other.ts"], { record: [".temp/x", "docs/_specs/run1/outcome.md"] });
+    const ctx = withTask("done", "src/a.ts", ["docs/specs/run1/P1/outcome.md", ".temp/x", "src/other.ts"], { record: [".temp/x", "docs/specs/run1/P1/outcome.md"] });
     assert.deepEqual(endLeftLines(ctx), [`${STRAY}src/other.ts`]);
     assert.deepEqual(endLeftLines(withTask("done", "src/a.ts", [".temp/x"])), []);
   });
@@ -129,31 +129,60 @@ describe("renderOutcome", () => {
 });
 
 describe("renderOutcome phases", () => {
-  it("copies the spec's Phases section verbatim to the end, up to the next section", () => {
-    const fs = fakeFs({ [`${SPEC_DIR}/spec.md`]: "# S\n\n## Goal\n\ng\n\n## Phases\n\nShared\n\n### P1 - One\n- a\n\n" });
-    assert.equal(renderOutcome(fakeCtx({ fs })), "# Outcome: Run\n\n## Tasks\n\n\n## Phases\n\nShared\n\n### P1 - One\n- a\n");
+  // Changed on purpose: the outcome names the phases file by the spec's `Phases:` line, under the Issue line, and copies no `## Phases` section.
+  it("copies the spec's Phases line under the title and the Issue line", () => {
+    const fs = fakeFs({ [`${SPEC_DIR}/spec.md`]: "# S\n\nPhases: docs/specs/run1/phases.md\n\n## Goal\n\ng\n" });
+    const ctx = fakeCtx({ fs });
+    assert.equal(renderOutcome(ctx), "# Outcome: Run\n\nPhases: docs/specs/run1/phases.md\n\n## Tasks\n\n");
+    ctx.issue = "7";
+    assert.equal(renderOutcome(ctx), "# Outcome: Run\n\nIssue: #7\nPhases: docs/specs/run1/phases.md\n\n## Tasks\n\n");
+  });
+});
+
+describe("the run key and label", () => {
+  it("a phase directory of a change: `<change>-<P dir>` and `<change>/<P dir>`; any other directory: its own name", () => {
+    assert.equal(runKey("/r/docs/specs/c1/P2-3"), "c1-P2-3");
+    assert.equal(runLabel("/r/docs/specs/c1/P2-3"), "c1/P2-3");
+    assert.equal(runKey("/r/docs/specs/c1"), "c1");
+    assert.equal(runLabel("/r/docs/specs/c1"), "c1");
+  });
+});
+
+describe("leftOf and the phases file", () => {
+  it("the phases file of the change is the build's own, never a file the run answers for", () => {
+    const ctx = fakeCtx({ git: fakeGit(["docs/specs/run1/phases.md", "src/a.ts"]), phases: "### P1 - One\n" });
+    assert.equal(ctx.phases, PHASES);
+    assert.deepEqual(leftOf(ctx), ["src/a.ts"]);
   });
 });
 
 describe("markBuilt", () => {
-  it("no Phases section or every phase built: null", () => {
-    assert.equal(markBuilt("# O\n\n### P1 - One\n"), null);
-    assert.equal(markBuilt("## Phases\n\n### P1 - One (built)\n"), null);
+  // Changed on purpose: a text with no `## Phases` section is a phases file, its headings read in the whole text.
+  it("every phase built, or no phase heading: null", () => {
+    assert.equal(markBuilt("# O\n\nShared\n"), null);
+    assert.equal(markBuilt("### P1 - One (built)\n"), null);
   });
 
-  it("marks only the first unbuilt heading inside the section", () => {
-    assert.deepEqual(markBuilt("## Phases\n### P1 - A (built)\n### P2 - B\n### P3 - C\n## Next\n### P4 - D\n"), {
-      text: "## Phases\n### P1 - A (built)\n### P2 - B (built)\n### P3 - C\n## Next\n### P4 - D\n",
-      phase: "P2",
-      next: true,
-    });
-    assert.equal(markBuilt("## Phases\n### P1 - A\n## Next\n### P2 - B\n")?.next, false);
+  it("a phases file: marks the first unbuilt heading of the whole text", () => {
+    assert.deepEqual(markBuilt("Shared\n\n### P1 - A (built)\n- a\n\n### P2 - B\n\n### P3 - C\n"), { text: "Shared\n\n### P1 - A (built)\n- a\n\n### P2 - B (built)\n\n### P3 - C\n", phase: "P2", next: true });
   });
 
-  it("a Phases section or a phase heading inside a code block is no phase", () => {
-    assert.equal(markBuilt("## Contracts\n```\n## Phases\n### P1 - A\n```\n"), null);
-    const text = "## Phases\n### P1 - A\n```\n### P2 - B\n## Next\n```\n### P3 - C\n";
+  it("a phase number given (a retry directory P<n>-<k>): marks that phase's heading, whichever is first unbuilt", () => {
+    assert.deepEqual(markBuilt("### P1 - A\n### P2 - B\n", 2), { text: "### P1 - A\n### P2 - B (built)\n", phase: "P2", next: true });
+    assert.deepEqual(markBuilt("### P1 - A (built)\n### P2 - B\n", 2), { text: "### P1 - A (built)\n### P2 - B (built)\n", phase: "P2", next: false });
+    assert.equal(markBuilt("### P1 - A\n### P2 - B (built)\n", 2), null);
+  });
+
+  // Changed on purpose: a `## Phases` section is no longer read apart, an outcome holds none; a phases file is read whole.
+  it("a phase heading inside a code block is no phase", () => {
+    const text = "### P1 - A\n```\n### P2 - B\n```\n### P3 - C\n";
     assert.deepEqual(markBuilt(text), { text: text.replace("P1 - A", "P1 - A (built)"), phase: "P1", next: true });
+  });
+});
+
+describe("phaseCount", () => {
+  it("a phases file: counts every phase heading of the whole text, none in a code block", () => {
+    assert.equal(phaseCount("Shared\n### P1 - A (built)\n```\n### P9 - F\n```\n### P2 - B\n"), 2);
   });
 });
 

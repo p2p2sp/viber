@@ -10,13 +10,16 @@ import { describe, it } from "node:test";
 import { runPlan } from "../../../../../viber/skills/planner/scripts/lib/plan-run.ts";
 
 const ROOT = "/r";
-const SPEC = `${ROOT}/docs/_specs/run1/spec.md`;
+const SPEC = `${ROOT}/docs/specs/chg/P2/spec.md`;
+const PHASES = `${ROOT}/docs/specs/chg/phases.md`;
 const CODE = `${ROOT}/map-code.md`;
 const TESTS = `${ROOT}/map-tests.md`;
 
 // R2 and D1 moved to P3: the writer left R1, R3 and D2 with their old ids.
 const SPLIT_SPEC = [
   "# S",
+  "",
+  "Phases: docs/specs/chg/phases.md",
   "",
   "## Requirements",
   "",
@@ -31,28 +34,16 @@ const SPLIT_SPEC = [
   "",
   "- D2: for R3",
   "",
-  "## Phases",
-  "",
-  "Shared: R9 stays as written.",
-  "",
-  "### P1 - one (built)",
-  "",
-  "### P2 - two",
-  "",
-  "- a",
-  "",
-  "### P3 - three",
-  "",
-  "- b",
-  "",
 ].join("\n");
+const SPLIT_PHASES = "Shared: R9 stays as written.\n\n### P1 - one (built)\n\n### P2 - two\n\n- a\n\n### P3 - three\n\n- b\n";
 const MAP = "src/a.ts | x | R1 | read\nsrc/b.ts | y | R2\nsrc/c.ts | z | R2 R3\n# src/d.ts | no entry\nmet | src/e.ts | does it | R3\n";
 
-// The spec `sizes` saved before the writer split it: by default one with no `## Phases`, which holds the split to nothing.
-const BEFORE = `${ROOT}/.temp/viber/run1/split-before.md`;
+// The spec `sizes` saved before the writer split it; with no phases file saved beside it, the split is held to nothing.
+const BEFORE = `${ROOT}/.temp/viber/chg-P2/split-before.md`;
+const PHASES_SAVED = `${ROOT}/.temp/viber/chg-P2/split-before-phases.md`;
 
 function run(argv: string[], initial: Record<string, string>, tree: string[] = []): { stdout: string; exit: number; files: Map<string, string>; written: string[] } {
-  const files = new Map(Object.entries({ [BEFORE]: "# S\n", ...initial }));
+  const files = new Map(Object.entries({ [BEFORE]: "# S\n", [PHASES]: SPLIT_PHASES, ...initial }));
   const written: string[] = [];
   const result = runPlan(argv, ROOT, {
     fs: {
@@ -63,7 +54,7 @@ function run(argv: string[], initial: Record<string, string>, tree: string[] = [
         return true;
       },
       list: () => [],
-      remove: () => {},
+      remove: (path) => void files.delete(path),
     },
     tree: { root: () => ROOT, files: () => tree },
     clock: { now: () => new Date(0) },
@@ -86,9 +77,15 @@ describe("plan.sh sizes", () => {
     assert.equal(sized.stdout, "BUDGET: 80 entries | 8 read | 150 files\nSIZE: R1 | 2 entries | 0 read | 3 files\nSIZE: R2 | 2 entries | 0 read | 3 files\n");
   });
 
-  it("saves the spec for the split", () => {
+  it("saves the spec and the phases file its Phases: line names for the split", () => {
     const sized = run(["sizes", CODE, SPEC], { [CODE]: MAP, [SPEC]: SPLIT_SPEC });
     assert.equal(sized.files.get(BEFORE), SPLIT_SPEC);
+    assert.equal(sized.files.get(PHASES_SAVED), SPLIT_PHASES);
+  });
+
+  it("drops a phases file saved earlier when the spec names none", () => {
+    const sized = run(["sizes", CODE, SPEC], { [CODE]: MAP, [SPEC]: SPLIT_SPEC.replace("Phases: docs/specs/chg/phases.md\n", ""), [PHASES_SAVED]: "old" });
+    assert.equal(sized.files.has(PHASES_SAVED), false);
   });
 });
 
@@ -100,18 +97,20 @@ describe("plan.sh split", () => {
     const spec = split.files.get(SPEC) ?? "";
     assert.match(spec, /\n- R1: a\n- R2: c, as in R1\n/);
     assert.match(spec, /\n- D1: for R2\n/);
-    // `## Phases` is copied text: no id of it follows.
-    assert.match(spec, /\nShared: R9 stays as written\.\n/);
+    // The phases file is never written: no id of it follows.
+    assert.equal(split.files.get(PHASES), SPLIT_PHASES);
+    assert.match(spec, /\nPhases: docs\/specs\/chg\/phases\.md\n/);
     assert.equal(split.files.get(CODE), "src/a.ts | x | R1 | read\nsrc/c.ts | z | R2\n# src/d.ts | no entry\nmet | src/e.ts | does it | R2\n");
   });
 
   it("renumbers only the ids field of a line of Code", () => {
-    const coded = SPLIT_SPEC.replace("## Phases", "## Code\n\n- src/R3.ts:10 | the client of D2 | R1, R3\n\n## Phases");
+    const coded = `${SPLIT_SPEC}\n## Code\n\n- src/R3.ts:10 | the client of D2 | R1, R3\n`;
     const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: coded, [CODE]: MAP, [TESTS]: "" });
     assert.equal(split.exit, 0);
     assert.match(split.files.get(SPEC) ?? "", /\n- src\/R3\.ts:10 \| the client of D2 \| R1, R2\n/);
     const gone = run(["split", SPEC, CODE, TESTS], { [SPEC]: coded.replace("R1, R3\n", "R2\n"), [CODE]: MAP, [TESTS]: "" });
-    assert.equal(gone.stdout, "FIX: line 18: names R2, which Requirements no longer holds: reword the line to stand without it\n");
+    // Changed on purpose: the spec opens on its Phases: line and Code is its last section.
+    assert.equal(gone.stdout, "FIX: line 20: names R2, which Requirements no longer holds: reword the line to stand without it\n");
   });
 
   it("changes nothing on its own result", () => {
@@ -124,23 +123,31 @@ describe("plan.sh split", () => {
   it("writes nothing while a kept line names an R that went", () => {
     const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC.replace("as in R1", "as in R2"), [CODE]: MAP, [TESTS]: "" });
     assert.equal(split.exit, 1);
-    assert.equal(split.stdout, "FIX: line 6: names R2, which Requirements no longer holds: reword the line to stand without it\n");
+    // Changed on purpose: the spec opens on its Phases: line.
+    assert.equal(split.stdout, "FIX: line 8: names R2, which Requirements no longer holds: reword the line to stand without it\n");
     assert.deepEqual(split.written, []);
   });
 
   it("refuses a split that put the moved R in no later phase", () => {
-    const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC.replace("### P3 - three\n\n- b\n", ""), [CODE]: MAP, [TESTS]: "" });
+    const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC, [PHASES]: SPLIT_PHASES.replace("### P3 - three\n\n- b\n", ""), [CODE]: MAP, [TESTS]: "" });
     assert.equal(split.exit, 1);
-    assert.match(split.stdout, /^FIX: '## Phases' holds no phase after the current one/);
+    // Changed on purpose: the phases live in the file the spec's Phases: line names.
+    assert.match(split.stdout, /^FIX: the phases file holds no phase after the current one/);
     assert.deepEqual(split.written, []);
   });
 
-  describe("against the phases of the spec before the split", () => {
-    const PHASES_BEFORE = "## Phases\n\nShared: s.\n\n### P1 - one (built)\n\n- z\n\n### P2 - two\n\n- a\n- b\n\n### P3 - later\n\n- c\n";
-    const PHASES_AFTER = "## Phases\n\nShared: s.\n\n### P1 - one (built)\n\n- z\n\n### P2 - two kept\n\n- a\n\n### P3 - new\n\n- b\n\n### P4 - later\n\n- c\n";
-    const before = `# S\n\n## Requirements\n\n- R1: a\n- R2: b\n- R3: c\n\n${PHASES_BEFORE}`;
-    const after = SPLIT_SPEC.slice(0, SPLIT_SPEC.indexOf("## Phases")) + PHASES_AFTER;
-    const split = (spec: string) => run(["split", SPEC, CODE, TESTS], { [BEFORE]: before, [SPEC]: spec, [CODE]: MAP, [TESTS]: "" });
+  it("refuses a split that left the spec with no Phases: line, or one naming no file", () => {
+    const unnamed = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC.replace("Phases: docs/specs/chg/phases.md\n", ""), [CODE]: MAP, [TESTS]: "" });
+    assert.match(unnamed.stdout, /^FIX: the spec holds no 'Phases: <path>' line/);
+    const missing = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC.replace("chg/phases.md", "other/phases.md"), [CODE]: MAP, [TESTS]: "" });
+    assert.equal(missing.stdout, `FIX: cannot read the phases file ${ROOT}/docs/specs/other/phases.md: write the phases there, the R's taken out of Requirements in a new phase\n`);
+    assert.deepEqual([...unnamed.written, ...missing.written], []);
+  });
+
+  describe("against the phases file before the split", () => {
+    const PHASES_BEFORE = "Shared: s.\n\n### P1 - one (built)\n\n- z\n\n### P2 - two\n\n- a\n- b\n\n### P3 - later\n\n- c\n";
+    const after = "Shared: s.\n\n### P1 - one (built)\n\n- z\n\n### P2 - two kept\n\n- a\n\n### P3 - new\n\n- b\n\n### P4 - later\n\n- c\n";
+    const split = (phases: string) => run(["split", SPEC, CODE, TESTS], { [PHASES_SAVED]: PHASES_BEFORE, [PHASES]: phases, [SPEC]: SPLIT_SPEC, [CODE]: MAP, [TESTS]: "" });
 
     it("passes the built phase and a later one kept, renumbered behind the new one", () => {
       const passed = split(after);
@@ -150,16 +157,18 @@ describe("plan.sh split", () => {
 
     it("refuses a later phase the split lost", () => {
       const lost = split(after.replace("\n### P4 - later\n\n- c\n", ""));
-      assert.equal(lost.stdout, "FIX: '## Phases' holds 3 phases: it keeps the 3 it had before the split, P2 the current one, and gains one new phase right after it\n");
+      // Changed on purpose: the phases live in the file the spec's Phases: line names.
+      assert.equal(lost.stdout, "FIX: the phases file holds 3 phases: it keeps the 3 it had before the split, P2 the current one, and gains one new phase right after it\n");
       assert.deepEqual(lost.written, []);
     });
 
     it("refuses a built phase whose mark went, a later phase and shared facts changed", () => {
       const changed = split(after.replace("P1 - one (built)", "P1 - one").replace("- c\n", "- d\n").replace("Shared: s.", "Shared: t."));
+      // Changed on purpose: the phases live in the file the spec's Phases: line names.
       assert.equal(
         changed.stdout,
         [
-          "FIX: the shared facts of '## Phases' changed: restore them as they were before the split",
+          "FIX: the shared facts of the phases file changed: restore them as they were before the split",
           "FIX: P1 must stay 'P1 - one (built)': restore it as it was before the split",
           "FIX: P4 must be 'P3 - later', renumbered only: restore it as it was before the split",
           "",
@@ -168,7 +177,7 @@ describe("plan.sh split", () => {
     });
 
     it("is refused with no spec saved by sizes", () => {
-      const files = { [SPEC]: after, [CODE]: MAP, [TESTS]: "" };
+      const files = { [SPEC]: SPLIT_SPEC, [PHASES]: after, [CODE]: MAP, [TESTS]: "" };
       const refused = runPlan(["split", SPEC, CODE, TESTS], ROOT, {
         fs: { readText: (path) => (files as Record<string, string>)[path] ?? null, writeText: () => true, list: () => [], remove: () => {} },
         tree: { root: () => ROOT, files: () => [] },
@@ -233,7 +242,7 @@ describe("plan.sh maps", () => {
 });
 
 describe("sub-items in the maps", () => {
-  const PLACES_SPEC = "# S\n\n## Requirements\n\n- R1: a\n- R3: every place:\n  - R3.1: the list\n  - R3.2: the feed\n\n## Out of scope\n\n- x\n\n## Phases\n\n### P1 - one\n\n### P2 - two\n\n- b\n";
+  const PLACES_SPEC = "# S\n\nPhases: docs/specs/chg/phases.md\n\n## Requirements\n\n- R1: a\n- R3: every place:\n  - R3.1: the list\n  - R3.2: the feed\n\n## Out of scope\n\n- x\n";
   const PLACES_MAP = "src/a.ts | x | R1\nsrc/b.ts | y | R2\nsrc/c.ts | z | R3.1, R3.2\nmet | src/d.ts | does it | R3.2\n";
 
   it("holds the maps on a sub-item no line names", () => {
@@ -249,7 +258,7 @@ describe("sub-items in the maps", () => {
   });
 
   it("renumbers a sub-item with its R", () => {
-    const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: PLACES_SPEC, [CODE]: PLACES_MAP, [TESTS]: "" });
+    const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: PLACES_SPEC, [PHASES]: "### P1 - one\n\n### P2 - two\n\n- b\n", [CODE]: PLACES_MAP, [TESTS]: "" });
     assert.equal(split.exit, 0);
     assert.match(split.files.get(SPEC) ?? "", /- R2: every place:\n  - R2\.1: the list\n  - R2\.2: the feed/);
     assert.equal(split.files.get(CODE), "src/a.ts | x | R1\nsrc/c.ts | z | R2.1, R2.2\nmet | src/d.ts | does it | R2.2\n");

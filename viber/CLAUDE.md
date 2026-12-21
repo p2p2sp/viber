@@ -16,7 +16,7 @@
 
 - `globRegex` (`planner/scripts/lib/plan-order.ts`) matches plan `Files` globs and rule `paths:` globs (`build-rules.ts`, `rules-run.ts`): a change moves task order and rule matching together.
 - The placeholder marks of `isPlaceholder` (`plan-order.ts`: `<`, `>`, `{`, `}`, `yyyy`, `YYYY`) are listed in `lens-code.md` and `plan-writer`: change them together.
-- The spec's `## Phases` is no work of a plan: `lens-code.md`, `plan-writer`, `plan-reviewer` and `phaseOnly` (`plan-check.ts`: a map entry naming a `P<n>` and no `R<n>`) hold it. Change them together.
+- The phases file a spec's `Phases:` line names is no work of a plan: `lens-code.md`, `plan-writer`, `plan-reviewer` and `phaseOnly` (`plan-check.ts`: a map entry naming a `P<n>` and no `R<n>`) hold it. Change them together.
 - A spec's `## Code` section (`- <path>[:<lines>] | <today> | <R ids>`, the one place a spec names files): `spec-template.md`, `spec-check.sh` (`SECTIONS`, `code_re`), `spec-writer`, `spec-reviewer` and `lens-code.md` hold it. Change them together.
 - Sub-items `R<n>.<k>` (indented under their `R`): `spec-template.md`, `spec-check.sh` (`sub_re`), `spec-writer`, `spec-reviewer`, `specPlaces` (`plan-parse.ts`), `placeFix`, `checkPlaces` and `idsOf` (`plan-check.ts`), `lens-code.md`, `plan-mapper`, `plan-writer`, `plan-reviewer`, the planner skill and the header of `plan.ts` hold them. Change them together.
 - The planner skill's labels `code-map:` and `last:` (to `plan-reviewer`) and `respec:` (to `plan-mapper`) change in the skill and the agent together.

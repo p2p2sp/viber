@@ -315,7 +315,7 @@ function mapPath(raw: string): string {
 
 /**
  * A map entry whose ids field (the last one, ` | read` left out) names a phase
- * (`P<n>`) and no `R<n>`: work of a later phase of the spec's `## Phases`, which
+ * (`P<n>`) and no `R<n>`: work of a later phase of the change's `phases.md`, which
  * this plan does not hold.
  */
 function phaseOnly(line: string): boolean {

@@ -28,17 +28,17 @@ Not every change needs a spec. When the interview ends, you pick the path:
 
 | Path | What happens | Ends with |
 | --- | --- | --- |
-| Spec > Plan > Build | A reviewed spec, a reviewed plan of numbered tasks, a build with one commit per task | Committed code and an archived run |
+| Spec > Plan > Build | A reviewed spec, a reviewed plan of numbered tasks, a build with one commit per task | Committed code and a closed run beside its spec |
 | Short plan > Build | A short plan you approve, a build in a fresh context, a code review | A committed change |
 | Build now | A build in the same session, no plan and no review | A committed change |
 
 ### It splits a big change into parts
 
-When the interview settles more than 10 required behaviours, viber proposes splitting the change into parts of at most 10 each. Each part is a vertical slice: once it is built, the project builds, the tests of the change pass and at least one new behaviour can be seen. Only the current part gets a spec or a short plan, which records every part in a `## Phases` section. The build copies that section into `outcome.md`, and a build closed in full marks the part `(built)`. While a part is left, the build ends with `/viber:intent <path of outcome.md>`, which you run in a new session to plan the next part: its own interview, its own choice of Spec > Plan > Build or Short plan > Build. Build now is not offered for a split change.
+When the interview settles more than 10 required behaviours, viber proposes splitting the change into parts of at most 10 each. Each part is a vertical slice: once it is built, the project builds, the tests of the change pass and at least one new behaviour can be seen. Only the current part gets a spec or a short plan. Every part is recorded once, in the change's `phases.md`, and the spec, the plan and each `outcome.md` point to it; a build closed in full marks its part `(built)` there. Each part has its own directory (`P1/`, `P2/` and on) beside that file, holding its spec, its outcome and its QA documents. While a part is left, the build ends with `/viber:intent <path of outcome.md>`, which you run in a new session to plan the next part: its own interview, its own choice of Spec > Plan > Build or Short plan > Build. Build now is not offered for a split change.
 
 ### It runs without you
 
-Approve the plan and walk away. A script decides every step of the build: which task starts, what its coder is handed, whether a review passed, when a task is committed. A task that fails its review gets up to two fix rounds. One that still cannot pass is held, the tasks that depend on it are skipped and the rest of the plan goes on, so you come back to one summary instead of a stopped build. No step asks you anything: a coder settles what the plan left open and notes it, every file its agents wrote or reported is committed and a file you changed meanwhile stays in your work tree, and every run, finished or not, is archived, ending on the `/viber:intent` command that goes on from its outcome when something is left. A build closed in full on a branch your `branching:` group knows, from a spec or from a short plan, ends instead on the `/viber:pr-create` command, with the plan's issue when it names one, ready to run once you have looked at the result. A "Build now" build that no step left `BLOCKED` ends the same way, with every issue the change resolves.
+Approve the plan and walk away. A script decides every step of the build: which task starts, what its coder is handed, whether a review passed, when a task is committed. A task that fails its review gets up to two fix rounds. One that still cannot pass is held, the tasks that depend on it are skipped and the rest of the plan goes on, so you come back to one summary instead of a stopped build. No step asks you anything: a coder settles what the plan left open and notes it, every file its agents wrote or reported is committed and a file you changed meanwhile stays in your work tree, and every run, finished or not, is closed where it lies, ending on the `/viber:intent` command that goes on from its outcome when something is left. A build closed in full on a branch your `branching:` group knows, from a spec or from a short plan, ends instead on the `/viber:pr-create` command, with the plan's issue when it names one, ready to run once you have looked at the result. A "Build now" build that no step left `BLOCKED` ends the same way, with every issue the change resolves.
 
 ### It works in parallel
 
@@ -62,7 +62,7 @@ The full path, step by step:
 | 2. Confirm | Confirm the understanding, then the spec | Writes the spec from what you settled, checks it with a script and has an agent review it |
 | 3. Approve | Read the plan and say yes | Maps your code and tests, writes the tasks and has the plan reviewed before you see it |
 | 4. Build | Nothing. Go do something else | Builds task by task, reviews and commits each one, reviews the whole build, runs a final test run of the tests it touched |
-| 5. Learn | Nothing | Updates the project memory and rules, writes the summary and archives the run |
+| 5. Learn | Nothing | Updates the project memory and rules, writes the summary and closes the run |
 
 The plan is reviewed before you see it and reports critical problems only, and a hook refuses to leave plan mode on a plan that did not pass. Each task is checked against its own definition of done before its commit. The run's state is committed as the build goes, so an interrupted build picks up in a new session or on another machine.
 
@@ -98,7 +98,7 @@ Then, in your project, run `/viber:setup` once and start your first change with 
 
 ## The whole flow
 
-Every step from an idea to an archived build, the short and the direct path included.
+Every step from an idea to a closed build, the short and the direct path included.
 
 <details>
 <summary>Show the diagram</summary>
@@ -114,7 +114,7 @@ Every step from an idea to an archived build, the short and the direct path incl
 - A build runs only the tests it touches and builds only the packages it changed: no agent of the three paths runs the full test suite, which is left to CI.
 - It builds on the branch you are on. Where `.claude/viber.yml` has a `branching:` group, `intent` and `fixer` ask, once you have picked how to go on, whether to create a new branch for it, and `/viber:branch` creates one on your request.
 - The full path commits each task and the short path each stage as it goes. The direct path commits once the tests pass. The full, short and direct paths commit only the files their agents wrote or reported, the short path the files its plan names too, and the full path the literal `Files` paths of its tasks: a file you change in another session while it runs stays in your work tree, and the memory and rules files you edit meanwhile are never measured or restored. All three name every file they left uncommitted: one you had changed before the build, or one no agent of the run wrote. `/viber:memory`, `/viber:rules`, `/viber:extension` and `/viber:e2e` leave their result in your work tree.
-- Its few switches live in `.claude/viber.yml`: `build.qa` (QA scenarios at the close of a build), `build.rules` (the rules step), `build.extensions` (your own agents), `directories` (where runs and archives live under `docs/`) and `branching` (the branch types: what each is cut from, how it is named, where its pull request goes; setup detects them from merged pull requests and writes them on your choice).
+- Its few switches live in `.claude/viber.yml`: `build.qa` (QA scenarios at the close of a build), `build.rules` (the rules step), `build.extensions` (your own agents), `directories` (the directory under `docs/` that holds every change) and `branching` (the branch types: what each is cut from, how it is named, where its pull request goes; setup detects them from merged pull requests and writes them on your choice).
 - `--scope user` makes the plugin available in all your projects. Drop it to install for the current repository only.
 - viber 1.0 is a lighter rewrite of the 0.x line: the same flow with much shorter instructions for its skills and agents, fewer switches and no guard hooks.
 
@@ -131,4 +131,4 @@ Every step from an idea to an archived build, the short and the direct path incl
 
 ## Built with viber
 
-viber is developed with viber. [`docs/specs/`](docs/specs/) holds its own archived builds, each with its spec and its outcome, and [`docs/adr/`](docs/adr/) the decisions they recorded.
+viber is developed with viber. [`docs/specs/`](docs/specs/) holds its own builds, each with its spec and its outcome, and [`docs/adr/`](docs/adr/) the decisions they recorded.

@@ -50,10 +50,48 @@ describe("spec-check.sh Code", () => {
     assert.deepEqual(check(`${REQ}\n## Code\n\n- src/a.ts | x | R1, R2.1\n`).lines, ["FAIL: line 17: Code names R2, which Requirements does not hold"]);
   });
 
-  it("refuses Code behind Phases", () => {
-    const done = check(`${REQ}\n## Phases\n\n### P1 - a\n\n## Code\n\n- src/c.ts | the caller | R1\n`);
-    assert.equal(done.status, 1);
-    assert.match(done.lines.join("\n"), /section 'Code' is out of template order/);
+});
+
+/** The check of a spec in `<repo>/docs/specs/c/P1/` opening on `head` under its title, the phases file of the change holding `phases` (none when null). */
+function checkPhases(head: string, phases: string | null): { lines: string[]; status: number } {
+  const dir = tempDir(true);
+  try {
+    const phase = path.join(dir, "docs/specs/c/P1");
+    fs.mkdirSync(phase, { recursive: true });
+    if (phases !== null) fs.writeFileSync(path.join(dir, "docs/specs/c/phases.md"), phases);
+    const file = path.join(phase, "spec.md");
+    fs.writeFileSync(file, `# T\n\n${head}\n\n## Goal\n\nA problem.\n\n${REQ}`);
+    const done = spawnSync("bash", [SCRIPT, file.replaceAll("\\", "/")], { encoding: "utf-8" });
+    return { lines: done.stdout.trim().split("\n"), status: done.status ?? 1 };
+  } finally {
+    removeDir(dir);
+  }
+}
+
+describe("spec-check.sh Phases line", () => {
+  const LINE = "Phases: docs/specs/c/phases.md";
+
+  it("takes the line under the title and a phases file numbered from P1, a code block and a built mark in it", () => {
+    assert.deepEqual(checkPhases(LINE, "Shared: a.\n\n### P1 - one (built)\n\n- a\n\n```\n### not a heading\n```\n\n### P2 - two\n\n- b\n"), { lines: ["PASS"], status: 0 });
+  });
+
+  it("refuses a phases file with a gap, a malformed heading or no heading", () => {
+    assert.deepEqual(checkPhases(LINE, "### P1 - one\n\n### P3 - three\n\n### Two\n").lines, [
+      "FAIL: line 3 of docs/specs/c/phases.md: expected P2, found P3: number from 1 without gaps",
+      "FAIL: line 5 of docs/specs/c/phases.md: phase heading must be '### P<n> - <title>'",
+    ]);
+    assert.deepEqual(checkPhases(LINE, "Shared only.\n").lines, ["FAIL: line 1 of docs/specs/c/phases.md: holds no '### P1 - <title>' heading"]);
+  });
+
+  it("refuses a line naming no readable file, and one inside a section", () => {
+    assert.deepEqual(checkPhases(LINE, null).lines, ["FAIL: line 3: cannot read the phases file 'docs/specs/c/phases.md'"]);
+    const inside = check(`${REQ}\n${LINE}\n`);
+    assert.deepEqual(inside.lines, ["FAIL: line 15: the 'Phases: <path>' line belongs under the title, above the first section"]);
+  });
+
+  // Changed on purpose: the phases live in phases.md, a spec holds no such section.
+  it("refuses a Phases section", () => {
+    assert.match(check(`${REQ}\n## Phases\n\n### P1 - a\n`).lines.join("\n"), /unknown section 'Phases'/);
   });
 });
 

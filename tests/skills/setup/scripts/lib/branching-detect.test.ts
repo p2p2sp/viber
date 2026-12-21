@@ -199,7 +199,7 @@ test("writeBranching creates viber.yml when it is absent, and writes nothing for
 });
 
 // The comparison of viber.yml with the template, over a file system holding these two files.
-const TEMPLATE = "schema: 1\n\nbuild:\n  qa: false\n\ndirectories:\n  runs: _specs\n";
+const TEMPLATE = "schema: 1\n\nbuild:\n  qa: false\n\ndirectories:\n  specifications: specs\n";
 const GROUP_TEXT = "branching:\n  types:\n    feature:\n      base: develop\n      name: feature/{issue}-{slug}\n      target: develop\n";
 function compared(file: string | null, template: string | null = TEMPLATE): string[] {
   const files: Record<string, string | null> = { "/r/.claude/viber.yml": file, "/t/viber.yml": template };

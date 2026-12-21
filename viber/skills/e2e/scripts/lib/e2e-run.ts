@@ -8,6 +8,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { delimiter, dirname, relative, resolve } from "node:path";
+import { comparePhaseDirs, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import { configPath, directoriesOf } from "../../../spec-implementor/scripts/lib/build-config.ts";
 
 class Usage extends Error {}
@@ -111,12 +112,13 @@ function find(args: string, cwd: string): string[] {
     const path = slash(resolve(cwd, named));
     handoff = fs.statSync(path, { throwIfNoEntry: false })?.isDirectory() ? `${path}/qa.e2e.md` : path;
   } else {
-    const dirs = directoriesOf(read(configPath(root)));
-    // A run directory opens with its timestamp: the last name is the newest run.
-    handoff = [dirs.runs, dirs.specifications]
-      .flatMap((dir) => (fs.existsSync(`${root}/docs/${dir}`) ? fs.readdirSync(`${root}/docs/${dir}`).map((run) => ({ run, path: `${root}/docs/${dir}/${run}/qa.e2e.md` })) : []))
+    const docs = `${root}/docs/${directoriesOf(read(configPath(root))).specifications}`;
+    const names = (dir: string): string[] => (fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() ? fs.readdirSync(dir) : []);
+    // A change directory opens with its timestamp: the newest change first, then its highest phase, then its last attempt.
+    handoff = names(docs)
+      .flatMap((change) => names(`${docs}/${change}`).filter((phase) => phaseDirOf(phase) !== null).map((phase) => ({ change, phase, path: `${docs}/${change}/${phase}/qa.e2e.md` })))
       .filter((at) => fs.existsSync(at.path))
-      .sort((a, b) => (a.run < b.run ? 1 : -1))[0]?.path;
+      .sort((a, b) => (a.change === b.change ? comparePhaseDirs(b.phase, a.phase) : a.change < b.change ? 1 : -1))[0]?.path;
   }
   const text = handoff === undefined ? null : read(handoff);
   if (text === null) return ["HANDOFF=none"];

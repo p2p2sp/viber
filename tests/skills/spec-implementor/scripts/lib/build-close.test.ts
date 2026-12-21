@@ -11,9 +11,10 @@ import { resultSentences } from "../../../../../viber/scripts/lib/final-test-run
 import { closeEvent, closeStep, notStartedOf } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
 import { freshClose, freshTask, GAPS_LINE, phaseCount, phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
-import { fakeCtx, fakeFs, fakeGit, OWNED, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+import { fakeCtx, fakeFs, fakeGit, OWNED, PHASES, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
-const RUN_FILES = ["docs/_specs/run1/plan.md", "docs/_specs/run1/outcome.md", "docs/_specs/run1/work/state.json", "docs/_specs/run1/work/tasks"];
+// Changed on purpose: the plan as started lies in the work directory of the phase directory P1 of the change.
+const RUN_FILES = ["docs/specs/run1/P1/work/plan.md", "docs/specs/run1/P1/outcome.md", "docs/specs/run1/P1/work/state.json", "docs/specs/run1/P1/work/tasks"];
 const V = ".claude/rules/viber";
 
 /** A plan task with a `Tests` and a `Verify` field. */
@@ -187,7 +188,7 @@ describe("rules writer", () => {
 });
 
 describe("a stopped writer of the trio", () => {
-  const DIR = "docs/_specs/run1";
+  const DIR = "docs/specs/run1/P1";
 
   it("memory: notes the stop, restores the nodes to HEAD but a file of before, commits nothing, no extension while another writer is awaited", () => {
     const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(100), "src/CLAUDE.md": "b".repeat(100) }, ["lib/CLAUDE.md", "src/CLAUDE.md"], {}, ["src/CLAUDE.md"]);
@@ -241,20 +242,21 @@ describe("a stopped writer of the trio", () => {
 
   // Changed on purpose: a stopped writer is a gap the outcome notes, so END ends on the gaps line and the intent command.
   it("every task done, tests PASS, a writer stopped: the phase is marked built, the intent command last", () => {
-    const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n\n## Phases\n\n### P1 - One\n" });
-    const ctx = fakeCtx({ fs, step: "writers" });
+    // Changed on purpose: the phases live in the phases file of the change, which the close marks.
+    const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n" });
+    const ctx = fakeCtx({ fs, step: "writers", phases: "### P1 - One\n" });
     ctx.state.close.open = ["memory.1"];
     ctx.state.close.tests = "PASS";
     closeEvent(ctx, "memory.1", "STOPPED", "");
     ctx.state.close.open = ["finalize.1"];
     closeEvent(ctx, "finalize.1", "DONE", "");
-    assert.match(fs.files.get(`${ROOT}/docs/specs/run1/outcome.md`) ?? "", /^### P1 - One \(built\)$/m);
-    assert.deepEqual(ctx.state.close.end, ["Tasks: 0. With problems: 0.", "Outcome: docs/specs/run1/outcome.md", GAPS_LINE, "/viber:intent docs/specs/run1/outcome.md"]);
+    assert.match(fs.files.get(PHASES) ?? "", /^### P1 - One \(built\)$/m);
+    assert.deepEqual(ctx.state.close.end, ["Tasks: 0. With problems: 0.", "Outcome: docs/specs/run1/P1/outcome.md", GAPS_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
   });
 });
 
 describe("the record at END", () => {
-  const kept = `${ROOT}/.temp/viber/run1/record.json`;
+  const kept = `${ROOT}/.temp/viber/run1-P1/record.json`;
   const record = `${ROOT}/.temp/viber/records/s1`;
 
   it("R2: the call that prints END leaves no record file of the kept id, read from record.json before .temp/viber/<name> is removed", () => {
@@ -289,7 +291,7 @@ describe("a stopped extension", () => {
     const ctx = sent();
     closeEvent(ctx, "ext.alpha.1", "STOPPED", "src/a.ts");
     assert.deepEqual(ctx.state.close.notes, ["- extension alpha | stopped by the user"]);
-    assert.deepEqual(ctx.git.restores, [["docs/_specs/run1/work/ext/alpha"]]);
+    assert.deepEqual(ctx.git.restores, [["docs/specs/run1/P1/work/ext/alpha"]]);
     assert.deepEqual(ctx.git.commits, []);
     assert.deepEqual(ctx.out, []);
     assert.deepEqual(ctx.state.close.open, ["ext.beta.2"]);
@@ -297,9 +299,9 @@ describe("a stopped extension", () => {
   });
 
   it("the other extension returns as today, then the next step is sent", () => {
-    const ctx = sent({ [`${ROOT}/docs/_specs/run1/work/ext/beta/x.md`]: "x" }, ["docs/_specs/run1/work/ext/beta/x.md"]);
+    const ctx = sent({ [`${ROOT}/docs/specs/run1/P1/work/ext/beta/x.md`]: "x" }, ["docs/specs/run1/P1/work/ext/beta/x.md"]);
     closeEvent(ctx, "ext.alpha.1", "STOPPED", "");
-    closeEvent(ctx, "ext.beta.2", "WRITTEN", "docs/_specs/run1/work/ext/beta/x.md");
+    closeEvent(ctx, "ext.beta.2", "WRITTEN", "docs/specs/run1/P1/work/ext/beta/x.md");
     assert.equal(ctx.git.commits.length, 1);
     assert.equal(ctx.git.commits[0].message, "chore(viber): extension beta");
     assert.equal(ctx.state.close.ext, 1);
@@ -331,16 +333,17 @@ describe("a stopped extension", () => {
 
   // Changed on purpose: a stopped extension is a gap the outcome notes, so END ends on the gaps line and the intent command.
   it("every task done, tests PASS, an extension stopped: the phase is marked built, the intent command last", () => {
-    const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n\n## Phases\n\n### P1 - One\n" });
-    const ctx = fakeCtx({ fs, step: "extensions" });
+    // Changed on purpose: the phases live in the phases file of the change, which the close marks.
+    const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n" });
+    const ctx = fakeCtx({ fs, step: "extensions", phases: "### P1 - One\n" });
     ctx.state.close.open = ["ext.alpha.1"];
     ctx.state.close.tests = "PASS";
     closeEvent(ctx, "ext.alpha.1", "STOPPED", "");
     assert.equal(ctx.state.close.step, "finalize");
     ctx.state.close.open = ["finalize.2"];
     closeEvent(ctx, "finalize.2", "DONE", "");
-    assert.match(fs.files.get(`${ROOT}/docs/specs/run1/outcome.md`) ?? "", /^### P1 - One \(built\)$/m);
-    assert.deepEqual(ctx.state.close.end, ["Tasks: 0. With problems: 0.", "Outcome: docs/specs/run1/outcome.md", GAPS_LINE, "/viber:intent docs/specs/run1/outcome.md"]);
+    assert.match(fs.files.get(PHASES) ?? "", /^### P1 - One \(built\)$/m);
+    assert.deepEqual(ctx.state.close.end, ["Tasks: 0. With problems: 0.", "Outcome: docs/specs/run1/P1/outcome.md", GAPS_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
   });
 });
 
@@ -395,77 +398,110 @@ describe("config reads", () => {
 
 describe("phases at the end", () => {
   const OUTCOME = "# Outcome: Run\n\n## Summary\n\nDone\n\n## Tasks\n\n";
-  const ARCHIVE = `${ROOT}/docs/specs/run1/outcome.md`;
-  const ending = (tests: string, phases: string, partial = false) => {
-    const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: `${OUTCOME}${phases}` });
-    const ctx = fakeCtx({ fs, step: "finalize" });
+  // Changed on purpose: the phases live in the phases file of the change, the close marks them there; "" is a change never split.
+  // `dir`: the phase directory of the run, P1 by default.
+  const ending = (tests: string, phases: string, partial = false, dir = SPEC_DIR) => {
+    const fs = fakeFs({ [`${dir}/outcome.md`]: OUTCOME });
+    const ctx = { ...fakeCtx({ fs, step: "finalize", ...(phases === "" ? {} : { phases }) }), specDir: dir, work: `${dir}/work` };
     ctx.state.close.open = ["finalize.1"];
     ctx.state.close.tests = tests;
     ctx.state.close.partial = partial;
     closeEvent(ctx, "finalize.1", "DONE", "");
-    return { end: ctx.state.close.end, outcome: fs.files.get(ARCHIVE) };
+    return { end: ctx.state.close.end, outcome: fs.files.get(PHASES) };
   };
 
   it("a full close marks the current phase built and ends on the intent command while a phase remains", () => {
-    const { end, outcome } = ending("PASS", "## Phases\n\nShared\n\n### P1 - One (built)\n- a\n\n### P2 - Two\n- b\n\n### P3 - Three\n- c\n");
+    // Changed on purpose: the run of phase 2 lies in the phase directory P2 of its change.
+    const { end, outcome } = ending("PASS", "Shared\n\n### P1 - One (built)\n- a\n\n### P2 - Two\n- b\n\n### P3 - Three\n- c\n", false, `${ROOT}/docs/specs/run1/P2`);
     assert.match(outcome ?? "", /^### P1 - One \(built\)$\n- a\n\n### P2 - Two \(built\)$\n- b\n\n### P3 - Three$/m);
     // Changed on purpose: a line saying why stands before the intent command.
     // Changed on purpose: the phase line counts the phases (P<n>/P<t>).
-    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", "Phase P2/P3 is built. Left to build: P3/P3 - Three. Run:", "/viber:intent docs/specs/run1/outcome.md"]);
+    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/P2/outcome.md", "Phase P2/P3 is built. Left to build: P3/P3 - Three. Run:", "/viber:intent docs/specs/run1/P2/outcome.md"]);
   });
 
   it("the last phase built: no intent command", () => {
-    const { end, outcome } = ending("SKIP", "## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n");
+    // Changed on purpose: the run of phase 2 lies in the phase directory P2 of its change.
+    const { end, outcome } = ending("SKIP", "### P1 - One (built)\n\n### P2 - Two\n", false, `${ROOT}/docs/specs/run1/P2`);
     assert.match(outcome ?? "", /^### P2 - Two \(built\)$/m);
-    assert.equal(end.at(-1), "Outcome: docs/specs/run1/outcome.md");
+    assert.equal(end.at(-1), "Outcome: docs/specs/run1/P2/outcome.md");
+  });
+
+  it("a retry directory P<n>-<k> marks phase n, the close commit takes the phase directory and the phases file", () => {
+    const fs = fakeFs({ [`${ROOT}/docs/specs/run1/P2-2/outcome.md`]: OUTCOME });
+    const git = fakeGit(["docs/specs/run1/P2-2/outcome.md"]);
+    const base = fakeCtx({ fs, git, step: "finalize", phases: "### P1 - One (built)\n### P2 - Two\n### P3 - Three\n" });
+    const ctx = { ...base, name: "run1-P2-2", specDir: `${ROOT}/docs/specs/run1/P2-2`, work: `${ROOT}/docs/specs/run1/P2-2/work` };
+    fs.writeText(`${ctx.work}/state.json`, "{}");
+    fs.writeText(`${ROOT}/.temp/viber/run1-P2-2/lock`, "");
+    ctx.state.close.open = ["finalize.1"];
+    ctx.state.close.tests = "PASS";
+    // The phases file turns dirty once marked.
+    const write = fs.writeText;
+    fs.writeText = (path, text) => (path === PHASES && git.dirtyPaths.push("docs/specs/run1/phases.md"), write(path, text));
+    closeEvent(ctx, "finalize.1", "DONE", "");
+    assert.equal(fs.readText(PHASES), "### P1 - One (built)\n### P2 - Two (built)\n### P3 - Three\n");
+    assert.deepEqual(git.commits, [{ message: "chore(viber): close run1/P2-2", paths: ["docs/specs/run1/P2-2", "docs/specs/run1/phases.md"] }]);
+    assert.equal(fs.exists(ctx.work), false);
+    assert.equal(fs.exists(`${ROOT}/.temp/viber/run1-P2-2`), false);
+    assert.equal(fs.exists(`${ROOT}/docs/specs/run1/P2-2/outcome.md`), true);
+  });
+
+  it("a refused close commit: one line names the phase directory left uncommitted", () => {
+    const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: OUTCOME });
+    const ctx = fakeCtx({ fs, step: "finalize" });
+    ctx.git.commit = () => ({ kind: "refused", output: "hook said no" });
+    ctx.state.close.open = ["finalize.1"];
+    ctx.state.close.tests = "PASS";
+    closeEvent(ctx, "finalize.1", "DONE", "");
+    assert.ok(ctx.state.close.end.includes("Git refused the commit: docs/specs/run1/P1 is left uncommitted."));
   });
 
   // Changed on purpose: red tests leave the phase unmarked and hand the outcome to the next intent run, no step to the user.
   it("failing tests: no mark, the intent command last", () => {
-    const phases = "## Phases\n\n### P1 - One\n\n### P2 - Two\n";
+    const phases = "### P1 - One\n\n### P2 - Two\n";
     const { end, outcome } = ending("FAIL", phases);
-    assert.equal(outcome, `${OUTCOME}${phases}`);
-    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", "The build did not finish. To go on from its outcome, run:", "/viber:intent docs/specs/run1/outcome.md"]);
+    assert.equal(outcome, phases);
+    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/P1/outcome.md", "The build did not finish. To go on from its outcome, run:", "/viber:intent docs/specs/run1/P1/outcome.md"]);
   });
 
   it("tests UNKNOWN: the sentence, no mark, the intent command last", () => {
-    const phases = "## Phases\n\n### P1 - One\n\n### P2 - Two\n";
+    const phases = "### P1 - One\n\n### P2 - Two\n";
     const { end, outcome } = ending("UNKNOWN", phases);
-    assert.equal(outcome, `${OUTCOME}${phases}`);
+    assert.equal(outcome, phases);
     assert.ok(end.includes("The test result could not be read."));
     assert.ok(!end.includes("The tests fail."));
-    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", "The build did not finish. To go on from its outcome, run:", "/viber:intent docs/specs/run1/outcome.md"]);
+    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/P1/outcome.md", "The build did not finish. To go on from its outcome, run:", "/viber:intent docs/specs/run1/P1/outcome.md"]);
   });
 
   // Changed on purpose: END now says the user stopped the tests, where it said nothing.
   // Changed on purpose: a gap the outcome notes ends on the gaps line and the intent command.
   it("tests STOPPED: the phase is marked built, one sentence saying the user stopped the tests, the gaps line and the intent command", () => {
-    const { end, outcome } = ending("STOPPED", "## Phases\n\n### P1 - One\n");
+    const { end, outcome } = ending("STOPPED", "### P1 - One\n");
     assert.match(outcome ?? "", /^### P1 - One \(built\)$/m);
-    assert.deepEqual(end, ["Tasks: 0. With problems: 0.", "The user stopped the tests.", "Outcome: docs/specs/run1/outcome.md", GAPS_LINE, "/viber:intent docs/specs/run1/outcome.md"]);
+    assert.deepEqual(end, ["Tasks: 0. With problems: 0.", "The user stopped the tests.", "Outcome: docs/specs/run1/P1/outcome.md", GAPS_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
   });
 
   it("tests STOPPED with a branching group in the configuration: the same sentence", () => {
     const yaml = "branching:\n  base: main\n  types:\n    feature: feature/{issue-number}\n";
-    const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: `${OUTCOME}## Phases\n\n### P1 - One\n`, [`${ROOT}/.claude/viber.yml`]: yaml });
-    const ctx = fakeCtx({ fs, step: "finalize" });
+    const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: OUTCOME, [`${ROOT}/.claude/viber.yml`]: yaml });
+    const ctx = fakeCtx({ fs, step: "finalize", phases: "### P1 - One\n" });
     ctx.state.close.open = ["finalize.1"];
     ctx.state.close.tests = "STOPPED";
     closeEvent(ctx, "finalize.1", "DONE", "");
     assert.equal(ctx.state.close.end.filter((line) => line === "The user stopped the tests.").length, 1);
   });
 
-  // Changed on purpose: a run with a held or skipped task is archived like any other, so docs/_specs is left clean.
-  it("a held task: archived, no mark, the intent command last", () => {
-    const phases = "## Phases\n\n### P1 - One\n\n### P2 - Two\n";
+  // Changed on purpose: a run with a held or skipped task is closed like any other, its phase left unmarked.
+  it("a held task: closed, no mark, the intent command last", () => {
+    const phases = "### P1 - One\n\n### P2 - Two\n";
     const { end, outcome } = ending("not run", phases, true);
-    assert.equal(outcome, `${OUTCOME}${phases}`);
-    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", "The build did not finish. To go on from its outcome, run:", "/viber:intent docs/specs/run1/outcome.md"]);
+    assert.equal(outcome, phases);
+    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/P1/outcome.md", "The build did not finish. To go on from its outcome, run:", "/viber:intent docs/specs/run1/P1/outcome.md"]);
   });
 
   // Changed on purpose: a run that is not clean ends on the intent command, with phases or without.
   it("tests not run and no phases: ends on the intent command", () => {
-    assert.deepEqual(ending("not run", "").end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", "The build did not finish. To go on from its outcome, run:", "/viber:intent docs/specs/run1/outcome.md"]);
+    assert.deepEqual(ending("not run", "").end.slice(-3), ["Outcome: docs/specs/run1/P1/outcome.md", "The build did not finish. To go on from its outcome, run:", "/viber:intent docs/specs/run1/P1/outcome.md"]);
   });
 });
 
@@ -489,12 +525,13 @@ describe("the pull request hint at the end", () => {
   }
 
   const ending = ({ yaml = YAML, branch = "feature/12-thing", tests = "PASS", partial = false, phases = "", issue = null, dirty = [], before, record, notes = [], judged }: Opts = {}) => {
-    const files: Record<string, string> = { [`${SPEC_DIR}/outcome.md`]: `${OUTCOME}${phases}` };
+    // Changed on purpose: the phases live in the phases file of the change; "" is a change never split.
+    const files: Record<string, string> = { [`${SPEC_DIR}/outcome.md`]: OUTCOME };
     if (yaml !== null) files[`${ROOT}/.claude/viber.yml`] = yaml;
     const git = fakeGit(dirty);
     git.branchName = branch;
     const fs = fakeFs(files);
-    const ctx = fakeCtx({ fs, git, before, record: record === undefined ? undefined : "s1", entries: record, step: "finalize" });
+    const ctx = fakeCtx({ fs, git, before, record: record === undefined ? undefined : "s1", entries: record, step: "finalize", ...(phases === "" ? {} : { phases }) });
     ctx.issue = issue;
     ctx.state.close.open = ["finalize.1"];
     ctx.state.close.tests = tests;
@@ -502,12 +539,12 @@ describe("the pull request hint at the end", () => {
     ctx.state.close.notes = notes;
     if (judged !== undefined) ctx.state.close.judged = judged;
     closeEvent(ctx, "finalize.1", "DONE", "");
-    return { end: ctx.state.close.end, gh: ctx.gh, outcome: () => fs.readText(`${ROOT}/docs/specs/run1/outcome.md`) ?? "" };
+    return { end: ctx.state.close.end, gh: ctx.gh, outcome: () => fs.readText(PHASES) ?? "" };
   };
 
   it("a run closed in full on a branch of a type: the two lines last, after the Outcome line, the bare command with no issue", () => {
     const { end } = ending();
-    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/P1/outcome.md", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
   });
 
   // Changed on purpose: tests STOPPED is a gap, so it ends on the intent command instead of the hint.
@@ -521,7 +558,7 @@ describe("the pull request hint at the end", () => {
     for (const opts of [{ tests: "STOPPED" }, { notes: ["- extension x | stopped by the user"] }, { notes: ["- final review | not fixed, stopped by the user:", "  - Critical | a"] }, { judged: ["A | old | base"] }]) {
       const { end } = ending(opts);
       assert.ok(!end.some((line) => line.includes("pr-create")));
-      assert.deepEqual(end.slice(-2), [GAPS_LINE, "/viber:intent docs/specs/run1/outcome.md"]);
+      assert.deepEqual(end.slice(-2), [GAPS_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
     }
   });
 
@@ -538,8 +575,8 @@ describe("the pull request hint at the end", () => {
   });
 
   it("the last phase built: the hint", () => {
-    const { end } = ending({ phases: "## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n" });
-    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/outcome.md", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+    const { end } = ending({ phases: "### P1 - One (built)\n\n### P2 - Two\n" });
+    assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/P1/outcome.md", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
   });
 
   for (const [label, opts] of [
@@ -550,21 +587,21 @@ describe("the pull request hint at the end", () => {
     it(`${label}: no hint, the intent command last`, () => {
       const { end } = ending(opts);
       assert.ok(!end.some((line) => line.includes("pr-create")));
-      assert.equal(end.at(-1), "/viber:intent docs/specs/run1/outcome.md");
+      assert.equal(end.at(-1), "/viber:intent docs/specs/run1/P1/outcome.md");
     });
   }
 
   it("a phase left: no hint, the intent command last", () => {
-    const { end } = ending({ phases: "## Phases\n\n### P1 - One\n\n### P2 - Two\n" });
+    const { end } = ending({ phases: "### P1 - One\n\n### P2 - Two\n" });
     assert.ok(!end.some((line) => line.includes("pr-create")));
     // Changed on purpose: the phase line counts the phases (P<n>/P<t>).
-    assert.deepEqual(end.slice(-2), ["Phase P1/P2 is built. Left to build: P2/P2 - Two. Run:", "/viber:intent docs/specs/run1/outcome.md"]);
+    assert.deepEqual(end.slice(-2), ["Phase P1/P2 is built. Left to build: P2/P2 - Two. Run:", "/viber:intent docs/specs/run1/P1/outcome.md"]);
   });
 
   it("no branching group, a detached HEAD, a branch of no type: no line of the hint", () => {
     for (const opts of [{ yaml: null }, { yaml: "build:\n  qa: true\n" }, { branch: null }, { branch: "main" }, { branch: "chore/x" }]) {
       const { end } = ending(opts);
-      assert.deepEqual(end, ["Tasks: 0. With problems: 0.", "Outcome: docs/specs/run1/outcome.md"]);
+      assert.deepEqual(end, ["Tasks: 0. With problems: 0.", "Outcome: docs/specs/run1/P1/outcome.md"]);
     }
   });
 
@@ -576,10 +613,10 @@ describe("the pull request hint at the end", () => {
   });
 
   it("R16: a file no agent of the run wrote, left uncommitted: the phase is built and the hint still ends END, after the line of R15.3, and no gh call is made", () => {
-    const phases = "## Phases\n\n### P1 - One\n";
+    const phases = "### P1 - One\n";
     const { end, gh, outcome } = ending({ dirty: ["src/a.ts"], phases });
     // Changed on purpose: R15.3, a path nothing attributes is named in its own line, not in `Left uncommitted: <paths>`.
-    assert.deepEqual(end.slice(-4), ["Left uncommitted, written by no agent of this run: src/a.ts", "Outcome: docs/specs/run1/outcome.md", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+    assert.deepEqual(end.slice(-4), ["Left uncommitted, written by no agent of this run: src/a.ts", "Outcome: docs/specs/run1/P1/outcome.md", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
     assert.match(outcome(), /^### P1 - One \(built\)$/m);
     assert.deepEqual(gh.calls, []);
   });
@@ -621,8 +658,9 @@ describe("phaseLeftLine", () => {
 });
 
 describe("phaseCount", () => {
-  it("counts the phase headings of ## Phases, built or not, none in a code block or another section", () => {
-    const text = ["## Phases", "### P1 - One (built)", "```", "### P9 - Fenced", "```", "### P2 - Two", "## Notes", "### P3 - Out"].join("\n");
+  // Changed on purpose: a phases file is read whole, no `## Phases` section apart.
+  it("counts the phase headings of a phases file, built or not, none in a code block", () => {
+    const text = ["Shared", "### P1 - One (built)", "```", "### P9 - Fenced", "```", "### P2 - Two"].join("\n");
     assert.equal(phaseCount(text), 2);
     assert.equal(phaseCount("## Notes\n"), 0);
   });
@@ -631,19 +669,19 @@ describe("phaseCount", () => {
 describe("entering the close", () => {
   // Changed on purpose: R12, only a path of the run (R10) is committed before the final review; the record holds src/stray.ts here.
   it("R12: commits a dirty path of the run, none of before, of the run directory or of .temp/", () => {
-    const ctx = fakeCtx({ git: fakeGit(["src/stray.ts", "mine.ts", "docs/_specs/run1/work/notes/T1.md", ".temp/x"]), before: ["mine.ts"], record: "s1", entries: ["src/stray.ts", "mine.ts", ".temp/x"] });
+    const ctx = fakeCtx({ git: fakeGit(["src/stray.ts", "mine.ts", "docs/specs/run1/P1/work/notes/T1.md", ".temp/x"]), before: ["mine.ts"], record: "s1", entries: ["src/stray.ts", "mine.ts", ".temp/x"] });
     closeStep(ctx);
     assert.deepEqual(ctx.git.commits, [{ message: "chore(viber): files the tasks left", paths: ["src/stray.ts", ...RUN_FILES] }]);
   });
 
   it("R12: a dirty path nothing attributes stays in the tree, and with no path of the run no commit is made", () => {
-    const ctx = fakeCtx({ git: fakeGit(["src/parallel.ts", "docs/_specs/run1/work/notes/T1.md"]) });
+    const ctx = fakeCtx({ git: fakeGit(["src/parallel.ts", "docs/specs/run1/P1/work/notes/T1.md"]) });
     closeStep(ctx);
     assert.deepEqual(ctx.git.commits, []);
   });
 
   it("R12: the list kept in close.left still holds every file that differs from HEAD, whoever wrote it", () => {
-    const ctx = fakeCtx({ git: fakeGit(["src/parallel.ts", "mine.ts", "docs/_specs/run1/outcome.md"]), before: ["mine.ts"], step: "final-fix" });
+    const ctx = fakeCtx({ git: fakeGit(["src/parallel.ts", "mine.ts", "docs/specs/run1/P1/outcome.md"]), before: ["mine.ts"], step: "final-fix" });
     closeStep(ctx);
     assert.deepEqual(ctx.state.close.left, ["src/parallel.ts"]);
   });
@@ -733,10 +771,10 @@ describe("final fix", () => {
 const freshStateClose = () => ({ ...freshClose(0), found: ["x"], seq: 1, open: ["final-fix.1"], step: "final-fix", left: [] });
 
 describe("the commits of the fix coders (R13)", () => {
-  const kept = `${ROOT}/.temp/viber/run1/record.json`;
+  const kept = `${ROOT}/.temp/viber/run1-P1/record.json`;
   const record = `${ROOT}/.temp/viber/records/s1`;
   const line = (path: string): string => `${ROOT}/${path}\n`;
-  const RUN = ["docs/_specs/run1/plan.md", "docs/_specs/run1/outcome.md", "docs/_specs/run1/work/state.json", "docs/_specs/run1/work/tasks"];
+  const RUN = ["docs/specs/run1/P1/work/plan.md", "docs/specs/run1/P1/outcome.md", "docs/specs/run1/P1/work/state.json", "docs/specs/run1/P1/work/tasks"];
 
   /** A context whose final review found one Critical: closing it sends the fix coder, the record holding `entries` at that moment. */
   function reviewed(entries: string[], dirty: string[], withRecord = true) {
@@ -1034,35 +1072,36 @@ describe("final tester", () => {
 
     const ending = (notStarted: string[] | undefined, tests = "PASS") => {
       const yaml = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n";
-      const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n\n## Tasks\n\n## Phases\n\n### P1 - One\n", [`${ROOT}/.claude/viber.yml`]: yaml });
+      // Changed on purpose: the phases live in the phases file of the change, which the close marks.
+      const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n\n## Tasks\n", [`${ROOT}/.claude/viber.yml`]: yaml });
       const git = fakeGit();
       git.branchName = "feature/12-thing";
-      const ctx = fakeCtx({ fs, git, step: "finalize" });
+      const ctx = fakeCtx({ fs, git, step: "finalize", phases: "### P1 - One\n" });
       ctx.state.close.open = ["finalize.1"];
       ctx.state.close.tests = tests;
       if (notStarted !== undefined) ctx.state.close.notStarted = notStarted;
       closeEvent(ctx, "finalize.1", "DONE", "");
-      return { end: ctx.state.close.end, outcome: fs.files.get(`${ROOT}/docs/specs/run1/outcome.md`) ?? "" };
+      return { end: ctx.state.close.end, outcome: fs.files.get(PHASES) ?? "" };
     };
     const said = (end: string[]) => end.filter((line) => line.includes("Docker is off"));
 
     it("END names each module or command with its reason in one line, before the Outcome line", () => {
       const { end } = ending(["tests/Api.IntegrationTests | Docker is off", "npm run it | the start command fails"]);
       assert.deepEqual(said(end), ["Integration tests did not run: tests/Api.IntegrationTests (Docker is off); npm run it (the start command fails)."]);
-      assert.ok(end.indexOf(said(end)[0]) < end.indexOf("Outcome: docs/specs/run1/outcome.md"));
+      assert.ok(end.indexOf(said(end)[0]) < end.indexOf("Outcome: docs/specs/run1/P1/outcome.md"));
     });
 
     // Changed on purpose: integration tests that did not run are a gap the outcome notes, so the intent command ends END.
     it("with PASS the run stays clean: the phase is built and the intent command is last", () => {
       const { end, outcome } = ending(["tests/Api.IntegrationTests | Docker is off"]);
       assert.match(outcome, /^### P1 - One \(built\)$/m);
-      assert.deepEqual(end.slice(-2), [GAPS_LINE, "/viber:intent docs/specs/run1/outcome.md"]);
+      assert.deepEqual(end.slice(-2), [GAPS_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
     });
 
     it("with FAIL the run is not clean, and the line is still said", () => {
       const { end } = ending(["tests/Api.IntegrationTests | Docker is off"], "FAIL");
       assert.equal(said(end).length, 1);
-      assert.equal(end.at(-1), "/viber:intent docs/specs/run1/outcome.md");
+      assert.equal(end.at(-1), "/viber:intent docs/specs/run1/P1/outcome.md");
     });
 
     it("the outcome notes each one under Close, with its reason", () => {
@@ -1167,15 +1206,16 @@ describe("final tester", () => {
 
     const ending = (judged: string[] | undefined, tests = "PASS") => {
       const yaml = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n";
-      const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n\n## Tasks\n\n## Phases\n\n### P1 - One\n", [`${ROOT}/.claude/viber.yml`]: yaml });
+      // Changed on purpose: the phases live in the phases file of the change, which the close marks.
+      const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n\n## Tasks\n", [`${ROOT}/.claude/viber.yml`]: yaml });
       const git = fakeGit();
       git.branchName = "feature/12-thing";
-      const ctx = fakeCtx({ fs, git, step: "finalize" });
+      const ctx = fakeCtx({ fs, git, step: "finalize", phases: "### P1 - One\n" });
       ctx.state.close.open = ["finalize.1"];
       ctx.state.close.tests = tests;
       if (judged !== undefined) ctx.state.close.judged = judged;
       closeEvent(ctx, "finalize.1", "DONE", "");
-      return { end: ctx.state.close.end, outcome: fs.files.get(`${ROOT}/docs/specs/run1/outcome.md`) ?? "" };
+      return { end: ctx.state.close.end, outcome: fs.files.get(PHASES) ?? "" };
     };
     const JUDGED = ["A old | old | fails the same at base", "B new | unstable | passes alone"];
     const said = (end: string[]) => end.filter((line) => line.includes("A old"));
@@ -1184,17 +1224,17 @@ describe("final tester", () => {
     it("a clean run: END lists each judged failure with its kind and reason, no `The tests fail.`, the phase built, the intent command last", () => {
       const { end, outcome } = ending(JUDGED);
       assert.deepEqual(said(end), ["Failures not repaired: A old (old: fails the same at base); B new (unstable: passes alone)."]);
-      assert.ok(end.indexOf(said(end)[0]) < end.indexOf("Outcome: docs/specs/run1/outcome.md"));
+      assert.ok(end.indexOf(said(end)[0]) < end.indexOf("Outcome: docs/specs/run1/P1/outcome.md"));
       assert.ok(!end.includes("The tests fail."));
       assert.match(outcome, /^### P1 - One \(built\)$/m);
-      assert.deepEqual(end.slice(-2), [GAPS_LINE, "/viber:intent docs/specs/run1/outcome.md"]);
+      assert.deepEqual(end.slice(-2), [GAPS_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
     });
 
     it("a run with a failure left: `The tests fail.` and the intent line as today, the judged ones listed", () => {
       const { end, outcome } = ending(JUDGED, "FAIL");
       assert.ok(end.includes("The tests fail."));
       assert.equal(said(end).length, 1);
-      assert.equal(end.at(-1), "/viber:intent docs/specs/run1/outcome.md");
+      assert.equal(end.at(-1), "/viber:intent docs/specs/run1/P1/outcome.md");
       assert.doesNotMatch(outcome, /\(built\)/);
     });
 
@@ -1391,10 +1431,10 @@ describe("the END sentences of the final test run's lists", () => {
 });
 
 describe("the files a writer's step takes (R14)", () => {
-  const kept = `${ROOT}/.temp/viber/run1/record.json`;
+  const kept = `${ROOT}/.temp/viber/run1-P1/record.json`;
   const record = `${ROOT}/.temp/viber/records/s1`;
   const line = (path: string): string => `${ROOT}/${path}\n`;
-  const DIR = "docs/_specs/run1";
+  const DIR = "docs/specs/run1/P1";
 
   /** A context awaiting `id`: the record held `early` when the step `writers` was entered and holds `late` since. */
   function recorded(id: string, files: Record<string, string>, dirty: string[], early: string[], late: string[], withRecord = true) {

@@ -50,7 +50,8 @@
  *                target: <dir>              repo-relative, `.` for the root
  *                note: <work>/note-<k>.md   the note file the agent writes,
  *                                           repo-relative
- *                specs: <absolute path>     docs/<specifications> (the
+ *                specs: <absolute path>     docs/<specifications>, the
+ *                                           specifications directory (the
  *                                           `directories:` group of
  *                                           .claude/viber.yml, default
  *                                           `specs`), forward slashes; only

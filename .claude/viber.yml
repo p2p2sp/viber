@@ -6,5 +6,4 @@ build:
   extensions:
 
 directories:
-  runs: _specs
   specifications: specs

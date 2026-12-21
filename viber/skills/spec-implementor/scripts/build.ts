@@ -26,11 +26,11 @@
  *                      as its first blank-separated word that is a readable
  *                      file holding a `Spec:` line.
  *            start   : opens the run, or resumes one a session left before
- *                      its `END` (a run that ended is archived, see end): a
+ *                      its `END` (a run that ended is closed, see end): a
  *                      task that is done stays done (its commit finished, see
  *                      git), every other starts over, a held one included.
  *                      On another machine the run resumes from its commits:
- *                      <plan> is then <spec dir>/plan.md.
+ *                      <plan> is then <work>/plan.md.
  *                      <record-id> is the session id the skill hands
  *                      (`${CLAUDE_SESSION_ID}`): `start` opens the session
  *                      record of that id (lib/build-record.ts, through
@@ -67,26 +67,36 @@
  *            but the commits every call finishes first (see git).
  *   cwd    : any directory inside the host project, a git repository with a
  *            commit.
- *   reads  : the plan, the spec its `Spec:` line names, the tree,
- *            .claude/viber.yml (`build.rules`, `build.qa`,
- *            `build.extensions` and `directories` only) and the files the
- *            agents wrote under <work>.
- *   writes : <spec dir> is the directory of the spec, the run directory;
- *            <name> is its name, <work> is <spec dir>/work. A state file
- *            holds no path of this machine.
- *            <spec dir>/plan.md    : the plan as started.
+ *   reads  : the plan, the spec its `Spec:` line names, the phases file
+ *            its `Phases: <path>` line names (absolute, or relative to the
+ *            project root; none: a change never split), the tree,
+ *            .claude/viber.yml (`build.rules`, `build.qa` and
+ *            `build.extensions` only) and the files the agents wrote under
+ *            <work>.
+ *   writes : <spec dir> is the directory of the spec, the run directory: the
+ *            phase directory docs/<specifications>/<change>/P<n>[-<k>] of its
+ *            change (lib/phase-dir.ts of scripts/); <name> is the run's key,
+ *            `<change>-P<n>[-<k>]` (a spec in no phase directory: the name of
+ *            its directory), <work> is <spec dir>/work. Commit subjects name
+ *            the run `<change>/P<n>[-<k>]`. A state file holds no path of
+ *            this machine.
+ *            <work>/plan.md        : the plan as started.
  *            <spec dir>/outcome.md : the state of each task and the notes of
  *                      the run, rewritten on every call until the finalizer
  *                      returned; each `DECISION | <open> | <chosen>` line of
  *                      a coder's notes file as the note `- decision | <open>
  *                      | <chosen>`, once, read when that coder returns `DONE`
  *                      (a final-review fix coder: on any return); the line `Issue: <#n or link>` under its
- *                      title when the run has an issue; the spec's `## Phases`
- *                      section verbatim at its end when the spec has one. A
- *                      run whose every task is done and whose tests are PASS,
- *                      SKIP or STOPPED appends ` (built)` at `end` to the first
- *                      `### P<n> - <title>` heading of that section without it;
- *                      any other run leaves it unmarked.
+ *                      title when the run has an issue; the spec's
+ *                      `Phases: <path>` line under it (or under the title)
+ *                      when the spec has one.
+ *            phases file : a run whose every task is done and whose tests
+ *                      are PASS, SKIP or STOPPED appends ` (built)` at `end`
+ *                      to the `### P<n> - <title>` heading of its phase (n of
+ *                      <spec dir> `P<n>` or `P<n>-<k>`; a spec in no phase
+ *                      directory: the first heading) when it lacks it; any
+ *                      other run leaves it unmarked. A change never split has
+ *                      no mark.
  *            <work>/state.json     : the run between two calls: `base` (HEAD
  *                      at the first start), `before` (the files that differed
  *                      from HEAD then), each task's state (todo, coder,
@@ -120,8 +130,9 @@
  *                      one call; it names a process, so it is never committed.
  *            <root>/.temp/viber/<name>/qa-comment.md : the body of the
  *                      qa comment, removed once gh returned.
- *            git    : `chore(viber): start <name>` on the first `start`,
- *                      of <spec dir> whole when it lies in the repository,
+ *            git    : `chore(viber): start <change>/P<n>` on the first `start`,
+ *                      of <spec dir> whole when it lies in the repository and
+ *                      of the phases file when one exists,
  *                      once its files are written, before
  *                      the records; a `start` finding <work>/state.json at
  *                      HEAD makes none, and a refusal is noted in the outcome
@@ -170,9 +181,9 @@
  *                      `docs(viber): qa scenarios` and
  *                      `chore(viber): extension <name>` at the close, each
  *                      only when its agent changed a
- *                      file; then `chore(viber): archive <name>`. When <spec dir>
+ *                      file; then `chore(viber): close <change>/P<n>`. When <spec dir>
  *                      lies in the repository, every other commit also takes
- *                      its plan.md, outcome.md,
+ *                      its work/plan.md, outcome.md,
  *                      <work>/state.json (the state as of that commit) and
  *                      <work>/tasks/, and of <work> only the step's own files:
  *                      a task's notes, blocked, diff, review and fix files, the
@@ -181,20 +192,19 @@
  *                      each writer's own change list, an extension's
  *                      ext/<name>; never the work of another agent in flight.
  *                      The qa commit takes of <spec dir> beyond those only the
- *                      qa.md and qa.e2e.md its writer reported. `archive`
- *                      takes <spec dir> whole. Each commit takes its
+ *                      qa.md and qa.e2e.md its writer reported. `close`
+ *                      takes <spec dir> whole and the phases file when it
+ *                      differs from HEAD. Each commit takes its
  *                      paths alone through a private index and runs the hooks.
+ *                      The phases file is the build's own, as <spec dir> is:
+ *                      no change list, `before` or `Left uncommitted` line
+ *                      names it.
  *            end    : every run lying in the repository, one with a held or
- *                      skipped task or failing tests too, so no run stays in
- *                      docs/<directories.runs>/ for a user to resume: <work>, <spec dir>/plan.md and
- *                      <root>/.temp/viber/<name> are removed, <spec dir>
- *                      moves from docs/<directories.runs>/ to
- *                      docs/<directories.specifications>/<name> (defaults
- *                      `_specs`, `specs`; one lying elsewhere, or whose archive
- *                      exists, stays in place; an emptied
- *                      docs/<directories.runs>/ is removed) and is committed
- *                      (`archive`).
- *                      The archive holds spec.md, outcome.md and the run's
+ *                      skipped task or failing tests too, so no run stays
+ *                      open for a user to resume: <work> and
+ *                      <root>/.temp/viber/<name> are removed, nothing is
+ *                      moved, and <spec dir> is committed where it lies
+ *                      (`close`). It keeps spec.md, outcome.md and the run's
  *                      prototype.html, qa.md and qa.e2e.md.
  *   stdout : blocks, a blank line between two:
  *              TASKS
@@ -224,7 +234,7 @@
  *            on FAIL, `The test result could not be read.` on UNKNOWN,
  *            `The user stopped the tests.` on STOPPED,
  *            `The outcome has no summary.`, `Git refused the commit:
- *            <dir> is left uncommitted.` when the `archive` commit
+ *            <dir> is left uncommitted.` when the `close` commit
  *            was refused, up to three lines naming the files that differ from
  *            HEAD, none of <spec dir> or .temp/ (a group with no path prints
  *            no line): `Left uncommitted: <paths>` (the run's own paths: the
@@ -236,8 +246,8 @@
  *            named, never committed or restored) and `Left uncommitted,
  *            written by no agent of this run: <paths>` (every other file,
  *            none of `before`; it leaves the run clean: the phase is still
- *            marked built and the pull request hint stays), `Outcome: <path>`, and last `/viber:intent <path of
- *            outcome.md>`, when that ` (built)` left a phase heading without
+ *            marked built and the pull request hint stays), `Outcome: <spec dir>/outcome.md`, and last `/viber:intent <spec
+ *            dir>/outcome.md`, when that ` (built)` left a phase heading without
  *            it, the run is not clean (a held or skipped task, tests other
  *            than PASS, SKIP or STOPPED), or a clean one has a gap (a step
  *            the user stopped, a `- tests | ...` line in the outcome): the next intent run goes on from the outcome,
@@ -456,6 +466,8 @@
  *                       a row restores those paths to HEAD, commits nothing
  *                       and notes `<n> bytes over the limit` in the
  *                       outcome. Only the reported node files are committed.
+ *                       The writer reads the phases through the `Phases:`
+ *                       line of `spec:`, as the rules writer does.
  *                       The suggestions reach the outcome on every return.
  *                       A file of `before` is the user's: never measured,
  *                       listed as `W`, restored, removed or committed; a
@@ -523,11 +535,11 @@
  *            or state, a plan with no `Spec:` line or no task, an event before
  *            start, changes from base that git cannot read (a base the
  *            repository lacks: the call writes no state, its stderr line
- *            names the remedy), or a lock another call holds past 90 seconds
- *            (stdout empty). Any call on a run already archived: its spec is
- *            gone from <spec dir>. While the archive is uncommitted (a call
- *            killed in the archive commit), the stderr line names the two
- *            directories to commit.
+ *            names the remedy), a lock another call holds past 90 seconds, or
+ *            a call on a run already closed: <spec dir> holds outcome.md and
+ *            no <work>/state.json, refused with `build.sh: the run is closed:
+ *            <repo-relative path of outcome.md>` and nothing written (stdout
+ *            empty).
  */
 
 import { projectTree } from "../../planner/scripts/lib/adapters/tree.ts";

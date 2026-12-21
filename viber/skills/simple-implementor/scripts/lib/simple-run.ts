@@ -4,7 +4,8 @@
  * lives in the header of ../simple.ts.
  */
 
-import { closeRecord, openRecord, recordedPaths, recordFile, recordLength } from "../../../../scripts/lib/session-record.ts";
+import { phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
+import { closeRecord, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close.ts";
@@ -12,13 +13,14 @@ import { configPath, directoriesOf, extensionSteps, rulesOn } from "../../../spe
 import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
 import { VIBER_DIR, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
-import { buildTimeLine, GAPS_LINE, markBuilt, nextPhase, phaseCount, phaseLeftLine, phasesOf, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
+import { buildTimeLine, GAPS_LINE, markBuilt, nextPhase, phaseCount, phaseLeftLine, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
 import { FIXED_AND_RAN, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import { applyReport, outcomeLines, type Lists } from "./simple-report.ts";
 import { listOf, TESTS_STOP } from "./simple-list.ts";
+import { changeName, phasePlace } from "./simple-phases.ts";
 import { parseStages, type Stage } from "./simple-stages.ts";
 import { freshState, type State } from "./simple-state.ts";
 
@@ -78,8 +80,6 @@ const deviationsFile = (ctx: Ctx): string => `${ctx.dir}/deviations.md`;
 const mockupFile = (dir: string): string => `${dir}/prototype.html`;
 /** The mockup copy when the run has one, else null. */
 const mockupOfRun = (ctx: Ctx): string | null => (ctx.fs.exists(mockupFile(ctx.dir)) ? mockupFile(ctx.dir) : null);
-/** The `## Phases` section of the plan's `From:` outcome, copied on `start`: the outcome's phases, not the plan's copy of them. */
-const phasesFile = (dir: string): string => `${dir}/phases.md`;
 const lines = (text: string | null): string[] => (text ?? "").split(/\r?\n/).filter((line) => line.trim() !== "");
 
 /** The report file of a tests or fix dispatch: its own, named by its id. */
@@ -156,7 +156,9 @@ function sinceWritersOf(ctx: Ctx): string[] {
 /** The plan's own paths among `dirty`: a `Files:` entry of a stage sent so far, or the `Test:` path, equal to the path; a directory or glob entry names none. */
 function plannedOf(ctx: Ctx, dirty: string[]): string[] {
   const test = testOf(ctx.text);
-  const entries = [...ctx.stages.slice(0, ctx.state.stage + 1).flatMap((stage) => stage.files), ...(test === null ? [] : [test])];
+  // The phases file `start` wrote, or the close marks, is the run's too.
+  const phases = ctx.state.phases ?? null;
+  const entries = [...ctx.stages.slice(0, ctx.state.stage + 1).flatMap((stage) => stage.files), ...(test === null ? [] : [test]), ...(phases === null ? [] : [phases])];
   return pathsOf(ctx.root, entries.join(",")).filter((path) => dirty.includes(path));
 }
 
@@ -177,18 +179,6 @@ function summary(ctx: Ctx): string[] {
   }
   out.push(...state.notes);
   return out;
-}
-
-const pad = (n: number): string => String(n).padStart(2, "0");
-
-/** The outcome directory's name, by the rule of the spec skill's spec-paths.sh: the local time to the second, `_`, a slug of the first stage's goal. */
-function outcomeName(ctx: Ctx): string {
-  const at = ctx.now();
-  const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}-${pad(at.getMinutes())}-${pad(at.getSeconds())}`;
-  // Diacritics fold to their ASCII letter (`ł` has no decomposition, so by name): the slug stays the `[a-z0-9-]` of spec-paths.sh.
-  const goal = ctx.stages[0].goal.toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/\p{M}+/gu, "");
-  const words = goal.split(/[^a-z0-9]+/).filter((word) => word !== "");
-  return `${stamp}_${words.length === 0 ? "change" : words.slice(0, 4).join("-")}`;
 }
 
 /** The value of the plan's `Issue:` line, as factOf reads it, `#n` for a bare number; null with none. */
@@ -219,8 +209,11 @@ function factOf(text: string, key: string): string | null {
 /** The plan's `Mockup:` line, as factOf reads it. */
 export const mockupOf = (text: string): string | null => factOf(text, "Mockup");
 
-/** The plan's `From:` line (the outcome its interview started from), as factOf reads it. */
-export const fromOf = (text: string): string | null => factOf(text, "From");
+/** The plan's `Phases:` line (the phases file of a later phase or a run of gaps), as factOf reads it. */
+export const phasesLineOf = (text: string): string | null => factOf(text, "Phases");
+
+/** The plan's `Gaps of:` line (the title of the outcome a run of gaps started from), as factOf reads it. */
+export const gapsOf = (text: string): string | null => factOf(text, "Gaps of");
 
 /** The repo-relative path of the plan's `Test:` line (the fixer's failing test), a leading `./` cut; null with none. */
 export const testOf = (text: string): string | null => factOf(text, "Test")?.replace(/^\.\//, "") ?? null;
@@ -232,39 +225,44 @@ export function mockupPaths(mockup: string, root: string): string[] {
   return drive === null ? [mockup] : [mockup, `${drive[1].toUpperCase()}:/${drive[2]}`];
 }
 
-/** The outcome before the finalizer's summary: the title, the `Issue:` line, the stages with their status, `## Unfinished` with the lines of a step that did not finish, `phases` (by default the plan's `## Phases` section) verbatim. */
-export function renderOutcome(name: string, text: string, stages: Stage[], done: number, failed: string[] = [], stops: string[] = [], phases: string[] | null = phasesOf(text)): string {
+/** The outcome before the finalizer's summary: the title, the `Issue:` line, the `Phases:` line naming `phases` (repo-relative) when the change has a phases file, the stages with their status, `## Unfinished` with the lines of a step that did not finish, `## Notes`. */
+export function renderOutcome(name: string, text: string, stages: Stage[], done: number, failed: string[] = [], stops: string[] = [], phases: string | null = null): string {
   const issue = issueOf(text);
-  const out = [`# Outcome: ${name}`, ...(issue === null ? [] : ["", `Issue: ${issue}`]), "", "## Stages", ""];
+  const head = [...(issue === null ? [] : [`Issue: ${issue}`]), ...(phases === null ? [] : [`Phases: ${phases}`])];
+  const out = [`# Outcome: ${name}`, ...(head.length === 0 ? [] : ["", ...head]), "", "## Stages", ""];
   for (const [index, stage] of stages.entries()) out.push(`- T${stage.num} - ${stage.goal}: ${index < done ? "done" : "todo"}`);
   if (failed.length > 0) out.push("", "## Unfinished", "", ...failed);
   if (stops.length > 0) out.push("", "## Notes", "", ...stops);
-  if (phases !== null) out.push("", ...phases);
   return `${out.join("\n")}\n`;
 }
 
 /** The repo-relative path of the mockup's archive copy beside the outcome. */
 const prototypeOf = (outcome: string): string => outcome.replace(/outcome\.md$/, "prototype.html");
 
-/** Writes the outcome under docs/<specifications>/, once a run: before the first extension sent, which reads it, else on entering the finalize step. The run's mockup copy goes beside it as prototype.html. */
+/** The run's phase directory, repo-relative, chosen on `start`; for a state saved without it, `P1` of a change named now. */
+const phaseDirOfRun = (ctx: Ctx): string =>
+  ctx.state.phaseDir ?? `docs/${directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications}/${changeName(ctx.stages[0].goal, ctx.now())}/P1`;
+
+/** Writes the outcome into the run's phase directory, once a run: before the first extension sent, which reads it, else on entering the finalize step. The run's mockup copy goes beside it as prototype.html. */
 function writeOutcome(ctx: Ctx): void {
   const { state } = ctx;
   if (state.outcome !== undefined) return;
-  const name = outcomeName(ctx);
-  state.outcome = `docs/${directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications}/${name}/outcome.md`;
-  const from = ctx.fs.readText(phasesFile(ctx.dir));
-  const phases = from === null ? phasesOf(ctx.text) : from.replace(/\n$/, "").split("\n");
-  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, [...(state.stops ?? []), ...outcomeLines(listsOf(state))], phases));
+  const dir = phaseDirOfRun(ctx);
+  state.outcome = `${dir}/outcome.md`;
+  // Named as commit subjects name a phase of a change: `<change>/<P dir>`.
+  const name = dir.split("/").slice(-2).join("/");
+  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, [...(state.stops ?? []), ...outcomeLines(listsOf(state))], state.phases ?? null));
   const copy = mockupOfRun(ctx);
   const text = copy === null ? null : ctx.fs.readText(copy);
   if (text !== null) ctx.fs.writeText(`${ctx.root}/${prototypeOf(state.outcome)}`, text);
 }
 
-/** The run's own files beside the outcome that exist: the outcome and its prototype.html. */
-function outcomeFiles(ctx: Ctx): string[] {
-  const { outcome } = ctx.state;
+/** The run's own files of the close that exist: the outcome and its prototype.html, then the phases file when it differs from HEAD and is none of `before`. */
+function outcomeFiles(ctx: Ctx, dirty: string[]): string[] {
+  const { outcome, phases, before } = ctx.state;
   if (outcome === undefined) return [];
-  return [outcome, prototypeOf(outcome)].filter((path) => ctx.fs.exists(`${ctx.root}/${path}`));
+  const shared = phases !== undefined && phases !== null && dirty.includes(phases) && !before.includes(phases) ? [phases] : [];
+  return [...[outcome, prototypeOf(outcome)].filter((path) => ctx.fs.exists(`${ctx.root}/${path}`)), ...shared];
 }
 
 /**
@@ -283,8 +281,8 @@ function extensions(ctx: Ctx): void {
     if (missing.length > 0) state.notes.push(`- extensions | no .claude/agents file, not run | ${missing.join(", ")}`);
     if (names.length === 0) continue;
     writeOutcome(ctx);
-    // Made anew for each step: what the writers and the steps before it wrote is listed, the outcome and its prototype.html, the run's own files, are not.
-    const own = [state.outcome, prototypeOf(state.outcome ?? "")];
+    // Made anew for each step: what the writers and the steps before it wrote is listed, the outcome, its prototype.html and the phases file, the run's own files, are not.
+    const own = [state.outcome, prototypeOf(state.outcome ?? ""), ...(state.phases == null ? [] : [state.phases])];
     const listed = changeList(ctx).filter((line) => !own.some((path) => line.endsWith(`\t${path}`)));
     ctx.fs.writeText(`${ctx.dir}/ext-changes.md`, listed.map((line) => `${line}\n`).join(""));
     for (const name of names) {
@@ -301,7 +299,7 @@ function extensions(ctx: Ctx): void {
   finalize(ctx);
 }
 
-/** Adds a line to the `## Notes` section of an outcome's text: the section is made before its `## Phases` section (else at the end) when it has none. */
+/** Adds a line to the `## Notes` section of an outcome's text: the section is made at the end when it has none. */
 export function addNote(text: string, note: string): string {
   const lines = text.split("\n");
   const heading = lines.findIndex((line) => /^## Notes\s*$/.test(line));
@@ -310,11 +308,6 @@ export function addNote(text: string, note: string): string {
     if (stop < 0) stop = lines.length;
     while (stop > heading + 1 && lines[stop - 1].trim() === "") stop--;
     lines.splice(stop, 0, note);
-    return lines.join("\n");
-  }
-  const phases = lines.findIndex((line) => /^## Phases\b/.test(line));
-  if (phases >= 0) {
-    lines.splice(phases, 0, "## Notes", "", note, "");
     return lines.join("\n");
   }
   return `${text.replace(/\n*$/, "")}\n\n## Notes\n\n${note}\n`;
@@ -363,12 +356,14 @@ function finalize(ctx: Ctx): void {
   });
 }
 
-/** The finalizer's return, whatever it says: a run closed in full has its phase marked built, one that did not finish leaves it; a step that did not finish, a phase left or a gap the outcome notes sets the `/viber:intent` line; then the commit of the writers' and extensions' files and the outcome. */
+/** The finalizer's return, whatever it says: a run closed in full has its phase (the `P<n>` of its phase directory) marked built in the phases file, one that did not finish leaves it; a step that did not finish, a phase left or a gap the outcome notes sets the `/viber:intent` line; then the commit of the writers' and extensions' files, the outcome and the phases file. */
 function finalizeEvent(ctx: Ctx): void {
   const { state } = ctx;
-  const outcome = `${ctx.root}/${state.outcome}`;
-  const built = state.failed === undefined ? markBuilt(ctx.fs.readText(outcome) ?? "") : null;
-  if (built !== null) ctx.fs.writeText(outcome, built.text);
+  const phases = state.phases == null ? null : `${ctx.root}/${state.phases}`;
+  const text = phases === null ? null : ctx.fs.readText(phases);
+  const number = phaseDirOf(phaseDirOfRun(ctx).split("/").pop() ?? "")?.phase;
+  const built = state.failed === undefined && text !== null ? markBuilt(text, number) : null;
+  if (built !== null && phases !== null) ctx.fs.writeText(phases, built.text);
   // A gap the outcome notes: a step the user stopped or a `- tests | ...` line.
   const gaps = (state.stops ?? []).length > 0 || outcomeLines(listsOf(state)).length > 0;
   state.next = state.failed !== undefined || built?.next === true || gaps;
@@ -626,8 +621,8 @@ function commitStep(ctx: Ctx): void {
 /** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, and of the outcome with its prototype.html. No such file: the end. */
 function commitWriters(ctx: Ctx): void {
   ctx.state.step = "commit";
-  const outcome = outcomeFiles(ctx);
   const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
+  const outcome = outcomeFiles(ctx, dirty);
   const extended = ctx.state.written.filter((path) => dirty.includes(path));
   const written = [...new Set([...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...extended, ...outcome])].filter(listable);
   if (written.length === 0) finish(ctx);
@@ -758,20 +753,32 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
     const mockup = mockupOf(text);
     const mockupText = mockup === null ? null : (mockupPaths(mockup, root).map((path) => fs.readText(path)).find((read) => read !== null) ?? null);
     if (mockup !== null && mockupText === null) return refuse(`cannot read the mockup: ${mockup}`);
-    // The outcome the interview started from: its `## Phases` go to the new outcome, so a phase the plan's copy lost or changed is not lost.
-    const from = fromOf(text);
-    const fromText = from === null ? null : (mockupPaths(from, root).map((path) => fs.readText(path)).find((read) => read !== null) ?? null);
-    if (from !== null && fromText === null) return refuse(`cannot read the outcome: ${from}`);
-    const fromPhases = fromText === null ? null : phasesOf(fromText);
+    // The change and phase directory the run writes into, chosen now: a refusal leaves everything as it was.
+    const phaseFs: PhaseFs = {
+      readText: (path) => fs.readText(path),
+      exists: (path) => fs.exists(path),
+      list: (dir) => {
+        const inside = relativeTo(root, dir);
+        if (inside === null) return [];
+        const names = tree.files(root).filter((path) => path.startsWith(`${inside}/`)).map((path) => path.slice(inside.length + 1).split("/")[0]);
+        return [...new Set(names)];
+      },
+    };
+    const specifications = directoriesOf(fs.readText(configPath(root))).specifications;
+    const place = phasePlace({ phases: phasesLineOf(text), gapsOf: gapsOf(text), text, goals: stages.map((stage) => stage.goal) }, root, specifications, changeName(stages[0].goal, now()), phaseFs);
+    if (place.kind === "refused") return refuse(place.message);
     // No resume: a start clears what an earlier run of this session left.
     fs.remove(dir);
     fs.remove(review);
     if (mockupText !== null && !fs.writeText(mockupFile(dir), mockupText)) return refuse(`simple.sh: cannot write ${mockupFile(dir)}`);
-    if (fromPhases !== null && !fs.writeText(phasesFile(dir), `${fromPhases.join("\n")}\n`)) return refuse(`simple.sh: cannot write ${phasesFile(dir)}`);
     // The plan's failing test is the run's own: left out of `before`, the commit of its stage takes it.
     const test = testOf(text);
     state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test), base, now().toISOString());
     state.record = record;
+    state.phaseDir = `${place.change}/${place.dir}`;
+    state.phases = place.phases;
+    // Written after `before` is read: the phases file the run writes is the run's, taken by the commit of the first stage.
+    if (place.write !== null && place.phases !== null && !fs.writeText(`${root}/${place.phases}`, place.write)) return refuse(`simple.sh: cannot write ${root}/${place.phases}`);
     // The plan's failing test heads the changed list: the final test run runs it whether or not a stage edits it.
     if (!fs.writeText(`${dir}/changed.md`, test === null ? "" : `${test}\n`)) return refuse(`simple.sh: cannot write ${dir}/changed.md`);
     if (!fs.writeText(`${dir}/before.md`, state.before.map((path) => `${path}\n`).join(""))) return refuse(`simple.sh: cannot write ${dir}/before.md`);

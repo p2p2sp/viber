@@ -1,0 +1,69 @@
+/*
+ * spec-paths.sh, run as a child process in a temporary repository.
+ */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, describe, it } from "node:test";
+import { REPO, removeDir, tempDir, writeFiles } from "../../../temp-repo.ts";
+
+const SCRIPT = path.join(REPO, "viber/skills/spec/scripts/spec-paths.sh").replaceAll("\\", "/");
+let dir = "";
+afterEach(() => removeDir(dir));
+
+function run(args: string[]): { lines: string[]; stderr: string; status: number } {
+  const done = spawnSync("bash", [SCRIPT, ...args], { cwd: dir, encoding: "utf-8" });
+  return { lines: done.stdout.trim().split("\n"), stderr: done.stderr, status: done.status ?? 1 };
+}
+
+describe("spec-paths.sh, a new change", () => {
+  it("names the P1 directory under the configured specifications, phases with --split", () => {
+    dir = tempDir(true);
+    writeFiles(dir, { ".claude/viber.yml": "other:\n  specifications: no\ndirectories:\n  runs: x\n  specifications: 'done'\n", "m.html": "<p>" });
+    const { lines, status } = run(["my-change", "--split", "m.html"]);
+    assert.equal(status, 0);
+    const name = /\/docs\/done\/(\d{4}(?:-\d\d){5}_my-change)\/P1\/spec\.md$/.exec(lines[0])?.[1];
+    assert.ok(name !== undefined, lines[0]);
+    assert.deepEqual(lines, [
+      `spec: ${dir}/docs/done/${name}/P1/spec.md`,
+      `intent: ${dir}/.temp/viber/${name}-P1/intent.md`,
+      `review: ${dir}/.temp/viber/${name}-P1/spec-review.md`,
+      `phases: ${dir}/docs/done/${name}/phases.md`,
+      `prototype: ${dir}/docs/done/${name}/P1/prototype.html`,
+    ]);
+    assert.equal(fs.readFileSync(`${dir}/docs/done/${name}/P1/prototype.html`, "utf-8"), "<p>");
+  });
+
+  it("a value holding a slash keeps the default, no phases line without --split", () => {
+    dir = tempDir(true);
+    writeFiles(dir, { ".claude/viber.yml": "directories:\n  specifications: a/b\n" });
+    const { lines } = run(["my-change"]);
+    assert.match(lines[0], /\/docs\/specs\/[^/]+_my-change\/P1\/spec\.md$/);
+    assert.equal(lines.length, 3);
+  });
+});
+
+describe("spec-paths.sh --next", () => {
+  const CHANGE = "docs/specs/2026-01-01-00-00-00_a";
+
+  it("names the next phase of the outcome's change", () => {
+    dir = tempDir(true);
+    writeFiles(dir, { [`${CHANGE}/P1/outcome.md`]: "o", [`${CHANGE}/phases.md`]: "### P1 - one (built)\n### P2 - two\n" });
+    const { lines, status } = run(["--next", `${CHANGE}/P1/outcome.md`]);
+    assert.equal(status, 0);
+    assert.deepEqual(lines, [
+      `spec: ${dir}/${CHANGE}/P2/spec.md`,
+      `intent: ${dir}/.temp/viber/2026-01-01-00-00-00_a-P2/intent.md`,
+      `review: ${dir}/.temp/viber/2026-01-01-00-00-00_a-P2/spec-review.md`,
+      `phases: ${dir}/${CHANGE}/phases.md`,
+    ]);
+  });
+
+  it("refuses an open run", () => {
+    dir = tempDir(true);
+    writeFiles(dir, { [`${CHANGE}/P1/outcome.md`]: "o", [`${CHANGE}/P1/work/state.json`]: "{}" });
+    const { lines, stderr, status } = run(["--next", `${CHANGE}/P1/outcome.md`]);
+    assert.deepEqual({ lines, stderr, status }, { lines: [""], stderr: `spec-paths.sh: the run is still open: ${dir}/${CHANGE}/P1/outcome.md\n`, status: 1 });
+  });
+});

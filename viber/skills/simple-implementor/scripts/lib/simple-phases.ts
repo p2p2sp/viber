@@ -1,0 +1,80 @@
+/*
+ * simple-phases.ts - where a run of the simple flow writes: the change
+ * directory docs/<specifications>/<stamp>_<slug>/, its phase directory `P<n>/`
+ * or `P<n>-<k>/` (viber/scripts/lib/phase-dir.ts) and its phases file
+ * `phases.md`, chosen on `start` from the plan's lines. The rule lives in the
+ * header of ../simple.ts.
+ */
+
+import { firstUnbuilt, highestPhase, openRun, phaseDirFor, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
+import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
+import { phasesOf } from "../../../spec-implementor/scripts/lib/build-state.ts";
+
+/** The place of a run, every path repo-relative: `phases` null for a change with no phases file; `write` the phases file's new text, null to leave it. */
+export type PhasePlace = { kind: "place"; change: string; dir: string; phases: string | null; write: string | null } | { kind: "refused"; message: string };
+
+/** The plan as the choice reads it. */
+export interface PhaseInput {
+  /** The value of the plan's `Phases:` line; null with none. */
+  phases: string | null;
+  /** The value of the plan's `Gaps of:` line (the title of the outcome a run of gaps started from); null with none. */
+  gapsOf: string | null;
+  /** The plan's text: its `## Phases` section is the phases file of a new split change. */
+  text: string;
+  /** The goals of the plan's stages, in order: the first names a new change and a phase of gaps. */
+  goals: string[];
+}
+
+const pad = (n: number): string => String(n).padStart(2, "0");
+
+/** The change directory's name, by the rule of the spec skill's spec-paths.sh: the local time to the second, `_`, a slug of the first four words of `goal`. */
+export function changeName(goal: string, at: Date): string {
+  const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}-${pad(at.getMinutes())}-${pad(at.getSeconds())}`;
+  // Diacritics fold to their ASCII letter (`ł` has no decomposition, so by name): the slug stays the `[a-z0-9-]` of spec-paths.sh.
+  const folded = goal.toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/\p{M}+/gu, "");
+  const words = folded.split(/[^a-z0-9]+/).filter((word) => word !== "");
+  return `${stamp}_${words.length === 0 ? "change" : words.slice(0, 4).join("-")}`;
+}
+
+/** What lies below the `## Phases` heading of a plan, leading blank lines cut, ending in a newline; null with no such section. */
+export function phasesBody(text: string): string | null {
+  const section = phasesOf(text);
+  if (section === null) return null;
+  const body = section.slice(1);
+  while (body.length > 0 && body[0].trim() === "") body.shift();
+  return `${body.join("\n")}\n`;
+}
+
+/**
+ * The place of the run. No `Phases:` line: a new change named by `name` under docs/<specifications>/, phase `P1`, its
+ * phases file the plan's `## Phases` section when it has one. A `Phases:` line (absolute, or relative to the root): the
+ * change is the directory holding that file; refused while a phase directory of it holds `work/`; with a `Gaps of:`
+ * line and no unbuilt heading, a phase of gaps `### P<n> - <first goal>` (n one past the highest phase) with each goal
+ * as a `- ` line is appended, the file made with `### P1 - <Gaps of> (built)` first when missing; the phase directory
+ * then by phaseDirFor.
+ */
+export function phasePlace(input: PhaseInput, root: string, specifications: string, name: string, fs: PhaseFs): PhasePlace {
+  if (input.phases === null) {
+    const change = `docs/${specifications}/${name}`;
+    const body = phasesBody(input.text);
+    return { kind: "place", change, dir: "P1", phases: body === null ? null : `${change}/phases.md`, write: body };
+  }
+  const named = input.phases.replaceAll("\\", "/").replace(/^\.\//, "");
+  const phases = isAbsolutePath(named) ? relativeTo(root, named) : named;
+  if (phases === null || !phases.includes("/")) return { kind: "refused", message: `the phases file lies in no change of the repository: ${input.phases}` };
+  const change = phases.slice(0, phases.lastIndexOf("/"));
+  const absChange = `${root}/${change}`;
+  const open = openRun(absChange, fs);
+  if (open !== null) return { kind: "refused", message: `the run is still open: ${relativeTo(root, open) ?? open}` };
+  const read = fs.readText(`${root}/${phases}`);
+  if (read === null && input.gapsOf === null) return { kind: "refused", message: `cannot read the phases file: ${input.phases}` };
+  let text = read ?? "";
+  let write: string | null = null;
+  if (input.gapsOf !== null && firstUnbuilt(text) === null) {
+    if (read === null) text = `### P1 - ${input.gapsOf} (built)\n`;
+    const next = highestPhase(absChange, text, fs) + 1;
+    text = `${text.replace(/\n*$/, "")}\n\n### P${next} - ${input.goals[0] ?? "Gaps"}\n\n${input.goals.map((goal) => `- ${goal}\n`).join("")}`;
+    write = text;
+  }
+  return { kind: "place", change, dir: phaseDirFor(absChange, text, fs), phases, write };
+}

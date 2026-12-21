@@ -2,19 +2,27 @@
 # spec-check.sh <spec.md>
 #
 # Structural check of one specification file, no model involved.
+# A line `Phases: <path>` between the title and the first section names the
+# phases file of a change split into phases (`phases.md` of the change): a
+# relative path lies under the work tree root of the spec's directory (its
+# directory outside a repository). That file is checked too: every `###` line
+# outside a code block is a heading `### P<n> - <title>`, ` (built)` optionally
+# appended, numbered from P1 without gaps, at least one; code blocks closed.
 #   stdout : "PASS", or one line per problem:
 #              "FAIL: line <n>: <problem>"   a structural defect
+#              "FAIL: line <n> of <phases file>: <problem>"
+#                                            one of the phases file
 #              "OPEN: line <n>: <text>"      a line carrying the gap marker [?];
 #                                            in backticks, with no "?" behind
 #                                            it, it is a mention
 #   exit   : 0 pass, 1 problems found, 2 bad usage or unreadable file
-# Dependencies: bash 3.2+ only.
+# Dependencies: bash 3.2+; git when the spec lies in a repository.
 
 set -u
 set -f # a token of a spec line must never glob against the filesystem
 
 # Section headings in template order.
-SECTIONS=("Goal" "Requirements" "Out of scope" "Must not change" "Decisions" "Contracts" "Constraints" "Tests" "Root cause" "Code" "Phases")
+SECTIONS=("Goal" "Requirements" "Out of scope" "Must not change" "Decisions" "Contracts" "Constraints" "Tests" "Root cause" "Code")
 # The first MANDATORY entries of SECTIONS must exist in every spec.
 MANDATORY=3
 
@@ -43,6 +51,7 @@ sub_re='^[[:space:]]+- R([0-9]+)[.]([0-9]+): [^[:space:]]'
 sub_like_re='^[[:space:]]+- R[0-9]+[.]'
 phase_re='^### P([0-9]+) - [^[:space:]]'
 h3_re='^###'
+phases_line_re='^Phases:[[:space:]]*(.*[^[:space:]])[[:space:]]*$'
 # directory/.../name.ext, the extension starting with a letter so "1/2.5" passes.
 path_re='^(~|\.{1,2})?/?([A-Za-z0-9_.@-]+/)+[A-Za-z0-9_.-]*\.[A-Za-z][A-Za-z0-9]*$'
 # A line of Code: a path, what is there today, the R ids.
@@ -67,7 +76,8 @@ in_fence=0
 next_r=1
 next_s=1
 next_d=1
-next_p=1
+phases_path=""
+phases_at=0
 req_line=0
 dec_line=0
 
@@ -96,8 +106,7 @@ while IFS= read -r line || [ -n "$line" ]; do
   if [[ "$line" =~ $fence_re ]]; then
     if [ "$in_fence" -eq 0 ]; then
       in_fence=1
-      # Phases is copied verbatim from the intent file: the spec rules do not apply to it.
-      [ "$section" = "Contracts" ] || [ "$section" = "Phases" ] || fail "$n" "code block outside Contracts"
+      [ "$section" = "Contracts" ] || fail "$n" "code block outside Contracts"
     else
       in_fence=0
     fi
@@ -147,15 +156,15 @@ while IFS= read -r line || [ -n "$line" ]; do
 
   section_has_content=1
 
-  # Phases is copied verbatim from the intent file: only its phase headings are checked.
-  if [ "$section" = "Phases" ]; then
-    if [[ "$line" =~ $h3_re ]]; then
-      if [[ "$line" =~ $phase_re ]]; then
-        [ "${BASH_REMATCH[1]}" = "$next_p" ] || fail "$n" "expected P$next_p, found P${BASH_REMATCH[1]}: number from 1 without gaps"
-        next_p=$((10#${BASH_REMATCH[1]} + 1))
-      else
-        fail "$n" "phase heading must be '### P<n> - <title>'"
-      fi
+  # The phases file of a split change: its path, never a fact of the spec.
+  if [[ "$line" =~ $phases_line_re ]]; then
+    if [ -n "$section" ]; then
+      fail "$n" "the 'Phases: <path>' line belongs under the title, above the first section"
+    elif [ -n "$phases_path" ]; then
+      fail "$n" "the 'Phases: <path>' line appears twice"
+    else
+      phases_path="${BASH_REMATCH[1]}"
+      phases_at=$n
     fi
     continue
   fi
@@ -248,6 +257,50 @@ if [ "$req_line" -gt 0 ] && [ "$next_r" -eq 1 ]; then
 fi
 if [ "$dec_line" -gt 0 ] && [ "$next_d" -eq 1 ]; then
   fail "$dec_line" "Decisions holds no '- D1: ' item"
+fi
+
+# The phases file: only its phase headings and code blocks are checked.
+if [ -n "$phases_path" ]; then
+  phases_file="${phases_path//\\//}"
+  case "$phases_file" in
+  /* | [A-Za-z]:*) ;;
+  *)
+    spec_dir="${file%/*}"
+    [ "$spec_dir" = "$file" ] && spec_dir="."
+    base="$(git -C "$spec_dir" rev-parse --show-toplevel 2>/dev/null || (cd "$spec_dir" && pwd))"
+    phases_file="$base/${phases_file#./}"
+    ;;
+  esac
+  if [ ! -r "$phases_file" ] || [ ! -f "$phases_file" ]; then
+    fail "$phases_at" "cannot read the phases file '$phases_path'"
+  else
+    pfail() {
+      echo "FAIL: line $1 of $phases_path: $2"
+      problems=$((problems + 1))
+    }
+    m=0
+    p_fence=0
+    next_p=1
+    while IFS= read -r line || [ -n "$line" ]; do
+      m=$((m + 1))
+      line="${line%$'\r'}"
+      if [[ "$line" =~ $fence_re ]]; then
+        p_fence=$((1 - p_fence))
+        continue
+      fi
+      [ "$p_fence" -eq 1 ] && continue
+      if [[ "$line" =~ $h3_re ]]; then
+        if [[ "$line" =~ $phase_re ]]; then
+          [ "${BASH_REMATCH[1]}" = "$next_p" ] || pfail "$m" "expected P$next_p, found P${BASH_REMATCH[1]}: number from 1 without gaps"
+          next_p=$((10#${BASH_REMATCH[1]} + 1))
+        else
+          pfail "$m" "phase heading must be '### P<n> - <title>'"
+        fi
+      fi
+    done <"$phases_file"
+    [ "$p_fence" -eq 0 ] || pfail "$m" "code block never closed"
+    [ "$next_p" -gt 1 ] || pfail 1 "holds no '### P1 - <title>' heading"
+  fi
 fi
 
 if [ "$problems" -eq 0 ]; then

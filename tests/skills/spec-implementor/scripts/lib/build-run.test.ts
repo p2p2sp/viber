@@ -7,62 +7,62 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { planArgument, runBuild } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-run.ts";
-import { fakeFs, fakeGh, fakeGit, NAME, OWNED, ROOT, WORK } from "../../../../fake-ports.ts";
+import { fakeFs, fakeGh, fakeGit, NAME, OWNED, PHASES, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
-function archived(yaml: string | null, runs: string, specifications: string) {
-  const fs = fakeFs({ [`${ROOT}/plan.md`]: `Spec: docs/${runs}/run1/spec.md\n\n# Plan\n`, [`${ROOT}/docs/${specifications}/run1/spec.md`]: "spec" });
-  if (yaml !== null) fs.writeText(`${ROOT}/.claude/viber.yml`, yaml);
-  const git = fakeGit([`docs/${runs}/run1/outcome.md`]);
-  return runBuild(["plan.md", "start", "s1"], ROOT, { fs, git, gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
-}
-
-// Changed on purpose: `start` takes the record id (R1), so every start call of these tests hands one.
+// Changed on purpose: a run is closed in its phase directory, no longer archived: the refusal of an unfinished archive commit is gone.
 describe("runBuild", () => {
-  it("reads directories from <root>/.claude/viber.yml", () => {
-    assert.deepEqual(archived("directories:\n  runs: open-runs\n  specifications: done\n", "open-runs", "done"), {
-      stdout: "",
-      stderr: "build.sh: the run is archived at docs/done/run1, the archive commit did not finish: commit docs/open-runs/run1 and docs/done/run1\n",
-      exit: 2,
-    });
+  it("a call on a phase directory holding outcome.md and no work/state.json: the run is closed, nothing is written", () => {
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${SPEC_DIR}/spec.md`]: "spec", [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n" });
+    const before = new Map(fs.files);
+    for (const argv of [["plan.md", "start", "s1"], ["plan.md", "T1.coder.1", "DONE"]]) {
+      const result = runBuild(argv, ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
+      assert.deepEqual(result, { stdout: "", stderr: "build.sh: the run is closed: docs/specs/run1/P1/outcome.md\n", exit: 2 });
+    }
+    assert.deepEqual(fs.files, before);
   });
 
-  it("no config: the default directories", () => {
-    assert.equal(archived(null, "_specs", "specs").stderr, "build.sh: the run is archived at docs/specs/run1, the archive commit did not finish: commit docs/_specs/run1 and docs/specs/run1\n");
-    assert.equal(archived(null, "open-runs", "done").stderr, `build.sh: cannot read the spec ${ROOT}/docs/open-runs/run1/spec.md\n`);
+  it("start copies the plan to work/plan.md and commits the phase directory with the phases file the spec names", () => {
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${SPEC_DIR}/spec.md`]: "# S\n\nPhases: docs/specs/run1/phases.md\n", [PHASES]: "### P1 - One\n" });
+    const git = fakeGit([]);
+    assert.equal(runBuild(["plan.md", "start", "s1"], ROOT, { fs, git, gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } }).exit, 0);
+    assert.equal(fs.readText(`${WORK}/plan.md`), PLAN);
+    assert.equal(fs.exists(`${SPEC_DIR}/plan.md`), false);
+    assert.equal(git.commits[0].message, "chore(viber): start run1/P1");
+    assert.deepEqual(git.commits[0].paths.slice(0, 2), ["docs/specs/run1/P1", "docs/specs/run1/phases.md"]);
   });
 
   // The skill is handed the landed plan's lines as its argument: the plan is the path of their `Plan:` line.
   it("reads the plan path from a 'Plan:' line of the argument", () => {
     const run = (plan: string) => {
-      const fs = fakeFs({ [`${ROOT}/plan.md`]: "Spec: docs/_specs/run1/spec.md\n\n# Plan\n", [`${ROOT}/docs/specs/run1/spec.md`]: "spec" });
-      return runBuild([plan, "start", "s1"], ROOT, { fs, git: fakeGit(["docs/_specs/run1/outcome.md"]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } }).stderr;
+      const fs = fakeFs({ [`${ROOT}/plan.md`]: "Spec: docs/specs/run1/P1/spec.md\n\n# Plan\n", [`${ROOT}/docs/specs/run1/spec.md`]: "spec" });
+      return runBuild([plan, "start", "s1"], ROOT, { fs, git: fakeGit(["docs/specs/run1/P1/outcome.md"]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } }).stderr;
     };
     const read = run("plan.md");
-    assert.equal(run("Spec: docs/_specs/run1/spec.md Plan: plan.md Issue: #7"), read);
-    assert.equal(run("Spec: docs/_specs/run1/spec.md\nPlan: plan.md\nIssue: #7"), read);
+    assert.equal(run("Spec: docs/specs/run1/P1/spec.md Plan: plan.md Issue: #7"), read);
+    assert.equal(run("Spec: docs/specs/run1/P1/spec.md\nPlan: plan.md\nIssue: #7"), read);
   });
 
   // A session once passed the spec and plan paths bare, with no field: the plan is the word holding a `Spec:` line.
   it("reads the plan from bare paths with no 'Plan:' field", () => {
-    const fs = fakeFs({ [`${ROOT}/plan.md`]: "Spec: docs/_specs/run1/spec.md\n\n# Plan\n", [`${ROOT}/docs/_specs/run1/spec.md`]: "spec" });
-    const result = runBuild(["docs/_specs/run1/spec.md plan.md", "start", "s1"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: "Spec: docs/specs/run1/P1/spec.md\n\n# Plan\n", [`${ROOT}/docs/specs/run1/P1/spec.md`]: "spec" });
+    const result = runBuild(["docs/specs/run1/P1/spec.md plan.md", "start", "s1"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
     assert.doesNotMatch(result.stderr, /cannot read the plan|no landed plan/);
   });
 
   it("keeps the whole argument when it reads as a file, though it holds ' Plan:'", () => {
-    const fs = fakeFs({ [`${ROOT}/My Plan: v2/plan.md`]: "Spec: docs/_specs/run1/spec.md\n\n# Plan\n" });
+    const fs = fakeFs({ [`${ROOT}/My Plan: v2/plan.md`]: "Spec: docs/specs/run1/P1/spec.md\n\n# Plan\n" });
     const result = runBuild(["My Plan: v2/plan.md", "start", "s1"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
     assert.doesNotMatch(result.stderr, /cannot read the plan/);
   });
 });
 
-const PLAN = "Spec: docs/_specs/run1/spec.md\n\n# Plan\n\n## Tasks\n\n### T1 - one\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: none (shape)\nTests: none\nSeam: none\nDoD:\n- it works (R1)\nVerify: true\n";
+const PLAN = "Spec: docs/specs/run1/P1/spec.md\n\n# Plan\n\n## Tasks\n\n### T1 - one\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: none (shape)\nTests: none\nSeam: none\nDoD:\n- it works (R1)\nVerify: true\n";
 const STATE = `${WORK}/state.json`;
 const KEPT = `${ROOT}/.temp/viber/${NAME}/record.json`;
 const recordOf = (id: string): string => `${ROOT}/.temp/viber/records/${id}`;
 
 function started(argv: string[], extra: Record<string, string> = {}) {
-  const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${ROOT}/docs/_specs/run1/spec.md`]: "spec", ...extra });
+  const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${ROOT}/docs/specs/run1/P1/spec.md`]: "spec", ...extra });
   const result = runBuild(argv, ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
   return { fs, result };
 }
@@ -70,7 +70,7 @@ function started(argv: string[], extra: Record<string, string> = {}) {
 describe("a decision record whose commit on start was refused", () => {
   it("is taken by the close commit of the files the tasks left: the plan names it, no agent wrote it", () => {
     const plan = `${PLAN.replace("TDD: none (shape)", "TDD: none (no-runtime)")}`.replace("# Plan\n", "# Plan\n\nADR: .temp/viber/run1/adr/0001-x.md\n");
-    const fs = fakeFs({ [`${ROOT}/plan.md`]: plan, [`${ROOT}/docs/_specs/run1/spec.md`]: "spec", [`${ROOT}/.temp/viber/run1/adr/0001-x.md`]: "# X\n", [`${ROOT}/src/a.ts`]: "a" });
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: plan, [`${ROOT}/docs/specs/run1/P1/spec.md`]: "spec", [`${ROOT}/.temp/viber/run1/adr/0001-x.md`]: "# X\n", [`${ROOT}/src/a.ts`]: "a" });
     // Clean at the start, so `before` is empty: the start itself moves the record in.
     const git = fakeGit([]);
     fs.move = ((move) => (from: string, to: string) => (git.dirtyPaths.push("docs/adr/0001-x.md", "docs/adr/stray.md"), move(from, to)))(fs.move);
@@ -133,7 +133,7 @@ describe("start and the record id", () => {
   });
 
   it("R3.3: a start whose record cannot be written exits 2 with one stderr line and leaves no state.json", () => {
-    const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${ROOT}/docs/_specs/run1/spec.md`]: "spec" });
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${ROOT}/docs/specs/run1/P1/spec.md`]: "spec" });
     const write = fs.writeText;
     fs.writeText = (path, text) => !path.startsWith(`${ROOT}/.temp/viber/records/`) && write(path, text);
     const result = runBuild(["plan.md", "start", "s1"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
@@ -144,7 +144,7 @@ describe("start and the record id", () => {
 
 describe("a call after the start works on the record it can read", () => {
   const later = (damage: (fs: ReturnType<typeof fakeFs>) => void) => {
-    const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${ROOT}/docs/_specs/run1/spec.md`]: "spec" });
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${ROOT}/docs/specs/run1/P1/spec.md`]: "spec" });
     const ports = { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } };
     assert.equal(runBuild(["plan.md", "start", "s1"], ROOT, ports).exit, 0);
     damage(fs);
@@ -168,7 +168,7 @@ describe("a call after the start works on the record it can read", () => {
 
 describe("planArgument", () => {
   it("an argument with no 'Plan:' field is the path itself", () => {
-    assert.equal(planArgument("docs/_specs/run1/plan.md"), "docs/_specs/run1/plan.md");
+    assert.equal(planArgument("docs/specs/run1/P1/work/plan.md"), "docs/specs/run1/P1/work/plan.md");
   });
 
   it("a Windows path in the field is kept whole, its drive colon is no field", () => {

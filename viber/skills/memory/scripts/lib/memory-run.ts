@@ -205,7 +205,7 @@ function prepare(root: string, cwd: string, args: string[]): string[] {
   fs.mkdirSync(`${root}/${work}`, { recursive: true });
   fs.writeFileSync(`${root}/${work}/orphans.txt`, orphans(root, status).map((line) => `${line}\n`).join(""));
   if (mode === "rewrite") for (const path of committedBelow(root, dirs)) fs.rmSync(`${root}/${path}`, { force: true });
-  // The archive of finished runs and the ADR records, each named only when it exists.
+  // The specifications directory (finished and open runs) and the ADR records, each named only when it exists.
   const specsLine = dirLine("specs", `${root}/docs/${directoriesOf(readOrNull(configPath(root))).specifications}`);
   const adrLine = dirLine("adr", `${root}/docs/adr`);
   const rootStep = rootNew || rootRewrite;

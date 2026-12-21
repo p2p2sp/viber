@@ -55,7 +55,7 @@ The rules for the quality of a `DoD` clause already exist:
 - `viber/agents/plan-reviewer.md`, the `DoD` check: holds a plan to the same. A clause that needs another task's work or restates the title is a finding.
 - The same file, the `Critical only` section: "a clause that proves nothing" is a problem to report.
 
-No evidence shows these rules fail. The plan and the review reports are removed when a run is archived, so no archived build shows the quality of its clauses.
+No evidence shows these rules fail. The plan and the review reports are removed when a run is closed, so no closed build shows the quality of its clauses.
 
 No prompt was changed. A new rule for `DoD` is decided by the data of this file: the number of findings of kind `DoD` in the `Critical by kind` lines.
 

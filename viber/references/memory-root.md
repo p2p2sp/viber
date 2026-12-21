@@ -3,7 +3,7 @@
 `claude-md-root.md` and `claude-md-nodes.md` are beside this file. Read `claude-md-root.md` first. Of `claude-md-nodes.md` read the Couplings section only, and write no coupling it finds guarded by a test. No `target:` in this brief: nodes and sections are not yours.
 
 - No `root: rewrite`: `repo:` has no root `CLAUDE.md`. Create it by `claude-md-root.md`. Read every record under `adr:` and no `spec.md` or `outcome.md`: a trap of the root may come from an ADR record, by the rules of the Proof section of `memory-editor`.
-- `root: rewrite`: the root `CLAUDE.md` exists, all of it in HEAD. Write it anew by `claude-md-root.md` and settle every sentence of the old one, by the Proof section of `memory-editor` (its documents: `specs:`, `adr:`), the first rule that fits:
+- `root: rewrite`: the root `CLAUDE.md` exists, all of it in HEAD. Write it anew by `claude-md-root.md` and settle every sentence of the old one, by the Proof section of `memory-editor` (its documents: the finished runs of the specifications directory `specs:`, the records of `adr:`), the first rule that fits:
   - An item 1 to 6 of Contents: it stays, corrected to what the project's scripts and configuration hold, a quiet flag of `claude-md-root.md` kept or added.
   - The code contradicts it, the Never section forbids it, or it states a guarded coupling: cut it, no line in `note:`.
   - Proven, and every file it concerns lies in one directory below the root: cut it and write `move: <dir> | <sentence>` to `note:`, `<dir>` the deepest such directory, repo-relative.

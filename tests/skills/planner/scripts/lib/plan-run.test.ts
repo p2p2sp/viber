@@ -297,4 +297,19 @@ describe("plan.sh paths", () => {
     assert.equal(result.stdout.split("\n")[0], `draft: ${ROOT}/.temp/viber/run1/plan-draft.md`);
     assert.deepEqual(removed, [`${ROOT}/.temp/viber/run1/adr`, `${ROOT}/.temp/viber/run1/plan-draft.md`]);
   });
+
+  // A phase directory names no run alone: every change has a P1.
+  it("keys the work directory of a spec in a phase directory by its change and phase, and names the phases file", () => {
+    const paths = (spec: string, text: string): string[] =>
+      runPlan(["paths", spec], ROOT, {
+        fs: { readText: (path) => (path === spec ? text : null), writeText: () => true, list: () => [], remove: () => {} },
+        tree: { root: () => ROOT, files: () => [] },
+        clock: { now: () => new Date(0) },
+      }).stdout.split("\n");
+    const unsplit = paths(`${ROOT}/docs/specs/2026_x/P2-2/spec.md`, "# S\n\n## Requirements\n\n- R1: x\n");
+    assert.equal(unsplit[0], `draft: ${ROOT}/.temp/viber/2026_x-P2-2/plan-draft.md`);
+    assert.equal(unsplit[4], `phases: ${ROOT}/docs/specs/2026_x/phases.md`);
+    const named = paths(`${ROOT}/docs/specs/2026_x/P1/spec.md`, "# S\n\nPhases: docs\\specs\\other\\phases.md\n\n## Requirements\n\n- R1: x\n");
+    assert.equal(named[4], `phases: ${ROOT}/docs/specs/other/phases.md`);
+  });
 });

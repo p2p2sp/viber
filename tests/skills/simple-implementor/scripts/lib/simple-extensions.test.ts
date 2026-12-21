@@ -13,7 +13,7 @@ import { fakeFs, fakeGit, ROOT } from "../../../../fake-ports.ts";
 
 const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
-const OUTCOME = "docs/specs/2026-11-28-15-04-05_only/outcome.md";
+const OUTCOME = "docs/specs/2026-11-28-15-04-05_only/P1/outcome.md";
 const agent = (name: string): Record<string, string> => ({ [`${ROOT}/.claude/agents/${name}.md`]: "agent\n" });
 
 /** A one-stage run with nothing dirty at start unless `before`; `close` runs it up to the return of the review, which finds nothing to fix and no change, so no writer is sent. */
@@ -145,17 +145,17 @@ describe("runSimple extensions", () => {
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Notes\n\n- tests \| stopped by the user\n- extension first \| stopped by the user\n- extension second \| stopped by the user\n$/);
   });
 
-  // Changed on purpose: the stop is a gap the outcome notes, so END ends on the gaps line and the intent command.
-  it("a run whose only stop was an extension closes in full: the note stands before ## Phases, the phase is marked built, the gaps line, no unfinished line", () => {
+  // Changed on purpose: the stop is a gap the outcome notes, so END ends on the gaps line and the intent command; the phases live in phases.md, the outcome names it.
+  it("a run whose only stop was an extension closes in full: the note stands under ## Notes, the phase is marked built in phases.md, the gaps line, no unfinished line", () => {
     const plan = "Facts.\n\n## Phases\n\n### P1 - One\n\n## 1. Only\n";
     const { fs, call, close } = run("build:\n  extensions:\n    help-builder:\n", { ...agent("help-builder"), [PLAN]: plan });
     close();
     call("ext.help-builder.4", "STOPPED");
-    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\n## Notes\n\n- extension help-builder \| stopped by the user\n\n## Phases\n/);
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\n## Notes\n\n- extension help-builder \| stopped by the user\n$/);
     call("finalize.5", "DONE");
     const end = call("commit.6", "DONE");
     const outcome = fs.readText(`${ROOT}/${OUTCOME}`) ?? "";
-    assert.match(outcome, /### P1 - One \(built\)/);
+    assert.match(fs.readText(`${ROOT}/docs/specs/2026-11-28-15-04-05_only/phases.md`) ?? "", /### P1 - One \(built\)/);
     assert.doesNotMatch(outcome, /## Unfinished/);
     assert.doesNotMatch(end, /did not finish/);
     assert.ok(end.trimEnd().endsWith(`${GAPS_LINE}\n/viber:intent ${OUTCOME}`));

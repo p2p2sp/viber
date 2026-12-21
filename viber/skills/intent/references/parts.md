@@ -7,4 +7,4 @@ Propose in one more round a split into parts, each of at most 10 behaviours.
 - Every behaviour belongs to exactly one part; every fact shared by parts is marked shared. Nothing later repairs the split.
 - The user rejects the split: there are no parts.
 - Every decision, edge case and limit belongs to the part it shapes, or is shared.
-- With parts, the shared understanding lists each part (number, title, its behaviours and settled facts) and the shared facts.
+- With parts, the shared understanding lists each part (number, title, its behaviours and settled facts) and the shared facts. They become the change's phases file (`phases.md` beside its phase directories), the one place every later phase reads them from: the spec skill or the short plan writes it.

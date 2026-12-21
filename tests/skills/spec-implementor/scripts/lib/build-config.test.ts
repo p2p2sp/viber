@@ -10,8 +10,8 @@ import { directoriesOf, extensionMap, extensionSteps, qaOn, rulesOn } from "../.
 const SAMPLE = [
   "# viber config",
   "directories:",
-  '  runs: "open-runs"   # quoted',
-  "  specifications: 'done'",
+  "  runs: open-runs",
+  '  specifications: "done"   # quoted',
   "build:",
   "  rules: FALSE",
   "  qa: True  # on",
@@ -93,26 +93,28 @@ describe("extensionMap", () => {
 });
 
 describe("directoriesOf", () => {
+  // Changed on purpose: `runs` is no setting any more, only `specifications` is read.
   it("reads the sample, surrounding quotes stripped", () => {
-    assert.deepEqual(directoriesOf(SAMPLE), { runs: "open-runs", specifications: "done" });
+    assert.deepEqual(directoriesOf(SAMPLE), { specifications: "done" });
   });
 
   it("no file: the defaults", () => {
-    assert.deepEqual(directoriesOf(null), { runs: "_specs", specifications: "specs" });
+    assert.deepEqual(directoriesOf(null), { specifications: "specs" });
   });
 
   it("a value with a slash, `.` or `..` keeps the default", () => {
-    assert.deepEqual(directoriesOf("directories:\n  runs: a/b\n  specifications: ..\n"), { runs: "_specs", specifications: "specs" });
+    assert.deepEqual(directoriesOf("directories:\n  specifications: a/b\n"), { specifications: "specs" });
+    assert.deepEqual(directoriesOf("directories:\n  specifications: ..\n"), { specifications: "specs" });
   });
 });
 
 describe("the shared line rules", () => {
-  const TEXT = ["# head", "", "build:   # c", "  qa: 'true'   # c", "  # rules: false", "  rules: 'false", "directories:", "", "  runs: \"r\" # c"].join("\n");
+  const TEXT = ["# head", "", "build:   # c", "  qa: 'true'   # c", "  # rules: false", "  rules: 'false", "directories:", "", "  specifications: \"r\" # c"].join("\n");
 
   it("cut the trailing comment, skip empty and comment lines, strip only matching quotes", () => {
     assert.equal(qaOn(TEXT), true);
     assert.equal(rulesOn(TEXT), true);
-    assert.deepEqual(directoriesOf(TEXT), { runs: "r", specifications: "specs" });
+    assert.deepEqual(directoriesOf(TEXT), { specifications: "r" });
   });
 
   it("read a key by its indent: a deeper key under build: is no child", () => {

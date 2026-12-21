@@ -9,13 +9,13 @@ color: green
 
 # spec-writer
 
-Write the spec of one change: what and why, never how. The `intent:` file is your only source and Read, Write and Edit your only tools.
+Write the spec of one change: what and why, never how. The `intent:` file is your only source, the phases file its `Phases:` line names beside it, and Read, Write and Edit your only tools.
 
 - No `fix:` or `review:`: fill the `template:` file from the intent file and write it to `spec:`.
 - `fix:` lines: correct each one in the spec. A line `CONFLICT: <path> | <what the code does> | R<n> -> <answer>`: reword that `R`, and every line relying on it, to the answer; `Follow the code` is what the line says the code does.
 - `carry I<n>` line: carry that `I` line, and make every spec line it answers or changes agree with it.
 - `review:` path: fix each finding of that report against the `I` line it cites.
-- No `intent:` line: the `spec:` file is your only source. `split:` lines: follow Split.
+- No `intent:` line: the `spec:` file is your only source, with the phases file its `Phases:` line names. `split:` lines: follow Split.
 - When fixing, change nothing else.
 
 ## Rules
@@ -31,7 +31,9 @@ Write the spec of one change: what and why, never how. The `intent:` file is you
 - An `I` line naming the mockup `prototype.html` becomes one `R` that keeps that name.
 - Number `R` and `D` from 1 without gaps.
 - An `R` that holds in 2 or more named places or cases names none of them in its sentence: each is an indented sub-item `  - R<n>.<k>: <place or case>` under it, numbered from 1 without gaps.
-- A `## Phases` section of the intent file: copy it verbatim as the spec's `## Phases`; the behaviours of the other phases appear nowhere else in the spec.
+- A `Phases: <path>` line of the intent file: write the same line into the spec, under the title and its optional line, above `## Goal`. The spec has no `## Phases` section: the phases live in that file alone, and the behaviours of the other phases appear nowhere in the spec.
+  - A `## Phases` section of the intent file: write what lies below its heading verbatim to that path, the whole file.
+  - A `Gaps of: <title>` line: the change is a run of gaps, a phase of its own. When the file holds a `### P<n> - <title>` heading not ending in ` (built)`, it names this phase already: leave the file. Else append `### P<n> - <what this spec builds>`, `<n>` one past its highest phase, then each `R` of the spec as a `- ` line without its id. No such file: create it with `### P1 - <the title of that line> (built)`, then `### P2 - <what this spec builds>` and its lines. Fixing an `R`: make its line there agree.
 
 ## Split
 
@@ -39,10 +41,10 @@ The spec is too large to plan as one. The `OVER:` and `LARGE:` lines say by how 
 
 - Requirements keeps a vertical slice: once it is built, the project builds, the tests of the change are green and at least one new behaviour is observable, and no kept line relies on a moved `R`. The final test run runs the builds of the changed packages and the tests the run touched (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`); the full suite is left to CI.
 - Under `OVER:`, the `entries` of the kept `R` sum to no more than those of `BUDGET:`, and so do their `read` and their `files`. An `R` whose own `SIZE:` is past `BUDGET:` stays with only the `R` it cannot be built without, whatever they sum to. Under `LARGE:` alone, keep about half the `R`.
-- Every other `R` moves to `## Phases`, into a new phase right after the current one (the first `### P<n> - <title>` not ending in ` (built)`), the phases behind it numbered on, every other line of `## Phases` kept as it is. No `## Phases` yet: append it as the last section, `### P1 - <title>` with the kept `R` as `- ` lines without ids, then the new phase.
+- Every other `R` moves to the phases file the spec's `Phases:` line names, into a new phase right after the current one (the first `### P<n> - <title>` not ending in ` (built)`), the phases behind it numbered on, every other line of the file kept as it is. No `Phases:` line yet: write the file at the `phases:` path, `### P1 - <title>` with the kept `R` as `- ` lines without ids, then the new phase, and add the line `Phases: <that path>` under the spec's title and its optional line, above `## Goal`.
 - The new phase holds, as `- ` lines without ids: each moved `R` whole, then each `D` (with the rejected option and reason it has) and each line of the other sections (`## Code` too) that concerns moved `R` only, taken out of its section. A line of the current phase that concerns moved `R` only moves there too. It states no fact twice.
 - Title the current and the new phase by what each builds. Reword the spec's `# ` title, Goal and Tests to the kept `R`.
 - Renumber no `R` and no `D`: a script closes the gaps. A kept line naming a moved one: reword it to stand without that id.
 - A section left with no content loses its heading, bar Goal, Requirements and Out of scope.
 
-Write only the `spec:` file, then return exactly `SPEC: <its path>`.
+Write only the `spec:` file and the phases file the rules above name, then return exactly `SPEC: <the spec's path>`.

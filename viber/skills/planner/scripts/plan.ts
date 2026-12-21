@@ -25,16 +25,26 @@
  *   reads  : the files named in argv (for `adr` and `drop` the `.md` files of <adr dir>), the tree's file list (tracked and
  *            untracked, ignored left out), for `maps` on a code map with a
  *            `gone` line the text of the tree's files, and for `check` and
- *            `land` the names in <work>/adr, for `split` <work>/split-before.md,
- *            <work> being <root>/.temp/viber/<the spec's directory name>.
+ *            `land` the names in <work>/adr, for `sizes` and `split` the
+ *            phases file the spec's `Phases: <path>` line names (a relative
+ *            path under the work tree root), for `split`
+ *            <work>/split-before.md and <work>/split-before-phases.md,
+ *            <work> being <root>/.temp/viber/<change>-<P dir> for a spec in a
+ *            phase directory (`<change>/P<n>[-<k>]/spec.md`), else
+ *            <root>/.temp/viber/<the spec's directory name>.
  *   writes : `land` only <plan>, its directories created; `sizes`
- *            <work>/split-before.md, a copy of <spec>; `split` <spec> and
- *            <code map>, in place; `paths` removes
+ *            <work>/split-before.md, a copy of <spec>, and
+ *            <work>/split-before-phases.md, a copy of its phases file
+ *            (removed when the spec names none or it is unreadable); `split`
+ *            <spec> and <code map>, in place, never the phases file; `paths` removes
  *            <work>/adr and <work>/plan-draft.md; `drop` removes the named
  *            files of <adr dir>.
  *   stdout :
  *     paths : `draft:`, `code-map:`, `tests-map:`, `review:`, each an absolute
- *             path under <work>/. On a spec holding a `- D<n>: ` item also
+ *             path under <work>/, then `phases: <path>`: the phases file the
+ *             spec's `Phases:` line names, absolute, or, with no such line,
+ *             `phases.md` of the change (beside the spec's phase directory),
+ *             where a split writes it. On a spec holding a `- D<n>: ` item also
  *             `adr: <work>/adr`, the directory the adr agent stages its
  *             decision records in, and `stamp: <yyyyMMddHHmmss>`, the local
  *             time that names them. Creates nothing; removes <work>/adr, the
@@ -59,8 +69,8 @@
  *             that file: an entry (a glob as the files it matches), a `met`
  *             or `conflict` line, or a `# <path or glob> | <why>` line, a
  *             path ending in `/` as every file below it. The maps, the files
- *             beside <spec> and a file past 1,000,000 characters are not
- *             searched. `FIX:` lines and nothing else:
+ *             beside <spec>, the phases file of <spec> (as for `paths`) and a
+ *             file past 1,000,000 characters are not searched. `FIX:` lines and nothing else:
  *             the mapper rewrites the map. Else
  *             `PASS`, or one `CONFLICT: <path> | <what the code does> | R<n>`
  *             line per `conflict | ...` entry of the code map (the code
@@ -87,30 +97,34 @@
  *             of the R's a split keeps may sum to: each limit of `maps` times
  *             the sum of the sizes over the entries of the map, rounded down,
  *             never under the limit. Nothing on a map naming no R. Saves
- *             <spec> as it is, before the writer splits it, for `split`.
+ *             <spec> and its phases file as they are, before the writer
+ *             splits it, for `split`.
  *             The ids of an entry are its last field that is nothing but
  *             `R<n>` and `R<n>.<k>` ids, separated by blanks or commas; a
  *             sub-item counts for its R, here and in `split`.
  *     split : makes whole a spec from which the spec writer moved R's into a
- *             later phase of `## Phases`. The R and D items still declared
- *             are numbered from 1 in their order, every `R<n>`/`D<n>` outside
- *             `## Phases` following (of a `## Code` line only those of its
- *             ids field); each code-map entry keeps the R's still
+ *             later phase of the phases file its `Phases: <path>` line names
+ *             (`### P<n> - <title>` headings outside code blocks, the shared
+ *             facts above the first). The R and D items still declared
+ *             are numbered from 1 in their order, every `R<n>`/`D<n>` of the
+ *             spec but its `Phases:` line following (of a `## Code` line only
+ *             those of its ids field); each code-map entry keeps the R's still
  *             declared, renumbered, and goes when none is left. Then `PASS`,
- *             `NOW: P<n> - <title>` (the first phase heading not ending in
- *             ` (built)`) and one `LATER: P<n> - <title>` line per phase
- *             after it, then one `WHOLE: <the text of that OVER: line>` line
+ *             `NOW: P<n> - <title>` (the first phase heading of the phases
+ *             file not ending in ` (built)`) and one `LATER: P<n> - <title>`
+ *             line per phase after it, then one `WHOLE: <the text of that OVER: line>` line
  *             per limit the cut maps are still past that one kept R breaks
  *             alone; or, past any other limit, the `OVER:` lines of `maps`,
  *             both files written all the same. Or `FIX:`
- *             lines, nothing written: Requirements holds no R item, an id is
- *             declared twice, `## Phases` holds no phase after the current
- *             one, `## Phases` lost or changed what it held in the spec
- *             `sizes` saved (its shared facts, a phase other than the
+ *             lines, nothing written: the spec holds no `Phases:` line, its
+ *             phases file is unreadable, Requirements holds no R item, an id is
+ *             declared twice, the phases file holds no phase after the current
+ *             one, the phases file lost or changed what it held when `sizes`
+ *             saved it (its shared facts, a phase other than the
  *             current one, a phase behind it only renumbered; one new
  *             unbuilt phase right after the current one, which stays
- *             unbuilt; nothing held on a saved spec with no unbuilt phase),
- *             or `line <n>` outside `## Phases` names an id that went
+ *             unbuilt; nothing held with no saved phases file or one with no
+ *             unbuilt phase), or `line <n>` of the spec names an id that went
  *             (an R the map still names or below the highest declared, a D
  *             below the highest declared). No saved spec: refused, exit 2.
  *             A second call changes nothing.

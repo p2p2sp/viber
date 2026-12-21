@@ -7,14 +7,14 @@
 import { orderOf } from "../../../planner/scripts/lib/plan-order.ts";
 import { parsePlan } from "../../../planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
-import { recordFile } from "../../../../scripts/lib/session-record.ts";
+import { phasesLine } from "../../../planner/scripts/lib/plan-split.ts";
+import { recordFile, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { landRecords, recordTargets } from "./build-adr.ts";
 import { BaseUnreadable, closeEvent, closeStep } from "./build-close.ts";
 import { beginRecord, readRecord } from "./build-record.ts";
-import { configPath, directoriesOf } from "./build-config.ts";
 import { cutTask, MOCKUP, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
-import { buildTimeLine, commitRun, freshClose, freshTask, inRepo, leftOf, rel, save, under, type Ctx, type State } from "./build-state.ts";
+import { buildTimeLine, commitRun, freshClose, freshTask, inRepo, leftOf, phasesRel, rel, runKey, runLabel, save, under, type Ctx, type State } from "./build-state.ts";
 import { dispatchReady, finishCommits, taskEvent, tasksInFlight } from "./build-tasks.ts";
 import type { Fs, Gh, Git } from "./ports.ts";
 
@@ -95,21 +95,19 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
   const issue = /^#?\d+$/.test(issueLine) ? issueLine.replace(/^#/, "") : /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+$/.test(issueLine) ? issueLine : null;
   const spec = isAbsolute(specLine[1]) ? specLine[1].replaceAll("\\", "/") : `${root}/${specLine[1].replace(/^\.\//, "")}`;
   const specDir = spec.slice(0, spec.lastIndexOf("/"));
-  // The run is named by the directory holding the spec, as the planner names its work files.
-  const name = specDir.slice(specDir.lastIndexOf("/") + 1);
+  // The run is keyed by its phase directory, `<change>-P<n>[-<k>]`, as the planner keys its work files.
+  const name = runKey(specDir);
   const work = `${specDir}/work`;
   // The lock names a process of this machine: it stays out of the run directory, which is committed.
   const lock = `${root}/.temp/viber/${name}/lock`;
-  // A run archived at its close left this place with its spec: the call writes nothing.
+  // A run closed at its end lost its work directory and kept its outcome: the call writes nothing.
+  const outcomePath = `${specDir}/outcome.md`;
+  if (fs.readText(outcomePath) !== null && fs.readText(`${work}/state.json`) === null) return refuse(`build.sh: the run is closed: ${relativeTo(root, outcomePath) ?? outcomePath}`);
   const specText = fs.readText(spec);
-  if (specText === null) {
-    // A call killed in the archive commit left no state to finish from: the line names what to commit.
-    const { runs, specifications } = directoriesOf(fs.readText(configPath(root)));
-    const [from, archive] = [`docs/${runs}/${name}`, `docs/${specifications}/${name}`];
-    if (specDir === `${root}/${from}` && fs.exists(`${root}/${archive}/spec.md`) && git.dirty(root, [from, archive]).length > 0)
-      return refuse(`build.sh: the run is archived at ${archive}, the archive commit did not finish: commit ${from} and ${archive}`);
-    return refuse(`build.sh: cannot read the spec ${spec}`);
-  }
+  if (specText === null) return refuse(`build.sh: cannot read the spec ${spec}`);
+  // The phases file of a split change, as the spec's `Phases:` line names it (absolute, or relative to the root).
+  const phasesNamed = phasesLine(specText)?.replaceAll("\\", "/") ?? null;
+  const phases = phasesNamed === null ? null : isAbsolute(phasesNamed) ? phasesNamed : `${root}/${phasesNamed.replace(/^\.\//, "")}`;
 
   if (!fs.lock(lock, LOCK_WAIT_MS)) return refuse(`build.sh: another call holds ${lock}`);
   try {
@@ -127,7 +125,8 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       if (refused !== null) return refuse(refused);
     }
 
-    const copy = `${specDir}/plan.md`;
+    // The plan as started lies in the work directory: removed with it at the end, read by a resume on another machine.
+    const copy = `${work}/plan.md`;
     if (starting && planPath !== copy && !fs.writeText(copy, landed)) return refuse(`build.sh: cannot write ${copy}`);
     const plan = parsePlan(fs.readText(copy) ?? landed);
     if (plan.tasks.length === 0) return refuse(`build.sh: ${arg} holds no task`);
@@ -138,6 +137,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       name,
       work,
       specDir,
+      phases,
       // A landed plan opens with the hand-off line, so its title is the first `# ` heading, not the first line.
       title: /^# +(\S.*?)\s*$/m.exec(landed)?.[1] ?? name,
       issue,
@@ -186,10 +186,11 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       const cut = readSpec(specText);
       const mockup = fs.exists(`${specDir}/${MOCKUP}`) ? rel(ctx, `${specDir}/${MOCKUP}`) : null;
       for (const task of plan.tasks) fs.writeText(`${work}/tasks/T${task.num}.md`, cutTask(task, plan.tasks, cut, mockup));
-      // The run directory is committed once, before the records: a state.json at HEAD means an earlier start committed it.
+      // The run directory is committed once, before the records, with the phases file: a state.json at HEAD means an earlier start committed it.
       const dir = rel(ctx, specDir);
       if (inRepo(ctx) && git.sizeAtHead(root, `${dir}/work/state.json`) === null) {
-        const done = commitRun(ctx, `chore(viber): start ${name}`, [dir], () => true);
+        const shared = phasesRel(ctx);
+        const done = commitRun(ctx, `chore(viber): start ${runLabel(specDir)}`, [dir, ...(shared === null || !fs.exists(phases ?? "") ? [] : [shared])], () => true);
         if (done.kind === "refused") ctx.state.close.notes.push(`- run directory | git refused the commit, ${dir} is left uncommitted`, ...under(done.output).slice(0, REFUSAL_LINES));
       }
       landRecords(ctx, landed);
@@ -219,9 +220,9 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
     // Timed once, as the run ends: a later call on a run kept outside the repository prints the same lines.
     if (!wasEnd && ctx.state.close.step === "end") ctx.state.close.end.unshift(...buildTimeLine(ctx.state.started, now()));
 
-    // A run closed inside the repository is cleaned and archived: a write would bring its work directory back.
-    const archived = ctx.state.close.step === "end" && inRepo(ctx);
-    if (!archived && !save(ctx)) return refuse(`build.sh: cannot write ${work}/state.json`);
+    // A run closed inside the repository has lost its work directory: a write would bring it back.
+    const closed = ctx.state.close.step === "end" && inRepo(ctx);
+    if (!closed && !save(ctx)) return refuse(`build.sh: cannot write ${work}/state.json`);
     return printed(ctx, listOf(ctx).filter((line) => !before.includes(line)));
   } catch (error) {
     if (error instanceof BaseUnreadable) return unreadable(error.message);

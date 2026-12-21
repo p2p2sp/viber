@@ -1,6 +1,6 @@
 # QA document formats
 
-Two documents per build, both in the build's own run directory: `qa.md`, which a person performs by hand, and `qa.e2e.md`, which an agent turns into Playwright tests.
+Two documents per build, both in the build's own phase directory (`docs/<specifications>/<change>/P<n>/`, beside `spec.md`): `qa.md`, which a person performs by hand, and `qa.e2e.md`, which an agent turns into Playwright tests.
 
 ## Scenario IDs
 

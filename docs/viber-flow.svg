@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 2850" width="1640" height="2850" role="img" aria-labelledby="svgTitle svgDesc">
   <title id="svgTitle">viber - from an idea to committed code</title>
-  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis. The interview ends in one of three paths. The full path writes a spec with the spec-writer and spec-reviewer agents, then a plan with two plan-mapper agents, the plan-writer and the plan-reviewer, and stops at the gate where you approve the plan. The short path writes a short plan, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the memory and rules writers. The direct path builds in the same session through implementor. The short and the direct path leave the change uncommitted. After the full path's gate, spec-implementor relays between a script and the agents: task-coder, task-reviewer and one commit per task, tasks in parallel where they share no file, a task past its fix rounds held while the rest goes on. The build closes with the final review, the final test run, the memory, rules and QA writers together, the project's own extension agents, the finalizer and the archive of the run, followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
+  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis. The interview ends in one of three paths. The full path writes a spec with the spec-writer and spec-reviewer agents, then a plan with two plan-mapper agents, the plan-writer and the plan-reviewer, and stops at the gate where you approve the plan. The short path writes a short plan, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the memory and rules writers. The direct path builds in the same session through implementor. The short and the direct path leave the change uncommitted. After the full path's gate, spec-implementor relays between a script and the agents: task-coder, task-reviewer and one commit per task, tasks in parallel where they share no file, a task past its fix rounds held while the rest goes on. The build closes with the final review, the final test run, the memory, rules and QA writers together, the project's own extension agents, the finalizer and the close of the run in its phase directory, followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
 
   <style>
     :root {
@@ -185,7 +185,7 @@
   <text x="64" y="750" class="desc">The spec-writer agent turns them into the spec; a script checks its sections.</text>
   <text x="64" y="768" class="desc">The spec-reviewer agent reviews it once against those facts; a FAIL is fixed.</text>
   <text x="64" y="792" class="desc-s">a gap the interview left comes back to you as a question</text>
-  <text x="64" y="814" class="mono">docs/_specs/&lt;stamp&gt;_&lt;slug&gt;/spec.md</text>
+  <text x="64" y="814" class="mono">docs/specs/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/spec.md</text>
 
   <path d="M340 828 L340 884" class="link l-a" marker-end="url(#ar-a)"/>
   <path d="M340 828 L340 884" class="flow l-a"/>
@@ -299,7 +299,7 @@
   <text x="534" y="1508" class="desc">A task starts once every task it runs after is done.</text>
   <text x="534" y="1530" class="desc-s">up to 5 agents at once · tasks that share a file run in turn</text>
   <text x="534" y="1548" class="desc-s">the run's state is committed as it goes: an interrupted build resumes, on any machine</text>
-  <text x="534" y="1570" class="mono">docs/_specs/&lt;stamp&gt;_&lt;slug&gt;/</text>
+  <text x="534" y="1570" class="mono">docs/specs/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/work/</text>
 
   <path d="M820 1584 L820 1640" class="link l-b" marker-end="url(#ar-b)"/>
   <path d="M820 1584 L820 1640" class="flow l-b"/>
@@ -355,8 +355,8 @@
   <text x="1304" y="1830" class="desc">The task stops, its findings go to</text>
   <text x="1304" y="1848" class="desc">the outcome. Tasks running after it</text>
   <text x="1304" y="1866" class="desc">are skipped, the rest of the plan goes on.</text>
-  <text x="1304" y="1888" class="desc-s">the run stays open, with no archive:</text>
-  <text x="1304" y="1904" class="desc-s">build the plan again to retry</text>
+  <text x="1304" y="1888" class="desc-s">the run closes, its phase unbuilt:</text>
+  <text x="1304" y="1904" class="desc-s">/viber:intent retries it in P&lt;n&gt;-2</text>
 
   <path d="M820 1966 L820 2032" class="link l-n" marker-end="url(#ar-n)"/>
   <path d="M820 1966 L820 2032" class="flow l-n"/>
@@ -444,9 +444,9 @@
   <path d="M820 2700 L820 2726" class="flow l-o"/>
 
   <rect x="560" y="2730" width="520" height="80" rx="10" class="done"/>
-  <text x="820" y="2754" class="ok-t" text-anchor="middle">archive - the finished run, in one commit</text>
+  <text x="820" y="2754" class="ok-t" text-anchor="middle">close - the finished run, in one commit</text>
   <text x="820" y="2774" class="desc-s" text-anchor="middle">keeps the spec, the outcome, the mockup and the QA documents</text>
-  <text x="820" y="2796" class="mono" text-anchor="middle">docs/_specs/&lt;stamp&gt;_&lt;slug&gt;/ → docs/specs/</text>
+  <text x="820" y="2796" class="mono" text-anchor="middle">work/ removed · docs/specs/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/ stays</text>
 
   <!-- ============ E2E ============ -->
   <path d="M1560 2367 L1566 2367 Q1584 2367 1584 2385 L1584 2610" class="link l-n" marker-end="url(#ar-n)"/>

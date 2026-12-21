@@ -2,6 +2,8 @@
 
 {{Optional. The change in a few words.}}
 
+Phases: {{Conditional, a change split into phases only: the path of its phases file, as the intent file's `Phases:` line gives it. The one line outside `## Code` that names a file.}}
+
 ## Goal
 
 {{2-4 sentences: the problem, who has it and why it matters. No description of the solution.}}
@@ -41,7 +43,3 @@
 ## Code
 
 - {{Conditional. One line per code place the intent file names: `<repo-relative path>[:<lines>] | <what is there today> | <ids of the R it concerns>`.}}
-
-## Phases
-
-{{Conditional, a change split into phases only: verbatim from the intent file.}}

@@ -22,10 +22,8 @@ build:
   #     parallel: true
   extensions:
 
-# The two directories under docs/: where an open run lives, and where the
-# archive of a finished one lands. Directory NAMES, not paths - a value with a
-# slash in it is ignored and the default stands. Both are read only from inside
-# this group.
+# The directory under docs/ holding the changes, one directory each, a phase
+# directory P<n> in it. A directory NAME, not a path - a value with a slash in
+# it is ignored and the default stands. Read only from inside this group.
 directories:
-  runs: _specs
   specifications: specs

@@ -7,7 +7,9 @@
 import { fileEntries } from "../../../planner/scripts/lib/plan-order.ts";
 import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
+import { phasesLine } from "../../../planner/scripts/lib/plan-split.ts";
 import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
 import type { Committed, Fs, Gh, Git } from "./ports.ts";
 
@@ -70,7 +72,7 @@ export interface Close {
   seen?: string[];
   /** Kept while the judgement of the run after the last repair round is awaited (step `test-judge`): `unseen` the failures sent to judge, `failing` every unjudged Critical line of that run, so a resume, whose start removes the work files, still has them. Absent: none awaited, or a state saved before it. */
   judging?: { unseen: string[]; failing: string[] };
-  /** True when a task is held or skipped: the run is summed up, never archived. */
+  /** True when a task is held or skipped: the run is summed up and closed with its phase left unbuilt. */
   partial: boolean;
   /** The Critical findings of the final review, kept until its fix returns. */
   found: string[];
@@ -112,12 +114,14 @@ export interface Block {
 
 export interface Ctx {
   root: string;
-  /** The name of the directory holding the spec. */
+  /** The run's key (runKey): `<change>-P<n>[-<k>]` for a spec in a phase directory, else the name of the directory holding the spec. */
   name: string;
-  /** `work/` in the run directory: the state and every work file of the build. */
+  /** `work/` in the run directory: the state, the plan as started and every work file of the build. */
   work: string;
-  /** The run directory: the one holding the spec. */
+  /** The run directory: the one holding the spec, the phase directory `P<n>[-<k>]` of its change. */
   specDir: string;
+  /** The phases file the spec's `Phases:` line names, absolute; null or absent for a change never split. */
+  phases?: string | null;
   title: string;
   /** The run's issue from the plan's `Issue:` line, as gh takes it (a number or an issue link); null with none. */
   issue: string | null;
@@ -148,7 +152,30 @@ export const runOf = (ctx: Ctx, num: number): TaskRun => ctx.state.tasks[String(
 /** A path of the tree as repo-relative, a drive letter compared ignoring case; any other path as it is. */
 export const rel = (ctx: Ctx, path: string): string => relativeTo(ctx.root, path) ?? path;
 
-/** True when the run directory lies in the repository: only then is it committed, and cleaned and archived at the close. */
+/**
+ * The run's key, the name of its .temp/viber/ directory and of its session record's owner: `<change>-<P dir>` for a
+ * run directory that is a phase directory (`P<n>` or `P<n>-<k>`) of a change, else the run directory's own name.
+ */
+export function runKey(specDir: string): string {
+  const parts = specDir.split("/");
+  const dir = parts[parts.length - 1];
+  return parts.length >= 2 && phaseDirOf(dir) !== null ? `${parts[parts.length - 2]}-${dir}` : dir;
+}
+
+/** The run as commit subjects name it: `<change>/<P dir>` for a phase directory of a change, else the run directory's name. */
+export function runLabel(specDir: string): string {
+  const parts = specDir.split("/");
+  const dir = parts[parts.length - 1];
+  return parts.length >= 2 && phaseDirOf(dir) !== null ? `${parts[parts.length - 2]}/${dir}` : dir;
+}
+
+/** The repo-relative path of the run's phases file when it lies in the repository; null with none. */
+export const phasesRel = (ctx: Ctx): string | null => (ctx.phases == null ? null : relativeTo(ctx.root, ctx.phases));
+
+/** True for a path the build answers for itself, never a file of the run's agents: one under the run directory, or its phases file. */
+export const buildOwn = (ctx: Ctx, path: string): boolean => path.startsWith(`${rel(ctx, ctx.specDir)}/`) || path === phasesRel(ctx);
+
+/** True when the run directory lies in the repository: only then is it committed, and cleaned and committed at the close. */
 export const inRepo = (ctx: Ctx): boolean => relativeTo(ctx.root, ctx.specDir) !== null;
 
 /** The paths under `paths` that differ from HEAD, none of `before`, the user's own, which the close neither measures, lists, restores, commits nor removes. A state with no `before` has none. */
@@ -157,10 +184,9 @@ export function ownDirty(ctx: Ctx, paths: string[]): string[] {
   return ctx.git.dirty(ctx.root, paths).filter((path) => !before.has(path));
 }
 
-/** The files that differ from HEAD and are the run's to answer for: none under the run directory or .temp/, none that differed at the first start. */
+/** The files that differ from HEAD and are the run's to answer for: none under the run directory or .temp/, not its phases file, none that differed at the first start. */
 export function leftOf(ctx: Ctx): string[] {
-  const own = `${rel(ctx, ctx.specDir)}/`;
-  return ownDirty(ctx, ["."]).filter((path) => !path.startsWith(own) && !path.startsWith(".temp/"));
+  return ownDirty(ctx, ["."]).filter((path) => !buildOwn(ctx, path) && !path.startsWith(".temp/"));
 }
 
 /**
@@ -195,12 +221,11 @@ export function runLeftOf(ctx: Ctx): string[] {
 
 /**
  * The lines END names the files left in the tree in (R15), worded by leftLines: the run's own paths, the files of `before`
- * the record holds or a `FILES:` line named, and every other dirty file. None names a file of the run directory or of .temp/.
- * Nothing is restored, committed or removed.
+ * the record holds or a `FILES:` line named, and every other dirty file. None names a file of the run directory, its phases
+ * file or a file of .temp/. Nothing is restored, committed or removed.
  */
 export function endLeftLines(ctx: Ctx): string[] {
-  const dir = `${rel(ctx, ctx.specDir)}/`;
-  const dirty = runDirty(ctx.git.dirty(ctx.root, ["."])).filter((path) => !path.startsWith(dir));
+  const dirty = runDirty(ctx.git.dirty(ctx.root, ["."])).filter((path) => !buildOwn(ctx, path));
   const { reported, own } = namedOf(ctx);
   return leftLines(dirty, ctx.state.before ?? [], reported, own);
 }
@@ -241,17 +266,17 @@ export const testLines = (lists: { notStarted?: string[]; judged?: string[] }): 
 
 export function renderOutcome(ctx: Ctx): string {
   // The issue travels in the outcome: the agent of the next phase reads it from there.
-  const issue = ctx.issue === null ? [] : ["", `Issue: ${/^\d+$/.test(ctx.issue) ? `#${ctx.issue}` : ctx.issue}`];
-  const out = [`# Outcome: ${ctx.title}`, ...issue, "", "## Tasks", ""];
+  const issue = ctx.issue === null ? [] : [`Issue: ${/^\d+$/.test(ctx.issue) ? `#${ctx.issue}` : ctx.issue}`];
+  // The phases file travels in the outcome by the spec's own line: the next phase's intent run reads it from there.
+  const named = phasesLine(ctx.fs.readText(`${ctx.specDir}/spec.md`) ?? "");
+  const head = [...issue, ...(named === null ? [] : [`Phases: ${named}`])];
+  const out = [`# Outcome: ${ctx.title}`, ...(head.length === 0 ? [] : ["", ...head]), "", "## Tasks", ""];
   for (const task of ctx.tasks) out.push(`- T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
   const noted = ctx.tasks.filter((task) => runOf(ctx, task.num).notes.length > 0);
   const closing = [...ctx.state.close.notes, ...testLines(ctx.state.close)];
   if (noted.length > 0 || closing.length > 0) out.push("", "## Notes");
   for (const task of noted) out.push("", `### T${task.num}`, "", ...runOf(ctx, task.num).notes);
   if (closing.length > 0) out.push("", "### Close", "", ...closing);
-  // The phase list travels in the outcome: the next phase's intent run reads it from there.
-  const phases = phasesOf(ctx.fs.readText(`${ctx.specDir}/spec.md`) ?? "");
-  if (phases !== null) out.push("", ...phases);
   return `${out.join("\n")}\n`;
 }
 
@@ -260,11 +285,11 @@ const PHASE_RE = /^### P\d+ - \S/;
 const BUILT = " (built)";
 
 /**
- * The lines of the `## Phases` section (`start`, its heading, up to `stop`, the
+ * The lines of the `## Phases` section of a plan (`start`, its heading, up to `stop`, the
  * next `## ` heading or the end), headings inside a code block skipped, with a
  * flag per line telling whether it lies inside a code block; null with none.
  */
-function phasesRange(lines: string[]): { start: number; stop: number; fenced: boolean[] } | null {
+function sectionRange(lines: string[]): { start: number; stop: number; fenced: boolean[] } | null {
   const fenced: boolean[] = [];
   let inFence = false;
   let start = -1;
@@ -280,10 +305,22 @@ function phasesRange(lines: string[]): { start: number; stop: number; fenced: bo
   return start < 0 ? null : { start, stop: lines.length, fenced };
 }
 
+/** The flag per line of a phases file telling whether it lies inside a code block. */
+function fencedLines(lines: string[]): boolean[] {
+  const fenced: boolean[] = [];
+  let inFence = false;
+  for (const raw of lines) {
+    const fence = /^\s*```/.test(raw.replace(/\r$/, ""));
+    fenced.push(inFence || fence);
+    if (fence) inFence = !inFence;
+  }
+  return fenced;
+}
+
 /** The lines of the `## Phases` section of `text` verbatim, its heading first, up to the next `## ` heading outside a code block, trailing blank lines cut; null with none. */
 export function phasesOf(text: string): string[] | null {
   const lines = text.split(/\r?\n/);
-  const range = phasesRange(lines);
+  const range = sectionRange(lines);
   if (range === null) return null;
   let stop = range.stop;
   while (stop > range.start + 1 && lines[stop - 1].trim() === "") stop--;
@@ -293,41 +330,39 @@ export function phasesOf(text: string): string[] | null {
 const unbuilt = (line: string): boolean => PHASE_RE.test(line) && !line.trimEnd().endsWith(BUILT);
 
 /**
- * Marks the current phase of an outcome built: ` (built)` appended to the first
- * `### P<n> - <title>` heading outside a code block of its `## Phases` section
- * that lacks it. Null when the outcome has no such section or no unbuilt phase;
- * `phase` is that heading's `P<n>`, `next` is true when an unbuilt phase is left
- * after it.
+ * Marks a phase built: ` (built)` appended to a `### P<n> - <title>` heading
+ * outside a code block of a phases file: the heading of phase
+ * `number` lacking it when one is given (the phase of a run directory `P<n>` or
+ * `P<n>-<k>`), else the first heading lacking it. Null when no such heading is
+ * there; `phase` is that heading's `P<n>`, `next` is true when an unbuilt phase
+ * is left after the marking.
  */
-export function markBuilt(text: string): { text: string; phase: string; next: boolean } | null {
+export function markBuilt(text: string, number?: number): { text: string; phase: string; next: boolean } | null {
   const lines = text.split("\n");
-  const range = phasesRange(lines);
-  if (range === null) return null;
-  const open = (i: number): boolean => i > range.start && i < range.stop && !range.fenced[i] && unbuilt(lines[i].replace(/\r$/, ""));
-  const at = lines.findIndex((_, i) => open(i));
+  const fenced = fencedLines(lines);
+  const open = (i: number): boolean => !fenced[i] && unbuilt(lines[i].replace(/\r$/, ""));
+  const at = lines.findIndex((line, i) => open(i) && (number === undefined || line.startsWith(`### P${number} - `)));
   if (at < 0) return null;
   const phase = /^### (P\d+)/.exec(lines[at])?.[1] ?? "";
   const cr = lines[at].endsWith("\r") ? "\r" : "";
   lines[at] = `${lines[at].replace(/\r$/, "").trimEnd()}${BUILT}${cr}`;
-  const next = lines.some((_, i) => i > at && open(i));
+  const next = lines.some((_, i) => i !== at && open(i));
   return { text: lines.join("\n"), phase, next };
 }
 
-/** The first `### P<n> - <title>` heading outside a code block of the `## Phases` section of `text` that lacks ` (built)`, as `P<n> - <title>`; empty with none. */
+/** The first `### P<n> - <title>` heading outside a code block of a phases file that lacks ` (built)`, as `P<n> - <title>`; empty with none. */
 export function nextPhase(text: string): string {
   const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
-  const range = phasesRange(lines);
-  if (range === null) return "";
-  const at = lines.findIndex((line, i) => i > range.start && i < range.stop && !range.fenced[i] && unbuilt(line));
+  const fenced = fencedLines(lines);
+  const at = lines.findIndex((line, i) => !fenced[i] && unbuilt(line));
   return at < 0 ? "" : lines[at].slice("### ".length).trim();
 }
 
-/** The number of `### P<n> - <title>` headings outside a code block of the `## Phases` section of `text`, built or not; 0 with none. */
+/** The number of `### P<n> - <title>` headings outside a code block of a phases file, built or not; 0 with none. */
 export function phaseCount(text: string): number {
   const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
-  const range = phasesRange(lines);
-  if (range === null) return 0;
-  return lines.filter((line, i) => i > range.start && i < range.stop && !range.fenced[i] && PHASE_RE.test(line)).length;
+  const fenced = fencedLines(lines);
+  return lines.filter((line, i) => !fenced[i] && PHASE_RE.test(line)).length;
 }
 
 /** The line END prints before `/viber:intent` for a run that did not close in full. */
@@ -356,7 +391,7 @@ export function save(ctx: Ctx): boolean {
 }
 
 // The files of the run directory every commit takes: those the script writes and another machine resumes from; spec.md and prototype.html ride only in the start commit.
-const RUN_FILES = ["plan.md", "outcome.md", "work/state.json", "work/tasks"];
+const RUN_FILES = ["work/plan.md", "outcome.md", "work/state.json", "work/tasks"];
 
 /** A test of a work-relative path: true for each of the names and for every path below one. */
 export const named =

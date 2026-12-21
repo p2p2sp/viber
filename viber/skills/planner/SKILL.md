@@ -19,7 +19,7 @@ Turn the spec at `$ARGUMENTS` into a checked, reviewed plan. Agents map the code
 
 ## 1. Map
 
-1. Run `plan.sh paths "<spec>"`. Its `draft:`, `code-map:`, `tests-map:` and `review:` lines are the paths this run hands to its agents.
+1. Run `plan.sh paths "<spec>"`. Its `draft:`, `code-map:`, `tests-map:`, `review:` and `phases:` lines are the paths this run hands to its agents.
 2. Dispatch `viber:plan-mapper` twice in one message: `spec: <spec>`, `lens: ${CLAUDE_SKILL_DIR}/references/lens-code.md`, `map: <the code-map: path>`, and `spec: <spec>`, `lens: ${CLAUDE_SKILL_DIR}/references/lens-tests.md`, `map: <the tests-map: path>`. Each returns `MAP: <path>`.
    - `paths` printed an `adr:` line: dispatch `viber:adr` in that same message with `spec: <spec>`, `out: <the adr: path>` and `stamp: <the stamp: value>`.
 3. Run `plan.sh maps "<code-map>" "<tests-map>" "<spec>"`. `FIX:` lines: dispatch `viber:plan-mapper` with `spec: <spec>`, `lens: ${CLAUDE_SKILL_DIR}/references/lens-code.md`, `map: <code-map>`, plus `fix:` and those lines, then this step again; `FIX:` lines a third time: show them to the user and stop. `MET:` lines: tell the user the code already does those `R`, ask nothing. On `CONFLICT:` lines the Conflict step, then on `OVER:` lines the Size question with those lines.
@@ -40,16 +40,16 @@ A `CONFLICT:` line on an `R` this step reworded twice: show the user the lines a
 
 ## Split
 
-On "Split the spec": part of the spec moves to a later phase of its `## Phases`, the rest is planned now, with no new interview, spec or mapping.
+On "Split the spec": part of the spec moves to a later phase of the change's phases file, the rest is planned now, with no new interview, spec or mapping.
 
 1. Run `plan.sh sizes "<code-map>" "<spec>"`.
-2. Dispatch `viber:spec-writer` with `spec: <spec>`, then `split:`, the `OVER:` or `LARGE:` lines and the lines of step 1. It returns `SPEC: <path>`.
+2. Dispatch `viber:spec-writer` with `spec: <spec>`, `phases: <the phases: path>`, then `split:`, the `OVER:` or `LARGE:` lines and the lines of step 1. It returns `SPEC: <path>`.
 3. Run `plan.sh split "<spec>" "<code-map>" "<tests-map>"`.
    - `FIX:` lines: dispatch the writer with `spec: <spec>`, `fix:` and those lines, then this step again.
    - `OVER:` lines: steps 1 to 3 once more. `OVER:` after that: show the user the lines and stop.
    - `PASS`: run `"${CLAUDE_PLUGIN_ROOT}/skills/spec/scripts/spec-check.sh" "<spec>"`. Lines other than `PASS`: the writer as for `FIX:` lines, then this step again.
    - Third writer fix in a row: show the user the lines and stop.
-4. Tell the user in one line: the `NOW:` phase is planned now, each `LATER:` phase waits in the spec. Each `WHOLE:` line too: no split brings that `R` under the limit, it is planned whole.
+4. Tell the user in one line: the `NOW:` phase is planned now, each `LATER:` phase waits in the phases file. Each `WHOLE:` line too: no split brings that `R` under the limit, it is planned whole.
 5. Run `plan.sh paths "<spec>"` again; dispatch the tests mapper of step 2 of Map, on an `adr:` line `viber:adr` beside it. Then go on from step 4 of Map: a draft written before the split is void, the Draft step starts with `draft: <the draft: path>`.
 
 ## 2. Draft
@@ -98,7 +98,7 @@ header: "Plan size"
 question: "<the OVER: or LARGE: lines>. Split the spec, or plan it whole?"
 options:
   - label: "Split the spec"
-    description: "Move part of it to a later phase of this spec, plan the rest now"
+    description: "Move part of it to a later phase of this change, plan the rest now"
   - label: "Plan it whole"
     description: "Go on with one plan of this size"
 

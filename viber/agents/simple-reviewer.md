@@ -27,7 +27,7 @@ Report only these six kinds of problem, each named by its letter:
 - (e) two facts of the plan that contradict each other;
 - (f) a stage a sub-agent cannot finish or check alone, holding only the plan.
 
-Never report wording, style, another cut of the plan into stages, or the format of the plan's lines (first line, `Plan:` line, facts, `## Phases`, stage headings, `Files:` lines). The format is not yours to judge, and a kind outside the six is not a finding.
+Never report wording, style, another cut of the plan into stages, or the format of the plan's lines (first line, `Plan:` line, facts, `Phases:` and `Gaps of:` lines, `## Phases`, stage headings, `Files:` lines). Never read the file a `Phases:` line names, and never report it missing: `simple.sh` writes it. The format is not yours to judge, and a kind outside the six is not a finding.
 
 ## Findings
 

@@ -244,7 +244,7 @@ describe("checkMap commented line", () => {
   });
 });
 
-// The mapper indexed a file only a later phase of the spec's `## Phases` changes: no task holds it, no question is asked.
+// The mapper indexed a file only a later phase of the change's phases file changes: no task holds it, no question is asked.
 describe("map entry of a later phase only", () => {
   const draft = `# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n`;
 

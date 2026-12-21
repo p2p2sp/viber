@@ -3,12 +3,13 @@
  * none can start: the final review, the tests, the project memory, the project
  * rules and the QA scenarios together, the host's extensions, the summary,
  * then the end, one step after the other. The close first commits what the
- * tasks left in the tree; the end strips every run of its work files and moves
- * it to the archive, a run with a held or skipped task too.
+ * tasks left in the tree; the end strips every run of its work files and
+ * commits its phase directory where it lies, a run with a held or skipped task too.
  */
 
 import { resultSentences } from "../../../../scripts/lib/final-test-run.ts";
-import { configPath, directoriesOf, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
+import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
+import { configPath, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
@@ -16,7 +17,7 @@ import { readFiles } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { commitRun, decisionsOf, endLeftLines, GAPS_LINE, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, phaseCount, phaseLeftLine, rel, runLeftOf, runOf, statusOf, testLines, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
+import { buildOwn, commitRun, decisionsOf, endLeftLines, GAPS_LINE, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, statusOf, testLines, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -57,14 +58,13 @@ function send(ctx: Ctx, agent: string, name: string, lines: string[], model = ""
 }
 
 /**
- * Writes the list of files the run changed so far to `file` of the work directory and returns it. The run directory stays
- * out: its files are the build's own. Each path of `written`, the writes of an agent's earlier try outside `before`, follows as a `W` line.
+ * Writes the list of files the run changed so far to `file` of the work directory and returns it. The run directory and the
+ * phases file stay out: their files are the build's own. Each path of `written`, the writes of an agent's earlier try outside `before`, follows as a `W` line.
  */
 function changes(ctx: Ctx, file = "changes.md", written: string[] = []): string {
-  const own = `${rel(ctx, ctx.specDir)}/`;
   const list = read(ctx.git.changes(ctx.root, ctx.state.base), ctx.state.base)
     .split("\n")
-    .filter((line) => !line.slice(line.indexOf("\t") + 1).startsWith(own))
+    .filter((line) => !buildOwn(ctx, line.slice(line.indexOf("\t") + 1)))
     .join("\n");
   ctx.fs.writeText(`${ctx.work}/${file}`, `${[list, ...written.map((path) => `W\t${path}`)].filter((line) => line !== "").join("\n")}\n`);
   return list;
@@ -199,15 +199,15 @@ function facts(ctx: Ctx): string {
 
 /**
  * Ends the run and sets the lines under END. Every run inside the repository
- * loses its work files, moves from docs/<runs>/ to docs/<specifications>/ (one
- * lying elsewhere, or whose archive exists, stays in place), leaving no empty
- * docs/<runs>/, and is committed: no run stays behind for a user to resume. A
- * clean one (every task done, its tests PASS, SKIP or STOPPED) first marks its phase
- * built in the outcome. A phase left, a run that is not clean, or a clean one
- * with a step the user stopped or a `- tests | ...` line in the outcome, adds a line
- * saying why and `/viber:intent <outcome>` last: the next intent run goes on
- * from the outcome. Any other clean run with no phase left, on a branch matching a type
- * of the `branching:` group, ends on the two lines of the pull request hint
+ * loses its work files and its .temp/viber/<key>/ directory, and its phase
+ * directory is committed where it lies, with the phases file: no run stays open
+ * for a user to resume. A clean one (every task done, its tests PASS, SKIP or
+ * STOPPED) first marks its phase built in the phases file the spec names. A
+ * phase left, a run that is not clean, or a clean one with a step the user
+ * stopped or a `- tests | ...` line in the outcome, adds a line saying why and
+ * `/viber:intent <outcome>` last: the next intent run goes on from the outcome.
+ * Any other clean run with no phase left, on a branch matching a type of the
+ * `branching:` group, ends on the two lines of the pull request hint
  * (build-hint.ts) after the `Outcome:` line.
  */
 function end(ctx: Ctx): void {
@@ -224,30 +224,26 @@ function end(ctx: Ctx): void {
   close.end.push(...endLeftLines(ctx));
   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");
 
-  let dir = ctx.specDir;
-  const refused = (): string => `Git refused the commit: ${rel(ctx, dir)} is left uncommitted.`;
-  // A clean run marks its phase built, before the archive commit takes the outcome. Any other leaves it unbuilt: the next intent run would otherwise skip it.
-  const outcome = `${dir}/outcome.md`;
+  const dir = rel(ctx, ctx.specDir);
+  // A clean run marks its phase built in the phases file, before the close commit takes it: the phase of its directory
+  // (`P<n>-<k>` marks `P<n>`), else the first one unbuilt. Any other leaves it unbuilt: the next intent run would otherwise skip it.
   const clean = !close.partial && (close.tests === "PASS" || close.tests === "SKIP" || close.tests === "STOPPED");
-  const built = clean ? markBuilt(ctx.fs.readText(outcome) ?? "") : null;
-  if (built !== null) ctx.fs.writeText(outcome, built.text);
+  const phasesText = ctx.phases == null ? null : ctx.fs.readText(ctx.phases);
+  const number = phaseDirOf(ctx.specDir.slice(ctx.specDir.lastIndexOf("/") + 1))?.phase;
+  const built = clean && phasesText !== null ? markBuilt(phasesText, number) : null;
+  if (built !== null && ctx.phases != null) ctx.fs.writeText(ctx.phases, built.text);
   if (inRepo(ctx)) {
-    // The work files and the scratch of the spec and planner skills served the run only: the archive keeps the spec, its mockup, the outcome and the QA scenarios.
-    for (const path of [ctx.work, `${dir}/plan.md`, `${ctx.root}/.temp/viber/${ctx.name}`]) ctx.fs.remove(path);
-    const { runs, specifications } = directoriesOf(ctx.fs.readText(configPath(ctx.root)));
-    const archive = `${ctx.root}/docs/${specifications}/${ctx.name}`;
-    if (dir === `${ctx.root}/docs/${runs}/${ctx.name}` && !ctx.fs.exists(archive) && ctx.fs.move(dir, archive)) {
-      dir = archive;
-      ctx.fs.removeEmptyDir(`${ctx.root}/docs/${runs}`);
-    }
-    const paths = [...new Set([rel(ctx, ctx.specDir), rel(ctx, dir)])];
-    if (ctx.git.commit(ctx.root, `chore(viber): archive ${ctx.name}`, paths).kind === "refused") close.end.push(refused());
+    // The work files and the scratch of the spec and planner skills served the run only: the phase directory keeps the spec, its mockup, the outcome and the QA scenarios.
+    for (const path of [ctx.work, `${ctx.root}/.temp/viber/${ctx.name}`]) ctx.fs.remove(path);
+    const shared = phasesRel(ctx);
+    const paths = [dir, ...(shared === null || ctx.git.dirty(ctx.root, [shared]).length === 0 ? [] : [shared])];
+    if (ctx.git.commit(ctx.root, `chore(viber): close ${runLabel(ctx.specDir)}`, paths).kind === "refused") close.end.push(`Git refused the commit: ${dir} is left uncommitted.`);
   }
-  close.end.push(`Outcome: ${rel(ctx, dir)}/outcome.md`);
+  close.end.push(`Outcome: ${dir}/outcome.md`);
   // A gap the outcome notes: a step the user stopped or a `- tests | ...` line.
   const gaps = close.tests === "STOPPED" || testLines(close).length > 0 || close.notes.some((line) => /\| (?:not fixed, )?stopped by the user:?$/.test(line));
   const lead = !clean ? UNFINISHED_LINE : built?.next === true ? phaseLeftLine(built.phase, nextPhase(built.text), phaseCount(built.text)) : gaps ? GAPS_LINE : null;
-  if (lead !== null) close.end.push(lead, `/viber:intent ${rel(ctx, dir)}/outcome.md`);
+  if (lead !== null) close.end.push(lead, `/viber:intent ${dir}/outcome.md`);
   else close.end.push(...hintLines(ctx.fs.readText(configPath(ctx.root)), ctx.git.branch(ctx.root), ctx.issue === null ? [] : [ctx.issue]));
 }
 
@@ -256,7 +252,7 @@ function enter(ctx: Ctx, step: Step): void {
   const close = ctx.state.close;
   const work = ctx.work;
   const spec = `spec: ${ctx.specDir}/spec.md`;
-  const plan = `plan: ${ctx.specDir}/plan.md`;
+  const plan = `plan: ${work}/plan.md`;
   close.step = step;
 
   if (step === "final-review") {

@@ -1,7 +1,7 @@
 ---
 name: e2e
 description: Turns the QA scenarios of one build, its qa.e2e.md, into Playwright tests proven green against the running application. User-only.
-argument-hint: "[run directory or qa.e2e.md]"
+argument-hint: "[phase directory or qa.e2e.md]"
 allowed-tools: Agent, AskUserQuestion, Bash(${CLAUDE_SKILL_DIR}/scripts/e2e.sh:*)
 user-invocable: true
 disable-model-invocation: true

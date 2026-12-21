@@ -14,7 +14,8 @@ import { fakeFs, fakeGit, ROOT, type FakeFs, type FakeGit } from "../../../../fa
 const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
 const REVIEW = `${ROOT}/.temp/viber/s1/code-review/review.md`;
-const OUTCOME = "docs/specs/2026-11-28-15-04-05_first/outcome.md";
+const OUTCOME = "docs/specs/2026-11-28-15-04-05_first/P1/outcome.md";
+const PHASES = "docs/specs/2026-11-28-15-04-05_first/phases.md";
 const GOAL = "run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then repair what the change broke";
 const NOW = () => new Date(2026, 10, 28, 15, 4, 5);
 
@@ -321,7 +322,7 @@ describe("runSimple, the lists of the final test run", () => {
   });
 
   it("a run with lists still gets the pull request hint and its phase built", () => {
-    const { end, outcome } = one(
+    const { end, outcome, fs } = one(
       (call, fs) => {
         call("stage1.1", "DONE");
         report(fs, "tests.2", REPORT_A);
@@ -336,7 +337,9 @@ describe("runSimple, the lists of the final test run", () => {
     );
     // Changed on purpose: the lists are a gap the outcome notes, so the intent command ends END instead of the hint.
     assert.deepEqual(end.slice(-2), [GAPS_LINE, `/viber:intent ${OUTCOME}`]);
-    assert.ok(outcome.includes("### P1 - One (built)"));
+    // Changed on purpose: the phase is marked in the change's phases.md, not in the outcome.
+    assert.ok(outcome.includes(`Phases: ${PHASES}`));
+    assert.ok(fs.readText(`${ROOT}/${PHASES}`)?.includes("### P1 - One (built)"));
   });
 });
 
@@ -527,7 +530,8 @@ describe("runSimple", () => {
     assert.match(out, /DISPATCH: viber:finalizer \| id: finalize\.3\n/);
     assert.equal(
       fs.readText(`${ROOT}/${OUTCOME}`),
-      "# Outcome: 2026-11-28-15-04-05_first\n\n## Stages\n\n- T1 - First: todo\n- T2 - Second: todo\n\n## Unfinished\n\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\n",
+      // Changed on purpose: the outcome lies in the phase directory P1 of its change and is named by both.
+      "# Outcome: 2026-11-28-15-04-05_first/P1\n\n## Stages\n\n- T1 - First: todo\n- T2 - Second: todo\n\n## Unfinished\n\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\n",
     );
     assert.equal(
       toEnd(call, out),
@@ -598,7 +602,8 @@ describe("runSimple", () => {
     const end = toEnd(call, next);
     assert.doesNotMatch(end, /The final test run is done/);
     assert.match(end, /The fixes of the final test run are committed: 3333333\./);
-    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /### P1 - One \(built\)/);
+    // Changed on purpose: the phase is marked in the change's phases.md.
+    assert.match(fs.readText(`${ROOT}/${PHASES}`) ?? "", /### P1 - One \(built\)/);
   });
 
   it("tests STOPPED after a first BLOCKED: still no second try", () => {
@@ -629,7 +634,8 @@ describe("runSimple", () => {
     const outcome = fs.readText(`${ROOT}/${OUTCOME}`) ?? "";
     assert.match(outcome, /## Notes\n\n- fix \| stopped by the user\n/);
     assert.doesNotMatch(outcome, /## Unfinished/);
-    assert.match(outcome, /### P1 - One \(built\)/);
+    // Changed on purpose: the phase is marked in the change's phases.md.
+    assert.match(fs.readText(`${ROOT}/${PHASES}`) ?? "", /### P1 - One \(built\)/);
     assert.match(end, /The findings were not fixed\./);
     assert.doesNotMatch(end, /The findings were fixed/);
     assert.match(end, /The fix of the findings is committed: 4444444\./);
@@ -775,20 +781,32 @@ describe("runSimple", () => {
     );
   });
 
-  it("the outcome: title, the plan's issue, the stages, its Phases verbatim; a full close marks the phase built and ends on the intent command", () => {
+  // Changed on purpose: the plan's `## Phases` go to the change's phases.md on start, the outcome names it by a `Phases:` line and the mark goes there.
+  it("the outcome: title, the plan's issue, the Phases line, the stages; phases.md written on start from the plan's Phases, a full close marks the phase built there and ends on the intent command", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, "Plan: x\nIssue: 42\n\n## Phases\n\nShared.\n\n### P1 - One\n- a\n\n### P2 - Two\n- b\n\n## 1. First\n");
     call("start", "r1");
+    assert.equal(fs.readText(`${ROOT}/${PHASES}`), "Shared.\n\n### P1 - One\n- a\n\n### P2 - Two\n- b\n");
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
     call("review.3", "FOUND", "0 0");
-    const phases = "## Phases\n\nShared.\n\n### P1 - One\n- a\n\n### P2 - Two\n- b\n";
-    assert.equal(fs.readText(`${ROOT}/${OUTCOME}`), `# Outcome: 2026-11-28-15-04-05_first\n\nIssue: #42\n\n## Stages\n\n- T1 - First: done\n\n${phases}`);
+    assert.equal(fs.readText(`${ROOT}/${OUTCOME}`), `# Outcome: 2026-11-28-15-04-05_first/P1\n\nIssue: #42\nPhases: ${PHASES}\n\n## Stages\n\n- T1 - First: done\n`);
     const out = toEnd(call, call("finalize.4", "DONE").stdout);
-    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^### P1 - One \(built\)\n- a\n\n### P2 - Two\n/m);
-    // Changed on purpose: the line before the command names the phase built and the one left.
-    // Changed on purpose: the phase line counts the phases (P<n>/P<t>).
+    assert.equal(fs.readText(`${ROOT}/${PHASES}`), "Shared.\n\n### P1 - One (built)\n- a\n\n### P2 - Two\n- b\n");
     assert.deepEqual(out.split("\n").slice(-3, -1), ["Phase P1/P2 is built. Left to build: P2/P2 - Two. Run:", `/viber:intent ${OUTCOME}`]);
+  });
+
+  it("phases.md written on start is the run's: the first stage's commit takes it, a phases file of before is never committed", () => {
+    const { fs, git, call } = run();
+    fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\n");
+    call("start", "r1");
+    git.dirtyPaths.push(PHASES);
+    assert.equal(call("stage1.1", "DONE").stdout, `SKILL: viber:commit | id: commit.2\n${PHASES}\n`);
+    const before = run();
+    before.git.dirtyPaths.push(PHASES);
+    before.fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\n");
+    before.call("start", "r1");
+    assert.doesNotMatch(before.call("stage1.1", "DONE").stdout, /viber:commit/);
   });
 
   it("the outcome directory: the goal's diacritics fold to ASCII letters", () => {
@@ -798,7 +816,7 @@ describe("runSimple", () => {
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
     call("review.3", "FOUND", "0 0");
-    assert.equal(state(fs).outcome, "docs/specs/2026-11-28-15-04-05_przeplyw-pelny-zazolc-gesla/outcome.md");
+    assert.equal(state(fs).outcome, "docs/specs/2026-11-28-15-04-05_przeplyw-pelny-zazolc-gesla/P1/outcome.md");
   });
 
   it("a state saved without the lead line: a run closed in full with a phase left does not say the build did not finish", () => {
@@ -818,23 +836,84 @@ describe("runSimple", () => {
     assert.deepEqual(toEnd(call, out).split("\n").slice(-3, -1), ["A phase is left to build. Run:", `/viber:intent ${OUTCOME}`]);
   });
 
-  it("the last phase built: no intent command; a run whose step did not finish marks no phase and ends on the intent command", () => {
-    const { fs, call } = run();
-    fs.writeText(PLAN, "## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n\n## 1. First\n");
-    call("start", "r1");
+  const CHANGE = "docs/specs/c";
+
+  /** A one-stage run of a later phase of the change docs/specs/c, whose tree holds `files`. */
+  function later(plan: string, files: string[], disk: Record<string, string> = {}) {
+    const fs = fakeFs({ [PLAN]: plan, ...Object.fromEntries(Object.entries(disk).map(([path, text]) => [`${ROOT}/${path}`, text])) });
+    const git = fakeGit([]);
+    const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => files }, now: NOW });
+    return { fs, git, call };
+  }
+
+  /** Runs a started one-stage run to END; the END text. */
+  const close = (call: (...args: string[]) => { stdout: string }): string => {
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
-    const out = toEnd(call, call("review.3", "FOUND", "0 0").stdout);
-    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^### P2 - Two \(built\)$/m);
-    assert.doesNotMatch(out, /viber:intent/);
-    // Changed on purpose: the outcome of such a run is what the next intent run starts from.
+    return toEnd(call, call("review.3", "FOUND", "0 0").stdout);
+  };
+
+  // Changed on purpose: a later phase names its change's phases file by a `Phases:` line; its phase directory is chosen beside the others.
+  it("a Phases line: the first unbuilt phase's directory, its heading marked built in that file, the last one built ends with no intent command", () => {
+    const { fs, call } = later(`Phases: ${CHANGE}/phases.md\n\n## 1. First\n`, [`${CHANGE}/phases.md`, `${CHANGE}/P1/outcome.md`], { [`${CHANGE}/phases.md`]: "### P1 - One (built)\n\n### P2 - Two\n", [`${CHANGE}/P1/outcome.md`]: "o" });
+    call("start", "r1");
+    const end = close(call);
+    assert.equal(state(fs).outcome, `${CHANGE}/P2/outcome.md`);
+    assert.match(fs.readText(`${ROOT}/${CHANGE}/P2/outcome.md`) ?? "", /^# Outcome: c\/P2\n\nPhases: docs\/specs\/c\/phases\.md\n/);
+    assert.equal(fs.readText(`${ROOT}/${CHANGE}/phases.md`), "### P1 - One (built)\n\n### P2 - Two (built)\n");
+    assert.doesNotMatch(end, /viber:intent/);
+  });
+
+  it("a Phases line, absolute, of a phase tried before: the retry directory P<n>-<k>, that phase marked built", () => {
+    const { fs, call } = later(`Phases: ${ROOT}/${CHANGE}/phases.md\n\n## 1. First\n`, [`${CHANGE}/P1/outcome.md`, `${CHANGE}/P2/outcome.md`], { [`${CHANGE}/phases.md`]: "### P1 - One (built)\n### P2 - Two\n### P3 - Three\n" });
+    call("start", "r1");
+    const end = close(call);
+    assert.equal(state(fs).outcome, `${CHANGE}/P2-2/outcome.md`);
+    assert.equal(fs.readText(`${ROOT}/${CHANGE}/phases.md`), "### P1 - One (built)\n### P2 - Two (built)\n### P3 - Three\n");
+    assert.deepEqual(end.split("\n").slice(-3, -1), ["Phase P2/P3 is built. Left to build: P3/P3 - Three. Run:", `/viber:intent ${CHANGE}/P2-2/outcome.md`]);
+  });
+
+  it("a Phases line while a phase directory of the change still holds work/: refused, no build runs", () => {
+    const { fs, call } = later(`Phases: ${CHANGE}/phases.md\n\n## 1. First\n`, [`${CHANGE}/P1/work/state.json`], { [`${CHANGE}/phases.md`]: "### P1 - One\n### P2 - Two\n", [`${CHANGE}/P1/work/state.json`]: "{}" });
+    assert.deepEqual(call("start", "r1"), { stdout: "", stderr: `the run is still open: ${CHANGE}/P1/outcome.md\n`, exit: 2 });
+    assert.equal(fs.readText(`${DIR}/state.json`), null);
+  });
+
+  it("a Phases line naming no file and no Gaps of line: refused", () => {
+    const { call } = later(`Phases: ${CHANGE}/phases.md\n\n## 1. First\n`, [`${CHANGE}/P1/outcome.md`]);
+    assert.deepEqual(call("start", "r1"), { stdout: "", stderr: `cannot read the phases file: ${CHANGE}/phases.md\n`, exit: 2 });
+  });
+
+  it("a Gaps of line: a change never split gets phases.md with P1 built and the phase of gaps, its directory beside P1, committed with the first stage and marked built at the close", () => {
+    const { fs, git, call } = later(`Phases: ${CHANGE}/phases.md\nGaps of: Outcome: c/P1\n\n## 1. Fix the gaps\n`, [`${CHANGE}/P1/outcome.md`], { [`${CHANGE}/P1/outcome.md`]: "o" });
+    call("start", "r1");
+    assert.equal(fs.readText(`${ROOT}/${CHANGE}/phases.md`), "### P1 - Outcome: c/P1 (built)\n\n### P2 - Fix the gaps\n\n- Fix the gaps\n");
+    git.dirtyPaths.push(`${CHANGE}/phases.md`);
+    assert.equal(call("stage1.1", "DONE").stdout, `SKILL: viber:commit | id: commit.2\n${CHANGE}/phases.md\n`);
+    git.dirtyPaths.length = 0;
+    call("commit.2", "DONE");
+    call("tests.3", "DONE");
+    const end = toEnd(call, call("review.4", "FOUND", "0 0").stdout);
+    assert.equal(state(fs).outcome, `${CHANGE}/P2/outcome.md`);
+    assert.match(fs.readText(`${ROOT}/${CHANGE}/phases.md`) ?? "", /### P2 - Fix the gaps \(built\)\n/);
+    assert.doesNotMatch(end, /viber:intent/);
+  });
+
+  it("a Gaps of line while a phase is left unbuilt: the file is left, that phase is built", () => {
+    const { fs, call } = later(`Phases: ${CHANGE}/phases.md\nGaps of: Old\n\n## 1. First\n`, [`${CHANGE}/P1/outcome.md`, `${CHANGE}/P2/outcome.md`], { [`${CHANGE}/phases.md`]: "### P1 - One (built)\n### P2 - Gaps\n" });
+    call("start", "r1");
+    assert.equal(fs.readText(`${ROOT}/${CHANGE}/phases.md`), "### P1 - One (built)\n### P2 - Gaps\n");
+    assert.equal(state(fs).phaseDir, `${CHANGE}/P2-2`);
+  });
+
+  it("a run whose step did not finish marks no phase and ends on the intent command", () => {
     const failed = run();
-    failed.fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n### P2 - Two (built)\n\n## 1. First\n");
+    failed.fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n### P2 - Two\n\n## 1. First\n");
     failed.call("start", "r1");
     failed.call("stage1.1", "BLOCKED");
     const end = toEnd(failed.call, failed.call("stage1.2", "BLOCKED").stdout);
-    assert.match(failed.fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 did not finish after a second try\.\nNo reason was written\.\n\n## Phases\n\n### P1 - One\n/);
-    // Changed on purpose: the line before the command says the build did not finish.
+    assert.match(failed.fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 did not finish after a second try\.\nNo reason was written\.\n$/);
+    assert.equal(failed.fs.readText(`${ROOT}/${PHASES}`), "### P1 - One\n\n### P2 - Two\n");
     assert.deepEqual(end.split("\n").slice(-3, -1), ["The build did not finish. To go on from its outcome, run:", `/viber:intent ${OUTCOME}`]);
   });
 
@@ -885,26 +964,6 @@ describe("runSimple", () => {
     assert.equal(fs.readText(`${DIR}/prototype.html`), "<p>d</p>");
   });
 
-  it("a From line: the outcome's Phases, not the plan's copy, go to the new outcome and get the built mark", () => {
-    const { fs, call } = run();
-    fs.writeText(PLAN, "From: docs/specs/old/outcome.md\n\n## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n\n## 1. First\n");
-    fs.writeText(`${ROOT}/docs/specs/old/outcome.md`, "# Outcome: old\n\n## Phases\n\nShared.\n\n### P1 - One (built)\n\n### P2 - Two\n- b\n\n### P3 - Three\n- c\n");
-    call("start", "r1");
-    call("stage1.1", "DONE");
-    call("tests.2", "DONE");
-    const end = toEnd(call, call("review.3", "FOUND", "0 0").stdout).trimEnd().split("\n");
-    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\n## Phases\n\nShared\.\n\n### P1 - One \(built\)\n\n### P2 - Two \(built\)\n- b\n\n### P3 - Three\n- c\n$/);
-    // Changed on purpose: the phase line counts the phases (P<n>/P<t>).
-    assert.deepEqual(end.slice(-2), ["Phase P2/P3 is built. Left to build: P3/P3 - Three. Run:", `/viber:intent ${OUTCOME}`]);
-  });
-
-  it("a From line that cannot be read fails the start, no build runs", () => {
-    const { fs, call } = run();
-    fs.writeText(PLAN, "From: gone/outcome.md\n\n## 1. First\n");
-    assert.deepEqual(call("start", "r1"), { stdout: "", stderr: "cannot read the outcome: gone/outcome.md\n", exit: 2 });
-    assert.equal(fs.readText(`${DIR}/state.json`), null);
-  });
-
   it("no Mockup line: no mockup line, no copy, no prototype.html", () => {
     const { fs, call } = run();
     assert.doesNotMatch(call("start", "r1").stdout, /mockup/);
@@ -913,7 +972,7 @@ describe("runSimple", () => {
 });
 
 describe("runSimple, a writer the user stopped", () => {
-  const ONLY = "docs/specs/2026-11-28-15-04-05_only/outcome.md";
+  const ONLY = "docs/specs/2026-11-28-15-04-05_only/P1/outcome.md";
   const RULE = ".claude/rules/viber/src.md";
   const RULE_TEXT = '---\npaths:\n  - "src/**"\n---\n\n# Src\n';
 
@@ -966,7 +1025,8 @@ describe("runSimple, a writer the user stopped", () => {
     assert.match(end, /\n- memory \| stopped by the user\n/);
     // Changed on purpose: a stopped writer is a gap the outcome notes, so END ends on the gaps line and the intent command.
     assert.ok(end.trimEnd().endsWith(`${GAPS_LINE}\n/viber:intent ${ONLY}`));
-    assert.match(fs.readText(`${ROOT}/${ONLY}`) ?? "", /### P1 - One \(built\)/);
+    // Changed on purpose: the phase is marked in the change's phases.md.
+    assert.match(fs.readText(`${ROOT}/${ONLY.replace("P1/outcome.md", "phases.md")}`) ?? "", /### P1 - One \(built\)/);
   });
 
   it("a stopped rules writer: its files back to HEAD, the memory writer's file kept and committed, the note under ## Notes", () => {

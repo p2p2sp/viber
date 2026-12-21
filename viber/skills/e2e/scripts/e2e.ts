@@ -20,10 +20,10 @@
  * Contract:
  *   find [<arguments>]
  *              The preload, read-only. <arguments> is the skill's argument
- *              string: a run directory, a qa.e2e.md, or nothing, which takes
- *              the qa.e2e.md of the run directory with the last name among
- *              docs/<runs>/ and docs/<specifications>/ (`directories` of
- *              .claude/viber.yml). Prints
+ *              string: a phase directory, a qa.e2e.md, or nothing, which takes
+ *              the newest docs/<specifications>/<change>/P<n>/qa.e2e.md (`directories`
+ *              of .claude/viber.yml): the change with the last name, then its
+ *              highest phase `P<n>`, then its highest attempt `P<n>-<k>`. Prints
  *                HANDOFF=<path> | none          none ends the output
  *                PENDING=<n>                    the scenarios not `file`
  *                SPEC_DIR=<repo-relative> | unknown
