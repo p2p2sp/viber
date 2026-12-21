@@ -6,7 +6,7 @@
  * header of ../simple.ts.
  */
 
-import { firstUnbuilt, highestPhase, openRun, phaseDirFor, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
+import { firstUnbuilt, gapsPhase, oldPhases, openRun, phaseDirFor, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { phasesOf } from "../../../spec-implementor/scripts/lib/build-state.ts";
 
@@ -48,8 +48,9 @@ export function phasesBody(text: string): string | null {
 /**
  * The place of the run. No `Phases:` line: a new change named by `name` under docs/<specifications>/, phase `P1`, its
  * phases file the plan's `## Phases` section when it has one. A `Phases:` line (absolute, or relative to the root): the
- * change is the directory holding that file; refused while a phase directory of it holds `work/`; with a `Gaps of:`
- * line and no unbuilt heading, a phase of gaps `### P<n> - <first goal>` (n one past the highest phase) with each goal
+ * change is the directory holding that file; refused while a phase directory of it holds `work/`; a missing file is
+ * written from the `## Phases` section of the change's own `outcome.md` (the old layout) when it has one; with a
+ * `Gaps of:` line and no unbuilt heading, a phase of gaps `### P<n> - <first goal>` (n by gapsPhase) with each goal
  * as a `- ` line is appended, the file made with `### P1 - <Gaps of> (built)` first when missing; the phase directory
  * then by phaseDirFor.
  */
@@ -66,13 +67,14 @@ export function phasePlace(input: PhaseInput, root: string, specifications: stri
   const absChange = `${root}/${change}`;
   const open = openRun(absChange, fs);
   if (open !== null) return { kind: "refused", message: `the run is still open: ${relativeTo(root, open) ?? open}` };
-  const read = fs.readText(`${root}/${phases}`);
+  const oldOutcome = fs.readText(`${absChange}/outcome.md`);
+  const read = fs.readText(`${root}/${phases}`) ?? (oldOutcome === null ? null : oldPhases(oldOutcome));
   if (read === null && input.gapsOf === null) return { kind: "refused", message: `cannot read the phases file: ${input.phases}` };
   let text = read ?? "";
-  let write: string | null = null;
+  let write: string | null = fs.readText(`${root}/${phases}`) === null ? read : null;
   if (input.gapsOf !== null && firstUnbuilt(text) === null) {
     if (read === null) text = `### P1 - ${input.gapsOf} (built)\n`;
-    const next = highestPhase(absChange, text, fs) + 1;
+    const next = gapsPhase(text);
     text = `${text.replace(/\n*$/, "")}\n\n### P${next} - ${input.goals[0] ?? "Gaps"}\n\n${input.goals.map((goal) => `- ${goal}\n`).join("")}`;
     write = text;
   }

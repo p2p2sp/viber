@@ -29,7 +29,8 @@ describe("spec-paths.sh, a new change", () => {
       `spec: ${dir}/docs/done/${name}/P1/spec.md`,
       `intent: ${dir}/.temp/viber/${name}-P1/intent.md`,
       `review: ${dir}/.temp/viber/${name}-P1/spec-review.md`,
-      `phases: ${dir}/docs/done/${name}/phases.md`,
+      // Changed on purpose: the phases path is printed repo-relative, as the committed Phases line names it.
+      `phases: docs/done/${name}/phases.md`,
       `prototype: ${dir}/docs/done/${name}/P1/prototype.html`,
     ]);
     assert.equal(fs.readFileSync(`${dir}/docs/done/${name}/P1/prototype.html`, "utf-8"), "<p>");
@@ -56,8 +57,18 @@ describe("spec-paths.sh --next", () => {
       `spec: ${dir}/${CHANGE}/P2/spec.md`,
       `intent: ${dir}/.temp/viber/2026-01-01-00-00-00_a-P2/intent.md`,
       `review: ${dir}/.temp/viber/2026-01-01-00-00-00_a-P2/spec-review.md`,
-      `phases: ${dir}/${CHANGE}/phases.md`,
+      // Changed on purpose: the phases path is printed repo-relative.
+      `phases: ${CHANGE}/phases.md`,
     ]);
+  });
+
+  it("an outcome of the old layout: its directory is the change, its ## Phases section written to phases.md", () => {
+    dir = tempDir(true);
+    writeFiles(dir, { [`${CHANGE}/outcome.md`]: "# Outcome: a\n\n## Phases\n\n### P1 - one (built)\n\n### P2 - two\n" });
+    const { lines, status } = run(["--next", `${CHANGE}/outcome.md`]);
+    assert.equal(status, 0);
+    assert.equal(lines[0], `spec: ${dir}/${CHANGE}/P2/spec.md`);
+    assert.equal(fs.readFileSync(`${dir}/${CHANGE}/phases.md`, "utf-8"), "### P1 - one (built)\n\n### P2 - two\n");
   });
 
   it("refuses an open run", () => {

@@ -899,6 +899,20 @@ describe("runSimple", () => {
     assert.doesNotMatch(end, /viber:intent/);
   });
 
+  it("a Gaps of line beside a P dir with no heading: the heading numbered from the headings alone, its directory a retry", () => {
+    const { fs, call } = later(`Phases: ${CHANGE}/phases.md\nGaps of: Old\n\n## 1. Fix\n`, [`${CHANGE}/P1/outcome.md`, `${CHANGE}/P2/prototype.html`], { [`${CHANGE}/phases.md`]: "### P1 - One (built)\n", [`${CHANGE}/P2/prototype.html`]: "m" });
+    call("start", "r1");
+    assert.equal(fs.readText(`${ROOT}/${CHANGE}/phases.md`), "### P1 - One (built)\n\n### P2 - Fix\n\n- Fix\n");
+    assert.equal(state(fs).phaseDir, `${CHANGE}/P2-2`);
+  });
+
+  it("a Phases line of a change of the old layout: phases.md written from its outcome's ## Phases section", () => {
+    const { fs, call } = later(`Phases: ${CHANGE}/phases.md\n\n## 1. First\n`, [`${CHANGE}/outcome.md`], { [`${CHANGE}/outcome.md`]: "# Outcome: c\n\n## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n" });
+    call("start", "r1");
+    assert.equal(fs.readText(`${ROOT}/${CHANGE}/phases.md`), "### P1 - One (built)\n\n### P2 - Two\n");
+    assert.equal(state(fs).phaseDir, `${CHANGE}/P2`);
+  });
+
   it("a Gaps of line while a phase is left unbuilt: the file is left, that phase is built", () => {
     const { fs, call } = later(`Phases: ${CHANGE}/phases.md\nGaps of: Old\n\n## 1. First\n`, [`${CHANGE}/P1/outcome.md`, `${CHANGE}/P2/outcome.md`], { [`${CHANGE}/phases.md`]: "### P1 - One (built)\n### P2 - Gaps\n" });
     call("start", "r1");

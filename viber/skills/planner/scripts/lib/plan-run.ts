@@ -88,6 +88,9 @@ function phasesPath(spec: string, specText: string, root: string): { path: strin
   return { path: slashed.startsWith("/") || /^[A-Za-z]:/.test(slashed) ? slashed : `${root}/${slashed.replace(/^\.\//, "")}`, named: true };
 }
 
+/** A path relative to the root, as a committed `Phases:` line names it; as given outside the root. */
+const inRoot = (path: string, root: string): string => relativeTo(root, path) ?? path;
+
 /** The decision records the adr agent staged for a spec, as paths: every `.md` file of the run's `adr` directory. */
 function staged(spec: string, root: string, fs: Fs): string[] {
   const dir = `${workDir(spec, root)}/adr`;
@@ -204,7 +207,7 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     const spec = ports.fs.readText(args[0]);
     if (spec === null) return refuse(`plan.sh: cannot read ${args[0]}`);
     const dir = workDir(args[0], ports.tree.root(cwd));
-    const lines = [`draft: ${dir}/plan-draft.md`, `code-map: ${dir}/map-code.md`, `tests-map: ${dir}/map-tests.md`, `review: ${dir}/plan-review.md`, `phases: ${phasesPath(args[0], spec, ports.tree.root(cwd)).path}`];
+    const lines = [`draft: ${dir}/plan-draft.md`, `code-map: ${dir}/map-code.md`, `tests-map: ${dir}/map-tests.md`, `review: ${dir}/plan-review.md`, `phases: ${inRoot(phasesPath(args[0], spec, ports.tree.root(cwd)).path, ports.tree.root(cwd))}`];
     // The records an earlier run of this spec staged would land beside the ones of this run.
     ports.fs.remove(`${dir}/adr`);
     // A draft written before this call is void (an earlier run, a reworded or split spec): the writer starts from the template, not from its ids.

@@ -89,7 +89,8 @@
  *                      (a final-review fix coder: on any return); the line `Issue: <#n or link>` under its
  *                      title when the run has an issue; the spec's
  *                      `Phases: <path>` line under it (or under the title)
- *                      when the spec has one.
+ *                      when the spec has one, its path relative to the
+ *                      root.
  *            phases file : a run whose every task is done and whose tests
  *                      are PASS, SKIP or STOPPED appends ` (built)` at `end`
  *                      to the `### P<n> - <title>` heading of its phase (n of

@@ -42,9 +42,10 @@
  *   stdout :
  *     paths : `draft:`, `code-map:`, `tests-map:`, `review:`, each an absolute
  *             path under <work>/, then `phases: <path>`: the phases file the
- *             spec's `Phases:` line names, absolute, or, with no such line,
- *             `phases.md` of the change (beside the spec's phase directory),
- *             where a split writes it. On a spec holding a `- D<n>: ` item also
+ *             spec's `Phases:` line names, or, with no such line, `phases.md`
+ *             of the change (beside the spec's phase directory), where a
+ *             split writes it; relative to the work tree root, as the spec's
+ *             committed line names it. On a spec holding a `- D<n>: ` item also
  *             `adr: <work>/adr`, the directory the adr agent stages its
  *             decision records in, and `stamp: <yyyyMMddHHmmss>`, the local
  *             time that names them. Creates nothing; removes <work>/adr, the

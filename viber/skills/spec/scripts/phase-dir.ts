@@ -5,6 +5,8 @@
  *   argv   : the previous phase's outcome.md, absolute or relative to cwd.
  *   stdout : two lines: the phase directory, absolute with `/`; the temp key
  *            `<change name>-<P dir>`.
+ *   writes : <change>/phases.md from the `## Phases` section of an outcome of
+ *            the old layout, when the file is missing.
  *   stderr : `spec-paths.sh: <refusal>`.
  *   exit   : 0 ok, 1 refused, 2 bad usage.
  */
@@ -39,5 +41,13 @@ const result = nextPhaseDir(outcome, {
 if (result.kind === "refused") {
   console.error(`spec-paths.sh: ${result.message}`);
   process.exit(1);
+}
+if (result.migrate !== null) {
+  try {
+    fs.writeFileSync(result.phases, result.migrate);
+  } catch {
+    console.error(`spec-paths.sh: cannot write ${result.phases}`);
+    process.exit(1);
+  }
 }
 console.log(`${result.change}/${result.dir}\n${result.key}`);

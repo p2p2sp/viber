@@ -269,7 +269,8 @@ export function renderOutcome(ctx: Ctx): string {
   const issue = ctx.issue === null ? [] : [`Issue: ${/^\d+$/.test(ctx.issue) ? `#${ctx.issue}` : ctx.issue}`];
   // The phases file travels in the outcome by the spec's own line: the next phase's intent run reads it from there.
   const named = phasesLine(ctx.fs.readText(`${ctx.specDir}/spec.md`) ?? "");
-  const head = [...issue, ...(named === null ? [] : [`Phases: ${named}`])];
+  // Repo-relative: the outcome is committed and read in other clones.
+  const head = [...issue, ...(named === null ? [] : [`Phases: ${phasesRel(ctx) ?? named}`])];
   const out = [`# Outcome: ${ctx.title}`, ...(head.length === 0 ? [] : ["", ...head]), "", "## Tasks", ""];
   for (const task of ctx.tasks) out.push(`- T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
   const noted = ctx.tasks.filter((task) => runOf(ctx, task.num).notes.length > 0);

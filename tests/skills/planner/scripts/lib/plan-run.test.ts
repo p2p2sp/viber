@@ -308,8 +308,9 @@ describe("plan.sh paths", () => {
       }).stdout.split("\n");
     const unsplit = paths(`${ROOT}/docs/specs/2026_x/P2-2/spec.md`, "# S\n\n## Requirements\n\n- R1: x\n");
     assert.equal(unsplit[0], `draft: ${ROOT}/.temp/viber/2026_x-P2-2/plan-draft.md`);
-    assert.equal(unsplit[4], `phases: ${ROOT}/docs/specs/2026_x/phases.md`);
+    // Changed on purpose: the phases path is printed repo-relative, as the committed Phases line names it.
+    assert.equal(unsplit[4], `phases: docs/specs/2026_x/phases.md`);
     const named = paths(`${ROOT}/docs/specs/2026_x/P1/spec.md`, "# S\n\nPhases: docs\\specs\\other\\phases.md\n\n## Requirements\n\n- R1: x\n");
-    assert.equal(named[4], `phases: ${ROOT}/docs/specs/other/phases.md`);
+    assert.equal(named[4], `phases: docs/specs/other/phases.md`);
   });
 });

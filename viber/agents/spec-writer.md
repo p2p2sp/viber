@@ -31,7 +31,7 @@ Write the spec of one change: what and why, never how. The `intent:` file is you
 - An `I` line naming the mockup `prototype.html` becomes one `R` that keeps that name.
 - Number `R` and `D` from 1 without gaps.
 - An `R` that holds in 2 or more named places or cases names none of them in its sentence: each is an indented sub-item `  - R<n>.<k>: <place or case>` under it, numbered from 1 without gaps.
-- A `Phases: <path>` line of the intent file: write the same line into the spec, under the title and its optional line, above `## Goal`. The spec has no `## Phases` section: the phases live in that file alone, and the behaviours of the other phases appear nowhere in the spec.
+- A `Phases: <path>` line of the intent file (a relative path lies under the repository root): write the same line into the spec, under the title and its optional line, above `## Goal`. The spec has no `## Phases` section: the phases live in that file alone, and the behaviours of the other phases appear nowhere in the spec.
   - A `## Phases` section of the intent file: write what lies below its heading verbatim to that path, the whole file.
   - A `Gaps of: <title>` line: the change is a run of gaps, a phase of its own. When the file holds a `### P<n> - <title>` heading not ending in ` (built)`, it names this phase already: leave the file. Else append `### P<n> - <what this spec builds>`, `<n>` one past its highest phase, then each `R` of the spec as a `- ` line without its id. No such file: create it with `### P1 - <the title of that line> (built)`, then `### P2 - <what this spec builds>` and its lines. Fixing an `R`: make its line there agree.
 

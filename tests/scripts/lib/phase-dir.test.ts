@@ -30,6 +30,7 @@ describe("nextPhaseDir", () => {
       dir: "P2",
       key: "2026-01-01-00-00-00_a-P2",
       phases: `${CHANGE}/phases.md`,
+      migrate: null,
     });
   });
 
@@ -40,21 +41,43 @@ describe("nextPhaseDir", () => {
     assert.equal(next.kind === "dir" && next.key, "2026-01-01-00-00-00_a-P2-2");
   });
 
-  it("no unbuilt phase or no phases.md: the highest phase plus one", () => {
+  // Changed on purpose: a phase of gaps is numbered from the headings, as its writer numbers its heading.
+  it("no unbuilt phase or no phases.md: the highest heading plus one, 2 with none, whatever P dirs lie there", () => {
     const built = "### P1 - one (built)\n### P2 - two (built)\n";
-    assert.equal((nextPhaseDir(`${CHANGE}/P2/outcome.md`, memFs({ [`${CHANGE}/P2/outcome.md`]: "o", [`${CHANGE}/phases.md`]: built })) as { dir: string }).dir, "P3");
-    assert.equal((nextPhaseDir(OUTCOME, memFs({ [OUTCOME]: "o", [`${CHANGE}/P4-2/outcome.md`]: "o" })) as { dir: string }).dir, "P5");
+    assert.equal((nextPhaseDir(`${CHANGE}/P2/outcome.md`, memFs({ [`${CHANGE}/P2/outcome.md`]: "o", [`${CHANGE}/phases.md`]: built, [`${CHANGE}/P4/prototype.html`]: "m" })) as { dir: string }).dir, "P3");
+    assert.equal((nextPhaseDir(OUTCOME, memFs({ [OUTCOME]: "o" })) as { dir: string }).dir, "P2");
+    assert.equal((nextPhaseDir(OUTCOME, memFs({ [OUTCOME]: "o", [`${CHANGE}/P2/prototype.html`]: "m" })) as { dir: string }).dir, "P2-2");
   });
 
-  it("refuses while the outcome's phase directory holds work/", () => {
+  // Changed on purpose: a run open in any phase directory of the change refuses.
+  it("refuses while any phase directory of the change holds work/", () => {
     const fs = memFs({ [OUTCOME]: "o", [`${CHANGE}/P1/work/state.json`]: "{}" });
     assert.deepEqual(nextPhaseDir(OUTCOME, fs), { kind: "refused", message: `the run is still open: ${OUTCOME}` });
+    const other = memFs({ [OUTCOME]: "o", [`${CHANGE}/phases.md`]: PHASES, [`${CHANGE}/P2/work/state.json`]: "{}" });
+    assert.deepEqual(nextPhaseDir(OUTCOME, other), { kind: "refused", message: `the run is still open: ${CHANGE}/P2/outcome.md` });
   });
 
-  it("refuses an outcome missing or lying in no phase directory", () => {
+  // Changed on purpose: an outcome of the old layout is read as its change.
+  it("refuses an outcome missing or lying in neither a phase directory nor a change directory", () => {
     assert.deepEqual(nextPhaseDir(OUTCOME, memFs({})), { kind: "refused", message: `cannot read the outcome: ${OUTCOME}` });
+    const loose = "/r/docs/specs/outcome.md";
+    assert.deepEqual(nextPhaseDir(loose, memFs({ [loose]: "o" })), { kind: "refused", message: `cannot read the outcome: ${loose}` });
+  });
+
+  it("an outcome of the old layout: its directory is the change, its ## Phases section the phases file to write", () => {
     const flat = `${CHANGE}/outcome.md`;
-    assert.deepEqual(nextPhaseDir(flat, memFs({ [flat]: "o" })), { kind: "refused", message: `cannot read the outcome: ${flat}` });
+    const text = "# Outcome: a\n\n## Tasks\n\n- T1 - x: done\n\n## Phases\n\nShared.\n\n### P1 - one (built)\n\n### P2 - two\n";
+    assert.deepEqual(nextPhaseDir(flat, memFs({ [flat]: text })), {
+      kind: "dir",
+      change: CHANGE,
+      dir: "P2",
+      key: "2026-01-01-00-00-00_a-P2",
+      phases: `${CHANGE}/phases.md`,
+      migrate: "Shared.\n\n### P1 - one (built)\n\n### P2 - two\n",
+    });
+    const gaps = nextPhaseDir(flat, memFs({ [flat]: "# Outcome: a\n" }));
+    assert.equal(gaps.kind === "dir" && `${gaps.dir}|${gaps.migrate}`, "P2|null");
+    assert.deepEqual(nextPhaseDir(flat, memFs({ [flat]: "o", [`${CHANGE}/work/state.json`]: "{}" })), { kind: "refused", message: `the run is still open: ${flat}` });
   });
 });
 

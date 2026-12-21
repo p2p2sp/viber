@@ -1,6 +1,6 @@
 # Next phase
 
-Read the `outcome.md` before the first round. Its `Phases: <path>` line names the change's phases file (`phases.md` of the change), a split already settled: read that file too. No such line: the change was never split.
+Read the `outcome.md` before the first round. Its `Phases: <path>` line names the change's phases file (`phases.md` of the change), a split already settled: read that file too. No such line: the change was never split, unless the outcome lies in no `P<n>` directory (the old layout) and holds a `## Phases` section: that section is the phases file.
 
 - The current phase is the first `### P<n> - <title>` heading of the phases file without ` (built)`. None left, or no phases file: the change is the gaps the outcome notes (each `- tests | ...` line, each step stopped by the user, under `## Notes` or `### Close`), a new phase of its own; none of them either: say every phase is built and stop.
 - Its lines and the shared facts of the phases file are settled: never ask them again. Ask only what they leave open, and what the built phases changed in the code (have `Explore` check each fact a line relies on) that a line no longer fits.

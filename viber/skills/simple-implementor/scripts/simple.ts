@@ -76,19 +76,21 @@
  *                           dir>/outcome.md` while a phase directory of it
  *                           holds `work/` (a run of the Full flow not closed),
  *                           with `cannot read the phases file: <path>` when
- *                           the file is missing and no `Gaps of:` line is
- *                           there, with `the phases file lies in no change of
+ *                           the file is missing, no `outcome.md` of the old
+ *                           layout in the change holds a `## Phases` section
+ *                           (written to the file when one does) and no
+ *                           `Gaps of:` line is there, with `the phases file lies in no change of
  *                           the repository: <path>` for one outside the
  *                           repository. With a `Gaps of: <title>` line and no
  *                           heading of the file without ` (built)`, the phase
  *                           of gaps is appended: `### P<n> - <stage 1's
- *                           goal>`, n one past the highest phase of the file
- *                           and the change's phase directories, then each
+ *                           goal>`, n one past the highest heading of the
+ *                           file (2 with none), then each
  *                           stage's goal as a `- ` line; a missing file is
  *                           made with `### P1 - <title> (built)` first. The
  *                           phase directory: viber/scripts/lib/phase-dir.ts,
  *                           `P<n>` for the first heading without ` (built)`
- *                           (none: one past the highest phase), `P<n>-<k>`
+ *                           (none: as for the phase of gaps), `P<n>-<k>`
  *                           with the lowest free k >= 2 while `P<n>` exists.
  *                           The phases file the start writes is written
  *                           after `before` is read: a path of the run.

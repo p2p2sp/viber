@@ -3,13 +3,17 @@
 # spec-paths.sh --next <outcome> [<mockup>]
 #
 # Names the files of one phase of a change. Creates nothing but, when <mockup>
-# is given, its copy beside the spec, so the mockup is committed with the phase.
+# is given, its copy beside the spec, so the mockup is committed with the phase,
+# and the phases file --next migrates.
 #   <slug>   : a new change, `<stamp>_<slug>`, its first phase `P1`.
 #              `--split`: the change has phases, `phases:` is printed too.
 #   --next   : the next phase of the change whose previous phase wrote
 #              <outcome> (`<change>/<P dir>/outcome.md`): its directory is
 #              chosen by viber/scripts/lib/phase-dir.ts (`P<n>` or
-#              `P<n>-<k>`), through phase-dir.ts beside this script.
+#              `P<n>-<k>`), through phase-dir.ts beside this script. An
+#              outcome of the old layout (`<stamp>_<slug>/outcome.md`): that
+#              directory is the change, its `## Phases` section written to
+#              its missing phases.md.
 #   reads  : <root>/.claude/viber.yml, `specifications` of its `directories:`
 #            group alone: the directory under docs/ holding the changes. No
 #            file, no group, or a value that is empty, `.`, `..` or holds a
@@ -18,15 +22,15 @@
 #   stdout : spec: <phase dir>/spec.md
 #            intent: <root>/.temp/viber/<change>-<P dir>/intent.md
 #            review: <root>/.temp/viber/<change>-<P dir>/spec-review.md
-#            phases: <change dir>/phases.md
-#              with --split or --next only.
+#            phases: <change dir>/phases.md, relative to <root>: the spec
+#              names it so in a committed line. With --split or --next only.
 #            prototype: <phase dir>/prototype.html
 #              with <mockup> only. lib/build-cut.ts of the spec-implementor skill
 #              looks for the file under that name.
 #            <phase dir> of a new change: <root>/docs/<specifications>/<change>/P1.
-#   stderr : `spec-paths.sh: the run is still open: <outcome>` while the
-#            outcome's phase directory holds work/; `spec-paths.sh: cannot read
-#            the outcome: <outcome>`.
+#   stderr : `spec-paths.sh: the run is still open: <outcome>` while a phase
+#            directory of the change holds work/ (<outcome> its outcome.md);
+#            `spec-paths.sh: cannot read the outcome: <outcome>`.
 #   exit  : 0 ok, 1 the copy failed or --next refused, 2 bad usage or an
 #           unreadable <mockup>
 # Dependencies: bash 3.2+, date, awk, mkdir, cp, node 22.18+ (--next); git when
@@ -94,7 +98,7 @@ echo "spec: $phase_dir/spec.md"
 echo "intent: $root/.temp/viber/$key/intent.md"
 echo "review: $root/.temp/viber/$key/spec-review.md"
 if [ -n "$split" ] || [ -n "$next" ]; then
-  echo "phases: $change_dir/phases.md"
+  echo "phases: ${change_dir#"$root"/}/phases.md"
 fi
 if [ -n "$mockup" ]; then
   if ! mkdir -p "$phase_dir" || ! cp "$mockup" "$phase_dir/prototype.html"; then
