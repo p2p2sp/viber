@@ -1,6 +1,8 @@
 # Final test run takes its commands from the root CLAUDE.md
 
-Status: accepted (2026-12-17)
+Status: deprecated (2026-12-21)
+
+The final test run runs only the tests the run touched again (the tasks' `Verify` commands, the test files of `changed:`), so it takes no command from the root `CLAUDE.md`.
 
 The final test run of a build now runs the project's whole unit and component suite and the integration tests of the changed modules, so viber needs those commands for each project. The tester agent reads them from the project's root `CLAUDE.md`, which already names its targeted test, build and integration commands, and guesses none, because a project that uses viber already keeps such lines there and no project has to fill in anything new.
 

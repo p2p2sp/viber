@@ -8,7 +8,6 @@ import { fileEntries } from "../../../planner/scripts/lib/plan-order.ts";
 import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
-import { MISSING_COMMANDS } from "../../../../scripts/lib/final-test-run.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
 import type { Committed, Fs, Gh, Git } from "./ports.ts";
 
@@ -61,9 +60,9 @@ export interface Close {
   ext: number;
   /** PASS, FAIL, SKIP, UNKNOWN, STOPPED (the user stopped the Final test run), or `not run`. */
   tests: string;
-  /** The test commands (`unit`, `integration`) the root CLAUDE.md lacks, by the last final test run's report. Absent: none, or a state saved before it. */
+  /** Written by v1.14 only (the test commands the root CLAUDE.md lacked): no longer read or written, kept for a state saved then. */
   missing?: string[];
-  /** The integration tests the last final test run could not start, each `<module or command> | <reason>`. Absent: none, or a state saved before it. */
+  /** The `Verify` commands whose integration tests the last final test run could not start, each `<command> | <reason>`. Absent: none, or a state saved before it. */
   notStarted?: string[];
   /** The failures the repair coder judged old, parallel or unstable, each `<test> | <kind> | <reason>`, once each over the rounds. Absent: none, or a state saved before it. */
   judged?: string[];
@@ -234,9 +233,8 @@ export const judgedIn = (text: string): string[] => [
 /** The JUDGED lines of a repair coder's notes file under <work>. */
 export const judgedOf = (ctx: Ctx, file: string): string[] => judgedIn(ctx.fs.readText(`${ctx.work}/${file}`) ?? "");
 
-/** The outcome's `- tests | ...` lines of the lists a final test run leaves: `missing` kinds of MISSING_COMMANDS, `notStarted` entries `<what> | <reason>`, `judged` entries `<test> | <kind> | <reason>`. */
-export const testLines = (lists: { missing?: string[]; notStarted?: string[]; judged?: string[] }): string[] => [
-  ...MISSING_COMMANDS.filter(([kind]) => (lists.missing ?? []).includes(kind)).map(([, what]) => `- tests | no command in the root CLAUDE.md | ${what}`),
+/** The outcome's `- tests | ...` lines of the lists a final test run leaves: `notStarted` entries `<command> | <reason>`, `judged` entries `<test> | <kind> | <reason>`. */
+export const testLines = (lists: { notStarted?: string[]; judged?: string[] }): string[] => [
   ...(lists.notStarted ?? []).map((each) => `- tests | integration tests did not run | ${each}`),
   ...(lists.judged ?? []).map((each) => `- tests | not repaired | ${each}`),
 ];

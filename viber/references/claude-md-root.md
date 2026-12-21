@@ -14,10 +14,9 @@ A root holds, in this order:
 2. The line `Run only the targeted commands for the code you change.`
 3. The targeted test: the command of a single test file or of a filter by test name. In a repository of several packages, the command of the tests of one package too.
 4. The targeted build: the build command of one package. In a repository of one package, its build or typecheck command.
-5. The command or commands of all unit and component tests, each on a line of its own, running no integration and no end-to-end test.
-6. The integration tests, only where the project has them: the command that starts their Docker environment and the command of the integration tests of one package.
-7. One line `CI only, or on the user's request: <the integration and end-to-end tests of all packages>, <the full build>`, naming only a command that differs from the targeted ones.
-8. At most 3 traps spanning the whole repository that neither the code nor the tests show.
+5. The integration tests, only where the project has them: the command that starts their Docker environment and the command of the integration tests of one package.
+6. One line `CI only, or on the user's request: <the whole test suite>, <the full build>`, naming only a command that differs from the targeted ones.
+7. At most 3 traps spanning the whole repository that neither the code nor the tests show.
 
 ## Never
 
@@ -33,8 +32,8 @@ A root never holds:
 ## Commands
 
 - Take each command from the project's own scripts and configuration: package manifests, Makefile, CI workflows, task runners, compose files.
-- Copy literally the commands of items 5 and 7 and the command of the Docker environment. Never guess or derive one, bar the flag below.
-- A test or build command of the items 3 to 6 that calls one of these runners itself takes its flag: the log then holds the result line of each test project and the failures, no warning and no line per passing test. A command through a script of the project, and any other runner, stays as copied. Never another flag for a shorter log: `-v q` on `dotnet test` hides the message of a failure.
+- Copy literally the commands of item 6 and the command of the Docker environment. Never guess or derive one, bar the flag below.
+- A test or build command of the items 3 to 5 that calls one of these runners itself takes its flag: the log then holds the result line of each test project and the failures, no warning and no line per passing test. A command through a script of the project, and any other runner, stays as copied. Never another flag for a shorter log: `-v q` on `dotnet test` hides the message of a failure.
   - `dotnet test`, `dotnet build`: `-clp:ErrorsOnly`
   - `pytest`: `-q --tb=short`
   - `cargo test`: `-q`

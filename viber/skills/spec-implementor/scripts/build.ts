@@ -223,8 +223,6 @@
  *            <total>. With problems: <held and skipped>.`, `The tests fail.`
  *            on FAIL, `The test result could not be read.` on UNKNOWN,
  *            `The user stopped the tests.` on STOPPED,
- *            `The root CLAUDE.md names no command for <...>.` when the last
- *            tester report lacked a test command,
  *            `The outcome has no summary.`, `Git refused the commit:
  *            <dir> is left uncommitted.` when the `archive` commit
  *            was refused, up to three lines naming the files that differ from
@@ -351,39 +349,25 @@
  *                       each once, then one `expect: <result>` line (the text
  *                       after it) per different result the tasks declare, and
  *                       `changes:`, the file `changes.md` of the changed
- *                       paths, written on each entry too; its paths name the
- *                       packages to build and the changed modules (a module
- *                       with production code changed and integration tests).
- *                       The tester builds the packages holding those paths,
- *                       never the whole repository, then runs each `run:`
- *                       command, then the unit and component tests and the
- *                       integration tests of each changed module that the
- *                       root `CLAUDE.md` names, and no other test command:
- *                       one passes when its output meets every `expect:` line
- *                       under it, whatever its exit code; one with no
- *                       `expect:` line, every build and every list command
+ *                       paths, written on each entry too. The tester builds
+ *                       the packages holding those paths, never the whole
+ *                       repository, then runs each `run:` command, and no
+ *                       other test command: one passes when its output meets
+ *                       every `expect:` line under it, whatever its exit
+ *                       code; one with no `expect:` line, and every build,
  *                       must end with `exit=0`. Each repair round sends the
- *                       tester the same list again, the change list written
- *                       afresh with the repair's files. A list command the
- *                       root `CLAUDE.md` lacks is no failure: the tester writes
- *                       `- Missing | unit | <reason>` (all unit and component
- *                       tests) or `- Missing | integration | <reason>` (one
- *                       package's integration tests) to `report:` and returns
- *                       the verdict of what ran. The script keeps the kinds of
- *                       the last run's report in the optional `close.missing`,
- *                       and `END` says once, after the test sentences, `The
- *                       root CLAUDE.md names no command for <all unit and
- *                       component tests | one package's integration tests |
- *                       both, joined by and>.`; the word decides as before.
- *                       Integration tests that cannot start (Docker off, no
- *                       start command, the command failing) are reported as
- *                       `- Not started | <module or command> | <reason>` lines,
- *                       no failure and no repair round: the script keeps the
- *                       last run's lines in the optional `close.notStarted`,
- *                       `END` says once `Integration tests did not run:
- *                       <module or command> (<reason>); ...`, and the outcome's
- *                       `### Close` notes each as `- tests | integration tests
- *                       did not run | <module or command> | <reason>`. At the step
+ *                       tester the same commands again, the change list
+ *                       written afresh with the repair's files. Integration
+ *                       tests of a `run:` command that cannot start (Docker
+ *                       off, no start command, the command failing) are
+ *                       reported as `- Not started | <command> | <reason>`
+ *                       lines, no failure and no repair round: the script
+ *                       keeps the last run's lines in the optional
+ *                       `close.notStarted`, `END` says once `Integration tests
+ *                       did not run: <command> (<reason>); ...`, and the
+ *                       outcome's `### Close` notes each as `- tests |
+ *                       integration tests did not run | <command> | <reason>`,
+ *                       a gap that ends END on the intent command. At the step
  *                       `tests` its word `UNKNOWN` (the run stayed unread
  *                       after a second try) sets the close's `tests` to
  *                       `UNKNOWN`, notes `- tests | the tester could not read

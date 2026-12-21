@@ -7,7 +7,7 @@
  * it to the archive, a run with a held or skipped task too.
  */
 
-import { MISSING_COMMANDS, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
+import { resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { configPath, directoriesOf, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
@@ -23,10 +23,7 @@ const MAX_REPAIRS = 2;
 // The lines of a refused commit's output kept in the outcome: the cause stands at its top.
 const REFUSAL_LINES = 20;
 
-/** The kinds of the `- Missing | <kind> |` lines of a tester's report (MISSING_COMMANDS, the kinds END words). */
-export const missingOf = (report: string): string[] => MISSING_COMMANDS.map(([kind]) => kind).filter((kind) => new RegExp(`^- Missing \\| ${kind}\\b`, "m").test(report));
-
-/** The `- Not started | <module or command> | <reason>` lines of a tester's report as `<module or command> | <reason>`, each once. */
+/** The `- Not started | <command> | <reason>` lines of a tester's report as `<command> | <reason>`, each once. */
 export const notStartedOf = (report: string): string[] => [...new Set([...report.matchAll(/^- Not started \| ([^|\n]*?) \| (.*\S)[ \t]*$/gm)].map((line) => `${line[1]} | ${line[2]}`))];
 
 /** The test a judged entry `<test> | <kind> | <reason>` names. */
@@ -220,7 +217,7 @@ function end(ctx: Ctx): void {
   if (close.tests === "FAIL") close.end.push("The tests fail.");
   if (close.tests === "UNKNOWN") close.end.push("The test result could not be read.");
   if (close.tests === "STOPPED") close.end.push("The user stopped the tests.");
-  close.end.push(...resultSentences({ missing: close.missing, notStarted: close.notStarted, judged: close.judged }));
+  close.end.push(...resultSentences({ notStarted: close.notStarted, judged: close.judged }));
   // Every END closes the session record: the hook then records nothing more for the session. Read before the run's .temp directory goes.
   endRecord(ctx.fs, ctx.root, ctx.name);
   // The files left in the tree, in the three lines of R15; a file no agent of the run wrote leaves the run clean (R16).
@@ -272,12 +269,10 @@ function enter(ctx: Ctx, step: Step): void {
     send(ctx, "viber:task-coder", "final-fix", [spec, `fix: ${work}/fix/final-review.md`, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus");
   } else if (step === "tests") {
     ctx.fs.remove(`${work}/review/tests.md`);
-    // The tester runs the builds of the changed packages, the `commands:` file, then the unit and component tests and the
-    // integration tests of each changed module that the root CLAUDE.md names. Every entry, a repair round's too, sends that list again.
+    // The tester runs the builds of the changed packages and the `commands:` file, no other test command.
     // The commands are written afresh on every entry, a repair round's too: the plan fixes the list.
     ctx.fs.writeText(`${work}/${COMMANDS}`, commandsOf(ctx));
-    // The changed paths name the packages the tester builds and the changed modules whose integration tests it runs: never the whole repository.
-    // Written afresh on every entry, so a repair round's files are in it.
+    // The changed paths name the packages the tester builds: never the whole repository. Written afresh on every entry, so a repair round's files are in it.
     changes(ctx);
     send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`, `commands: ${work}/${COMMANDS}`, `changes: ${work}/changes.md`]);
   } else if (step === "test-fix") {
@@ -398,11 +393,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, files: string): v
     // The tests an earlier run reported: a failure outside them first shows now.
     const seen = close.seen ?? [];
     if (found.critical.length > 0) close.seen = [...new Set([...seen, ...found.critical.map(testOf)])];
-    // Only the last run's report counts. A missing command is no failure: the word and the rounds below are unchanged.
-    const missing = missingOf(report);
-    if (missing.length > 0) close.missing = missing;
-    else delete close.missing;
-    // Integration tests that cannot start are no failure either: the last report's lines replace the earlier ones.
+    // Integration tests that cannot start are no failure: the last report's lines replace the earlier ones, a gap END and the outcome name.
     const idle = notStartedOf(report);
     if (idle.length > 0) close.notStarted = idle;
     else delete close.notStarted;

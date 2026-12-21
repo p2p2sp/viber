@@ -1,6 +1,8 @@
 # The simple coder runs and repairs the final test run in the Simple and Direct flows
 
-Status: accepted (2026-12-17)
+Status: deprecated (2026-12-21)
+
+The Simple and Direct flows' `simple-coder` runs only the build of the changed packages and the test files of `changed:` again; it still repairs and judges the failures of that run.
 
 The Simple and Direct flows now end on the same list of tests as the Full flow: the build of the changed packages, all unit and component tests and the integration tests of the changed modules. In those two flows the same `simple-coder` that builds the stages runs that list, repairs what the change broke and judges the failures it leaves unrepaired, because both flows already send it the final test run as one step and their scripts stay as they are.
 

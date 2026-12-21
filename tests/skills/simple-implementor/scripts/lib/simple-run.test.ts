@@ -15,7 +15,7 @@ const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
 const REVIEW = `${ROOT}/.temp/viber/s1/code-review/review.md`;
 const OUTCOME = "docs/specs/2026-11-28-15-04-05_first/outcome.md";
-const GOAL = "run the whole test list: the build or typecheck of the packages holding the files of changed:, all unit and component tests, the integration tests of each changed module and the changed test files the rest does not cover, then repair what the change broke";
+const GOAL = "run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then repair what the change broke";
 const NOW = () => new Date(2026, 10, 28, 15, 4, 5);
 
 function run() {
@@ -180,8 +180,9 @@ describe("runSimple, what the final test run and the fix are handed", () => {
 
 describe("runSimple, the lists of the final test run", () => {
   const REPORT_A = "- Missing | unit | the root CLAUDE.md names none\n- Not started | billing | Docker is off\nJUDGED | a: 1 | old | fails at the base too\n";
-  const SENTENCES = ["The root CLAUDE.md names no command for all unit and component tests.", "Integration tests did not run: billing (Docker is off).", "Failures not repaired: a: 1 (old: fails at the base too)."];
-  const NOTES = ["- tests | no command in the root CLAUDE.md | all unit and component tests", "- tests | integration tests did not run | billing | Docker is off", "- tests | not repaired | a: 1 | old | fails at the base too"];
+  // Changed on purpose: the final test run runs only the touched tests again, so the report's Missing and Not started lines are ignored.
+  const SENTENCES = ["Failures not repaired: a: 1 (old: fails at the base too)."];
+  const NOTES = ["- tests | not repaired | a: 1 | old | fails at the base too"];
 
   /** A one-stage run started; the END lines of what the steps after `start` say. */
   const one = (steps: (call: (...args: string[]) => { stdout: string }, fs: FakeFs) => string, setup: (fs: FakeFs, git: FakeGit) => void = () => {}) => {
@@ -201,8 +202,8 @@ describe("runSimple, the lists of the final test run", () => {
       call("tests.2", "DONE");
       return call("review.3", "FOUND", "0 0").stdout;
     });
-    const at = end.indexOf("The final test run is done: the whole test list ran and what the change broke was fixed.");
-    assert.deepEqual(end.slice(at + 1, at + 4), SENTENCES);
+    const at = end.indexOf("The final test run is done: the test files the change touched ran and what the change broke was fixed.");
+    assert.deepEqual(end.slice(at + 1, at + 2), SENTENCES);
     assert.ok(outcome.includes(`## Notes\n\n${NOTES.join("\n")}\n`));
     // Changed on purpose: the lists are a gap the outcome notes, so END ends on the gaps line and the intent command.
     assert.deepEqual(end.slice(-2), [GAPS_LINE, `/viber:intent ${OUTCOME}`]);
@@ -229,7 +230,7 @@ describe("runSimple, the lists of the final test run", () => {
       call("tests.3", "DONE");
       return call("review.4", "FOUND", "0 0").stdout;
     });
-    assert.ok(end.includes(SENTENCES[0]) && end.includes(SENTENCES[1]) && end.includes(SENTENCES[2]));
+    assert.ok(end.includes(SENTENCES[0]));
   });
 
   it("the final test run and the fix: the failures of both, the other lists from the last run", () => {
@@ -379,6 +380,14 @@ describe("runSimple", () => {
     assert.deepEqual(state(fs).before, ["mine.ts"]);
   });
 
+  it("start: the plan's failing test heads the changed list, so the final test run runs it though no stage names it", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "Plan: x\n- Test: `./tests/bug.test.ts`\n\n## 1. First\nFiles: a.ts\n");
+    call("start", "r1");
+    call("stage1.1", "DONE", "a.ts");
+    assert.equal(fs.readText(`${DIR}/changed.md`), "tests/bug.test.ts\na.ts\n");
+  });
+
   it("start: no record id, or one that can name no file, is refused and no build runs", () => {
     const { fs, call } = run();
     assert.deepEqual(call("start"), { stdout: "", stderr: "simple.sh: start takes the record id: simple.sh <plan> <session-id> start <record-id>\n", exit: 2 });
@@ -435,7 +444,7 @@ describe("runSimple", () => {
     const { git, call } = run();
     call("start", "r1");
     assert.match(call("stage1.1", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.2\n/);
-    // Changed on purpose: the final test run is the whole test list, handed the commit the run started from and the file of the user's own paths.
+    // Changed on purpose: the final test run is the touched test files again, handed the commit the run started from and the file of the user's own paths.
     // Changed on purpose: the final test run is handed the report file of its own.
     assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\nreport: ${DIR}/report/tests\\.3\\.md\\n$`));
     assert.equal(
@@ -476,9 +485,9 @@ describe("runSimple", () => {
         "Build time: 0 s.",
         "Stages done: 2 of 2.",
         // Changed on purpose: the sentence after the final test run, and the one after the fix of the findings.
-        "The final test run is done: the whole test list ran and what the change broke was fixed.",
+        "The final test run is done: the test files the change touched ran and what the change broke was fixed.",
         `Review findings: 5, not nit: 2. Review file: ${REVIEW}`,
-        "The findings were fixed, except the nit ones, and the whole test list ran again.",
+        "The findings were fixed, except the nit ones, and the final test run ran once more.",
         "The writers' files are committed: 4444444.",
         "",
       ].join("\n"),
@@ -698,7 +707,7 @@ describe("runSimple", () => {
         "Build time: 0 s.",
         "Stages done: 2 of 2.",
         // Changed on purpose: the final test run's sentence and its commit line.
-        "The final test run is done: the whole test list ran and what the change broke was fixed.",
+        "The final test run is done: the test files the change touched ran and what the change broke was fixed.",
         `Review findings: 0, not nit: 0. Review file: ${REVIEW}`,
         "No finding needed a fix.",
         "- memory | nothing to update",
@@ -726,7 +735,7 @@ describe("runSimple", () => {
     git.dirtyPaths.push("src/a.ts");
     assert.equal(call("fix.5", "DONE", "src/a.ts").stdout, "SKILL: viber:commit | id: commit.6\nsrc/a.ts\n");
     made(git, ["src/a.ts"], "3333333cccc");
-    assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The findings were fixed, except the nit ones, and the whole test list ran again\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\n$/);
+    assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The findings were fixed, except the nit ones, and the final test run ran once more\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\n$/);
   });
 
   // Changed on purpose: a final test run that returned no DONE twice heads END and ## Unfinished with its own failed-step line.

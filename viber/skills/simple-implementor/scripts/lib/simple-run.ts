@@ -86,7 +86,7 @@ const lines = (text: string | null): string[] => (text ?? "").split(/\r?\n/).fil
 const reportFile = (ctx: Ctx, id: string): string => `${ctx.dir}/report/${id}.md`;
 
 /** The lists of the final test run and the fix, as the reports gathered them so far. */
-const listsOf = (state: State): Lists => ({ missing: state.missing ?? [], notStarted: state.notStarted ?? [], judged: state.judged ?? [] });
+const listsOf = (state: State): Lists => ({ judged: state.judged ?? [] });
 
 /** The blocked file of the step in flight: each dispatch of one step shares it, so the second coder reads the first one's reason. */
 function blockedFile(ctx: Ctx): string {
@@ -712,8 +712,6 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
   // The report of the final test run or the fix is read on every return of its dispatch, whatever the word.
   if (state.step === "tests" || state.step === "fix") {
     const lists = applyReport(listsOf(state), ctx.fs.readText(reportFile(ctx, id)));
-    state.missing = lists.missing;
-    state.notStarted = lists.notStarted;
     state.judged = lists.judged;
   }
   if (word === "STOPPED" && state.step === "stage") return stopped(ctx);
@@ -774,7 +772,8 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
     const test = testOf(text);
     state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test), base, now().toISOString());
     state.record = record;
-    if (!fs.writeText(`${dir}/changed.md`, "")) return refuse(`simple.sh: cannot write ${dir}/changed.md`);
+    // The plan's failing test heads the changed list: the final test run runs it whether or not a stage edits it.
+    if (!fs.writeText(`${dir}/changed.md`, test === null ? "" : `${test}\n`)) return refuse(`simple.sh: cannot write ${dir}/changed.md`);
     if (!fs.writeText(`${dir}/before.md`, state.before.map((path) => `${path}\n`).join(""))) return refuse(`simple.sh: cannot write ${dir}/before.md`);
     // Begun anew: a record a run left open with no END counts for nothing.
     if (!openRecord(fs, root, record)) return refuse(`simple.sh: cannot write ${recordFile(root, record)}`);
