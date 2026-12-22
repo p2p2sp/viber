@@ -1,6 +1,6 @@
 # Claude Fable 5.2
 
-Alias `fable`, ID `claude-fable-5-2`, output 128K. Cache reads cost $0.20 per MTok (2.5 percent of input), so cache-heavy long sessions close much of the price gap to Opus 5.5.
+Alias `fable`, ID `claude-fable-5-2`, output 128K. Cache reads cost $0.20 per MTok (2.5 percent of input), the same as Opus 5.6, so cache-heavy long sessions close much of the price gap to it.
 
 ## Effort
 
@@ -47,6 +47,6 @@ Alias `fable`, ID `claude-fable-5-2`, output 128K. Cache reads cost $0.20 per MT
 - Lines telling it to think less or answer without deliberating.
 - Standing instructions to delegate.
 - A token budget written into the prompt: at `high`/`xhigh` removing a large one lowered cost at equal quality.
-- The Opus 5.5 "treat that answer as done" lines: they stop it flagging mistakes in earlier answers.
+- The "treat that answer as done" lines: they stop it flagging mistakes in earlier answers.
 - Hard style rules and accumulated cautions no longer needed.
 - Effort values tuned on other models.

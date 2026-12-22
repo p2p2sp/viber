@@ -28,10 +28,10 @@ Compress every instruction to the extreme: each line is paid on every run. Hold 
 2. Run the responsibility check. If it fails or the request is a split: read `${CLAUDE_SKILL_DIR}/references/split-patterns.md` and build the split.
 3. Decide where the work runs before writing it. If the skill drives noisy tool calls, chains stages, or repeats a behaviour other skills carry: read `${CLAUDE_SKILL_DIR}/references/architecture.md`.
    - If a rule must hold whatever the model does, or the skill or agent ships a hook: read `${CLAUDE_SKILL_DIR}/references/hooks.md`.
-4. Tune for the model when the request is tune, or the target is an agent or a forked skill, pins `model:`, or misbehaves on one model only. Model knowledge is as of 2026-11-17: a model with no profile below is not covered, say so and never extrapolate from a neighbour.
+4. Tune for the model when the request is tune, or the target is an agent or a forked skill, pins `model:`, or misbehaves on one model only. Model knowledge is as of 2026-12-22: a model with no profile below is not covered, say so and never extrapolate from a neighbour.
    - Resolve the target models: the file's `model:`, the model its caller dispatches it with, or the request. `inherit`, no `model:`, or a skill on the session model means several models.
    - Read `${CLAUDE_SKILL_DIR}/references/cross-model.md`: only it holds the rules several models share and the frontmatter mechanics.
-   - One target model: also read its profile. Several or unknown models, or choosing a model or effort for a role: read a profile only to handle a quirk that model shows. Profiles in `${CLAUDE_SKILL_DIR}/references/`: `fable-5-2.md`, `opus-5-5.md`, `sonnet-5-5.md`, `haiku-5-5.md`.
+   - One target model: also read its profile. Several or unknown models, or choosing a model or effort for a role: read a profile only to handle a quirk that model shows. Profiles in `${CLAUDE_SKILL_DIR}/references/`: `fable-5-2.md`, `opus-5-6.md`, `sonnet-5-6.md`, `haiku-5-5.md`.
    - Apply only the mitigations the file's task exposes it to: an unattended-loop mitigation goes to an unattended agent, a recall mitigation to a reviewer. Never paste a whole profile into a file.
    - Write each mitigation in the target file's own voice, merged into the rule it modifies when one exists. Carry it with the `model:` and `effort:` into step 6; tune returns them as the recommendation in step 8.
    - Quoted snippets are measured wording: shorten one only by whole clauses, and keep verbatim a sentence the profile marks so.
