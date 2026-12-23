@@ -4,6 +4,7 @@ description: Opens a pull request for the current branch. Only on the user's req
 allowed-tools: Read, Edit(./.temp/viber/pr-create/**), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/pr-facts.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/scripts/pr-create.sh:*)
 user-invocable: true
 model: sonnet
+effort: medium
 ---
 
 # pr-create

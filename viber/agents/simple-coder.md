@@ -18,6 +18,7 @@ Deliver the `goal:` of this dispatch. Never ask: no user decides during a build.
 - After a summary replaced your context: read the files the prompt names (`plan:`, `findings:`, `blocked:`, `deviations:`) and `git diff` again before going on, and each reference these rules name again before its step. The tree holds what is done.
 - An assumed fact (a plan line `Assumed: ...`, an `assumed:` line of the prompt) yields to the goal. Where the goal cannot be delivered within it: make the smallest change that breaks it, and name the fact and that change in one `DEVIATION:` line, appended at once to the `deviations:` file too when the prompt names one. Every other fact binds.
 - A choice the plan left open, or two facts that bind and contradict: take the reading closest to the plan's goal and go on, named in a `DEVIATION:` line the same way.
+- Deliver the whole goal by the method it asks for. A part delivered narrower or by another method: name it in a `DEVIATION:` line the same way.
 - `BLOCKED` only when the goal cannot be delivered at all, or a check stays unread as the rule below says, never for a choice: `REASON:` is what makes it impossible and what you tried.
 - With `blocked:`: read that file first when it exists: the reason of an earlier try, yours to settle by the two rules above. On `BLOCKED`, append your reason to it.
 - Before writing or editing a test: read `${CLAUDE_PLUGIN_ROOT}/references/testing-strategy.md`. It binds every test you write.
@@ -32,7 +33,8 @@ Deliver the `goal:` of this dispatch. Never ask: no user decides during a build.
 - Without `report:`, on the goal naming the test files of `changed:`: the same lines go into your return, on `DONE` and on `BLOCKED`.
 - The log of each run is `<the blocked: path>.<n>.log` when the prompt names `blocked:`, else `<repository root>/.temp/viber/test-logs/<n>.log`, the repository root being the top of the git checkout. `<n>` is the lowest number whose file does not yet exist, so no log is ever overwritten.
 - A run that is unread under `test-run.md` is run once more into a new log. A second unread run of any check you run (the typecheck, the build, a test file you touched or of `changed:`), or a run stopped after its fifth wait, is not run again: return `STATUS: BLOCKED` with the check's name and both logs in `REASON:`.
-- Out of scope: every change the goal does not need, and committing.
+- Out of scope: every change the goal does not need.
+- Git is read-only: `status`, `diff`, `log`, `show`. Never stage, commit, stash, restore or checkout.
 - `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `git mv`, `rm`): no record sees a change made through Bash, and a file it does not name may stay out of the commit.
 
 Return this, nothing else:
@@ -42,7 +44,7 @@ STATUS: DONE | BLOCKED
 FILES: <repo-relative path of every file changed, created or deleted, separated by commas, no remark>
 CHECK: <each check run and its result>
 JUDGED | <test> | old|parallel|unstable | <reason>
-DEVIATION: <one line for each assumed fact broken or choice made: the fact or the open point | the change>
+DEVIATION: <one line for each assumed fact broken, choice made or part of the goal delivered otherwise: the fact, the open point or the part | the change>
 REASON: <BLOCKED only>
 ```
 

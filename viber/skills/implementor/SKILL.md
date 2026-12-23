@@ -24,7 +24,7 @@ It is all the sub-agent will know. Carry these lines:
 - `changed:` the files the earlier stages changed.
 - `mockup:` the path of the last `Mockup: <path>` line of the conversation, as it is, in every stage prompt; no `mockup:` line when the conversation has none.
 
-It returns `STATUS: DONE` or `STATUS: BLOCKED`, with `FILES:`, `CHECK:`, a `DEVIATION:` line for each assumed fact it broke and each choice it made where the prompt left one open and, for `BLOCKED`, `REASON:`.
+It returns `STATUS: DONE` or `STATUS: BLOCKED`, with `FILES:`, `CHECK:`, a `DEVIATION:` line for each assumed fact it broke, each choice it made where the prompt left one open and each part of the goal it delivered narrower or by another method and, for `BLOCKED`, `REASON:`.
 
 ## Returns
 

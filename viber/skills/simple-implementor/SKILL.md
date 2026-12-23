@@ -3,6 +3,7 @@ name: simple-implementor
 description: Implements a settled plan stage by stage through sub-agents, commits each stage, then reviews the change. Run only from a simple-plan plan.
 allowed-tools: Agent, Skill, TaskCreate, TaskUpdate, TaskList, TaskStop, Bash(${CLAUDE_SKILL_DIR}/scripts/simple.sh:*)
 model: sonnet
+effort: medium
 ---
 
 # simple-implementor

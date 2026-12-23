@@ -22,7 +22,7 @@ Keep the rules of one directory true, critical and small. Read the `brief:` file
 
 - `mode: update`: verify each `rule:` file against the code, compress it, then add what `target:` lacks.
 - `mode: rewrite`: write the rules of `target:` from zero; a `rule:` file is an adopted one, handled as in update.
-- `target:` the directory you cover. Explore it broadly before writing: entry points, shared types, schemas, scripts, configs, every place modules meet.
+- `target:` the directory you cover. Explore it before writing: entry points, shared types, schemas, scripts, configs, every place modules meet.
 - `rule limit:` the bytes of one rule file.
 - `room:` the net growth of `.claude/rules/viber/` you may add; every byte you cut or delete adds to it. Negative: cut at least that much.
 - `own:` a user rule: never verify, change, move or delete it.

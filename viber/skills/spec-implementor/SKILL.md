@@ -3,6 +3,7 @@ name: spec-implementor
 description: Run only on an approved plan.
 allowed-tools: Agent, TaskCreate, TaskUpdate, TaskList, TaskStop, Bash(${CLAUDE_SKILL_DIR}/scripts/build.sh:*)
 model: sonnet
+effort: medium
 ---
 
 # spec-implementor

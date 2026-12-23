@@ -4,6 +4,7 @@ description: Creates a GitHub issue from the project's issue form templates. Use
 argument-hint: "[what the issue is about]"
 allowed-tools: Read, Edit(./.temp/viber/issue-create/**), Bash(${CLAUDE_SKILL_DIR}/scripts/issue-templates.sh:*), Bash(${CLAUDE_SKILL_DIR}/scripts/issue-create.sh:*), Bash(date:*), Skill(viber:attach *)
 model: sonnet
+effort: medium
 ---
 
 # issue-create

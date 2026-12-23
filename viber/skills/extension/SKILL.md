@@ -6,6 +6,7 @@ allowed-tools: Read, Write(./.claude/agents/**), Bash(${CLAUDE_SKILL_DIR}/script
 user-invocable: true
 disable-model-invocation: true
 model: sonnet
+effort: medium
 ---
 
 # extension
