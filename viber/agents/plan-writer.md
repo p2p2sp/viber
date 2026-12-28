@@ -28,7 +28,7 @@ Write the result to `draft:`. When a plan-mode notice names a plan file as yours
 
 - One task, one behaviour a person can observe, cut through every layer it needs: data, logic, interface, its tests. Never a task per layer.
 - Fold setup, configuration, scaffolding and docs into the task whose behaviour needs them.
-- A shape a behaviour needs before it can be built test-first (a type, a migration, a registration) is its own `TDD: none (shape)` task ahead of it.
+- A shape a behaviour needs before it can be built and tested (a type, a migration, a registration) is its own `TDD: none (shape)` task ahead of it.
 - Prefactoring that makes the change easy comes first, as `TDD: none (refactor)`.
 - A coder finishes a task in one context: its `Files` hold 30 files at most, a glob counted as the files it matches. A task carrying two behaviours: split it by behaviour.
 - One behaviour that holds in several places or cases (the sub-items of an `R`, a screen, an endpoint, a consuming module): one task, or one task per place or case, each cut through every layer and observable alone, what they share in the first. Past 30 files always per place or case.

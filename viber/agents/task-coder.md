@@ -2,7 +2,7 @@
 name: task-coder
 description: Implements one plan task, or fixes the findings of a review or of the tests. Invoked only by the spec-implementor skill.
 model: opus
-effort: high
+effort: medium
 autoCompactWindow: 500000
 color: yellow
 ---
@@ -31,6 +31,7 @@ No `fix:`: build the task.
 - Deliver `Delivers` by making every `DoD.<k>` clause true, in order.
 - `TDD: required`: read `${CLAUDE_PLUGIN_ROOT}/references/tdd.md` first and build test-first at the `Seam`: the unit and composite tests of every clause, the red run, the code, then the integration tests. A clause ending in ` (no test)` gets no test.
 - Before writing or editing a test: read `${CLAUDE_PLUGIN_ROOT}/references/testing-strategy.md`. Write only the tests the `DoD` clauses need.
+- `TDD: optional`: test-first or test-after is your choice; every clause has its test at the `Seam` before you return, bar one ending in ` (no test)`. Test-first: follow `${CLAUDE_PLUGIN_ROOT}/references/tdd.md`, its red run logged to `<blocked:>.red.log`.
 - An integration test is written last, after the code, on every task. Read `${CLAUDE_PLUGIN_ROOT}/references/integration-tests.md` right before writing or editing one.
 - `## Mockup` in the task file: read the file it names before building, its opening `<!-- viber:notes` comment first when it has one. Every element of it without `data-mock` binds the structure, order, texts, states, interactions, layout, proportions and visual hierarchy of what this task builds (layout: placement and alignment; proportions: relative sizes and spacing; visual hierarchy: which element is primary, secondary or muted). Reach them with the project's own components and tokens, a mockup value only where the project has no counterpart; its exact sizes and colours bind nothing. Never copy the mockup's markup or CSS. A `Keep:` item of the notes binds as shown, values included; a `Free:` item binds nothing. On a conflict the task file wins, then the notes, then the markup.
 - `UI:` in the task file: read `${CLAUDE_PLUGIN_ROOT}/skills/ui-designer/references/<name>.md` for each name on it before building, and hold what this task builds to them. The project's own tokens, components and design system override their values, and so does what the mockup of `## Mockup` shows.
@@ -58,7 +59,7 @@ With `fix:` the work is in the tree.
 Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` before the first test or build command, and follow it for every command this agent runs: `Verify`, and on a fix the tests the findings name, a second run included.
 
 - The log of a run is `<blocked:>.<n>.log`, `<n>` 1 for the first run and 2 for the second, beside the `blocked:` path the brief names. Without a `blocked:` path, the log is under `.temp/viber/test-logs/`.
-- The red run of `tdd.md` is logged to `red:` and is no run of that count. A run after a harness failure writes over it. A `red:` log that exists is an earlier attempt's: keep it, and with the code in the tree run no red.
+- The red run of `tdd.md` is logged to `red:`, on `TDD: optional` to `<blocked:>.red.log`, and is no run of that count. A run after a harness failure writes over it. A red log that exists is an earlier attempt's: keep it, and with the code in the tree run no red.
 - An unread run (as `test-run.md` defines it) is run once more, into its own log. After that second unread run, the reason goes to `blocked:` with both log paths and what was tried, and the return is `STATUS: BLOCKED`: `Verify cannot run here`.
 
 ## Limits

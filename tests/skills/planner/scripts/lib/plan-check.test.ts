@@ -113,6 +113,12 @@ describe("checkPlan Seam", () => {
     assert.deepEqual(fixes("run() | tests/b.test.ts", "src/a.ts"), ["FIX: T1: TDD required writes a test, and Files lists no test file of Seam: add the one this task writes or changes"]);
   });
 
+  it("holds TDD optional to the same test rules as required", () => {
+    assert.deepEqual(fixes("run() | tests/a.test.ts", "src/a.ts, tests/a.test.ts", "optional"), []);
+    assert.deepEqual(fixes("run() | tests/b.test.ts", "src/a.ts", "optional"), ["FIX: T1: TDD optional writes a test, and Files lists no test file of Seam: add the one this task writes or changes"]);
+    assert.deepEqual(fixes("none", "src/a.ts, tests/a.test.ts", "optional"), ["FIX: T1: Seam is none: name the public entry and the test file as '<entry> | <test file>'"]);
+  });
+
   it("refuses a missing side or an empty test file", () => {
     const shape = ["FIX: T1: Seam must be '<public entry> | <test file>' or 'none'"];
     assert.deepEqual(fixes("tests/a.test.ts"), shape);

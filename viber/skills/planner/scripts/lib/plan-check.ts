@@ -100,9 +100,10 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
     const tdd = value("TDD");
     const none = /^none \(([a-z-]+)\)$/.exec(tdd);
     const reason = none ? none[1] : "";
-    const required = tdd === "required";
-    if (task.fields.has("TDD") && tdd !== "" && !required && !TDD_NONE.includes(reason)) {
-      say(`TDD must be 'required' or 'none (<reason>)' with one of: ${TDD_NONE.join(", ")}`);
+    // Both write tests; `optional` leaves their order to the coder.
+    const tested = tdd === "required" || tdd === "optional";
+    if (task.fields.has("TDD") && tdd !== "" && !tested && !TDD_NONE.includes(reason)) {
+      say(`TDD must be 'required', 'optional' or 'none (<reason>)' with one of: ${TDD_NONE.join(", ")}`);
     }
 
     const files = fileEntries(value("Files"));
@@ -128,13 +129,13 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
 
     const tests = value("Tests");
     if (task.fields.has("Tests") && tests !== "" && !TESTS.includes(tests)) say(`Tests must be one of: ${TESTS.join(", ")}`);
-    if (required && tests === "none") say("TDD required needs a test layer: set Tests");
+    if (tested && tests === "none") say(`TDD ${tdd} needs a test layer: set Tests`);
     const matched = files.entries.find((entry) => INTEGRATION_RE.test(entry.path));
     if (matched && TESTS.includes(tests) && !isIntegration(task)) say(`Files holds the integration test path '${matched.path}': set Tests to integration`);
 
     const seam = value("Seam");
     if (seam === "none") {
-      if (required || reason === "repro") say("Seam is none: name the public entry and the test file as '<entry> | <test file>'");
+      if (tested || reason === "repro") say("Seam is none: name the public entry and the test file as '<entry> | <test file>'");
     } else if (seam !== "") {
       const parts = seam.split("|").map((part) => part.trim());
       // The test side takes several files separated by commas, each with an optional ` (<note>)` behind it: a path holds no blank, so the note is never part of one.
@@ -145,7 +146,7 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
       if (parts.length > 2) say(`Seam holds ${parts.length - 1} '|': write every public entry before one '|' and every test file after it, each separated by commas`);
       else if (parts.length !== 2 || parts[0] === "" || testFiles.includes("")) say("Seam must be '<public entry> | <test file>' or 'none'");
       else if (unlisted.length > 0) for (const file of unlisted) say(`Seam names the test file '${file}', which Files does not list and the tree does not hold: add it to Files as '+${file}' or correct the path`);
-      else if (required && !testFiles.some(listed)) say("TDD required writes a test, and Files lists no test file of Seam: add the one this task writes or changes");
+      else if (tested && !testFiles.some(listed)) say(`TDD ${tdd} writes a test, and Files lists no test file of Seam: add the one this task writes or changes`);
       else if (reason === "repro" && !testFiles.some((file) => held.has(file))) say(`TDD none (repro) needs the failing test in the tree, and '${testFiles.join(", ")}' is not there`);
       // The build commits a file that differed from HEAD before it only when a task lists it: an unlisted failing test would stay uncommitted.
       else if (reason === "repro" && !testFiles.some((file) => held.has(file) && listed(file))) say(`TDD none (repro) commits the failing test with the fix, and Files does not list '${testFiles.filter((file) => held.has(file)).join(", ")}': add it`);

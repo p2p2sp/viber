@@ -174,21 +174,23 @@
  *                            30 files, a glob counted as the tree files it
  *                            matches: past it the task is split.
  *               Blocked-by : `none` or lower-numbered task ids.
- *               TDD        : `required`, or `none (<reason>)` with no-runtime,
- *                            refactor, shape or repro.
+ *               TDD        : `required` (a bug fix), `optional` (the coder
+ *                            picks the order of tests and code), or `none
+ *                            (<reason>)` with no-runtime, refactor, shape or
+ *                            repro.
  *               Tests      : none, unit, composite or integration; not none on
- *                            TDD required; integration when a Files path lies
+ *                            TDD required or optional; integration when a Files path lies
  *                            in a directory named integration (or
  *                            integration-tests and the like) or holds
  *                            `.integration.`.
  *               Seam       : `<public entry> | <test file>` or `none`; not
- *                            none on TDD required or none (repro). One `|`:
+ *                            none on TDD required, optional or none (repro). One `|`:
  *                            several entries go before it, several test files
  *                            after it, separated by commas, each file with an
  *                            optional ` (<note>)` behind it. Each file is a
  *                            Files entry, in the tree or created by an earlier
  *                            task (a test the task only runs); on TDD
- *                            required at least one is a Files entry, on repro
+ *                            required or optional at least one is a Files entry, on repro
  *                            at least one is in the tree and a Files entry:
  *                            the task's commit takes the failing test.
  *               UI         : names of the ui-designer skill's references
@@ -225,9 +227,9 @@
  *             written, `## Order` with one `- Wave
  *             <k>: T<n>, T<n>` line per wave, then `## Tasks` with each block
  *             as written plus a `Model:` line above `DoD:`.
- *             Model: opus on a task carrying `Hard:`, haiku on TDD none
- *             (no-runtime) or none (shape) with no `UI:` line, sonnet
- *             otherwise.
+ *             Model: opus on a task carrying `Hard:` or `UI:`, else haiku
+ *             on TDD none (no-runtime) or none (shape), sonnet on none
+ *             (refactor), opus otherwise.
  *             Wave: one past the last wave of the tasks it runs after, those
  *             being its Blocked-by, every lower-numbered task sharing a
  *             file with it (a glob counted as the files it matches),

@@ -81,14 +81,16 @@ export function isIntegration(task: Task): boolean {
 }
 
 /**
- * The model of a task, from its other fields: a `Hard:` line asks for the
- * strongest, a task with no runtime behaviour or only a shape for the cheapest,
- * unless a `UI:` line hands it design references to apply.
+ * The model of a task, from its other fields: a `Hard:` or `UI:` line asks for
+ * the strongest, a task with no runtime behaviour or only a shape for the
+ * cheapest, a refactor existing tests pin for the middle one, any other for the
+ * strongest.
  */
 export function modelOf(task: Task): "haiku" | "sonnet" | "opus" {
-  if (task.fields.has("Hard")) return "opus";
-  if (task.fields.has("UI")) return "sonnet";
-  return /^none \((no-runtime|shape)\)$/.test(task.fields.get("TDD")?.value ?? "") ? "haiku" : "sonnet";
+  if (task.fields.has("Hard") || task.fields.has("UI")) return "opus";
+  const tdd = task.fields.get("TDD")?.value ?? "";
+  if (/^none \((no-runtime|shape)\)$/.test(tdd)) return "haiku";
+  return tdd === "none (refactor)" ? "sonnet" : "opus";
 }
 
 export interface Order {

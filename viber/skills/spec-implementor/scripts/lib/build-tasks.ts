@@ -26,7 +26,7 @@ const flying = (ctx: Ctx): Task[] => ctx.tasks.filter((task) => ["coder", "revie
 /** A task that changes no runtime behaviour has nothing a review could prove. */
 const reviewed = (task: Task): boolean => task.fields.get("TDD")?.value !== "none (no-runtime)";
 
-/** The `red:` line of a `TDD: required` task: the log of its coder's red run (`references/tdd.md`), which its reviewer reads. */
+/** The `red:` line of a `TDD: required` task: the log of its coder's red run (`references/tdd.md`), which its reviewer reads. None on `optional`: the coder may write its tests after the code. */
 const redLine = (ctx: Ctx, task: Task): string[] => (task.fields.get("TDD")?.value === "required" ? [`red: ${ctx.work}/blocked/T${task.num}.md.red.log`] : []);
 
 /** The paths of the task's `Files` that are no glob, as written: the task's by the plan alone. */
