@@ -1,6 +1,6 @@
 ---
 name: memory-writer
-description: Records what a finished build taught in the CLAUDE.md nodes below the root. Invoked only by the spec-implementor and simple-implementor skills.
+description: Run only by the spec-implementor and simple-implementor skills.
 tools: Read, Write, Edit, Grep, Glob
 model: sonnet
 effort: medium

@@ -1,6 +1,6 @@
 ---
 name: simple-coder
-description: Implements one stage of a settled change, runs its final test run, or fixes what its tests or review found. Invoked only by the simple-implementor and implementor skills.
+description: Run only by the simple-implementor and implementor skills.
 model: opus
 effort: medium
 autoCompactWindow: 500000

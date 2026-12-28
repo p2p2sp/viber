@@ -1,6 +1,6 @@
 ---
 name: qa-writer
-description: Writes a finished build's QA scenarios, the manual acceptance document and the e2e handoff. Invoked only by the spec-implementor skill.
+description: Run only by the spec-implementor skill.
 tools: Read, Write, Grep, Glob
 model: sonnet
 effort: high

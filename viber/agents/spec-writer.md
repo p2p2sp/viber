@@ -1,6 +1,6 @@
 ---
 name: spec-writer
-description: Writes or fixes one spec from an intent file, or splits one. Invoked only by the spec and planner skills.
+description: Run only by the spec and planner skills.
 tools: Read, Write, Edit
 model: inherit
 autoCompactWindow: 400000

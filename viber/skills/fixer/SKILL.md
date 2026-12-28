@@ -1,6 +1,6 @@
 ---
 name: fixer
-description: Traces a reported bug to its root cause and proves it with a failing test, then asks whether to plan the fix through a short plan or a spec - it applies no fix itself. When the user reports a bug or asks for a fix, handle it yourself first; suggest this skill in one line only when a proven root cause would help, and invoke it only after the user agrees or names it.
+description: Proves a bug's root cause with a failing test, applies no fix. Handle a reported bug yourself first; suggest this in one line only when a proven root cause would help, and invoke it only after the user agrees or names it.
 allowed-tools: Read, Grep, Glob, Bash, Write, Edit, Skill, AskUserQuestion, Bash(${CLAUDE_PLUGIN_ROOT}/skills/branch/scripts/branch.sh:*)
 ---
 

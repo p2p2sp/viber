@@ -1,6 +1,6 @@
 ---
 name: task-coder
-description: Implements one plan task, or fixes the findings of a review or of the tests. Invoked only by the spec-implementor skill.
+description: Run only by the spec-implementor skill.
 model: opus
 effort: medium
 autoCompactWindow: 500000

@@ -1,6 +1,6 @@
 ---
 name: memory-editor
-description: Verifies, compresses and completes the CLAUDE.md nodes and sections of one directory. Invoked only by the memory skill.
+description: Run only by the memory skill.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: opus
 effort: high

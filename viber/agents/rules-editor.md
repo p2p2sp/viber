@@ -1,6 +1,6 @@
 ---
 name: rules-editor
-description: Verifies, compresses and writes the project rules of one directory. Invoked only by the rules skill.
+description: Run only by the rules skill.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: opus
 effort: high

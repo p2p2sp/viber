@@ -1,6 +1,6 @@
 ---
 name: attach
-description: Attaches files or links the user names to a GitHub Issue as issue artifacts. Use when the user asks to attach, upload or add a file to an issue. Arguments - the issue (number or issue URL), then each file path (double-quoted) or link: the skill sees no conversation.
+description: Attaches files or links to a GitHub issue, on the user's request. Arguments - the issue (number or URL), then each file path (double-quoted) or link.
 argument-hint: "<issue number or URL> <file or link>..."
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/artifact-create.sh:*)
 model: sonnet

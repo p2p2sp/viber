@@ -1,6 +1,6 @@
 ---
 name: final-reviewer
-description: Reviews a finished build as a whole for what no single task shows. Invoked only by the spec-implementor skill.
+description: Run only by the spec-implementor skill.
 model: opus
 effort: medium
 autoCompactWindow: 400000

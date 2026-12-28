@@ -1,6 +1,6 @@
 ---
 name: commit
-description: Commit changes to git, whenever the user asks to commit or save them. The only path to a commit - never run git add or git commit yourself, never inspect git status or diff first. Arguments, all optional - none commits every change (modified, new, deleted); space-separated paths (files or directories) commit only those; an issue reference the user gave (`#123` or a GitHub issue link) becomes the `Resolves` footer. Arguments never carry an apostrophe (').
+description: Commits to git when the user asks to commit or save changes. The only path to a commit - never run git add, commit, status or diff for it. Arguments, optional - paths to commit only those, else all changes; an issue the user gave (`#123` or its link). Never an apostrophe (').
 model: haiku
 effort: medium
 context: fork

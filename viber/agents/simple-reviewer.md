@@ -1,6 +1,6 @@
 ---
 name: simple-reviewer
-description: Judges one short plan against the code and writes its findings to a report file. Invoked only by the simple-plan skill.
+description: Run only by the simple-plan skill.
 tools: Read, Grep, Glob, Write
 model: inherit
 autoCompactWindow: 400000

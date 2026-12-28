@@ -1,6 +1,6 @@
 ---
 name: plan-mapper
-description: Indexes where one spec lands in the code or in the tests. Invoked only by the planner skill.
+description: Run only by the planner skill.
 tools: Read, Grep, Glob, Write
 model: sonnet
 effort: high

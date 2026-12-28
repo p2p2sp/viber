@@ -1,6 +1,6 @@
 ---
 name: plan-reviewer
-description: Reviews one plan against its spec and returns PASS or FAIL with the critical problems. Invoked only by the planner skill.
+description: Run only by the planner skill.
 tools: Read, Grep, Glob, Write
 model: inherit
 autoCompactWindow: 500000

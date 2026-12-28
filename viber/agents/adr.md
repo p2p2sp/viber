@@ -1,6 +1,6 @@
 ---
 name: adr
-description: Screens the decisions of one spec against the ADR admission test and writes the records that pass. Invoked only by the planner skill.
+description: Run only by the planner skill.
 tools: Read, Grep, Glob, Write
 model: opus
 effort: medium

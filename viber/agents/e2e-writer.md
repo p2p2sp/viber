@@ -1,6 +1,6 @@
 ---
 name: e2e-writer
-description: Turns one QA scenario into one Playwright spec and proves it green against the running application. Invoked only by the e2e skill.
+description: Run only by the e2e skill.
 tools: Read, Write, Edit, Grep, Glob, Bash
 model: opus
 effort: high

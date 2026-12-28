@@ -1,6 +1,6 @@
 ---
 name: final-tester
-description: Runs the build of the changed packages and the test commands it is handed once each and reports the failures. Invoked only by the spec-implementor skill.
+description: Run only by the spec-implementor skill.
 model: sonnet
 effort: medium
 autoCompactWindow: 400000

@@ -1,6 +1,6 @@
 ---
 name: prototype-writer
-description: Writes, revises, narrows or settles one HTML mockup of a UI change. Invoked only by the ui-prototype skill.
+description: Run only by the ui-prototype skill.
 tools: Read, Write, Edit, Grep, Glob, Skill
 model: inherit
 autoCompactWindow: 400000

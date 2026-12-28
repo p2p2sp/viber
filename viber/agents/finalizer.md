@@ -1,6 +1,6 @@
 ---
 name: finalizer
-description: Writes the summary of a finished run on top of its outcome file. Invoked only by the spec-implementor and simple-implementor skills.
+description: Run only by the spec-implementor and simple-implementor skills.
 tools: Read, Edit, Grep, Glob
 model: sonnet
 effort: medium
