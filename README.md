@@ -72,6 +72,7 @@ A bug goes through `/viber:fixer`, which finds the root cause, proves it with on
 
 | When you want to | Run |
 | --- | --- |
+| Let the interview and the planning run on the recommended answers, with no further questions | `/viber:autonomous` |
 | See a UI change as a mockup before anyone builds it | `/viber:ui-prototype` |
 | Audit code for bugs, security, performance, tests or design | `/viber:code-auditor` |
 | Turn a build's QA scenarios into Playwright tests | `/viber:e2e` |
