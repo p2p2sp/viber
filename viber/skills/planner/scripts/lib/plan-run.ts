@@ -13,8 +13,8 @@ import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
 
 // A map is an index the writer reads whole: past these it fills the context it was meant to spare.
-const MAX_CODE_MAP = 60;
-const MAX_TESTS_MAP = 20;
+const MAX_CODE_MAP = 90;
+const MAX_TESTS_MAP = 30;
 // The files a writer may open on top of the maps.
 const MAX_READ = 8;
 // The files a code map names, a glob counted as the tree files it matches: a glob shortens the map, not the build.

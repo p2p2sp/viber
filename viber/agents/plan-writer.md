@@ -3,7 +3,7 @@ name: plan-writer
 description: Writes or fixes one plan draft from a spec and its code maps. Invoked only by the planner skill.
 tools: Read, Glob, Write, Edit
 model: inherit
-autoCompactWindow: 300000
+autoCompactWindow: 400000
 color: green
 ---
 

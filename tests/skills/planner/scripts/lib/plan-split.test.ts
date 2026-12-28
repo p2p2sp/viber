@@ -63,18 +63,18 @@ function run(argv: string[], initial: Record<string, string>, tree: string[] = [
 }
 
 describe("plan.sh sizes", () => {
-  // 4 entries carry 5 ids: the budget is the limit of 60 scaled by 5/4.
+  // 4 entries carry 5 ids: the budget is the limit of 90 scaled by 5/4.
   it("counts each entry, and each read entry, for every R it carries", () => {
     const sized = run(["sizes", CODE, SPEC], { [CODE]: MAP, [SPEC]: SPLIT_SPEC });
     assert.equal(sized.exit, 0);
     // Changed on purpose: each line carries the files too, 3 files named 4 times scale the limit of 100 by 4/3.
-    assert.equal(sized.stdout, "BUDGET: 75 entries | 8 read | 133 files\nSIZE: R1 | 1 entries | 1 read | 1 files\nSIZE: R2 | 2 entries | 0 read | 2 files\nSIZE: R3 | 2 entries | 0 read | 1 files\n");
+    assert.equal(sized.stdout, "BUDGET: 112 entries | 8 read | 133 files\nSIZE: R1 | 1 entries | 1 read | 1 files\nSIZE: R2 | 2 entries | 0 read | 2 files\nSIZE: R3 | 2 entries | 0 read | 1 files\n");
   });
 
   it("counts a glob entry as the tree files it matches", () => {
     const tree = ["src/a.ts", "src/m/x.ts", "src/m/y.ts", "src/m/deep/z.ts"];
     const sized = run(["sizes", CODE, SPEC], { [CODE]: "src/a.ts | x | R1\nsrc/m/*.ts (2 files) | y | R1, R2\n+src/new.ts | z | R2\n", [SPEC]: SPLIT_SPEC }, tree);
-    assert.equal(sized.stdout, "BUDGET: 80 entries | 8 read | 150 files\nSIZE: R1 | 2 entries | 0 read | 3 files\nSIZE: R2 | 2 entries | 0 read | 3 files\n");
+    assert.equal(sized.stdout, "BUDGET: 120 entries | 8 read | 150 files\nSIZE: R1 | 2 entries | 0 read | 3 files\nSIZE: R2 | 2 entries | 0 read | 3 files\n");
   });
 
   it("saves the spec and the phases file its Phases: line names for the split", () => {
@@ -188,18 +188,18 @@ describe("plan.sh split", () => {
   });
 
   it("prints the OVER: lines when the cut map is still past a limit", () => {
-    // Changed on purpose: up to a quarter past the limit of 60 passes, so 76 is the first count over; no kept R holds them alone.
-    const big = Array.from({ length: 76 }, (_, index) => `src/f${index}.ts | x | ${index % 2 === 0 ? "R1" : "R3"}`).join("\n");
+    // Changed on purpose: up to a quarter past the limit of 90 passes, so 113 is the first count over; no kept R holds them alone.
+    const big = Array.from({ length: 113 }, (_, index) => `src/f${index}.ts | x | ${index % 2 === 0 ? "R1" : "R3"}`).join("\n");
     const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC, [CODE]: `${big}\nsrc/b.ts | y | R2\n`, [TESTS]: "" });
     assert.equal(split.exit, 1);
-    assert.equal(split.stdout, "OVER: the code map holds 76 entries, the limit is 60\n");
+    assert.equal(split.stdout, "OVER: the code map holds 113 entries, the limit is 90\n");
   });
 
   it("passes a cut map one kept R holds past a limit alone, and says so", () => {
-    const big = Array.from({ length: 76 }, (_, index) => `src/f${index}.ts | x | R1`).join("\n");
+    const big = Array.from({ length: 113 }, (_, index) => `src/f${index}.ts | x | R1`).join("\n");
     const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC, [CODE]: `${big}\nsrc/b.ts | y | R2\n`, [TESTS]: "" });
     assert.equal(split.exit, 0);
-    assert.equal(split.stdout, "PASS\nNOW: P2 - two\nLATER: P3 - three\nWHOLE: the code map holds 76 entries, the limit is 60; R1 alone holds 76, which no split of the spec brings under\n");
+    assert.equal(split.stdout, "PASS\nNOW: P2 - two\nLATER: P3 - three\nWHOLE: the code map holds 113 entries, the limit is 90; R1 alone holds 113, which no split of the spec brings under\n");
   });
 
   it("holds a split on a limit no kept R breaks alone, beside one that an R does", () => {
@@ -211,7 +211,7 @@ describe("plan.sh split", () => {
   });
 
   it("passes a cut map up to a quarter past a limit", () => {
-    const big = Array.from({ length: 75 }, (_, index) => `src/f${index}.ts | x | R1`).join("\n");
+    const big = Array.from({ length: 112 }, (_, index) => `src/f${index}.ts | x | R1`).join("\n");
     const split = run(["split", SPEC, CODE, TESTS], { [SPEC]: SPLIT_SPEC, [CODE]: `${big}\nsrc/b.ts | y | R2\n`, [TESTS]: "" });
     assert.equal(split.exit, 0);
   });
@@ -254,7 +254,7 @@ describe("sub-items in the maps", () => {
 
   it("weighs a sub-item for its R", () => {
     // Changed on purpose: each line carries the files too.
-    assert.equal(run(["sizes", CODE, SPEC], { [CODE]: PLACES_MAP, [SPEC]: PLACES_SPEC }).stdout, "BUDGET: 60 entries | 8 read | 100 files\nSIZE: R1 | 1 entries | 0 read | 1 files\nSIZE: R2 | 1 entries | 0 read | 1 files\nSIZE: R3 | 2 entries | 0 read | 1 files\n");
+    assert.equal(run(["sizes", CODE, SPEC], { [CODE]: PLACES_MAP, [SPEC]: PLACES_SPEC }).stdout, "BUDGET: 90 entries | 8 read | 100 files\nSIZE: R1 | 1 entries | 0 read | 1 files\nSIZE: R2 | 1 entries | 0 read | 1 files\nSIZE: R3 | 2 entries | 0 read | 1 files\n");
   });
 
   it("renumbers a sub-item with its R", () => {
