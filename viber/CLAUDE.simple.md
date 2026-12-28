@@ -1,0 +1,10 @@
+# Simple and Direct flows: change together
+
+- Call `start`, blocks `TASKS`, `DISPATCH:`, `SKILL:`, `WAIT`, `END`, body labels, return words: header of `simple.ts`, `simple-run.ts`, simple-implementor skill, the agents.
+- A `simple-coder` label or return line: `simple-run.ts` and the implementor skill.
+- `## Unfinished`: `simple-run.ts`, header of `simple.ts`, `finalizer`, `memory-editor`.
+- Plan lines `Assumed:`, `Mockup:`, `Phases:`, `Gaps of:`, `Test:`, `## <n>. <goal>`, `Files:`: simple-plan skill, header of `simple.ts`, `simple-run.ts`, `simple-stages.ts`; the ones they name also `simple-reviewer`, `simple-coder`.
+- `DEVIATION:`: `simple-coder`, implementor skill, `memory-writer`; `deviations:` also `finalizer`, `simple-run.ts`.
+- `plan:`, `report:`, `VERDICT:`, `REVIEW:`, the findings' shape: simple-plan skill, `simple-reviewer`. The skill reads that report, so its content is a contract too.
+- A rule of the final test run or a judged failure kind holds in `simple-coder` as in `final-tester` and `task-coder`.
+- In the Direct flow no script reads the coder's `JUDGED` lines: the implementor skill words them as `resultSentences` (`final-test-run.ts`) does.

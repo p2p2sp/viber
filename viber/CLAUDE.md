@@ -1,29 +1,40 @@
 # viber plugin
 
+- `claude --plugin-dir ./viber`: a session on the working copy.
+- Tests pin the scripts only: no test fails when an agent, a skill or a header drifts from them. Before changing a label, a line format, a file name or a rule text, read the section of its flow and change every place it lists:
+  - `CLAUDE.planner.md`: spec, phases, code map, plan, ADR records.
+  - `CLAUDE.build.md`: Full flow, tests, reviews, QA, e2e, mockup.
+  - `CLAUDE.simple.md`: Simple and Direct flows.
+  - `CLAUDE.memory.md`: memory, rules, `references/claude-md-*.md`.
+
+## Prompts
+
+- A dispatch label or a return line changes in the agent and its skill together.
+- A skill never reads its sub-agents' output: files travel by path, agents return fixed lines (`STATUS:`, `VERDICT:`). One exception, `simple-plan` on `VERDICT: FAIL`: that flow has no writer agent, and in plan mode only the session can edit the plan and knows what the conversation settled.
+- No user decides during a build: an implementor skill never asks, a coder settles what is open and records it, a step that cannot finish is closed by the script.
+- A new agent names `autoCompactWindow`: 500000 for a coder or `plan-reviewer`, 400000 for any other and for `skills/extension/templates/agent.md`.
+- An agent of long work keeps its state in files, written when made, and says what it reads again after a summary.
+- A new prompt that reads code to plan or audit it says a file under a git-ignored directory is no part of it.
+- Skill descriptions and `hooks/content/manifest.md` load into every session: keep them minimal.
+
 ## Scripts
 
-- A skill runs a bundled script only as one literal Bash line matching its `allowed-tools` prefix `Bash(${CLAUDE_SKILL_DIR}/scripts/<name>.sh:*)` or `Bash(${CLAUDE_PLUGIN_ROOT}/scripts/<name>.sh:*)`: no interpreter word, `cd`, variable or chain. A new or renamed script needs that frontmatter line.
-- A skill calling a script of another skill needs `Bash(${CLAUDE_PLUGIN_ROOT}/skills/<skill>/scripts/<name>.sh:*)` in its frontmatter, and the body gives the literal path: a reference read with Read has no variable substituted.
-- A script printing a command for the model spells the plugin root as invoked, never resolved: `plugin_root_of` (`scripts/plugin-root.sh`) or `rootAbove` (commit's `lib/plugin-root.ts`). A resolved or `C:\` path misses the `allowed-tools` prefix.
-- Every prompt that reads the code to plan, review, audit or document it says a file under a git-ignored directory is no part of the code: a new one says it too.
+- Bash targets 3.2.
+- A skill runs a script only as one literal line matching its `allowed-tools` prefix: a new, renamed or newly called script needs that frontmatter line.
+- Branching rules are data in `.claude/viber.yml`, never a rule file: a script reads no prose.
+- The number in a branch name counts as an issue only when that issue is open: `feature/404-page` is no issue 404.
 
-## Config
+## Session record
 
-- `.claude/viber.yml` has no YAML parser: `linesOf` (spec-implementor's `lib/build-config.ts`: keys by indent, ` #` comments cut, quotes stripped; no flow style, anchors or multi-line values) is its one grammar, imported by a new reader, never copied. The awk of `spec/scripts/spec-paths.sh` and the `^schema:` grep of `session-start.sh` read it apart.
-- Branching rules are data in the `branching:` group of `viber.yml`, never a rule file: a script reads data, not prose.
+- `write-record.sh` stays synchronous: with `async: true` a commit may read the record before the last write lands.
+- It records per session, not per agent: `agent_type` of a plugin agent is undocumented, and an agent a coder starts would be missed.
+- Its id is `${CLAUDE_SESSION_ID}`: the manifest's `<session-id>` is not the session's id.
+- It sees no change made through Bash: `task-coder` and `simple-coder` name those in `FILES:`.
 
-## Planner
+## Change together
 
-- `globRegex` (`planner/scripts/lib/plan-order.ts`) matches plan `Files` globs and rule `paths:` globs (`build-rules.ts`, `rules-run.ts`): a change moves task order and rule matching together.
-- The placeholder marks of `isPlaceholder` (`plan-order.ts`: `<`, `>`, `{`, `}`, `yyyy`, `YYYY`) are listed in `lens-code.md` and `plan-writer`: change them together.
-- The phases file a spec's `Phases:` line names is no work of a plan: `lens-code.md`, `plan-writer`, `plan-reviewer` and `phaseOnly` (`plan-check.ts`: a map entry naming a `P<n>` and no `R<n>`) hold it. Change them together.
-- A spec's `## Code` section (`- <path>[:<lines>] | <today> | <R ids>`, the one place a spec names files): `spec-template.md`, `spec-check.sh` (`SECTIONS`, `code_re`), `spec-writer`, `spec-reviewer` and `lens-code.md` hold it. Change them together.
-- Sub-items `R<n>.<k>` (indented under their `R`): `spec-template.md`, `spec-check.sh` (`sub_re`), `spec-writer`, `spec-reviewer`, `specPlaces` (`plan-parse.ts`), `placeFix`, `checkPlaces` and `idsOf` (`plan-check.ts`), `lens-code.md`, `plan-mapper`, `plan-writer`, `plan-reviewer`, the planner skill and the header of `plan.ts` hold them. Change them together.
-- The planner skill's labels `code-map:` and `last:` (to `plan-reviewer`) and `respec:` (to `plan-mapper`) change in the skill and the agent together.
-- The `adr` agent's record shape (the first `# ` line, the paragraph after `Status:`, the `Rejected:`, `superseded by docs/adr/<name>` and `Addendum (` lines) is read by `planner/scripts/lib/plan-adr.ts` and `memory-editor`: change them together.
-
-## Pull request feedback
-
-- `pr-feedback` writes `.temp/viber/pr-feedback/<N>/review.md` (`## <k> - <problem|question> - <where>`, `- Comment: <key>`, `- Reply file: <path>`), read by `pr-reply.sh --list` and `--all`: change the skill and the script together.
-- `pr-reply.sh` opens each reply with `<!-- viber:pr-feedback <key> -->`; `pr-threads.sh` skips items answered by that marker: change both together.
-- The `pr` shapes of `scripts/lib/arg-kind.ts` must equal those `pr-threads.sh` and `pr-reply.sh` accept. Its `issue` mode has no caller; the `issue-facts.sh` its header names does not exist.
+- `plan.sh land` call, its `LANDED:` line: `hooks/scripts/lib/plan-gate.ts`, `plan-run.ts`.
+- Findings keys `file`, `line`, `severity`, `summary`, `failure_scenario`: `pr-review` skill, `scripts/lib/pr-review.ts`.
+- Marker `<!-- viber:pr-feedback <key> -->`: `pr-reply.sh`, `pr-threads.sh`.
+- Shape of `pr-feedback/<N>/review.md`: `pr-feedback` skill, `pr-reply.sh`.
+- Accepted pull request references: `scripts/lib/arg-kind.ts`, `pr-threads.sh`, `pr-reply.sh`.

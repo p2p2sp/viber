@@ -1,0 +1,33 @@
+# Full flow, tests, QA, e2e: change together
+
+`header` is that of `build.ts`, `skill` the spec-implementor's, `lib` files are its own.
+
+## Build lines
+
+- Block format, body labels, return words: header, skill, the agents.
+- Review line `- Critical | <place> | <kind> | <what> | <fix>`, `- Minor |`: `task-reviewer`, `final-reviewer`, `final-tester`, `task-coder`, `build-findings.ts`, header.
+- `DECISION |`: `task-coder`, `memory-writer`, `decisionsOf` (`build-state.ts`), header.
+- `JUDGED |` and its kinds `old`, `parallel`, `unstable`: `task-coder`, `simple-coder`, implementor skill, `build-close.ts`, `build-state.ts`, `simple-report.ts`, headers of `build.ts` and `simple.ts`.
+- `red:` and `T<n>.md.red.log`: `build-tasks.ts`, header, `tdd.md`, `task-coder`, `task-reviewer`.
+- Whether a failure is old is the coder's judgement, not a proof: "in doubt it is new" is the only guard, keep it.
+
+## Final test run
+
+- Its scope sentence ("the full suite is left to CI"): `scripts/lib/final-test-run.ts`, `plan-writer`, `plan-reviewer`, `spec-writer`, `task-coder`, `task-reviewer`, `intent/references/parts.md`.
+- `TEST_RUN_GOAL`: copied literally in the implementor skill and the header of `simple.ts`.
+- Labels `report:`, `commands:` (`run:`, `expect:` lines), `changes:`: `final-tester`, `build-close.ts`, header.
+- `UNKNOWN`: `final-tester`, `build-close.ts`, `build-state.ts`, header. It is no `FAIL`: a coder cannot repair a run nobody could read.
+- `- Not started |`: `final-tester`, `build-close.ts`, `build-state.ts`, header; when it applies: `test-run.md`.
+- `test-run.md` is read by `final-tester`, `task-reviewer`, `task-coder`, `simple-coder`: a new agent that runs tests points to it.
+
+## QA and e2e
+
+- `qa-writer` labels, `VERDICT: WRITTEN | NONE`, `qa.md`, `qa.e2e.md`, marker `<!-- viber:qa <path> -->`: the agent, `build-close.ts`, header, skill. The skill adds `language:`, no script does.
+- Handoff grammar: `references/qa-format.md`, `e2e-run.ts`.
+- `e2e` script lines, brief labels, `GREEN`, `RED`, `VERDICT: PASS | BLOCKED | FAIL`: header of `e2e.ts`, `e2e-run.ts`, the e2e skill, `e2e-writer`.
+
+## Mockup
+
+- `prototype.html`: `spec-paths.sh`, spec skill, `spec-writer`, `lens-code.md`, template, `plan-reviewer`, `build-cut.ts`, `simple-run.ts`, `intent/references/next-phase.md`.
+- What binds (`structure, order, texts, states, interactions, layout, proportions and visual hierarchy`), `viber:notes` with `Keep:` and `Free:`: `prototype-writer`, `task-coder`, `simple-coder`, `task-reviewer`, `simple-run.ts`, header of `simple.ts`; the list also the spec skill.
+- Label `notes:` on `settle`: `ui-prototype` skill, `prototype-writer`.
