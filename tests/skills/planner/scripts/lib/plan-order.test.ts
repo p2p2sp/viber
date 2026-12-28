@@ -15,10 +15,10 @@ describe("modelOf", () => {
     for (const tdd of ["required", "optional", "none (repro)"]) assert.equal(model(tdd), "opus", tdd);
   });
 
-  it("gives a refactor to sonnet, a task with no runtime behaviour or only a shape to haiku", () => {
+  it("gives a refactor or a shape to sonnet, a task with no runtime behaviour to haiku", () => {
     assert.equal(model("none (refactor)"), "sonnet");
     assert.equal(model("none (no-runtime)"), "haiku");
-    assert.equal(model("none (shape)"), "haiku");
+    assert.equal(model("none (shape)"), "sonnet");
   });
 
   it("gives a UI or Hard task to opus, whatever its TDD", () => {

@@ -13,8 +13,8 @@ export const MAX_TASK_FILES = 30;
 
 const TDD_NONE = ["no-runtime", "refactor", "shape", "repro"];
 const TESTS = ["none", "unit", "composite", "integration"];
-// A directory named integration, integration-tests and the like, or a file name holding `.integration.`.
-const INTEGRATION_RE = /(^|\/)integration([-_.]?tests?)?(\/|$)|\.integration\./i;
+// A directory named integration, integration-tests and the like, one ending in `.IntegrationTests` (.NET), or a path holding `.integration.`.
+const INTEGRATION_RE = /(^|\/)integration([-_.]?tests?)?(\/|$)|\.integration[-_]?tests?(\/|$)|\.integration\./i;
 // The design references a `UI` line may name: files of the ui-designer skill's references/, the `.md` cut. They are the Build group of its references/index.md. The ones that choose a look (anti-slop, concepting, distinctiveness, process, qa, ux-psychology) stay out: a coder builds in the host's look.
 export const UI_REFS = ["accessibility", "app-shell", "cards", "color", "data-display", "forms", "icons", "landing", "layout-spacing", "mobile", "motion", "motion-patterns", "overlays", "states", "tokens", "typography"];
 // The fields every task carries; `Hard` and `UI` are optional and the script writes `Model`.

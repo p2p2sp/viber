@@ -181,8 +181,8 @@
  *               Tests      : none, unit, composite or integration; not none on
  *                            TDD required or optional; integration when a Files path lies
  *                            in a directory named integration (or
- *                            integration-tests and the like) or holds
- *                            `.integration.`.
+ *                            integration-tests and the like) or ending in
+ *                            `.IntegrationTests`, or holds `.integration.`.
  *               Seam       : `<public entry> | <test file>` or `none`; not
  *                            none on TDD required, optional or none (repro). One `|`:
  *                            several entries go before it, several test files
@@ -228,7 +228,7 @@
  *             <k>: T<n>, T<n>` line per wave, then `## Tasks` with each block
  *             as written plus a `Model:` line above `DoD:`.
  *             Model: opus on a task carrying `Hard:` or `UI:`, else haiku
- *             on TDD none (no-runtime) or none (shape), sonnet on none
+ *             on TDD none (no-runtime), sonnet on none (shape) or none
  *             (refactor), opus otherwise.
  *             Wave: one past the last wave of the tasks it runs after, those
  *             being its Blocked-by, every lower-numbered task sharing a

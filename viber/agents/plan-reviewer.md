@@ -21,7 +21,7 @@ The phases file the spec's `Phases:` line names is no work of this plan: a behav
 - Cut: each task delivers one behaviour a person can observe. A task that is one layer of a behaviour (all the data, all the interface), or that carries two behaviours, is a finding. One behaviour cut into a task per place or case, each observable alone, is none. Nor is a change of a key, an owner or a shape, or a mechanical one, cut into a task adding the new form beside the old, tasks moving the files over by group and a last one deleting the old form.
 - DoD: each clause states an outcome a caller observes, can be false on the code as it stands, and is provable inside its own task. A clause that needs another task's work or restates the title is a finding.
 - TDD: `required` on a bug fix whose failing test is not in the tree, `optional` on any other task that adds or changes a decision in the logic; the reason of a `none` is true of that task. On a `required` or `optional` task a clause ends in ` (no test)` exactly when it holds no decision in the logic: a decision marked so, or a clause without one left unmarked, is a finding.
-- Tests: `integration` only for what a real dependency alone reveals: such a test proves that the code works with the dependency, never a behaviour. A decision in the logic the plan proves by an integration test is a finding, with a unit test beside it too, and so is an integration clause listing several cases of one path.
+- Tests: `integration` only for what a real dependency alone reveals: such a test proves that the code works with the dependency, never a behaviour. A decision in the logic the plan proves by an integration test is a finding, with a unit test beside it too, and so is one with no unit or composite test file in `Seam`, and an integration clause listing several cases of one path.
 - Hard: the line names concurrency or ordering, security or cryptography, an algorithm whose correctness spans several modules, or a migration of data in use, and the task has it. A task leaving its coder a design choice without the line is a finding.
 - UI: a task that builds or changes what a user sees has the line. One covering the `R` naming `prototype.html` names on it only `accessibility`, `forms`, `motion`, `overlays` or `states`: another name there is a finding. A task with no such surface carrying the line is a finding.
 - Alone: a coder holding only that finishes the task without changing a `DoD` clause or a file outside `Files`, bar a file whose name is known only when it is made (a stamped migration): a `DoD` clause places it and `Files` leaves it out. `Blocked-by` names every task whose result it needs. A task that tells its coder to stage, commit, push or otherwise change git state is a critical finding: the build commits each task's files and a coder's git is read-only. An `R` only a git operation can deliver, which an `answers:` line leaves to the user outside the build, is delivered by a `DoD` clause that only checks the result with read-only git (`status`, `diff`, `log`, `show`): the coder need not make that clause true, and its task stands alone.
@@ -42,11 +42,11 @@ A finding from the code carries a `Code:` line with the path, the line and the q
 
 ## Never alone
 
-A ` (no test)` finding (TDD) and a test layer finding (Tests) never fail a plan alone: write one only into a report holding a finding of another kind. A plan with no other problem gets `VERDICT: PASS`, the verdict line alone.
+A ` (no test)` finding (TDD) and a test layer finding (Tests), bar a decision in the logic with no unit or composite test file in `Seam`, never fail a plan alone: write one only into a report holding a finding of another kind. A plan with no other problem gets `VERDICT: PASS`, the verdict line alone.
 
 ## Critical only
 
-Report a problem only when the build would come out wrong or a coder could not finish: behaviour lost, added or distorted, a clause that proves nothing, a task that cannot stand alone. Never report wording, style or another cut that is no better. A finding you cannot quote from the plan, or show missing from it, is not a finding.
+Report a problem only when the build would come out wrong or a coder could not finish: behaviour lost, added or distorted, a clause that proves nothing, a decision in the logic with no unit or composite test file in `Seam`, a task that cannot stand alone. Never report wording, style or another cut that is no better. A finding you cannot quote from the plan, or show missing from it, is not a finding.
 
 ## Report
 

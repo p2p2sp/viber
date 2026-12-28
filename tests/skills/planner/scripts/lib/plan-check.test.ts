@@ -26,6 +26,22 @@ describe("checkPlan title", () => {
   });
 });
 
+describe("checkPlan integration paths", () => {
+  const integrationFix = (path: string) => fixes("run() | tests/a.test.ts", `src/a.ts, tests/a.test.ts, +${path}`).filter((line) => line.includes("set Tests to integration"));
+
+  it("knows an integration test by its path", () => {
+    for (const path of ["tests/integration/a.test.ts", "integration-tests/a.ts", "src/a.integration.test.ts", "backend/App.Tasks.IntegrationTests/CycleTests.cs", "backend/App.Integration.Tests/CycleTests.cs"]) {
+      assert.equal(integrationFix(path).length, 1, path);
+    }
+  });
+
+  it("leaves every other path alone", () => {
+    for (const path of ["backend/App.Tasks.UnitTests/CycleTests.cs", "backend/App.Integration/Client.cs", "src/integrations/a.ts"]) {
+      assert.equal(integrationFix(path).length, 0, path);
+    }
+  });
+});
+
 describe("checkPlan task size", () => {
   const tree = Array.from({ length: 31 }, (_, index) => `src/m/f${index}.ts`);
   const draft = (files: string) => parsePlan(`# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: none (refactor)\nTests: none\nSeam: none\nDoD:\n- done\nVerify: true\n`);

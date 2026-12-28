@@ -46,7 +46,7 @@ Tasks that share no file and do not depend on each other are built at the same t
 
 ### It saves your tokens
 
-Each task runs on the model the plan derived for it: opus by default, sonnet for a refactor that existing tests pin, haiku for a task with no runtime code. Checking a spec or a plan, ordering tasks, cutting a task file and tracking review rounds are done by scripts. A skill never reads what its agents wrote: files travel by path and an agent answers with one fixed line, so the main session stays small through a long build.
+Each task runs on the model the plan derived for it: opus by default, sonnet for a shape (a type, a mapping, a registration) or a refactor that existing tests pin, haiku for a task with no runtime code. Checking a spec or a plan, ordering tasks, cutting a task file and tracking review rounds are done by scripts. A skill never reads what its agents wrote: files travel by path and an agent answers with one fixed line, so the main session stays small through a long build.
 
 ### It learns your project
 
