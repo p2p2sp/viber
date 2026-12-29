@@ -90,12 +90,12 @@
       ]
     },
     "5": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T5.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         2,
         3,
@@ -105,9 +105,14 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T5-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | what the cap of 10000 characters is measured on | the whole JSON line the hook prints, escapes and line break included, so the reason inside it is always below the cap too",
+        "- decision | which violations are shown when not all fit | in the order of the list, one that does not fit is left out and later ones that do are shown",
+        "- decision | the full list cannot be written | the coder is held all the same and the message says the list could not be saved, without a path",
+        "- review | sent | a ## Contracts section"
+      ]
     },
     "6": {
       "state": "done",
@@ -121,7 +126,7 @@
         4
       ],
       "extra": [],
-      "sha": null,
+      "sha": "e9a36c2b92562d44397e6822bbbfb394e97325de",
       "fix": null,
       "previous": null,
       "report": "review/T6-2.md",
@@ -133,12 +138,12 @@
       ]
     },
     "7": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T7.coder.1",
       "after": [
         2,
         6

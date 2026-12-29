@@ -19,7 +19,13 @@
  *   stdout : nothing when the agent may finish. To hold it:
  *            {"decision":"block","reason":"..."}, the reason being the one
  *            instruction and, per check, its id, its `why` and each file with
- *            the lines and messages of its violations.
+ *            the lines and messages of its violations. The line is at most
+ *            10000 characters, the harness's cap on hook output: when not all
+ *            violations fit, the reason holds as many as do, the number left
+ *            out and the path of the file below.
+ *   writes : only then, <repository root>/.temp/viber/check-violations/
+ *            <session id>/<agent id>.txt, every violation in the same format.
+ *            When it cannot be written, the agent is held and the reason says so.
  *   exit   : 0, always. Unreadable input or any failure lets the agent
  *            finish: the final test run runs every check again.
  *   limit  : 30 s in total, an endless check included; then the agent
@@ -57,12 +63,18 @@
 
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
+import { dirname } from "node:path";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { checkedFiles, checkIds, hasRunner, importCheck, regularText } from "../../scripts/lib/checks.ts";
 import { answerWithin, gateAnswer } from "./lib/check-gate.ts";
 
 /** The `timeout` of the SubagentStop hook in hooks.json is the same 30 s: change both. */
 const LIMIT_MS = 30_000;
+
+function write(path: string, text: string): void {
+  fs.mkdirSync(dirname(path), { recursive: true });
+  fs.writeFileSync(path, text);
+}
 
 function real(path: string): string | null {
   try {
@@ -94,5 +106,5 @@ if (isMainThread) {
   // Hands the replacement to `import { exit } from "node:process"` too.
   syncBuiltinESMExports();
   const { raw, projectDir } = workerData as { raw: string; projectDir: string };
-  parentPort?.postMessage(await gateAnswer(raw, projectDir, { exists: fs.existsSync, real, text: regularText, hasRunner, checkedFiles, checkIds, importCheck }));
+  parentPort?.postMessage(await gateAnswer(raw, projectDir, { exists: fs.existsSync, real, text: regularText, hasRunner, checkedFiles, checkIds, importCheck, write }));
 }

@@ -10,7 +10,7 @@ import { hostCheck, matches, newViolations, withOutdated, type FileViolations, t
 import { agentRecordFile, isAbsolutePath, normalPath, relativeTo } from "../../../scripts/lib/session-record.ts";
 import { rootAbove } from "./write-record.ts";
 
-/** The outside world the gate reads. */
+/** The outside world the gate reads, and the one file it writes. */
 export interface GateIo {
   /** True for an existing file or directory. */
   exists(path: string): boolean;
@@ -26,6 +26,8 @@ export interface GateIo {
   checkIds(root: string): string[];
   /** What the file of a check exports by default; rejects when the file does not load. */
   importCheck(root: string, id: string): Promise<unknown>;
+  /** Writes the file anew, its directories created; throws when it cannot. */
+  write(path: string, text: string): void;
 }
 
 /** The violations of one check in the files of the agent. */
@@ -48,19 +50,58 @@ function isDone(message: string): boolean {
   return words.at(-1) === "DONE";
 }
 
-/** The reason handed to the held coder. */
-export function holdReason(violated: CheckViolations[]): string {
-  const blocks = violated.map(({ check, files }) =>
-    [
-      `check ${check.id}`,
-      `why: ${check.why}`,
-      ...files.flatMap(({ path, known, violations }) => [
-        `${path} holds ${violations.length} violation(s), ${known} known:`,
-        ...violations.map(({ line, message }) => `  ${path}:${line} ${message}`),
-      ]),
-    ].join("\n"),
-  );
-  return [HOLD_INSTRUCTION, ...blocks].join("\n\n");
+/** The harness hands the model at most this many characters of a hook's output, a longer one only as a preview. */
+const OUTPUT_CAP = 10_000;
+
+const blockAnswer = (reason: string): string => JSON.stringify({ decision: "block", reason });
+
+/** The entry ends the answer with a line break, which counts too. */
+const roomLeft = (reason: string): number => OUTPUT_CAP - 1 - blockAnswer(reason).length;
+
+/** The characters the text takes inside the JSON answer, escapes included. */
+const sizeInAnswer = (part: string): number => JSON.stringify(part).length - 2;
+
+/** The violations under their check and file, as many as fit in `room` characters of the answer; `left` counts the others. */
+function listed(violated: CheckViolations[], room = Infinity): { list: string; left: number } {
+  const parts: string[] = [];
+  let left = 0;
+  for (const { check, files } of violated) {
+    // A heading goes out with the first violation under it that fits, so none stands empty.
+    let checkHead = `\n\ncheck ${check.id}\nwhy: ${check.why}`;
+    let checkSize = sizeInAnswer(checkHead);
+    for (const { path, known, violations } of files) {
+      let fileHead = `\n${path} holds ${violations.length} violation(s), ${known} known:`;
+      let fileSize = sizeInAnswer(fileHead);
+      for (const { line, message } of violations) {
+        const entry = `\n  ${path}:${line} ${message}`;
+        const size = checkSize + fileSize + sizeInAnswer(entry);
+        // A later, shorter one may still fit.
+        if (size > room) {
+          left += 1;
+          continue;
+        }
+        parts.push(checkHead, fileHead, entry);
+        room -= size;
+        checkHead = fileHead = "";
+        checkSize = fileSize = 0;
+      }
+    }
+  }
+  return { list: parts.join(""), left };
+}
+
+/** The answer that holds the coder, always within the cap; `saveList` keeps the full list when not all of it fits and returns where, null when it could not. */
+function holdAnswer(violated: CheckViolations[], saveList: (list: string) => string | null): string {
+  const all = listed(violated).list;
+  const full = `${HOLD_INSTRUCTION}${all}`;
+  if (roomLeft(full) >= 0) return blockAnswer(full);
+  const file = saveList(`${all.trimStart()}\n`);
+  const where = file === null ? "The full list could not be saved." : `Read the full list in ${file}`;
+  const opening = (left: number): string => `${HOLD_INSTRUCTION}\n\n${left} violation(s) did not fit in this message. ${where}`;
+  const total = violated.flatMap(({ files }) => files).reduce((sum, { violations }) => sum + violations.length, 0);
+  // The room is that beside the longest opening: the number left out is never above the total.
+  const { list, left } = listed(violated, roomLeft(opening(total)));
+  return blockAnswer(`${opening(left)}${list}`);
 }
 
 /** The object the JSON text holds; null for no text, broken JSON and any other value. */
@@ -148,6 +189,9 @@ async function violatedChecks(root: string, record: string, reported: Set<string
   return violated;
 }
 
+/** Where the full list of a hold is kept, one per agent; the ids are those of a record, so they are safe file names. */
+const listFile = (root: string, session: string, agent: string): string => `${normalPath(root)}/.temp/viber/check-violations/${session}/${agent}.txt`;
+
 /** The answer to the raw payload: the block decision that holds the coder, null when the agent may finish, on any error too. */
 export async function gateAnswer(raw: string, projectDir: string, io: GateIo, loadLimitMs = LOAD_LIMIT_MS): Promise<string | null> {
   try {
@@ -160,7 +204,17 @@ export async function gateAnswer(raw: string, projectDir: string, io: GateIo, lo
     const record = agentRecordFile(root, text(input.session_id), text(input.agent_id));
     if (record === null) return null;
     const violated = await violatedChecks(root, record, reportedChecks(input, io), io, loadLimitMs);
-    return violated.length === 0 ? null : JSON.stringify({ decision: "block", reason: holdReason(violated) });
+    if (violated.length === 0) return null;
+    return holdAnswer(violated, (list) => {
+      const file = listFile(root, text(input.session_id), text(input.agent_id));
+      try {
+        io.write(file, list);
+        return file;
+      } catch {
+        // The coder is held all the same.
+        return null;
+      }
+    });
   } catch {
     return null;
   }

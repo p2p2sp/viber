@@ -6,9 +6,9 @@
 - T2 - Hold a coder whose files violate a check: done bcec87e
 - T3 - Skip checks already reported as outdated: done 4898b26
 - T4 - Pass over faulty checks and stop after 30 s: done 4d1a42f
-- T5 - Fit the hold message in the hook output cap: coder
-- T6 - Keep check rule files out of the limits of /viber:rules: done
-- T7 - Keep check rule files out of the rules step of a build: todo
+- T5 - Fit the hold message in the hook output cap: done
+- T6 - Keep check rule files out of the limits of /viber:rules: done e9a36c2
+- T7 - Keep check rule files out of the rules step of a build: coder
 - T8 - Pair each check with its rule file in /viber:rules: todo
 - T9 - Add missing rule files on /viber:rules update: todo
 - T10 - Pair each check with its rule file in a Full build: todo
@@ -39,6 +39,13 @@
 - decision | a check whose `bad` or `good` examples prove it wrong | not skipped: its fields are sound, and the hook does not run the examples, only the runner does
 - review | Critical by kind | DoD 1, Test 1
 - review | sent | an earlier review found a Critical
+
+### T5
+
+- decision | what the cap of 10000 characters is measured on | the whole JSON line the hook prints, escapes and line break included, so the reason inside it is always below the cap too
+- decision | which violations are shown when not all fit | in the order of the list, one that does not fit is left out and later ones that do are shown
+- decision | the full list cannot be written | the coder is held all the same and the message says the list could not be saved, without a path
+- review | sent | a ## Contracts section
 
 ### T6
 

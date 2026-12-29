@@ -48,6 +48,7 @@ function world(files: Record<string, string>, checks: Exported[], over: Partial<
     checkedFiles: () => Object.keys(files),
     checkIds: () => checks.map(({ id }) => id),
     importCheck: async (_, id) => checks.find((check) => check.id === id),
+    write: (path) => assert.fail(`wrote ${path}`),
     ...over,
   };
 }
@@ -131,6 +132,71 @@ describe("gateAnswer", () => {
       "check no-todo\nwhy: a todo is lost once merged\nsrc/a.ts holds 2 violation(s), 0 known:\n  src/a.ts:1 todo left\n  src/a.ts:3 todo left\nsrc/b.ts holds 1 violation(s), 0 known:\n  src/b.ts:1 todo left",
       "check no-b\nwhy: b is reserved\nsrc/b.ts holds 1 violation(s), 0 known:\n  src/b.ts:7 b used",
     ]);
+  });
+
+  const CAP = 10_000;
+
+  /** The answer to violations of these messages, one a line, in src/a.ts, and the files the gate wrote. */
+  async function heldFor(messages: string[], over: Partial<GateIo> = {}): Promise<{ answer: string; reason: string; written: Record<string, string> }> {
+    const written: Record<string, string> = {};
+    const check = todo({ check: () => messages.map((message, i) => ({ line: i + 1, message })) });
+    const io = world(BAD, [check], { write: (path, text) => void (written[path] = text), ...over });
+    const answer = (await gateAnswer(JSON.stringify(PAYLOAD), "", io)) ?? "";
+    return { answer, reason: JSON.parse(answer).reason, written };
+  }
+
+  /** The numbers of the violating lines a text names. */
+  const linesIn = (text: string): number[] => [...text.matchAll(/^ {2}src\/a\.ts:(\d+) /gm)].map((found) => Number(found[1]));
+
+  const INSTRUCTION = /^Files you wrote violate checks.*Fix the code, or, .*`OUTDATED \| <check id> \| <reason>`.*with your whole return again\.\n/;
+
+  // Quotes double inside the JSON answer: a cap on the bare reason alone would let that one through.
+  for (const [kind, message] of Object.entries({ plain: "x".repeat(80), quoted: '"'.repeat(80) })) {
+    it(`fills the message up to the cap and saves the full list when ${kind} violations do not all fit`, async () => {
+      const { answer, reason, written } = await heldFor(Array(500).fill(message));
+      assert.ok(answer.length < CAP, `${answer.length} characters`);
+      // One more violation would not have fitted.
+      assert.ok(answer.length > CAP - 200, `${answer.length} characters`);
+      assert.match(reason, INSTRUCTION);
+      const [[path, list], ...others] = Object.entries(written);
+      assert.deepEqual(others, []);
+      assert.match(path, /^\/r\/\.temp\/viber\//);
+      assert.ok(reason.includes(path));
+      assert.equal(Number(/(\d+) violation\(s\) did not fit/.exec(reason)?.[1]), 500 - linesIn(reason).length);
+      assert.match(list, /^check no-todo\nwhy: a todo is lost once merged\nsrc\/a\.ts holds 500 violation/);
+      assert.equal(linesIn(list).length, 500);
+      assert.ok(list.endsWith(`  src/a.ts:500 ${message}\n`));
+    });
+  }
+
+  it("leaves out a violation longer than the cap alone and still gives the instruction and the path", async () => {
+    const { answer, reason, written } = await heldFor(["y".repeat(CAP + 1)]);
+    assert.ok(answer.length < CAP);
+    assert.match(reason, INSTRUCTION);
+    assert.match(reason, /\b1 violation\(s\) did not fit/);
+    assert.ok(reason.includes(Object.keys(written)[0]));
+  });
+
+  it("shows the violations after one that does not fit", async () => {
+    const { reason } = await heldFor(["y".repeat(CAP + 1), "short"]);
+    assert.deepEqual(linesIn(reason), [2]);
+  });
+
+  it("names and writes no file when all violations fit", async () => {
+    const { reason, written } = await heldFor(["one", "two"]);
+    assert.deepEqual(written, {});
+    assert.doesNotMatch(reason, /did not fit|\.temp/);
+    assert.deepEqual(linesIn(reason), [1, 2]);
+  });
+
+  it("holds the coder when the full list cannot be saved", async () => {
+    const write = (): never => {
+      throw new Error("read-only");
+    };
+    const { reason } = await heldFor(Array(500).fill("x".repeat(80)), { write });
+    assert.match(reason, INSTRUCTION);
+    assert.match(reason, /could not be saved/);
+    assert.doesNotMatch(reason, /\.temp/);
   });
 
   const FULL = { agent_type: "viber:task-coder", prompt: "task: /b/work/tasks/T1.md\nnotes: /b/work/notes/T1.md\nblocked: /b/work/blocked/T1.md" };
