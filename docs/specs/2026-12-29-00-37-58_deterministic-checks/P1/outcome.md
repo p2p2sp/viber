@@ -2,8 +2,8 @@
 
 ## Tasks
 
-- T1 - Add the runner that proves and runs every check: done
-- T2 - Let setup install the runner and the CI workflow: todo
+- T1 - Add the runner that proves and runs every check: done 8ee1f8b
+- T2 - Let setup install the runner and the CI workflow: done
 - T3 - Add the build.checks switch: todo
 - T4 - Add the check mode of the rules skill: todo
 - T5 - Turn checkable rules into checks in update and rewrite: todo
@@ -31,3 +31,10 @@
 - decision | whether `bad` and `good` may be empty | no: each holds at least one, else nothing proves the check (D4); `known` is required too, `{}` when empty
 - decision | the shape of `known` | an object of file path to number, a `\` in its paths read as `/`
 - decision | what "the repository's files" are | `git ls-files --cached --others --exclude-standard`: uncommitted new files count, a tracked file matching .gitignore counts; symlinks, submodules and deleted files are left out
+
+### T2
+
+- decision | how to tell that the remote is on GitHub | by the host of the URL of `origin` (without one, of the first remote), no network: a host or ssh alias holding `github`, or `*.ghe.com`
+- decision | what the install line offers when only one of the two is missing | the missing one alone; the workflow never without a runner, it would fail every pull request
+- decision | an installed workflow that differs while the remote is not on GitHub | asked about as any other: R11.2 names no condition
+- decision | how the workflow runs on a push to the default branch whatever its name | `on` takes no expression, so it listens to every branch and the job's `if` skips the others: a push to another branch shows a skipped run

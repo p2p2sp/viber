@@ -1,0 +1,26 @@
+# Seeded by viber setup: runs the checks of .claude/checks/.
+name: viber checks
+
+on:
+  pull_request:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    # `on` cannot name the default branch without its literal name, so a push to any other branch is skipped here.
+    if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ^22.18.0
+          package-manager-cache: false
+
+      - name: Run checks
+        run: node --test .claude/checks/run.test.mts

@@ -10,7 +10,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "8ee1f8b80b7f509d3d103b97debcdd6086f07985",
       "fix": null,
       "previous": null,
       "report": "review/T1-2.md",
@@ -23,11 +23,11 @@
       ]
     },
     "2": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1
@@ -36,9 +36,14 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T2-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | how to tell that the remote is on GitHub | by the host of the URL of `origin` (without one, of the first remote), no network: a host or ssh alias holding `github`, or `*.ghe.com`",
+        "- decision | what the install line offers when only one of the two is missing | the missing one alone; the workflow never without a runner, it would fail every pull request",
+        "- decision | an installed workflow that differs while the remote is not on GitHub | asked about as any other: R11.2 names no condition",
+        "- decision | how the workflow runs on a push to the default branch whatever its name | `on` takes no expression, so it listens to every branch and the job's `if` skips the others: a push to another branch shows a skipped run"
+      ]
     },
     "3": {
       "state": "todo",

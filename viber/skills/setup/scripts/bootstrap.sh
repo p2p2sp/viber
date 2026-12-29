@@ -32,6 +32,15 @@
 #                                      byte with templates/settings.json; the
 #                                      skill asks merge, reset or keep only
 #                                      when it differs)
+#            <root>/.claude/checks/run.test.mts and
+#            <root>/.github/workflows/viber-checks.yml (never written - compared
+#                                      byte for byte with the template of the
+#                                      same name; reset-file.sh installs or
+#                                      replaces them)
+#            the URL of the remote `origin`, or without one of the first remote
+#                                      (is its host GitHub: github.com, a host
+#                                      name or ssh alias holding "github", or
+#                                      *.ghe.com; no network)
 #            <root>/CLAUDE.md         (existence only, never read, never written -
 #                                      the skill reads its content through the
 #                                      absolute path printed below)
@@ -47,6 +56,13 @@
 #            (left untouched)" (byte-identical to the template) or
 #            "settings.json: present (left untouched)" (any difference, or the
 #            template missing).
+#            Then one line for the runner of the checks and one for its workflow,
+#            <name> being "run.test.mts" and "viber-checks.yml":
+#            "<name>: not installed", "<name>: matches the template (left
+#            untouched)", "<name>: present (left untouched)" (any difference, or
+#            the template missing), "<name>: template missing at <path> - not
+#            installed", and for an absent workflow only "viber-checks.yml: not
+#            installed (the remote is not on GitHub)".
 #            The CLAUDE.md line is exactly
 #            "CLAUDE.md: present - <root>/CLAUDE.md" (<root> as
 #            `git rev-parse --show-toplevel` prints it, or the cwd base outside a
@@ -70,7 +86,7 @@
 #            (plugin-root.sh: `C:/...` for `C:\...` or `C:/...`, `/c/...` for
 #            `/c/...`). An `ASK:` line reads
 #            `ASK: <file> | <option> -> <command> | ... | keep`, the last
-#            option carrying no command:
+#            option (`keep`, or `skip` on the checks line) carrying no command:
 #            for an existing viber.yml that differs from its template (its
 #            `branching:` group left out of the comparison: a file differing
 #            only by that group matches),
@@ -86,13 +102,22 @@
 #            root>/skills/setup/scripts/merge-settings.sh" --reset "<plugin
 #            root>/skills/setup/templates/settings.json" | keep`; for
 #            "settings.json: absent", the merge command alone as `RUN: ...`;
-#            last, after a "branching: detected ..." line, the directive line
+#            after a "branching: detected ..." line, the directive line
 #            branching.sh prints, handed <plugin root> as plugin_root_of
 #            spells it: `ASK: branching | write -> "<plugin
 #            root>/skills/setup/scripts/branching.sh" write '<type>' '<base>'
 #            '<name>' '<target>' ... | keep`, the detected types in the order
 #            of the branching line, each value one single-quoted argument (an
-#            apostrophe as '\''); none after a present or not-detected line.
+#            apostrophe as '\''); none after a present or not-detected line;
+#            last, those of the checks: one line for what is not installed yet,
+#            `ASK: checks | install -> "<plugin
+#            root>/skills/setup/scripts/reset-file.sh" run.test.mts
+#            viber-checks.yml | skip`, the command naming only the absent files
+#            and the workflow only when the remote is on GitHub and the runner is
+#            installed or named with it (a skip is not remembered: the next run
+#            prints the line again); then, for each installed one that differs
+#            from its template, `ASK: <name> | replace -> "<plugin
+#            root>/skills/setup/scripts/reset-file.sh" <name> | keep`.
 #            No line for a file matching its template, or one whose template
 #            is missing (settings.json excepted).
 #   exit   : ALWAYS 0. A preload that exits non-zero aborts the whole skill load,
@@ -104,6 +129,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 template="$here/../templates/viber.yml"
 template_gitignore="$here/../templates/gitignore.txt"
 template_settings="$here/../templates/settings.json"
+template_runner="$here/../templates/run.test.mts"
+template_workflow="$here/../templates/viber-checks.yml"
 
 root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 if [ -z "$root" ] || [ ! -d "$root" ]; then
@@ -188,6 +215,68 @@ else
   echo "settings.json: absent"
 fi
 
+# True when the remote is on GitHub, told by the host of its URL alone: a path
+# holding "github" on another host is not GitHub.
+on_github() {
+  remote_url="$(git -C "$root" remote get-url origin 2>/dev/null)" ||
+    remote_url="$(git -C "$root" remote get-url "$(git -C "$root" remote 2>/dev/null | head -n 1)" 2>/dev/null)" ||
+    return 1
+  case $remote_url in
+    *://*) host=${remote_url#*://}; host=${host%%/*}; host=${host##*@}; host=${host%%:*} ;;
+    *:*) host=${remote_url%%:*}; host=${host##*@} ;;
+    *) return 1 ;;
+  esac
+  case $(printf '%s' "$host" | tr '[:upper:]' '[:lower:]') in
+    */*) return 1 ;;
+    *github* | *.ghe.com) return 0 ;;
+  esac
+  return 1
+}
+
+# Reported, never written: reset-file.sh installs and replaces the runner of the
+# checks and its workflow, on the user's choice. Prints the result line of one and
+# sets `state` to absent, matches, differs or none (nothing to ask).
+checks_state() { # <name> <template> <target>
+  if [ -f "$3" ]; then
+    state=none
+    if [ -f "$2" ]; then
+      state=differs
+      cmp -s "$2" "$3" && state=matches
+    fi
+    if [ "$state" = matches ]; then
+      echo "$1: matches the template (left untouched)"
+    else
+      echo "$1: present (left untouched)"
+    fi
+  elif [ -f "$2" ]; then
+    state=absent
+    echo "$1: not installed"
+  else
+    state=none
+    echo "$1: template missing at $2 - not installed"
+  fi
+}
+runner_file="$root/.claude/checks/run.test.mts"
+workflow_file="$root/.github/workflows/viber-checks.yml"
+checks_state run.test.mts "$template_runner" "$runner_file"
+runner=$state
+if [ -f "$workflow_file" ] || on_github; then
+  checks_state viber-checks.yml "$template_workflow" "$workflow_file"
+  workflow=$state
+else
+  workflow=none
+  echo "viber-checks.yml: not installed (the remote is not on GitHub)"
+fi
+# What the install command names. The workflow alone, with no runner to run,
+# would fail every pull request.
+install=
+if [ "$runner" = absent ]; then
+  install=" run.test.mts"
+fi
+if [ "$workflow" = absent ] && { [ -n "$install" ] || [ -f "$runner_file" ]; }; then
+  install="$install viber-checks.yml"
+fi
+
 # Reported, never created: a skeleton written by a script would name no build
 # or test command, the very thing every agent reads here. The skill, not the
 # script, judges what the file says, hence the absolute path in the line.
@@ -214,7 +303,8 @@ reset_cmd="\"$plugin_root/skills/setup/scripts/reset-file.sh\""
 settings_tpl="\"$plugin_root/skills/setup/templates/settings.json\""
 # Reported by branching.sh, which reads viber.yml and never writes it; a failed
 # start prints nothing and never stops the script. Its result lines go before
-# the directive lines, its directive line (`ASK: branching ...`) after the others.
+# the directive lines, its directive line (`ASK: branching ...`) after those of
+# the files above it.
 branching="$(bash "$here/branching.sh" "$plugin_root" 2>/dev/null || true)"
 branching_ask=
 while IFS= read -r line; do
@@ -237,6 +327,15 @@ case $settings in
 esac
 if [ -n "$branching_ask" ]; then
   printf '%s\n' "$branching_ask"
+fi
+if [ -n "$install" ]; then
+  echo "ASK: checks | install -> $reset_cmd$install | skip"
+fi
+if [ "$runner" = differs ]; then
+  echo "ASK: run.test.mts | replace -> $reset_cmd run.test.mts | keep"
+fi
+if [ "$workflow" = differs ]; then
+  echo "ASK: viber-checks.yml | replace -> $reset_cmd viber-checks.yml | keep"
 fi
 
 exit 0

@@ -97,6 +97,8 @@ claude plugin install viber@p2p2 --scope user
 
 Then, in your project, run `/viber:setup` once and start your first change with `/viber:intent`.
 
+Setup also offers to install the runner of your project's checks, `.claude/checks/run.test.mts`, and, when the remote is on GitHub, the workflow `.github/workflows/viber-checks.yml`, which runs `node --test .claude/checks/run.test.mts` on every pull request and on a push to the default branch. Skip it and the next `/viber:setup` asks again. After a plugin upgrade run `/viber:setup` once more: it offers to replace a runner or a workflow that differs from its template and keeps the old one in `.temp/viber/setup/`. Your other workflows are never touched.
+
 ## The whole flow
 
 Every step from an idea to a closed build, the short and the direct path included.
