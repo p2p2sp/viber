@@ -1,0 +1,15 @@
+# Outcome: Run checks when a coder finishes, one rule file per check
+
+## Tasks
+
+- T1 - Record the files each agent writes: todo
+- T2 - Hold a coder whose files violate a check: todo
+- T3 - Skip checks already reported as outdated: todo
+- T4 - Pass over faulty checks and stop after 30 s: todo
+- T5 - Fit the hold message in the hook output cap: todo
+- T6 - Keep check rule files out of the limits of /viber:rules: todo
+- T7 - Keep check rule files out of the rules step of a build: todo
+- T8 - Pair each check with its rule file in /viber:rules: todo
+- T9 - Add missing rule files on /viber:rules update: todo
+- T10 - Pair each check with its rule file in a Full build: todo
+- T11 - Pair each check with its rule file in a Simple build: todo
