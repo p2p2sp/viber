@@ -522,7 +522,7 @@
       "extra": [
         "viber/agents/check-writer.md"
       ],
-      "sha": null,
+      "sha": "29a3f7f41701d5b18c6e1457c0dcd29adad00da3",
       "fix": null,
       "previous": null,
       "report": "review/T20-2.md",
@@ -535,20 +535,24 @@
     }
   },
   "close": {
-    "step": "tasks",
+    "step": "writers",
     "open": [],
-    "seq": 0,
+    "seq": 4,
     "round": 0,
     "overruns": {
       "memory": 0,
       "rules": 0
     },
     "ext": 0,
-    "tests": "not run",
+    "tests": "PASS",
     "partial": false,
     "found": [],
     "left": [],
-    "notes": [],
+    "notes": [
+      "- final review | Minor | viber/agents/check-writer.md:3 | The description \"Run only by the rules and spec-implementor skills.\" is stale: the Simple flow sends the agent too (`DISPATCH: viber:check-writer`, viber/skills/simple-implementor/scripts/lib/simple-run.ts:687). It should name the simple-implementor skill as well.",
+      "- final review | Minor | viber/skills/simple-implementor/scripts/lib/simple-list.ts:5 | The header says the check-writer has an entry \"once a check is reported as outdated that it may rule on\", and the comment of `listOf` (line 30) says \"the check-writer rules on the reports of outdated checks\". `settlesChecks` (simple-run.ts:648) now gives it an entry for a review finding too: `(ctx.state.outdated ?? []).length > 0 || findingsOf(ctx).length > 0`.",
+      "- final review | Minor | docs/viber-flow.svg:381 | The final-tester box says \"Runs your build, then each Verify command of the plan, once.\": it now also runs all checks when their runner is installed and lints the changed files (viber/agents/final-tester.md). The description on line 3 lists the steps of the close without the check-writer."
+    ],
     "end": []
   },
   "before": [],

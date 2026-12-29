@@ -21,7 +21,7 @@
 - T17 - Record recurring problems of Full builds in a register: done 17f3849
 - T18 - Write a check when a problem recurs in a Full build: done 28a408b
 - T19 - Give the Simple review result a fixed format: done db110d8
-- T20 - Feed the register from Simple builds: done
+- T20 - Feed the register from Simple builds: done 29a3f7f
 
 ## Notes
 
@@ -149,3 +149,9 @@
 - decision | how the check-writer learns the name of a Simple build, whose `spec:` is a plan file outside the repository | one more brief line `build: <change>-<P dir>`, sent by Simple only; `check-writer.md` (outside Files, two phrases) reads it, and no longer calls the findings critical only
 - decision | a review that returned no numbers but left a result file | its findings count: the file is the source, whatever the return's word
 - decision | share `register` and `checksEvent` with the Full flow or hold them twice | held twice, as T16 chose; `viber/CLAUDE.simple.md` says to change both
+
+### Close
+
+- final review | Minor | viber/agents/check-writer.md:3 | The description "Run only by the rules and spec-implementor skills." is stale: the Simple flow sends the agent too (`DISPATCH: viber:check-writer`, viber/skills/simple-implementor/scripts/lib/simple-run.ts:687). It should name the simple-implementor skill as well.
+- final review | Minor | viber/skills/simple-implementor/scripts/lib/simple-list.ts:5 | The header says the check-writer has an entry "once a check is reported as outdated that it may rule on", and the comment of `listOf` (line 30) says "the check-writer rules on the reports of outdated checks". `settlesChecks` (simple-run.ts:648) now gives it an entry for a review finding too: `(ctx.state.outdated ?? []).length > 0 || findingsOf(ctx).length > 0`.
+- final review | Minor | docs/viber-flow.svg:381 | The final-tester box says "Runs your build, then each Verify command of the plan, once.": it now also runs all checks when their runner is installed and lints the changed files (viber/agents/final-tester.md). The description on line 3 lists the steps of the close without the check-writer.

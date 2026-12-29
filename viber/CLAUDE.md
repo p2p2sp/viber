@@ -24,6 +24,11 @@
 - Branching rules are data in `.claude/viber.yml`, never a rule file: a script reads no prose.
 - The number in a branch name counts as an issue only when that issue is open: `feature/404-page` is no issue 404.
 
+## Host checks
+
+- The runner and checks import no plugin file: a host's CI has no plugin.
+- `viber-checks.yml` takes no path filter: on a required status it can block a pull request for good.
+
 ## Session record
 
 - `write-record.sh` stays synchronous: with `async: true` a commit may read the record before the last write lands.
