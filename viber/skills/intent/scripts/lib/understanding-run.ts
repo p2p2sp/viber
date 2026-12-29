@@ -65,7 +65,7 @@ export function runUnderstanding(argv: string[], rawCwd: string, { fs, gh, tree 
 
   const root = tree.root(rawCwd.replaceAll("\\", "/").replace(/\/$/, ""));
   const path = repoPath(root, file);
-  let text = path === null || !/(^|\/)understanding\.md$/.test(path) ? null : fs.readText(`${root}/${path}`);
+  let text = path === null || !/(^|\/)intent\.md$/.test(path) ? null : fs.readText(`${root}/${path}`);
   if (path === null || text === null) return refuse(`cannot read the understanding ${file}`);
   if (word === "add") {
     const next = withDecision(text, decision);

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # spec-paths.sh <slug> [--split] [<mockup>]
 # spec-paths.sh --next <outcome> [<mockup>]
-# spec-paths.sh --at <understanding.md> [--split] [<mockup>]
+# spec-paths.sh --at <intent.md> [--split] [<mockup>]
 #
 # Names the files of one phase of a change. Creates nothing but, when <mockup>
 # is given, its copy beside the spec, so the mockup is committed with the phase,
@@ -15,7 +15,7 @@
 #              outcome of the old layout (`<stamp>_<slug>/outcome.md`): that
 #              directory is the change, its `## Phases` section written to
 #              its missing phases.md.
-#   --at     : the phase directory that already holds <understanding.md>, made by
+#   --at     : the phase directory that already holds <intent.md>, made by
 #              an earlier call of the two forms above.
 #   reads  : <root>/.claude/viber.yml, `specifications` of its `directories:`
 #            group alone: the directory under docs/ holding the changes. No
@@ -23,12 +23,13 @@
 #            slash: `specs`. lib/build-config.ts of the spec-implementor skill
 #            reads the group by the same rules.
 #   stdout : spec: <phase dir>/spec.md
-#            intent: <root>/.temp/viber/<change>-<P dir>/intent.md
+#            facts: <root>/.temp/viber/<change>-<P dir>/facts.md
 #            review: <root>/.temp/viber/<change>-<P dir>/spec-review.md
 #            phases: <change dir>/phases.md, relative to <root>: the spec
 #              names it so in a committed line. With --split or --next, and
 #              with --at for a phase other than P1 or a change with the file.
-#            understanding: <phase dir>/understanding.md
+#            intent: <phase dir>/intent.md
+#              the confirmed interview.
 #            prototype: <phase dir>/prototype.html
 #              with <mockup> only. lib/build-cut.ts of the spec-implementor skill
 #              looks for the file under that name.
@@ -36,7 +37,7 @@
 #   stderr : `spec-paths.sh: the run is still open: <outcome>` while a phase
 #            directory of the change holds work/ (<outcome> its outcome.md);
 #            `spec-paths.sh: cannot read the outcome: <outcome>`;
-#            `spec-paths.sh: no understanding.md of a phase directory: <path>`.
+#            `spec-paths.sh: no intent.md of a phase directory: <path>`.
 #   exit  : 0 ok, 1 the copy failed or --next or --at refused, 2 bad usage or an
 #           unreadable <mockup>
 # Dependencies: bash 3.2+, date, awk, mkdir, cp, node 22.18+ (--next); git when
@@ -45,7 +46,7 @@
 set -u
 
 usage() {
-  echo "usage: spec-paths.sh <slug> [--split] [<mockup>] | spec-paths.sh --next <outcome> [<mockup>] | spec-paths.sh --at <understanding.md> [--split] [<mockup>]   (slug: lowercase words and digits joined by single hyphens)" >&2
+  echo "usage: spec-paths.sh <slug> [--split] [<mockup>] | spec-paths.sh --next <outcome> [<mockup>] | spec-paths.sh --at <intent.md> [--split] [<mockup>]   (slug: lowercase words and digits joined by single hyphens)" >&2
   exit 2
 }
 
@@ -92,8 +93,8 @@ elif [ -n "$at" ]; then
     phase_dir="$(cd "$(dirname "$at")" 2>/dev/null && pwd)"
   fi
   dir_re='/([^/]+)/(P[1-9][0-9]*(-[1-9][0-9]*)?)$'
-  if [ "${at##*/}" != "understanding.md" ] || [ ! -f "$phase_dir/understanding.md" ] || ! [[ "$phase_dir" =~ $dir_re ]]; then
-    echo "spec-paths.sh: no understanding.md of a phase directory: $at" >&2
+  if [ "${at##*/}" != "intent.md" ] || [ ! -f "$phase_dir/intent.md" ] || ! [[ "$phase_dir" =~ $dir_re ]]; then
+    echo "spec-paths.sh: no intent.md of a phase directory: $at" >&2
     exit 1
   fi
   key="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"
@@ -122,12 +123,12 @@ else
 fi
 
 echo "spec: $phase_dir/spec.md"
-echo "intent: $root/.temp/viber/$key/intent.md"
+echo "facts: $root/.temp/viber/$key/facts.md"
 echo "review: $root/.temp/viber/$key/spec-review.md"
 if [ -n "$split" ] || [ -n "$next" ]; then
   echo "phases: ${change_dir#"$root"/}/phases.md"
 fi
-echo "understanding: $phase_dir/understanding.md"
+echo "intent: $phase_dir/intent.md"
 if [ -n "$mockup" ]; then
   if ! mkdir -p "$phase_dir" || ! cp "$mockup" "$phase_dir/prototype.html"; then
     echo "spec-paths.sh: cannot copy the mockup to $phase_dir/prototype.html" >&2

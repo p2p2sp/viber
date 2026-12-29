@@ -257,7 +257,7 @@ export const mockupOf = (text: string): string | null => factOf(text, "Mockup");
 /** The plan's `Phases:` line (the phases file of a later phase or a run of gaps), as factOf reads it. */
 export const phasesLineOf = (text: string): string | null => factOf(text, "Phases");
 
-/** The plan's `Understanding:` line (the understanding.md the interview wrote), as factOf reads it. */
+/** The plan's `Understanding:` line (the intent.md the interview wrote), as factOf reads it. */
 export const understandingOf = (text: string): string | null => factOf(text, "Understanding");
 
 /** The plan's `Gaps of:` line (the title of the outcome a run of gaps started from), as factOf reads it. */
@@ -850,7 +850,7 @@ function commitStep(ctx: Ctx): void {
   else sendCommit(ctx, paths);
 }
 
-/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work and the register, and of the outcome with its prototype.html and understanding.md. No such file: the end. */
+/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work and the register, and of the outcome with its prototype.html and intent.md. No such file: the end. */
 function commitWriters(ctx: Ctx): void {
   ctx.state.step = "commit";
   const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));

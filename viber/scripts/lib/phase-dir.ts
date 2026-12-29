@@ -3,7 +3,7 @@
  * docs/<specifications>/<stamp>_<slug>/, each phase in a subdirectory `P<n>/`,
  * a later attempt of the same phase in `P<n>-<k>/` (k >= 2), `phases.md` of a
  * split change beside them. The choice of the next phase's directory, read by
- * the spec skill's spec-paths.sh (through scripts/phase-dir.ts) and by
+ * the intent skill's spec-paths.sh (through scripts/phase-dir.ts) and by
  * simple.sh start (openRun, phaseDirFor, gapsPhase and oldPhases on the change of a
  * plan's `Phases:` line: it starts from no outcome).
  *

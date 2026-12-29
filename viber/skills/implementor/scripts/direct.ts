@@ -23,7 +23,7 @@
  *                           which the PostToolUse hook on Edit, Write and
  *                           NotebookEdit appends to. `start` begins it anew,
  *                           every `END` closes it.
- *            <understanding> : the understanding.md the interview wrote,
+ *            <understanding> : the intent.md the interview wrote,
  *                           absolute or relative to the root: left out of
  *                           `before`, a path of the run from there on, so
  *                           `done` hands it to the commit skill.

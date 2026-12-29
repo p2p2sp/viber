@@ -9,7 +9,7 @@ import { FIELDS, specSections, type Task } from "../../../planner/scripts/lib/pl
 
 // The spec sections that bind every task, in the order of the spec. A decision is a choice of the whole change: one cut by `Covers` would miss the tasks it also binds.
 const WHOLE = ["Out of scope", "Must not change", "Decisions", "Contracts", "Constraints", "Root cause"];
-// The mockup of the change, beside the spec: the spec skill's spec-paths.sh copies it there under this name, and the spec names it in one `R`.
+// The mockup of the change, beside the spec: the intent skill's spec-paths.sh copies it there under this name, and the spec names it in one `R`.
 export const MOCKUP = "prototype.html";
 const FIELD_RE = new RegExp(`^(${FIELDS.join("|")}):`);
 

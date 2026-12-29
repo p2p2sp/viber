@@ -11,7 +11,7 @@ import { dirname } from "node:path";
 import { REPO, removeDir, tempDir, writeFiles } from "../../../temp-repo.ts";
 
 const SCRIPT = `${REPO}/viber/skills/intent/scripts/understanding.sh`;
-const FILE = "docs/specs/2026-01-01-00-00-00_a/P1/understanding.md";
+const FILE = "docs/specs/2026-01-01-00-00-00_a/P1/intent.md";
 const MARKER = `<!-- viber:understanding ${FILE} -->`;
 const ISSUE_URL = "https://github.com/o/r/issues/7";
 const TEXT = "# Ustalenia\n\n- `@ann` decyduje\n";
@@ -113,6 +113,6 @@ test("a pull request is refused, by its link and by a number gh resolves to one"
 
 test("bad usage, a file of another name or a missing one: exit 2, nothing sent", () => {
   writeFiles(dir, { "secret.md": "x" });
-  for (const args of [[], ["post", FILE], ["add", FILE, " "], ["post", "secret.md", "7"], ["post", `${dirname(FILE)}/gone/understanding.md`, "7"], ["post", FILE, "x"]]) assert.equal(run(args).status, 2, args.join(" "));
+  for (const args of [[], ["post", FILE], ["add", FILE, " "], ["post", "secret.md", "7"], ["post", `${dirname(FILE)}/gone/intent.md`, "7"], ["post", FILE, "x"]]) assert.equal(run(args).status, 2, args.join(" "));
   assert.equal(read(`${bin}/calls`), "");
 });

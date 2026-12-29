@@ -36,7 +36,7 @@
  *                           <title>` line is (the title of the outcome a run
  *                           of gaps started from, with `Phases:` only; see
  *                           phase), an `Understanding: <path>` line is (the
- *                           understanding.md the interview wrote, absolute or
+ *                           intent.md the interview wrote, absolute or
  *                           relative to the root, read as `Mockup:` is; see
  *                           phase); then, on a plan with no `Phases:` line,
  *                           optionally a `## Phases` section (a change split

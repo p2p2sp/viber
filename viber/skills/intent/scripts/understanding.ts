@@ -1,5 +1,5 @@
 /*
- * understanding.ts - keeps the understanding.md of a phase and its comment in
+ * understanding.ts - keeps the intent.md of a phase and its comment in
  * each issue the change resolves in step. The entry holds no logic:
  * lib/understanding-run.ts does all of it.
  *
@@ -9,7 +9,7 @@
  * Contract:
  *   argv   : post <file> <issue>...
  *            add <file> <text> [<issue>...]
- *            <file>  : an `understanding.md` inside the project, absolute or
+ *            <file>  : an `intent.md` inside the project, absolute or
  *                      relative to the root.
  *            <text>  : one decision; blanks and line breaks become one space.
  *                      A bare `@name` is put in backticks, so the comment

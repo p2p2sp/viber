@@ -141,7 +141,7 @@ export interface Directories {
 /**
  * The names of the `directories:` group, read from inside it only. A value
  * that is empty, `.`, `..` or holds a slash is no directory name: the default
- * stands. spec-paths.sh of the spec skill reads `specifications` by the same rules.
+ * stands. spec-paths.sh of the intent skill reads `specifications` by the same rules.
  */
 export function directoriesOf(yaml: string | null): Directories {
   const dirs: Directories = { specifications: "specs" };

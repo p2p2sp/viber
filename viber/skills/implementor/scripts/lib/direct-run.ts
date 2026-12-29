@@ -37,7 +37,7 @@ interface State {
   before: string[] | null;
   /** The session id keying the record of written files (`${CLAUDE_SESSION_ID}`). Absent in a state of an older version: no record. */
   record?: string;
-  /** The repo-relative understanding.md of the build, a path of the run. Absent with none. */
+  /** The repo-relative intent.md of the build, a path of the run. Absent with none. */
   understanding?: string;
   /** The paths of the FILES value of `done`. */
   reported: string[];

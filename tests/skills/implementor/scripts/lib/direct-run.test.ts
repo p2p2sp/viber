@@ -35,7 +35,7 @@ describe("runDirect", () => {
   it("start refuses no record id, a third argument and a record id that cannot name a file, and keeps no state", () => {
     const { fs, call } = run();
     // Changed on purpose: start takes the understanding after the record's id, so a third argument is the first one refused.
-    for (const args of [[], ["rec", "docs/specs/c/P1/understanding.md", "x"]]) {
+    for (const args of [[], ["rec", "docs/specs/c/P1/intent.md", "x"]]) {
       const { stdout, stderr, exit } = call("start", ...args);
       assert.deepEqual({ stdout, exit }, { stdout: "", exit: 2 });
       assert.match(stderr, /^usage: direct\.sh <session-id> start <record-id> \[<understanding>\]\n/);
@@ -80,7 +80,7 @@ describe("runDirect", () => {
 
   it("the understanding handed to start is the build's: none of before, committed with the change, named when left", () => {
     const { fs, git, call } = run();
-    const file = "docs/specs/c/P1/understanding.md";
+    const file = "docs/specs/c/P1/intent.md";
     git.dirtyPaths.push(file);
     call("start", "rec", `${ROOT}/${file}`);
     assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "null").before, ["mine.ts"]);

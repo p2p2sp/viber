@@ -69,7 +69,7 @@ The full path, step by step:
 | | You | viber |
 | --- | --- | --- |
 | 1. Describe | Say what you want with `/viber:intent`, or report a bug with `/viber:fixer` | Asks a few questions at a time, each with options and its recommendation |
-| 2. Confirm | Confirm the understanding, then the spec | Saves the understanding as `understanding.md` in the change's directory and, when the change resolves a GitHub issue, posts it there as one comment, which it edits when you settle something later. Writes the spec from what you settled, checks it with a script and has an agent review it |
+| 2. Confirm | Confirm the understanding, then the spec | Saves the understanding as `intent.md` in the change's directory and, when the change resolves a GitHub issue, posts it there as one comment, which it edits when you settle something later. Writes the spec from what you settled, checks it with a script and has an agent review it |
 | 3. Approve | Read the plan and say yes | Maps your code and tests, writes the tasks and has the plan reviewed before you see it |
 | 4. Build | Nothing. Go do something else | Builds task by task, reviews the tasks its tests do not prove and commits each one, reviews the whole build, runs a final test run of the tests it touched and of your project's checks, and lints the changed files |
 | 5. Learn | Nothing | Updates the project memory and rules, writes the summary and closes the run |

@@ -30,7 +30,7 @@ export interface PhaseInput {
 
 const pad = (n: number): string => String(n).padStart(2, "0");
 
-/** The change directory's name, by the rule of the spec skill's spec-paths.sh: the local time to the second, `_`, a slug of the first four words of `goal`. */
+/** The change directory's name, by the rule of the intent skill's spec-paths.sh: the local time to the second, `_`, a slug of the first four words of `goal`. */
 export function changeName(goal: string, at: Date): string {
   const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}-${pad(at.getMinutes())}-${pad(at.getSeconds())}`;
   // Diacritics fold to their ASCII letter (`ł` has no decomposition, so by name): the slug stays the `[a-z0-9-]` of spec-paths.sh.
