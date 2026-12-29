@@ -1,0 +1,196 @@
+diff --git a/tests/hooks/scripts/lib/check-gate.test.ts b/tests/hooks/scripts/lib/check-gate.test.ts
+index 8ea084a3..a3cbd014 100644
+--- a/tests/hooks/scripts/lib/check-gate.test.ts
++++ b/tests/hooks/scripts/lib/check-gate.test.ts
+@@ -126,6 +126,65 @@ describe("gateAnswer", () => {
+     ]);
+   });
+ 
++  const FULL = { agent_type: "viber:task-coder", prompt: "task: /b/work/tasks/T1.md\nnotes: /b/work/notes/T1.md\nblocked: /b/work/blocked/T1.md" };
++  const SIMPLE = { agent_type: "viber:simple-coder", prompt: "plan: /p.md\nstage: 1\nreport: /b/simple/report/stage1.1.md" };
++  const DIRECT = { agent_type: "viber:simple-coder", prompt: "goal: build it\noutdated: other, no-todo\nchanged: src/b.ts" };
++  const LINE = "OUTDATED | no-todo | R1 orders a todo, the check forbids it";
++  const STATE = JSON.stringify({ outdated: [{ check: "no-todo", reason: "R1 orders a todo" }] });
++
++  /** The reason a coder started with `prompt` is held for, `files` being what lies outside the repository. */
++  function reasonWith({ agent_type, prompt }: { agent_type: string; prompt: string }, files: Record<string, string>, message = "STATUS: DONE", checks = [todo()]): Promise<string | null> {
++    const io = world(BAD, checks);
++    const inRepo = io.text;
++    const transcript = [{ type: "attachment" }, { type: "user", message: { role: "user", content: prompt } }, { type: "user", message: { role: "user", content: "outdated: no-todo" } }].map((entry) => JSON.stringify(entry)).join("\n");
++    io.text = (path) => (path === "/t/a1.jsonl" ? transcript : (files[path] ?? inRepo(path)));
++    return reasonOf(io, { agent_type, agent_transcript_path: "/t/a1.jsonl", last_assistant_message: message });
++  }
++
++  it("skips a check the state of the Full build holds as reported", async () => {
++    assert.equal(await reasonWith(FULL, { "/b/work/state.json": STATE }), null);
++  });
++
++  it("skips a check reported in the notes file of the ending coder", async () => {
++    assert.equal(await reasonWith(FULL, { "/b/work/notes/T1.md": `DoD.1 -> a test\n${LINE}\n` }), null);
++  });
++
++  it("skips a check the state of the Simple run holds as reported", async () => {
++    assert.equal(await reasonWith(SIMPLE, { "/b/simple/state.json": STATE }), null);
++  });
++
++  it("skips a check reported in the report file of the ending coder", async () => {
++    assert.equal(await reasonWith(SIMPLE, { "/b/simple/report/stage1.1.md": `${LINE}\n` }), null);
++  });
++
++  it("skips a check the outdated line of a Direct prompt names", async () => {
++    assert.equal(await reasonWith(DIRECT, {}), null);
++  });
++
++  it("skips a check a Direct coder reports in its return", async () => {
++    assert.equal(await reasonWith({ ...DIRECT, prompt: "goal: build it" }, {}, `STATUS: DONE\nFILES: src/a.ts\n${LINE}`), null);
++  });
++
++  it("holds the coder for the violated check with no report alone", async () => {
++    const reason = (await reasonWith(FULL, { "/b/work/state.json": STATE }, "STATUS: DONE", [todo(), todo({ id: "no-todo-2" })])) ?? "";
++    assert.deepEqual(reason.match(/^check .*$/gm), ["check no-todo-2"]);
++  });
++
++  for (const [build, coder] of Object.entries({ Full: FULL, Simple: SIMPLE, Direct: { ...DIRECT, prompt: "goal: build it" } })) {
++    it(`holds a ${build} coder whatever another build reported`, async () => {
++      const other = { "/other/work/state.json": STATE, "/other/work/notes/T1.md": LINE, "/other/simple/state.json": STATE, "/other/simple/report/stage1.1.md": LINE };
++      assert.notEqual(await reasonWith(coder, other), null);
++    });
++  }
++
++  it("holds a Full coder that reports in its return alone, which the build never reads", async () => {
++    assert.notEqual(await reasonWith(FULL, {}, `STATUS: DONE\n${LINE}`), null);
++  });
++
++  it("holds the coder when the state of the run is unreadable", async () => {
++    assert.notEqual(await reasonWith(FULL, { "/b/work/state.json": "{" }), null);
++  });
++
+   it("passes the ending after a hold", async () => {
+     assert.equal(await reasonOf(world(BAD, [todo()]), { stop_hook_active: true }), null);
+   });
+diff --git a/viber/hooks/scripts/check-gate.ts b/viber/hooks/scripts/check-gate.ts
+index dbb4c8f1..7612c463 100644
+--- a/viber/hooks/scripts/check-gate.ts
++++ b/viber/hooks/scripts/check-gate.ts
+@@ -7,11 +7,14 @@
+  *
+  * Contract:
+  *   stdin  : the SubagentStop payload: "session_id", "cwd", "agent_id",
+- *            "agent_type", "stop_hook_active", "last_assistant_message".
++ *            "agent_type", "agent_transcript_path", "stop_hook_active",
++ *            "last_assistant_message".
+  *   env    : CLAUDE_PROJECT_DIR, used when the payload has no "cwd".
+  *   reads  : the record of the files that agent wrote
+  *            (scripts/lib/session-record.ts), the checks of the repository
+- *            above "cwd" and, of the recorded files, those a check matches.
++ *            above "cwd" and, of the recorded files, those a check matches;
++ *            the agent's prompt (the first user message of its transcript)
++ *            and the files that prompt leads to, see `reported` below.
+  *   stdout : nothing when the agent may finish. To hold it:
+  *            {"decision":"block","reason":"..."}, the reason being the one
+  *            instruction and, per check, its id, its `why` and each file with
+@@ -26,7 +29,22 @@
+  *   4. the runner .claude/checks/run.test.mts is installed;
+  *   5. a file of its own record, which git does not ignore and which is a
+  *      regular file, holds more violations of a matching check than the
+- *      check's `known` counts for it.
++ *      check's `known` counts for it, and this build has no report of that
++ *      check as outdated.
++ *
++ * reported : a check this build already reported as outdated is skipped. The
++ *            prompt of the ending coder tells the build, so a report of
++ *            another build counts for nothing:
++ *              Full   : `task-coder`. The `outdated` of <work>/state.json and
++ *                       the `OUTDATED | <check id> | <reason>` lines of the
++ *                       `notes:` file, <work>/notes/<name>.md.
++ *              Simple : `simple-coder` with a `report:` line. The `outdated`
++ *                       of <dir>/state.json and the same lines of the
++ *                       `report:` file, <dir>/report/<id>.md.
++ *              Direct : `simple-coder` without one. The ids of the prompt's
++ *                       `outdated:` line and the same lines of its return.
++ *            An `OUTDATED` line in the return of a Full or Simple coder is no
++ *            report: the build reads its file alone.
+  */
+ 
+ import fs from "node:fs";
+diff --git a/viber/hooks/scripts/lib/check-gate.ts b/viber/hooks/scripts/lib/check-gate.ts
+index d5fd1fdc..dba9e1d5 100644
+--- a/viber/hooks/scripts/lib/check-gate.ts
++++ b/viber/hooks/scripts/lib/check-gate.ts
+@@ -4,7 +4,7 @@
+  * handed. The contract lives in the header of ../check-gate.ts.
+  */
+ 
+-import { matches, newViolations, type FileViolations, type HostCheck } from "../../../scripts/lib/checks.ts";
++import { matches, newViolations, withOutdated, type FileViolations, type HostCheck, type Outdated } from "../../../scripts/lib/checks.ts";
+ import { agentRecordFile, isAbsolutePath, normalPath, relativeTo } from "../../../scripts/lib/session-record.ts";
+ import { rootAbove } from "./write-record.ts";
+ 
+@@ -58,8 +58,47 @@ export function holdReason(violated: CheckViolations[]): string {
+   return [HOLD_INSTRUCTION, ...blocks].join("\n\n");
+ }
+ 
+-/** The violations of the checks in the files the agent's record names. */
+-async function violatedChecks(root: string, record: string, io: GateIo): Promise<CheckViolations[]> {
++/** The object the JSON text holds; null for no text, broken JSON and any other value. */
++function parsed(json: string | null): Record<string, unknown> | null {
++  try {
++    const value: unknown = JSON.parse(json ?? "");
++    return value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null;
++  } catch {
++    return null;
++  }
++}
++
++/** The prompt that started the agent: the first user message of its transcript; empty when it cannot be read. */
++function promptOf(transcript: string | null): string {
++  for (const line of (transcript ?? "").split(/\r?\n/)) {
++    const entry = parsed(line);
++    if (entry?.type !== "user") continue;
++    const content = (entry.message as Record<string, unknown> | undefined)?.content;
++    return Array.isArray(content) ? content.map((part) => text(part?.text)).join("\n") : text(content);
++  }
++  return "";
++}
++
++/** The ids of the checks this build has a report of. The prompt of the ending coder names the build: only its own files are read. */
++function reportedChecks(input: Record<string, unknown>, io: GateIo): Set<string> {
++  const transcript = text(input.agent_transcript_path);
++  const prompt = promptOf(transcript === "" ? null : io.text(transcript));
++  const label = text(input.agent_type).endsWith("task-coder") ? "notes" : "report";
++  const value = new RegExp(`^${label}:[ \\t]*(.*\\S)`, "m").exec(prompt)?.[1] ?? "";
++  if (isAbsolutePath(value)) {
++    // Full: <work>/notes/<name>.md, Simple: <dir>/report/<id>.md, the state of the run one directory up.
++    const file = normalPath(value);
++    const state = parsed(io.text(file.replace(/\/[^/]+\/[^/]+$/, "/state.json")))?.outdated;
++    const kept = Array.isArray(state) ? (state as Outdated[]).map((each) => text(each?.check)) : [];
++    return new Set([...kept, ...withOutdated([], io.text(file) ?? "").map((each) => each.check)]);
++  }
++  // Direct: no file holds the reports. The ids of the prompt are read as report lines, so each spelling of an id counts the same.
++  const named = [...prompt.matchAll(/^outdated:(.*)$/gm)].flatMap((found) => found[1].split(",")).map((id) => `OUTDATED | ${id.trim()} | named in the prompt`);
++  return new Set(withOutdated([], [...named, text(input.last_assistant_message)].join("\n")).map((each) => each.check));
++}
++
++/** The violations of the checks in the files the agent's record names, the `reported` checks skipped. */
++async function violatedChecks(root: string, record: string, reported: Set<string>, io: GateIo): Promise<CheckViolations[]> {
+   // The record holds real paths, while the cwd may lead through a link.
+   const top = io.real(root) ?? root;
+   const written = new Set((io.text(record) ?? "").split(/\r?\n/).flatMap((line) => relativeTo(top, line) ?? []));
+@@ -68,7 +107,7 @@ async function violatedChecks(root: string, record: string, io: GateIo): Promise
+   if (paths.length === 0) return [];
+   const texts = new Map<string, string | null>();
+   const violated: CheckViolations[] = [];
+-  for (const check of await io.loadChecks(root)) {
++  for (const check of (await io.loadChecks(root)).filter((each) => !reported.has(each.id))) {
+     const files: FileViolations[] = [];
+     for (const path of paths.filter((each) => matches(check, each))) {
+       if (!texts.has(path)) texts.set(path, io.text(`${root}/${path}`));
+@@ -92,7 +131,7 @@ export async function gateAnswer(raw: string, projectDir: string, io: GateIo): P
+     if (root === null || !io.hasRunner(root)) return null;
+     const record = agentRecordFile(root, text(input.session_id), text(input.agent_id));
+     if (record === null) return null;
+-    const violated = await violatedChecks(root, record, io);
++    const violated = await violatedChecks(root, record, reportedChecks(input, io), io);
+     return violated.length === 0 ? null : JSON.stringify({ decision: "block", reason: holdReason(violated) });
+   } catch {
+     return null;

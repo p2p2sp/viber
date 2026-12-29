@@ -31,7 +31,7 @@
         1
       ],
       "extra": [],
-      "sha": null,
+      "sha": "bcec87e5e1ed425c1ead6c16f7871ab4b2cacbf0",
       "fix": null,
       "previous": null,
       "report": "review/T2-2.md",
@@ -43,11 +43,11 @@
       ]
     },
     "3": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         2
@@ -56,9 +56,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T3-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | how the hook finds the build of the ending coder | the first user message of `agent_transcript_path` is its prompt; the state file is `state.json` one directory above that of the `notes:` or `report:` file",
+        "- decision | an `OUTDATED` line only in the return of a Full or Simple coder | no report, the coder is held: the build scripts read the file alone, so the line would be lost",
+        "- review | sent | a ## Contracts section"
+      ]
     },
     "4": {
       "state": "todo",

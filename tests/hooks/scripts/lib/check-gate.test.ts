@@ -126,6 +126,65 @@ describe("gateAnswer", () => {
     ]);
   });
 
+  const FULL = { agent_type: "viber:task-coder", prompt: "task: /b/work/tasks/T1.md\nnotes: /b/work/notes/T1.md\nblocked: /b/work/blocked/T1.md" };
+  const SIMPLE = { agent_type: "viber:simple-coder", prompt: "plan: /p.md\nstage: 1\nreport: /b/simple/report/stage1.1.md" };
+  const DIRECT = { agent_type: "viber:simple-coder", prompt: "goal: build it\noutdated: other, no-todo\nchanged: src/b.ts" };
+  const LINE = "OUTDATED | no-todo | R1 orders a todo, the check forbids it";
+  const STATE = JSON.stringify({ outdated: [{ check: "no-todo", reason: "R1 orders a todo" }] });
+
+  /** The reason a coder started with `prompt` is held for, `files` being what lies outside the repository. */
+  function reasonWith({ agent_type, prompt }: { agent_type: string; prompt: string }, files: Record<string, string>, message = "STATUS: DONE", checks = [todo()]): Promise<string | null> {
+    const io = world(BAD, checks);
+    const inRepo = io.text;
+    const transcript = [{ type: "attachment" }, { type: "user", message: { role: "user", content: prompt } }, { type: "user", message: { role: "user", content: "outdated: no-todo" } }].map((entry) => JSON.stringify(entry)).join("\n");
+    io.text = (path) => (path === "/t/a1.jsonl" ? transcript : (files[path] ?? inRepo(path)));
+    return reasonOf(io, { agent_type, agent_transcript_path: "/t/a1.jsonl", last_assistant_message: message });
+  }
+
+  it("skips a check the state of the Full build holds as reported", async () => {
+    assert.equal(await reasonWith(FULL, { "/b/work/state.json": STATE }), null);
+  });
+
+  it("skips a check reported in the notes file of the ending coder", async () => {
+    assert.equal(await reasonWith(FULL, { "/b/work/notes/T1.md": `DoD.1 -> a test\n${LINE}\n` }), null);
+  });
+
+  it("skips a check the state of the Simple run holds as reported", async () => {
+    assert.equal(await reasonWith(SIMPLE, { "/b/simple/state.json": STATE }), null);
+  });
+
+  it("skips a check reported in the report file of the ending coder", async () => {
+    assert.equal(await reasonWith(SIMPLE, { "/b/simple/report/stage1.1.md": `${LINE}\n` }), null);
+  });
+
+  it("skips a check the outdated line of a Direct prompt names", async () => {
+    assert.equal(await reasonWith(DIRECT, {}), null);
+  });
+
+  it("skips a check a Direct coder reports in its return", async () => {
+    assert.equal(await reasonWith({ ...DIRECT, prompt: "goal: build it" }, {}, `STATUS: DONE\nFILES: src/a.ts\n${LINE}`), null);
+  });
+
+  it("holds the coder for the violated check with no report alone", async () => {
+    const reason = (await reasonWith(FULL, { "/b/work/state.json": STATE }, "STATUS: DONE", [todo(), todo({ id: "no-todo-2" })])) ?? "";
+    assert.deepEqual(reason.match(/^check .*$/gm), ["check no-todo-2"]);
+  });
+
+  for (const [build, coder] of Object.entries({ Full: FULL, Simple: SIMPLE, Direct: { ...DIRECT, prompt: "goal: build it" } })) {
+    it(`holds a ${build} coder whatever another build reported`, async () => {
+      const other = { "/other/work/state.json": STATE, "/other/work/notes/T1.md": LINE, "/other/simple/state.json": STATE, "/other/simple/report/stage1.1.md": LINE };
+      assert.notEqual(await reasonWith(coder, other), null);
+    });
+  }
+
+  it("holds a Full coder that reports in its return alone, which the build never reads", async () => {
+    assert.notEqual(await reasonWith(FULL, {}, `STATUS: DONE\n${LINE}`), null);
+  });
+
+  it("holds the coder when the state of the run is unreadable", async () => {
+    assert.notEqual(await reasonWith(FULL, { "/b/work/state.json": "{" }), null);
+  });
+
   it("passes the ending after a hold", async () => {
     assert.equal(await reasonOf(world(BAD, [todo()]), { stop_hook_active: true }), null);
   });
