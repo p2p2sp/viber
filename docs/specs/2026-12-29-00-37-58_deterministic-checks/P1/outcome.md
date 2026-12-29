@@ -6,9 +6,9 @@
 - T2 - Let setup install the runner and the CI workflow: done f8d355a
 - T3 - Add the build.checks switch: done ad815dd
 - T4 - Add the check mode of the rules skill: done 587597a
-- T5 - Turn checkable rules into checks in update and rewrite: done
-- T6 - Run all checks in the final test run of every flow: todo
-- T7 - Have the memory skill write a lint command into the root: todo
+- T5 - Turn checkable rules into checks in update and rewrite: done 69e9fb1
+- T6 - Run all checks in the final test run of every flow: coder
+- T7 - Have the memory skill write a lint command into the root: done
 - T8 - Lint the changed files in the final test run: todo
 - T9 - Restore a coder's changes to checks in the Full flow: todo
 - T10 - Restore a coder's changes to checks in the Simple flow: todo
@@ -56,3 +56,8 @@
 - decision | a rule that a linter rule already on, a type or an existing test catches, with checks on | it stays as text with that reason: R25 removes only what a check covers
 - decision | a second red run with several candidates | R17 literally: every check of the run is put back and no rule is cut; the check-writer is told to take back alone the one it cannot fix
 - review | Critical by kind | DoD 1
+
+### T7
+
+- decision | Place of the lint item in claude-md-root.md Contents | Item 7 after the CI line, traps renumbered to item 8, so items 3 and 4 that setup reads keep their numbers
+- decision | Lint item with no linter in memory-root.md | No item 7 and a missing: lint line in note:, the same rule as an absent command of items 3 to 5

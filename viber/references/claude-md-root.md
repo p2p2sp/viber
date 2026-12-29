@@ -16,7 +16,8 @@ A root holds, in this order:
 4. The targeted build: the build command of one package. In a repository of one package, its build or typecheck command.
 5. The integration tests, only where the project has them: the command that starts their Docker environment and the command of the integration tests of one package.
 6. One line `CI only, or on the user's request: <the whole test suite>, <the full build>`, naming only a command that differs from the targeted ones.
-7. At most 3 traps spanning the whole repository that neither the code nor the tests show.
+7. The lint command for given files, only where the project has a linter: the linter's own command with a `<file>` placeholder, for example `npx eslint <file>`. No linter, no item.
+8. At most 3 traps spanning the whole repository that neither the code nor the tests show.
 
 ## Never
 

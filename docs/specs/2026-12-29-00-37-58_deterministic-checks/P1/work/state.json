@@ -104,7 +104,7 @@
         4
       ],
       "extra": [],
-      "sha": null,
+      "sha": "69e9fb1ac548ba778e5da536bc52f5dd8dfb9786",
       "fix": "fix/T5-1.md",
       "previous": "fix/T5-1.md",
       "report": "review/T5-4.md",
@@ -118,12 +118,12 @@
       ]
     },
     "6": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T6.coder.1",
       "after": [
         2,
         3,
@@ -139,23 +139,28 @@
       "notes": []
     },
     "7": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [
         4,
         5
       ],
-      "extra": [],
+      "extra": [
+        "docs/specs/2026-12-29-00-37-58_deterministic-checks/P1/work/notes/T7.md"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | Place of the lint item in claude-md-root.md Contents | Item 7 after the CI line, traps renumbered to item 8, so items 3 and 4 that setup reads keep their numbers",
+        "- decision | Lint item with no linter in memory-root.md | No item 7 and a missing: lint line in note:, the same rule as an absent command of items 3 to 5"
+      ]
     },
     "8": {
       "state": "todo",
