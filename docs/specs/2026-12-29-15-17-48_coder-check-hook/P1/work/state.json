@@ -225,7 +225,7 @@
         9
       ],
       "extra": [],
-      "sha": null,
+      "sha": "79ffc7b24a0c6602732c2e87f1cfafcc4c15eea6",
       "fix": null,
       "previous": null,
       "report": "review/T10-2.md",
@@ -237,11 +237,11 @@
       ]
     },
     "11": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         2,
@@ -255,9 +255,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T11-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | which pairs are verified, and a pair with one file of the user's from before the run | as in the Full build (T10): only the pairs the writer settled are verified; a pair with one file of `before` is not committed, its other file noted",
+        "- review | sent | a ## Contracts section"
+      ]
     }
   },
   "close": {

@@ -9,21 +9,21 @@ import type { Finding } from "../../../../scripts/lib/findings-register.ts";
 /** The step in flight; `checks` the check-writer on the checks reported as outdated and the findings of the review, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
 export type Step = "stage" | "tests" | "review" | "fix" | "writers" | "checks" | "extensions" | "finalize" | "commit" | "end";
 
-/** The step `checks`, from its entry on. */
+/** The step `checks`, from its entry on. A check and its rule file, .claude/rules/viber/check-<id>.md, are one in it: claimed, put back, undone and committed together. */
 export interface ChecksStep {
-  /** True once the check-writer was sent back after a red run: a second one undoes its changes. */
+  /** True once the check-writer was sent back after a red run or a mismatch between a check it settled and its rule file: a second one undoes its changes. */
   red: boolean;
   /** The ids of the checks that failed before its work: one no report is about is not its to mend. */
   failing: string[];
-  /** The files under .claude/checks/ its returns named. */
+  /** The files under .claude/checks/ and the rule files of checks its returns named. */
   files: string[];
   /** The entries of the session record on entering the step: a later one is the check-writer's. */
   record: number;
-  /** The checks that were there, changed by the writer with no ruling to do so and put back, repo-relative: over the red round too, none counts as catching a class that recurs. */
+  /** The checks that were there, changed by the writer with no ruling to do so and put back, repo-relative, their rule files left out: over the red round too, none counts as catching a class that recurs. */
   reverted?: string[];
-  /** The files of its proven work and the register once the script changed it, none of `before`: the commit after the finalizer takes those that differ from HEAD. */
+  /** The files of its proven work, both of a pair or neither, and the register once the script changed it, none of `before`: the commit after the finalizer takes those that differ from HEAD. */
   accepted?: string[];
-  /** The files put back after the second red run. */
+  /** The files put back after the second red run, both of each pair it changed. */
   undone?: string[];
 }
 

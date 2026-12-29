@@ -234,9 +234,12 @@
  *                      for the finalizer on entering the finalize step.
  *            <dir>/checks-brief.md, <dir>/checks-changes.md,
  *                      <dir>/checks-findings.md : the inputs of the
- *                      check-writer, <dir>/checks-before/ the copy of
- *                      .claude/checks/ made before it, <dir>/checks-red.log the
- *                      output of its red run, <dir>/checks.md, not written by the
+ *                      check-writer, <dir>/checks-before/ and
+ *                      <dir>/checks-before-rules/ the copies of
+ *                      .claude/checks/ and of the rule files of checks made
+ *                      before it, <dir>/checks-red.log the
+ *                      output of its red run with the mismatches of its
+ *                      pairs, <dir>/checks.md, not written by the
  *                      script, its note (see settle, register, recur).
  *            <dir>/ext-changes.md : the extensions' change list, rewritten
  *                      before each extension step by the rule of the writers'
@@ -640,7 +643,8 @@
  *                       review (see register),
  *                       .claude/checks/run.test.mts installed and
  *                       `build.checks` not `false`, the script copies
- *                       .claude/checks/, runs the checks once to know those red
+ *                       .claude/checks/ and the rule file of each check,
+ *                       .claude/rules/viber/check-<id>.md, runs the checks once to know those red
  *                       already and sends one `viber:check-writer`, never while
  *                       a stage, the final test run or the fix runs. Its brief
  *                       holds the lines `root:`, `runner:`, `spec: <plan>`,
@@ -649,21 +653,33 @@
  *                       <id> | corrected | known: <n> | <reason>`, `ruled: <id> |
  *                       removed | <reason>` or `ruled: <id> | kept | <reason>`; one
  *                       the tree contradicts counts as none. Its files are those
- *                       under .claude/checks/ that differ from the copy and the
+ *                       under .claude/checks/ and the rule files of checks that
+ *                       differ from the copy and the
  *                       session record holds since the entry of the step, its
- *                       FILES names or a report is about. On each return but
+ *                       FILES names or a report is about, with either file of a
+ *                       pair the other. On each return but
  *                       `STOPPED`, whatever the word, the script puts back the
- *                       runner and each check of its files not ruled corrected
+ *                       runner and both files of each check of its files not
+ *                       ruled corrected
  *                       or removed nor written for a problem that recurs (see
- *                       recur), then runs the checks itself. The result is
+ *                       recur), then runs the checks itself and verifies the
+ *                       pair of each check left to it: the rule file exists, or
+ *                       is gone with its check, its `paths:` equal the check's
+ *                       `files`, its text is one line of at most 150 bytes. The
+ *                       result is
  *                       red unless every failing check is one it kept or one red
  *                       before it that no report is about; a red run naming no
- *                       check is red. Red first: it is sent once more with
+ *                       check is red, and so is a mismatch, on a green runner too,
+ *                       its line `check <id> fails: <what>` in the log. A
+ *                       mismatch on any other check is not looked at. Red first:
+ *                       it is sent once more with
  *                       `red:`. Red again: its files go back to the copy, noted
  *                       `- checks | red after the correction too, the changes of
  *                       the check-writer undone | <paths> | failing: <ids>`, and
  *                       only its `kept` rulings stand. Else its files, none of
- *                       `before`, wait for the commit after the finalizer. The
+ *                       `before`, wait for the commit after the finalizer, both
+ *                       of a pair or neither: one whose other file is of
+ *                       `before` is noted as not committed. The
  *                       outcome notes each ruling: `- checks | corrected | <id> |
  *                       old violations: <n> | <reason>`, `- checks | removed |
  *                       <id> | <reason>`, `- checks | kept | <id> | <reason>`

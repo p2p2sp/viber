@@ -4,7 +4,7 @@
  * lives in the header of ../simple.ts.
  */
 
-import { checkFile, CHECKS_DIR, failingChecks, isGuarded, isProven, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
+import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isGuarded, isProven, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { classesIn, MAX_NEW_CHECKS, recurrencesIn, REGISTER, withClasses, withFindings, withoutClasses, type Finding } from "../../../../scripts/lib/findings-register.ts";
 import { phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
@@ -640,7 +640,16 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
   if (state.waiting.length === 0) checks(ctx);
 }
 
-/** The copy of the checks as they were before the check-writer. */
+/** Both files of a check: its own and its rule file. */
+const filesOfCheck = (id: string): string[] => [checkFile(id), checkRule(id)];
+
+/** Both files of the check a path belongs to; the path alone when it belongs to none. */
+const pairOf = (path: string): string[] => {
+  const id = checkIdOf(path);
+  return id === null ? [path] : filesOfCheck(id);
+};
+
+/** The copy of the checks and, beside it, of their rule files as they were before the check-writer. */
 const checksCopy = (ctx: Ctx): string => `${ctx.dir}/checks-before`;
 /** The check-writer's note: its rulings, the classes it names and what it did about those that recur. */
 const checksNote = (ctx: Ctx): string => `${ctx.dir}/checks.md`;
@@ -709,10 +718,11 @@ function register(ctx: Ctx, caught: string[]): string[] {
 }
 
 /**
- * The return of the check-writer, by the rules of the Full flow (`checksEvent`, build-close.ts). Whatever its word but
- * `STOPPED`, the script runs the checks itself: proven, the rulings stand and its files wait for the commit after the
- * finalizer; red, it is sent back once; red again, its files go back to the copy and only a ruling that changed nothing
- * (`kept`) stands. A new check stands only for a class the register holds from another build, at most MAX_NEW_CHECKS of
+ * The return of the check-writer, by the rules of the Full flow (`checksEvent`, build-close.ts). A check and its rule
+ * file are one: claimed, put back, undone and committed together. Whatever its word but `STOPPED`, the script runs the
+ * checks itself and verifies the pair of each check the writer settled, a mismatch being red as a failing check is:
+ * proven, the rulings stand and its files wait for the commit after the finalizer; red, it is sent back once; red
+ * again, its files go back to the copy and only a ruling that changed nothing (`kept`) stands. A new check stands only for a class the register holds from another build, at most MAX_NEW_CHECKS of
  * them; with neither a report nor such a check no file of it stands and nothing is to prove. The register, the script's
  * alone, is written last, red or not: a line of a class found needs no proof, one leaves it only with the proven check.
  */
@@ -721,16 +731,16 @@ function checksEvent(ctx: Ctx, word: string, value: string): void {
   const step: ChecksStep = state.checks ?? { red: false, failing: [], files: [], record: 0 };
   state.checks = step;
   const named = pathsOf(root, value).filter((path) => path !== "none");
-  const inChecks = (path: string): boolean => path.startsWith(`${CHECKS_DIR}/`);
-  const outside = named.filter((path) => !inChecks(path));
+  const inStep = (path: string): boolean => path.startsWith(`${CHECKS_DIR}/`) || isCheckRule(path);
+  const outside = named.filter((path) => !inStep(path));
   if (outside.length > 0) state.notes.push(`${CHECKS_NOTE}not committed, outside what this step may write | ${outside.join(", ")}`);
-  step.files = [...new Set([...step.files, ...named.filter(inChecks)])];
+  step.files = [...new Set([...step.files, ...named.filter(inStep)])];
 
   const reports = reportsToSettle(ctx);
   const note = ctx.fs.readText(checksNote(ctx)) ?? "";
-  // Its files: recorded since the step was entered, named by a return, or a check it rules on, which it may remove through Bash. A parallel edit of the user is none.
+  // Its files: recorded since the step was entered, named by a return, or a check it rules on, which it may remove through Bash; with either file of a pair the other. A parallel edit of the user is none.
   const recorded = state.record === undefined ? [] : recordedPaths(ctx.fs, root, state.record, step.record);
-  const claimed = new Set([...recorded, ...step.files, ...reports.map(({ check }) => checkFile(check))]);
+  const claimed = new Set([...recorded, ...step.files, ...reports.map(({ check }) => checkFile(check))].flatMap(pairOf));
   const mine = (): string[] => runner.changed(root, checksCopy(ctx)).filter((path) => claimed.has(path));
   const putBack = (paths: string[]): string[] => paths.flatMap((path) => runner.restore(root, checksCopy(ctx), path));
 
@@ -747,7 +757,7 @@ function checksEvent(ctx: Ctx, word: string, value: string): void {
   const standing = recurring.flatMap((each) => ("check" in each && checkFile(each.check) !== RUNNER && ctx.fs.exists(`${root}/${checkFile(each.check)}`) ? [each] : []));
   // The copy tells a new check, not the word of the note.
   const created = [...new Set(standing.map(({ check }) => check).filter((id) => !ctx.fs.exists(`${checksCopy(ctx)}/${id}.mts`)))];
-  for (const id of created) claimed.add(checkFile(id));
+  for (const path of created.flatMap(filesOfCheck)) claimed.add(path);
   const added = created.slice(0, MAX_NEW_CHECKS);
   const over = created.slice(MAX_NEW_CHECKS);
   const uncaught = (name: string, reason: string): void => void state.notes.push(`${CHECKS_NOTE}no check for a recurring problem | ${name} | ${reason}`);
@@ -757,23 +767,27 @@ function checksEvent(ctx: Ctx, word: string, value: string): void {
   // A ruling the tree contradicts is none.
   const rulings = new Map([...rulingsIn(note)].filter(([id, { kind }]) => ctx.fs.exists(`${root}/${checkFile(id)}`) === (kind !== "removed")));
   const kindOf = (id: string): string | undefined => rulings.get(id)?.kind;
-  // A check it changed without ruling so, one it says it kept included, or added for no class that recurs goes back before the run; so does the runner, which proves nothing once changed.
-  const settled = [...reports.map(({ check }) => check).filter((id) => kindOf(id) === "corrected" || kindOf(id) === "removed"), ...added].map(checkFile);
+  // A check, or its rule file, it changed without ruling so, one it says it kept included, or added for no class that recurs goes back before the run; so does the runner, which proves nothing once changed.
+  const settledIds = [...reports.map(({ check }) => check).filter((id) => kindOf(id) === "corrected" || kindOf(id) === "removed"), ...added];
+  const settled = settledIds.flatMap(filesOfCheck);
   const idle = reports.length === 0 && added.length === 0;
-  const unasked = mine().filter((path) => path !== RUNNER && (idle || (path.endsWith(".mts") && !settled.includes(path))));
+  const unasked = mine().filter((path) => path !== RUNNER && (idle || ((path.endsWith(".mts") || isCheckRule(path)) && !settled.includes(path))));
   // The note was written for the changed text: what is back proves nothing about a class, after a red run neither.
   step.reverted = [...new Set([...(step.reverted ?? []), ...unasked.filter((path) => path.endsWith(".mts") && ctx.fs.exists(`${checksCopy(ctx)}/${path.slice(CHECKS_DIR.length + 1)}`))])];
   putBack([RUNNER, ...unasked]);
 
   const run = runner.run(root);
-  const failing = failingChecks(run.output);
+  // Only the pairs it settled: a mismatch on any other check stood before it, or went back above.
+  const wrong = runner.mismatches(root, settledIds);
+  const output = `${run.output}${wrong.map((line) => `${line}\n`).join("")}`;
+  const failing = failingChecks(output);
   // A check kept although violated is no red result, nor is one that failed before the writer and is not its to rule on.
   const excused = [...reports.filter(({ check }) => kindOf(check) === "kept").map(({ check }) => check), ...step.failing.filter((id) => !reports.some(({ check }) => check === id))];
-  const proven = idle || isProven(run, excused);
+  const proven = idle || (wrong.length === 0 && isProven(run, excused));
   if (!proven && !step.red) {
     step.red = true;
     const log = `${ctx.dir}/checks-red.log`;
-    ctx.fs.writeText(log, run.output);
+    ctx.fs.writeText(log, output);
     state.notes.push(`${CHECKS_NOTE}red after the check-writer, dispatched once more`);
     return sendCheckWriter(ctx, log);
   }
@@ -798,8 +812,11 @@ function checksEvent(ctx: Ctx, word: string, value: string): void {
   const files = [...new Set([...(proven ? mine() : []), ...register(ctx, caught.map(({ name }) => name))])];
   if (files.length > 0) {
     const user = files.filter((path) => state.before.includes(path));
+    // Both files of a pair or neither: one beside a file of the user stays out with it.
+    const beside = files.filter((path) => !state.before.includes(path) && pairOf(path).some((each) => state.before.includes(each)));
     if (user.length > 0) state.notes.push(`${CHECKS_NOTE}not committed, the user's file before the run | ${user.join(", ")}`);
-    step.accepted = files.filter((path) => !state.before.includes(path));
+    if (beside.length > 0) state.notes.push(`${CHECKS_NOTE}not committed, the other file of its pair is the user's before the run | ${beside.join(", ")}`);
+    step.accepted = files.filter((path) => !user.includes(path) && !beside.includes(path));
     // The run's paths from here on, one removed through Bash too: END names one left uncommitted.
     addChanged(ctx, files.join(","));
   }
