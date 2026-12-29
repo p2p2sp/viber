@@ -7,7 +7,7 @@
  * commits its phase directory where it lies, a run with a held or skipped task too.
  */
 
-import { CHECKS_DIR, restoreSentences, RUNNER } from "../../../../scripts/lib/checks.ts";
+import { CHECKS_DIR, isOutdated, outdatedSentences, restoreSentences, RUNNER } from "../../../../scripts/lib/checks.ts";
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import { configPath, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
@@ -18,7 +18,7 @@ import { readFiles, restoreCoderChecks, withoutChecks } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { buildOwn, commitRun, decisionsOf, endLeftLines, GAPS_LINE, inRepo, judgedOf, leftOf, markBuilt, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, statusOf, testLines, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
+import { buildOwn, commitRun, decisionsOf, endLeftLines, GAPS_LINE, inRepo, judgedOf, keepOutdated, leftOf, markBuilt, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, statusOf, testLines, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -39,6 +39,9 @@ const isJudged = (finding: string, judged: string[]): boolean => {
 
 /** The test a failure line names: its fourth field up to the first colon. */
 const testOf = (finding: string): string => (finding.split("|")[3] ?? "").split(":")[0].trim();
+
+/** True for a failure nobody has to repair: a judged one, or a violation of a check a coder reported as outdated. */
+const isSettled = (ctx: Ctx, finding: string): boolean => isJudged(finding, ctx.state.close.judged ?? []) || isOutdated(testOf(finding), ctx.state.outdated ?? []);
 
 const note = (ctx: Ctx, ...lines: string[]): void => void ctx.state.close.notes.push(...lines);
 
@@ -222,6 +225,7 @@ function end(ctx: Ctx): void {
   if (close.tests === "STOPPED") close.end.push("The user stopped the tests.");
   close.end.push(...resultSentences({ notStarted: close.notStarted, judged: close.judged }));
   close.end.push(...restoreSentences([...ctx.tasks.flatMap((task) => runOf(ctx, task.num).notes), ...close.notes], ctx.git.dirty(ctx.root, [CHECKS_DIR])));
+  close.end.push(...outdatedSentences(ctx.state.outdated ?? []));
   // Every END closes the session record: the hook then records nothing more for the session. Read before the run's .temp directory goes.
   endRecord(ctx.fs, ctx.root, ctx.name);
   // The files left in the tree, in the three lines of R15; a file no agent of the run wrote leaves the run clean (R16).
@@ -360,7 +364,9 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
   close.open = close.open.filter((each) => each !== id);
   const work = ctx.work;
   // Every coder of the close, whatever its word: its changes to checks are gone before a commit or the next run of the tests.
-  const files = ["final-fix", "test-fix", "test-judge"].includes(close.step) ? restoreCoderChecks(ctx, close.notes, value) : value;
+  const coder = ["final-fix", "test-fix", "test-judge"].includes(close.step);
+  const files = coder ? restoreCoderChecks(ctx, close.notes, value) : value;
+  if (coder) keepOutdated(ctx, `notes/${close.step}.md`);
 
   // The trio is recognised by the id: its writers return in any order, and extensions wait for the last.
   if (/^(memory|rules|qa)\./.test(id)) {
@@ -419,29 +425,29 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
       note(ctx, "- tests | the tester returned no verdict");
       return enter(ctx, "writers");
     }
-    // A failure the repair coder judged old, parallel or unstable is listed, never repaired, and holds the run back no more.
-    const unjudged = found.critical.filter((finding) => !isJudged(finding, close.judged ?? []));
-    if (found.critical.length > 0 && unjudged.length === 0) {
+    // A failure the repair coder judged old, parallel or unstable, or one of a check reported as outdated, is listed, never repaired, and holds the run back no more.
+    const unsettled = found.critical.filter((finding) => !isSettled(ctx, finding));
+    if (found.critical.length > 0 && unsettled.length === 0) {
       close.tests = "PASS";
       return enter(ctx, "writers");
     }
     close.tests = "FAIL";
-    if (unjudged.length > 0 && close.round < MAX_REPAIRS) {
+    if (unsettled.length > 0 && close.round < MAX_REPAIRS) {
       close.round++;
-      ctx.fs.writeText(`${work}/fix/tests-${close.round}.md`, fixText(unjudged));
+      ctx.fs.writeText(`${work}/fix/tests-${close.round}.md`, fixText(unsettled));
       return enter(ctx, "test-fix");
     }
     // A failure that first shows after the last repair round is judged once, never repaired; one an earlier run reported closes the run as it stands.
-    const unseen = unjudged.filter((finding) => !seen.includes(testOf(finding)));
+    const unseen = unsettled.filter((finding) => !seen.includes(testOf(finding)));
     if (unseen.length > 0) {
-      close.judging = { unseen, failing: unjudged };
+      close.judging = { unseen, failing: unsettled };
       return enter(ctx, "test-judge");
     }
-    note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...unjudged.flatMap((finding) => under(finding)));
+    note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...unsettled.flatMap((finding) => under(finding)));
     enter(ctx, "writers");
   } else if (close.step === "test-judge") {
     // The failures live in the state, not in the work files: a resumed start removes those. The report is read only under a state without the field.
-    const failing = close.judging?.failing ?? readFindings(ctx.fs.readText(`${work}/review/tests.md`) ?? "").critical.filter((finding) => !isJudged(finding, close.judged ?? []));
+    const failing = close.judging?.failing ?? readFindings(ctx.fs.readText(`${work}/review/tests.md`) ?? "").critical.filter((finding) => !isSettled(ctx, finding));
     delete close.judging;
     if (word !== "DONE") {
       // Not `DONE`: whatever it judged is ignored, `tests` stays `FAIL`, the run is not clean, every failure left is named.
@@ -452,8 +458,8 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
     note(ctx, ...decisionsOf(ctx, "notes/test-judge.md", close.notes));
     const judged = judgedOf(ctx, "notes/test-judge.md");
     if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
-    // The last report still stands: what no judgement covers is left.
-    const left = failing.filter((finding) => !isJudged(finding, close.judged ?? []));
+    // The last report still stands: what no judgement and no report of an outdated check covers is left.
+    const left = failing.filter((finding) => !isSettled(ctx, finding));
     if (left.length === 0) close.tests = "PASS";
     else note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...left.flatMap((finding) => under(finding)));
     enter(ctx, "writers");

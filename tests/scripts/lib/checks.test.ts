@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { afterEach, beforeEach, test } from "node:test";
-import { restoreChecks, restoreNotes, restoreSentences, restoreToHead, saveChecks } from "../../../viber/scripts/lib/checks.ts";
+import { isOutdated, outdatedSentences, restoreChecks, restoreNotes, restoreSentences, restoreToHead, saveChecks, withOutdated } from "../../../viber/scripts/lib/checks.ts";
 import { fakeGit } from "../../fake-ports.ts";
 import { removeDir, tempDir, writeFiles } from "../../temp-repo.ts";
 
@@ -100,4 +100,35 @@ test("the summary names each restored file once, and a refused one only while it
     "Changes of a coder to checks git could not restore: .claude/checks/c.mts.",
   ]);
   assert.deepEqual(restoreSentences(["- decision | x | y"], []), []);
+});
+
+test("a report names its check by id, path or test name; the first one of a check stands and a line lacking a part is none", () => {
+  const text = [
+    "DECISION | x | y",
+    "OUTDATED | no-foo | R1 orders foo",
+    "- OUTDATED | `.claude/checks/no-bar.mts` | R2 | allows bar ",
+    "OUTDATED | check no-baz in src/a.ts | R3 orders baz",
+    "OUTDATED | no-foo | said again",
+    "OUTDATED | no-reason |",
+    "OUTDATED | <check id> | <reason>",
+  ].join("\r\n");
+
+  assert.deepEqual(withOutdated([{ check: "no-baz", reason: "kept" }], text), [
+    { check: "no-baz", reason: "kept" },
+    { check: "no-foo", reason: "R1 orders foo" },
+    { check: "no-bar", reason: "R2 | allows bar" },
+  ]);
+});
+
+test("a report covers the violations of its own check only, in any file", () => {
+  const reported = [{ check: "no-foo", reason: "r" }];
+  assert.equal(isOutdated("check no-foo in src/a.ts", reported), true);
+  assert.equal(isOutdated("check no-foo-bar in src/a.ts", reported), false);
+  assert.equal(isOutdated("no-foo works", reported), false);
+});
+
+test("the summary of a report holds the name, the reason and a command whose description holds no inner double quote", () => {
+  assert.deepEqual(outdatedSentences([{ check: "no-foo", reason: 'R1 orders "foo"' }]), [
+    `The check no-foo is outdated and was left as it is (R1 orders "foo"). To settle it, run: /viber:rules check "The check no-foo is outdated, correct or remove it: R1 orders 'foo'"`,
+  ]);
 });

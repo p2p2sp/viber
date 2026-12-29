@@ -1674,3 +1674,83 @@ describe("the changes of a coder of the close to checks", () => {
     assert.ok(ctx.state.close.end.includes(`Changes of a coder to checks restored to HEAD: ${USER}, ${EDITED}.`));
   });
 });
+
+describe("a check reported as outdated", () => {
+  const FOO = "- Critical | lib/x.ts | Test | check no-foo in lib/x.ts: line 3 foo is banned | node --test .claude/checks/run.test.mts\n";
+  const BAR = "- Critical | lib/x.ts | Test | check no-bar in lib/x.ts: line 4 bar is banned | node --test .claude/checks/run.test.mts\n";
+  const LINE = "OUTDATED | no-foo | R1 orders foo\n";
+  const KEPT = [{ check: "no-foo", reason: "R1 orders foo" }];
+  const SAID = 'The check no-foo is outdated and was left as it is (R1 orders foo). To settle it, run: /viber:rules check "The check no-foo is outdated, correct or remove it: R1 orders foo"';
+
+  /** The close at `step`, its one agent awaited as `<step>.1`. */
+  function at(step: "tests" | "final-fix" | "test-fix" | "test-judge" | "finalize", files: Record<string, string> = {}) {
+    const git = fakeGit();
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs: fakeFs(files), git, step, phases: "### P1 - One\n" });
+    ctx.state.close.open = [`${step}.1`];
+    ctx.state.close.seq = 1;
+    return ctx;
+  }
+
+  it("its violation alone opens no repair round and leaves the tests PASS", () => {
+    const ctx = at("tests", { [`${WORK}/review/tests.md`]: FOO });
+    ctx.state.outdated = KEPT;
+    closeEvent(ctx, "tests.1", "FAIL", "");
+    assert.equal(ctx.state.close.tests, "PASS");
+    assert.equal(ctx.state.close.round, 0);
+    assert.equal(ctx.state.close.step, "writers");
+  });
+
+  it("another failure beside it is repaired, without it in the fix file", () => {
+    const ctx = at("tests", { [`${WORK}/review/tests.md`]: FOO + BAR });
+    ctx.state.outdated = KEPT;
+    closeEvent(ctx, "tests.1", "FAIL", "");
+    assert.equal(ctx.state.close.step, "test-fix");
+    const fix = ctx.fs.readText(`${WORK}/fix/tests-1.md`) ?? "";
+    assert.ok(fix.includes("no-bar") && !fix.includes("no-foo"));
+  });
+
+  for (const step of ["final-fix", "test-fix"] as const) {
+    it(`reported by the coder of ${step}: kept, and the tests that follow pass over it`, () => {
+      const ctx = at(step, { [`${WORK}/notes/${step}.md`]: LINE });
+      closeEvent(ctx, `${step}.1`, "DONE", "");
+      assert.deepEqual(ctx.state.outdated, KEPT);
+      ctx.fs.writeText(`${WORK}/review/tests.md`, FOO);
+      closeEvent(ctx, ctx.state.close.open[0], "FAIL", "");
+      assert.equal(ctx.state.close.tests, "PASS");
+    });
+  }
+
+  it("reported by the judging coder: the last run is clean", () => {
+    const ctx = at("test-judge", { [`${WORK}/notes/test-judge.md`]: LINE });
+    ctx.state.close.tests = "FAIL";
+    ctx.state.close.judging = { unseen: [FOO.trim()], failing: [FOO.trim()] };
+    closeEvent(ctx, "test-judge.1", "DONE", "");
+    assert.deepEqual(ctx.state.outdated, KEPT);
+    assert.equal(ctx.state.close.tests, "PASS");
+  });
+
+  it("with build.checks: false: END and the outcome give its name, the reason and the command, the check is untouched and the phase built", () => {
+    const CHECK = `${ROOT}/.claude/checks/no-foo.mts`;
+    const ctx = at("finalize", { [`${ROOT}/.claude/viber.yml`]: "build:\n  checks: false\n", [CHECK]: "check" });
+    ctx.state.close.tests = "PASS";
+    ctx.state.outdated = KEPT;
+    assert.ok(renderOutcome(ctx).includes('- checks | outdated, left as it is | no-foo | R1 orders foo | /viber:rules check "The check no-foo is outdated, correct or remove it: R1 orders foo"'));
+    closeEvent(ctx, "finalize.1", "DONE", "");
+    assert.ok(ctx.state.close.end.includes(SAID));
+    assert.equal(ctx.fs.readText(CHECK), "check");
+    assert.match(ctx.fs.readText(PHASES) ?? "", /\(built\)/);
+    assert.ok(!ctx.state.close.end.includes(GAPS_LINE));
+  });
+
+  it("with a held task: the close goes straight to the finalizer and END names it the same", () => {
+    const ctx = fakeCtx();
+    ctx.tasks = [task(1, "true", "none")];
+    ctx.state.tasks["1"] = { ...freshTask([], 1), state: "held" };
+    ctx.state.outdated = KEPT;
+    closeStep(ctx);
+    assert.equal(ctx.state.close.step, "finalize");
+    closeEvent(ctx, ctx.state.close.open[0], "DONE", "");
+    assert.ok(ctx.state.close.end.includes(SAID));
+  });
+});

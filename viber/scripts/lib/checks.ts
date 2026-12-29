@@ -1,9 +1,9 @@
 /*
  * checks.ts - the checks of the host project, .claude/checks/, from outside:
  * whether their runner is installed, one run of it, a copy of the directory
- * and the way back to that copy, and the way back to HEAD of what a coder of a
- * build changed there. The copy never asks git: it holds the user's uncommitted
- * and git-ignored files too.
+ * and the way back to that copy, the way back to HEAD of what a coder of a
+ * build changed there, and a coder's reports of outdated checks. The copy never
+ * asks git: it holds the user's uncommitted and git-ignored files too.
  */
 
 import { spawnSync } from "node:child_process";
@@ -103,3 +103,36 @@ export function restoreSentences(notes: string[], dirty: string[]): string[] {
     ...(refused.length === 0 ? [] : [`Changes of a coder to checks git could not restore: ${refused.join(", ")}.`]),
   ];
 }
+
+/** A check a coder reported as outdated: the ordered change breaks it on purpose. */
+export interface Outdated {
+  /** The check's id, its file name without `.mts`. */
+  check: string;
+  reason: string;
+}
+
+// The id as a coder may write it: bare, quoted, as the path of its file or as the test name `check <id> in <path>`.
+const OUTDATED = /^\s*(?:-\s*)?OUTDATED\s*\|\s*[`'"]?(?:check\s+)?(?:[^\s|]*[\\/])?(\w[\w.-]*?)(?:\.mts)?[`'"]?(?:\s+in\s[^|]*)?\s*\|\s*(.*\S)/;
+
+/** `known` with the `OUTDATED | <check id> | <reason>` lines of a coder's text added, each check once: its first report stands. */
+export function withOutdated(known: Outdated[], text: string): Outdated[] {
+  const all = [...known];
+  for (const line of text.split(/\r?\n/)) {
+    const found = OUTDATED.exec(line);
+    if (found !== null && !all.some((each) => each.check === found[1])) all.push({ check: found[1], reason: found[2] });
+  }
+  return all;
+}
+
+/** True when the test name of a failure, `check <id> in <path>`, is of a reported check, whatever the path. */
+export const isOutdated = (test: string, reported: Outdated[]): boolean => reported.some((each) => test.startsWith(`check ${each.check} in `));
+
+/** The command that settles a report no check-writer rules on, its description filled in: one pair of quotes, so none inside. */
+const settleCommand = ({ check, reason }: Outdated): string => `/viber:rules check "The check ${check} is outdated, correct or remove it: ${reason.replaceAll('"', "'")}"`;
+
+/** The END sentence of each report no check-writer rules on. */
+export const outdatedSentences = (reported: Outdated[]): string[] =>
+  reported.map((each) => `The check ${each.check} is outdated and was left as it is (${each.reason}). To settle it, run: ${settleCommand(each)}`);
+
+/** The outcome notes of the same reports. */
+export const outdatedNotes = (reported: Outdated[]): string[] => reported.map((each) => `- checks | outdated, left as it is | ${each.check} | ${each.reason} | ${settleCommand(each)}`);

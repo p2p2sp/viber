@@ -9,6 +9,7 @@ import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { phasesLine } from "../../../planner/scripts/lib/plan-split.ts";
 import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+import { outdatedNotes, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
 import type { Committed, Fs, Gh, Git } from "./ports.ts";
@@ -90,6 +91,8 @@ export interface State {
   before?: string[];
   tasks: Record<string, TaskRun>;
   close: Close;
+  /** The checks a coder reported as outdated, each once. Beside the tasks and the close, which a resumed `start` begins anew. Absent: none, or a state saved before it. */
+  outdated?: Outdated[];
   /** The time of the last `start`, ISO 8601: a resumed run is timed from its resume. A state written before this field has none. */
   started?: string;
 }
@@ -258,6 +261,12 @@ export const judgedIn = (text: string): string[] => [
 /** The JUDGED lines of a repair coder's notes file under <work>. */
 export const judgedOf = (ctx: Ctx, file: string): string[] => judgedIn(ctx.fs.readText(`${ctx.work}/${file}`) ?? "");
 
+/** Keeps the checks a coder's notes file under <work> reports as outdated. */
+export function keepOutdated(ctx: Ctx, file: string): void {
+  const reported = withOutdated(ctx.state.outdated ?? [], ctx.fs.readText(`${ctx.work}/${file}`) ?? "");
+  if (reported.length > 0) ctx.state.outdated = reported;
+}
+
 /** The outcome's `- tests | ...` lines of the lists a final test run leaves: `notStarted` entries `<command> | <reason>`, `judged` entries `<test> | <kind> | <reason>`. */
 export const testLines = (lists: { notStarted?: string[]; judged?: string[] }): string[] => [
   ...(lists.notStarted ?? []).map((each) => `- tests | integration tests did not run | ${each}`),
@@ -274,7 +283,7 @@ export function renderOutcome(ctx: Ctx): string {
   const out = [`# Outcome: ${ctx.title}`, ...(head.length === 0 ? [] : ["", ...head]), "", "## Tasks", ""];
   for (const task of ctx.tasks) out.push(`- T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
   const noted = ctx.tasks.filter((task) => runOf(ctx, task.num).notes.length > 0);
-  const closing = [...ctx.state.close.notes, ...testLines(ctx.state.close)];
+  const closing = [...ctx.state.close.notes, ...testLines(ctx.state.close), ...outdatedNotes(ctx.state.outdated ?? [])];
   if (noted.length > 0 || closing.length > 0) out.push("", "## Notes");
   for (const task of noted) out.push("", `### T${task.num}`, "", ...runOf(ctx, task.num).notes);
   if (closing.length > 0) out.push("", "### Close", "", ...closing);

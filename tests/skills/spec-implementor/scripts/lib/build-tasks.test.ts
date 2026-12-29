@@ -318,3 +318,31 @@ describe("a task coder's changes to checks", () => {
     assert.deepEqual(paths.filter((path) => path.startsWith(`${C}/`)), []);
   });
 });
+
+describe("a task coder's report of an outdated check", () => {
+  const LINE = "OUTDATED | no-foo | R1 orders foo\n";
+  const KEPT = [{ check: "no-foo", reason: "R1 orders foo" }];
+
+  it("is kept once over two coders, and the tasks go on to their reviews", () => {
+    const ctx = started();
+    ctx.fs.writeText(`${ctx.work}/notes/T1.md`, LINE);
+    ctx.fs.writeText(`${ctx.work}/notes/T3.md`, "OUTDATED | no-foo | said again\n");
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    taskEvent(ctx, 3, "T3.coder.1", "DONE", "");
+    assert.deepEqual(ctx.state.outdated, KEPT);
+    assert.deepEqual([runOf(ctx, 1).state, runOf(ctx, 3).state], ["review", "review"]);
+  });
+
+  it("is kept when the task is held for another reason", () => {
+    const ctx = started();
+    ctx.fs.writeText(`${ctx.work}/notes/T1.md`, LINE);
+    taskEvent(ctx, 1, "T1.coder.1", "STOPPED", "");
+    assert.deepEqual(ctx.state.outdated, KEPT);
+  });
+
+  it("none: the state gets no field", () => {
+    const ctx = started();
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    assert.ok(!("outdated" in ctx.state));
+  });
+});

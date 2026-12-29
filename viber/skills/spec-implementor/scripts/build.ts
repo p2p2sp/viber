@@ -102,7 +102,8 @@
  *                      at the first start), `before` (the files that differed
  *                      from HEAD then), each task's state (todo, coder,
  *                      review, done, held, skipped) and counters, the close
- *                      step, `started` (the time of the last `start`).
+ *                      step, `started` (the time of the last `start`), the
+ *                      optional `outdated` (see `outdated` below).
  *            <work>/tasks/T<n>.md  : the cut of a task: its block without
  *                      `Model:` and `Blocked-by:`, each DoD clause as
  *                      `- DoD.<k>:`, the `R` items of the spec its `Covers`
@@ -236,7 +237,11 @@
  *            `The user stopped the tests.` on STOPPED,
  *            `Changes of a coder to checks restored to HEAD: <paths>.` and
  *            `Changes of a coder to checks git could not restore: <paths>.`
- *            (each only with a path, see `checks` below),
+ *            (each only with a path, see `checks` below), for each check
+ *            reported as outdated `The check <id> is outdated and was left as
+ *            it is (<reason>). To settle it, run: /viber:rules check "The check
+ *            <id> is outdated, correct or remove it: <reason>"` (each `"` of
+ *            the reason in the command written as `'`),
  *            `The outcome has no summary.`, `Git refused the commit:
  *            <dir> is left uncommitted.` when the `close` commit
  *            was refused, up to three lines naming the files that differ from
@@ -318,6 +323,25 @@
  *                       `- checks | git could not restore it to HEAD, the change
  *                       is left in the tree | <path>`; the build goes on and no
  *                       commit takes a refused one.
+ *              outdated : a check the ordered change breaks on purpose. A coder
+ *                       (a task's, `final-fix`, `test-fix`, `test-judge`) notes
+ *                       it as one line `OUTDATED | <check id> | <reason>` in its
+ *                       `notes:` file, read on its every return, whatever the
+ *                       word; the task or step goes on as without it. Kept in the
+ *                       optional `outdated` of state.json (`{ check, reason }`,
+ *                       each check once, its first report, read with `?? []`),
+ *                       which a resumed `start` leaves in place. A failure of
+ *                       the final test run named `check <id> in <path>` of such
+ *                       a check goes to no repair or judging coder and with no
+ *                       other failure `tests` is `PASS`: the run is clean, and
+ *                       the report is no gap. Reported by a `test-fix` or
+ *                       `test-judge` coder that returns another word than
+ *                       `DONE`, it leaves `tests` `FAIL` as before. No agent
+ *                       rules on the check: it stays as it is, `END` names it
+ *                       with the reason and the command (see stdout), with
+ *                       `build.checks: false` and with a held or skipped task
+ *                       too, and `### Close` notes `- checks | outdated, left as
+ *                       it is | <id> | <reason> | <command>`.
  *              review : every task but `TDD: none (no-runtime)` is reviewed.
  *                       The report decides, the word only helps: its Critical
  *                       lines holding all five fields become the fix file, and

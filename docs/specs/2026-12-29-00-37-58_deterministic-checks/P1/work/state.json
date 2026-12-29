@@ -205,7 +205,7 @@
         8
       ],
       "extra": [],
-      "sha": null,
+      "sha": "8a026ff71a4ad5501577f1787f7c22eb52fd2ac7",
       "fix": "fix/T9-1.md",
       "previous": "fix/T9-1.md",
       "report": "review/T9-4.md",
@@ -218,12 +218,12 @@
       ]
     },
     "10": {
-      "state": "todo",
+      "state": "review",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 4,
+      "open": "T10.review.4",
       "after": [
         6,
         8,
@@ -231,11 +231,15 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T10-1.md",
+      "previous": "fix/T10-1.md",
+      "report": "review/T10-4.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | what \"the plan names explicitly\" (R33.1) means in a Simple plan, where a stage has a `Files:` line only when its files were settled | the check's full path in any `Files:` line or anywhere in the plan's text; a glob, a directory or a bare file name exempts nothing. A fact that names a check only in passing exempts it too",
+        "- decision | a check git refused to restore | as in the Full flow: noted, named in END, in no commit of a coder step, the run goes on; neither restore line is a gap that ends END on `/viber:intent`",
+        "- review | Critical by kind | DoD 1"
+      ]
     },
     "11": {
       "state": "todo",
@@ -259,11 +263,11 @@
       "notes": []
     },
     "12": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         4,
@@ -275,9 +279,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T12-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | where a report is kept | in the optional `outdated` at the root of `state.json`: a resumed `start` begins `tasks` and `close` anew, so `build-run.ts` needed no change",
+        "- decision | which returns are read | every return of a task coder, `final-fix`, `test-fix` and `test-judge`, whatever its word; as with `JUDGED`, a `test-fix` or `test-judge` coder that returns no `DONE` still leaves `tests` `FAIL`",
+        "- decision | whether an outdated check is a gap that ends END on `/viber:intent` | no: it has its own command, the pull request hint stays"
+      ]
     },
     "13": {
       "state": "todo",

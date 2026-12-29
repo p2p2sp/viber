@@ -8,7 +8,7 @@ import { fileEntries, globRegex, isIntegration, modelOf, ownedFiles } from "../.
 import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
-import { commitRun, decisionsOf, leftOf, runOf, under, type Ctx } from "./build-state.ts";
+import { commitRun, decisionsOf, keepOutdated, leftOf, runOf, under, type Ctx } from "./build-state.ts";
 
 // Agents at once: past it their returns pile up in the one context that routes them.
 const MAX_FLIGHT = 5;
@@ -286,6 +286,8 @@ function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
   const run = runOf(ctx, task.num);
   // Whatever the word: a held task's change to a check would stay in the tree of the others.
   const files = restoreCoderChecks(ctx, run.notes, value);
+  // Whatever the word too: the summary of a run with a held task names the report.
+  keepOutdated(ctx, `notes/T${task.num}.md`);
   // The user stopped the coder: its task is held at once, with no second try.
   if (word === "STOPPED") return hold(ctx, task, STOPPED_WHY, "");
   if (word !== "DONE") return retry(ctx, task, word === "BLOCKED" ? "coder blocked" : "coder lost");

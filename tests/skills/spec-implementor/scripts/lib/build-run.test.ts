@@ -181,3 +181,16 @@ describe("planArgument", () => {
     assert.equal(planArgument("# Plan: add the exporter Spec: docs/s.md Plan: C:/plans/p.md Issue: #7"), "C:/plans/p.md");
   });
 });
+
+describe("a report of an outdated check over a resume", () => {
+  it("stays in the state when start begins its task and the close anew; a state with no such field gets one on a report", () => {
+    const { fs } = started(["plan.md", "start", "s1"]);
+    assert.ok(!("outdated" in JSON.parse(fs.readText(STATE) ?? "")));
+    const ports = { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } };
+    fs.writeText(`${WORK}/notes/T1.md`, "OUTDATED | no-foo | R1 orders foo\n");
+    assert.equal(runBuild(["plan.md", "T1.coder.1", "LOST"], ROOT, ports).exit, 0);
+    fs.remove(`${WORK}/notes`);
+    assert.equal(runBuild(["plan.md", "start", "s2"], ROOT, ports).exit, 0);
+    assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "").outdated, [{ check: "no-foo", reason: "R1 orders foo" }]);
+  });
+});

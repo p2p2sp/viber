@@ -10,10 +10,10 @@
 - T6 - Run all checks in the final test run of every flow: done e872213
 - T7 - Have the memory skill write a lint command into the root: done f598526
 - T8 - Lint the changed files in the final test run: done 467e465
-- T9 - Restore a coder's changes to checks in the Full flow: done
-- T10 - Restore a coder's changes to checks in the Simple flow: todo
+- T9 - Restore a coder's changes to checks in the Full flow: done 8a026ff
+- T10 - Restore a coder's changes to checks in the Simple flow: review
 - T11 - Restore a coder's changes to checks in the Direct flow: todo
-- T12 - Report an outdated check in the Full flow: todo
+- T12 - Report an outdated check in the Full flow: done
 - T13 - Report an outdated check in the Simple flow: todo
 - T14 - Report an outdated check in the Direct flow: todo
 - T15 - Let the check-writer settle outdated checks in Full builds: todo
@@ -79,3 +79,15 @@
 - decision | which returns restore | every return of a task coder, `final-fix`, `test-fix` and `test-judge`, whatever its word; `Files` of every task of the plan count for R33.1, a held or skipped one's too
 - decision | a check git refused to restore | it stays in the tree, noted and named in END, and is kept out of every commit of coder work, the commit of the files the tasks left included
 - review | Critical by kind | R 1
+
+### T10
+
+- decision | what "the plan names explicitly" (R33.1) means in a Simple plan, where a stage has a `Files:` line only when its files were settled | the check's full path in any `Files:` line or anywhere in the plan's text; a glob, a directory or a bare file name exempts nothing. A fact that names a check only in passing exempts it too
+- decision | a check git refused to restore | as in the Full flow: noted, named in END, in no commit of a coder step, the run goes on; neither restore line is a gap that ends END on `/viber:intent`
+- review | Critical by kind | DoD 1
+
+### T12
+
+- decision | where a report is kept | in the optional `outdated` at the root of `state.json`: a resumed `start` begins `tasks` and `close` anew, so `build-run.ts` needed no change
+- decision | which returns are read | every return of a task coder, `final-fix`, `test-fix` and `test-judge`, whatever its word; as with `JUDGED`, a `test-fix` or `test-judge` coder that returns no `DONE` still leaves `tests` `FAIL`
+- decision | whether an outdated check is a gap that ends END on `/viber:intent` | no: it has its own command, the pull request hint stays

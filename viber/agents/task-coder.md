@@ -55,6 +55,15 @@ With `fix:` the work is in the tree.
 - A finding whose test name starts with `lint `: with `base:`, repair only the lint errors the build introduced (`git diff <base:>` shows their lines, or a change of this build caused them), in the code and never by a disable comment or a change of the linter's configuration. An old error stays, judged `old`; a warning is never repaired. A finding holding both: repair the introduced ones, then append its `JUDGED` line `old` for the rest. Check with the command the finding names, on that file.
 - With `judge: only`: judge every finding by those three rules and repair none, whichever way it is judged. The failed test run once alone is the only run, and it needs no `Verify`. Change no file of the project. A finding judged none of the three, or a lint finding holding an introduced error, gets no line.
 
+## Outdated check
+
+A check is a file `.claude/checks/<id>.mts`; its `why` says what it guards. It is outdated when what the task or the spec orders breaks it on purpose: no code that delivers the `R` lines passes it. A violation other code would avoid is a mistake: change the code. In doubt it is not outdated.
+
+- Build the change as ordered and append to `notes:` one line `OUTDATED | <check id> | <reason>`, the reason one sentence naming the `R<n>` or `D<n>` that breaks it and what the check still demands. One line a check.
+- Never change, delete or silence the check, nor bend the code around it: the script puts a changed check back. Only a check `Files` names literally is changed, as the task says, and not reported.
+- The report blocks nothing: a `Verify` red only by violations of reported checks counts as passed; return `STATUS: DONE`.
+- On a fix, with `base:` and with `judge: only` too: a finding whose test name is `check <id> in <path>` of an outdated check gets this line, no repair and no `JUDGED` line.
+
 ## Test runs
 
 Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` before the first test or build command, and follow it for every command this agent runs: `Verify`, and on a fix the tests the findings name, a second run included.
