@@ -2074,6 +2074,98 @@ describe("the check-writer on the checks reported as outdated", () => {
       assert.equal(ctx.fs.readText(at(REGISTER)), null);
     });
 
+    describe("a class that recurs", () => {
+      const lineOf = (name: string, build = "old-P1"): string => `- ${name} | a.ts | 2026-01-01 | ${build}`;
+      const checkOf = (id: string): string => `.claude/checks/${id}.mts`;
+      const HELD = ["a", "b", "c"].map((name) => lineOf(name)).join("\n") + "\n";
+
+      /** One return of the writer with the new checks `made` (id to text) in the tree; no-foo is left alone. */
+      function wrote(ctx: ReturnType<typeof found>, made: Record<string, string>, note: string) {
+        for (const [id, text] of Object.entries(made)) ctx.fs.writeText(at(checkOf(id)), text);
+        back(ctx, ctx.fs.readText(at(FOO)), note, "DONE", Object.keys(made).map(checkOf).join(", "));
+      }
+
+      it("its proven check is committed with the register its line left, and named in the outcome with its old violations", () => {
+        const ctx = foundSent({ [at(REGISTER)]: HELD });
+        wrote(ctx, { "no-a": "fine" }, "class: a | lib/x.ts\nrecurring: a | written | no-a | known: 4\n");
+        assert.equal(ctx.state.close.step, "finalize");
+        assert.equal(registerOf(ctx), `${lineOf("b")}\n${lineOf("c")}\n`);
+        assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[checkOf("no-a"), REGISTER, ...RUN_FILES]]);
+        assert.ok(renderOutcome(ctx).includes("- checks | written for a recurring problem | no-a | a | old violations: 4"));
+      });
+
+      for (const [name, held] of [["found before by this build alone", lineOf("a", "run1-P1")], ["in no line", lineOf("b")]] as const) {
+        it(`a class ${name} gets no check: the one written goes back`, () => {
+          const ctx = foundSent({ [at(REGISTER)]: `${held}\n` });
+          wrote(ctx, { "no-a": "fine" }, "class: a | lib/x.ts\nrecurring: a | written | no-a | known: 0\n");
+          assert.equal(ctx.fs.readText(at(checkOf("no-a"))), null);
+          assert.match(registerOf(ctx), /^- a \| .* \| run1-P1$/m);
+        });
+      }
+
+      it("a line the writer put into the register itself makes no recurrence", () => {
+        const ctx = foundSent();
+        ctx.fs.writeText(at(REGISTER), `${lineOf("a")}\n`);
+        ctx.fs.writeText(at(checkOf("no-a")), "fine");
+        back(ctx, "violated", "class: a | lib/x.ts\nrecurring: a | written | no-a | known: 0\n", "DONE", `${REGISTER}, ${checkOf("no-a")}`);
+        assert.equal(ctx.fs.readText(at(checkOf("no-a"))), null);
+      });
+
+      it("refused: the line stays, the outcome gives the reason", () => {
+        const ctx = foundSent({ [at(REGISTER)]: HELD });
+        wrote(ctx, {}, "class: a | lib/x.ts\nrecurring: a | refused | a type already catches it\n");
+        assert.equal(registerOf(ctx), HELD);
+        assert.ok(renderOutcome(ctx).includes("- checks | no check for a recurring problem | a | a type already catches it"));
+      });
+
+      it("a third new check goes back and its class keeps its line", () => {
+        const ctx = foundSent({ [at(REGISTER)]: HELD });
+        wrote(ctx, { "no-a": "fine", "no-b": "fine", "no-c": "fine" }, ["a", "b", "c"].map((name) => `class: ${name} | lib/x.ts\nrecurring: ${name} | written | no-${name} | known: 0\n`).join(""));
+        assert.deepEqual(["no-a", "no-b", "no-c"].map((id) => ctx.fs.readText(at(checkOf(id)))), ["fine", "fine", null]);
+        assert.equal(registerOf(ctx), `${lineOf("c")}\n`);
+        assert.ok(renderOutcome(ctx).includes("- checks | no check for a recurring problem | c | no-c taken back"));
+      });
+
+      it("red: sent back once; red again: the check goes back and the line stays", () => {
+        const ctx = foundSent({ [at(REGISTER)]: HELD });
+        const note = "class: a | lib/x.ts\nrecurring: a | written | no-a | known: 0\n";
+        wrote(ctx, { "no-a": "violated" }, note);
+        assert.equal(ctx.state.close.step, "checks");
+        assert.equal(registerOf(ctx), HELD);
+        wrote(ctx, { "no-a": "violated" }, note);
+        assert.equal(ctx.state.close.step, "finalize");
+        assert.equal(ctx.fs.readText(at(checkOf("no-a"))), null);
+        assert.equal(registerOf(ctx), HELD);
+        assert.doesNotMatch(renderOutcome(ctx), /written for a recurring problem/);
+      });
+
+      it("a check that was there and catches it, untouched: the line leaves", () => {
+        const ctx = foundSent({ [at(REGISTER)]: HELD, [at(BAR)]: "fine" });
+        wrote(ctx, {}, "class: a | lib/x.ts\nrecurring: a | covered | no-bar\n");
+        assert.equal(registerOf(ctx), `${lineOf("b")}\n${lineOf("c")}\n`);
+        assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[REGISTER, ...RUN_FILES]]);
+      });
+
+      it("a check that was there, widened for it: the check goes back, the line stays, the outcome says so", () => {
+        const ctx = foundSent({ [at(REGISTER)]: HELD, [at(BAR)]: "fine" });
+        wrote(ctx, { "no-bar": "wider" }, "class: a | lib/x.ts\nrecurring: a | written | no-bar | known: 0\n");
+        assert.equal(ctx.fs.readText(at(BAR)), "fine");
+        assert.equal(registerOf(ctx), HELD);
+        assert.ok(renderOutcome(ctx).includes("- checks | no check for a recurring problem | a | the change to no-bar taken back"));
+        assert.doesNotMatch(renderOutcome(ctx), /already caught/);
+      });
+
+      it("a check widened before a red run: its line stays after the second return too", () => {
+        const ctx = foundSent({ [at(REGISTER)]: HELD, [at(BAR)]: "fine" });
+        const note = "class: a | lib/x.ts\nrecurring: a | covered | no-bar\nclass: b | lib/x.ts\nrecurring: b | written | no-b | known: 0\n";
+        wrote(ctx, { "no-bar": "wider", "no-b": "violated" }, note);
+        assert.equal(ctx.state.close.step, "checks");
+        wrote(ctx, { "no-b": "fine" }, note);
+        assert.equal(ctx.state.close.step, "finalize");
+        assert.equal(registerOf(ctx), `${lineOf("a")}\n${lineOf("c")}\n`);
+      });
+    });
+
     for (const [name, change] of unsent.slice(0, 2)) {
       it(`${name}: no writer, no register`, () => {
         const ctx = found();

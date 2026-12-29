@@ -95,6 +95,8 @@ export interface ChecksStep {
   failing: string[];
   /** The files its returns named, repo-relative. */
   files: string[];
+  /** The checks that were there, changed by the writer with no ruling to do so and put back, repo-relative: over the red round too, none counts as catching a class that recurs. */
+  reverted?: string[];
   /** The files of its proven work, to commit: a call killed in that commit makes it on the resume. */
   accepted?: string[];
   /** The files put back after the second red run. */

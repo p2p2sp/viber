@@ -378,7 +378,8 @@
  *                       `FILES:` line names or a report is about. On each return
  *                       but `STOPPED`, whatever the word, the script puts back
  *                       the runner and each check of its files not ruled
- *                       corrected or removed, then runs the checks itself. The
+ *                       corrected or removed nor written for a problem that
+ *                       recurs (see `recur`), then runs the checks itself. The
  *                       result is red unless every failing check is one it kept
  *                       or one red before it that no report is about; a red run
  *                       naming no check is red. Red first: it is sent once more,
@@ -416,9 +417,32 @@
  *                       the day that of the last `start`; past 50 lines the oldest
  *                       drops out. The register rides in the commit
  *                       `chore(viber): project checks`, not when it is of
- *                       `before`. With no report every file the writer changed is
- *                       put back and no run of the checks sends it again. A run
- *                       that goes straight to the finalizer writes no line.
+ *                       `before`. With no report and no check of `recur` every
+ *                       file the writer changed is put back and no run of the
+ *                       checks sends it again. A run that goes straight to the
+ *                       finalizer writes no line.
+ *              recur  : a class the register holds a line of from another build
+ *                       (another <name>) recurs; several findings of it in one
+ *                       build count once, and one whose line dropped out is new.
+ *                       The check-writer compares the findings with the lines
+ *                       and notes, besides `class:`, one line a class that
+ *                       recurs: `recurring: <class> | written | <id> | known:
+ *                       <n>`, `recurring: <class> | covered | <id>` (a check
+ *                       that was there catches it as it is; one the writer
+ *                       changed for it is put back and does not count) or
+ *                       `recurring: <class> | refused | <reason>`. A line of
+ *                       a class that does not
+ *                       recur or naming no check of the tree counts as none. Of
+ *                       the new checks the first 2 stay, each further one is
+ *                       taken back. They are proven, sent back once, undone and
+ *                       committed as in `settle`. Once the checks are proven,
+ *                       every line of a class written or covered leaves the
+ *                       register; refused, taken back or undone, it stays.
+ *                       `### Close` notes `- checks | written for a recurring
+ *                       problem | <id> | <class> | old violations: <n>`,
+ *                       `- checks | a recurring problem is already caught | <id>
+ *                       | <class>` and `- checks | no check for a recurring
+ *                       problem | <class> | <reason>`.
  *              review : every task but `TDD: none (no-runtime)` is reviewed.
  *                       The report decides, the word only helps: its Critical
  *                       lines holding all five fields become the fix file, and

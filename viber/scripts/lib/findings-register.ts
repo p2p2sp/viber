@@ -3,8 +3,9 @@
  * project, .claude/checks/findings.md, committed there: one line per class of
  * statically checkable problem the reviews of a build found, `- <class> |
  * <file> | <date> | <build>`. Only a build script writes it, from the classes
- * the check-writer names for the findings the build kept. Pure: text in, text
- * out.
+ * the check-writer names for the findings the build kept. A class with a line
+ * of another build recurs: it gets a check, and its line leaves. Pure: text
+ * in, text out.
  */
 
 import { CHECKS_DIR } from "./checks.ts";
@@ -65,6 +66,39 @@ function entryOf(line: string): Entry | null {
   const found = /^- ([^|]+) \| ([^|]+) \| (\d{4}-\d{2}-\d{2}) \| (.*\S)\s*$/.exec(line);
   return found === null ? null : { name: found[1], file: found[2], date: found[3], build: found[4] };
 }
+
+/** What the check-writer did about a class that recurs: the check that catches it, or the reason there is none. */
+export type Recurrence = { name: string } & ({ check: string; known?: number } | { refused: string });
+
+const RECURRING = /^\s*(?:[-*]\s+)?recurring:([^|]*)\|\s*(?:(?:written|covered)\s*\|\s*[`'"]?(?:[^\s|]*[\\/])?(\w[\w.-]*?)(?:\.mts)?[`'"]?\s*(?:\|\s*known:\s*(\d+)\s*)?|refused\s*\|\s*(.*\S)\s*)$/;
+
+/**
+ * The `recurring:` lines of the check-writer's note, `<class> | written | <id> | known: <n>`, `<class> | covered | <id>`
+ * or `<class> | refused | <reason>`, of the classes `register` holds a line of from another build than `build`. The last
+ * line of a class stands.
+ */
+export function recurrencesIn(note: string, register: string, build: string): Recurrence[] {
+  const earlier = new Set(register.split(/\r?\n/).flatMap((line) => entryOf(line) ?? []).filter((each) => each.build !== build).map(({ name }) => name));
+  const out = new Map<string, Recurrence>();
+  for (const line of note.split(/\r?\n/)) {
+    const found = RECURRING.exec(line);
+    if (found === null) continue;
+    const name = unquoted(found[1]);
+    const [, , check, known, refused] = found;
+    if (earlier.has(name)) out.set(name, check === undefined ? { name, refused } : { name, check, ...(known === undefined ? {} : { known: Number(known) }) });
+  }
+  return [...out.values()];
+}
+
+/** The most new checks one build adds for the classes that recur. */
+export const MAX_NEW_CHECKS = 2;
+
+/** The register's text without the lines of the classes `names`, whatever their build; every other line stays as it is. */
+export const withoutClasses = (register: string, names: string[]): string =>
+  register
+    .split("\n")
+    .filter((line) => !names.includes(entryOf(line)?.name ?? ""))
+    .join("\n");
 
 /** True when the register holds a line the build wrote. */
 export const namesBuild = (register: string, build: string): boolean => register.split(/\r?\n/).some((line) => entryOf(line)?.build === build);

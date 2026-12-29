@@ -434,12 +434,12 @@
       ]
     },
     "18": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 1,
-      "open": "T18.coder.1",
+      "seq": 4,
+      "open": null,
       "after": [
         2,
         3,
@@ -452,13 +452,22 @@
         15,
         17
       ],
-      "extra": [],
+      "extra": [
+        "viber/skills/spec-implementor/scripts/lib/build-state.ts"
+      ],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T18-1.md",
+      "previous": "fix/T18-1.md",
+      "report": "review/T18-4.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | how the writer reports a class that recurs | one more note line beside `class:`: `recurring: <class> | written | <id> | known: <n>`, `| covered | <id>` or `| refused | <reason>`",
+        "- decision | a class that recurs and an existing check already catches | `covered`: its line leaves the register and no check is written",
+        "- decision | more than 2 new checks written | the script keeps the first 2 the note names and takes the others back",
+        "- decision | a second red run with a new check and a corrected outdated one | all changes of the writer are undone, as before; the agent is told to delete a new check it cannot make green",
+        "- review | Critical by kind | DoD 1",
+        "- decision | an existing check the writer changed for a class that recurs, with no `outdated:` report on it | it is put back, its class keeps its line (`step.reverted`, new optional field in `build-state.ts`, needed over the red round); the agent is told to write a new check for the part not caught"
+      ]
     },
     "19": {
       "state": "done",
@@ -477,7 +486,7 @@
         16
       ],
       "extra": [],
-      "sha": null,
+      "sha": "db110d8a695cdb745afed39f2f8c1da4aee9ff60",
       "fix": null,
       "previous": null,
       "report": "review/T19-2.md",

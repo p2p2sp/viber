@@ -19,8 +19,8 @@
 - T15 - Let the check-writer settle outdated checks in Full builds: done 492852d
 - T16 - Let the check-writer settle outdated checks in Simple builds: done 7737d43
 - T17 - Record recurring problems of Full builds in a register: done 17f3849
-- T18 - Write a check when a problem recurs in a Full build: coder
-- T19 - Give the Simple review result a fixed format: done
+- T18 - Write a check when a problem recurs in a Full build: done
+- T19 - Give the Simple review result a fixed format: done db110d8
 - T20 - Feed the register from Simple builds: todo
 
 ## Notes
@@ -130,6 +130,15 @@
 - decision | what stands of a writer sent for findings alone | only the register: every file it changed goes back, so no red run sends it again
 - decision | whether a red result of the checks holds the register back | no: the line rests on the review, not on a check
 - review | Critical by kind | Bug 1
+
+### T18
+
+- decision | how the writer reports a class that recurs | one more note line beside `class:`: `recurring: <class> | written | <id> | known: <n>`, `| covered | <id>` or `| refused | <reason>`
+- decision | a class that recurs and an existing check already catches | `covered`: its line leaves the register and no check is written
+- decision | more than 2 new checks written | the script keeps the first 2 the note names and takes the others back
+- decision | a second red run with a new check and a corrected outdated one | all changes of the writer are undone, as before; the agent is told to delete a new check it cannot make green
+- review | Critical by kind | DoD 1
+- decision | an existing check the writer changed for a class that recurs, with no `outdated:` report on it | it is put back, its class keeps its line (`step.reverted`, new optional field in `build-state.ts`, needed over the red round); the agent is told to write a new check for the part not caught
 
 ### T19
 
