@@ -5,8 +5,24 @@
 
 import type { Outdated } from "../../../../scripts/lib/checks.ts";
 
-/** The step in flight; `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
-export type Step = "stage" | "tests" | "review" | "fix" | "writers" | "extensions" | "finalize" | "commit" | "end";
+/** The step in flight; `checks` the check-writer on the checks reported as outdated, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
+export type Step = "stage" | "tests" | "review" | "fix" | "writers" | "checks" | "extensions" | "finalize" | "commit" | "end";
+
+/** The step `checks`, from its entry on. */
+export interface ChecksStep {
+  /** True once the check-writer was sent back after a red run: a second one undoes its changes. */
+  red: boolean;
+  /** The ids of the checks that failed before its work: one no report is about is not its to mend. */
+  failing: string[];
+  /** The files under .claude/checks/ its returns named. */
+  files: string[];
+  /** The entries of the session record on entering the step: a later one is the check-writer's. */
+  record: number;
+  /** The files of its proven work, none of `before`: the commit after the finalizer takes those that differ from HEAD. */
+  accepted?: string[];
+  /** The files put back after the second red run. */
+  undone?: string[];
+}
 
 export interface State {
   step: Step;
@@ -85,6 +101,8 @@ export interface State {
   judged?: string[];
   /** The checks a coder reported as outdated, each once. Absent: none, or a state saved by an earlier version. */
   outdated?: Outdated[];
+  /** Absent: the check-writer was not sent, or a state saved by an earlier version. */
+  checks?: ChecksStep;
   /** The lines under END. */
   end: string[];
   /** The time of `start`, ISO 8601. */

@@ -4,26 +4,26 @@
  * lives in the header of ../simple.ts.
  */
 
-import { CHECKS_DIR, isGuarded, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead } from "../../../../scripts/lib/checks.ts";
+import { checkFile, CHECKS_DIR, failingChecks, isGuarded, isProven, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close.ts";
-import { configPath, directoriesOf, extensionSteps, rulesOn } from "../../../spec-implementor/scripts/lib/build-config.ts";
+import { checksOn, configPath, directoriesOf, extensionSteps, rulesOn } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
 import { VIBER_DIR, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
 import { buildTimeLine, GAPS_LINE, markBuilt, nextPhase, phaseCount, phaseLeftLine, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
-import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
+import type { Fs, Git, Runner } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
 import { FIXED_AND_RAN, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import { applyOutdated, applyReport, outcomeLines, type Lists } from "./simple-report.ts";
 import { listOf, TESTS_STOP } from "./simple-list.ts";
 import { changeName, phasePlace } from "./simple-phases.ts";
 import { parseStages, type Stage } from "./simple-stages.ts";
-import { freshState, type State } from "./simple-state.ts";
+import { freshState, type ChecksStep, type State } from "./simple-state.ts";
 
 const CODER = "viber:simple-coder";
 const TESTS_GOAL = `goal: ${TEST_RUN_GOAL}`;
@@ -42,6 +42,7 @@ export interface Result {
 interface Ports {
   fs: Fs;
   git: Git;
+  runner: Runner;
   tree: Tree;
   /** The clock of the outcome's stamp; the system clock when left out. */
   now?: () => Date;
@@ -65,6 +66,7 @@ interface Ctx {
   state: State;
   fs: Fs;
   git: Git;
+  runner: Runner;
   /** The files of the tree. */
   files: () => string[];
   now: () => Date;
@@ -166,7 +168,7 @@ function plannedOf(ctx: Ctx, dirty: string[]): string[] {
   return pathsOf(ctx.root, entries.join(",")).filter((path) => dirty.includes(path));
 }
 
-/** The head of the restore notes among `state.notes`: END words them as sentences, the outcome takes them as they are. */
+/** The head of the notes on checks among `state.notes`: END words those the user needs as sentences, the outcome takes them as they are. */
 const CHECKS_NOTE = "- checks | ";
 
 /**
@@ -204,7 +206,9 @@ function summary(ctx: Ctx): string[] {
   if (state.tested) out.push(TESTS_DONE);
   out.push(...resultSentences(listsOf(state)));
   out.push(...restoreSentences(state.notes, ctx.git.dirty(ctx.root, [CHECKS_DIR])));
-  out.push(...outdatedSentences(state.outdated ?? []));
+  if ((state.stops ?? []).includes(CHECKS_STOP)) out.push(CHECKS_STOP);
+  if (state.checks?.undone !== undefined) out.push(undoneSentence(state.checks.undone));
+  out.push(...keptSentences(state.outdated ?? []), ...outdatedSentences(state.outdated ?? []));
   if (state.review === "lost") out.push(`The review gave no numbers, so no finding was fixed. Review file: ${ctx.review}`);
   else if (state.review !== null) {
     out.push(`Review findings: ${state.review.count}, not nit: ${state.review.notNit}. Review file: ${ctx.review}`);
@@ -301,7 +305,7 @@ function outcomeFiles(ctx: Ctx, dirty: string[]): string[] {
 }
 
 /**
- * The place after the writers: the host's agents of `build.extensions`, one step at a time, the agents of one step
+ * The place after the check-writer: the host's agents of `build.extensions`, one step at a time, the agents of one step
  * together. An entry that is no agent name or has no file under .claude/agents/ is noted and not run. No step left: the finalizer.
  */
 function extensions(ctx: Ctx): void {
@@ -538,7 +542,7 @@ function changeList(ctx: Ctx): string[] {
 
 /**
  * The place between the last code-changing step and the end: sends the memory writer when the change list is not
- * empty and the rules writer when `build.rules` is not `false` and a changed path matches a rule; neither, the extensions.
+ * empty and the rules writer when `build.rules` is not `false` and a changed path matches a rule; neither, the check-writer.
  */
 function writers(ctx: Ctx): void {
   const { state } = ctx;
@@ -557,7 +561,7 @@ function writers(ctx: Ctx): void {
   state.mark = { record: state.record === undefined ? 0 : recordLength(ctx.fs, ctx.root, state.record), changed: lines(ctx.fs.readText(changedFile(ctx))).length };
   if (state.listed.length > 0) sendWriter(ctx, MEMORY);
   if (rulesOn(ctx.fs.readText(configPath(ctx.root))) && matchingRules(build, state.listed.join("\n")).length > 0) sendWriter(ctx, RULES);
-  if (state.waiting.length === 0) extensions(ctx);
+  if (state.waiting.length === 0) checks(ctx);
 }
 
 /** Puts the writer's files back: a `kept` one to its entry snapshot (removed when `gone`), any other to HEAD; a failure is noted. */
@@ -575,7 +579,7 @@ function restoreWriter(ctx: Ctx, writer: Writer, paths: string[]): void {
   if (failed) state.notes.push(`- ${writer.name} | restore to the state before the writers failed, the ${writer.what} are left in the tree`);
 }
 
-/** A writer's return. Over its limit, it is sent back once, on its own counter; a second overrun restores its files, a `kept` one to its entry snapshot, any other to HEAD. Once none is awaited, the extensions. */
+/** A writer's return. Over its limit, it is sent back once, on its own counter; a second overrun restores its files, a `kept` one to its entry snapshot, any other to HEAD. Once none is awaited, the check-writer. */
 function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
   state.waiting = state.waiting.filter((each) => each !== id);
@@ -588,7 +592,7 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
     state.stops = [...(state.stops ?? []), stop];
     note(stop);
     restoreWriter(ctx, writer, writtenBy(ctx, writer));
-    if (state.waiting.length === 0) extensions(ctx);
+    if (state.waiting.length === 0) checks(ctx);
     return;
   }
   const noted = under(ctx.fs.readText(`${ctx.dir}/${writer.notes}`) ?? "");
@@ -624,10 +628,123 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
     if (left.length > 0) note(`- ${name} | left in the tree, outside what this step may write | ${left.join(", ")}`);
   } else if (word === "NONE") note(`- ${name} | nothing to update`);
   else note(`- ${name} | the writer returned ${word}`);
-  if (state.waiting.length === 0) extensions(ctx);
+  if (state.waiting.length === 0) checks(ctx);
+}
+
+/** The copy of the checks as they were before the check-writer. */
+const checksCopy = (ctx: Ctx): string => `${ctx.dir}/checks-before`;
+/** The check-writer's note: its rulings. */
+const checksNote = (ctx: Ctx): string => `${ctx.dir}/checks.md`;
+
+/** True when the check-writer rules on this run's reports of outdated checks: there is one, the runner is installed and `build.checks` is on. */
+const settlesChecks = (ctx: Ctx): boolean => (ctx.state.outdated ?? []).length > 0 && ctx.fs.exists(`${ctx.root}/${RUNNER}`) && checksOn(ctx.fs.readText(configPath(ctx.root)));
+
+/** The reports whose check existed before the check-writer: an id naming no check, or the runner, is nobody's to settle. Read from the copy, which its removals leave whole. */
+const reportsToSettle = (ctx: Ctx): Outdated[] => (ctx.state.outdated ?? []).filter(({ check }) => checkFile(check) !== RUNNER && ctx.fs.exists(`${checksCopy(ctx)}/${check}.mts`));
+
+/**
+ * The place after the memory and rules writers, alone: the script runs the runner on each return, which must see no other
+ * writer at work. The check-writer is sent with the reports of outdated checks; none it may rule on: the extensions.
+ */
+function checks(ctx: Ctx): void {
+  const { state, runner, root } = ctx;
+  if (!settlesChecks(ctx)) return extensions(ctx);
+  runner.save(root, checksCopy(ctx));
+  if (reportsToSettle(ctx).length === 0) return extensions(ctx);
+  state.step = "checks";
+  state.checks = { red: false, failing: failingChecks(runner.run(root).output), files: [], record: state.record === undefined ? 0 : recordLength(ctx.fs, root, state.record) };
+  ctx.fs.writeText(`${ctx.dir}/checks-changes.md`, changeList(ctx).map((line) => `${line}\n`).join(""));
+  const brief = [
+    `root: ${root}`,
+    `runner: ${root}/${RUNNER}`,
+    `spec: ${ctx.plan}`,
+    `changes: ${ctx.dir}/checks-changes.md`,
+    ...reportsToSettle(ctx).map(({ check, reason }) => `outdated: ${check} | ${reason}`),
+    `note: ${checksNote(ctx)}`,
+  ];
+  ctx.fs.writeText(`${ctx.dir}/checks-brief.md`, `${brief.join("\n")}\n`);
+  sendCheckWriter(ctx);
+}
+
+/** Sends the check-writer; `red`, the log of its red run, makes it the one correction attempt. */
+function sendCheckWriter(ctx: Ctx, red?: string): void {
+  const { state } = ctx;
+  state.seq += 1;
+  state.open = `checks.${state.seq}`;
+  ctx.out.push({ head: `DISPATCH: viber:check-writer | id: ${state.open}`, lines: [`brief: ${ctx.dir}/checks-brief.md`, ...(red === undefined ? [] : [`red: ${red}`])] });
+}
+
+/**
+ * The return of the check-writer, by the rules of the Full flow (`checksEvent`, build-close.ts). Whatever its word but
+ * `STOPPED`, the script runs the checks itself: proven, the rulings stand and its files wait for the commit after the
+ * finalizer; red, it is sent back once; red again, its files go back to the copy and only a ruling that changed nothing
+ * (`kept`) stands.
+ */
+function checksEvent(ctx: Ctx, word: string, value: string): void {
+  const { root, runner, state } = ctx;
+  const step: ChecksStep = state.checks ?? { red: false, failing: [], files: [], record: 0 };
+  state.checks = step;
+  const named = pathsOf(root, value).filter((path) => path !== "none");
+  const inChecks = (path: string): boolean => path.startsWith(`${CHECKS_DIR}/`);
+  const outside = named.filter((path) => !inChecks(path));
+  if (outside.length > 0) state.notes.push(`${CHECKS_NOTE}not committed, outside what this step may write | ${outside.join(", ")}`);
+  step.files = [...new Set([...step.files, ...named.filter(inChecks)])];
+
+  const reports = reportsToSettle(ctx);
+  // Its files: recorded since the step was entered, named by a return, or a check it rules on, which it may remove through Bash. A parallel edit of the user is none.
+  const recorded = state.record === undefined ? [] : recordedPaths(ctx.fs, root, state.record, step.record);
+  const claimed = new Set([...recorded, ...step.files, ...reports.map(({ check }) => checkFile(check))]);
+  const mine = (): string[] => runner.changed(root, checksCopy(ctx)).filter((path) => claimed.has(path));
+  const putBack = (paths: string[]): string[] => paths.flatMap((path) => runner.restore(root, checksCopy(ctx), path));
+
+  if (word === "STOPPED") {
+    state.stops = [...(state.stops ?? []), CHECKS_STOP];
+    putBack(mine());
+    return extensions(ctx);
+  }
+  if (word !== "DONE") state.notes.push(`${CHECKS_NOTE}the writer returned ${word}`);
+
+  // A ruling the tree contradicts is none.
+  const rulings = new Map([...rulingsIn(ctx.fs.readText(checksNote(ctx)) ?? "")].filter(([id, { kind }]) => ctx.fs.exists(`${root}/${checkFile(id)}`) === (kind !== "removed")));
+  const kindOf = (id: string): string | undefined => rulings.get(id)?.kind;
+  // A check it changed without ruling so, one it says it kept included, goes back before the run; so does the runner, which proves nothing once changed.
+  const settled = reports.filter(({ check }) => kindOf(check) === "corrected" || kindOf(check) === "removed").map(({ check }) => checkFile(check));
+  putBack([RUNNER, ...mine().filter((path) => path !== RUNNER && path.endsWith(".mts") && !settled.includes(path))]);
+
+  const run = runner.run(root);
+  const failing = failingChecks(run.output);
+  // A check kept although violated is no red result, nor is one that failed before the writer and is not its to rule on.
+  const excused = [...reports.filter(({ check }) => kindOf(check) === "kept").map(({ check }) => check), ...step.failing.filter((id) => !reports.some(({ check }) => check === id))];
+  const proven = isProven(run, excused);
+  if (!proven && !step.red) {
+    step.red = true;
+    const log = `${ctx.dir}/checks-red.log`;
+    ctx.fs.writeText(log, run.output);
+    state.notes.push(`${CHECKS_NOTE}red after the check-writer, dispatched once more`);
+    return sendCheckWriter(ctx, log);
+  }
+  if (!proven) {
+    step.undone = putBack(mine());
+    state.notes.push(undoneNote(step.undone, failing.filter((id) => !excused.includes(id))));
+  }
+  for (const report of reports) {
+    const ruling = rulings.get(report.check);
+    if (ruling === undefined || (!proven && ruling.kind !== "kept")) continue;
+    report.ruling = ruling.kind === "kept" && failing.includes(report.check) ? { ...ruling, violated: true } : ruling;
+  }
+  if (proven) {
+    const files = mine();
+    const user = files.filter((path) => state.before.includes(path));
+    if (user.length > 0) state.notes.push(`${CHECKS_NOTE}not committed, the user's file before the run | ${user.join(", ")}`);
+    step.accepted = files.filter((path) => !state.before.includes(path));
+    // The run's paths from here on, one removed through Bash too: END names one left uncommitted.
+    addChanged(ctx, files.join(","));
+  }
+  extensions(ctx);
 }
 
 const FIX_STOP = "- fix | stopped by the user";
+const CHECKS_STOP = `${CHECKS_NOTE}stopped by the user`;
 
 const SUBJECT = { tests: TESTS_COMMIT, fix: "The fix of the findings is", commit: "The writers' files are" };
 
@@ -653,13 +770,14 @@ function commitStep(ctx: Ctx): void {
   else sendCommit(ctx, paths);
 }
 
-/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, and of the outcome with its prototype.html. No such file: the end. */
+/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work, and of the outcome with its prototype.html. No such file: the end. */
 function commitWriters(ctx: Ctx): void {
   ctx.state.step = "commit";
   const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
   const outcome = outcomeFiles(ctx, dirty);
   const extended = ctx.state.written.filter((path) => dirty.includes(path));
-  const written = [...new Set([...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...extended, ...outcome])].filter(listable);
+  const settled = (ctx.state.checks?.accepted ?? []).filter((path) => dirty.includes(path));
+  const written = [...new Set([...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...settled, ...extended, ...outcome])].filter(listable);
   if (written.length === 0) finish(ctx);
   else sendCommit(ctx, written);
 }
@@ -727,6 +845,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
   if (state.commit !== undefined) return commitEvent(ctx);
   if (state.step === "writers") return writerEvent(ctx, id, word, value);
+  if (state.step === "checks") return checksEvent(ctx, word, value);
   if (state.step === "extensions") return extensionEvent(ctx, id, word, value);
   if (state.step === "finalize") return finalizeEvent(ctx);
   if (state.step === "review") {
@@ -760,7 +879,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
 
 /** One call of simple.ts. Never throws. */
 export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result {
-  const { fs, git, tree, now = () => new Date() } = ports;
+  const { fs, git, runner, tree, now = () => new Date() } = ports;
   const starting = argv[2] === "start";
   if (starting && argv.length === 3) return refuse("simple.sh: start takes the record id: simple.sh <plan> <session-id> start <record-id>");
   if (starting ? argv.length !== 4 : argv.length !== 4 && argv.length !== 5) return refuse(USAGE);
@@ -829,12 +948,12 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
     if (state === null) return refuse(`simple.sh: no run of this session: call 'simple.sh <plan> <session-id> start <record-id>' first`);
   }
 
-  const ctx: Ctx = { root, plan, text, stages, dir, review, state, fs, git, files: () => tree.files(root), now, out: [] };
+  const ctx: Ctx = { root, plan, text, stages, dir, review, state, fs, git, runner, files: () => tree.files(root), now, out: [] };
   // A start lists every entry: the session holds none of them.
   const yaml = fs.readText(configPath(root));
   const rules = rulesOn(yaml);
   const extended = extensionSteps(yaml).steps.length > 0;
-  const before = starting ? [] : listOf(state, stages, rules, extended);
+  const before = starting ? [] : listOf(state, stages, rules, settlesChecks(ctx), extended);
   if (starting) send(ctx);
   else {
     const id = argv[2].trim();
@@ -843,7 +962,7 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
 
   if (!fs.writeText(stateFile, `${JSON.stringify(state, null, 2)}\n`)) return refuse(`simple.sh: cannot write ${stateFile}`);
   if (state.step === "end") return { stdout: `${["END", ...state.end].join("\n")}\n`, stderr: "", exit: 0 };
-  const list = listOf(state, stages, rules, extended).filter((line) => !before.includes(line));
+  const list = listOf(state, stages, rules, settlesChecks(ctx), extended).filter((line) => !before.includes(line));
   const tasks = list.length === 0 ? [] : [["TASKS", ...list].join("\n")];
   const blocks = ctx.out.map((block) => [block.head, ...block.lines].join("\n"));
   return { stdout: `${[...tasks, ...(blocks.length === 0 ? ["WAIT"] : blocks)].join("\n\n")}\n`, stderr: "", exit: 0 };

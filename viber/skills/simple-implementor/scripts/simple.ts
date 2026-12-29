@@ -100,7 +100,8 @@
  *                           `STOPPED` when the user stopped it (see stopped).
  *                           The review's return: `FOUND`, `LOST` when the
  *                           review gave no numbers. A writer's return: the
- *                           word of its `STATUS:` line (`UPDATED`, `NONE`).
+ *                           word of its `STATUS:` line (`UPDATED`, `NONE`; the
+ *                           check-writer `DONE`).
  *                           An extension's return: the word of its `VERDICT:`
  *                           line (`WRITTEN`, `NONE`, `FAIL`).
  *                           A commit's return: `DONE`; the word is not read.
@@ -118,7 +119,7 @@
  *            phase directories of its change on `start` (the tree's files),
  *            the phases file at the close, the session record, git status, HEAD and HEAD sizes, the names `git diff`
  *            gives from <base> to HEAD, the files below <dir>,
- *            .claude/viber.yml (`build.rules`, `build.extensions`,
+ *            .claude/viber.yml (`build.rules`, `build.checks`, `build.extensions`,
  *            `specifications` of `directories:`, as lib/build-config.ts of
  *            spec-implementor reads it), whether .claude/agents/<name>.md
  *            exists for each extension, the rule files under
@@ -145,7 +146,9 @@
  *                      id; a state without it reads no record), `phaseDir`
  *                      and `phases` (the run's phase directory and the
  *                      change's phases file, repo-relative, see phase), the
- *                      optional `outdated` (see outdated).
+ *                      optional `outdated` (see outdated), the optional
+ *                      `checks` and the `ruling` of an `outdated` entry (see
+ *                      settle).
  *            <dir>/prototype.html : the copy of the plan's mockup, written on
  *                      `start` when the plan has a `Mockup:` line.
  *            <dir>/kept/<path> : the content of each `kept` path present on
@@ -176,7 +179,8 @@
  *                      on its second overrun, a `kept` one from its entry
  *                      snapshot (removed when `gone`), any other from HEAD.
  *                      Never a file of `before`. A coder's changes to checks
- *                      are restored to HEAD (see checks).
+ *                      are restored to HEAD (see checks), the check-writer's
+ *                      to the copy made before it (see settle).
  *            <root>/<change>/phases.md : the phases file (see phase),
  *                      written on `start` from the plan's `## Phases`
  *                      section or with the phase of gaps; on the
@@ -200,8 +204,9 @@
  *                      not repaired of the report files, whenever a test run
  *                      took place: `- tests | not repaired | <test> | <kind> |
  *                      <reason>` (the lines of the Full flow's outcome), and
- *                      the restored checks (see checks) and the outdated
- *                      ones (see outdated).
+ *                      the restored checks (see checks), the outdated
+ *                      ones (see outdated) and the rulings on them (see
+ *                      settle).
  *                      With a mockup copy,
  *                      <dir>/prototype.html is copied beside it as
  *                      prototype.html, a run with a step that did not
@@ -209,6 +214,11 @@
  *                      `## Summary`.
  *            <dir>/outcome-changes.md : the writers' change list, written
  *                      for the finalizer on entering the finalize step.
+ *            <dir>/checks-brief.md, <dir>/checks-changes.md : the inputs of the
+ *                      check-writer, <dir>/checks-before/ the copy of
+ *                      .claude/checks/ made before it, <dir>/checks-red.log the
+ *                      output of its red run, <dir>/checks.md, not written by the
+ *                      script, its note (see settle).
  *            <dir>/ext-changes.md : the extensions' change list, rewritten
  *                      before each extension step by the rule of the writers'
  *                      lists, read then: what the writers and the steps
@@ -262,7 +272,10 @@
  *            `T<n> - <goal>` (of its heading); `Final test run`; `Code
  *            review`, `in_progress` through the fix of its findings too;
  *            `Update project memory`; `Update project rules`, unless
- *            `build.rules` of .claude/viber.yml is `false`; `Run extensions`,
+ *            `build.rules` of .claude/viber.yml is `false`; `Settle outdated
+ *            checks`, only with a report, the runner installed and
+ *            `build.checks` on, first printed by the call that read the first
+ *            report; `Run extensions`,
  *            only with a `build.extensions` step, `in_progress` while an
  *            extension is awaited; `Finalize`,
  *            `in_progress` while the finalizer or the commit after it is
@@ -326,6 +339,10 @@
  *              rules notes: <dir>/rules.md
  *              [take off: <n> bytes]
  *            `take off:` only on the retry after a first overrun;
+ *            or the check-writer, `red:` only on its one correction attempt:
+ *              DISPATCH: viber:check-writer | id: checks.<seq>
+ *              brief: <dir>/checks-brief.md
+ *              [red: <dir>/checks-red.log]
  *            or the extensions of one step, one block each, all in one
  *            printout, <name> the entry of `build.extensions` and the agent
  *            type:
@@ -389,7 +406,13 @@
  *              `Changes of a coder to checks restored to HEAD: <paths>.` and
  *              `Changes of a coder to checks git could not restore: <paths>.`
  *              (each only with a path, on every end, see checks);
- *              for each check reported as outdated, on every end, `The check
+ *              `- checks | stopped by the user` (the check-writer stopped);
+ *              `The checks failed after the correction of the check-writer too,
+ *              so its changes were undone: <paths or none>.`;
+ *              for each check it kept although violated `The check <id> was
+ *              kept although the code violates it (<reason>).`;
+ *              for each check reported as outdated the check-writer did not
+ *              rule on, on every end, `The check
  *              <id> is outdated and was left as it is (<reason>). To settle
  *              it, run: /viber:rules check "The check <id> is outdated,
  *              correct or remove it: <reason>"` (each `"` of the reason in
@@ -487,14 +510,15 @@
  *              repository: no hint. No `gh` call is made for it. A run with
  *              the `/viber:intent` line has no hint.
  *            <id> is `stage<n>.<seq>`, `tests.<seq>`, `review.<seq>`,
- *            `fix.<seq>`, `memory.<seq>`, `rules.<seq>`, `ext.<name>.<seq>`, `finalize.<seq>` or `commit.<seq>`,
+ *            `fix.<seq>`, `memory.<seq>`, `rules.<seq>`, `checks.<seq>`, `ext.<name>.<seq>`, `finalize.<seq>` or `commit.<seq>`,
  *            <seq> rising with every block of the run.
  *            The rules behind the blocks:
  *              order  : the stages one at a time in plan order, never two
  *                       together; after the last stage's `DONE` the final test
  *                       run; after its `DONE` the review; with <not nit> above
  *                       0 the fix, else the writers; after the fix's `DONE`
- *                       the writers; after the writers the extensions; after
+ *                       the writers; after the writers the check-writer (see
+ *                       settle), then the extensions; after
  *                       them the finalizer, any
  *                       return of it taken as done; after it the commit of
  *                       the writers' and extensions' files and the outcome. Each
@@ -534,8 +558,9 @@
  *                       is not read, the line `- memory | stopped by the user`
  *                       or `- rules | stopped by the user` stands under END
  *                       and under `## Notes` of the outcome, the other writer
- *                       is handled as ever, the extensions follow the last
- *                       return, and the run closes in full. The `STOPPED` of
+ *                       is handled as ever, the step after the writers follows
+ *                       the last return, and the run closes in full. The
+ *                       check-writer's `STOPPED` likewise (see settle). The `STOPPED` of
  *                       an extension is no step that did not finish either:
  *                       only its out: directory <dir>/ext/<name> is removed
  *                       (the files it reported stay in the tree, none of them
@@ -569,12 +594,48 @@
  *                       line, so that no coder repairs its violations. Kept in the
  *                       optional `outdated` of state.json (`{ check, reason }`,
  *                       each check once, its first report, read with `?? []`).
- *                       No agent rules on the check: it stays as it is, `END`
- *                       names it with the reason and the command (see stdout),
- *                       with `build.checks: false` and after a step that did
- *                       not finish too, and `## Notes` of the outcome holds
- *                       `- checks | outdated, left as it is | <id> | <reason> |
- *                       <command>`. The report is no gap.
+ *                       The check-writer rules on the reports (see settle). One
+ *                       it did not rule on stays as it is, `END` names it with
+ *                       the reason and the command (see stdout) and `## Notes`
+ *                       of the outcome holds `- checks | outdated, left as it
+ *                       is | <id> | <reason> | <command>`: with `build.checks:
+ *                       false`, without the runner, after a step that did not
+ *                       finish, and after the writer was stopped or its change
+ *                       undone. The report is no gap.
+ *              settle : once the last of the memory and rules writers returned:
+ *                       with a report of a check that exists,
+ *                       .claude/checks/run.test.mts installed and
+ *                       `build.checks` not `false`, the script copies
+ *                       .claude/checks/, runs the checks once to know those red
+ *                       already and sends one `viber:check-writer`, never while
+ *                       a stage, the final test run or the fix runs. Its brief
+ *                       holds the lines `root:`, `runner:`, `spec: <plan>`,
+ *                       `changes:`, one `outdated: <id> | <reason>` a report and
+ *                       `note:`. It writes to `note:` one line a report: `ruled:
+ *                       <id> | corrected | known: <n> | <reason>`, `ruled: <id> |
+ *                       removed | <reason>` or `ruled: <id> | kept | <reason>`; one
+ *                       the tree contradicts counts as none. Its files are those
+ *                       under .claude/checks/ that differ from the copy and the
+ *                       session record holds since the entry of the step, its
+ *                       FILES names or a report is about. On each return but
+ *                       `STOPPED`, whatever the word, the script puts back the
+ *                       runner and each check of its files not ruled corrected
+ *                       or removed, then runs the checks itself. The result is
+ *                       red unless every failing check is one it kept or one red
+ *                       before it that no report is about; a red run naming no
+ *                       check is red. Red first: it is sent once more with
+ *                       `red:`. Red again: its files go back to the copy, noted
+ *                       `- checks | red after the correction too, the changes of
+ *                       the check-writer undone | <paths> | failing: <ids>`, and
+ *                       only its `kept` rulings stand. Else its files, none of
+ *                       `before`, wait for the commit after the finalizer. The
+ *                       outcome notes each ruling: `- checks | corrected | <id> |
+ *                       old violations: <n> | <reason>`, `- checks | removed |
+ *                       <id> | <reason>`, `- checks | kept | <id> | <reason>`
+ *                       (`kept although violated`). None of these is a gap.
+ *                       `STOPPED` puts its files back and, as for the other
+ *                       writers, is a gap: `- checks | stopped by the user`
+ *                       under END and `## Notes`.
  *              review : `FOUND` with two numbers records them; `LOST`, any
  *                       other word or a value that is not two numbers is a
  *                       review that gave no numbers: no fix, the writers.
@@ -586,8 +647,8 @@
  *                       rules writer when
  *                       `build.rules` of .claude/viber.yml is not `false` and
  *                       a listed path matches a `paths:` glob of a rule under
- *                       .claude/rules/. Neither: the extensions. They return in
- *                       any order; the extensions follow the last.
+ *                       .claude/rules/. Neither: the check-writer (see settle).
+ *                       They return in any order; it follows the last.
  *              extensions: the entries of `build.extensions` of
  *                       .claude/viber.yml, as the build of spec-implementor
  *                       runs them: an entry is a step of its own, one with
@@ -643,7 +704,8 @@
  *                       once when it holds no path. After the finalizer: the
  *                       files a writer changed since entering the writers
  *                       step and may write, none of `before`, an agent of the
- *                       run wrote (see protect), then the paths
+ *                       run wrote (see protect), then the check-writer's (see
+ *                       settle), then the paths
  *                       the extensions reported that differ from HEAD, then
  *                       the outcome and its prototype.html, then the phases
  *                       file when it differs from HEAD. A path holding
@@ -664,9 +726,10 @@
 import { projectTree } from "../../planner/scripts/lib/adapters/tree.ts";
 import { nodeFs } from "../../spec-implementor/scripts/lib/adapters/fs.ts";
 import { gitCommand } from "../../spec-implementor/scripts/lib/adapters/git.ts";
+import { checksRunner } from "../../spec-implementor/scripts/lib/adapters/runner.ts";
 import { runSimple } from "./lib/simple-run.ts";
 
-const result = runSimple(process.argv.slice(2), process.cwd(), { fs: nodeFs, git: gitCommand, tree: projectTree });
+const result = runSimple(process.argv.slice(2), process.cwd(), { fs: nodeFs, git: gitCommand, runner: checksRunner, tree: projectTree });
 process.stdout.write(result.stdout);
 process.stderr.write(result.stderr);
 process.exitCode = result.exit;

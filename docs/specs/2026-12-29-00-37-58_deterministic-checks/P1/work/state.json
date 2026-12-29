@@ -360,7 +360,7 @@
         12
       ],
       "extra": [],
-      "sha": null,
+      "sha": "492852deeab7e955d4db703b70d6d9ed7a9648b6",
       "fix": null,
       "previous": null,
       "report": "review/T15-2.md",
@@ -374,11 +374,11 @@
       ]
     },
     "16": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         6,
@@ -393,17 +393,21 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T16-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | where the step stands | a step `checks` of its own after the memory and rules writers and before the extensions, as in the Full flow",
+        "- decision | whether a check-writer the user stopped is a gap | yes, as every stopped writer of the Simple flow (`stops`, END ends on `/viber:intent`); a red result undone or a check kept although violated is none",
+        "- decision | share `checksEvent` with the Full flow or hold it twice | held twice, in `simple-run.ts` and `build-close.ts` (no file of this task, bound to the Full `Ctx` and its commits); `viber/CLAUDE.simple.md` says to change both"
+      ]
     },
     "17": {
-      "state": "todo",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 2,
+      "open": "T17.review.2",
       "after": [
         2,
         3,
@@ -419,9 +423,14 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T17-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the form of a register line and who names its fields | `- <class> | <file> | <YYYY-MM-DD> | <build>`: the writer notes `class: <class> | <file>`, the script adds the day of the last `start` and the run's key (`<change>-P<n>`)",
+        "- decision | a class the register already holds, from another build | its line stays as it is: one line per class, and the recurrence is a later task's",
+        "- decision | what stands of a writer sent for findings alone | only the register: every file it changed goes back, so no red run sends it again",
+        "- decision | whether a red result of the checks holds the register back | no: the line rests on the review, not on a check"
+      ]
     },
     "18": {
       "state": "todo",

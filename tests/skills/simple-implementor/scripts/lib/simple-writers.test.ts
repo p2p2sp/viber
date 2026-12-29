@@ -1,14 +1,14 @@
 /*
  * runSimple at its close: the gates of the memory and rules writers, the change
  * list they are handed, their returns in either order, the limits with their
- * send-back and restore, the protected files, the commit of the writers' files
- * and the END lines.
+ * send-back and restore, the protected files, the commit of the writers' files,
+ * the check-writer on the checks reported as outdated and the END lines.
  */
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { runSimple } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-run.ts";
-import { fakeFs, fakeGit, ROOT } from "../../../../fake-ports.ts";
+import { fakeFs, fakeGit, fakeRunner, ROOT } from "../../../../fake-ports.ts";
 
 const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
@@ -331,5 +331,193 @@ describe("runSimple writers", () => {
     git.head = () => "2222222bbbb";
     const end = call("commit.7", "DONE").stdout.trimEnd().split("\n");
     assert.deepEqual(end.slice(-3), ["The writers' files are committed: 2222222.", "The branch feature/thing is ready for a pull request. Run:", "/viber:pr-create #7"]);
+  });
+});
+
+describe("runSimple, the check-writer on the checks reported as outdated", () => {
+  const RUNNER = ".claude/checks/run.test.mts";
+  const FOO = ".claude/checks/no-foo.mts";
+  const BAR = ".claude/checks/no-bar.mts";
+  const YAML = `${ROOT}/.claude/viber.yml`;
+  const LEFT = "The check no-foo is outdated and was left as it is";
+  const at = (path: string): string => `${ROOT}/${path}`;
+
+  /** A one-stage run whose stage reported no-foo, which the code violates; `review` awaited. */
+  function atReview(files: Record<string, string> = {}, before: string[] = []) {
+    const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n", [at(RUNNER)]: "runner", [at(FOO)]: "violated", ...files });
+    const git = fakeGit([], { [RUNNER]: 1, [FOO]: 1, [BAR]: 1 });
+    // Every check that differs from its text of now counts as dirty, as git has it.
+    const head = new Map(fs.files);
+    git.dirty = (_root, paths) =>
+      [...new Set([...before, ...[...head.keys(), ...fs.files.keys()].filter((path) => path.startsWith(at(".claude/checks/")) && head.get(path) !== fs.files.get(path)).map((path) => path.slice(ROOT.length + 1))])].filter((path) =>
+        paths.some((each) => each === "." || path === each || path.startsWith(`${each}/`)),
+      );
+    const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
+    call("start", "r1");
+    fs.writeText(`${DIR}/report/stage1.1.md`, "OUTDATED | no-foo | the plan orders foo\n");
+    const outs = [call("stage1.1", "DONE"), call("tests.2", "DONE")];
+    return { fs, git, call, outs };
+  }
+
+  /** The same run with the check-writer awaited, its block in `out`. */
+  function sent(files: Record<string, string> = {}, before: string[] = []) {
+    const each = atReview(files, before);
+    const out = each.call("review.3", "FOUND", "0 0");
+    assert.match(out, /DISPATCH: viber:check-writer \| id: checks\.4\n/);
+    return { ...each, out };
+  }
+
+  /** One return of the writer, which left `text` in no-foo (null: removed) and `note` in its note. */
+  function back(run: ReturnType<typeof sent>, id: string, text: string | null, note: string, word = "DONE", ...named: string[]): string {
+    if (text === null) run.fs.files.delete(at(FOO));
+    else run.fs.writeText(at(FOO), text);
+    run.fs.writeText(`${DIR}/checks.md`, note);
+    return run.call(id, word, ...named);
+  }
+
+  const outcome = (run: ReturnType<typeof atReview>): string => run.fs.readText(at(OUTCOME)) ?? "";
+
+  /** The rest of the run after `out`: the paths of its one commit and END. */
+  function closed(run: ReturnType<typeof atReview>, out: string): { commit: string[]; end: string[] } {
+    const asked = run.call(/id: (finalize\.\d+)\n/.exec(out)![1], "DONE");
+    const [, id, paths] = /^SKILL: viber:commit \| id: (commit\.\d+)\n(.*)\n$/.exec(asked)!;
+    const end = run.call(id, "DONE");
+    assert.match(end, /^END\n/);
+    return { commit: paths.split(" "), end: end.trimEnd().split("\n") };
+  }
+
+  it("is sent once after the last coder step, never earlier, with each report in its brief and an entry in the task list", () => {
+    const run = sent();
+    assert.ok(run.outs.every((out) => !out.includes("check-writer")));
+    assert.match(run.outs[0], /\npending \| Settle outdated checks\n/);
+    assert.match(run.out, /\nin_progress \| Settle outdated checks\n/);
+    assert.ok(run.out.endsWith(`id: checks.4\nbrief: ${DIR}/checks-brief.md\n`));
+    assert.equal(
+      run.fs.readText(`${DIR}/checks-brief.md`),
+      [`root: ${ROOT}`, `runner: ${at(RUNNER)}`, `spec: ${PLAN}`, `changes: ${DIR}/checks-changes.md`, "outdated: no-foo | the plan orders foo", `note: ${DIR}/checks.md`, ""].join("\n"),
+    );
+    assert.match(back(run, "checks.4", "allows foo", "ruled: no-foo | corrected | known: 0 | a\n"), /^TASKS\ncompleted \| Settle outdated checks\nin_progress \| Finalize\n\nDISPATCH: viber:finalizer/);
+  });
+
+  it("waits for the memory writer and goes before the extensions", () => {
+    const run = atReview({ [YAML]: "build:\n  extensions:\n    ext-a:\n", [at(".claude/agents/ext-a.md")]: "agent" });
+    run.git.changesText = "M\tlib/x.ts\n";
+    assert.doesNotMatch(run.call("review.3", "FOUND", "0 0"), /check-writer/);
+    assert.match(run.call("memory.4", "NONE"), /DISPATCH: viber:check-writer \| id: checks\.5\n/);
+    run.fs.writeText(`${DIR}/checks.md`, "ruled: no-foo | kept | a\n");
+    assert.match(run.call("checks.5", "DONE"), /DISPATCH: ext-a /);
+  });
+
+  const unsent: Array<[string, (run: ReturnType<typeof atReview>) => void]> = [
+    ["build.checks: false", ({ fs }) => void fs.writeText(YAML, "build:\n  checks: false\n")],
+    ["no runner", ({ fs }) => void fs.files.delete(at(RUNNER))],
+    ["a report naming no check", ({ fs }) => void fs.files.delete(at(FOO))],
+  ];
+  for (const [name, change] of unsent) {
+    it(`${name}: not sent, the finalizer follows, the report left to the user`, () => {
+      const run = atReview();
+      change(run);
+      const out = run.call("review.3", "FOUND", "0 0");
+      assert.match(out, /DISPATCH: viber:finalizer/);
+      assert.ok(closed(run, out).end.some((line) => line.startsWith(LEFT)));
+    });
+  }
+
+  it("a step that did not finish: not sent, though the runner is there and the switch on", () => {
+    const run = atReview();
+    run.call("review.3", "FOUND", "1 1");
+    run.call("fix.4", "BLOCKED");
+    const out = run.call("fix.5", "BLOCKED");
+    assert.match(out, /DISPATCH: viber:finalizer/);
+    assert.ok(closed(run, out).end.some((line) => line.startsWith(LEFT)));
+  });
+
+  it("corrected: the ruling with its old violations in the outcome, the file in the one commit after the finalizer, no command in END", () => {
+    const run = sent();
+    const out = back(run, "checks.4", "allows foo", "ruled: no-foo | corrected | known: 2 | the plan allows foo in lib\n");
+    assert.ok(outcome(run).includes("- checks | corrected | no-foo | old violations: 2 | the plan allows foo in lib\n"));
+    const { commit, end } = closed(run, out);
+    assert.deepEqual(commit, [FOO, OUTCOME]);
+    assert.ok(!end.some((line) => line.startsWith("The check no-foo")));
+  });
+
+  it("removed: the ruling in the outcome, the removal in the commit", () => {
+    const run = sent();
+    const out = back(run, "checks.4", null, "ruled: no-foo | removed | the plan ends the ban\n");
+    assert.ok(outcome(run).includes("- checks | removed | no-foo | the plan ends the ban\n"));
+    assert.deepEqual(closed(run, out).commit, [FOO, OUTCOME]);
+  });
+
+  it("kept although violated: not red, named in END, no gap", () => {
+    const run = sent();
+    const out = back(run, "checks.4", "violated", "ruled: no-foo | kept | foo still breaks the release\n");
+    assert.ok(outcome(run).includes("- checks | kept although violated | no-foo | foo still breaks the release\n"));
+    const { commit, end } = closed(run, out);
+    assert.deepEqual(commit, [OUTCOME]);
+    assert.ok(end.includes("The check no-foo was kept although the code violates it (foo still breaks the release)."));
+    assert.ok(!end.some((line) => line.startsWith("/viber:intent")));
+  });
+
+  it("a red run: sent back once with its log, a green one after it stands", () => {
+    const run = sent();
+    const again = back(run, "checks.4", "violated still", "ruled: no-foo | corrected | known: 0 | a\n");
+    assert.equal(again, `DISPATCH: viber:check-writer | id: checks.5\nbrief: ${DIR}/checks-brief.md\nred: ${DIR}/checks-red.log\n`);
+    assert.match(run.fs.readText(`${DIR}/checks-red.log`) ?? "", /check no-foo fails/);
+    const out = back(run, "checks.5", "allows foo", "ruled: no-foo | corrected | known: 0 | b\n");
+    assert.ok(outcome(run).includes("- checks | corrected | no-foo | old violations: 0 | b\n"));
+    assert.deepEqual(closed(run, out).commit, [FOO, OUTCOME]);
+  });
+
+  it("red twice: its files as before its work, the user's own version of the check included, noted in the outcome and in END, the report left to the user", () => {
+    const run = sent({ [at(FOO)]: "violated, the user's version" }, [FOO]);
+    const added = ".claude/checks/data.json";
+    run.fs.writeText(at(added), "{}");
+    back(run, "checks.4", "violated a", "ruled: no-foo | corrected | known: 0 | a\n", "DONE", added);
+    const out = back(run, "checks.5", "violated b", "ruled: no-foo | corrected | known: 0 | a\n");
+    assert.equal(run.fs.readText(at(FOO)), "violated, the user's version");
+    assert.equal(run.fs.readText(at(added)), null);
+    assert.ok(outcome(run).includes(`the changes of the check-writer undone | ${added}, ${FOO} | failing: no-foo\n`));
+    const { commit, end } = closed(run, out);
+    assert.deepEqual(commit, [OUTCOME]);
+    assert.ok(end.includes(`The checks failed after the correction of the check-writer too, so its changes were undone: ${added}, ${FOO}.`));
+    assert.ok(end.some((line) => line.startsWith(LEFT)));
+  });
+
+  it("another check red since before the writer is not its fault; one it broke is", () => {
+    const old = sent({ [at(BAR)]: "violated" });
+    assert.match(back(old, "checks.4", "allows foo", "ruled: no-foo | corrected | known: 0 | a\n"), /viber:finalizer/);
+    const broke = sent({ [at(BAR)]: "fine" });
+    broke.fs.writeText(at(BAR), "violated");
+    assert.match(back(broke, "checks.4", "allows foo", "ruled: no-foo | corrected | known: 0 | a\n"), /viber:check-writer/);
+  });
+
+  it("what it changed without ruling so goes back before the run, the runner too", () => {
+    const run = sent({ [at(BAR)]: "fine" });
+    run.fs.writeText(at(RUNNER), "always green");
+    run.fs.writeText(at(BAR), "weaker");
+    back(run, "checks.4", "allows foo", "ruled: no-foo | kept | a\n", "DONE", BAR);
+    assert.deepEqual([RUNNER, BAR, FOO].map((path) => run.fs.readText(at(path))), ["runner", "fine", "violated"]);
+    assert.ok(outcome(run).includes("- checks | kept although violated | no-foo | a\n"));
+  });
+
+  it("a file of the user from before the build and one changed beside the writer stay out of the commit", () => {
+    const run = sent({ [at(BAR)]: "fine" }, [FOO]);
+    run.fs.writeText(at(BAR), "the user's parallel edit");
+    const out = back(run, "checks.4", "allows foo", "ruled: no-foo | corrected | known: 0 | a\n");
+    const { commit, end } = closed(run, out);
+    assert.deepEqual(commit, [OUTCOME]);
+    assert.equal(run.fs.readText(at(BAR)), "the user's parallel edit");
+    assert.ok(end.includes(`Left uncommitted, changed before the run too: ${FOO}`));
+  });
+
+  it("stopped by the user: its files as before, the report left to the user, a gap as any stopped writer", () => {
+    const run = sent();
+    const out = back(run, "checks.4", "allows foo", "ruled: no-foo | corrected | known: 0 | a\n", "STOPPED");
+    assert.equal(run.fs.readText(at(FOO)), "violated");
+    assert.match(outcome(run), /\n- checks \| stopped by the user\n/);
+    const { commit, end } = closed(run, out);
+    assert.deepEqual(commit, [OUTCOME]);
+    assert.ok(end.includes("- checks | stopped by the user") && end.some((line) => line.startsWith(LEFT)));
+    assert.equal(end.at(-1), `/viber:intent ${OUTCOME}`);
   });
 });

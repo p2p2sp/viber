@@ -16,9 +16,9 @@
 - T12 - Report an outdated check in the Full flow: done 0801f85
 - T13 - Report an outdated check in the Simple flow: done 2493a39
 - T14 - Report an outdated check in the Direct flow: done 8b5afe6
-- T15 - Let the check-writer settle outdated checks in Full builds: done
-- T16 - Let the check-writer settle outdated checks in Simple builds: todo
-- T17 - Record recurring problems of Full builds in a register: todo
+- T15 - Let the check-writer settle outdated checks in Full builds: done 492852d
+- T16 - Let the check-writer settle outdated checks in Simple builds: done
+- T17 - Record recurring problems of Full builds in a register: review
 - T18 - Write a check when a problem recurs in a Full build: todo
 - T19 - Give the Simple review result a fixed format: todo
 - T20 - Feed the register from Simple builds: todo
@@ -116,3 +116,16 @@
 - decision | a check the writer changed without a `corrected` or `removed` ruling | put back before the run, as is the runner: no change reaches the commit without its reason in the outcome
 - decision | which rulings stand after the second red run | `kept` ones, which changed nothing; the others are dropped and those reports get the sentence and the command of R37
 - decision | a report whose id names no check file | sends no writer, it keeps the R37 sentence
+
+### T16
+
+- decision | where the step stands | a step `checks` of its own after the memory and rules writers and before the extensions, as in the Full flow
+- decision | whether a check-writer the user stopped is a gap | yes, as every stopped writer of the Simple flow (`stops`, END ends on `/viber:intent`); a red result undone or a check kept although violated is none
+- decision | share `checksEvent` with the Full flow or hold it twice | held twice, in `simple-run.ts` and `build-close.ts` (no file of this task, bound to the Full `Ctx` and its commits); `viber/CLAUDE.simple.md` says to change both
+
+### T17
+
+- decision | the form of a register line and who names its fields | `- <class> | <file> | <YYYY-MM-DD> | <build>`: the writer notes `class: <class> | <file>`, the script adds the day of the last `start` and the run's key (`<change>-P<n>`)
+- decision | a class the register already holds, from another build | its line stays as it is: one line per class, and the recurrence is a later task's
+- decision | what stands of a writer sent for findings alone | only the register: every file it changed goes back, so no red run sends it again
+- decision | whether a red result of the checks holds the register back | no: the line rests on the review, not on a check
