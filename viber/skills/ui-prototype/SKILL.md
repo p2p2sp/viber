@@ -42,11 +42,11 @@ The mockup path is `<root>/.temp/viber/ui-prototype/<slug>.html`, `<slug>` a sho
 - `brief:` - on `create` only, the settled UI conclusions on the lines below it.
 - `remarks:` - on `revise` only, the user's change requests on the lines below it.
 - `tweaks:` - on `settle` only: the `Tweaks:` line the user pasted last since the last `revise`, else `as opened`.
-- `notes:` - on `settle` only, on the lines below it, in the user's language and only what the user said: the change and its goal, the chosen variant and why, the UI decisions, each option the user rejected with the reason they gave, the look details they asked for or stressed, what they called unimportant or left to the build, their change requests verbatim.
+- `notes:` - on `settle` only, on the lines below it, the notes confirmed in step 5, without their tweak values.
 
 Branch on its `VERDICT:` line:
 
-- `PASS` of a `settle` round -> step 5.
+- `PASS` of a `settle` round -> step 6.
 - `PASS` -> name what the mockup shows, one line per `VARIANT:` line with the surface and the states of its `SHAPE:` line, and its basis in one plain line: `design-system` built from the project's design system, `code` styled from the project's code, `brief` no UI code found, so it follows the conversation alone.
   - `TWEAK:` lines -> name each tweak with its values, and say once per run that the panel's `Tweaks:` line, pasted with any answer, carries the values set in the browser. `OFFER:` lines -> name each as a tweak that can be added.
   - The run's first PASS -> run `"${CLAUDE_SKILL_DIR}/scripts/open-page.sh" "<FILE value>"` and show its line as it stands; any line but `opened in the browser` already tells the user where to open it by hand, and the conversation goes on.
@@ -66,12 +66,32 @@ Read the user's answer:
 - `Add tweaks` -> one multi-select `AskUserQuestion`, one option per `OFFER:` line, then `round: revise` with one remark `add tweak: <name> - <values>` per pick and the `Tweaks:` line pasted last; no pick -> the closing question again.
 - A variant picked while the mockup holds three -> `round: narrow` with that `variant:`. A pick when it holds one, or a variant it does not hold -> say so and ask again.
 - Anything outside the screen -> park it as in step 2.
-- Ready while three variants remain -> ask through one `AskUserQuestion` which one to keep; the pick runs the narrow round, its PASS the settle round.
-- Ready -> `round: settle`.
+- Ready while three variants remain -> ask through one `AskUserQuestion` which one to keep; the pick runs the narrow round, its PASS leads to step 5.
+- Ready -> step 5.
 
-## 5. Exit
+## 5. Notes
 
-Print the conclusions, in the user's language: the change, the chosen variant and why (a three-variant run), the UI decisions, the surface and the states of the kept variant's last `SHAPE:` line, the tweak values of the settle round's `TWEAK:` lines, `Mockup remarks:` the user's change requests verbatim, the open points outside UI, and one line `Mockup: <the mockup path>`.
+The build reads these notes with no access to the conversation, and they win over the mockup's markup. Write them in the user's language, only from what the user said or accepted, as `- ` lines under four labels, a label with nothing under it left out:
+
+- `Goal:` the change and what the user wants to reach with it.
+- `Decided:` the chosen variant and why (a three-variant run), each UI decision, ending in ` | rejected: <option> | <reason>` only where the user gave the reason.
+- `Keep:` each look detail the user asked for or stressed.
+- `Free:` what the user called unimportant or left to the build.
+
+- Sum up, never quote whole messages: each line is one fact, clear without the conversation or a variant the mockup no longer holds.
+- Every requirement about the screen that still stands is in one line, with its condition and scope. Values, names, UI texts and the user's reasons stay exact.
+- The user changed their mind -> only the last decision. Leave out slips, asides and requests later withdrawn.
+- Two statements conflict and the conversation does not show which one stands, or one reads several ways -> ask through one `AskUserQuestion` first, never guess.
+
+Print the notes with the settled tweak values, then one `AskUserQuestion`: save them, or correct them (the correction typed in its free-text field).
+
+- Save -> `round: settle`.
+- A correction of the notes alone -> apply it, print them and ask again. None typed -> ask for it in prose, end the turn.
+- A correction that changes the screen -> `round: revise` with it as `remarks:`, as in step 4.
+
+## 6. Exit
+
+Print the conclusions, in the user's language: the confirmed notes, the surface and the states of the kept variant's last `SHAPE:` line, the tweak values of the settle round's `TWEAK:` lines, the open points outside UI, and one line `Mockup: <the mockup path>`.
 
 - An interview in this conversation still awaits its confirmation -> fold the conclusions into its shared understanding and ask its confirmation question again.
 - No such interview -> one `AskUserQuestion`: hand off to `intent`, or stop.

@@ -41,4 +41,4 @@
 
 - `prototype.html`: `spec-paths.sh`, spec skill, `spec-writer`, `lens-code.md`, template, `plan-reviewer`, `build-cut.ts`, `simple-run.ts`, `intent/references/next-phase.md`.
 - What binds (`structure, order, texts, states, interactions, layout, proportions and visual hierarchy`), `viber:notes` with `Keep:` and `Free:`: `prototype-writer`, `task-coder`, `simple-coder`, `task-reviewer`, `simple-run.ts`, header of `simple.ts`; the list also the spec skill.
-- Label `notes:` on `settle`: `ui-prototype` skill, `prototype-writer`.
+- Label `notes:` on `settle`, its labels `Goal:`, `Decided:`, `Keep:`, `Free:`: `ui-prototype` skill, `prototype-writer`.

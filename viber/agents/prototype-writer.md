@@ -23,7 +23,7 @@ A block of labelled lines running to the end of the prompt:
 - `brief:` on `create` only, the settled UI conclusions, multi-line
 - `remarks:` on `revise` only, the user's change requests, multi-line
 - `tweaks:` on `settle` only, the panel's `Tweaks:` line or `as opened`
-- `notes:` on `settle` only, the user's context for the build, multi-line
+- `notes:` on `settle` only, the confirmed notes for the build under their labels, multi-line
 
 A `revise`, `narrow` or `settle` whose `file:` does not exist, a `narrow` with `mode: one`, a `settle` with `mode: three`, or a `variant:` the file does not hold -> `VERDICT: FAIL`, nothing written.
 
@@ -76,7 +76,7 @@ Keep the basis and each variant's label, title, trade-off and surface in the fil
 
 ## Notes
 
-On `settle` only: one HTML comment right after `<!DOCTYPE html>`, replacing one already there, in the language of `notes:`. It holds what `notes:` says and the settled tweak values, nothing of your own. Write a `-->` of its text as `->`: it would end the comment. Each label is followed by `- ` lines; leave out a label with nothing under it.
+On `settle` only: one HTML comment right after `<!DOCTYPE html>`, replacing one already there, in the language of `notes:`. It holds the lines of `notes:` as they stand, each under its label, and the settled tweak values, nothing of your own. Write a `-->` of its text as `->`: it would end the comment. Each label is followed by `- ` lines; leave out a label with nothing under it.
 
 ```
 <!-- viber:notes
@@ -89,8 +89,6 @@ Keep:
 - <a look detail the user asked for or stressed>
 Free:
 - <what the user called unimportant or left to the build>
-Remarks:
-- <a change request, verbatim>
 -->
 ```
 
