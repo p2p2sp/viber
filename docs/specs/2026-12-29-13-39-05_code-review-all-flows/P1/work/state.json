@@ -26,7 +26,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "f315a322eedb091067d4f37444cb4616c7e7a696",
       "fix": null,
       "previous": null,
       "report": "review/T2-2.md",
@@ -39,11 +39,11 @@
       ]
     },
     "3": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         2
@@ -52,9 +52,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T3-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | under which outcome line the code-review findings sent to the final-fix coder stand | their own `- code review | <result>:`, apart from `- final review | <result>:`; before, both stood under the latter",
+        "- decision | which `review` value the code-review findings get in `state.findings` | `final`, as those of final-reviewer: it only serves to drop repeats, and the texts differ by severity"
+      ]
     },
     "4": {
       "state": "todo",
@@ -96,12 +99,12 @@
       "notes": []
     },
     "6": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T6.coder.1",
       "after": [
         1,
         2

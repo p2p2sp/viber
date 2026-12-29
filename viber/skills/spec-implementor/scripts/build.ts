@@ -406,9 +406,11 @@
  *                       writer again, on the same copy when it is still there,
  *                       and one that died in the commit makes that commit alone.
  *              register : the Critical findings of every task review and of the
- *                       final review are kept in the optional `findings` of
- *                       state.json (`{ review, text }`, `review` being `T<n>` or
- *                       `final`, read with `?? []`), one a later round of the same
+ *                       final review, and the findings of `code-review` but
+ *                       `nit` as `- <severity> | <file> | <problem>`, are kept in
+ *                       the optional `findings` of state.json (`{ review, text }`,
+ *                       `review` being `T<n>`, or `final` for both reviews of the
+ *                       final step, read with `?? []`), one a later round of the same
  *                       review repeats once; a resumed `start` leaves them in
  *                       place. With one, the runner installed and `build.checks`
  *                       not `false`, the step `checks` sends the check-writer also
@@ -493,9 +495,15 @@
  *                       resumed in the step or its fix starts both afresh, the
  *                       notes of the earlier try dropped. (The
  *                       findings are fixed once, not reviewed again; a
- *                       fix coder returning `STOPPED` notes `- final review |
- *                       not fixed, stopped by the user:` and the findings,
- *                       commits nothing and enters the tests; the
+ *                       fix coder's return notes the findings it was sent, those
+ *                       of each review under its own line, `- final review |
+ *                       <result>:` and `- code review | <result>:`, <result>
+ *                       `fixed, not reviewed again` on `DONE`, `not fixed,
+ *                       stopped by the user` on `STOPPED`, else `not fixed, the
+ *                       coder returned <word>`; any word but `DONE` commits
+ *                       nothing, and the tests follow; each `nit` stands under
+ *                       `- code review | not fixed, nit:`, with no fix coder
+ *                       too; the
  *                       run directory stays out of the changes it is handed;
  *                       the word `STOPPED` of the final reviewer, the user
  *                       stopped it, notes

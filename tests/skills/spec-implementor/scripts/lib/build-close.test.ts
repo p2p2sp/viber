@@ -747,6 +747,7 @@ describe("final review and code review together", () => {
   const IMPORTANT = "- important | src/a.ts:3 | broken loop\n  the quoted line";
   const OLD = "- pre_existing | src/b.ts:7 | old leak";
   const NIT = "- nit | src/c.ts:1 | a name";
+  const NIT_NOTE = ["- code review | not fixed, nit:", `  ${NIT}`];
   const CODE_REPORT = `${[IMPORTANT, OLD, NIT].join("\n")}\n`;
 
   /** The step entered with a change; its two reviews then return in the given order, each writing its file first. */
@@ -792,14 +793,15 @@ describe("final review and code review together", () => {
     it(`${order.join(" then ")}, the final reviewer stopped: its report is ignored, the code review's findings are fixed`, () => {
       const { ctx, steps } = run(order.map((review) => word(review, "STOPPED")), BOTH);
       assert.deepEqual(steps, ["final-review", "final-fix"]);
-      assert.deepEqual(ctx.state.close.notes, ["- final review | stopped by the user"]);
+      const stopped = "- final review | stopped by the user";
+      assert.deepEqual(ctx.state.close.notes, order[0] === "final-review" ? [stopped, ...NIT_NOTE] : [...NIT_NOTE, stopped]);
       assert.equal(ctx.fs.readText(FIX), `${IMPORTANT}\n${OLD}\n`);
     });
   }
 
   it("a final reviewer with no report is noted, not sent again, and the code review's findings are fixed", () => {
     const { ctx, agents } = run([["final-review", "LOST"], ["code-review", "FOUND", "3 2"]], { [CODE]: CODE_REPORT });
-    assert.deepEqual(ctx.state.close.notes, ["- final review | returned no report"]);
+    assert.deepEqual(ctx.state.close.notes, ["- final review | returned no report", ...NIT_NOTE]);
     assert.deepEqual(agents, ["viber:task-coder"]);
     assert.equal(ctx.fs.readText(FIX), `${IMPORTANT}\n${OLD}\n`);
   });
@@ -813,14 +815,35 @@ describe("final review and code review together", () => {
     });
   }
 
-  for (const [label, value, files] of [["no finding at all", "0 0", { [FINAL]: "" }], ["only a nit", "1 0", { [FINAL]: "", [CODE]: `${NIT}\n` }]] as const) {
-    it(`${label}: on to the tests with no fix coder and no note`, () => {
+  for (const [label, value, files, notes] of [["no finding at all, no note", "0 0", { [FINAL]: "" }, []], ["only a nit, noted as not fixed", "1 0", { [FINAL]: "", [CODE]: `${NIT}\n` }, NIT_NOTE]] as const) {
+    it(`${label}: on to the tests with no fix coder`, () => {
       const { ctx, steps, agents } = run([["final-review", "PASS"], ["code-review", "FOUND", value]], { ...files });
       assert.deepEqual(steps, ["final-review", "tests"]);
       assert.deepEqual(agents, ["viber:final-tester"]);
-      assert.deepEqual(ctx.state.close.notes, []);
+      assert.deepEqual(ctx.state.close.notes, notes);
     });
   }
+
+  for (const [word, result] of [["DONE", "fixed, not reviewed again"], ["STOPPED", "not fixed, stopped by the user"], ["BLOCKED", "not fixed, the coder returned BLOCKED"]]) {
+    it(`the fix coder returns ${word}: the findings of each review stand under its own line as ${result}, the nit as not fixed`, () => {
+      const { ctx } = run([["final-review", "FAIL"], ["code-review", "FOUND", "3 2"]], BOTH);
+      closeEvent(ctx, ctx.out[0].id, word, "");
+      assert.deepEqual(ctx.state.close.notes, [
+        ...NIT_NOTE,
+        `- final review | ${result}:`,
+        `  ${CRITICAL}`,
+        `- code review | ${result}:`,
+        "  - important | src/a.ts:3 | broken loop",
+        "    the quoted line",
+        `  ${OLD}`,
+      ]);
+    });
+  }
+
+  it("the register keeps the code review's findings but nit beside the Critical ones", () => {
+    const { ctx } = run([["final-review", "FAIL"], ["code-review", "FOUND", "3 2"]], BOTH);
+    assert.deepEqual(ctx.state.findings?.map(({ text }) => text), [CRITICAL, IMPORTANT, OLD]);
+  });
 
   for (const state of ["held", "skipped"] as const) {
     it(`a ${state} task: neither review starts`, () => {

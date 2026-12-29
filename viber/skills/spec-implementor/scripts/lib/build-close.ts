@@ -50,6 +50,9 @@ const testOf = (finding: string): string => (finding.split("|")[3] ?? "").split(
 /** True for a failure nobody has to repair: a judged one, or a violation of a check a coder reported as outdated. */
 const isSettled = (ctx: Ctx, finding: string): boolean => isJudged(finding, ctx.state.close.judged ?? []) || isOutdated(testOf(finding), ctx.state.outdated ?? []);
 
+/** True for a finding of the code review in `close.found`: its severity tells it from a Critical one of the final reviewer. */
+const isCodeReview = (finding: string): boolean => /^- (?:important|pre_existing) \|/.test(finding);
+
 const note = (ctx: Ctx, ...lines: string[]): void => void ctx.state.close.notes.push(...lines);
 
 /** Thrown when git cannot read the changes from base, its message the base: build-run.ts refuses the call, which writes no state. */
@@ -438,7 +441,8 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
     // One fix and no second review: the findings stay in the outcome either way.
     // `STOPPED` (the user stopped the coder) is worded on its own and, like any word but `DONE`, commits nothing.
     const outcome = word === "DONE" ? "fixed, not reviewed again" : word === "STOPPED" ? "not fixed, stopped by the user" : `not fixed, the coder returned ${word}`;
-    note(ctx, `- final review | ${outcome}:`, ...close.found.flatMap((finding) => under(finding)));
+    for (const [review, findings] of [["final", close.found.filter((each) => !isCodeReview(each))], ["code", close.found.filter(isCodeReview)]] as const)
+      if (findings.length > 0) note(ctx, `- ${review} review | ${outcome}:`, ...findings.flatMap((finding) => under(finding)));
     close.found = [];
     note(ctx, ...decisionsOf(ctx, "notes/final-fix.md", close.notes));
     if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", CODE_REVIEW, "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, fresh(ctx, "final-fix"));
@@ -553,12 +557,17 @@ function finalReviewEvent(ctx: Ctx, word: string): void {
   keepFindings(ctx, "final", found.critical);
 }
 
-/** The return of the code review, `FOUND` with `<findings> <not nit>` or `LOST`: its findings but `nit` go to the fix. The file decides, the word only helps. */
+/** The return of the code review, `FOUND` with `<findings> <not nit>` or `LOST`: its findings but `nit` go to the fix and the register, each `nit` to the outcome as not fixed. The file decides, the word only helps. */
 function codeReviewEvent(ctx: Ctx, word: string, value: string): void {
   const found = reviewFindings(ctx.fs.readText(`${ctx.work}/${CODE_REVIEW}`));
   // No readable finding is a result only when the review itself says there is nothing to fix.
   if (found.length === 0 && !(word === "FOUND" && /^\d+\s+0$/.test(value.trim()))) note(ctx, "- code review | returned no result");
-  ctx.state.close.found.push(...found.filter(({ severity }) => severity !== "nit").map(({ severity, file, problem }) => `- ${severity} | ${file} | ${problem}`));
+  const texts = (nit: boolean): string[] => found.filter(({ severity }) => (severity === "nit") === nit).map(({ severity, file, problem }) => `- ${severity} | ${file} | ${problem}`);
+  const nits = texts(true);
+  if (nits.length > 0) note(ctx, "- code review | not fixed, nit:", ...nits.flatMap((finding) => under(finding)));
+  const toFix = texts(false);
+  ctx.state.close.found.push(...toFix);
+  keepFindings(ctx, "final", toFix);
 }
 
 /** The return of a writer of the trio. */

@@ -112,7 +112,7 @@ export interface State {
   close: Close;
   /** The checks a coder reported as outdated, each once. Beside the tasks and the close, which a resumed `start` begins anew. Absent: none, or a state saved before it. */
   outdated?: Outdated[];
-  /** The Critical findings of the task reviews and the final review, for the register of recurring problems. Kept over a resumed `start` as `outdated` is, which removes the reports. Absent: none, or a state saved before it. */
+  /** The Critical findings of the task reviews and the final review and the findings of code-review but `nit`, for the register of recurring problems. Kept over a resumed `start` as `outdated` is, which removes the reports. Absent: none, or a state saved before it. */
   findings?: Finding[];
   /** The time of the last `start`, ISO 8601: a resumed run is timed from its resume. A state written before this field has none. */
   started?: string;
@@ -291,9 +291,9 @@ export function keepOutdated(ctx: Ctx, file: string): void {
   if (reported.length > 0) ctx.state.outdated = reported;
 }
 
-/** Keeps the Critical findings of one round of a review (`T<n>` or `final`). */
-export function keepFindings(ctx: Ctx, review: string, critical: string[]): void {
-  if (critical.length > 0) ctx.state.findings = withFindings(ctx.state.findings ?? [], review, critical);
+/** Keeps the findings of one round of a review (`T<n>`, or `final` for both reviews of the final step) for the register. */
+export function keepFindings(ctx: Ctx, review: string, texts: string[]): void {
+  if (texts.length > 0) ctx.state.findings = withFindings(ctx.state.findings ?? [], review, texts);
 }
 
 /** True when the check-writer has work at the end of this run: a report of an outdated check or a finding of a review, the runner installed and `build.checks` on. */
