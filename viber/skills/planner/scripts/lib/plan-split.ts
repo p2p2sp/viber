@@ -1,13 +1,14 @@
 /*
- * plan-split.ts - what each R weighs in a code map, and the split of a spec
- * its maps proved too large: the spec writer moves the R's of a later phase
- * out of Requirements into the phases file its `Phases:` line names
- * (`phases.md` of the change), this closes the gaps in the ids and cuts the code map
- * to the R's that stay, so the run goes on with no second mapping. The
- * contract lives in the header of ../plan.ts.
+ * plan-split.ts - what each R weighs in a code map, and the split of a plan
+ * draft its maps or its tasks proved too large: the plan writer moves the R's
+ * of a later phase out of Requirements into `phases.md` of the change, this
+ * closes the gaps in the ids, cuts the tasks written before and cuts the code
+ * map to the R's that stay, so the run goes on with no second mapping of the
+ * code. The contract lives in the header of ../plan.ts.
  */
 
 import { baseOf, entryFiles, idsField, idsOf, mapEntries } from "./plan-check.ts";
+import { FENCE_RE, parsePlan } from "./plan-parse.ts";
 
 const BUILT = " (built)";
 
@@ -46,7 +47,7 @@ export interface Heaviest {
   count: number;
 }
 
-/** Per measure, the R of a code map that weighs most and its weight, the lowest id of equals: what no split of the spec brings the map under. Null for a map naming no R. */
+/** Per measure, the R of a code map that weighs most and its weight, the lowest id of equals: what no split brings the map under. Null for a map naming no R. */
 export function heaviest(map: string, tree: string[]): Record<"entries" | "read" | "files", Heaviest> | null {
   const sizes = [...sizesOf(map, tree).sizes].sort(([a], [b]) => num(a) - num(b));
   if (sizes.length === 0) return null;
@@ -77,7 +78,7 @@ interface Phase {
   body: string;
 }
 
-/** The `Phases: <path>` line of a spec, outside a code block: the path as written; null with none. */
+/** The `Phases: <path>` line of a spec or a landed plan, outside a code block: the path as written; null with none. */
 export function phasesLine(specText: string): string | null {
   let fenced = false;
   for (const raw of specText.split("\n")) {
@@ -136,7 +137,7 @@ function phaseFix(before: string | null, after: string): string[] {
 }
 
 export interface Split {
-  spec: string;
+  draft: string;
   map: string;
   /** The current phase, `P<n> - <title>`. */
   now: string;
@@ -145,34 +146,36 @@ export interface Split {
 }
 
 /**
- * A split spec and its code map made whole again. The R and D items the spec
- * still declares are numbered from 1 in their order, every `R<n>`/`D<n>` of
- * the text but its `Phases:` line following, of a `## Code` line only those of
- * its ids field (its path and its text are the code's); a map entry keeps the
- * R's the spec still holds and goes when it holds none. `phasesText` is the
- * phases file the spec's `Phases:` line names, `before` that file as `sizes`
- * saw it (null: none then); neither is written. `fix` instead, nothing
- * changed, when the split is not one: no R left, an id declared twice, no
- * phase after the current one (the first heading not ending in ` (built)`),
+ * A split draft and its code map made whole again. The R and D items the
+ * draft still declares are numbered from 1 in their order, every
+ * `R<n>`/`D<n>` above its tasks following, of a `## Code` line only those of
+ * its ids field (its path and its text are the code's); `## Tasks` with all
+ * below it and the `Dropped:` and `Unmapped:` lines go, void once the R's
+ * change; a map entry keeps the R's the draft still holds and goes when it
+ * holds none. `phasesText` is the phases file of the change, `before` that
+ * file as `sizes` saw it (null: none then); neither is written. `fix` instead,
+ * nothing changed, when the split is not one: no R left, an id declared twice,
+ * no phase after the current one (the first heading not ending in ` (built)`),
  * the phases file lost or changed against `before` (phaseFix), or a line
  * naming an id that went (an R the map knows or below the highest kept, a D
  * below the highest kept).
  * Running it on its own result changes nothing.
  */
-export function splitSpec(specText: string, mapText: string, phasesText: string, before: string | null): Split | { fix: string[] } {
-  const lines = specText.split("\n");
-  const skip: boolean[] = [];
+export function splitDraft(draftText: string, mapText: string, phasesText: string, before: string | null): Split | { fix: string[] } {
+  const plan = parsePlan(draftText);
+  const all = draftText.split("\n");
+  const lines = plan.tasksLine === 0 ? all : all.slice(0, plan.tasksLine - 1);
+  const cut = new Set([...plan.dropped, ...plan.unmapped].map((entry) => entry.line - 1));
   const inCode: boolean[] = [];
   const declared = { R: [] as string[], D: [] as string[] };
   let section = "";
   let fenced = false;
   lines.forEach((raw, index) => {
     const line = bare(raw);
-    const fence = /^\s*```/.test(line);
+    const fence = FENCE_RE.test(line);
     const heading = fenced || fence ? null : /^## +(.*\S)\s*$/.exec(line);
     if (fence) fenced = !fenced;
     if (heading) section = heading[1];
-    skip[index] = !fenced && !fence && /^Phases: /.test(line);
     inCode[index] = section === "Code";
     if (fenced || fence) return;
     const item = section === "Requirements" ? /^- (R\d+): /.exec(line) : section === "Decisions" ? /^- (D\d+): /.exec(line) : null;
@@ -207,14 +210,14 @@ export function splitSpec(specText: string, mapText: string, phasesText: string,
       if (gone(id)) fix.push(`FIX: line ${index + 1}: names ${id}, which ${id[0] === "R" ? "Requirements" : "Decisions"} no longer holds: reword the line to stand without it`);
       return id;
     });
-  const spec = lines.map((raw, index) => {
-    if (skip[index]) return raw;
-    if (!inCode[index]) return renumber(raw, index);
+  const kept = lines.flatMap((raw, index) => {
+    if (cut.has(index)) return [];
+    if (!inCode[index]) return [renumber(raw, index)];
     const fields = bare(raw).split("|");
     const at = idsField(fields);
-    if (at < 0) return raw;
+    if (at < 0) return [raw];
     fields[at] = renumber(fields[at], index);
-    return `${fields.join("|")}${raw.endsWith("\r") ? "\r" : ""}`;
+    return [`${fields.join("|")}${raw.endsWith("\r") ? "\r" : ""}`];
   });
   if (fix.length > 0) return { fix };
 
@@ -233,5 +236,6 @@ export function splitSpec(specText: string, mapText: string, phasesText: string,
     return [`${fields.join("|")}${raw.endsWith("\r") ? "\r" : ""}`];
   });
 
-  return { spec: spec.join("\n"), map: map.join("\n"), now: headings[now], later: headings.slice(now + 1) };
+  const draft = plan.tasksLine === 0 ? kept.join("\n") : `${kept.join("\n").trimEnd()}\n`;
+  return { draft, map: map.join("\n"), now: headings[now], later: headings.slice(now + 1) };
 }

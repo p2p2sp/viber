@@ -14,9 +14,9 @@
  *
  * Contract:
  *   argv   : paths <intent> | head <draft> <intent> |
- *            maps <code map> <tests map> [<draft> <intent>] | sizes <code map> <spec> |
- *            split <spec> <code map> <tests map> | check <draft> <intent>
- *            <code map> | land <draft> <intent> <code map> <plan> [<issue>] |
+ *            maps <code map> <tests map> [<draft> <intent>] | sizes <code map>
+ *            <draft> <intent> | split <draft> <intent> <code map> <tests map> |
+ *            check <draft> <intent> <code map> | land <draft> <intent> <code map> <plan> [<issue>] |
  *            order <plan> | adr <adr dir> | drop <adr dir> <file>... <issue> is `#<n>`, `<n>` or a GitHub issue link.
  *            <intent> is the `intent.md` of the phase: it names the run's
  *            directory, its text is not judged.
@@ -28,20 +28,18 @@
  *   reads  : the files named in argv (for `adr` and `drop` the `.md` files of <adr dir>), the tree's file list (tracked and
  *            untracked, ignored left out), for `maps` on a code map with a
  *            `gone` line the text of the tree's files, and for `check` and
- *            `land` the names in <work>/adr, for `head` and `land` the
- *            phases file of the change (`phases.md` beside the phase
- *            directory of <intent>), for `sizes` and `split` the
- *            phases file the spec's `Phases: <path>` line names (a relative
- *            path under the work tree root), for `split`
+ *            `land` the names in <work>/adr, for `head`, `land`, `sizes` and
+ *            `split` the phases file of the change (`phases.md` beside the
+ *            phase directory of <intent>), for `split`
  *            <work>/split-before.md and <work>/split-before-phases.md,
  *            <work> being <root>/.temp/viber/<change>-<P dir> for an <intent>
- *            or <spec> in a phase directory (`<change>/P<n>[-<k>]/intent.md`), else
+ *            in a phase directory (`<change>/P<n>[-<k>]/intent.md`), else
  *            <root>/.temp/viber/<the name of its directory>.
  *   writes : `land` only <plan>, its directories created; `sizes`
- *            <work>/split-before.md, a copy of <spec>, and
- *            <work>/split-before-phases.md, a copy of its phases file
- *            (removed when the spec names none or it is unreadable); `split`
- *            <spec> and <code map>, in place, never the phases file; `paths` removes
+ *            <work>/split-before.md, a copy of <draft>, and
+ *            <work>/split-before-phases.md, a copy of the phases file of the
+ *            change (removed when it has none); `split`
+ *            <draft> and <code map>, in place, never the phases file; `paths` removes
  *            <work>/adr and <work>/plan-draft.md, `head` on `PASS`
  *            <work>/adr; `drop` removes the named
  *            files of <adr dir>.
@@ -117,7 +115,7 @@
  *             `conflict` or `met` line as none), 30 entries for the tests
  *             map. The line of a limit one R of the code map breaks alone
  *             ends in `; R<n> alone holds|names|marks <count>, which no
- *             split of the spec brings under`. An entry is a written line that is no `#`
+ *             split brings under`. An entry is a written line that is no `#`
  *             comment, no `gone` line and whose ids field (the last, ` | read` left out) does
  *             not name a phase (`P<n>`) with no `R<n>`: a later phase's work
  *             is no entry, for `check` and `land` too. Last, under `PASS` too,
@@ -133,18 +131,20 @@
  *             of the R's a split keeps may sum to: each limit of `maps` times
  *             the sum of the sizes over the entries of the map, rounded down,
  *             never under the limit. Nothing on a map naming no R. Saves
- *             <spec> and its phases file as they are, before the writer
- *             splits it, for `split`.
+ *             <draft> and the phases file of the change as they are, before
+ *             the writer splits the draft, for `split`.
  *             The ids of an entry are its last field that is nothing but
  *             `R<n>` and `R<n>.<k>` ids, separated by blanks or commas; a
  *             sub-item counts for its R, here and in `split`.
- *     split : makes whole a spec from which the spec writer moved R's into a
- *             later phase of the phases file its `Phases: <path>` line names
+ *     split : makes whole a draft from which the plan writer moved R's into a
+ *             later phase of the phases file of the change
  *             (`### P<n> - <title>` headings outside code blocks, the shared
  *             facts above the first). The R and D items still declared
- *             are numbered from 1 in their order, every `R<n>`/`D<n>` of the
- *             spec but its `Phases:` line following (of a `## Code` line only
- *             those of its ids field); each code-map entry keeps the R's still
+ *             are numbered from 1 in their order, every `R<n>`/`D<n>` above
+ *             the tasks following (of a `## Code` line only
+ *             those of its ids field). `## Tasks` and all below it, the
+ *             `Dropped:` and the `Unmapped:` lines are cut, written for the
+ *             R's before the split: the tasks are planned anew. Each code-map entry keeps the R's still
  *             declared, renumbered, and goes when none is left. Then `PASS`,
  *             `NOW: P<n> - <title>` (the first phase heading of the phases
  *             file not ending in ` (built)`) and one `LATER: P<n> - <title>`
@@ -152,17 +152,16 @@
  *             per limit the cut maps are still past that one kept R breaks
  *             alone; or, past any other limit, the `OVER:` lines of `maps`,
  *             both files written all the same. Or `FIX:`
- *             lines, nothing written: the spec holds no `Phases:` line, its
- *             phases file is unreadable, Requirements holds no R item, an id is
+ *             lines, nothing written: the change has no readable phases file, Requirements holds no R item, an id is
  *             declared twice, the phases file holds no phase after the current
  *             one, the phases file lost or changed what it held when `sizes`
  *             saved it (its shared facts, a phase other than the
  *             current one, a phase behind it only renumbered; one new
  *             unbuilt phase right after the current one, which stays
  *             unbuilt; nothing held with no saved phases file or one with no
- *             unbuilt phase), or `line <n>` of the spec names an id that went
+ *             unbuilt phase), or `line <n>` of the draft names an id that went
  *             (an R the map still names or below the highest declared, a D
- *             below the highest declared). No saved spec: refused, exit 2.
+ *             below the highest declared). No saved draft: refused, exit 2.
  *             A second call changes nothing.
  *     check : `PASS`, followed by `LARGE: <n> tasks, past 25` on a plan of
  *             more than 31 tasks; or one line per problem: `OPEN: line <n>:

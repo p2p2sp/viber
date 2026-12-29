@@ -8,7 +8,7 @@ import { LARGE_PLAN, checkMap, checkPlaces, checkPlan, entryFiles, goneFix, gone
 import { SECTIONS, checkHead, phasesFix } from "./plan-head.ts";
 import { blockers, isIntegration, modelOf, orderOf, wavesOf } from "./plan-order.ts";
 import { parsePlan, specIds, specPlaces, type Plan, type Section, type Task } from "./plan-parse.ts";
-import { heaviest, phasesLine, sizeLines, splitSpec, type Heaviest } from "./plan-split.ts";
+import { heaviest, sizeLines, splitDraft, type Heaviest } from "./plan-split.ts";
 import type { Clock, Fs, Tree } from "./ports.ts";
 import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
@@ -27,8 +27,8 @@ const USAGE = [
   "usage: plan.sh paths <intent>",
   "       plan.sh head <draft> <intent>",
   "       plan.sh maps <code map> <tests map> [<draft> <intent>]",
-  "       plan.sh sizes <code map> <spec>",
-  "       plan.sh split <spec> <code map> <tests map>",
+  "       plan.sh sizes <code map> <draft> <intent>",
+  "       plan.sh split <draft> <intent> <code map> <tests map>",
   "       plan.sh check <draft> <intent> <code map>",
   "       plan.sh land <draft> <intent> <code map> <plan> [<issue>]",
   "       plan.sh order <plan>",
@@ -62,7 +62,7 @@ function absolute(path: string, cwd: string, ports: Ports): string {
 }
 
 /**
- * The work directory of a run, by its `intent.md` (or `spec.md`), its key the temp key of the phase: `<change>-<P dir>`
+ * The work directory of a run, by its `intent.md`, its key the temp key of the phase: `<change>-<P dir>`
  * for a file in a phase directory (`<change>/P<n>[-<k>]/intent.md`), else the name of the directory holding the file.
  */
 function workDir(file: string, root: string): string {
@@ -72,26 +72,18 @@ function workDir(file: string, root: string): string {
   return `${root}/.temp/viber/${key}`;
 }
 
-/** The spec as `sizes` saw it, before the writer split it. */
-function beforeOf(spec: string, root: string): string {
-  return `${workDir(spec, root)}/split-before.md`;
+/** The draft as `sizes` saw it, before the writer split it. */
+function beforeOf(intent: string, root: string): string {
+  return `${workDir(intent, root)}/split-before.md`;
 }
 
-/** The phases file as `sizes` saw it, before the writer split the spec; absent when the spec named none or it was unreadable. */
-function phasesBeforeOf(spec: string, root: string): string {
-  return `${workDir(spec, root)}/split-before-phases.md`;
+/** The phases file as `sizes` saw it, before the writer split the draft; absent when the change had none. */
+function phasesBeforeOf(intent: string, root: string): string {
+  return `${workDir(intent, root)}/split-before-phases.md`;
 }
 
 /** Where the phases file of a change stands: `phases.md` beside the phase directory holding the file. */
 const phasesBeside = (file: string): string => `${file.split("/").slice(0, -2).join("/")}/phases.md`;
-
-/** The phases file of a spec: the path of its `Phases:` line (a relative one under the tree root); none: `phases.md` of the change, beside the spec's phase directory. */
-function phasesPath(spec: string, specText: string, root: string): { path: string; named: boolean } {
-  const line = phasesLine(specText);
-  if (line === null) return { path: phasesBeside(spec), named: false };
-  const slashed = line.replaceAll("\\", "/");
-  return { path: slashed.startsWith("/") || /^[A-Za-z]:/.test(slashed) ? slashed : `${root}/${slashed.replace(/^\.\//, "")}`, named: true };
-}
 
 /** A path relative to the root, as a committed line names it; as given outside the root. */
 const inRoot = (path: string, root: string): string => relativeTo(root, path) ?? path;
@@ -165,7 +157,7 @@ function checked(draft: string, intent: string, map: string, cwd: string, ports:
 
 /**
  * What each map past its limit says, in the order of the limits. `lone` marks a limit of the code map that one R
- * breaks alone: no split of the spec brings the map under it, so it never holds a split.
+ * breaks alone: no split brings the map under it, so it never holds a split.
  */
 function overLines(code: string, tests: string, tree: string[]): { text: string; lone: boolean }[] {
   const entries = mapEntries(code);
@@ -176,7 +168,7 @@ function overLines(code: string, tests: string, tree: string[]): { text: string;
   const say = (count: number, limit: number, text: string, most: Heaviest | null, verb: string): void => {
     if (!past(count, limit)) return;
     const lone = most !== null && past(most.count, limit);
-    over.push({ text: `${text}, the limit is ${limit}${lone ? `; ${most.id} alone ${verb} ${most.count}, which no split of the spec brings under` : ""}`, lone });
+    over.push({ text: `${text}, the limit is ${limit}${lone ? `; ${most.id} alone ${verb} ${most.count}, which no split brings under` : ""}`, lone });
   };
   say(entries.length, MAX_CODE_MAP, `the code map holds ${entries.length} entries`, top?.entries ?? null, "holds");
   say(files, MAX_MAP_FILES, `the code map names ${files} files, a glob counted as the files it matches`, top?.files ?? null, "names");
@@ -261,37 +253,34 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     return held.length > 0 ? ok([...held, ...met], 1) : ok(["PASS", ...met]);
   }
 
-  if (command === "sizes" && args.length === 2) {
-    const code = ports.fs.readText(args[0]);
-    if (code === null) return refuse(`plan.sh: cannot read ${args[0]}`);
-    const spec = ports.fs.readText(args[1]);
-    if (spec === null) return refuse(`plan.sh: cannot read ${args[1]}`);
-    // The spec and its phases file before the writer splits it: `split` holds the phases file to that copy.
+  if (command === "sizes" && args.length === 3) {
+    const [code, draft, intent] = args.map((path) => ports.fs.readText(path));
+    if (code === null || draft === null || intent === null) return refuse(`plan.sh: cannot read ${args.find((_, index) => [code, draft, intent][index] === null)}`);
+    // The draft and the phases file before the writer splits it: `split` holds the phases file to that copy.
     const root = ports.tree.root(cwd);
-    if (!ports.fs.writeText(beforeOf(args[1], root), spec)) return refuse(`plan.sh: cannot write ${beforeOf(args[1], root)}`);
-    const named = phasesPath(args[1], spec, root);
-    const phases = named.named ? ports.fs.readText(named.path) : null;
-    if (phases === null) ports.fs.remove(phasesBeforeOf(args[1], root));
-    else if (!ports.fs.writeText(phasesBeforeOf(args[1], root), phases)) return refuse(`plan.sh: cannot write ${phasesBeforeOf(args[1], root)}`);
-    const lines = sizeLines(code, ports.tree.files(ports.tree.root(cwd)), MAX_CODE_MAP, MAX_READ, MAX_MAP_FILES);
+    const saved = beforeOf(args[2], root);
+    if (!ports.fs.writeText(saved, draft)) return refuse(`plan.sh: cannot write ${saved}`);
+    const savedPhases = phasesBeforeOf(args[2], root);
+    const phases = ports.fs.readText(phasesBeside(args[2]));
+    if (phases === null) ports.fs.remove(savedPhases);
+    else if (!ports.fs.writeText(savedPhases, phases)) return refuse(`plan.sh: cannot write ${savedPhases}`);
+    const lines = sizeLines(code, ports.tree.files(root), MAX_CODE_MAP, MAX_READ, MAX_MAP_FILES);
     return lines.length === 0 ? { stdout: "", stderr: "", exit: 0 } : ok(lines);
   }
 
-  if (command === "split" && args.length === 3) {
-    const [spec, code, tests] = args.map((path) => ports.fs.readText(path));
-    const missing = args.find((_, index) => [spec, code, tests][index] === null);
-    if (spec === null || code === null || tests === null) return refuse(`plan.sh: cannot read ${missing}`);
+  if (command === "split" && args.length === 4) {
+    const [draft, intent, code, tests] = args.map((path) => ports.fs.readText(path));
+    if (draft === null || intent === null || code === null || tests === null) return refuse(`plan.sh: cannot read ${args.find((_, index) => [draft, intent, code, tests][index] === null)}`);
     const root = ports.tree.root(cwd);
-    if (ports.fs.readText(beforeOf(args[0], root)) === null) return refuse(`plan.sh: no spec saved by 'plan.sh sizes' for ${args[0]}: run it before the split`);
-    const named = phasesPath(args[0], spec, root);
-    if (!named.named) return ok(["FIX: the spec holds no 'Phases: <path>' line: add it under the title, naming the phases file the R's taken out of Requirements went to"], 1);
-    const phases = ports.fs.readText(named.path);
-    if (phases === null) return ok([`FIX: cannot read the phases file ${named.path}: write the phases there, the R's taken out of Requirements in a new phase`], 1);
-    const split = splitSpec(spec, code, phases, ports.fs.readText(phasesBeforeOf(args[0], root)));
+    if (ports.fs.readText(beforeOf(args[1], root)) === null) return refuse(`plan.sh: no draft saved by 'plan.sh sizes' for ${args[1]}: run it before the split`);
+    const phasesPath = phasesBeside(args[1]);
+    const phases = ports.fs.readText(phasesPath);
+    if (phases === null) return ok([`FIX: cannot read the phases file ${phasesPath}: write the phases there, the R's taken out of Requirements in a new phase`], 1);
+    const split = splitDraft(draft, code, phases, ports.fs.readText(phasesBeforeOf(args[1], root)));
     if ("fix" in split) return ok(split.fix, 1);
-    if (split.spec !== spec && !ports.fs.writeText(args[0], split.spec)) return refuse(`plan.sh: cannot write ${args[0]}`);
-    if (split.map !== code && !ports.fs.writeText(args[1], split.map)) return refuse(`plan.sh: cannot write ${args[1]}`);
-    const over = overLines(split.map, tests, ports.tree.files(ports.tree.root(cwd)));
+    if (split.draft !== draft && !ports.fs.writeText(args[0], split.draft)) return refuse(`plan.sh: cannot write ${args[0]}`);
+    if (split.map !== code && !ports.fs.writeText(args[2], split.map)) return refuse(`plan.sh: cannot write ${args[2]}`);
+    const over = overLines(split.map, tests, ports.tree.files(root));
     const held = over.filter((line) => !line.lone);
     if (held.length > 0) return ok(over.map((line) => `OVER: ${line.text}`), 1);
     return ok(["PASS", `NOW: ${split.now}`, ...split.later.map((phase) => `LATER: ${phase}`), ...over.map((line) => `WHOLE: ${line.text}`)]);
