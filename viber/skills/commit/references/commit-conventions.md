@@ -10,5 +10,6 @@
 ## Footer
 
 - The context's "Issue footer" section holds `Resolves #N[, resolves #N]...` or `none`. Copy it verbatim, never derive a number.
-- `Resolves` line: the message is the subject, one blank line, that line.
-- `none`: the message is the subject alone.
+- `Resolves` line: the message is the subject, one blank line, that line, then the signature.
+- `none`: the message is the subject, then the signature.
+- Signature: one blank line, then `Generated with viber`, verbatim, always the last line.

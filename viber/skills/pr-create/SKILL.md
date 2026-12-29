@@ -44,7 +44,7 @@ Fill from the `COMMIT=` lines and this conversation, never from anything else: a
 - `TEMPLATE=` set -> `Read` it and fill each section in template order. `{type}`, `{issue-number}` and `{summary}` are replaced wherever they stand, from `TYPE=`, the first `ISSUE=` (empty when none) and the title of step 3. A section neither source answers reads `_No response_`. Every HTML comment of the template is dropped. A checkbox stays unchecked unless a source states it done.
 - `TEMPLATE=` empty -> the sections `## Summary`, `## Changes` and `## Testing`, filled the same way.
 
-End the body with a blank line, then the `FOOTER=` lines, one each, in order.
+End the body with a blank line, the signature `Generated with [viber](https://github.com/p2p2sp/viber)` verbatim, a blank line, then the `FOOTER=` lines, one each, in order.
 
 ## 5. Preview
 

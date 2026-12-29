@@ -16,7 +16,7 @@ Compose one commit message from the context below by the message rules below, in
 - Context opens with `RUN:`: run that command exactly once, `<message>` replaced by your message (footer included), the rest copied as printed. A reply with no tool call commits nothing.
 - Never judge that there is nothing to commit, never re-inspect the tree, never question the selection.
 - Run no other command: no `git`, no push, no second `commit.sh` (a different or empty selector widens the commit to everything staged).
-- Never add `Co-Authored-By` or any other Claude attribution.
+- Never add `Co-Authored-By` or any other Claude attribution: the viber signature of the message rules is the only one.
 
 ## Message rules
 !`cat "${CLAUDE_SKILL_DIR}/references/commit-conventions.md" 2>&1`
