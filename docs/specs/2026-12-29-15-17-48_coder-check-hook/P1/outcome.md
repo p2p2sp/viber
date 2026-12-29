@@ -1,5 +1,33 @@
 # Outcome: Run checks when a coder finishes, one rule file per check
 
+## Summary
+
+Delivered: all 11 tasks are done and the tests pass.
+- R1-R9: when `task-coder` or `simple-coder` ends with `DONE`, the matching checks run on the files it wrote with `Edit`, `Write` or `NotebookEdit`. A new violation holds it once, with one instruction. `BLOCKED` returns and checks already reported as `OUTDATED` in the build pass.
+- R10-R12, R23: faulty checks are skipped, the hook lets the coder pass on its own error or after 30 s, it does nothing without the check runner, and a long message is shortened and points to the full list.
+- R13-R19: each check that viber writes or changes comes with its rule file. The pair is verified, undone and committed together, `/viber:rules` cuts covered text only once the pair stands, and `/viber:rules update` adds missing rule files.
+- R20-R22: `/viber:rules` and the rules step of a build do not delete, commit or count the rule files of checks.
+
+Not delivered: none
+
+Spec drift:
+- "Files an agent writes are recorded separately per agent, for each writing tool." (R1): the per-agent record is written only for the two coders, and only in a project with the check runner.
+- "On a violation the coder's return is held" (R5): a coder is not held for violations over `known` unless their number grew compared with the file's text at HEAD.
+- "A faulty check is skipped, the other checks still run" (R10): a check that blocks the thread uses up the 30 s and the coder passes.
+- "A script verifies each pair of check and rule file, and a mismatch sends the writer back the same way a red run does." (R15): only the pairs the writer settled or the run is about are verified; an older mismatch in another pair sends nobody back.
+- "The commit of a build holds both files of the pair." (R17): when one file of a pair is the user's from before the build, neither file is committed.
+- "`/viber:rules update` adds the rule file to existing checks that lack it" (R19): a check that does not load gets no rule file and is named under `Checks left with no rule file`.
+
+Next:
+- No task is held, skipped or `unreviewed`, no test fails and there is no conflict.
+- Review the final-review fixes (the four `important` findings under Close, `fixed, not reviewed again`).
+- Minor, left standing: `viber/CLAUDE.build.md:22` (and `viber/CLAUDE.simple.md:12`) do not name `reportedChecks` as a reader of the `OUTDATED` line.
+- Minor, left standing: the SubagentStop `description` in `viber/hooks/hooks.json` omits the skipped `OUTDATED` checks and the full-list file.
+- Nit, not fixed: a coder can change or delete the rule file of a check and the build commits it (`viber/scripts/lib/checks.ts:262`).
+- Nit, not fixed: a user's topic rule named `check-*.md`, or a rule file left behind by a deleted check, is silently frozen (`viber/scripts/lib/checks.ts:31`).
+- Nit, not fixed: agent records and `.temp/viber/check-violations/` are never removed (`viber/scripts/lib/session-record.ts:67`).
+- Nit, not fixed: the note at `viber/CLAUDE.md:34` names `check-gate.sh` instead of `scripts/lib/checks.ts`.
+
 ## Tasks
 
 - T1 - Record the files each agent writes: done 0c4087c
