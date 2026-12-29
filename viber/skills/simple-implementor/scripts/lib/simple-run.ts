@@ -76,6 +76,9 @@ interface Ctx {
   out: Block[];
 }
 
+/** The level of the review: the first argument of code-review, else it reuses the level the user typed last. */
+const REVIEW_LEVEL = "high";
+
 const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exit: 2 });
 const isAbsolute = (path: string): boolean => path.startsWith("/") || /^[A-Za-z]:/.test(path);
 const changedFile = (ctx: Ctx): string => `${ctx.dir}/changed.md`;
@@ -112,7 +115,7 @@ function send(ctx: Ctx): void {
     ctx.out.push({
       head: `SKILL: code-review | id: ${state.open}`,
       // The stages are committed by now: the review is told where the change starts.
-      lines: [`review the diff that git diff ${state.base} prints (the commits of the run and the work tree), write the result to one markdown file at ${ctx.review}, ${REVIEW_FORMAT}${against}, and return only the number of findings and the number of them that are not nit`],
+      lines: [`${REVIEW_LEVEL} review the diff that git diff ${state.base} prints (the commits of the run and the work tree), write the result to one markdown file at ${ctx.review}, ${REVIEW_FORMAT}${against}, and return only the number of findings and the number of them that are not nit`],
     });
     return;
   }

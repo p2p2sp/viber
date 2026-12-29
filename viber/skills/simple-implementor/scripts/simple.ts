@@ -391,11 +391,12 @@
  *            or
  *              SKILL: code-review | id: <id>
  *              <one line: the arguments of the skill, verbatim>
- *            its line: `review the diff that git diff <base> prints (the
+ *            its line: `high review the diff that git diff <base> prints (the
  *            commits of the run and the work tree), write the result to one
  *            markdown file at <review file>, <the format>, and return only the
- *            number of findings and the number of them that are not nit`, <the
- *            format> being `REVIEW_FORMAT` of lib/simple-review.ts (the lines
+ *            number of findings and the number of them that are not nit`,
+ *            `high` being the level of the review, the first argument of the
+ *            skill, passed on every run, <the format> being `REVIEW_FORMAT` of lib/simple-review.ts (the lines
  *            of the review file above, spelled out); with a mockup
  *            copy, `, check the diff against the mockup <dir>/prototype.html,
  *            its viber:notes comment first when it has one: every element

@@ -460,7 +460,7 @@ describe("runSimple", () => {
       call("tests.3", "DONE").stdout,
       // Changed on purpose: the request spells out the format of the result file.
       // Changed on purpose: the stages are committed by now, so the review is told where the change starts.
-      `TASKS\ncompleted | Final test run\nin_progress | Code review\n\nSKILL: code-review | id: review.4\nreview the diff that git diff base000 prints (the commits of the run and the work tree), write the result to one markdown file at ${REVIEW}, one line for each finding as \`- <severity> | <path>:<line> | <problem>\`, <severity> one of important, pre_existing or nit, <path> repo-relative, \`-\` in place of <path>:<line> when no one file holds it, <problem> what is wrong and the fix, any further line of the finding indented under it, and return only the number of findings and the number of them that are not nit\n`,
+      `TASKS\ncompleted | Final test run\nin_progress | Code review\n\nSKILL: code-review | id: review.4\nhigh review the diff that git diff base000 prints (the commits of the run and the work tree), write the result to one markdown file at ${REVIEW}, one line for each finding as \`- <severity> | <path>:<line> | <problem>\`, <severity> one of important, pre_existing or nit, <path> repo-relative, \`-\` in place of <path>:<line> when no one file holds it, <problem> what is wrong and the fix, any further line of the finding indented under it, and return only the number of findings and the number of them that are not nit\n`,
     );
     assert.equal(
       call("review.4", "FOUND", "5 2").stdout,

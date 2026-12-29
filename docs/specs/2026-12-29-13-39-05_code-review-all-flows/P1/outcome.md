@@ -2,8 +2,8 @@
 
 ## Tasks
 
-- T1 - Pass the level high to code-review in the Simple flow: todo
-- T2 - Run code-review beside final-reviewer in the Full flow: todo
+- T1 - Pass the level high to code-review in the Simple flow: done
+- T2 - Run code-review beside final-reviewer in the Full flow: coder
 - T3 - Keep code-review findings in the outcome and the register: todo
 - T4 - Skip the task review when tests prove the task: todo
 - T5 - Have final-reviewer check the tasks that skipped review: todo
