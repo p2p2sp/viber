@@ -55,14 +55,16 @@ export interface FixResults {
   notes: string[];
 }
 
-/** The findings sorted by the lines `UNFIXED | <place> | <reason>` (left standing) and `DISPUTE | <place> | <proof>` (proved wrong) of a coder that returned `DONE`. */
+/** The findings sorted by the lines `UNFIXED | <place> | <reason>` (left standing) and `DISPUTE | <place> | <proof>` (proved wrong, one line a finding) of a coder that returned `DONE`. */
 export function fixResults(findings: string[], text: string | null): FixResults {
   const lines = (word: string): string[] => (text ?? "").split(/\r?\n/).flatMap((line) => new RegExp(`^\\s*(?:-\\s*)?(${word}\\s*\\|.*\\S)`).exec(line)?.[1] ?? []);
   const [reported, disputes] = [lines("UNFIXED"), lines("DISPUTE")];
   const names = (all: string[], finding: string): boolean => all.some((line) => placeOf(line) === placeOf(finding));
-  // Two findings may share a place: named by both lines, one is taken as unfixed, so none is lost.
+  const at = (all: string[], finding: string): number => all.filter((line) => placeOf(line) === placeOf(finding)).length;
+  // Two findings may share a place (`-` above all). Named by both lines, one is taken as unfixed, so none is lost; with
+  // fewer DISPUTE lines than findings there, one of them was fixed and no line tells which, so all count as fixed.
   const unfixed = findings.filter((each) => names(reported, each));
-  const disputed = findings.filter((each) => !unfixed.includes(each) && names(disputes, each));
+  const disputed = findings.filter((each) => !unfixed.includes(each) && names(disputes, each) && at(disputes, each) >= at(findings, each));
   const said = (label: string, all: string[]): string[] => all.map((line) => `- ${label} | ${line.slice(line.indexOf("|") + 1).trim()}`);
   return { fixed: findings.filter((each) => !unfixed.includes(each) && !disputed.includes(each)), unfixed, disputed, notes: [...said("unfixed", reported), ...said("dispute", disputes)] };
 }

@@ -70,4 +70,10 @@ describe("fixResults", () => {
     const text = "# Notes\r\n- UNFIXED | `src/a.ts:3` | needs an API\r\nDISPUTE | src/a.ts:3 | fine\r\nDISPUTE | src/b.ts:4 | awaited\r\n";
     assert.deepEqual(fixResults([a, b, c], text), { fixed: [c], unfixed: [a], disputed: [b], notes: ["- unfixed | `src/a.ts:3` | needs an API", "- dispute | src/a.ts:3 | fine", "- dispute | src/b.ts:4 | awaited"] });
   });
+
+  it("findings of one place are disputed only with a DISPUTE line for each, else one of them was fixed", () => {
+    const [a, b] = ["- important | - | x", "- important | - | y"];
+    assert.deepEqual(fixResults([a, b], "DISPUTE | - | y holds\n"), { fixed: [a, b], unfixed: [], disputed: [], notes: ["- dispute | - | y holds"] });
+    assert.deepEqual(fixResults([a, b], "DISPUTE | - | x holds\nDISPUTE | - | y holds\n").disputed, [a, b]);
+  });
 });

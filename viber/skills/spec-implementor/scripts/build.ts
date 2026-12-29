@@ -580,7 +580,9 @@
  *                       coder returned <word>`; on `DONE` a finding whose
  *                       place a `DISPUTE | <place> | <proof>` line of
  *                       notes/final-fix.md names stands under `not fixed,
- *                       disputed by the coder` and leaves the register, one
+ *                       disputed by the coder` and leaves the register (with
+ *                       fewer such lines than findings of that place, all of
+ *                       them count as fixed), one
  *                       whose place an `UNFIXED | <place> | <reason>` line
  *                       names (it wins over a `DISPUTE` of the same place)
  *                       under `not fixed, left by the coder`, and

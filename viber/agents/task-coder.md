@@ -46,7 +46,7 @@ With `fix:` the work is in the tree.
 
 - Fix every finding at its place, and change nothing no finding names.
 - Fix against the `DoD.<k>`, `R<n>` or `D<n>` the finding cites, not against its last field alone. A `code-review` line cites none: fix the problem it states.
-- A finding that code you read or a command you ran proves wrong: leave the code, and append to `notes:` one line `DISPUTE | <the finding's place> | <the proof>`.
+- A finding that code you read or a command you ran proves wrong: leave the code, and append to `notes:` one line `DISPUTE | <the finding's place> | <the proof>`, one for each finding, also of a shared place.
 - With `spec:` and no `base:`, a finding you leave standing for any other reason: append to `notes:` one line `UNFIXED | <the finding's place> | <the reason>`, and remove it once you fixed the finding. A finding neither line names counts as fixed.
 - With `task:` run `Verify` after the fixes. With `spec:` run the tests the findings name. Both by `## Test runs`.
 - With `base:`, before repairing a failure judge it, in doubt it is new and is repaired:

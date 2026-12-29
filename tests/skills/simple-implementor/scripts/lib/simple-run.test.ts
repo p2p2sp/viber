@@ -1171,6 +1171,18 @@ describe("runSimple, what the run leaves unresolved", () => {
     assert.equal(texts(fs).phases, built("test | The first try of the final test run did not finish. a.test.ts fails | from P1", "stopped | tests | from P1"));
   });
 
+  it("the user stops the second try of the fix: the tests its first try left broken stay known beside the findings", () => {
+    const { fs, call } = atReview();
+    call("review.3", "FOUND", "4 2");
+    fs.writeText(`${DIR}/blocked/fix.md`, "b.test.ts fails\n");
+    call("fix.4", "BLOCKED");
+    const end = toEnd(call, call("fix.5", "STOPPED").stdout);
+    const { outcome, phases } = texts(fs);
+    assert.ok(outcome.includes("- tests | The first try of the fix of the findings did not finish.\n  b.test.ts fails\n"));
+    assert.equal(phases, built(A_LEFT, B_LEFT, "test | The first try of the fix of the findings did not finish. b.test.ts fails | from P1"));
+    assert.match(end, /\nThe first try of the fix of the findings did not finish\.\nb\.test\.ts fails\n/);
+  });
+
   it("a stage that did not finish and no phases file: one is created with the phase unbuilt, named in the outcome and committed with it", () => {
     const { fs, git, call } = run();
     call("start", "r1");

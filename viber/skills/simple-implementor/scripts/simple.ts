@@ -475,7 +475,8 @@
  *              no numbers, so no finding was fixed. Review file: <review
  *              file>` (once the review returned);
  *              `The fix of the findings did not finish after a second try.`
- *              and its reason as above;
+ *              and its reason as above (`The first try of the fix of the
+ *              findings did not finish.` when the user stopped the second);
  *              the writers' lines, in the order their returns came, <name>
  *              `memory` or `rules`:
  *                `- memory | suggested for the root CLAUDE.md:` then each
@@ -599,7 +600,8 @@
  *                       fixed, left by the coder` (its place named by a line
  *                       `UNFIXED | <place> | <reason>` of the report file of the
  *                       fix that returned DONE), `not fixed, disputed by the
- *                       coder` (by a line `DISPUTE | <place> | <proof>`; the
+ *                       coder` (by a line `DISPUTE | <place> | <proof>`, one
+ *                       for each finding of that place, else they count as fixed; the
  *                       finding leaves the register), `not fixed, stopped by the
  *                       user`, `not fixed, the coder returned <word>` or `not
  *                       fixed, the review returned no numbers`; each such line as
@@ -620,7 +622,8 @@
  *                       counted and its file does not hold readable); `test`, a
  *                       final test run that did not finish, with its reason,
  *                       unless a fix returned DONE after it, and a fix that did
- *                       not; `stopped`, the final test run, a writer, the
+ *                       not, the first try of either too when the user stopped
+ *                       the second; `stopped`, the final test run, a writer, the
  *                       check-writer or an extension the user stopped. Never a
  *                       disputed finding or a judged failure.
  *              stopped: a stage coder's `STOPPED` is a step that did not

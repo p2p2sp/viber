@@ -993,9 +993,11 @@ function stoppedAndGoOn(ctx: Ctx): void {
   const { state } = ctx;
   const note = state.step === "tests" ? TESTS_STOP : FIX_STOP;
   // What a first try could not settle stays known, though the user stopped the second.
-  const reason = state.step === "tests" && state.tries > 0 ? lines(ctx.fs.readText(blockedFile(ctx))) : [];
-  if (reason.length > 0) state.testsFailed = ["The first try of the final test run did not finish.", ...reason];
-  if (state.step === "fix") leaveFindings(ctx, "not fixed, stopped by the user");
+  const reason = state.tries > 0 ? lines(ctx.fs.readText(blockedFile(ctx))) : [];
+  if (state.step === "fix") {
+    if (reason.length > 0) state.fixFailed = ["The first try of the fix of the findings did not finish.", ...reason];
+    leaveFindings(ctx, "not fixed, stopped by the user");
+  } else if (reason.length > 0) state.testsFailed = ["The first try of the final test run did not finish.", ...reason];
   state.stops = [...(state.stops ?? []), note];
   state.notes.push(note);
   state.tries = 0;
