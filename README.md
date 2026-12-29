@@ -34,7 +34,7 @@ Not every change needs a spec. When the interview ends, you pick the path:
 
 ### It splits a big change into parts
 
-When the interview settles more than 10 required behaviours, viber proposes splitting the change into parts of at most 10 each. Each part is a vertical slice: once it is built, the project builds, the tests of the change pass and at least one new behaviour can be seen. Only the current part gets a spec or a short plan. Every part is recorded once, in the change's `phases.md`, and the spec, the plan and each `outcome.md` point to it; a build closed in full marks its part `(built)` there. Each part has its own directory (`P1/`, `P2/` and on) beside that file, holding its spec, its outcome and its QA documents. While a part is left, the build ends with `/viber:intent <path of outcome.md>`, which you run in a new session to plan the next part: its own interview, its own choice of Spec > Plan > Build or Short plan > Build. Build now is not offered for a split change.
+When the interview settles more than 10 required behaviours, viber proposes splitting the change into parts of at most 10 each. Each part is a vertical slice: once it is built, the project builds, the tests of the change pass and at least one new behaviour can be seen. Only the current part gets a spec or a short plan. Every part is recorded once, in the change's `phases.md`, and the spec, the plan and each `outcome.md` point to it; a build closed in full marks its part `(built)` there. Each part has its own directory (`P1/`, `P2/` and on) beside that file, holding its understanding, its spec, its outcome and its QA documents. While a part is left, the build ends with `/viber:intent <path of outcome.md>`, which you run in a new session to plan the next part: its own interview, its own choice of Spec > Plan > Build or Short plan > Build. Build now is not offered for a split change.
 
 ### It runs without you
 
@@ -59,7 +59,7 @@ The full path, step by step:
 | | You | viber |
 | --- | --- | --- |
 | 1. Describe | Say what you want with `/viber:intent`, or report a bug with `/viber:fixer` | Asks a few questions at a time, each with options and its recommendation |
-| 2. Confirm | Confirm the understanding, then the spec | Writes the spec from what you settled, checks it with a script and has an agent review it |
+| 2. Confirm | Confirm the understanding, then the spec | Saves the understanding as `understanding.md` in the change's directory and, when the change resolves a GitHub issue, posts it there as one comment, which it edits when you settle something later. Writes the spec from what you settled, checks it with a script and has an agent review it |
 | 3. Approve | Read the plan and say yes | Maps your code and tests, writes the tasks and has the plan reviewed before you see it |
 | 4. Build | Nothing. Go do something else | Builds task by task, reviews and commits each one, reviews the whole build, runs a final test run of the tests it touched and of your project's checks, and lints the changed files |
 | 5. Learn | Nothing | Updates the project memory and rules, writes the summary and closes the run |

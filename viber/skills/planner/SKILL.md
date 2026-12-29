@@ -1,7 +1,7 @@
 ---
 name: planner
 description: Run only by the spec skill.
-allowed-tools: Agent, SendMessage, AskUserQuestion, EnterPlanMode, ExitPlanMode, Bash(${CLAUDE_SKILL_DIR}/scripts/plan.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/spec/scripts/spec-check.sh:*)
+allowed-tools: Agent, SendMessage, AskUserQuestion, EnterPlanMode, ExitPlanMode, Bash(${CLAUDE_SKILL_DIR}/scripts/plan.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/spec/scripts/spec-check.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/intent/scripts/understanding.sh:*)
 ---
 
 # planner
@@ -16,6 +16,14 @@ Turn the spec at `$ARGUMENTS` into a checked, reviewed plan. Agents map the code
   - when the message fails or its result holds no `DRAFT:` line.
 - `<draft>` is the path of the writer's last `DRAFT:` line, `<code-map>` and `<tests-map>` those of each mapper's last `MAP:` line: in plan mode an agent writes to a file of its own.
 - A dispatch that fails or returns without its line (`MAP:`, `ADR:`, `DRAFT:`, `SPEC:`, `VERDICT:`): dispatch it once more with the same lines, asking the user nothing. A second one: name the agent to the user and stop.
+
+## Understanding
+
+Only when this change's interview printed an `Understanding: <path>` line. After each user decision below, run `"${CLAUDE_PLUGIN_ROOT}/skills/intent/scripts/understanding.sh" add "<path>" "<decision>" "<issue>" ...`: `<path>` that of the line, `<decision>` one self-contained sentence in the conversation's language, each `"` and backtick in it written as `'`, a `\` put before each `$` and `\`, then each issue the change resolves, none with none. An `ERROR` line: tell the user in one line and go on, never retry.
+
+- An answer to the Conflict question other than "Keep the spec".
+- An answer to an `OPEN:` line.
+- A change the user asked for when rejecting the plan.
 
 ## 1. Map
 

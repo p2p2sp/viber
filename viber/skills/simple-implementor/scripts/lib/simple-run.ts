@@ -254,6 +254,9 @@ export const mockupOf = (text: string): string | null => factOf(text, "Mockup");
 /** The plan's `Phases:` line (the phases file of a later phase or a run of gaps), as factOf reads it. */
 export const phasesLineOf = (text: string): string | null => factOf(text, "Phases");
 
+/** The plan's `Understanding:` line (the understanding.md the interview wrote), as factOf reads it. */
+export const understandingOf = (text: string): string | null => factOf(text, "Understanding");
+
 /** The plan's `Gaps of:` line (the title of the outcome a run of gaps started from), as factOf reads it. */
 export const gapsOf = (text: string): string | null => factOf(text, "Gaps of");
 
@@ -299,12 +302,12 @@ function writeOutcome(ctx: Ctx): void {
   if (text !== null) ctx.fs.writeText(`${ctx.root}/${prototypeOf(state.outcome)}`, text);
 }
 
-/** The run's own files of the close that exist: the outcome and its prototype.html, then the phases file when it differs from HEAD and is none of `before`. */
+/** The run's own files of the close that exist: the outcome and its prototype.html, the understanding when it differs from HEAD, then the phases file when it differs from HEAD and is none of `before`. */
 function outcomeFiles(ctx: Ctx, dirty: string[]): string[] {
-  const { outcome, phases, before } = ctx.state;
+  const { outcome, phases, before, understanding } = ctx.state;
   if (outcome === undefined) return [];
   const shared = phases !== undefined && phases !== null && dirty.includes(phases) && !before.includes(phases) ? [phases] : [];
-  return [...[outcome, prototypeOf(outcome)].filter((path) => ctx.fs.exists(`${ctx.root}/${path}`)), ...shared];
+  return [...[outcome, prototypeOf(outcome)].filter((path) => ctx.fs.exists(`${ctx.root}/${path}`)), ...(understanding !== undefined && dirty.includes(understanding) ? [understanding] : []), ...shared];
 }
 
 /**
@@ -827,7 +830,7 @@ function commitStep(ctx: Ctx): void {
   else sendCommit(ctx, paths);
 }
 
-/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work and the register, and of the outcome with its prototype.html. No such file: the end. */
+/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work and the register, and of the outcome with its prototype.html and understanding.md. No such file: the end. */
 function commitWriters(ctx: Ctx): void {
   ctx.state.step = "commit";
   const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
@@ -980,18 +983,19 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
       },
     };
     const specifications = directoriesOf(fs.readText(configPath(root))).specifications;
-    const place = phasePlace({ phases: phasesLineOf(text), gapsOf: gapsOf(text), text, goals: stages.map((stage) => stage.goal) }, root, specifications, changeName(stages[0].goal, now()), phaseFs);
+    const place = phasePlace({ phases: phasesLineOf(text), gapsOf: gapsOf(text), understanding: understandingOf(text), text, goals: stages.map((stage) => stage.goal) }, root, specifications, changeName(stages[0].goal, now()), phaseFs);
     if (place.kind === "refused") return refuse(place.message);
     // No resume: a start clears what an earlier run of this session left.
     fs.remove(dir);
     fs.remove(review);
     if (mockupText !== null && !fs.writeText(mockupFile(dir), mockupText)) return refuse(`simple.sh: cannot write ${mockupFile(dir)}`);
-    // The plan's failing test is the run's own: left out of `before`, the commit of its stage takes it.
+    // The plan's failing test and understanding are the run's own: left out of `before`, the commit of the test's stage and that of the outcome take them.
     const test = testOf(text);
-    state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test), base, now().toISOString());
+    state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test && path !== place.understanding), base, now().toISOString());
     state.record = record;
     state.phaseDir = `${place.change}/${place.dir}`;
     state.phases = place.phases;
+    if (place.understanding !== null) state.understanding = place.understanding;
     // Written after `before` is read: the phases file the run writes is the run's, taken by the commit of the first stage.
     if (place.write !== null && place.phases !== null && !fs.writeText(`${root}/${place.phases}`, place.write)) return refuse(`simple.sh: cannot write ${root}/${place.phases}`);
     // The plan's failing test heads the changed list: the final test run runs it whether or not a stage edits it.

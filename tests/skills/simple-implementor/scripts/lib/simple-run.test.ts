@@ -944,6 +944,53 @@ describe("runSimple", () => {
     assert.equal(state(fs).phaseDir, `${CHANGE}/P2-2`);
   });
 
+  it("an Understanding line: the run writes beside that file, none of before, and commits it with the outcome", () => {
+    const file = `${CHANGE}/P1/understanding.md`;
+    const { fs, git, call } = later(`Understanding: ${ROOT}/${file}\n\n## Phases\n\n### P1 - One\n\n## 1. First\n`, [file], { [file]: "u" });
+    git.dirtyPaths.push(file, "mine.ts");
+    call("start", "r1");
+    assert.deepEqual(state(fs).before, ["mine.ts"]);
+    assert.equal(fs.readText(`${ROOT}/${CHANGE}/phases.md`), "### P1 - One\n");
+    assert.match(call("stage1.1", "DONE").stdout, /id: tests\.2\n/);
+    call("tests.2", "DONE");
+    call("review.3", "FOUND", "0 0");
+    assert.equal(call("finalize.4", "DONE").stdout.split("\n").at(-2), `${CHANGE}/P1/outcome.md ${file}`);
+  });
+
+  it("an Understanding line beside a Phases line: its directory, no retry one for the file alone", () => {
+    const file = `${CHANGE}/P2/understanding.md`;
+    const disk = { [file]: "u", [`${CHANGE}/phases.md`]: "### P1 - One (built)\n### P2 - Two\n" };
+    const { fs, call } = later(`Phases: ${CHANGE}/phases.md\nUnderstanding: ${file}\n\n## 1. First\n`, [file], disk);
+    call("start", "r1");
+    assert.equal(state(fs).phaseDir, `${CHANGE}/P2`);
+  });
+
+  it("an Understanding line of a phase already closed, the plan run again: the directory chosen as without the line", () => {
+    const file = `${CHANGE}/P2/understanding.md`;
+    const disk = { [file]: "u", [`${CHANGE}/P2/outcome.md`]: "o", [`${CHANGE}/phases.md`]: "### P1 - One (built)\n### P2 - Two\n" };
+    const again = later(`Phases: ${CHANGE}/phases.md\nUnderstanding: ${file}\n\n## 1. First\n`, [file], disk);
+    again.call("start", "r1");
+    assert.equal(state(again.fs).phaseDir, `${CHANGE}/P2-2`);
+    assert.equal(state(again.fs).understanding, undefined);
+    const fresh = later(`Understanding: ${file}\n\n## 1. First\n`, [file], disk);
+    fresh.call("start", "r1");
+    assert.equal(`${state(fresh.fs).phaseDir}/outcome.md`, OUTCOME);
+  });
+
+  it("an Understanding line refused: unreadable, in no phase directory, in another change than the phases file, an open run", () => {
+    const refusal = (plan: string, disk: Record<string, string>): string => {
+      const { fs, call } = later(`${plan}\n\n## 1. First\n`, Object.keys(disk), disk);
+      const done = call("start", "r1");
+      assert.deepEqual({ stdout: done.stdout, exit: done.exit, state: state(fs) }, { stdout: "", exit: 2, state: null });
+      return done.stderr;
+    };
+    const file = `${CHANGE}/P1/understanding.md`;
+    assert.equal(refusal(`Understanding: ${file}`, {}), `cannot read the understanding: ${file}\n`);
+    assert.equal(refusal("Understanding: docs/understanding.md", { "docs/understanding.md": "u" }), "the understanding lies in no phase directory of a change: docs/understanding.md\n");
+    assert.equal(refusal(`Understanding: ${file}\nPhases: docs/specs/d/phases.md`, { [file]: "u", "docs/specs/d/phases.md": "### P1 - One\n" }), `the understanding lies in another change than the phases file: ${file}\n`);
+    assert.equal(refusal(`Understanding: ${file}`, { [file]: "u", [`${CHANGE}/P1/work/state.json`]: "{}" }), `the run is still open: ${CHANGE}/P1/outcome.md\n`);
+  });
+
   it("a run whose step did not finish marks no phase and ends on the intent command", () => {
     const failed = run();
     failed.fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n### P2 - Two\n\n## 1. First\n");

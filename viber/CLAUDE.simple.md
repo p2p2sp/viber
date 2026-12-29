@@ -3,7 +3,8 @@
 - Call `start`, blocks `TASKS`, `DISPATCH:`, `SKILL:`, `WAIT`, `END`, body labels, return words: header of `simple.ts`, `simple-run.ts`, simple-implementor skill, the agents.
 - A `simple-coder` label or return line: `simple-run.ts` and the implementor skill.
 - `## Unfinished`: `simple-run.ts`, header of `simple.ts`, `finalizer`, `memory-editor`.
-- Plan lines `Assumed:`, `Mockup:`, `Phases:`, `Gaps of:`, `Test:`, `## <n>. <goal>`, `Files:`: simple-plan skill, header of `simple.ts`, `simple-run.ts`, `simple-stages.ts`; the ones they name also `simple-reviewer`, `simple-coder`.
+- Plan lines `Assumed:`, `Mockup:`, `Understanding:`, `Phases:`, `Gaps of:`, `Test:`, `## <n>. <goal>`, `Files:`: simple-plan skill, header of `simple.ts`, `simple-run.ts`, `simple-stages.ts`; the ones they name also `simple-reviewer`, `simple-coder`.
+- `Understanding:` places the run in that file's phase directory and commits it with the outcome (Simple: `simple-phases.ts`, `outcomeFiles`); Direct takes the path as the last argument of `start` and commits it on `done`.
 - `DEVIATION:`: `simple-coder`, implementor skill, `memory-writer`; `deviations:` also `finalizer`, `simple-run.ts`.
 - `plan:`, `report:`, `VERDICT:`, `REVIEW:`, the findings' shape: simple-plan skill, `simple-reviewer`. The skill reads that report, so its content is a contract too.
 - The final test run also runs all checks when their runner is installed: asked for by `TEST_RUN_GOAL`, which names the condition, so no script looks for the runner. The lint of the changed files likewise: it depends only on the lint command of the root `CLAUDE.md`.

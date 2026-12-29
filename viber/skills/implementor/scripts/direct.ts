@@ -8,7 +8,7 @@
  * agents changed, whether the commit was made.
  *
  * Contract:
- *   argv   : <session-id> start <record-id>
+ *   argv   : <session-id> start <record-id> [<understanding>]
  *            <session-id> done [<FILES> [BLOCKED] [checks=<paths>]
  *                 ["OUTDATED | <check id> | <reason>"...] [<issue>...]]
  *            <session-id> committed
@@ -22,6 +22,10 @@
  *                           which the PostToolUse hook on Edit, Write and
  *                           NotebookEdit appends to. `start` begins it anew,
  *                           every `END` closes it.
+ *            <understanding> : the understanding.md the interview wrote,
+ *                           absolute or relative to the root: left out of
+ *                           `before`, a path of the run from there on, so
+ *                           `done` hands it to the commit skill.
  *            done         : the build ended: every stage and the final test
  *                           run returned `DONE`, or a dispatch returned
  *                           `BLOCKED` twice. What it left is committed either
@@ -68,7 +72,7 @@
  *            <dir>/state.json : `before` (the repo-relative paths that differed
  *                      from HEAD at `start`: the user's own files), the
  *                      reported paths, `record` (<record-id>), the recorded
- *                      paths at `done`, `checks` (a note per check restored),
+ *                      paths at `done`, the optional `understanding`, `checks` (a note per check restored),
  *                      the optional `outdated` (`{ check, reason }` per check
  *                      reported as outdated; a second `done` adds to it),
  *                      the paths handed to the commit skill, HEAD at that
@@ -87,8 +91,9 @@
  *              SKILL: viber:commit
  *              <one line: the arguments of the skill, verbatim>
  *            its line: the run's paths, separated by spaces: every path that
- *            differs from HEAD, is none of `before`, and the record holds or
- *            <FILES> names, and is no check git could not restore. A path
+ *            differs from HEAD, is none of `before`, and the record holds,
+ *            <FILES> names or is the understanding, and is no check git could
+ *            not restore. A path
  *            holding a blank, a comma or an apostrophe is left out: the commit
  *            skill cannot read it in a list. Every other path stays in the
  *            tree, untouched.

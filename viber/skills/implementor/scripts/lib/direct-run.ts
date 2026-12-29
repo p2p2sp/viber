@@ -9,13 +9,13 @@
 import { CHECKS_DIR, isGuarded, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
-import { changePaths, commitLine, leftLines, pathsOf, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+import { changePaths, commitLine, leftLines, pathsOf, repoPath, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { buildTimeLine } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 
-const USAGE = ["usage: direct.sh <session-id> start <record-id>", "       direct.sh <session-id> done [<FILES> [BLOCKED] [checks=<paths>] [<OUTDATED line>...] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
+const USAGE = ["usage: direct.sh <session-id> start <record-id> [<understanding>]", "       direct.sh <session-id> done [<FILES> [BLOCKED] [checks=<paths>] [<OUTDATED line>...] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
 
 export interface Result {
   stdout: string;
@@ -35,6 +35,8 @@ interface State {
   before: string[] | null;
   /** The session id keying the record of written files (`${CLAUDE_SESSION_ID}`). Absent in a state of an older version: no record. */
   record?: string;
+  /** The repo-relative understanding.md of the build, a path of the run. Absent with none. */
+  understanding?: string;
   /** The paths of the FILES value of `done`. */
   reported: string[];
   /** The paths the record held at `done`. */
@@ -68,7 +70,7 @@ const print = (...out: string[]): Result => ({ stdout: `${out.join("\n")}\n`, st
 export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, tree, now = () => new Date() } = ports;
   const word = argv[1] ?? "";
-  if (!["start", "done", "committed"].includes(word) || (word === "start" ? argv.length !== 3 : word !== "done" && argv.length > 2)) return refuse(USAGE);
+  if (!["start", "done", "committed"].includes(word) || (word === "start" ? argv.length !== 3 && argv.length !== 4 : word !== "done" && argv.length > 2)) return refuse(USAGE);
   const session = argv[0].trim();
   if (!/^[A-Za-z0-9._-]+$/.test(session) || /^\.+$/.test(session)) return refuse(`direct.sh: ${argv[0]} is no session id`);
   const record = word === "start" ? argv[2].trim() : "";
@@ -81,8 +83,9 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
 
   if (word === "start") {
     // No resume: a start replaces what an earlier build of this session kept.
-    const before = git.head(root) === null ? null : dirty();
-    const state: State = { before, record, reported: [], paths: [], head: "", started: now().toISOString() };
+    const understanding = repoPath(root, argv[3] ?? "");
+    const before = git.head(root) === null ? null : dirty().filter((path) => path !== understanding);
+    const state: State = { before, record, reported: [], paths: [], head: "", started: now().toISOString(), ...(understanding === null ? {} : { understanding }) };
     if (!save(state)) return unsaved();
     // Begun anew: a record a run left open with no END counts for nothing.
     return openRecord(fs, root, record) ? print("STARTED") : refuse(`direct.sh: cannot write ${recordFile(root, record)}`);
@@ -96,6 +99,7 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   }
   if (state === null) return refuse(`direct.sh: no build of this session: call 'direct.sh <session-id> start' first`);
   const { before } = state;
+  const kept = state.understanding === undefined ? [] : [state.understanding];
   const time = buildTimeLine(state.started, now());
   // Every END closes the record: the hook then records nothing more for the session.
   const close = (): void => {
@@ -112,7 +116,7 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   const hint = (): string[] => (state.blocked === true ? [] : hintLines(fs.readText(configPath(root)), git.branch(root), state.issues ?? []));
   const end = (made: string): Result => {
     close();
-    const own = [...state.reported, ...(state.recorded ?? [])];
+    const own = [...state.reported, ...(state.recorded ?? []), ...kept];
     const checks = restoreSentences(state.checks ?? [], runDirty(git.dirty(root, [CHECKS_DIR])));
     return print("END", ...time, ...checks, ...outdatedSentences(outdated), made, ...leftLines(dirty(), before, own, state.paths, "written by no agent of this run"), ...hint());
   };
@@ -128,8 +132,8 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   const exempt = [...before, ...pathsOf(root, named.join(","))];
   // A second `done` of one build keeps the notes of the first.
   state.checks = [...new Set([...(state.checks ?? []), ...restoreNotes(restoreToHead(git, root, exempt))])];
-  // Only the paths of the run's agents: the hook recorded it or a FILES: value names it. Never a check git could not restore.
-  state.paths = changePaths(dirty(), before, [...state.reported, ...state.recorded]).filter((path) => !isGuarded(path, exempt));
+  // Only the paths of the run's agents: the hook recorded it, a FILES: value names it or it is the understanding. Never a check git could not restore.
+  state.paths = changePaths(dirty(), before, [...state.reported, ...state.recorded, ...kept]).filter((path) => !isGuarded(path, exempt));
   state.head = git.head(root) ?? "";
   if (!save(state)) return unsaved();
   return state.paths.length === 0 ? end("Nothing to commit.") : print("SKILL: viber:commit", state.paths.join(" "));

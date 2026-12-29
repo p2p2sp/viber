@@ -1,7 +1,7 @@
 ---
 name: intent
 description: Planning interview. When a change looks like it needs a plan and no confirmed interview or fixer diagnosis is in context, only suggest it, in one line; invoke it once the user agrees or asks to plan, design or be interviewed. Not for a change asked for directly.
-allowed-tools: Read, Grep, Glob, WebSearch, WebFetch, Agent, AskUserQuestion, Skill, Bash(${CLAUDE_PLUGIN_ROOT}/skills/branch/scripts/branch.sh:*)
+allowed-tools: Read, Grep, Glob, WebSearch, WebFetch, Agent, AskUserQuestion, Skill, Bash(${CLAUDE_PLUGIN_ROOT}/skills/branch/scripts/branch.sh:*), Write(./docs/**), Bash(${CLAUDE_PLUGIN_ROOT}/skills/spec/scripts/spec-paths.sh:*), Bash(${CLAUDE_SKILL_DIR}/scripts/understanding.sh:*)
 ---
 
 # Intent
@@ -53,7 +53,7 @@ Format (never more than 3 options):
 
 ## Done
 
-The interview ends when the frontier is empty: every branch of the tree visited, no exploration still running, nothing silently assumed. Then print the shared understanding whole as message text and, after it, ask the user to confirm it through one `AskUserQuestion` call, every field in the conversation's language. No field of the call holds the understanding or a summary of it: `question` is the fixed sentence of the format.
+The interview ends when the frontier is empty: every branch of the tree visited, no exploration still running, nothing silently assumed. Then print the shared understanding whole as message text and, after it, ask the user to confirm it through one `AskUserQuestion` call, every field in the conversation's language. No field of the call holds the understanding or a summary of it: `question` is the fixed sentence of the format. The understanding may be posted to an issue: every path in it repo-relative, every `@name` in backticks.
 
 ## Parts
 
@@ -86,9 +86,18 @@ options:
     description: "Build an HTML mockup of <the UI part> first, then return to this question"
 ```
 
-For Spec -> Plan -> Build, Short plan -> Build and Build now, first read `${CLAUDE_PLUGIN_ROOT}/skills/branch/references/before-build.md` whole and follow it. Its `<branch.sh>` is `"${CLAUDE_PLUGIN_ROOT}/skills/branch/scripts/branch.sh"`, run as one literal Bash line.
+For Spec -> Plan -> Build, Short plan -> Build and Build now, first read `${CLAUDE_PLUGIN_ROOT}/skills/branch/references/before-build.md` whole and follow it. Its `<branch.sh>` is `"${CLAUDE_PLUGIN_ROOT}/skills/branch/scripts/branch.sh"`, run as one literal Bash line. Unless it ended on `End`, then do Understanding file, and only then start the path. A path taken without asking counts as the confirmation.
 
 - Spec -> Plan -> Build: then invoke the `viber:spec` skill.
 - Short plan -> Build: then invoke the `viber:simple-plan` skill.
 - Build now: then invoke the `viber:implementor` skill.
 - Prototype: invoke the `viber:ui-prototype` skill; the path question comes back after it.
+
+## Understanding file
+
+Ask the user nothing here.
+
+1. Run `"${CLAUDE_PLUGIN_ROOT}/skills/spec/scripts/spec-paths.sh" <slug>`, the slug being 2-4 lowercase words joined by hyphens, `--split` after it with parts. An interview started from an `outcome.md`: `"${CLAUDE_PLUGIN_ROOT}/skills/spec/scripts/spec-paths.sh" --next "<outcome path>"` instead. A refusal: show it to the user and stop.
+2. `Write` the confirmed understanding, verbatim as last printed, to the path of its `understanding:` line.
+3. Only when the change resolves an issue, named in the conversation or by the `Issue:` line of the `outcome.md`: run `"${CLAUDE_SKILL_DIR}/scripts/understanding.sh" post "<that path>" "<issue>" ...`, every such issue as `#<n>` or its link, never one mentioned only as context. An `ERROR` line: tell the user in one line and go on, never retry.
+4. Print the line `Understanding: <that path>`.

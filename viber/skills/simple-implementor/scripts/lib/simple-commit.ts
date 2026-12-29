@@ -23,6 +23,12 @@ export function pathsOf(root: string, files: string): string[] {
   return out;
 }
 
+/** One path as handed over, a comma in it kept: `\` turned to `/`, a leading `./` cut, an absolute one made repo-relative; null for one outside the root or an empty one. */
+export function repoPath(root: string, raw: string): string | null {
+  const path = raw.trim().replaceAll("\\", "/").replace(/^\.\//, "");
+  return isAbsolutePath(path) ? relativeTo(root, path) : path === "" ? null : path;
+}
+
 /** What git gave as differing from HEAD, as the close reads it: `\` turned to `/`, none under .temp/. */
 export const runDirty = (dirty: string[]): string[] => dirty.map((path) => path.replaceAll("\\", "/")).filter((path) => !inTemp(path));
 

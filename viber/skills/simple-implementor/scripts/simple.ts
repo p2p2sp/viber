@@ -35,6 +35,9 @@
  *                           read as `Mockup:` is; see phase), a `Gaps of:
  *                           <title>` line is (the title of the outcome a run
  *                           of gaps started from, with `Phases:` only; see
+ *                           phase), an `Understanding: <path>` line is (the
+ *                           understanding.md the interview wrote, absolute or
+ *                           relative to the root, read as `Mockup:` is; see
  *                           phase); then, on a plan with no `Phases:` line,
  *                           optionally a `## Phases` section (a change split
  *                           into phases: the shared facts, then its phases as
@@ -92,6 +95,16 @@
  *                           `P<n>` for the first heading without ` (built)`
  *                           (none: as for the phase of gaps), `P<n>-<k>`
  *                           with the lowest free k >= 2 while `P<n>` exists.
+ *                           An `Understanding:` line: the run writes into the
+ *                           phase directory of that file instead, and the file
+ *                           is left out of `before`, unless the directory
+ *                           holds an `outcome.md` already: chosen as above.
+ *                           The start fails with `cannot read the
+ *                           understanding: <path>`, with `the understanding
+ *                           lies in no phase directory of a change: <path>`,
+ *                           with `the understanding lies in another change
+ *                           than the phases file: <path>`, and on an open run
+ *                           of its change as above.
  *                           The phases file the start writes is written
  *                           after `before` is read: a path of the run.
  *            <id>         : the `id:` of the block that sent the return.
@@ -146,6 +159,7 @@
  *                      id; a state without it reads no record), `phaseDir`
  *                      and `phases` (the run's phase directory and the
  *                      change's phases file, repo-relative, see phase), the
+ *                      optional `understanding` (see phase), the
  *                      optional `outdated` (see outdated), the optional
  *                      `findings` (see register), the optional
  *                      `checks` and the `ruling` of an `outdated` entry (see
@@ -765,7 +779,8 @@
  *                       run wrote (see protect), then the check-writer's and the
  *                       register (see settle, register), then the paths
  *                       the extensions reported that differ from HEAD, then
- *                       the outcome and its prototype.html, then the phases
+ *                       the outcome and its prototype.html, the
+ *                       understanding when it differs from HEAD, then the phases
  *                       file when it differs from HEAD. A path holding
  *                       a blank, a comma or an apostrophe is in none: the
  *                       commit skill cannot read it in a list. The script never reads what the skill

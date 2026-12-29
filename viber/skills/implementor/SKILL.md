@@ -49,7 +49,7 @@ After the last stage returned `DONE`:
 ## Calls
 
 ```
-"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" start "${CLAUDE_SESSION_ID}"
+"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" start "${CLAUDE_SESSION_ID}" ["<understanding>"]
 "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" done "<FILES>" ["BLOCKED"] ["checks=<paths>"] ["OUTDATED | <check id> | <reason>" ...] ["<issue>" ...]
 "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" committed
 ```
@@ -57,6 +57,7 @@ After the last stage returned `DONE`:
 - Run each call as that one line, every argument double-quoted, nothing chained.
 - `<session-id>`: the manifest's `<session-id>`.
 - `start` opens the record of the files this session's agents write, `END` closes it: `done` hands `viber:commit` only the paths it holds or a `FILES:` value names, and `END` names the rest as written by no agent of this run.
+- `"<understanding>"`: the path of the last `Understanding: <path>` line of the conversation, so `done` commits that file; left out with none.
 - `<FILES>`: the `FILES:` value of every return of this build, joined with commas; an empty `""` when no return named a file and another argument follows.
 - `"BLOCKED"`: only when a stage or the final test run returned `BLOCKED` twice (Stages step 3), right after `<FILES>`; otherwise leave it out.
 - `"checks=<paths>"`: the files under `.claude/checks/` the conversation settled to create, change or delete, each by its full repo-relative path, joined with commas in this one argument; leave it out when it named none. `done` puts every other check the build changed back to HEAD, and `END` names it: never add a check only a coder return names.

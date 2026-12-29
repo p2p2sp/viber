@@ -5,6 +5,9 @@
 ## Spec and phases
 
 - `### P<n> - <title>`, ` (built)`, `Phases:`, `Gaps of:`: `spec-template.md`, `spec-check.sh`, `spec-writer`, `spec-reviewer`, `memory-writer`, `rules-writer`, `memory-editor`, spec, simple-plan and intent skills, `phase-dir.ts`, `plan-split.ts`, headers and `lib/` of `build.ts` and `simple.ts`.
+- `understanding.md`, line `Understanding: <path>`, `understanding:` and `--at` of `spec-paths.sh`: intent, spec, planner, simple-plan and implementor skills, `simple-reviewer`, `simple-phases.ts`, `direct-run.ts`, headers of `simple.ts`, `direct.ts` and `understanding.ts`.
+- `understanding.sh add` call and its triggers: spec, planner and simple-plan skills. A script appends, not `Edit`: answers fall in plan mode too.
+- Marker `<!-- viber:understanding <path> -->`: `understanding-run.ts`, header of `understanding.ts`. Changing it orphans every posted comment.
 - `## Code` lines, sub-items `R<n>.<k>`: `spec-template.md`, `spec-check.sh`, `spec-writer`, `spec-reviewer`, `lens-code.md`; the sub-items also `plan-mapper`, `plan-writer`, `plan-reviewer`, `plan-parse.ts`, `plan-check.ts`, header.
 - The phases file is no work of a plan: `lens-code.md`, `plan-writer`, `plan-reviewer`, `phaseOnly` (`plan-check.ts`).
 

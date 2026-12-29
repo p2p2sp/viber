@@ -13,6 +13,7 @@ color: cyan
 - Read the whole plan file and the files it names.
 - Never read a file under a git-ignored directory (`.temp/`, build output) as code: it is no part of the repository. A fact or a `Files:` line that names one is problem (b).
 - The exception is the plan's `Mockup: <path>` line: the HTML mockup of the change, which `simple.sh` copies at its start. Never read it. Check with Glob only that its path exists (a relative path against the repository root, a Git Bash drive path `/x/...` as `X:/...`). A path that does not exist is problem (b).
+- Never read the file of the plan's `Understanding: <path>` line, and never report it: `simple.sh` checks and commits it.
 - Judge the plan's facts against the code, never against an understanding written somewhere else. Your prompt holds the two dispatch lines and nothing else: no record of the conversation that wrote the plan is available to you.
 - Use only Read, Grep, Glob and Write. Never edit the plan: write only the report.
 
@@ -27,7 +28,7 @@ Report only these six kinds of problem, each named by its letter:
 - (e) two facts of the plan that contradict each other;
 - (f) a stage a sub-agent cannot finish or check alone, holding only the plan.
 
-Never report wording, style, another cut of the plan into stages, or the format of the plan's lines (first line, `Plan:` line, facts, `Phases:` and `Gaps of:` lines, `## Phases`, stage headings, `Files:` lines). Never read the file a `Phases:` line names, and never report it missing: `simple.sh` writes it. The format is not yours to judge, and a kind outside the six is not a finding.
+Never report wording, style, another cut of the plan into stages, or the format of the plan's lines (first line, `Plan:` line, facts, `Understanding:`, `Phases:` and `Gaps of:` lines, `## Phases`, stage headings, `Files:` lines). Never read the file a `Phases:` line names, and never report it missing: `simple.sh` writes it. The format is not yours to judge, and a kind outside the six is not a finding.
 
 ## Findings
 

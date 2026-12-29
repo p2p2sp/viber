@@ -6,12 +6,13 @@
  * header of ../simple.ts.
  */
 
-import { firstUnbuilt, gapsPhase, oldPhases, openRun, phaseDirFor, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
+import { firstUnbuilt, gapsPhase, oldPhases, openRun, phaseDirFor, phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { phasesOf } from "../../../spec-implementor/scripts/lib/build-state.ts";
+import { repoPath } from "./simple-commit.ts";
 
-/** The place of a run, every path repo-relative: `phases` null for a change with no phases file; `write` the phases file's new text, null to leave it. */
-export type PhasePlace = { kind: "place"; change: string; dir: string; phases: string | null; write: string | null } | { kind: "refused"; message: string };
+/** The place of a run, every path repo-relative: `phases` null for a change with no phases file; `write` the phases file's new text, null to leave it; `understanding` the plan's understanding when the run writes beside it, else null. */
+export type PhasePlace = { kind: "place"; change: string; dir: string; phases: string | null; write: string | null; understanding: string | null } | { kind: "refused"; message: string };
 
 /** The plan as the choice reads it. */
 export interface PhaseInput {
@@ -19,6 +20,8 @@ export interface PhaseInput {
   phases: string | null;
   /** The value of the plan's `Gaps of:` line (the title of the outcome a run of gaps started from); null with none. */
   gapsOf: string | null;
+  /** The value of the plan's `Understanding:` line; null with none. */
+  understanding: string | null;
   /** The plan's text: its `## Phases` section is the phases file of a new split change. */
   text: string;
   /** The goals of the plan's stages, in order: the first names a new change and a phase of gaps. */
@@ -53,20 +56,40 @@ export function phasesBody(text: string): string | null {
  * `Gaps of:` line and no unbuilt heading, a phase of gaps `### P<n> - <first goal>` (n by gapsPhase) with each goal
  * as a `- ` line is appended, the file made with `### P1 - <Gaps of> (built)` first when missing; the phase directory
  * then by phaseDirFor.
+ * An `Understanding:` line: the run writes into that file's phase directory, unless it holds an `outcome.md` already (the
+ * plan run a second time); refused when the file cannot be read, lies in no phase directory or in another change than
+ * the `Phases:` line's, and while a phase directory of the change holds `work/`.
  */
 export function phasePlace(input: PhaseInput, root: string, specifications: string, name: string, fs: PhaseFs): PhasePlace {
+  const open = (change: string): PhasePlace | null => {
+    const run = openRun(`${root}/${change}`, fs);
+    return run === null ? null : { kind: "refused", message: `the run is still open: ${relativeTo(root, run) ?? run}` };
+  };
+  let own: { change: string; dir: string; path: string } | null = null;
+  if (input.understanding !== null) {
+    const path = repoPath(root, input.understanding);
+    if (path === null || fs.readText(`${root}/${path}`) === null) return { kind: "refused", message: `cannot read the understanding: ${input.understanding}` };
+    const parts = path.split("/");
+    const [change, dir] = [parts.slice(0, -2).join("/"), parts.at(-2) ?? ""];
+    if (change === "" || phaseDirOf(dir) === null) return { kind: "refused", message: `the understanding lies in no phase directory of a change: ${input.understanding}` };
+    if (!fs.exists(`${root}/${change}/${dir}/outcome.md`)) own = { change, dir, path };
+  }
+  const understanding = own?.path ?? null;
   if (input.phases === null) {
-    const change = `docs/${specifications}/${name}`;
+    const change = own?.change ?? `docs/${specifications}/${name}`;
+    const refused = own === null ? null : open(change);
+    if (refused !== null) return refused;
     const body = phasesBody(input.text);
-    return { kind: "place", change, dir: "P1", phases: body === null ? null : `${change}/phases.md`, write: body };
+    return { kind: "place", change, dir: own?.dir ?? "P1", phases: body === null ? null : `${change}/phases.md`, write: body, understanding };
   }
   const named = input.phases.replaceAll("\\", "/").replace(/^\.\//, "");
   const phases = isAbsolutePath(named) ? relativeTo(root, named) : named;
   if (phases === null || !phases.includes("/")) return { kind: "refused", message: `the phases file lies in no change of the repository: ${input.phases}` };
   const change = phases.slice(0, phases.lastIndexOf("/"));
   const absChange = `${root}/${change}`;
-  const open = openRun(absChange, fs);
-  if (open !== null) return { kind: "refused", message: `the run is still open: ${relativeTo(root, open) ?? open}` };
+  if (own !== null && own.change !== change) return { kind: "refused", message: `the understanding lies in another change than the phases file: ${input.understanding}` };
+  const refused = open(change);
+  if (refused !== null) return refused;
   const oldOutcome = fs.readText(`${absChange}/outcome.md`);
   const read = fs.readText(`${root}/${phases}`) ?? (oldOutcome === null ? null : oldPhases(oldOutcome));
   if (read === null && input.gapsOf === null) return { kind: "refused", message: `cannot read the phases file: ${input.phases}` };
@@ -78,5 +101,5 @@ export function phasePlace(input: PhaseInput, root: string, specifications: stri
     text = `${text.replace(/\n*$/, "")}\n\n### P${next} - ${input.goals[0] ?? "Gaps"}\n\n${input.goals.map((goal) => `- ${goal}\n`).join("")}`;
     write = text;
   }
-  return { kind: "place", change, dir: phaseDirFor(absChange, text, fs), phases, write };
+  return { kind: "place", change, dir: own?.dir ?? phaseDirFor(absChange, text, fs), phases, write, understanding };
 }

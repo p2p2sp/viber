@@ -86,6 +86,8 @@ export interface State {
   phaseDir?: string;
   /** The repo-relative phases file of the change, chosen on `start`; null for a change with none. Absent in a state saved by an earlier version. */
   phases?: string | null;
+  /** The repo-relative understanding.md of the run, in its phase directory: committed with the outcome. Absent with none. */
+  understanding?: string;
   /** The repo-relative path of the outcome, set when it is written: before the first extension sent, else on entering `finalize`. */
   outcome?: string;
   /** True once marking the outcome's phase built left a phase unbuilt, or a step did not finish: END names the command that goes on from the outcome. */

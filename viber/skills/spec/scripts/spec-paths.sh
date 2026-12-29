@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # spec-paths.sh <slug> [--split] [<mockup>]
 # spec-paths.sh --next <outcome> [<mockup>]
+# spec-paths.sh --at <understanding.md> [--split] [<mockup>]
 #
 # Names the files of one phase of a change. Creates nothing but, when <mockup>
 # is given, its copy beside the spec, so the mockup is committed with the phase,
@@ -14,6 +15,8 @@
 #              outcome of the old layout (`<stamp>_<slug>/outcome.md`): that
 #              directory is the change, its `## Phases` section written to
 #              its missing phases.md.
+#   --at     : the phase directory that already holds <understanding.md>, made by
+#              an earlier call of the two forms above.
 #   reads  : <root>/.claude/viber.yml, `specifications` of its `directories:`
 #            group alone: the directory under docs/ holding the changes. No
 #            file, no group, or a value that is empty, `.`, `..` or holds a
@@ -23,15 +26,18 @@
 #            intent: <root>/.temp/viber/<change>-<P dir>/intent.md
 #            review: <root>/.temp/viber/<change>-<P dir>/spec-review.md
 #            phases: <change dir>/phases.md, relative to <root>: the spec
-#              names it so in a committed line. With --split or --next only.
+#              names it so in a committed line. With --split or --next, and
+#              with --at for a phase other than P1 or a change with the file.
+#            understanding: <phase dir>/understanding.md
 #            prototype: <phase dir>/prototype.html
 #              with <mockup> only. lib/build-cut.ts of the spec-implementor skill
 #              looks for the file under that name.
 #            <phase dir> of a new change: <root>/docs/<specifications>/<change>/P1.
 #   stderr : `spec-paths.sh: the run is still open: <outcome>` while a phase
 #            directory of the change holds work/ (<outcome> its outcome.md);
-#            `spec-paths.sh: cannot read the outcome: <outcome>`.
-#   exit  : 0 ok, 1 the copy failed or --next refused, 2 bad usage or an
+#            `spec-paths.sh: cannot read the outcome: <outcome>`;
+#            `spec-paths.sh: no understanding.md of a phase directory: <path>`.
+#   exit  : 0 ok, 1 the copy failed or --next or --at refused, 2 bad usage or an
 #           unreadable <mockup>
 # Dependencies: bash 3.2+, date, awk, mkdir, cp, node 22.18+ (--next); git when
 # the working directory is a repository.
@@ -39,20 +45,26 @@
 set -u
 
 usage() {
-  echo "usage: spec-paths.sh <slug> [--split] [<mockup>] | spec-paths.sh --next <outcome> [<mockup>]   (slug: lowercase words and digits joined by single hyphens)" >&2
+  echo "usage: spec-paths.sh <slug> [--split] [<mockup>] | spec-paths.sh --next <outcome> [<mockup>] | spec-paths.sh --at <understanding.md> [--split] [<mockup>]   (slug: lowercase words and digits joined by single hyphens)" >&2
   exit 2
 }
 
 slug_re='^[a-z0-9]+(-[a-z0-9]+)*$'
-next="" split="" slug=""
+next="" at="" split="" slug=""
 if [ "${1:-}" = "--next" ]; then
   [ $# -ge 2 ] && [ -n "$2" ] || usage
   next="$2"
   shift 2
 else
-  slug="${1:-}"
-  [ $# -ge 1 ] && [[ "$slug" =~ $slug_re ]] || usage
-  shift
+  if [ "${1:-}" = "--at" ]; then
+    [ $# -ge 2 ] && [ -n "$2" ] || usage
+    at="${2//\\//}"
+    shift 2
+  else
+    slug="${1:-}"
+    [ $# -ge 1 ] && [[ "$slug" =~ $slug_re ]] || usage
+    shift
+  fi
   if [ "${1:-}" = "--split" ]; then
     split=1
     shift
@@ -72,6 +84,21 @@ if [ -n "$next" ]; then
   phase_dir="${chosen%%$'\n'*}"
   key="${chosen#*$'\n'}"
   change_dir="${phase_dir%/*}"
+elif [ -n "$at" ]; then
+  # git names the directory below the root: a cwd or a path through a link, or of Git Bash, spells the root otherwise.
+  if prefix="$(git -C "$(dirname "$at")" rev-parse --show-prefix 2>/dev/null)"; then
+    phase_dir="$root/${prefix%/}"
+  else
+    phase_dir="$(cd "$(dirname "$at")" 2>/dev/null && pwd)"
+  fi
+  dir_re='/([^/]+)/(P[1-9][0-9]*(-[1-9][0-9]*)?)$'
+  if [ "${at##*/}" != "understanding.md" ] || [ ! -f "$phase_dir/understanding.md" ] || ! [[ "$phase_dir" =~ $dir_re ]]; then
+    echo "spec-paths.sh: no understanding.md of a phase directory: $at" >&2
+    exit 1
+  fi
+  key="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"
+  change_dir="${phase_dir%/*}"
+  if [ "${phase_dir##*/}" != "P1" ] || [ -f "$change_dir/phases.md" ]; then split=1; fi
 else
   specifications="specs"
   if [ -f "$root/.claude/viber.yml" ]; then
@@ -100,6 +127,7 @@ echo "review: $root/.temp/viber/$key/spec-review.md"
 if [ -n "$split" ] || [ -n "$next" ]; then
   echo "phases: ${change_dir#"$root"/}/phases.md"
 fi
+echo "understanding: $phase_dir/understanding.md"
 if [ -n "$mockup" ]; then
   if ! mkdir -p "$phase_dir" || ! cp "$mockup" "$phase_dir/prototype.html"; then
     echo "spec-paths.sh: cannot copy the mockup to $phase_dir/prototype.html" >&2

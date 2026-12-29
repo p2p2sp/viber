@@ -32,12 +32,13 @@ describe("runDirect", () => {
   });
 
   // Changed on purpose: start takes the record's id, and the fixer leads to a plan, never to this flow, so no test path.
-  it("start refuses no record id, a second argument and a record id that cannot name a file, and keeps no state", () => {
+  it("start refuses no record id, a third argument and a record id that cannot name a file, and keeps no state", () => {
     const { fs, call } = run();
-    for (const args of [[], ["rec", "tests/a.test.ts"]]) {
+    // Changed on purpose: start takes the understanding after the record's id, so a third argument is the first one refused.
+    for (const args of [[], ["rec", "docs/specs/c/P1/understanding.md", "x"]]) {
       const { stdout, stderr, exit } = call("start", ...args);
       assert.deepEqual({ stdout, exit }, { stdout: "", exit: 2 });
-      assert.match(stderr, /^usage: direct\.sh <session-id> start <record-id>\n/);
+      assert.match(stderr, /^usage: direct\.sh <session-id> start <record-id> \[<understanding>\]\n/);
     }
     assert.deepEqual(call("start", "a/b"), { stdout: "", stderr: "direct.sh: a/b is no session id\n", exit: 2 });
     assert.equal(fs.readText(STATE), null);
@@ -77,6 +78,17 @@ describe("runDirect", () => {
     );
   });
 
+  it("the understanding handed to start is the build's: none of before, committed with the change, named when left", () => {
+    const { fs, git, call } = run();
+    const file = "docs/specs/c/P1/understanding.md";
+    git.dirtyPaths.push(file);
+    call("start", "rec", `${ROOT}/${file}`);
+    assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "null").before, ["mine.ts"]);
+    git.dirtyPaths.push("src/a.ts");
+    assert.equal(call("done", "src/a.ts").stdout, `SKILL: viber:commit\n${file} src/a.ts\n`);
+    assert.match(call("committed").stdout, new RegExp(`\nLeft uncommitted: ${file}, src/a\\.ts\n`));
+  });
+
   it("committed with HEAD where it was: not committed, the files named", () => {
     const { git, call } = run();
     call("start", "rec");
@@ -103,7 +115,7 @@ describe("runDirect", () => {
     const { fs, git, call } = run();
     assert.deepEqual(call("done"), { stdout: "", stderr: "direct.sh: no build of this session: call 'direct.sh <session-id> start' first\n", exit: 2 });
     assert.equal(runDirect(["..", "start", "rec"], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).stderr, "direct.sh: .. is no session id\n");
-    assert.equal(call("start", "x", "y").exit, 2);
+    assert.equal(call("start", "x", "y", "z").exit, 2);
     assert.equal(call("finish").exit, 2);
     // Changed on purpose: a build that could not finish is closed by `done` too, so its files are committed.
     assert.equal(call("stopped").exit, 2);
