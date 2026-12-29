@@ -29,6 +29,13 @@
 - The runner and checks import no plugin file: a host's CI has no plugin.
 - `viber-checks.yml` takes no path filter: on a required status it can block a pull request for good.
 
+## Check hook
+
+- `check-gate.sh` repeats rules of the runner (globs, skipped files, `known`), because importing the runner runs it: change `scripts/lib/checks.ts` and `skills/setup/templates/run.test.mts` together.
+- It must fail open and hold once (`stop_hook_active`): a coder that cannot satisfy a check would never end its build. The final test run still runs every check.
+- It reads the ending agent's own record: a change made through Bash, or by an agent the coder started, holds nobody.
+- Its `matcher` in `hooks.json` and `CODER` in `hooks/scripts/lib/check-gate.ts` both name the coders: rename in both.
+
 ## Session record
 
 - `write-record.sh` stays synchronous: with `async: true` a commit may read the record before the last write lands.

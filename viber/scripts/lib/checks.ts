@@ -3,13 +3,15 @@
  * whether their runner is installed, one run of it, a copy of the directory
  * and the way back to that copy, the way back to HEAD of what a coder of a
  * build changed there, a coder's reports of outdated checks and the rulings of
- * the check-writer on them. The copy never asks git: it holds the user's
+ * the check-writer on them, and the checks themselves, loaded and run on single
+ * files for the SubagentStop hook. The copy never asks git: it holds the user's
  * uncommitted and git-ignored files too.
  */
 
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { dirname } from "node:path";
+import { dirname, posix } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { Git } from "../../skills/spec-implementor/scripts/lib/ports.ts";
 
 /** Repo-relative, as every path here. */
@@ -25,6 +27,62 @@ export function runChecks(root: string): { green: boolean; output: string } {
   delete env.NODE_TEST_CONTEXT;
   const done = spawnSync(process.execPath, ["--test", RUNNER], { cwd: root, env, encoding: "utf-8", maxBuffer: 256 * 1024 * 1024 });
   return { green: done.status === 0, output: `${done.stdout ?? ""}${done.stderr ?? ""}${done.error === undefined ? "" : `${done.error.message}\n`}` };
+}
+
+/** A check of the host project, its contract that of the runner's `Check`. */
+export interface HostCheck {
+  /** Its file name without `.mts`. */
+  id: string;
+  why: string;
+  files: string[];
+  known: Record<string, number>;
+  check(file: { readonly path: string; readonly text: string }): Violation[];
+}
+
+export interface Violation {
+  /** Counted from 1. */
+  line: number;
+  message: string;
+}
+
+/** A file with more violations of a check than its number in `known`. */
+export interface FileViolations {
+  path: string;
+  known: number;
+  /** All of them: which are the old ones, no check tells. */
+  violations: Violation[];
+}
+
+// The functions below repeat rules of the runner (skills/setup/templates/run.test.mts): it imports no plugin file, and importing it registers its tests.
+
+/** The files the runner looks at, repo-relative: tracked and untracked ones git does not ignore. */
+export function checkedFiles(root: string): string[] {
+  const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf-8", maxBuffer: Infinity });
+  return [...new Set(out.split("\0"))].filter((path) => path !== "").sort();
+}
+
+/** The text of a regular file; null for a missing file, a symlink and anything else. */
+export const regularText = (path: string): string | null => (fs.lstatSync(path, { throwIfNoEntry: false })?.isFile() ? fs.readFileSync(path, "utf-8") : null);
+
+/** Every check of the host project, by id. */
+export async function loadChecks(root: string): Promise<HostCheck[]> {
+  const names = fs.readdirSync(`${root}/${CHECKS_DIR}`).filter((name) => name.endsWith(".mts") && `${CHECKS_DIR}/${name}` !== RUNNER).sort();
+  return Promise.all(
+    names.map(async (name) => {
+      const { why, files, known, check } = (await import(pathToFileURL(`${root}/${CHECKS_DIR}/${name}`).href)).default;
+      return { id: name.slice(0, -".mts".length), why, files, known, check };
+    }),
+  );
+}
+
+export const matches = (check: HostCheck, path: string): boolean => check.files.some((glob) => posix.matchesGlob(path, glob));
+
+/** The violations of the check in the file; null when it holds no more than `known` counts for it. */
+export function newViolations(check: HostCheck, file: { path: string; text: string }): FileViolations | null {
+  const violations = check.check(Object.freeze({ ...file }));
+  const slashed = (path: string): string => path.replaceAll("\\", "/");
+  const known = Object.entries(check.known).find(([path]) => slashed(path) === slashed(file.path))?.[1] ?? 0;
+  return violations.length > known ? { path: file.path, known, violations } : null;
 }
 
 /** Everything but directories below dir, relative to it; a symlink is listed, never followed. */

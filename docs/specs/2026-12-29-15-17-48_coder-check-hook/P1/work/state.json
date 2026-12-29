@@ -10,7 +10,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "0c4087cd87b4754a9970ac531c465e767e79edd1",
       "fix": null,
       "previous": null,
       "report": "review/T1-2.md",
@@ -21,11 +21,11 @@
       ]
     },
     "2": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1
@@ -34,9 +34,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T2-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | how a return counts as DONE | the last `STATUS:` line of `last_assistant_message` decides; a return with no such line passes",
+        "- decision | where the OUTDATED line of a held coder goes | the instruction names the line's format and points to the coder's own rule, since the two coders report in different places",
+        "- review | sent | a ## Contracts section"
+      ]
     },
     "3": {
       "state": "todo",
