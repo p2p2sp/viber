@@ -1,5 +1,30 @@
 # Outcome: Code review in all three build flows
 
+## Summary
+
+Delivered:
+- R1-R11: a Full build runs `code-review` at level `high` beside `final-reviewer`, one `final-fix` coder fixes the findings of both (every `code-review` finding but `nit`), and every `code-review` finding reaches the outcome, all but `nit` also the findings register.
+- R12-R18: a task proven by its tests skips `task-reviewer` unless an exception applies, `final-reviewer` checks the skipped tasks, and the outcome says for each task the script decided on whether its review was skipped or why it was sent.
+- R19-R25: a Direct build reviews its change with `code-review` at level `low` before the final coder, which fixes the `important` findings first; the final message reports the counts and the review file, or says there is nothing to report.
+- R26: the Simple flow passes `high` to `code-review`.
+- R27-R28: the review data document, the readme, the diagram, the instruction files, script headers, skills and agents describe the new behaviour (see `Next:` for the lines left inaccurate).
+
+All 7 tasks are done and the tests pass.
+
+Not delivered: none
+
+Spec drift:
+- "the test name of each pair stands in a test file of the task's diff and in the task's red log" (R13.2): only the changed test files that the task's `Seam` names count; a test in any other file leaves the task reviewed.
+- "skips it when all changed files are documentation or data" (R20): only changed files that the session recorded or a coder reported count; any other changed file is neither reviewed nor counted for the skip.
+
+Next:
+- Standing Minor finding, `viber/CLAUDE.planner.md:28`: it says ` (no test)` is read by no script, but `build-tasks.ts` reads it; name it and the header of `build.ts` there.
+- Standing Minor finding, `README.md:131`: the sources of the findings register leave out the Critical findings of `task-reviewer`, which are still kept.
+- Standing Minor finding (T6), `tests/skills/implementor/scripts/lib/direct-run.test.ts:214`: the test "refused before start" proves no `DoD` clause.
+- Rules note, partial: `.claude/rules/viber/windows-paths.md` is not followed by `missingProof` in `build-tasks.ts`, which reads the `Seam:` paths without turning `\` to `/`.
+- `docs/review-data.md:76` still says the prompt of `final-reviewer` puts leftovers and the like out of scope (T5 left it).
+- The diagram's description and its done box say the Direct flow leaves the change uncommitted, while the readme says it commits once the tests pass (T7 left it, outside R28).
+
 ## Tasks
 
 - T1 - Pass the level high to code-review in the Simple flow: done f8a3575
