@@ -173,7 +173,7 @@
         7
       ],
       "extra": [],
-      "sha": null,
+      "sha": "0a15fe18d76ef1ebb8559f9242aa61b3a2ce7150",
       "fix": null,
       "previous": null,
       "report": "review/T8-2.md",
@@ -186,11 +186,11 @@
       ]
     },
     "9": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         2,
@@ -202,9 +202,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T9-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the brief line naming a check with no rule file | `no rule file: <id>`, one a check",
+        "- decision | what the writer notes for an added rule file, since its note may hold no other line | `rule file: <id>`, shown in the section Checks of the report",
+        "- review | sent | a ## Contracts section"
+      ]
     },
     "10": {
       "state": "todo",

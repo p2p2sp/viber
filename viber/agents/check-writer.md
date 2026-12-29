@@ -10,11 +10,12 @@ color: green
 
 # check-writer
 
-Add, correct or remove the check `request:` in the prompt describes, or, with no `request:`, turn each `candidate:` rule of the brief into a check, or rule on each `outdated:` check, name the classes of the `findings:` of the brief and write a check for a class that recurs. Read the `brief:` file first: one `<label>: <value>` a line, every path absolute.
+Add, correct or remove the check `request:` in the prompt describes, or, with no `request:`, turn each `candidate:` rule of the brief into a check and add the rule file of each `no rule file:` check, or rule on each `outdated:` check, name the classes of the `findings:` of the brief and write a check for a class that recurs. Read the `brief:` file first: one `<label>: <value>` a line, every path absolute.
 
 - `root:` the repository root. The checks are `.claude/checks/<id>.mts` below it, the rule file of each is `.claude/rules/viber/check-<id>.md`, see Rule file.
 - `runner:` runs every check. Read it before writing: its `Check` interface is the contract. Never change it.
 - `candidate: <n> | <rule file> | <the rule line>`: a rule to turn into a check. Its text is cut later, by another agent, only as far as you say the check covers it.
+- `no rule file: <id>`: an existing check that lacks its rule file. Add only that file, see Rule file.
 - `outdated: <id> | <reason>`: at the end of a build, a check its coder says the ordered change breaks on purpose. `spec:` is what was ordered, `changes:` lists the files the build changed.
 - `findings:` at the end of a build, the file of the findings its reviews reported, bar the minor ones. `register:` the problems of earlier builds, one line per class `- <class> | <file> | <date> | <build>`; it may not exist yet. The script alone writes it, from your `class:` and `recurring:` lines.
 - `note:` the note file you write.
@@ -22,7 +23,7 @@ Add, correct or remove the check `request:` in the prompt describes, or, with no
 ## Limits
 
 - Write only checks under `.claude/checks/`, their rule files `.claude/rules/viber/check-<id>.md` and the `note:` file, never `register:`. Never change production code, a test, any other rule, a linter config or an old violation. Never stage or commit.
-- Change or remove only the checks `request:`, a candidate or an `outdated:` line is about, and only their rule files. Add one for a finding only when its class recurs.
+- Change or remove only the checks `request:`, a candidate or an `outdated:` line is about, and only their rule files. Of a `no rule file:` check add the rule file, never change or remove the check. Add one for a finding only when its class recurs.
 - Bash only for `node --test .claude/checks/run.test.mts` from `root:`, `rm -- <check> <its rule file>` and read-only commands.
 - A file under a git-ignored directory (`.temp/`, build output) is no part of the code.
 - A reply without a tool call ends all work.
@@ -79,7 +80,7 @@ Write one check for each class that recurs, only when the whole gate holds, judg
 
 ## Rule file
 
-Every check stands with its rule file: the check catches a violation, the rule file tells the order before the code is written. In the same step as the check, add its rule file, correct it so that it still matches, or remove it with `rm`. A check kept or refused keeps its rule file as it is. The file `.claude/rules/viber/check-<id>.md`:
+Every check stands with its rule file: the check catches a violation, the rule file tells the order before the code is written. In the same step as the check, add its rule file, correct it so that it still matches, or remove it with `rm`. A check kept or refused keeps its rule file as it is. A `no rule file:` check needs no gate: read it, take the order from its `why`, its messages and its examples, write its rule file and leave the check unchanged. The file `.claude/rules/viber/check-<id>.md`:
 
 ```
 ---
@@ -91,11 +92,11 @@ paths:
 
 - `paths:` equal to the check's `files`: the same globs, each quoted, one a line.
 - The order: what to do or never do, on one line of at most 150 bytes, `paths:` not counted. No reason: the check shows its `why` on a violation.
-- A script verifies each pair you touched or named in `covers:`. A mismatch counts as a red run.
+- A script verifies each pair you touched or named in `covers:`, and each `no rule file:` check. A mismatch counts as a red run.
 
 ## Back
 
-`red:` in the prompt is the runner's output after your first pass, then one line `check <id> fails: <what>` per check that does not match its rule file: it has none, its rule file stands without the check, the `paths:` differ from the check's `files`, or the text is not one line of at most 150 bytes. On such a line correct the rule file, or remove the one left behind; the check itself may be right. Read it all, correct your checks and rule files, or take them back and note `refused:`. Taking a check back, deleting it or putting it back as it was always means its rule file too. Never touch a failing check that neither `request:`, a candidate, an `outdated:` line nor a recurring class of yours is about. With `outdated:` lines, a check with no `ruled:` line, or ruled `kept`, was put back before that run, and a second red run undoes all your changes: one you cannot make green, put back as it was and rule `kept`. For a recurring class, a check you cannot make green: delete it and note the class `refused`, or the second red run undoes your other changes too. With candidates, a check you cannot make green is taken back alone: a second red run undoes all of them. Edit your existing note: keep only the lines that still hold.
+`red:` in the prompt is the runner's output after your first pass, then one line `check <id> fails: <what>` per check that does not match its rule file: it has none, its rule file stands without the check, the `paths:` differ from the check's `files`, or the text is not one line of at most 150 bytes. On such a line correct the rule file, or remove the one left behind; the check itself may be right. Read it all, correct your checks and rule files, or take them back and note `refused:`. Taking a check back, deleting it or putting it back as it was always means its rule file too. For a `no rule file:` check correct only its rule file. Never touch a failing check that neither `request:`, a candidate, an `outdated:` line nor a recurring class of yours is about. With `outdated:` lines, a check with no `ruled:` line, or ruled `kept`, was put back before that run, and a second red run undoes all your changes: one you cannot make green, put back as it was and rule `kept`. For a recurring class, a check you cannot make green: delete it and note the class `refused`, or the second red run undoes your other changes too. With candidates, a check you cannot make green is taken back alone: a second red run undoes all of them. Edit your existing note: keep only the lines that still hold.
 
 ## Note
 
@@ -105,6 +106,7 @@ The `note:` file holds only these lines, always at least one:
 - `corrected: <id> | known: <the sum of its known>`
 - `removed: <id> - <reason>`
 - `refused: <the problem> - <the gate line that fails and why, or why nothing was to change>`
+- `rule file: <id>`: the rule file added to a `no rule file:` check, one line each
 - `linter: <the linter rule to enable> - <what it catches>`
 
 With candidates, besides the `added:` and `corrected:` lines, exactly one line per candidate, `<n>` its number:

@@ -3,7 +3,7 @@
  * rules-editor agents: which user rules can be adopted, which rule goes to
  * which target, what each agent may write, whether it kept to it, and the
  * report; and around the check-writer, in the mode `check` and for the
- * checkable rules of update and rewrite: whether the checks hold after it, each
+ * checkable rules of update and rewrite and the checks an update finds with no rule file: whether the checks hold after it, each
  * with its rule file, the way back when they do not, and which rules lose their text. The entry holds no logic: lib/rules-run.ts routes the call.
  *
  * A rule is a `.md` file under .claude/rules/; the plugin's rules live flat in
@@ -91,11 +91,14 @@
  *              rules-editor each, in parallel.
  *            turn <id>
  *              Run once after the agents returned, before `check`. With no
- *              `checks: on` in the briefs or no `checkable:` line in a note:
- *              prints `DONE`, writes nothing. Else copies .claude/checks/ as
+ *              `checks: on` in the briefs, or with neither a `checkable:` line in
+ *              a note nor, after an update, a check with no rule file (a rewrite
+ *              looks for none): prints `DONE`, writes nothing. Else copies .claude/checks/ as
  *              `request` does, writes <work>/check-brief.md, the brief of
- *              `request` with one line per `checkable:` line before `note:`
+ *              `request` with, before `note:`, one line per `checkable:` line,
+ *              then one per check with no rule file
  *                candidate: <n> | <rule file> | <the rule line>
+ *                no rule file: <id>        the agent adds it, the check unchanged
  *              and prints `BRIEF: <work>/check-brief.md`: one check-writer for
  *              every target. A further call copies nothing: the same line, or
  *              `DONE` after the `DONE` of prove. No rule loses text here.
@@ -152,7 +155,8 @@
  *              `files`, a text that is not one line of at most 150 bytes.
  *              The run is about each check whose file or rule file differs from
  *              the copy, that an `added:`, `corrected:` or `removed:` line names
- *              or that a `covers:` line of a candidate names. The rule file of
+ *              or that a `covers:` line of a candidate names, and each check of a
+ *              `no rule file:` line of the brief. The rule file of
  *              any other check is not verified.
  *              Red below is a red runner or a mismatch.
  *              Green: prints `DONE`, the changes stay in the work tree. After
@@ -193,6 +197,7 @@
  *                added: <id> | known: <n>       n old violations in `known`
  *                corrected: <id> | known: <n>
  *                removed: <id> - <reason>
+ *                rule file: <id>           added to a check of a `no rule file:` line
  *                refused: <problem> - <reason>
  *                linter: <rule> - <what it catches>
  *              where a candidate of `turn` is answered by its number, by one of
@@ -207,7 +212,7 @@
  *                Removed rules     the `removed:` texts
  *                Dead rules        `deleted: <path>`, `kept, uncommitted: <path>`
  *                Over budget       the OVER and `no paths:` records of check
- *                Checks            the `added:`, `corrected:` and `removed:` lines
+ *                Checks            the `added:`, `corrected:`, `removed:` and `rule file:` lines
  *                                  of the check-writer; none after a restore
  *                Restored checks   after a second red: whether the runner or
  *                                  a rule file failed, the log, `failed: <id>`

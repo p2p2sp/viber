@@ -9,8 +9,8 @@
 - T5 - Fit the hold message in the hook output cap: done 799ee82
 - T6 - Keep check rule files out of the limits of /viber:rules: done e9a36c2
 - T7 - Keep check rule files out of the rules step of a build: done 0a8173f
-- T8 - Pair each check with its rule file in /viber:rules: done
-- T9 - Add missing rule files on /viber:rules update: todo
+- T8 - Pair each check with its rule file in /viber:rules: done 0a15fe1
+- T9 - Add missing rule files on /viber:rules update: done
 - T10 - Pair each check with its rule file in a Full build: todo
 - T11 - Pair each check with its rule file in a Simple build: todo
 
@@ -63,4 +63,10 @@
 - decision | what "equal" means for `paths:` and `files` | the same globs in any order, a brace group compared by what it expands to
 - decision | how the script knows which checks the run is about | those whose check or rule file differs from the copy, plus the ids of the `added:`, `corrected:`, `removed:` lines (a check may be corrected in a data file alone) and of the `covers:` lines of candidates
 - decision | a mismatch beside a red runner | the log of the red run names it too, since the writer is sent back only once for both
+- review | sent | a ## Contracts section
+
+### T9
+
+- decision | the brief line naming a check with no rule file | `no rule file: <id>`, one a check
+- decision | what the writer notes for an added rule file, since its note may hold no other line | `rule file: <id>`, shown in the section Checks of the report
 - review | sent | a ## Contracts section

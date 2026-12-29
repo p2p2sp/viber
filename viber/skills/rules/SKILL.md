@@ -1,6 +1,6 @@
 ---
 name: rules
-description: Verifies, compresses and completes the project rules in .claude/rules/viber/, or rewrites them from the code, and turns the rules a check can verify into checks; adds, corrects or removes a check in .claude/checks/ on request. User-only.
+description: Verifies, compresses and completes the project rules in .claude/rules/viber/, or rewrites them from the code, and turns the rules a check can verify into checks; `update` also adds the rule file a check lacks; adds, corrects or removes a check in .claude/checks/ on request. User-only.
 argument-hint: "[update|rewrite] [directory...] | check \"<description>\""
 allowed-tools: Agent, AskUserQuestion, Bash(${CLAUDE_SKILL_DIR}/scripts/rules.sh:*)
 user-invocable: true
@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 # rules
 
-One `viber:rules-editor` per target directory, one `viber:check-writer` for the rules a check can verify or in the mode `check`, the script around them. Never read a brief, a note, a rule file or anything an agent wrote: act on script lines and return lines only. Arguments: $ARGUMENTS
+One `viber:rules-editor` per target directory, one `viber:check-writer` for the rules a check can verify and the checks with no rule file, or in the mode `check`, the script around them. Never read a brief, a note, a rule file or anything an agent wrote: act on script lines and return lines only. Arguments: $ARGUMENTS
 
 `<rules>` is `"${CLAUDE_SKILL_DIR}/scripts/rules.sh"`, `<id>` the manifest's `<session-id>`. Run each call as one Bash line, every path double-quoted. Exit 2: show its `error:` line and stop.
 
@@ -42,7 +42,7 @@ Dispatch one `viber:rules-editor` per `BRIEF:` line, all in one message, prompt 
 
 ## Rules into checks
 
-A rule loses text only after its check is proven, so keep this order.
+A rule loses text only after its check is proven, so keep this order. On `update` the same writer adds the rule file of each check that lacks one, so a `BRIEF:` can come with no rule to turn.
 
 1. Run `<rules> turn <id>`. `DONE`: go to `## Check`.
 2. On `BRIEF: <path>`: dispatch one `viber:check-writer`, prompt `brief: <path>`. It returns `STATUS: DONE`.

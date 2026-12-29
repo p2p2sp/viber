@@ -11,7 +11,7 @@ import { isAbsolute, relative, resolve } from "node:path";
 import { matchingRules, pathsOf, RULES_DIR, VIBER_DIR } from "../../../spec-implementor/scripts/lib/build-rules.ts";
 import type { Ctx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { checksOn, configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
-import { changedChecks, checkFile, checkIdOf, failingChecks, hasRunner, isCheckRule, mismatches, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
+import { changedChecks, checkFile, checkIdOf, checkIds, checkRule, failingChecks, hasRunner, isCheckRule, mismatches, regularText, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
 import { globRegex } from "../../../planner/scripts/lib/plan-order.ts";
 
 // A constant, not configurable: the bytes of one rule.
@@ -37,10 +37,14 @@ interface State {
   dead: string[];
   /** Set by prepare when checkable rules become checks: the runner is installed and `build.checks` is on. */
   turns?: boolean;
-  /** Only after `request` or a `turn` with candidates: the one check-writer of the run. */
+  /** Set by prepare in the mode update: `turn` looks for checks with no rule file. */
+  update?: boolean;
+  /** Only after `request` or a `turn` that briefed one: the one check-writer of the run. */
   checks?: Writer;
   /** The rules `turn` gave the check-writer, numbered from 1 by their place. */
   candidates?: Candidate[];
+  /** The ids of the checks `turn` briefed for the rule file they lack. */
+  unpaired?: string[];
 }
 
 interface Candidate {
@@ -228,6 +232,7 @@ function write(root: string, work: string, mode: string, dirs: string[], owner: 
   const others = own(root);
   const state: State = { targets: [], files: {}, dead: deadLines };
   if (hasRunner(root) && checksOn(read(root, configPath(root).slice(root.length + 1)))) state.turns = true;
+  if (mode === "update") state.update = true;
   for (const path of after) state.files[path] = { hash: hashOf(root, path) ?? "", size: sizeOf(root, path) };
   const out: string[] = [];
   dirs.forEach((dir, i) => {
@@ -337,8 +342,12 @@ function turn(root: string, args: string[]): string[] {
       return cut < 0 ? [] : [{ target, file: repoRelative(root, line.slice(0, cut)), rule: line.slice(cut + 1).trim() }];
     }),
   );
-  if (candidates.length === 0) return ["DONE"];
-  return brief(root, work, { ...state, candidates }, candidates.map(({ file, rule }, i) => `candidate: ${i + 1} | ${abs(root, file)} | ${rule}`));
+  const unpaired = state.update ? checkIds(root).filter((id) => regularText(`${root}/${checkRule(id)}`) === null) : [];
+  if (candidates.length === 0 && unpaired.length === 0) return ["DONE"];
+  return brief(root, work, { ...state, candidates, unpaired }, [
+    ...candidates.map(({ file, rule }, i) => `candidate: ${i + 1} | ${abs(root, file)} | ${rule}`),
+    ...unpaired.map((id) => `no rule file: ${id}`),
+  ]);
 }
 
 /** The note lines `<n> <sep> <text>` of the check-writer under the prefix, by candidate number. */
@@ -363,13 +372,13 @@ function coversOf(root: string, checks: Writer): Map<number, Cover> {
   return out;
 }
 
-/** The ids of the checks the run is about: those whose file or rule file the writer changed, those its note says it added, corrected or removed, and those it names as covering a candidate. */
+/** The ids of the checks the run is about: those whose file or rule file the writer changed, those its note says it added, corrected or removed, those it names as covering a candidate, and those `turn` briefed for a missing rule file. */
 function settled(root: string, state: State, checks: Writer): string[] {
   const changed = changedChecks(root, `${root}/${checks.before}`).flatMap((path) => checkIdOf(path) ?? []);
   // The note tells a check corrected in a data file alone.
   const said = ["added:", "corrected:", "removed:"].flatMap((prefix) => notedIn(root, checks.note, prefix)).flatMap((line) => /^[\w.-]+/.exec(line)?.[0] ?? []);
   const covering = [...coversOf(root, checks)].filter(([n]) => state.candidates?.[n - 1] !== undefined).map(([, { id }]) => id);
-  return [...changed, ...said, ...covering];
+  return [...changed, ...said, ...covering, ...(state.unpaired ?? [])];
 }
 
 /** The candidates whose check stands, by number: prove found the runner green and the pair valid, the check is there and nothing else was answered for it. */
@@ -439,7 +448,7 @@ function writerSections(root: string, state: State, checks: Writer): [string, st
   const undone = checks.result === "restored";
   const failing = undone ? failingChecks(read(root, checks.log ?? "") ?? "") : [];
   return [
-    ["Checks", undone ? [] : lines("added", "corrected", "removed")],
+    ["Checks", undone ? [] : lines("added", "corrected", "removed", "rule file")],
     [
       "Restored checks",
       undone
