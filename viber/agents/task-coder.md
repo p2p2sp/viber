@@ -52,7 +52,8 @@ With `fix:` the work is in the tree.
   - parallel: a commit of another session on the branch since `base:` (not of this build: the files of `changes:` are this build's, `git log` tells the rest) changed what it needs, and no file of `changes:` can have caused it;
   - unstable: run the failed test once alone with no change to the code: it passes.
   Repair none of the three, and append for each one line `JUDGED | <test> | old|parallel|unstable | <reason>`, `<test>` as the finding names it (its test name, before the `:`).
-- With `judge: only`: judge every finding by those three rules and repair none, whichever way it is judged. The failed test run once alone is the only run, and it needs no `Verify`. Change no file of the project. A finding judged none of the three gets no line.
+- A finding whose test name starts with `lint `: with `base:`, repair only the lint errors the build introduced (`git diff <base:>` shows their lines, or a change of this build caused them), in the code and never by a disable comment or a change of the linter's configuration. An old error stays, judged `old`; a warning is never repaired. A finding holding both: repair the introduced ones, then append its `JUDGED` line `old` for the rest. Check with the command the finding names, on that file.
+- With `judge: only`: judge every finding by those three rules and repair none, whichever way it is judged. The failed test run once alone is the only run, and it needs no `Verify`. Change no file of the project. A finding judged none of the three, or a lint finding holding an introduced error, gets no line.
 
 ## Test runs
 

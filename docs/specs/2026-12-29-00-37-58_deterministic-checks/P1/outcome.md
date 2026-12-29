@@ -7,9 +7,9 @@
 - T3 - Add the build.checks switch: done ad815dd
 - T4 - Add the check mode of the rules skill: done 587597a
 - T5 - Turn checkable rules into checks in update and rewrite: done 69e9fb1
-- T6 - Run all checks in the final test run of every flow: done
+- T6 - Run all checks in the final test run of every flow: done e872213
 - T7 - Have the memory skill write a lint command into the root: done f598526
-- T8 - Lint the changed files in the final test run: todo
+- T8 - Lint the changed files in the final test run: done
 - T9 - Restore a coder's changes to checks in the Full flow: todo
 - T10 - Restore a coder's changes to checks in the Simple flow: todo
 - T11 - Restore a coder's changes to checks in the Direct flow: todo
@@ -66,3 +66,9 @@
 
 - decision | Place of the lint item in claude-md-root.md Contents | Item 7 after the CI line, traps renumbered to item 8, so items 3 and 4 that setup reads keep their numbers
 - decision | Lint item with no linter in memory-root.md | No item 7 and a missing: lint line in note:, the same rule as an absent command of items 3 to 5
+
+### T8
+
+- decision | which changed files the linter gets | the existing ones of a kind it reads: a linter handed a `.md` or a lockfile can report false errors
+- decision | how the tester tells an old lint error | it does not: it reports every error as `lint <rule> in <path>`, and the coder judges `old` through the existing `JUDGED` lines, so no script changes. Old errors therefore show in `Failures not repaired`
+- decision | a finding of one rule and file holding old and introduced errors | the introduced ones are repaired first, then the rest is judged `old`; a judgement alone never gets a line for it

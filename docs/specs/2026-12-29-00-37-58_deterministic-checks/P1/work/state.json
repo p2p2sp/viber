@@ -131,7 +131,7 @@
         5
       ],
       "extra": [],
-      "sha": null,
+      "sha": "e8722135ba786b5c5c10ce9b534c47d6c460cc69",
       "fix": null,
       "previous": null,
       "report": "review/T6-2.md",
@@ -166,11 +166,11 @@
       ]
     },
     "8": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         2,
@@ -184,9 +184,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T8-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | which changed files the linter gets | the existing ones of a kind it reads: a linter handed a `.md` or a lockfile can report false errors",
+        "- decision | how the tester tells an old lint error | it does not: it reports every error as `lint <rule> in <path>`, and the coder judges `old` through the existing `JUDGED` lines, so no script changes. Old errors therefore show in `Failures not repaired`",
+        "- decision | a finding of one rule and file holding old and introduced errors | the introduced ones are repaired first, then the rest is judged `old`; a judgement alone never gets a line for it"
+      ]
     },
     "9": {
       "state": "todo",

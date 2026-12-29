@@ -1,0 +1,232 @@
+diff --git a/README.md b/README.md
+index 86fa9fa3..59b60f4b 100644
+--- a/README.md
++++ b/README.md
+@@ -61,7 +61,7 @@ The full path, step by step:
+ | 1. Describe | Say what you want with `/viber:intent`, or report a bug with `/viber:fixer` | Asks a few questions at a time, each with options and its recommendation |
+ | 2. Confirm | Confirm the understanding, then the spec | Writes the spec from what you settled, checks it with a script and has an agent review it |
+ | 3. Approve | Read the plan and say yes | Maps your code and tests, writes the tasks and has the plan reviewed before you see it |
+-| 4. Build | Nothing. Go do something else | Builds task by task, reviews and commits each one, reviews the whole build, runs a final test run of the tests it touched and of your project's checks |
++| 4. Build | Nothing. Go do something else | Builds task by task, reviews and commits each one, reviews the whole build, runs a final test run of the tests it touched and of your project's checks, and lints the changed files |
+ | 5. Learn | Nothing | Updates the project memory and rules, writes the summary and closes the run |
+ 
+ The plan is reviewed before you see it and reports critical problems only, and a hook refuses to leave plan mode on a plan that did not pass. Each task is checked against its own definition of done before its commit. The run's state is committed as the build goes, so an interrupted build picks up in a new session or on another machine.
+@@ -117,7 +117,7 @@ Every step from an idea to a closed build, the short and the direct path include
+ 
+ - viber runs in Claude Code only, and its issue and pull request steps work with GitHub through the `gh` CLI.
+ - It takes your build and test commands from your own `CLAUDE.md`, whatever language you work in.
+-- A build runs only the tests it touches and builds only the packages it changed: no agent of the three paths runs the full test suite, which is left to CI. With the runner of the checks installed, the final test run of each path also runs all checks on the whole repository, and a violation the build introduced is repaired like a failing test.
++- A build runs only the tests it touches and builds only the packages it changed: no agent of the three paths runs the full test suite, which is left to CI. With the runner of the checks installed, the final test run of each path also runs all checks on the whole repository, and a violation the build introduced is repaired like a failing test. When your root `CLAUDE.md` names a lint command, with or without that runner, the final test run also lints the files the build changed: only errors the build introduced are fixed, warnings and old errors are left. No lint command there means no lint.
+ - It builds on the branch you are on. Where `.claude/viber.yml` has a `branching:` group, `intent` and `fixer` ask, once you have picked how to go on, whether to create a new branch for it, and `/viber:branch` creates one on your request.
+ - The full path commits each task and the short path each stage as it goes. The direct path commits once the tests pass. The full, short and direct paths commit only the files their agents wrote or reported, the short path the files its plan names too, and the full path the literal `Files` paths of its tasks: a file you change in another session while it runs stays in your work tree, and the memory and rules files you edit meanwhile are never measured or restored. All three name every file they left uncommitted: one you had changed before the build, or one no agent of the run wrote. `/viber:memory`, `/viber:rules`, `/viber:extension` and `/viber:e2e` leave their result in your work tree.
+ - Its few switches live in `.claude/viber.yml`: `build.qa` (QA scenarios at the close of a build), `build.rules` (the rules step), `build.checks` (whether builds and `/viber:rules` `update` and `rewrite` write checks into `.claude/checks/`, on unless it says `false`; it does not govern running them: the checks already there run either way, and `/viber:rules check` works with both values), `build.extensions` (your own agents), `directories` (the directory under `docs/` that holds every change) and `branching` (the branch types: what each is cut from, how it is named, where its pull request goes; setup detects them from merged pull requests and writes them on your choice).
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+index ed8c79be..ba30188b 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+@@ -16,8 +16,8 @@ const DIR = `${ROOT}/.temp/viber/s1/simple`;
+ const REVIEW = `${ROOT}/.temp/viber/s1/code-review/review.md`;
+ const OUTCOME = "docs/specs/2026-11-28-15-04-05_first/P1/outcome.md";
+ const PHASES = "docs/specs/2026-11-28-15-04-05_first/phases.md";
+-// Changed on purpose: the goal asks for all checks too, where their runner is installed.
+-const GOAL = "run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then repair what the change broke";
++// Changed on purpose: the goal asks for all checks too, where their runner is installed, and for the lint of the changed files, where the root CLAUDE.md names a command.
++const GOAL = "run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke";
+ const NOW = () => new Date(2026, 10, 28, 15, 4, 5);
+ 
+ function run() {
+@@ -450,7 +450,7 @@ describe("runSimple", () => {
+     assert.match(call("stage1.1", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.2\n/);
+     // Changed on purpose: the final test run is the touched test files again, handed the commit the run started from and the file of the user's own paths.
+     // Changed on purpose: the final test run is handed the report file of its own.
+-    assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\nreport: ${DIR}/report/tests\\.3\\.md\\n$`));
++    assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL.replace(/[.()]/g, "\\$&")}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\nreport: ${DIR}/report/tests\\.3\\.md\\n$`));
+     assert.equal(
+       call("tests.3", "DONE").stdout,
+       // Changed on purpose: the stages are committed by now, so the review is told where the change starts.
+diff --git a/viber/CLAUDE.build.md b/viber/CLAUDE.build.md
+index bf65821f..c63ef857 100644
+--- a/viber/CLAUDE.build.md
++++ b/viber/CLAUDE.build.md
+@@ -17,6 +17,7 @@
+ - `TEST_RUN_GOAL`: copied literally in the implementor skill and the header of `simple.ts`.
+ - With the runner installed it also runs all checks, on the whole repository, whatever `build.checks` says: `CHECKS_COMMAND` (`final-test-run.ts`), `build-close.ts`, `final-tester`, `simple-coder`, `viber-checks.yml`.
+ - The test name of a violation, `check <id> in <path>`: `final-tester`, `simple-coder`, header. Per file, so judging one old does not hide a new one elsewhere.
++- Lint: the command of item 7 of `claude-md-root.md`, read by the agent from the root, so no script adds it to `commands:`. Its rule, and the name `lint <rule> in <path>`: `final-tester`, `task-coder`, `simple-coder`, `TEST_RUN_GOAL`, headers of `build.ts` and `simple.ts`. No `:` in that name: `build-close.ts` cuts it there.
+ - Labels `report:`, `commands:` (`run:`, `expect:` lines), `changes:`: `final-tester`, `build-close.ts`, header.
+ - `UNKNOWN`: `final-tester`, `build-close.ts`, `build-state.ts`, header. It is no `FAIL`: a coder cannot repair a run nobody could read.
+ - `- Not started |`: `final-tester`, `build-close.ts`, `build-state.ts`, header; when it applies: `test-run.md`.
+diff --git a/viber/CLAUDE.simple.md b/viber/CLAUDE.simple.md
+index a312ed10..9d764280 100644
+--- a/viber/CLAUDE.simple.md
++++ b/viber/CLAUDE.simple.md
+@@ -6,6 +6,6 @@
+ - Plan lines `Assumed:`, `Mockup:`, `Phases:`, `Gaps of:`, `Test:`, `## <n>. <goal>`, `Files:`: simple-plan skill, header of `simple.ts`, `simple-run.ts`, `simple-stages.ts`; the ones they name also `simple-reviewer`, `simple-coder`.
+ - `DEVIATION:`: `simple-coder`, implementor skill, `memory-writer`; `deviations:` also `finalizer`, `simple-run.ts`.
+ - `plan:`, `report:`, `VERDICT:`, `REVIEW:`, the findings' shape: simple-plan skill, `simple-reviewer`. The skill reads that report, so its content is a contract too.
+-- The final test run also runs all checks when their runner is installed: asked for by `TEST_RUN_GOAL`, which names the condition, so no script looks for the runner.
++- The final test run also runs all checks when their runner is installed: asked for by `TEST_RUN_GOAL`, which names the condition, so no script looks for the runner. The lint of the changed files likewise: it depends only on the lint command of the root `CLAUDE.md`.
+ - A rule of the final test run or a judged failure kind holds in `simple-coder` as in `final-tester` and `task-coder`.
+ - In the Direct flow no script reads the coder's `JUDGED` lines: the implementor skill words them as `resultSentences` (`final-test-run.ts`) does.
+diff --git a/viber/agents/final-tester.md b/viber/agents/final-tester.md
+index e97ab7b5..3495f8fa 100644
+--- a/viber/agents/final-tester.md
++++ b/viber/agents/final-tester.md
+@@ -9,19 +9,21 @@ color: orange
+ 
+ # final-tester
+ 
+-Run the build of the changed packages once, then each command of the handed `commands:` file once, and report what failed. Never fix or edit, and never run again a run that was read to get a pass. An unread run is no run.
++Run the build of the changed packages once, then each command of the handed `commands:` file once, then the project's lint command on the changed files, and report what failed. Never fix or edit, and never run again a run that was read to get a pass. An unread run is no run.
+ 
+-- The brief names `report:`, `commands:` and `changes:`, the file of the changed paths, one `<status><tab><path>` a line. Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` first, and follow it for every build and test command you run.
++- The brief names `report:`, `commands:` and `changes:`, the file of the changed paths, one `<status><tab><path>` a line. Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` first, and follow it for every build, test and lint command you run.
+ - Build first, only the packages holding a path of `changes:` (a package: the nearest directory above the path that holds a build manifest), each once: the targeted build command of the project instructions; where they name none, the build command of the package's own manifest (`package.json` scripts, `Makefile`, the project file, `pyproject.toml`). Never the build of a whole repository of several packages. No build command is no error. Never invent one.
+ - Then run the text after each `run: ` of the `commands:` file once, as written: an `expect:` line is never part of a command. Run no other test command and never look for one.
++- Then lint, whether or not `.claude/checks/run.test.mts` exists: the lint command the root `CLAUDE.md` names, its `<file>` replaced by the paths of `changes:` that exist and are of a kind the linter reads, in one run where the command takes several files. Never add a flag that fixes. The root names no lint command, or no such path is left: run no lint, and never look for a linter elsewhere.
++- A lint run is judged by its errors, not by its exit code: with no error it passes, and warnings are never reported. Its output is its whole summary, so a log holding only `exit=0` is read.
+ - A command whose integration tests cannot start (`test-run.md`): write one line `- Not started | <the command> | <reason>` to `report:`, never a failure; the verdict comes from the other commands.
+ - After a summary replaced your context: read `commands:`, `changes:` and your logs again before going on. A command with a log is run.
+-- A command passes when its output meets every `expect:` line under it, also on a nonzero exit code. A command with no `expect:` line, and every build, must end with `exit=0`. A failed test in a run's summary is always a failure.
++- A command passes when its output meets every `expect:` line under it, also on a nonzero exit code. A command with no `expect:` line, and every build, must end with `exit=0`; the lint run alone goes by its own rule above. A failed test in a run's summary is always a failure.
+ - All that is missing is the project's declared dependencies: install them with its own package manager and lockfile, then run.
+-- No command to run, or none can start here: write the reason to `report:`, a `- Not started` line for each command of integration tests among them, and return `VERDICT: SKIP`.
++- No command to run, the lint included, or none can start here: write the reason to `report:`, a `- Not started` line for each command of integration tests among them, and return `VERDICT: SKIP`.
+ - The files you write are `report:` and your logs: one log per run, named `<the report: path>.<n>.log`, n counting the runs in turn from 1 (the first build's log is the first). Stop every process you started before you return, bar the environment of the integration tests (`test-run.md`).
+ 
+-On a failure write `report:`, one line per failing test or build error:
++On a failure write `report:`, one line per failing test, build error or lint failure:
+ 
+ ```
+ - Critical | <file> | Test | <test name>: <the error, in one line> | <the command that shows it>
+@@ -29,8 +31,10 @@ On a failure write `report:`, one line per failing test or build error:
+ 
+ A failing check of `node --test .claude/checks/run.test.mts`: one failure per check and file, `<file>` the file that breaks it, the test name `check <id> in <that file>`, the error the line numbers with their messages and the check's `why:`. A check that cannot load, breaks its contract or fails its own examples: `<file>` is `.claude/checks/<id>.mts`.
+ 
++A lint error: one failure per rule and file, `<file>` that file, the test name `lint <rule> in <that file>` (each `:` of the rule written as `-`), the error the line numbers with the linter's messages. Report every error the linter prints, also one that looks old: the repair coder judges it. A linter that starts and fails without linting (a broken configuration): one failure, `<file>` the root `CLAUDE.md`, the test name `lint run`.
++
+ Every line holds all five fields: a script drops one that does not.
+ 
+-Return `VERDICT: PASS` only when every build and every command passes by the rules above and every log holds the summary of every test project with no failure. On a failure, return `VERDICT: FAIL`. After a second unread run of a command, write the reason to `report:` and return `VERDICT: UNKNOWN`.
++Return `VERDICT: PASS` only when every build, every command and the lint run pass by the rules above and every log holds the summary of every test project with no failure. On a failure, return `VERDICT: FAIL`. After a second unread run of a command, write the reason to `report:` and return `VERDICT: UNKNOWN`.
+ 
+ Return exactly `VERDICT: PASS`, `VERDICT: FAIL`, `VERDICT: SKIP` or `VERDICT: UNKNOWN`.
+diff --git a/viber/agents/simple-coder.md b/viber/agents/simple-coder.md
+index 8a20e247..9e1af03f 100644
+--- a/viber/agents/simple-coder.md
++++ b/viber/agents/simple-coder.md
+@@ -26,9 +26,10 @@ Deliver the `goal:` of this dispatch. Never ask: no user decides during a build.
+ - Edit an existing test only where this change makes it fail, never by adding a row or a case to an integration test.
+ - A build or typecheck covers only the packages holding the files you change (a package: the nearest directory above a file that holds a build manifest): the targeted build command of the project instructions, else the build command of the package's own manifest. Never the build of a whole repository of several packages.
+ - As the work goes, run that typecheck or build, and the test files you touch, each by `test-run.md`.
+-- On a `goal:` naming the test files of `changed:`: run the build or typecheck for the packages of `changed:` once, then the test files present in `changed:` (a test file is a path whose name or directory marks it a test) once, then, when `.claude/checks/run.test.mts` exists, `node --test .claude/checks/run.test.mts` once from the repository root, each by `test-run.md`. Never the full test suite, never an end-to-end test file. With no test file in `changed:`: run the build or typecheck and that command, no other test.
++- On a `goal:` naming the test files of `changed:`: run the build or typecheck for the packages of `changed:` once, then the test files present in `changed:` (a test file is a path whose name or directory marks it a test) once, then, when `.claude/checks/run.test.mts` exists, `node --test .claude/checks/run.test.mts` once from the repository root, then, whether or not that file exists, the lint command the root `CLAUDE.md` names, its `<file>` replaced by the paths of `changed:` that exist and are of a kind the linter reads, each by `test-run.md`. The root names no lint command: run no lint, and never look for a linter elsewhere. Never the full test suite, never an end-to-end test file. With no test file in `changed:`: run the build or typecheck, the checks and the lint the same way, no other test.
+ - Repair what the change broke, then run the same checks again: at most 2 repair rounds in this dispatch, counted anew in each dispatch (a second try after `BLOCKED` has its own 2; the fix of findings counts from zero). A new failure left after the last round: `STATUS: BLOCKED`, the failed tests in `REASON:`.
+ - `node --test .claude/checks/run.test.mts` runs the project's checks on the whole repository. A failing check is a failed test, repaired and judged like any other: one failure per check and file, `<file>` the file that breaks it, the test name `check <id> in <that file>`, the error the line numbers with their messages and the check's `why:`. A check that cannot load, breaks its contract or fails its own examples: `<file>` is `.claude/checks/<id>.mts`. `CHECK:`, `REASON:` and a `JUDGED` line name it by that test name.
++- The lint run is judged by its errors, not by its exit code; its output is its whole summary, so a log holding only `exit=0` is read. Repair only the errors this change introduced (`git diff` from `base:`, or from HEAD without it, shows their lines, or the change caused them), in the code and never by a disable comment, a fixing flag or a change of the linter's configuration. Leave every warning, unnamed, and every old error: neither fails the run. A failure is one rule in one file, named `lint <rule> in <that file>`: once only old errors of it are left, it is judged `old` like a failed test.
+ - Judge each failed test before repairing it. Old: this change cannot have caused it, or files changed uncommitted before the start (`before:`) did. Parallel: a commit of another session made after `base:` did, or an uncommitted file outside `changed:` that is not in `before:`. Unstable: run once alone with no change to the code, it passes. A failure of such a kind is left unrepaired and never holds the run back; name it in `CHECK:` with its kind. In doubt: new. With no `base:`, a commit made after the `before:` file was written is another session's.
+ - With `report:`: after every test run, the first and each repair round's, write that file anew, empty too, one line `JUDGED | <test> | old|parallel|unstable | <reason>` for every failure judged in any run of this dispatch.
+ - Without `report:`, on the goal naming the test files of `changed:`: the same lines go into your return, on `DONE` and on `BLOCKED`.
+diff --git a/viber/agents/task-coder.md b/viber/agents/task-coder.md
+index b6820941..2d58045c 100644
+--- a/viber/agents/task-coder.md
++++ b/viber/agents/task-coder.md
+@@ -52,7 +52,8 @@ With `fix:` the work is in the tree.
+   - parallel: a commit of another session on the branch since `base:` (not of this build: the files of `changes:` are this build's, `git log` tells the rest) changed what it needs, and no file of `changes:` can have caused it;
+   - unstable: run the failed test once alone with no change to the code: it passes.
+   Repair none of the three, and append for each one line `JUDGED | <test> | old|parallel|unstable | <reason>`, `<test>` as the finding names it (its test name, before the `:`).
+-- With `judge: only`: judge every finding by those three rules and repair none, whichever way it is judged. The failed test run once alone is the only run, and it needs no `Verify`. Change no file of the project. A finding judged none of the three gets no line.
++- A finding whose test name starts with `lint `: with `base:`, repair only the lint errors the build introduced (`git diff <base:>` shows their lines, or a change of this build caused them), in the code and never by a disable comment or a change of the linter's configuration. An old error stays, judged `old`; a warning is never repaired. A finding holding both: repair the introduced ones, then append its `JUDGED` line `old` for the rest. Check with the command the finding names, on that file.
++- With `judge: only`: judge every finding by those three rules and repair none, whichever way it is judged. The failed test run once alone is the only run, and it needs no `Verify`. Change no file of the project. A finding judged none of the three, or a lint finding holding an introduced error, gets no line.
+ 
+ ## Test runs
+ 
+diff --git a/viber/scripts/lib/final-test-run.ts b/viber/scripts/lib/final-test-run.ts
+index 4f9a1a65..c595e4f6 100644
+--- a/viber/scripts/lib/final-test-run.ts
++++ b/viber/scripts/lib/final-test-run.ts
+@@ -4,7 +4,8 @@
+  * (Full flow: the tasks' `Verify` commands; Simple and Direct flows: the test files of
+  * `changed:`); the full suite is left to CI." With the runner of the project's
+  * checks installed it also runs all of them, on the whole repository, whatever
+- * `build.checks` says.
++ * `build.checks` says. With a lint command in the root `CLAUDE.md` it also runs
++ * that command on the files the build changed, runner or not; without one, no lint.
+  *
+  * The wording of the final test run shared by the task
+  * lists of the Full and the Simple flow and by the Simple flow's script: the
+@@ -25,8 +26,8 @@ export const FINAL_TEST_RUN = "Final test run";
+ /** Runs all checks of the project from its root: the same command locally, in a build and in CI. */
+ export const CHECKS_COMMAND = `node --test ${RUNNER}`;
+ 
+-/** The goal of the Simple and Direct flows' test run, after `goal: `: the build of the changed packages, the touched test files and all checks, then the repair of what the change broke. */
+-export const TEST_RUN_GOAL = `run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then ${CHECKS_COMMAND} when that file exists, then repair what the change broke`;
++/** The goal of the Simple and Direct flows' test run, after `goal: `: the build of the changed packages, the touched test files, all checks and the lint of the changed files, then the repair of what the change broke. */
++export const TEST_RUN_GOAL = `run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then ${CHECKS_COMMAND} when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke`;
+ 
+ /** The END sentence once the step `tests` closed, the same whether or not `changed:` names a test file. */
+ export const TESTS_DONE = "The final test run is done: the test files the change touched ran and what the change broke was fixed.";
+diff --git a/viber/skills/implementor/SKILL.md b/viber/skills/implementor/SKILL.md
+index 8467c79f..6bb11116 100644
+--- a/viber/skills/implementor/SKILL.md
++++ b/viber/skills/implementor/SKILL.md
+@@ -37,7 +37,7 @@ A return is interim when the harness note in its completion notification ends wi
+ 
+ After the last stage returned `DONE`:
+ 
+-1. Dispatch one `viber:simple-coder` with `changed:`, `before:` (`.temp/viber/<session-id>/direct/state.json`, the path of this run's state file, on the second try too) and `goal:` set to `run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then repair what the change broke`. Its return, on `DONE` and on `BLOCKED`, carries the `JUDGED` lines of its test runs: step 3 reads them. It returned `BLOCKED` twice: go on to step 2 with `BLOCKED`.
++1. Dispatch one `viber:simple-coder` with `changed:`, `before:` (`.temp/viber/<session-id>/direct/state.json`, the path of this run's state file, on the second try too) and `goal:` set to `run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke`. Its return, on `DONE` and on `BLOCKED`, carries the `JUDGED` lines of its test runs: step 3 reads them. It returned `BLOCKED` twice: go on to step 2 with `BLOCKED`.
+ 2. Run the `done` call. It prints `SKILL: viber:commit`: invoke the `viber:commit` skill with the line under it as its arguments, verbatim, then run the `committed` call.
+ 3. Clear the task list, then tell the user, in the conversation's language, what was built, which checks passed, every `DEVIATION:` and the `REASON:` of a stage left `BLOCKED`, from the returns alone. Then, when step 1 returned at least once (a stage left `BLOCKED` twice means it did not) with a `JUDGED` line, one sentence `Failures not repaired: <test> (<kind>: <reason>); ....`: the `JUDGED` lines of every return of step 1, both tries, each test once, its first line kept. It holds after a finished build, after two `BLOCKED` of step 1 and after the user stopped the run, with what the returns so far gave. Then the lines under `END`, each path as it is. A hint (`The branch <name> is ready for a pull request. Run:` and a `/viber:pr-create` line) is relayed as it comes: the sentence in the conversation's language with the branch name as it is, the `/viber:pr-create` line verbatim as the last line you write.
+ 
+diff --git a/viber/skills/simple-implementor/scripts/simple.ts b/viber/skills/simple-implementor/scripts/simple.ts
+index aa4eb4a4..045a8f21 100644
+--- a/viber/skills/simple-implementor/scripts/simple.ts
++++ b/viber/skills/simple-implementor/scripts/simple.ts
+@@ -278,19 +278,23 @@
+  *              changed: <dir>/changed.md
+  *              blocked: <dir>/blocked/tests.md
+  *              deviations: <dir>/deviations.md
+- *              goal: run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then repair what the change broke
++ *              goal: run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke
+  *              base: <HEAD at `start`>
+  *              before: <dir>/before.md
+  *              report: <dir>/report/<id>.md
+  *            (the runner of the project's checks reads the whole repository,
+- *            whatever `build.checks` says; a violation is a failure to repair)
++ *            whatever `build.checks` says; a violation is a failure to repair;
++ *            the lint runs with or without that runner, only when the root
++ *            `CLAUDE.md` names a lint command: an error the run introduced is
++ *            a failure to repair, a warning is skipped, an old error is judged
++ *            `old`)
+  *            the fix of the findings, body:
+  *              changed: <dir>/changed.md
+  *              blocked: <dir>/blocked/fix.md
+  *              deviations: <dir>/deviations.md
+  *              [mockup: <dir>/prototype.html]
+  *              findings: <review file>
+- *              goal: fix every finding except the nit ones, then run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then repair what the change broke
++ *              goal: fix every finding except the nit ones, then run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke
+  *              base: <HEAD at `start`>
+  *              before: <dir>/before.md
+  *              report: <dir>/report/<id>.md
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index 26bf79e6..4d2b9351 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -372,7 +372,14 @@
+  *                       other test command: one passes when its output meets
+  *                       every `expect:` line under it, whatever its exit
+  *                       code; one with no `expect:` line, and every build,
+- *                       must end with `exit=0`. Each repair round sends the
++ *                       must end with `exit=0`. Last it runs the lint command
++ *                       of the root `CLAUDE.md` on the existing files of
++ *                       `changes:`, with or without the runner of the checks,
++ *                       and no lint when the root names none; no script adds
++ *                       it to `commands:`. Only a lint error is a failure,
++ *                       named `lint <rule> in <path>`, never a warning; the
++ *                       repair coder judges `old` one the build did not
++ *                       introduce. Each repair round sends the
+  *                       tester the same commands again, the change list
+  *                       written afresh with the repair's files. Integration
+  *                       tests of a `run:` command that cannot start (Docker

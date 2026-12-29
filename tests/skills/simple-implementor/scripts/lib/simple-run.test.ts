@@ -16,8 +16,8 @@ const DIR = `${ROOT}/.temp/viber/s1/simple`;
 const REVIEW = `${ROOT}/.temp/viber/s1/code-review/review.md`;
 const OUTCOME = "docs/specs/2026-11-28-15-04-05_first/P1/outcome.md";
 const PHASES = "docs/specs/2026-11-28-15-04-05_first/phases.md";
-// Changed on purpose: the goal asks for all checks too, where their runner is installed.
-const GOAL = "run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then repair what the change broke";
+// Changed on purpose: the goal asks for all checks too, where their runner is installed, and for the lint of the changed files, where the root CLAUDE.md names a command.
+const GOAL = "run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke";
 const NOW = () => new Date(2026, 10, 28, 15, 4, 5);
 
 function run() {
@@ -450,7 +450,7 @@ describe("runSimple", () => {
     assert.match(call("stage1.1", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.2\n/);
     // Changed on purpose: the final test run is the touched test files again, handed the commit the run started from and the file of the user's own paths.
     // Changed on purpose: the final test run is handed the report file of its own.
-    assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\nreport: ${DIR}/report/tests\\.3\\.md\\n$`));
+    assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL.replace(/[.()]/g, "\\$&")}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\nreport: ${DIR}/report/tests\\.3\\.md\\n$`));
     assert.equal(
       call("tests.3", "DONE").stdout,
       // Changed on purpose: the stages are committed by now, so the review is told where the change starts.

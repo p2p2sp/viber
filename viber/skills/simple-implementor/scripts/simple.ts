@@ -278,19 +278,23 @@
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/tests.md
  *              deviations: <dir>/deviations.md
- *              goal: run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then repair what the change broke
+ *              goal: run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke
  *              base: <HEAD at `start`>
  *              before: <dir>/before.md
  *              report: <dir>/report/<id>.md
  *            (the runner of the project's checks reads the whole repository,
- *            whatever `build.checks` says; a violation is a failure to repair)
+ *            whatever `build.checks` says; a violation is a failure to repair;
+ *            the lint runs with or without that runner, only when the root
+ *            `CLAUDE.md` names a lint command: an error the run introduced is
+ *            a failure to repair, a warning is skipped, an old error is judged
+ *            `old`)
  *            the fix of the findings, body:
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/fix.md
  *              deviations: <dir>/deviations.md
  *              [mockup: <dir>/prototype.html]
  *              findings: <review file>
- *              goal: fix every finding except the nit ones, then run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then repair what the change broke
+ *              goal: fix every finding except the nit ones, then run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke
  *              base: <HEAD at `start`>
  *              before: <dir>/before.md
  *              report: <dir>/report/<id>.md

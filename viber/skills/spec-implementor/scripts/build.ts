@@ -372,7 +372,14 @@
  *                       other test command: one passes when its output meets
  *                       every `expect:` line under it, whatever its exit
  *                       code; one with no `expect:` line, and every build,
- *                       must end with `exit=0`. Each repair round sends the
+ *                       must end with `exit=0`. Last it runs the lint command
+ *                       of the root `CLAUDE.md` on the existing files of
+ *                       `changes:`, with or without the runner of the checks,
+ *                       and no lint when the root names none; no script adds
+ *                       it to `commands:`. Only a lint error is a failure,
+ *                       named `lint <rule> in <path>`, never a warning; the
+ *                       repair coder judges `old` one the build did not
+ *                       introduce. Each repair round sends the
  *                       tester the same commands again, the change list
  *                       written afresh with the repair's files. Integration
  *                       tests of a `run:` command that cannot start (Docker

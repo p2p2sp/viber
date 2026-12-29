@@ -4,7 +4,8 @@
  * (Full flow: the tasks' `Verify` commands; Simple and Direct flows: the test files of
  * `changed:`); the full suite is left to CI." With the runner of the project's
  * checks installed it also runs all of them, on the whole repository, whatever
- * `build.checks` says.
+ * `build.checks` says. With a lint command in the root `CLAUDE.md` it also runs
+ * that command on the files the build changed, runner or not; without one, no lint.
  *
  * The wording of the final test run shared by the task
  * lists of the Full and the Simple flow and by the Simple flow's script: the
@@ -25,8 +26,8 @@ export const FINAL_TEST_RUN = "Final test run";
 /** Runs all checks of the project from its root: the same command locally, in a build and in CI. */
 export const CHECKS_COMMAND = `node --test ${RUNNER}`;
 
-/** The goal of the Simple and Direct flows' test run, after `goal: `: the build of the changed packages, the touched test files and all checks, then the repair of what the change broke. */
-export const TEST_RUN_GOAL = `run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then ${CHECKS_COMMAND} when that file exists, then repair what the change broke`;
+/** The goal of the Simple and Direct flows' test run, after `goal: `: the build of the changed packages, the touched test files, all checks and the lint of the changed files, then the repair of what the change broke. */
+export const TEST_RUN_GOAL = `run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then ${CHECKS_COMMAND} when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke`;
 
 /** The END sentence once the step `tests` closed, the same whether or not `changed:` names a test file. */
 export const TESTS_DONE = "The final test run is done: the test files the change touched ran and what the change broke was fixed.";

@@ -17,6 +17,7 @@
 - `TEST_RUN_GOAL`: copied literally in the implementor skill and the header of `simple.ts`.
 - With the runner installed it also runs all checks, on the whole repository, whatever `build.checks` says: `CHECKS_COMMAND` (`final-test-run.ts`), `build-close.ts`, `final-tester`, `simple-coder`, `viber-checks.yml`.
 - The test name of a violation, `check <id> in <path>`: `final-tester`, `simple-coder`, header. Per file, so judging one old does not hide a new one elsewhere.
+- Lint: the command of item 7 of `claude-md-root.md`, read by the agent from the root, so no script adds it to `commands:`. Its rule, and the name `lint <rule> in <path>`: `final-tester`, `task-coder`, `simple-coder`, `TEST_RUN_GOAL`, headers of `build.ts` and `simple.ts`. No `:` in that name: `build-close.ts` cuts it there.
 - Labels `report:`, `commands:` (`run:`, `expect:` lines), `changes:`: `final-tester`, `build-close.ts`, header.
 - `UNKNOWN`: `final-tester`, `build-close.ts`, `build-state.ts`, header. It is no `FAIL`: a coder cannot repair a run nobody could read.
 - `- Not started |`: `final-tester`, `build-close.ts`, `build-state.ts`, header; when it applies: `test-run.md`.
