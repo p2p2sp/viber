@@ -7,9 +7,9 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { relative, resolve } from "node:path";
+import { isAbsolutePath } from "../../../../scripts/lib/session-record.ts";
 import { matchingRules, pathsOf, RULES_DIR, VIBER_DIR } from "../../../spec-implementor/scripts/lib/build-rules.ts";
-import type { Ctx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { checksOn, configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { changedChecks, checkFile, checkIdOf, checkIds, checkRule, failingChecks, hasRunner, isCheckRule, isProven, loadableChecks, mismatches, regularText, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
 import { globRegex } from "../../../planner/scripts/lib/plan-order.ts";
@@ -111,7 +111,7 @@ const abs = (root: string, path: string): string => (path === "" ? root : `${roo
 /** The argument, resolved against base, as a repo-relative path, "" for the root; refused outside the repository. */
 function norm(root: string, base: string, arg: string): string {
   const rel = relative(root, resolve(base, arg)).replaceAll("\\", "/");
-  if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) throw new Usage(`outside the repository: ${arg}`);
+  if (rel === ".." || rel.startsWith("../") || isAbsolutePath(rel)) throw new Usage(`outside the repository: ${arg}`);
   return rel;
 }
 
@@ -176,8 +176,8 @@ function prepare(root: string, cwd: string, args: string[]): string[] {
   }
 
   const files = tracked(root);
-  const ctx = { root, files: () => before, fs: { readText: (path: string) => read(root, path.slice(root.length + 1)) } } as unknown as Ctx;
-  const alive = new Set(matchingRules(ctx, files.map((file) => `M\t${file}`).join("\n")));
+  const tree = { root, files: () => before, fs: { readText: (path: string) => read(root, path.slice(root.length + 1)) } };
+  const alive = new Set(matchingRules(tree, files.map((file) => `M\t${file}`).join("\n")));
   const dead = before.filter((rule) => !alive.has(rule) && pathsOf(read(root, rule) ?? "").length > 0);
   const owner = new Map<string, number>();
   for (const rule of before.filter((path) => !dead.includes(path))) {

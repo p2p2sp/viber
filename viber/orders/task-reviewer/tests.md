@@ -1,2 +1,1 @@
 - Tests: for each `DoD` clause also name the test of the diff that fails without that code, bar a clause ending in ` (no test)`; judge it by reading it against the code. A missing one is `Critical`.
-- Test quality: a test of the diff written for a ` (no test)` clause, asserting what `## Earned` below says never to test, or repeating a case a lower-layer test of the diff proves (`## Layer choice`), is a finding.

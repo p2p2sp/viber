@@ -22,6 +22,10 @@ const MAX_REWORDS = 2;
 const MAX_MESSAGES = 2;
 // Questions one AskUserQuestion call holds.
 const MAX_QUESTIONS = 4;
+// A call waits this long for the one before it.
+const LOCK_WAIT_MS = 30_000;
+// The answer to a question the user dismissed.
+const DISMISSED = "DISMISSED";
 
 const SKILL = `${PLUGIN}/skills/planner`;
 const KEEP = "Keep the requirement";
@@ -55,6 +59,8 @@ interface Asking {
   answers: string[];
   /** The number of answers the printed call awaits. */
   shown: number;
+  /** The items whose question was dismissed: one dismissed again ends the run. */
+  dismissed?: string[];
 }
 
 export interface Drive {
@@ -85,6 +91,8 @@ export interface Drive {
   round: { fix: string[]; answers: string[] };
   /** The R's the maps are to follow, of the writer's `REWORDED:` lines and the conflicts. */
   reworded: string[];
+  /** True while a split that carries answers of the user is awaited: an R it reworded is mapped anew. */
+  settling?: boolean;
   /** The conflicts the user settled for the requirement, without their ids: a split renumbers those. */
   kept: string[];
   told: string[];
@@ -238,7 +246,8 @@ function checkHead(ctx: Ctx): void {
   state.ruled = false;
   const reworded = state.reworded;
   state.reworded = [];
-  // A split cut the code map itself: it follows no reworded R.
+  // A split cut the code map itself, which follows no R an answer reworded in it: mapped whole, the split renumbered the ids.
+  if (state.after === "split" && reworded.length > 0) state.after = "map";
   if (state.after !== "split") map(ctx, "code", state.after === "conflict" && reworded.length > 0 ? [`reworded: ${reworded.join(", ")}`] : []);
   map(ctx, "tests");
   records(ctx);
@@ -398,7 +407,11 @@ function split(ctx: Ctx): void {
   state.fails.split = 0;
   state.splits++;
   state.fresh = true;
-  write(ctx, "head", under("split", [...state.over, ...lines]));
+  // An answer the writer has not seen yet goes along: the split overtakes the round it waited for.
+  const { answers } = state.round;
+  state.round = { fix: [], answers: [] };
+  state.settling = answers.length > 0;
+  write(ctx, "head", [...under("answers", answers), ...under("split", [...state.over, ...lines])]);
 }
 
 /** The writer moved part of the plan to a later phase: made whole, or sent back. */
@@ -429,7 +442,11 @@ function writerBack(ctx: Ctx, lines: string[]): void {
   const { state } = ctx;
   state.draft = valueOf(lines, "DRAFT") ?? state.draft;
   const reworded = idsIn(valueOf(lines, "REWORDED") ?? "");
-  if (state.stage === "split") return checkSplit(ctx);
+  if (state.stage === "split") {
+    if (state.settling === true) state.reworded = reworded;
+    state.settling = false;
+    return checkSplit(ctx);
+  }
   if (state.stage === "head") {
     if (state.after === "conflict") state.reworded = [...new Set([...state.reworded, ...reworded])];
     return checkHead(ctx);
@@ -444,6 +461,17 @@ function answered(ctx: Ctx, given: string[]): void {
   const { state } = ctx;
   const asking = state.asking;
   if (asking === null) return;
+  // A dismissed question decides nothing: asked once more, after those answered. One on a failed review stops, as its option does.
+  if (asking.kind !== "failed" && given.includes(DISMISSED)) {
+    const at = asking.answers.length;
+    const now = asking.items.slice(at, at + given.length);
+    const dismissed = now.filter((_, index) => given[index] === DISMISSED);
+    if (dismissed.some((item) => asking.dismissed?.includes(item))) return stop(ctx, "A question was dismissed twice, so the plan is not finished.", `Draft: ${state.draft}`);
+    asking.items = [...asking.items.slice(0, at), ...now.filter((_, index) => given[index] !== DISMISSED), ...dismissed, ...asking.items.slice(at + given.length)];
+    asking.answers.push(...given.filter((answer) => answer !== DISMISSED));
+    asking.dismissed = [...(asking.dismissed ?? []), ...dismissed];
+    return show(ctx, asking);
+  }
   asking.answers.push(...given);
   if (asking.answers.length < asking.items.length) return show(ctx, asking);
   state.asking = null;
@@ -519,22 +547,46 @@ function agentBack(ctx: Ctx, id: string, lines: string[]): void {
 const USAGE = ['usage: plan.sh start "<intent>" ["<issue>"]', '       plan.sh next "<intent>" "<id>" "<line or answer>"...'].join("\n");
 const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exit: 2 });
 
-/** One call of `start` or `next`, the paths of its arguments not resolved yet. Never throws. */
+/** One call of `start` or `next`, the paths of its arguments not resolved yet; the calls of one run take turns. Never throws. */
 export function runDrive(argv: string[], cwd: string, ports: Ports): Result {
   const [command, given, ...rest] = argv;
   if (given === undefined || (command === "start" ? rest.length > 1 : rest.length < 1)) return refuse(USAGE);
   const issue = command === "start" && rest.length === 1 ? rest[0].trim() : null;
   if (issue !== null && !ISSUE_RE.test(issue)) return refuse(`plan.sh: ${issue} is no issue number or issue link`);
-  if (command === "start") {
-    const cleared = runPlan(["paths", given], cwd, ports);
-    if (cleared.exit !== 0) return cleared;
-  }
   const opened = runPlan(["at", given], cwd, ports);
   if (opened.exit !== 0) return opened;
   const paths = opened.stdout.split("\n");
   const intent = valueOf(paths, "intent") ?? given;
   const draft = valueOf(paths, "draft") ?? "";
   const dir = draft.slice(0, draft.lastIndexOf("/"));
+  // Two agents may return at once and their calls overlap: each has to read the state the other wrote.
+  const lock = `${dir}/planner.lock`;
+  if (!ports.fs.lock(lock, LOCK_WAIT_MS)) return refuse(`plan.sh: another call holds ${lock}`);
+  try {
+    if (command === "start") {
+      const cleared = runPlan(["paths", given], cwd, ports);
+      if (cleared.exit !== 0) return cleared;
+    }
+    return driven({ command, given, rest, issue, paths, intent, draft, dir }, cwd, ports);
+  } finally {
+    ports.fs.unlock(lock);
+  }
+}
+
+interface Call {
+  command: string;
+  given: string;
+  rest: string[];
+  issue: string | null;
+  /** The lines of `at`. */
+  paths: string[];
+  intent: string;
+  draft: string;
+  dir: string;
+}
+
+/** The call under its lock: reads the state, moves it on, writes it back. */
+function driven({ command, given, rest, issue, paths, intent, draft, dir }: Call, cwd: string, ports: Ports): Result {
   const file = `${dir}/planner.json`;
   const fs: Fs = ports.fs;
   let state: Drive | null = null;

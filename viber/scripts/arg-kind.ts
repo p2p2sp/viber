@@ -1,8 +1,8 @@
 /*
  * arg-kind.ts - classifies the first word of a skill's argument as a GitHub
- * issue reference or a pull request reference, by exactly the shapes
- * `issue-facts.sh` (issue) and `pr-threads.sh` (pr) accept. The entry holds no
- * logic: lib/arg-kind.ts classifies, runArgKind returns the answer.
+ * issue reference or a pull request reference, and takes a pull request
+ * reference apart for `pr-threads.sh` and `pr-reply.sh`. The entry holds no
+ * logic: lib/arg-kind.ts holds the accepted shapes, runArgKind returns the answer.
  *
  * It exists because `intent`, `fixer` and `pr-feedback` decided from prose
  * whether their argument was an issue or pull request reference, and a wrong
@@ -12,7 +12,8 @@
  * Callers run it through the wrapper arg-kind.sh, which keeps its call line.
  *
  * Contract:
- *   argv   : `issue <first word> [--more]` or `pr <first word>`. The word is
+ *   argv   : `issue <first word> [--more]`, `pr <first word>` or
+ *            `pr-parts <word>` (the same shapes as `pr`). The word is
  *            passed as given, an empty word included. `--more` (issue only)
  *            says the argument holds more words after the first. Nothing else
  *            is accepted.
@@ -29,11 +30,13 @@
  *                  by a #... or ?... suffix
  *              STOP: usage                                (pr) anything else, an
  *                  empty word included
- *            The accepted shapes are those of issue-facts.sh and pr-threads.sh,
- *            including a URL behind one leading #.
+ *            and for `pr-parts` three lines, `NUMBER=<N>`, `HOST=<host>` and
+ *            `REPO=<owner>/<repo>`, the last two empty for a bare number, or
+ *            the one line `STOP: usage`.
+ *            A URL behind one leading # is accepted too.
  *   exit   : 0 with the line above; 2 with one `error: arg-kind.sh: ...` line on
  *            stderr and an empty stdout for an unknown kind, no word, `--more`
- *            under pr, or any further argument.
+ *            under pr or pr-parts, or any further argument.
  */
 
 import { runArgKind } from "./lib/arg-kind.ts";

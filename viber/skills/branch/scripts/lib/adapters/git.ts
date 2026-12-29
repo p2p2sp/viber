@@ -30,7 +30,8 @@ export const gitCommand: Git = {
     return git(root, ["fetch", remote, branch]).status === 0;
   },
   lsRemote(root, remote, name) {
-    return git(root, ["ls-remote", "--exit-code", "--heads", remote, name]).status;
+    // The whole ref: a bare name also matches the tail of another branch (`team/<name>`).
+    return git(root, ["ls-remote", "--exit-code", "--heads", remote, `refs/heads/${name}`]).status;
   },
   resolve(root, ref) {
     const done = git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);

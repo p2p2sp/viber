@@ -7,7 +7,8 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { relative, resolve } from "node:path";
+import { isAbsolutePath } from "../../../../scripts/lib/session-record.ts";
 import { configPath, directoriesOf } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { isMemoryFile } from "./memory-file.ts";
 
@@ -115,7 +116,7 @@ function orphans(root: string, status: string[]): string[] {
 /** The argument, resolved against base, as a repo-relative path, "" for the root; refused outside the repository. */
 function norm(root: string, base: string, arg: string): string {
   const rel = relative(root, resolve(base, arg)).replaceAll("\\", "/");
-  if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) throw new Usage(`outside the repository: ${arg}`);
+  if (rel === ".." || rel.startsWith("../") || isAbsolutePath(rel)) throw new Usage(`outside the repository: ${arg}`);
   return rel;
 }
 

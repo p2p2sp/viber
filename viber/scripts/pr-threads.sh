@@ -26,7 +26,7 @@
 #   cwd    : any directory inside the host repository - the script resolves the
 #            repository root itself. Outside one, the answer is `no-repo`. A
 #            bare number is resolved against the repository of the cwd.
-#   env    : none of its own; gh reads its usual auth and host config.
+#   env    : PATH must resolve `node` (arg-kind.sh, which reads $1); gh reads its usual auth and host config.
 #   gh     : `gh api graphql` for pullRequest(number) { url headRefName
 #            headRefOid author { login } comments(first: 100) { pageInfo {
 #            hasNextPage } nodes { databaseId author { login __typename }
@@ -102,23 +102,12 @@ usage() {
 }
 
 [ $# -eq 1 ] || usage "got $#"
-ref=${1#\#}
-host=""
-owner_name=""
-case $ref in
-  ''|*[!0-9]*)
-    case $ref in https://*/pull/*) ;; *) usage "$1" ;; esac
-    ref=${ref%%[#?]*}
-    n=${ref##*/pull/}
-    mid=${ref#https://}
-    mid=${mid%/pull/*}
-    case $n in ''|*[!0-9]*) usage "$1" ;; esac
-    case $mid in /*|*/|*//*|*/*/*/*) usage "$1" ;; */*/*) ;; *) usage "$1" ;; esac
-    host=${mid%%/*}
-    owner_name=${mid#*/}
-    ;;
-  *) n=$ref ;;
-esac
+# The accepted shapes live in lib/arg-kind.ts alone.
+parts=$("$(dirname -- "$0")/arg-kind.sh" pr-parts "$1") || exit 2
+case $parts in NUMBER=*) ;; *) usage "$1" ;; esac
+n=$(printf '%s\n' "$parts" | sed -n 's/^NUMBER=//p')
+host=$(printf '%s\n' "$parts" | sed -n 's/^HOST=//p')
+owner_name=$(printf '%s\n' "$parts" | sed -n 's/^REPO=//p')
 
 stop() {
   printf 'STATUS=stop\nREASON=%s\n' "$1"

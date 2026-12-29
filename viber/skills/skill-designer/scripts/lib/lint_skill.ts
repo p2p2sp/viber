@@ -5,6 +5,7 @@
  * live in the header of ../lint_skill.ts.
  */
 
+import { blocksOf } from "../../../../scripts/lib/phase-dir.ts";
 import { byteOrder } from "./byte-order.ts";
 import type { Fs } from "./ports.ts";
 
@@ -17,7 +18,6 @@ export interface LintSkillResult {
 const EMOJI = /[\u{1F000}-\u{1FFFF}\u{2600}-\u{263F}\u{2680}-\u{26BF}\u{2700}-\u{27BF}]/u;
 const DASH = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
 const TABLE = /^\s*\|/;
-const FENCE = /^\s*(```|~~~)/;
 const STAR_ITALICS = /(^|[^*\p{L}\p{N}])\*[^* ][^*]*[^* ]\*([^*\p{L}\p{N}]|$)/u;
 const UNDERSCORE_ITALICS = /(^|\s)_[^_ ][^_]*[^_ ]_([\s\p{P}\p{S}]|$)/u;
 const MEMORY_READ = /(read|load|check|consult)[^.]*CLAUDE\.md/i;
@@ -59,13 +59,8 @@ function descriptionOf(frontmatter: string[]): string {
 
 /** The lines outside fenced blocks, code spans and call patterns such as `Bash(node:*)` removed: a star or an underscore there is literal text. */
 function proseOf(lines: string[]): string[] {
-  const prose: string[] = [];
-  let fenced = false;
-  for (const line of lines) {
-    if (FENCE.test(line)) fenced = !fenced;
-    else if (!fenced) prose.push(line.replace(/`[^`]*`/g, "").replace(/[\p{L}\p{N}_]+\([^()]*\)/gu, ""));
-  }
-  return prose;
+  const { inside } = blocksOf(lines);
+  return lines.filter((_, index) => !inside[index]).map((line) => line.replace(/`[^`]*`/g, "").replace(/[\p{L}\p{N}_]+\([^()]*\)/gu, ""));
 }
 
 /** "" when the table of contents in the first 40 lines matches the `##` headings both ways, "NOTOC" without one, else the mismatch text. */
@@ -74,16 +69,12 @@ function tocProblem(lines: string[]): string {
   const starts = (entry: string, heading: string): boolean => entry === heading || (entry.startsWith(heading) && !/[\p{L}\p{N}]/u.test(entry.charAt(heading.length)));
   const headings: string[] = [];
   const entries: string[] = [];
-  let fenced = false;
+  const { inside } = blocksOf(lines);
   let found = false;
   let inToc = false;
   lines.forEach((line, index) => {
     const head = index < 40;
-    if (FENCE.test(line)) {
-      fenced = !fenced;
-      return;
-    }
-    if (fenced) return;
+    if (inside[index]) return;
     if (line.startsWith("#")) {
       const title = line.replace(/^#+\s*/, "").replace(/[\s#]*$/, "");
       if (head && !found && /^(table of )?contents$/.test(norm(title))) {

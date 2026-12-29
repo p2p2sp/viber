@@ -1,0 +1,1 @@
+Step 1: write the title and the sections above `## Tasks`. Read the `intent:` file, the `phases:` file when it is there and, unless you write it anew, the `draft:` file whole. Of the code, read nothing. A draft holding `## Tasks`: cut that heading with all below it and every `Dropped:` and `Unmapped:` line, they are void.

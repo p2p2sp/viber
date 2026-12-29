@@ -1,4 +1,4 @@
-Step 2: write the tasks below the sections the draft holds, and leave the sections as they are. Read the `draft:`, `intent:`, `code-map:` and `tests-map:` files whole. Of the code, read only the files a code-map entry marks `read` and a file before its `no change` line.
+Read the `draft:`, `intent:`, `code-map:` and `tests-map:` files whole. Of the code, read only the files a code-map entry marks `read` and a file before its `no change` line.
 
 ## Cut
 

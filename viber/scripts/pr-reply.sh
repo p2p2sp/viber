@@ -29,7 +29,7 @@
 #            `{owner}/{repo}` placeholders of its endpoints). A URL names its
 #            repository and host itself, and every gh call then carries
 #            `--hostname <host>`.
-#   env    : none of its own; gh reads its usual auth and host config.
+#   env    : PATH must resolve `node` (arg-kind.sh, which reads $1); gh reads its usual auth and host config.
 #   file   : --list sources the sibling plugin-root.sh; $3, appended verbatim to the head; never modified or removed. The
 #            body is written to <repo root>/.temp/viber/pr-feedback/<N>/posted/
 #            <key>.md and left there. A thread:
@@ -131,23 +131,13 @@ else
   [ $# -eq 3 ] || usage
   pr=$1
 fi
-ref=${pr#\#}
-host=""
-slug="{owner}/{repo}"
-case $ref in
-  ''|*[!0-9]*)
-    case $ref in https://*/pull/*) ;; *) usage ;; esac
-    ref=${ref%%[#?]*}
-    n=${ref##*/pull/}
-    mid=${ref#https://}
-    mid=${mid%/pull/*}
-    case $n in ''|*[!0-9]*) usage ;; esac
-    case $mid in /*|*/|*//*|*/*/*/*) usage ;; */*/*) ;; *) usage ;; esac
-    host=${mid%%/*}
-    slug=${mid#*/}
-    ;;
-  *) n=$ref ;;
-esac
+# The accepted shapes live in lib/arg-kind.ts alone.
+parts=$("$(dirname -- "$0")/arg-kind.sh" pr-parts "$pr") || exit 2
+case $parts in NUMBER=*) ;; *) usage ;; esac
+n=$(printf '%s\n' "$parts" | sed -n 's/^NUMBER=//p')
+host=$(printf '%s\n' "$parts" | sed -n 's/^HOST=//p')
+slug=$(printf '%s\n' "$parts" | sed -n 's/^REPO=//p')
+[ -n "$slug" ] || slug="{owner}/{repo}"
 
 # gh api, on the URL's host when the pull request came as a URL.
 ghapi() {

@@ -11,6 +11,7 @@ import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/sim
 import { outdatedNotes, RUNNER, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { withFindings, type Finding } from "../../../../scripts/lib/findings-register.ts";
 import { blocksOf, mockupFileOf, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
+import type { Block } from "../../../../scripts/lib/build-call.ts";
 import type { Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { checksOn, configPath } from "./build-config.ts";
@@ -134,16 +135,6 @@ export function buildTimeLine(started: string | undefined, now: Date): string[] 
   return [`Build time: ${parts.join(" ")}.`];
 }
 
-export interface Block {
-  /** `skill`: a `SKILL:` block, `agent` the skill and its one line the arguments. Absent: a `DISPATCH:` block. */
-  kind?: "skill";
-  agent: string;
-  id: string;
-  /** Empty: the agent's own model. */
-  model: string;
-  lines: string[];
-}
-
 export interface Ctx {
   root: string;
   /** The run's key (runKey): `<change>-P<n>[-<k>]` for a run directory that is a phase directory, else its name. */
@@ -176,6 +167,14 @@ export interface Ctx {
   gh: Gh;
   runner: Runner;
   tree: Tree;
+}
+
+/** The part of the context that tells and measures the run's own files: what the Simple flow, which has no Ctx of a build, hands the modules it shares. */
+export interface OwnTree {
+  root: string;
+  fs: Fs;
+  git: Git;
+  state: Pick<State, "before">;
 }
 
 export const freshTask = (after: number[], seq: number): TaskRun => ({ state: "todo", attempt: 0, round: 0, lost: 0, seq, open: null, after, extra: [], sha: null, fix: null, previous: null, report: null, why: "", notes: [] });
@@ -217,7 +216,7 @@ export const buildOwn = (ctx: Ctx, path: string): boolean => path.startsWith(`${
 export const inRepo = (ctx: Ctx): boolean => relativeTo(ctx.root, ctx.specDir) !== null;
 
 /** The paths under `paths` that differ from HEAD, none of `before`, the user's own, which the close neither measures, lists, restores, commits nor removes. A state with no `before` has none. */
-export function ownDirty(ctx: Ctx, paths: string[]): string[] {
+export function ownDirty(ctx: Pick<OwnTree, "root" | "git" | "state">, paths: string[]): string[] {
   const before = new Set(ctx.state.before ?? []);
   return ctx.git.dirty(ctx.root, paths).filter((path) => !before.has(path));
 }

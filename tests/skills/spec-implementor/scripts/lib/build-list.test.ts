@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { FINAL_TEST_RUN } from "../../../../../viber/scripts/lib/final-test-run.ts";
+import { FINAL_TEST_RUN } from "../../../../../viber/scripts/lib/step-subjects.ts";
 import { listOf } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-list.ts";
 import { fakeCtx, fakeFs, ROOT } from "../../../../fake-ports.ts";
 

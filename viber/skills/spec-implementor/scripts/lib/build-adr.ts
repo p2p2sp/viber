@@ -4,6 +4,7 @@
  * and commits them before the first task starts.
  */
 
+import { isAbsolutePath } from "../../../../scripts/lib/session-record.ts";
 import { commitRun, rel, under, type Ctx } from "./build-state.ts";
 
 // Where a project keeps its architecture decision records: the adr agent reads the existing ones there.
@@ -29,7 +30,7 @@ export const recordTargets = (landed: string): string[] => [...new Set(stagedOf(
 export function landRecords(ctx: Ctx, landed: string): void {
   const targets: string[] = [];
   for (const staged of stagedOf(landed)) {
-    const source = staged.startsWith("/") || /^[A-Za-z]:/.test(staged) ? staged : `${ctx.root}/${staged}`;
+    const source = isAbsolutePath(staged) ? staged : `${ctx.root}/${staged}`;
     const target = targetOf(staged);
     if (ctx.fs.exists(source) && !ctx.fs.move(source, `${ctx.root}/${target}`)) ctx.state.close.notes.push(`- decision record | cannot move ${rel(ctx, source)} to ${target}`);
     else if (ctx.fs.exists(`${ctx.root}/${target}`)) targets.push(target);

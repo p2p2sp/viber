@@ -13,6 +13,10 @@ export interface Fs {
   list(dir: string): string[];
   /** Removes the file or the whole directory; an absent path is done already. */
   remove(path: string): void;
+  /** Takes the lock directory, waiting up to `waitMs` for its holder; false when it is still held then. */
+  lock(dir: string, waitMs: number): boolean;
+  /** Gives the lock back. */
+  unlock(dir: string): void;
 }
 
 export interface Clock {

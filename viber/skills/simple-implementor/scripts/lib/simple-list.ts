@@ -10,18 +10,10 @@
  * with the task-list tools.
  */
 
-import { FINAL_TEST_RUN } from "../../../../scripts/lib/final-test-run.ts";
+import { CHECKS, CODE_REVIEW, EXTENSIONS, FINAL_TEST_RUN, FINALIZE, FIX, MEMORY, RULES } from "../../../../scripts/lib/step-subjects.ts";
 import type { Stage } from "./simple-stages.ts";
 import type { State } from "./simple-state.ts";
 
-export const TESTS = FINAL_TEST_RUN;
-export const REVIEW = "Code review";
-export const FIX = "Fix review findings";
-export const MEMORY = "Update project memory";
-export const RULES = "Update project rules";
-export const CHECKS = "Settle outdated checks";
-export const EXTENSIONS = "Run extensions";
-export const FINALIZE = "Finalize";
 /** The note of a final test run the user stopped: the run went on past it. */
 export const TESTS_STOP = "- tests | stopped by the user";
 
@@ -34,7 +26,7 @@ export function listOf(state: State, stages: Stage[], rules: boolean, checks: bo
   const reviewed = state.review !== null;
   // `tested` holds only a test run that returned DONE: a stopped or failed one is over too once the run left its step.
   const testsOver = state.tested || (state.step !== "tests" && ((state.stops ?? []).includes(TESTS_STOP) || state.testsFailed !== undefined));
-  out.push(line(testsOver, state.step === "tests", TESTS), line(reviewed, state.step === "review", REVIEW), line(reviewed && state.step !== "fix", state.step === "fix", FIX));
+  out.push(line(testsOver, state.step === "tests", FINAL_TEST_RUN), line(reviewed, state.step === "review", CODE_REVIEW), line(reviewed && state.step !== "fix", state.step === "fix", FIX));
   const closing = state.step === "finalize" || state.step === "commit";
   const settled = state.step === "extensions" || closing;
   // A writer of the step in flight is done once no dispatch of its own is awaited, one never sent too.

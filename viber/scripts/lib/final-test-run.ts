@@ -7,12 +7,10 @@
  * `build.checks` says. With a lint command in the root `CLAUDE.md` it also runs
  * that command on the files the build changed, runner or not; without one, no lint.
  *
- * The wording of the final test run shared by the task
- * lists of the Full and the Simple flow and by the Simple flow's script: the
- * subject, the goal the Simple flow hands its coder for that run, the END
- * sentences after the run and after the fix of the findings, the commit line's
- * subject and the failed-step line. build-list.ts and simple-list.ts print the
- * subject; simple-run.ts prints the goal, the sentences and the two lines.
+ * The wording of the final test run in the Simple flow's script: the goal it
+ * hands its coder for that run, the END sentences after the run and after the
+ * fix of the findings, the commit line's subject and the failed-step line. Its
+ * subject in the task lists stands in step-subjects.ts.
  * Also the END sentences of the integration tests that did not start (Full flow)
  * and of the failures not repaired: resultSentences makes them for the Full
  * flow's build-close.ts and for the Simple flow's script, so both print the
@@ -20,8 +18,6 @@
  */
 
 import { RUNNER } from "./checks.ts";
-
-export const FINAL_TEST_RUN = "Final test run";
 
 /** Runs all checks of the project from its root: the same command locally, in a build and in CI. */
 export const CHECKS_COMMAND = `node --test ${RUNNER}`;

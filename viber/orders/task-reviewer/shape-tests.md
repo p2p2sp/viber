@@ -1,0 +1,1 @@
+- Tests: for each `DoD` clause only the real dependency shows (a constraint, a mapping, a query's result), name the integration test of the diff that proves it, bar a clause ending in ` (no test)`. A missing one is `Critical`.

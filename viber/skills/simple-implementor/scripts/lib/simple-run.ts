@@ -7,19 +7,18 @@
 import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isGuarded, isProven, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { classesIn, MAX_NEW_CHECKS, recurrencesIn, REGISTER, withClasses, withFindings, withoutClasses, type Finding } from "../../../../scripts/lib/findings-register.ts";
 import { blocksOf, headingsOf, MOCKUP, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
-import { withOrders } from "../../../../scripts/lib/orders.ts";
-import { stopLines } from "../../../../scripts/lib/stop.ts";
-import { closeRecord, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
+import { aside, giveOrders, printed, refuse, said, type Block, type Result } from "../../../../scripts/lib/build-call.ts";
+import { closeRecord, isAbsolutePath, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
-import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close.ts";
 import { checksOn, configPath, directoriesOf, extensionSteps, rulesOn } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
-import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
+import { growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
 import { fixText } from "../../../spec-implementor/scripts/lib/build-findings.ts";
-import { isStepRule, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
-import { buildTimeLine, markBuilt, nextPhase, phaseCount, phaseLeftLine, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
+import { matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
+import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "../../../spec-implementor/scripts/lib/build-writers.ts";
+import { buildTimeLine, markBuilt, nextPhase, phaseCount, phaseLeftLine, under, UNFINISHED_LINE, type OwnTree } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git, Runner } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
@@ -39,12 +38,6 @@ const MAX_TRIES = 2;
 
 const USAGE = ["usage: simple.sh <plan> <session-id> start <record-id>", "       simple.sh <plan> <session-id> <id> <WORD> [<FILES>]", "       simple.sh <plan> <session-id> stop <names>"].join("\n");
 
-export interface Result {
-  stdout: string;
-  stderr: string;
-  exit: number;
-}
-
 interface Ports {
   fs: Fs;
   git: Git;
@@ -52,11 +45,6 @@ interface Ports {
   tree: Tree;
   /** The clock of the outcome's stamp; the system clock when left out. */
   now?: () => Date;
-}
-
-interface Block {
-  head: string;
-  lines: string[];
 }
 
 interface Ctx {
@@ -82,10 +70,6 @@ interface Ctx {
 /** The level of the review: the first argument of code-review, else it reuses the level the user typed last. */
 const REVIEW_LEVEL = "high";
 
-const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exit: 2 });
-/** The answer to a call that changes nothing: a word to stop, or an agent that will return again. */
-const said = (lines: string[]): Result => ({ stdout: `${lines.join("\n")}\n`, stderr: "", exit: 0 });
-const isAbsolute = (path: string): boolean => path.startsWith("/") || /^[A-Za-z]:/.test(path);
 const changedFile = (ctx: Ctx): string => `${ctx.dir}/changed.md`;
 /** The paths that differed from HEAD at `start`, one a line: the `before:` of the final test run and the fix. */
 const beforeFile = (ctx: Ctx): string => `${ctx.dir}/before.md`;
@@ -116,7 +100,10 @@ function send(ctx: Ctx): void {
     const drawn = mockupOfRun(ctx);
     const against = drawn === null ? "" : `, check the diff against the mockup ${drawn} (that file itself is not under review), its viber:notes comment first when it has one: every element without data-mock binds its structure, order, texts, states, interactions, layout, proportions and visual hierarchy, not its exact sizes and colours; a Keep: item of the notes binds as shown, a Free: item nothing; the plan wins over the notes, the notes over the markup`;
     ctx.out.push({
-      head: `SKILL: code-review | id: ${state.open}`,
+      kind: "skill",
+      agent: "code-review",
+      id: state.open,
+      model: "",
       // The stages are committed by now: the review is told where the change starts.
       lines: [`${REVIEW_LEVEL} ${REVIEW_KINDS} review the diff that git diff ${state.base} prints (the commits of the run and the work tree), write the result to one markdown file at ${ctx.review}, ${REVIEW_FORMAT}${against}, and return only the number of findings and the number of them that are important`],
     });
@@ -141,7 +128,7 @@ function send(ctx: Ctx): void {
   // Every coder reads what was ordered in the plan, and which checks an earlier one reported: a later one never repairs the ordered code to please them.
   const outdated = (state.outdated ?? []).map((each) => each.check);
   const known = outdated.length === 0 ? [] : [`outdated: ${outdated.join(", ")}`];
-  ctx.out.push({ head: `DISPATCH: ${CODER} | id: ${state.open}`, lines: [order, ...body, ...known, `report: ${reportFile(ctx, state.open)}`] });
+  ctx.out.push({ agent: CODER, id: state.open, model: "", lines: [order, ...body, ...known, `report: ${reportFile(ctx, state.open)}`] });
 }
 
 /** Adds the paths of a return's FILES to the changed file: repo-relative, once each, none under .temp/. */
@@ -281,7 +268,7 @@ export const testOf = (text: string): string | null => factOf(text, "Test")?.rep
 
 /** The paths a mockup is looked for at, in order: the path itself (a relative one against the root), then, for a Git Bash drive path `/x/...`, its drive form `X:/...`. */
 export function mockupPaths(mockup: string, root: string): string[] {
-  if (!isAbsolute(mockup)) return [`${root}/${mockup}`];
+  if (!isAbsolutePath(mockup)) return [`${root}/${mockup}`];
   const drive = /^\/([A-Za-z])\/(.*)$/.exec(mockup);
   return drive === null ? [mockup] : [mockup, `${drive[1].toUpperCase()}:/${drive[2]}`];
 }
@@ -349,7 +336,9 @@ function extensions(ctx: Ctx): void {
       const id = `ext.${name}.${state.seq}`;
       state.waiting.push(id);
       ctx.out.push({
-        head: `DISPATCH: ${name} | id: ${id}`,
+        agent: name,
+        id,
+        model: "",
         lines: [`spec: ${ctx.plan}`, `plan: ${ctx.plan}`, `outcome: ${ctx.root}/${state.outcome}`, `notes: ${deviationsFile(ctx)}`, `changes: ${ctx.dir}/ext-changes.md`, `out: ${ctx.dir}/ext/${name}`],
       });
     }
@@ -386,7 +375,7 @@ function extensionEvent(ctx: Ctx, id: string, word: string, value: string): void
     const written = state.outcome === undefined ? null : ctx.fs.readText(outcome);
     if (written !== null) ctx.fs.writeText(outcome, addNote(written, stop));
   } else if (word === "WRITTEN") {
-    const files = readFiles(buildCtx(ctx), value);
+    const files = readFiles(treeOf(ctx), value);
     const own = files.paths.filter((path) => !state.before.includes(path));
     const user = files.paths.filter((path) => state.before.includes(path));
     state.written.push(...own.filter((path) => !state.written.includes(path)));
@@ -410,7 +399,9 @@ function finalize(ctx: Ctx): void {
   state.seq += 1;
   state.open = `finalize.${state.seq}`;
   ctx.out.push({
-    head: `DISPATCH: viber:finalizer | id: ${state.open}`,
+    agent: "viber:finalizer",
+    id: state.open,
+    model: "",
     lines: [`plan: ${ctx.plan}`, `outcome: ${ctx.root}/${state.outcome}`, `changes: ${ctx.dir}/outcome-changes.md`, `deviations: ${deviationsFile(ctx)}`],
   });
 }
@@ -478,54 +469,27 @@ function finish(ctx: Ctx): void {
   state.open = "";
 }
 
-/** A writer held to a limit of net growth: the differences between the memory and the rules writer, as data. */
-interface Writer {
-  name: "memory" | "rules";
-  agent: string;
-  limit: number;
+/** A limited writer as this flow runs it. */
+interface Writer extends LimitedWriter {
   /** The paths it may write that differ from HEAD, none of `before`. */
-  paths: (build: BuildCtx) => string[];
-  /** True for a path of its kind: the part of `kept` it is measured and restored on. */
-  owns: (path: string) => boolean;
-  /** Its notes file in <dir> and the END line heading its lines. */
-  notes: string;
-  header: string;
-  /** What its files are called in the restore lines. */
-  what: string;
+  paths: (tree: OwnTree) => string[];
   brief: (ctx: Ctx) => string[];
-  /** True for a reported path it may write. */
-  may: (ctx: Ctx, path: string) => boolean;
 }
 
 const MEMORY: Writer = {
-  name: "memory",
-  agent: "viber:memory-writer",
-  limit: MEMORY_LIMIT,
+  ...MEMORY_WRITER,
   paths: memoryPaths,
-  owns: isMemoryFile,
-  notes: "suggest.md",
-  header: "- memory | suggested for the root CLAUDE.md:",
-  what: "nodes",
   brief: (ctx) => [`spec: ${ctx.plan}`, `changes: ${ctx.dir}/memory-changes.md`, `suggest: ${ctx.dir}/suggest.md`],
-  may: (_ctx, path) => isMemoryFile(path),
 };
 
 const RULES: Writer = {
-  name: "rules",
-  agent: "viber:rules-writer",
-  limit: RULES_LIMIT,
+  ...RULES_WRITER,
   paths: rulesPaths,
-  owns: isStepRule,
-  notes: "rules.md",
-  header: "- rules | notes:",
-  what: "rules",
   brief: (ctx) => [`spec: ${ctx.plan}`, `changes: ${ctx.dir}/rules-changes.md`, `rules notes: ${ctx.dir}/rules.md`],
-  // Only the plugin's own rule files that exist at HEAD, never the rule file of a check.
-  may: (ctx, path) => isStepRule(path) && ctx.git.sizeAtHead(ctx.root, path) !== null,
 };
 
-/** The part of the build's Ctx the reused build modules read: root, files(), fs, git and `state.before`, so ownDirty leaves the user's files out of every measure, `W` list and restore. */
-const buildCtx = (ctx: Ctx): BuildCtx => ({ root: ctx.root, files: ctx.files, fs: ctx.fs, git: ctx.git, state: { before: ctx.state.before } }) as unknown as BuildCtx;
+/** The run as the reused build modules read it, `state.before` among it, so ownDirty leaves the user's files out of every measure, `W` list and restore. */
+const treeOf = (ctx: Ctx): OwnTree => ({ root: ctx.root, fs: ctx.fs, git: ctx.git, state: { before: ctx.state.before } });
 
 const snapshotOf = (ctx: Ctx, path: string): string => `${ctx.dir}/kept/${path}`;
 const goneAtEntry = (ctx: Ctx, path: string): boolean => (ctx.state.gone ?? []).includes(path);
@@ -543,7 +507,7 @@ const touched = (ctx: Ctx, path: string): boolean => !ctx.state.kept.includes(pa
  * coder of the run wrote it earlier.
  */
 function writtenBy(ctx: Ctx, writer: Writer): string[] {
-  const dirty = writer.paths(buildCtx(ctx)).map((path) => path.replaceAll("\\", "/"));
+  const dirty = writer.paths(treeOf(ctx)).map((path) => path.replaceAll("\\", "/"));
   const run = sinceWritersOf(ctx);
   return [...new Set([...dirty, ...ctx.state.kept.filter(writer.owns)])].filter((path) => !ctx.state.before.includes(path) && covers(run, path) && touched(ctx, path));
 }
@@ -554,7 +518,7 @@ function growthSinceEntry(ctx: Ctx, paths: string[]): number {
   for (const path of paths.filter((each) => ctx.state.kept.includes(each))) {
     atEntry += Buffer.byteLength(entryText(ctx, path) ?? "", "utf8") - (ctx.git.sizeAtHead(ctx.root, path) ?? 0);
   }
-  return growthOf(buildCtx(ctx), paths) - atEntry;
+  return growthOf(treeOf(ctx), paths) - atEntry;
 }
 
 /** Sends a writer; `over`, the bytes of a first overrun, makes it the retry, its earlier writes listed as `W`. Its own list file, so a retry never rewrites the other's input. */
@@ -566,7 +530,7 @@ function sendWriter(ctx: Ctx, writer: Writer, over = 0): void {
   state.seq += 1;
   const id = `${writer.name}.${state.seq}`;
   state.waiting.push(id);
-  ctx.out.push({ head: `DISPATCH: ${writer.agent} | id: ${id}`, lines: [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])] });
+  ctx.out.push({ agent: writer.agent, id, model: "", lines: [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])] });
 }
 
 /**
@@ -595,8 +559,8 @@ function writers(ctx: Ctx): void {
   state.step = "writers";
   state.open = "";
   // What a coder of this run changed and no commit took is still dirty: snapshotted, so each writer is measured and restored from here.
-  const build = buildCtx(ctx);
-  state.kept = [...new Set([...memoryPaths(build), ...rulesPaths(build)].map((path) => path.replaceAll("\\", "/")))];
+  const tree = treeOf(ctx);
+  state.kept = [...new Set([...memoryPaths(tree), ...rulesPaths(tree)].map((path) => path.replaceAll("\\", "/")))];
   state.gone = [];
   for (const path of state.kept) {
     const text = ctx.fs.readText(`${ctx.root}/${path}`);
@@ -606,7 +570,7 @@ function writers(ctx: Ctx): void {
   state.listed = changeList(ctx);
   state.mark = { record: state.record === undefined ? 0 : recordLength(ctx.fs, ctx.root, state.record), changed: lines(ctx.fs.readText(changedFile(ctx))).length };
   if (state.listed.length > 0) sendWriter(ctx, MEMORY);
-  if (rulesOn(ctx.fs.readText(configPath(ctx.root))) && matchingRules(build, state.listed.join("\n")).length > 0) sendWriter(ctx, RULES);
+  if (rulesOn(ctx.fs.readText(configPath(ctx.root))) && matchingRules(ctx, state.listed.join("\n")).length > 0) sendWriter(ctx, RULES);
   if (state.waiting.length === 0) checks(ctx);
 }
 
@@ -648,33 +612,40 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
     addChanged(ctx, value);
     state.updated = [...new Set([...(state.updated ?? []), ...pathsOf(ctx.root, value)])];
   }
-  const build = buildCtx(ctx);
   const paths = writtenBy(ctx, writer);
-  const over = growthSinceEntry(ctx, paths) - writer.limit;
-  if (over > 0 && state.overruns[name] === 0) {
-    state.overruns[name] = 1;
-    note(`- ${name} | ${over} bytes over the limit, the writer dispatched once more`);
-    return sendWriter(ctx, writer, over);
-  }
-  if (over > 0) {
-    note(
-      paths.some((path) => state.kept.includes(path))
-        ? `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, those a coder of this run changed to their state before the writers, any changed before the run left as they are`
-        : `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, any changed before the writers ran left as they are`,
-    );
-    restoreWriter(ctx, writer, paths);
-  } else if (word === "UPDATED") {
-    const files = readFiles(build, value);
+  const within = withinLimit(writer, growthSinceEntry(ctx, paths), state.overruns, {
+    note,
+    retry: (over) => sendWriter(ctx, writer, over),
+    restore: (over) => {
+      note(
+        paths.some((path) => state.kept.includes(path))
+          ? `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, those a coder of this run changed to their state before the writers, any changed before the run left as they are`
+          : `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, any changed before the writers ran left as they are`,
+      );
+      restoreWriter(ctx, writer, paths);
+    },
+  });
+  if (within) readWriter(ctx, writer, word, value);
+  if (state.waiting.length === 0) checks(ctx);
+}
+
+/** The word of a writer within its limit: what it wrote is noted for the commit after the finalizer. */
+function readWriter(ctx: Ctx, writer: Writer, word: string, value: string): void {
+  const { state } = ctx;
+  const name = writer.name;
+  const note = (line: string): void => void state.notes.push(line);
+  if (word === "UPDATED") {
+    const tree = treeOf(ctx);
+    const files = readFiles(tree, value);
     const own = files.paths.filter((path) => !state.before.includes(path));
     // A rule file emptied to zero bytes is removed, then its directory once empty.
-    if (name === "rules") removeEmptied(build, own);
-    const mine = own.filter((path) => writer.may(ctx, path));
-    const left = [...files.bad, ...own.filter((path) => !writer.may(ctx, path))];
+    if (name === "rules") removeEmptied(tree, own);
+    const mine = own.filter((path) => writer.may(tree, path));
+    const left = [...files.bad, ...own.filter((path) => !writer.may(tree, path))];
     if (mine.length > 0) note(`- ${name} | updated | ${mine.join(", ")}`);
     if (left.length > 0) note(`- ${name} | left in the tree, outside what this step may write | ${left.join(", ")}`);
   } else if (word === "NONE") note(`- ${name} | nothing to update`);
   else note(`- ${name} | the writer returned ${word}`);
-  if (state.waiting.length === 0) checks(ctx);
 }
 
 /** Both files of a check: its own and its rule file. */
@@ -736,7 +707,7 @@ function sendCheckWriter(ctx: Ctx, red?: string): void {
   const { state } = ctx;
   state.seq += 1;
   state.open = `checks.${state.seq}`;
-  ctx.out.push({ head: `DISPATCH: viber:check-writer | id: ${state.open}`, lines: [`brief: ${ctx.dir}/checks-brief.md`, ...(red === undefined ? [] : [`red: ${red}`])] });
+  ctx.out.push({ agent: "viber:check-writer", id: state.open, model: "", lines: [`brief: ${ctx.dir}/checks-brief.md`, ...(red === undefined ? [] : [`red: ${red}`])] });
 }
 
 /**
@@ -877,7 +848,7 @@ function sendCommit(ctx: Ctx, paths: string[]): void {
   state.head = ctx.git.head(ctx.root) ?? "";
   state.commit = paths;
   state.handed.push(...paths.filter((path) => !state.handed.includes(path)));
-  ctx.out.push({ head: `SKILL: viber:commit | id: ${state.open}`, lines: [paths.join(" ")] });
+  ctx.out.push({ kind: "skill", agent: "viber:commit", id: state.open, model: "", lines: [paths.join(" ")] });
 }
 
 /**
@@ -1058,6 +1029,78 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
   commitStep(ctx);
 }
 
+/** Where a run of a session keeps its files. */
+interface Place {
+  root: string;
+  dir: string;
+  review: string;
+  stateFile: string;
+}
+
+/** Begins a run: chooses its phase directory, clears what an earlier run of the session left and opens the record. The refusal of a start that cannot, a choice refused leaving everything as it was. */
+function begin({ root, dir, review }: Place, text: string, stages: Stage[], record: string, at: Date, { fs, git, tree }: Ports): State | Result {
+  const base = git.head(root);
+  if (base === null) return refuse(`simple.sh: ${root} is no git repository with a commit`);
+  // The plan's mockup, read before the clearing below, so one under <dir> is read too; a relative path resolves against the root, a Git Bash drive path `/x/...` is read as `X:/...` too.
+  const mockup = mockupOf(text);
+  const mockupText = mockup === null ? null : (mockupPaths(mockup, root).map((path) => fs.readText(path)).find((read) => read !== null) ?? null);
+  if (mockup !== null && mockupText === null) return refuse(`cannot read the mockup: ${mockup}`);
+  // The change and phase directory the run writes into, chosen now: a refusal leaves everything as it was.
+  const phaseFs: PhaseFs = {
+    readText: (path) => fs.readText(path),
+    exists: (path) => fs.exists(path),
+    list: (dir) => {
+      const inside = relativeTo(root, dir);
+      if (inside === null) return [];
+      const names = tree.files(root).filter((path) => path.startsWith(`${inside}/`)).map((path) => path.slice(inside.length + 1).split("/")[0]);
+      return [...new Set(names)];
+    },
+  };
+  const specifications = directoriesOf(fs.readText(configPath(root))).specifications;
+  const place = phasePlace({ phases: phasesLineOf(text), gapsOf: gapsOf(text), understanding: understandingOf(text), text, goals: stages.map((stage) => stage.goal) }, root, specifications, changeName(stages[0].goal, at), phaseFs);
+  if (place.kind === "refused") return refuse(place.message);
+  // No resume: a start clears what an earlier run of this session left.
+  fs.remove(dir);
+  fs.remove(review);
+  // One mockup a change, beside its phase directories: a later phase naming it finds it there, another one replaces it.
+  const drawn = mockupText === null ? null : `${place.change}/${MOCKUP}`;
+  if (drawn !== null && fs.readText(`${root}/${drawn}`) !== mockupText && !fs.writeText(`${root}/${drawn}`, mockupText ?? "")) return refuse(`simple.sh: cannot write ${root}/${drawn}`);
+  // The plan's failing test, understanding and mockup are the run's own: left out of `before`, the commit of the test's stage and that of the outcome take them.
+  const test = testOf(text);
+  const state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test && path !== place.understanding && path !== drawn), base, at.toISOString());
+  state.record = record;
+  state.phaseDir = `${place.change}/${place.dir}`;
+  state.phases = place.phases;
+  if (place.understanding !== null) state.understanding = place.understanding;
+  if (drawn !== null) state.mockup = drawn;
+  // Written after `before` is read: the phases file the run writes is the run's, taken by the commit of the first stage.
+  if (place.write !== null && place.phases !== null && !fs.writeText(`${root}/${place.phases}`, place.write)) return refuse(`simple.sh: cannot write ${root}/${place.phases}`);
+  // The plan's failing test heads the changed list: the final test run runs it whether or not a stage edits it.
+  if (!fs.writeText(`${dir}/changed.md`, test === null ? "" : `${test}\n`)) return refuse(`simple.sh: cannot write ${dir}/changed.md`);
+  if (!fs.writeText(`${dir}/before.md`, state.before.map((path) => `${path}\n`).join(""))) return refuse(`simple.sh: cannot write ${dir}/before.md`);
+  // Begun anew: a record a run left open with no END counts for nothing.
+  if (!openRecord(fs, root, record)) return refuse(`simple.sh: cannot write ${recordFile(root, record)}`);
+  return state;
+}
+
+/** The state of the session's run; the refusal of one that cannot be read or was never started. */
+function resume({ root, dir, stateFile }: Place, fs: Fs): State | Result {
+  let state: State | null = null;
+  try {
+    state = JSON.parse(fs.readText(stateFile) ?? "null");
+  } catch {
+    return refuse(`simple.sh: cannot read ${stateFile}`);
+  }
+  if (state === null) return refuse(`simple.sh: no run of this session: call 'simple.sh <plan> <session-id> start <record-id>' first`);
+  // A run started by an earlier version keeps its mockup under <dir>: moved to the change, where every later step reads it.
+  const old = state.mockup === undefined && state.phaseDir !== undefined ? fs.readText(`${dir}/${MOCKUP}`) : null;
+  if (old !== null) {
+    state.mockup = `${(state.phaseDir ?? "").split("/").slice(0, -1).join("/")}/${MOCKUP}`;
+    fs.writeText(`${root}/${state.mockup}`, old);
+  }
+  return state;
+}
+
 /** One call of simple.ts. Never throws. */
 export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, runner, tree, now = () => new Date() } = ports;
@@ -1072,7 +1115,7 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   const root = tree.root(cwd);
 
   const slashed = argv[0].replaceAll("\\", "/");
-  const plan = isAbsolute(slashed) ? slashed : `${cwd}/${slashed}`;
+  const plan = isAbsolutePath(slashed) ? slashed : `${cwd}/${slashed}`;
   const text = fs.readText(plan);
   if (text === null) return refuse(`simple.sh: cannot read the plan ${argv[0]}`);
   if (starting && unclosedBlock(text)) return refuse(`simple.sh: ${argv[0]} holds a code block that is never closed`);
@@ -1080,88 +1123,26 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   if (stages.length === 0) return refuse(`simple.sh: ${argv[0]} holds no stage heading '## <n>. <goal>'`);
 
   const dir = `${root}/.temp/viber/${session}/simple`;
-  const stateFile = `${dir}/state.json`;
-  const review = `${root}/.temp/viber/${session}/code-review/review.md`;
-  let state: State | null = null;
-  if (starting) {
-    const base = git.head(root);
-    if (base === null) return refuse(`simple.sh: ${root} is no git repository with a commit`);
-    // The plan's mockup, read before the clearing below, so one under <dir> is read too; a relative path resolves against the root, a Git Bash drive path `/x/...` is read as `X:/...` too.
-    const mockup = mockupOf(text);
-    const mockupText = mockup === null ? null : (mockupPaths(mockup, root).map((path) => fs.readText(path)).find((read) => read !== null) ?? null);
-    if (mockup !== null && mockupText === null) return refuse(`cannot read the mockup: ${mockup}`);
-    // The change and phase directory the run writes into, chosen now: a refusal leaves everything as it was.
-    const phaseFs: PhaseFs = {
-      readText: (path) => fs.readText(path),
-      exists: (path) => fs.exists(path),
-      list: (dir) => {
-        const inside = relativeTo(root, dir);
-        if (inside === null) return [];
-        const names = tree.files(root).filter((path) => path.startsWith(`${inside}/`)).map((path) => path.slice(inside.length + 1).split("/")[0]);
-        return [...new Set(names)];
-      },
-    };
-    const specifications = directoriesOf(fs.readText(configPath(root))).specifications;
-    const place = phasePlace({ phases: phasesLineOf(text), gapsOf: gapsOf(text), understanding: understandingOf(text), text, goals: stages.map((stage) => stage.goal) }, root, specifications, changeName(stages[0].goal, now()), phaseFs);
-    if (place.kind === "refused") return refuse(place.message);
-    // No resume: a start clears what an earlier run of this session left.
-    fs.remove(dir);
-    fs.remove(review);
-    // One mockup a change, beside its phase directories: a later phase naming it finds it there, another one replaces it.
-    const drawn = mockupText === null ? null : `${place.change}/${MOCKUP}`;
-    if (drawn !== null && fs.readText(`${root}/${drawn}`) !== mockupText && !fs.writeText(`${root}/${drawn}`, mockupText ?? "")) return refuse(`simple.sh: cannot write ${root}/${drawn}`);
-    // The plan's failing test, understanding and mockup are the run's own: left out of `before`, the commit of the test's stage and that of the outcome take them.
-    const test = testOf(text);
-    state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test && path !== place.understanding && path !== drawn), base, now().toISOString());
-    state.record = record;
-    state.phaseDir = `${place.change}/${place.dir}`;
-    state.phases = place.phases;
-    if (place.understanding !== null) state.understanding = place.understanding;
-    if (drawn !== null) state.mockup = drawn;
-    // Written after `before` is read: the phases file the run writes is the run's, taken by the commit of the first stage.
-    if (place.write !== null && place.phases !== null && !fs.writeText(`${root}/${place.phases}`, place.write)) return refuse(`simple.sh: cannot write ${root}/${place.phases}`);
-    // The plan's failing test heads the changed list: the final test run runs it whether or not a stage edits it.
-    if (!fs.writeText(`${dir}/changed.md`, test === null ? "" : `${test}\n`)) return refuse(`simple.sh: cannot write ${dir}/changed.md`);
-    if (!fs.writeText(`${dir}/before.md`, state.before.map((path) => `${path}\n`).join(""))) return refuse(`simple.sh: cannot write ${dir}/before.md`);
-    // Begun anew: a record a run left open with no END counts for nothing.
-    if (!openRecord(fs, root, record)) return refuse(`simple.sh: cannot write ${recordFile(root, record)}`);
-  } else {
-    try {
-      state = JSON.parse(fs.readText(stateFile) ?? "null");
-    } catch {
-      return refuse(`simple.sh: cannot read ${stateFile}`);
-    }
-    if (state === null) return refuse(`simple.sh: no run of this session: call 'simple.sh <plan> <session-id> start <record-id>' first`);
-    // A run started by an earlier version keeps its mockup under <dir>: moved to the change, where every later step reads it.
-    const old = state.mockup === undefined && state.phaseDir !== undefined ? fs.readText(`${dir}/${MOCKUP}`) : null;
-    if (old !== null) {
-      state.mockup = `${(state.phaseDir ?? "").split("/").slice(0, -1).join("/")}/${MOCKUP}`;
-      fs.writeText(`${root}/${state.mockup}`, old);
-    }
-  }
+  const place: Place = { root, dir, review: `${root}/.temp/viber/${session}/code-review/review.md`, stateFile: `${dir}/state.json` };
+  const state = starting ? begin(place, text, stages, record, now(), ports) : resume(place, fs);
+  if ("exit" in state) return state;
 
-  const ctx: Ctx = { root, plan, text, stages, dir, review, state, fs, git, runner, files: () => tree.files(root), now, out: [] };
+  const ctx: Ctx = { root, plan, text, stages, dir, review: place.review, state, fs, git, runner, files: () => tree.files(root), now, out: [] };
   // A start lists every entry: the session holds none of them.
   const yaml = fs.readText(configPath(root));
   const rules = rulesOn(yaml);
   const extended = extensionSteps(yaml).steps.length > 0;
   const before = starting ? [] : listOf(state, stages, rules, settlesChecks(ctx), extended);
-  if (argv[2] === "stop") return said(stopLines([state.open, ...state.waiting].filter((id) => id !== ""), before, argv[3]));
-  if (!starting && argv[3].trim().toUpperCase() === "INTERIM") return said(["WAIT"]);
+  const answer = aside(argv.slice(2), [state.open, ...state.waiting].filter((id) => id !== ""), before);
+  if (answer !== null) return answer;
   if (starting) send(ctx);
   else {
     const id = argv[2].trim();
     if (state.step === "writers" || state.step === "extensions" ? state.waiting.includes(id) : state.step !== "end" && id === state.open) event(ctx, id, argv[3].trim().toUpperCase(), argv[4] ?? "");
   }
 
-  for (const block of ctx.out) {
-    const sent = /^DISPATCH: (\S+) \| id: (\S+)$/.exec(block.head);
-    if (sent !== null) block.lines = withOrders(sent[1], block.lines, `${dir}/orders/${sent[2]}.md`, root, fs);
-  }
-  if (!fs.writeText(stateFile, `${JSON.stringify(state, null, 2)}\n`)) return refuse(`simple.sh: cannot write ${stateFile}`);
-  if (state.step === "end") return { stdout: `${["END", ...state.end].join("\n")}\n`, stderr: "", exit: 0 };
-  const list = listOf(state, stages, rules, settlesChecks(ctx), extended).filter((line) => !before.includes(line));
-  const tasks = list.length === 0 ? [] : [["TASKS", ...list].join("\n")];
-  const blocks = ctx.out.map((block) => [block.head, ...block.lines].join("\n"));
-  return { stdout: `${[...tasks, ...(blocks.length === 0 ? ["WAIT"] : blocks)].join("\n\n")}\n`, stderr: "", exit: 0 };
+  giveOrders(ctx.out, `${dir}/orders`, root, fs);
+  if (!fs.writeText(place.stateFile, `${JSON.stringify(state, null, 2)}\n`)) return refuse(`simple.sh: cannot write ${place.stateFile}`);
+  if (state.step === "end") return said(["END", ...state.end]);
+  return printed(ctx.out, listOf(state, stages, rules, settlesChecks(ctx), extended).filter((line) => !before.includes(line)));
 }

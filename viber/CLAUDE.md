@@ -55,4 +55,3 @@
 - Findings keys `file`, `line`, `severity`, `summary`, `failure_scenario`: `pr-review` skill, `scripts/lib/pr-review.ts`.
 - Marker `<!-- viber:pr-feedback <key> -->`: `pr-reply.sh`, `pr-threads.sh`.
 - Shape of `pr-feedback/<N>/review.md`: `pr-feedback` skill, `pr-reply.sh`.
-- Accepted pull request references: `scripts/lib/arg-kind.ts`, `pr-threads.sh`, `pr-reply.sh`.

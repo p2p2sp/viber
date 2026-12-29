@@ -11,7 +11,7 @@ import { parsePlan, specIds, specPlaces, type Plan, type Section, type Task } fr
 import { heaviest, sizeLines, splitDraft, type Heaviest } from "./plan-split.ts";
 import type { Clock, Fs, Tree } from "./ports.ts";
 import { mockupFileOf, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
-import { relativeTo } from "../../../../scripts/lib/session-record.ts";
+import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
 
 // A map is an index the writer reads whole: past these it fills the context it was meant to spare.
 const MAX_CODE_MAP = 90;
@@ -54,7 +54,7 @@ const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exi
 /** A path of argv as an absolute one: a relative path lies under the cwd, or, when no file is there, under the work tree root if one is there (a session whose cwd moved into the tree). */
 function absolute(path: string, cwd: string, ports: Ports): string {
   const slashed = path.replaceAll("\\", "/");
-  if (slashed.startsWith("/") || /^[A-Za-z]:/.test(slashed)) return slashed;
+  if (isAbsolutePath(slashed)) return slashed;
   const below = (dir: string): string => `${dir}/${slashed.replace(/^\.\//, "")}`;
   if (ports.fs.readText(below(cwd)) !== null) return below(cwd);
   const root = ports.tree.root(cwd);

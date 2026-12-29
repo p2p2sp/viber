@@ -189,11 +189,15 @@ describe("runDirect", () => {
         assert.equal(call("committed").stdout.split("\n")[2], line);
       });
 
-    it("done with LOST: no result, whatever the file holds", () => {
+    it("done with LOST: no result, but the important findings its file held, which the coder was handed, are told", () => {
       const { fs, call } = built("src/a.ts");
       call("review", "src/a.ts");
+      for (const text of ["No findings.\n", "- nit | - | name\n"]) {
+        fs.writeText(REVIEW, text);
+        assert.equal(ended(call, "LOST"), LOST);
+      }
       fs.writeText(REVIEW, "- important | src/a.ts:1 | wrong\n");
-      assert.equal(ended(call, "LOST"), LOST);
+      assert.equal(ended(call, "LOST"), `The code review did not finish. Important findings its file already held, handed to the final coder: 1. Review file: ${REVIEW}`);
     });
 
     it("a skipped review: END says so", () => {

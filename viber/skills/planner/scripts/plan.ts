@@ -55,7 +55,10 @@
  *             lines of an agent's return (none it must hold, `DRAFT:`, `MAP:`,
  *             `ADR:` or `VERDICT:`: sent once more, a second one ends the
  *             run), the plan file of `PLAN MODE`, one answer a question of
- *             `ASK`, one a line of `OPEN`. <id> `reject` hands the user's words on a
+ *             `ASK`, one a line of `OPEN`, `DISMISSED` for a question the user dismissed:
+ *             asked once more, a second time ends the run (one on a failed
+ *             review: at once). A call waits for the one before it
+ *             (<work>/planner.lock). <id> `reject` hands the user's words on a
  *             plan they rejected. An id nothing awaits changes nothing: `WAIT`.
  *             Blocks: `DISPATCH: <agent> | id: <id>` and `MESSAGE: <agent> |
  *             id: <id>` (to the writer at work) with the body below; `ASK | id: <id>` with
@@ -72,8 +75,10 @@
  *                        unless kept before; any other answer rewords the R
  *                        and starts the maps anew, an R twice at most. Then an
  *                        `OVER:` line, then the staged records.
- *               split  : `sizes`, the writer, `split`, once more on `OVER:`;
- *                        then `head`, the tests map and the records.
+ *               split  : `sizes`, the writer (with the answers it has not seen
+ *                        yet), `split`, once more on `OVER:`;
+ *                        then `head`, the tests map and the records, the code
+ *                        map too once an answer reworded an R in the split.
  *               tasks  : the writer writes the tasks, `check` checks them;
  *                        `LARGE:` is asked about once a run.
  *               review : `land`, then viber:plan-reviewer, from the second on
@@ -196,7 +201,8 @@
  *             per limit the cut maps are still past that one kept R breaks
  *             alone; or, past any other limit, the `OVER:` lines of `maps`,
  *             both files written all the same. Or `FIX:`
- *             lines, nothing written: the change has no readable phases file, Requirements holds no R item, an id is
+ *             lines, nothing written: a bare number behind an id (`R2-4`, `R2 to
+ *             4`) may end a range whose ids change, the change has no readable phases file, Requirements holds no R item, an id is
  *             declared twice, the phases file holds no phase after the current
  *             one, the phases file lost or changed what it held when `sizes`
  *             saved it (its shared facts, a phase other than the

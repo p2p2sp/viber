@@ -5,6 +5,7 @@
  * the header of ../handoff-path.ts.
  */
 
+import { isAbsolutePath } from "../../../../scripts/lib/session-record.ts";
 import type { Clock, Fs, Git } from "./ports.ts";
 import { stampOf } from "./stamp.ts";
 
@@ -24,7 +25,7 @@ export function runHandoffPath(argv: string[], cwd: string, ports: { fs: Fs; git
 
   let target = `${root}/.temp/viber/handoff`;
   if (named) {
-    if (arg.startsWith("/") || /^[A-Za-z]:/.test(arg)) {
+    if (isAbsolutePath(arg)) {
       target = arg;
     } else {
       const rel = arg.startsWith("./") ? arg.slice(2) : arg;

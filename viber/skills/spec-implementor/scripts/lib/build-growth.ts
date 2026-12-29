@@ -8,19 +8,19 @@
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { isStepRule, VIBER_DIR } from "./build-rules.ts";
 import { recordedSince } from "./build-record.ts";
-import { ownDirty, rel, type Ctx } from "./build-state.ts";
+import { ownDirty, rel, type Ctx, type OwnTree } from "./build-state.ts";
 
 // The bytes of net growth one build may add to the memory: a constant, not configurable.
 export const MEMORY_LIMIT = 300;
 // The bytes of net growth one build may add to the plugin's rules under VIBER_DIR but the rule files of checks: a constant, not configurable.
 export const RULES_LIMIT = 200;
 /** Every memory file of the work tree that differs from HEAD, none of `before`: new and deleted ones included. */
-export function memoryPaths(ctx: Ctx): string[] {
+export function memoryPaths(ctx: OwnTree): string[] {
   return ownDirty(ctx, ["."]).filter(isMemoryFile);
 }
 
 /** Every path of the work tree under VIBER_DIR that differs from HEAD, none of `before` and no rule file of a check: new and deleted ones included. */
-export function rulesPaths(ctx: Ctx): string[] {
+export function rulesPaths(ctx: OwnTree): string[] {
   return ownDirty(ctx, [VIBER_DIR]).filter(isStepRule);
 }
 
@@ -38,7 +38,7 @@ export function writerPaths(ctx: Ctx, kind: "memory" | "rules" | "qa", named: st
 }
 
 /** The net growth in bytes of the paths against HEAD. */
-export function growthOf(ctx: Ctx, paths: string[]): number {
+export function growthOf(ctx: OwnTree, paths: string[]): number {
   let net = 0;
   for (const path of paths) {
     const text = ctx.fs.readText(`${ctx.root}/${path}`);

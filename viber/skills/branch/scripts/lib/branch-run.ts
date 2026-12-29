@@ -7,6 +7,7 @@
  */
 
 import { branchingRules, isComplete } from "../../../../scripts/lib/branching-rules.ts";
+import { repoPath } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { nameOf, slugOf } from "./branch-slug.ts";
 import type { Fs, Gh, Git } from "./ports.ts";
 
@@ -33,21 +34,9 @@ const remoteOf = (git: Git, root: string, base: string): string => {
   return configured === "" || configured === "." ? "origin" : configured;
 };
 
-/** The path of a file relative to the root, forward slashes; null when it is absolute and outside the root. */
-function relativeTo(root: string, given: string): string | null {
-  let path = given.trim().replaceAll("\\", "/");
-  const prefix = `${root.replace(/\/+$/, "")}/`;
-  const windows = /^[A-Za-z]:/.test(prefix);
-  const inside = windows ? path.toLowerCase().startsWith(prefix.toLowerCase()) : path.startsWith(prefix);
-  if (inside) path = path.slice(prefix.length);
-  else if (path.startsWith("/") || /^[A-Za-z]:/.test(path)) return null;
-  while (path.startsWith("./")) path = path.slice(2);
-  return path === "" ? null : path;
-}
-
 /** Whether the file is on the known remote-tracking base: the same object at the same path in HEAD and in `<remote>/<current>`; false with no such branch known. */
 function onRemoteBase(git: Git, root: string, current: string | null, outcome: string): boolean {
-  const path = relativeTo(root, outcome);
+  const path = repoPath(root, outcome);
   if (current === null || path === null) return false;
   const tracking = `refs/remotes/${remoteOf(git, root, current)}/${current}`;
   if (git.resolve(root, tracking) === null) return false;

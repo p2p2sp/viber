@@ -23,7 +23,8 @@ const stopped = (exit: number): MapAnswer => ({ stdout: "", stderr: "", exit });
  * mode back from the tree as it stages it, so an exec bit staged with
  * "git update-index --chmod=+x" over a 0644 file was dropped before the commit;
  * under core.fileMode=false git keeps the index mode by itself. A mode only the
- * tree changed is not touched: that change is the caller's.
+ * tree changed is not touched: that change is the caller's, as is an exec bit
+ * given to a new file after it was staged (HEAD lacks it: `from` is 000000).
  */
 function syncTreeModes(root: string, paths: string[] | null, { fs, git }: Ports): void {
   for (const staged of git.stagedFiles(root, paths) ?? []) {
@@ -31,7 +32,7 @@ function syncTreeModes(root: string, paths: string[] | null, { fs, git }: Ports)
     if (staged.from === staged.mode || fs.kind(file) !== "file" || fs.isLink(file)) continue;
     const runs = fs.executable(file);
     if (staged.mode === "100755" && !runs) fs.setExecutable(file, true);
-    else if (staged.mode === "100644" && runs) fs.setExecutable(file, false);
+    else if (staged.mode === "100644" && staged.from !== "000000" && runs) fs.setExecutable(file, false);
   }
 }
 

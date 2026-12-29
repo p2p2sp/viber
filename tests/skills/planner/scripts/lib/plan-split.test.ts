@@ -103,6 +103,17 @@ describe("plan.sh split", () => {
     assert.equal(split.files.get(CODE), "src/a.ts | x | R1 | read\nsrc/c.ts | z | R2\n# src/d.ts | no entry\nmet | src/e.ts | does it | R2\n");
   });
 
+  it("asks to reword a bare number behind an id whose range changes, which may be a quantity, and leaves one no id bears", () => {
+    const four = SPLIT_DRAFT.replace("- R3: c, as in R1\n", "- R3: c, as in R1\n- R4: d\n- R5: e\n");
+    const split = (line: string) => run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: four.replace("- x\n", `- ${line}\n`), [CODE]: `${MAP}src/f.ts | f | R4 R5\n`, [TESTS]: "" });
+    for (const text of ["R3-4", "R3 to 5", "R1-2", "R3 - 5"]) {
+      const done = split(`limit ${text} attempts`);
+      assert.match(done.stdout, new RegExp(`^FIX: line \\d+: '${text}' reads as a range of ids: write its end as R${text.at(-1)}, `));
+      assert.deepEqual(done.written, []);
+    }
+    assert.match(split("R3-R5, R3 to 90 seconds").files.get(DRAFT) ?? "", /\n- R2-R4, R2 to 90 seconds\n/);
+  });
+
   it("renumbers only the ids field of a line of Code", () => {
     const coded = `${SPLIT_DRAFT}\n## Code\n\n- src/R3.ts:10 | the client of D2 | R1, R3\n`;
     const split = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: coded, [CODE]: MAP, [TESTS]: "" });

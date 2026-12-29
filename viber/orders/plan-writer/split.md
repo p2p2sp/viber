@@ -1,6 +1,6 @@
 ## Split
 
-The change is too large to plan as one. The `OVER:` and `LARGE:` lines say by how much, each `SIZE: R<n> | <entries> entries | <read> read | <files> files` line what one `R` weighs in the code, the `BUDGET:` line what the kept `R` may weigh together. Move part of the draft to a later phase, rewording nothing but what a rule below names.
+The change is too large to plan as one. The `OVER:` and `LARGE:` lines say by how much, each `SIZE: R<n> | <entries> entries | <read> read | <files> files` line what one `R` weighs in the code, the `BUDGET:` line what the kept `R` may weigh together. Move part of the draft to a later phase, rewording nothing but what a rule below names or an answer under `answers:` settles.
 
 - Requirements keeps a vertical slice: once it is built, the project builds, the tests of the change are green and at least one new behaviour is observable, and no kept line relies on a moved `R`. The final test run runs the builds of the changed packages and the tests the run touched (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`); the full suite is left to CI.
 - Under `OVER:`, the `entries` of the kept `R` sum to no more than those of `BUDGET:`, and so do their `read` and their `files`. An `R` whose own `SIZE:` is past `BUDGET:` stays with only the `R` it cannot be built without, whatever they sum to. Under `LARGE:` alone, keep about half the `R`.

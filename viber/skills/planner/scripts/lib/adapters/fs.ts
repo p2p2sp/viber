@@ -5,6 +5,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { dropLock, takeLock } from "../../../../../scripts/lib/dir-lock.ts";
 import type { Fs } from "../ports.ts";
 
 export const nodeFs: Fs = {
@@ -34,4 +35,6 @@ export const nodeFs: Fs = {
   remove(file) {
     fs.rmSync(file, { recursive: true, force: true });
   },
+  lock: takeLock,
+  unlock: dropLock,
 };

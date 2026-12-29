@@ -61,7 +61,7 @@ interface State {
   outdated?: Outdated[];
   /** What the call `review` printed: the review asked for, or skipped. Absent: no such call. */
   review?: "asked" | "skipped";
-  /** True when `done` was handed `LOST`: the review returned no numbers, so no coder got its file. */
+  /** True when `done` was handed `LOST`: the review returned no numbers, its file may still hold findings. */
   reviewLost?: boolean;
 }
 
@@ -95,8 +95,11 @@ function reviewLines(state: State, file: string, text: string | null): string[] 
   if (state.review === "skipped") return ["The code review was skipped: the build changed nothing but documentation or data."];
   const findings = reviewFindings(text);
   const clean = text !== null && (text.trim() === "" || /\bno findings\b/i.test(text));
+  const important = findings.filter(({ severity }) => severity === "important").length;
+  // The final coder fixes what the file holds, whether or not the review came to its end.
+  if (state.reviewLost === true && important > 0) return [`The code review did not finish. Important findings its file already held, handed to the final coder: ${important}. Review file: ${file}`];
   if (state.reviewLost === true || (findings.length === 0 && !clean)) return ["The code review gave no result, so no finding was fixed."];
-  return [`Review findings: ${findings.length}, important: ${findings.filter(({ severity }) => severity === "important").length}. Review file: ${file}`];
+  return [`Review findings: ${findings.length}, important: ${important}. Review file: ${file}`];
 }
 
 const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exit: 2 });

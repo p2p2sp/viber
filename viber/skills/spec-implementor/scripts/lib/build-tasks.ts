@@ -7,9 +7,10 @@
 import { fileEntries, globRegex, isIntegration, modelOf, ownedFiles } from "../../../planner/scripts/lib/plan-order.ts";
 import { specSections, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
+import { isAbsolutePath } from "../../../../scripts/lib/session-record.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { failedIn, standsIn } from "./build-proof.ts";
-import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, runOf, under, type Ctx } from "./build-state.ts";
+import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, runOf, under, type Ctx, type OwnTree } from "./build-state.ts";
 
 // Agents at once: past it their returns pile up in the one context that routes them.
 const MAX_FLIGHT = 5;
@@ -133,19 +134,19 @@ export function taskPaths(ctx: Ctx, task: Task): string[] {
 const unquoted = (raw: string): string => raw.trim().replace(/^[`'"]+|[`'"]+$/g, "");
 
 /** One entry of a `FILES:` value as a repo-relative path, when it lies in the repository. */
-function reportedPath(ctx: Ctx, raw: string): string {
+function reportedPath(ctx: Pick<OwnTree, "root">, raw: string): string {
   const path = unquoted(raw).replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/$/, "");
   return path.startsWith(`${ctx.root}/`) ? path.slice(ctx.root.length + 1) : path;
 }
 
 /** The paths of a `FILES:` value as repo-relative ones; `bad` holds, as written, each that is no file of the repository (a directory included) or lies under .temp/. */
-export function readFiles(ctx: Ctx, value: string): { paths: string[]; bad: string[] } {
+export function readFiles(ctx: OwnTree, value: string): { paths: string[]; bad: string[] } {
   const paths: string[] = [];
   const bad: string[] = [];
   for (const raw of value.split(",").map(unquoted)) {
     if (raw === "" || raw === "none") continue;
     const path = reportedPath(ctx, raw);
-    const inside = path !== "" && !path.startsWith("/") && !/^[A-Za-z]:/.test(path) && !path.split("/").includes("..") && !path.startsWith(".temp/");
+    const inside = path !== "" && !isAbsolutePath(path) && !path.split("/").includes("..") && !path.startsWith(".temp/");
     // A directory reads as no text and has no size at HEAD; a deleted file has one.
     const file = ctx.fs.exists(`${ctx.root}/${path}`) ? ctx.fs.readText(`${ctx.root}/${path}`) !== null : ctx.git.sizeAtHead(ctx.root, path) !== null;
     if (inside && file) paths.push(path);

@@ -22,12 +22,15 @@ const MAP = "src/a.ts | x | R1\n";
 
 function planning(issue?: string) {
   const files = new Map<string, string>([[INTENT, "An interview."]]);
+  const held: string[] = [];
   const ports = {
     fs: {
       readText: (path: string) => files.get(path) ?? null,
       writeText: (path: string, text: string) => (files.set(path, text), true),
       list: (dir: string) => [...files.keys()].filter((path) => path.startsWith(`${dir}/`)).map((path) => path.slice(dir.length + 1)),
       remove: (path: string) => [...files.keys()].filter((each) => each === path || each.startsWith(`${path}/`)).forEach((each) => files.delete(each)),
+      lock: (dir: string) => !held.includes(dir) && held.push(dir) > 0,
+      unlock: (dir: string) => void held.splice(held.indexOf(dir), 1),
     },
     tree: { root: () => ROOT, files: () => ["src/a.ts", "tests/a.test.ts"] },
     clock: { now: () => new Date(0) },
@@ -65,7 +68,7 @@ function planning(issue?: string) {
     writer(HEAD + TASKS);
     return next(idOf("plan-mode"), PLAN);
   };
-  return { files, next, id, idOf, writer, maps, remap, review, landed, out: () => last.stdout };
+  return { files, held, ports, next, id, idOf, writer, maps, remap, review, landed, out: () => last.stdout };
 }
 
 describe("a plan with nothing to ask", () => {
@@ -214,6 +217,22 @@ describe("a map past its limit", () => {
     assert.match(run.next(run.idOf("ask"), "Plan it whole"), /^DISPATCH: viber:plan-writer/);
   });
 
+  it("split before the writer got an answer hands it over", () => {
+    const run = planning();
+    run.writer(TWO);
+    run.maps();
+    assert.match(run.writer(`# T\n\nOPEN: which day?\nUnmapped: src/c.ts | R1\n${TWO.slice(4)}${TASKS.replace("Covers: R1", "Covers: R1, R2")}`), /^OPEN \|/);
+    assert.match(run.next(run.idOf("ask"), "Monday"), /\nmissing:\nUNMAPPED: /);
+    assert.match(run.remap(BIG), /^ASK [^]*header: Plan size/);
+    assert.match(run.next(run.idOf("ask"), "Split the plan"), /viber:plan-writer[^]*\nanswers:\n[^\n]*which day\? -> Monday\nsplit:\nOVER: /);
+    // An R the answer reworded in the split is mapped anew: the map the split cut follows its old text.
+    run.files.set(`${CHANGE}/phases.md`, "### P1 - a\n\n- x\n\n### P2 - b\n\n- y\n");
+    const out = run.writer(HEAD, "REWORDED: R1");
+    assert.match(out, /DISPATCH: viber:plan-mapper \| id: code-map[^]*id: tests-map/);
+    assert.doesNotMatch(out, /reworded:/);
+    assert.match(run.maps(), /^DISPATCH: viber:plan-writer[^]*code-map: /);
+  });
+
   it("split leaves a later phase, maps the tests again and plans the tasks", () => {
     const run = planning();
     run.writer(TWO);
@@ -225,6 +244,45 @@ describe("a map past its limit", () => {
     assert.doesNotMatch(out, /id: code-map/);
     assert.match(run.next(run.idOf("tests-map"), `MAP: ${TESTS}`), /^DISPATCH: viber:plan-writer[^]*code-map: /);
   });
+});
+
+describe("a dismissed question", () => {
+  const CONFLICTS = `${MAP}conflict | src/a.ts | returns null | R1\nconflict | src/a.ts | throws | R1\n`;
+  it("is asked once more, alone, and settles nothing by itself", () => {
+    const run = planning();
+    run.writer(HEAD);
+    run.maps(CONFLICTS);
+    const again = run.next(run.idOf("ask"), "DISMISSED", "Keep the requirement");
+    assert.match(again, /^ASK \| id: ask\.\d+\nheader: Conflict\nquestion: [^\n]*returns null/);
+    assert.doesNotMatch(again, /throws|RECORD/);
+    assert.match(run.next(run.idOf("ask"), "Follow the code"), /\nfix:\nCONFLICT: [^\n]*returns null[^\n]* -> Follow the code\n$/);
+  });
+
+  it("one dismissed for the first time beside one asked again does not end the run", () => {
+    const run = planning();
+    run.writer(HEAD);
+    run.maps(MAP + Array.from({ length: 5 }, (_, i) => `conflict | src/a.ts | case ${i} | R1\n`).join(""));
+    const keep = "Keep the requirement";
+    assert.match(run.next(run.idOf("ask"), "DISMISSED", keep, keep, keep), /^ASK [^]*case 0[^]*case 4/);
+    assert.match(run.next(run.idOf("ask"), keep, "DISMISSED"), /^ASK [^]*case 4/);
+    assert.match(run.next(run.idOf("ask"), "DISMISSED"), /^END\nA question was dismissed twice/);
+  });
+
+  it("ends the run the second time, nothing recorded", () => {
+    const run = planning();
+    run.writer(HEAD.replace("- R1: x", "- R1: x [?] which day?"));
+    assert.match(run.next("ask.2", "DISMISSED"), /^OPEN \| id: ask\.2\nOPEN: line 5: /);
+    assert.equal(run.next("ask.2", "DISMISSED"), `END\nA question was dismissed twice, so the plan is not finished.\nDraft: ${DRAFT}\n`);
+  });
+});
+
+it("a call while another one holds the run is refused and changes nothing, each gives its lock back", () => {
+  const run = planning();
+  assert.deepEqual(run.held, []);
+  const before = run.files.get(`${DIR}/planner.json`);
+  run.held.push(`${DIR}/planner.lock`);
+  assert.deepEqual(runDrive(["next", INTENT, "writer.1", "LOST"], ROOT, run.ports), { stdout: "", stderr: `plan.sh: another call holds ${DIR}/planner.lock\n`, exit: 2 });
+  assert.equal(run.files.get(`${DIR}/planner.json`), before);
 });
 
 it("a return nothing awaits changes nothing", () => {

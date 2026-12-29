@@ -42,8 +42,10 @@
  *                           all the same, and `END` has no hint.
  *            LOST         : the literal word, after <FILES> (empty when no path
  *                           is reported): the code review was started and
- *                           returned no numbers, so no coder got its file and
- *                           `END` says it gave no result.
+ *                           returned no numbers: `END` says it gave no
+ *                           result, or that it did not finish when its file
+ *                           holds `important` findings, which the final coder
+ *                           was handed.
  *            checks=<paths> : one argument, after <FILES> (empty when no path
  *                           is reported): the files under .claude/checks/ the
  *                           plan (what the conversation settled) names, by
@@ -142,7 +144,10 @@
  *              after a call `review` one of `Review findings: <n>, important:
  *              <n>. Review file: <path>` (zero findings too), `The code review
  *              was skipped: the build changed nothing but documentation or
- *              data.` and `The code review gave no result, so no finding was
+ *              data.`, `The code review did not finish. Important findings
+ *              its file already held, handed to the final coder: <n>. Review
+ *              file: <path>` (`done` was handed `LOST` and the file holds
+ *              some) and `The code review gave no result, so no finding was
  *              fixed.` (`done` was handed `LOST`, or the file is missing or
  *              holds neither a finding nor `No findings.`; an empty one counts
  *              as no findings);

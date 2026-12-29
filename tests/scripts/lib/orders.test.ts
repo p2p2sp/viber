@@ -14,6 +14,11 @@ describe("the orders of a task coder", () => {
     assert.deepEqual(found, ["task-coder/build", "task-coder/pairs", "task-coder/tdd-required", "references/tdd", "references/testing-strategy", "task-coder/runs-task", "references/test-run"]);
   });
 
+  it("hold the testing rules for a refactor that adapts unit tests, not those of a new test", () => {
+    const found = parts("task-coder", ["task: /t.md"], task("TDD: none (refactor)\nTests: unit"));
+    assert.deepEqual(found, ["task-coder/build", "references/testing-strategy", "task-coder/runs-task", "references/test-run"]);
+  });
+
   it("hold no test rule for a task with nothing to test", () => {
     assert.deepEqual(parts("task-coder", ["task: /t.md"], task("TDD: none (no-runtime)\nTests: none")), ["task-coder/build", "task-coder/runs-task", "references/test-run"]);
   });
@@ -45,6 +50,12 @@ describe("the orders of a simple coder", () => {
     assert.ok(final.includes("simple-coder/final") && !final.includes("simple-coder/stage") && !final.includes("simple-coder/findings"));
   });
 
+  it("hold the integration rules by the title of the stage file, not by its path or its other lines", () => {
+    const has = (path: string, text: string): boolean => parts("simple-coder", [`stage: ${path}`], { [path]: text }).includes("references/integration-tests");
+    assert.ok(has("/s.md", "# Stage 2 - Write the integration test of the orders query\n"));
+    assert.ok(!has("/integration/s.md", "# Stage 1 - Add the query\n\n## Built later, not by you\n\n- Stage 2 - Write the integration test\n"));
+  });
+
   it("send what it judged and left to the report file, or to the return without one", () => {
     const filed = parts("simple-coder", ["before: /x", "findings: /f", "report: /r"], {}, true);
     const returned = parts("simple-coder", ["before: /x", "findings: /f"], {}, true);
@@ -59,6 +70,22 @@ it("a second review of a task holds the recheck alone", () => {
   assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: required\nTests: unit")), ["task-reviewer/again", "task-reviewer/verify", "references/test-run"]);
 });
 
+describe("the first review of a task", () => {
+  const review = (fields: string, ...more: string[]): string[] => parts("task-reviewer", ["task: /t.md", ...more], task(fields)).filter((name) => name.startsWith("task-reviewer/")).map((name) => name.slice("task-reviewer/".length));
+  it("names a test for each clause on TDD required or optional", () => {
+    assert.deepEqual(review("TDD: required\nTests: unit", "red: /l"), ["first", "verify", "tests", "test-quality", "red"]);
+    assert.deepEqual(review("TDD: optional\nTests: unit"), ["first", "verify", "tests", "test-quality"]);
+  });
+  it("asks a shape with integration tests for those of what only the dependency shows", () => {
+    assert.deepEqual(review("TDD: none (shape)\nTests: integration"), ["first", "verify", "shape-tests", "test-quality", "integration"]);
+  });
+  it("only judges the tests a refactor changed", () => {
+    assert.deepEqual(review("TDD: none (refactor)\nTests: integration"), ["first", "verify", "test-quality", "integration"]);
+    assert.deepEqual(review("TDD: none (refactor)\nTests: composite"), ["first", "verify", "test-quality"]);
+    assert.deepEqual(review("TDD: none (no-runtime)\nTests: none"), ["first", "verify"]);
+  });
+});
+
 it("the check-writer gets the parts its brief asks for", () => {
   const brief = { "/b": "root: /r\noutdated: a | x\nnote: /n\n" };
   assert.deepEqual(parts("check-writer", ["brief: /b"], brief), ["check-writer/outdated", "check-writer/files"]);
@@ -67,8 +94,9 @@ it("the check-writer gets the parts its brief asks for", () => {
 });
 
 it("the plan writer gets its step, a message to it the added lines' rules alone", () => {
-  assert.deepEqual(parts("plan-writer", ["intent: /i", "draft: /d"]), ["plan-writer/requirements"]);
-  assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m", "fix:", "FIX: T1: x"]), ["plan-writer/tasks", "plan-writer/fix"]);
+  assert.deepEqual(parts("plan-writer", ["intent: /i", "draft: /d"]), ["plan-writer/requirements-first", "plan-writer/requirements"]);
+  assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m"]), ["plan-writer/tasks-first", "plan-writer/tasks"]);
+  assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m", "fix:", "FIX: T1: x"]), ["plan-writer/tasks", "plan-writer/requirements", "plan-writer/fix"]);
   assert.deepEqual(parts("plan-writer", ["answers:", "a -> b"]), ["plan-writer/answers"]);
 });
 

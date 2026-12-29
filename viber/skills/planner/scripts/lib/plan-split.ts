@@ -12,6 +12,8 @@ import { parsePlan } from "./plan-parse.ts";
 import { blocksOf } from "../../../../scripts/lib/phase-dir.ts";
 
 const BUILT = " (built)";
+// An id in the text, with the bare number behind it that the build reads as the end of a range (`R2-4`, `R2 to 4`: NAMED_RE of build-cut.ts), though it may be a quantity (`R2 to 4 attempts`).
+const NAMED_RE = /\b([RD]\d+)\b(?:[`*]*\s*(?:[-\u2013\u2014]|to|through)\s*[`*]*(\d+)\b)?/g;
 
 const num = (id: string): number => Number(id.slice(1));
 const bare = (line: string): string => line.replace(/\r$/, "");
@@ -153,7 +155,8 @@ export interface Split {
  * file as `sizes` saw it (null: none then); neither is written. `fix` instead,
  * nothing changed, when the split is not one: no R left, an id declared twice,
  * no phase after the current one (the first heading not ending in ` (built)`),
- * the phases file lost or changed against `before` (phaseFix), or a line
+ * the phases file lost or changed against `before` (phaseFix), a bare
+ * number behind an id that may end a range whose ids change, or a line
  * naming an id that went (an R the map knows or below the highest kept, a D
  * below the highest kept).
  * Running it on its own result changes nothing.
@@ -198,13 +201,20 @@ export function splitDraft(draftText: string, mapText: string, phasesText: strin
   const highest = { R: Math.max(0, ...declared.R.map(num)), D: Math.max(0, ...declared.D.map(num)) };
   const gone = (id: string): boolean => num(id) < highest[id[0] as "R" | "D"] || mapped.has(id);
 
-  const renumber = (text: string, index: number): string =>
-    text.replace(/\b[RD]\d+\b/g, (id) => {
+  const renumber = (text: string, index: number): string => {
+    const renamed = (id: string): string => {
       const next = to.get(id);
       if (next !== undefined) return next;
       if (gone(id)) fix.push(`FIX: line ${index + 1}: names ${id}, which ${id[0] === "R" ? "Requirements" : "Decisions"} no longer holds: reword the line to stand without it`);
       return id;
+    };
+    return text.replace(NAMED_RE, (whole, id: string, bareEnd: string | undefined) => {
+      const end = `${id[0]}${bareEnd}`;
+      // Whether it is an id or a quantity only the writer can tell: never renumbered on a guess.
+      if (bareEnd !== undefined && Number(bareEnd) > num(id) && (to.has(end) ? to.get(end) !== end : gone(end))) fix.push(`FIX: line ${index + 1}: '${whole}' reads as a range of ids: write its end as ${end}, or reword a quantity so that it does not follow the id`);
+      return `${renamed(id)}${whole.slice(id.length)}`;
     });
+  };
   const kept = lines.flatMap((raw, index) => {
     if (cut.has(index)) return [];
     if (inShape[index]) return [raw];

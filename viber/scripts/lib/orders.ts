@@ -36,17 +36,19 @@ const fieldOf = (text: string, field: string): string => new RegExp(`^${field}:[
 const uiRefs = (task: string): string[] => fieldOf(task, "UI").split(",").map((name) => name.trim()).filter((name) => /^[a-z-]+$/.test(name)).map((name) => `skills/ui-designer/references/${name}.md`);
 
 /** What of a task file decides on the parts of its coder and its reviewer. */
-function traits(task: string): { tdd: string; tested: boolean; integration: boolean; mockup: boolean; ui: string[] } {
+function traits(task: string): { tdd: string; proving: boolean; tested: boolean; integration: boolean; mockup: boolean; ui: string[] } {
   const tdd = fieldOf(task, "TDD");
-  const integration = fieldOf(task, "Tests") === "integration";
-  return { tdd, tested: tdd === "required" || tdd === "optional" || integration, integration, mockup: /^## Mockup$/m.test(task), ui: uiRefs(task) };
+  const tests = fieldOf(task, "Tests");
+  // `proving`: each clause gets its test. A refactor, a shape or a repro may still write or adapt tests: `tested` alone.
+  const proving = tdd === "required" || tdd === "optional";
+  return { tdd, proving, tested: proving || (tests !== "" && tests !== "none"), integration: tests === "integration", mockup: /^## Mockup$/m.test(task), ui: uiRefs(task) };
 }
 
 function taskCoder(labels: Labels, port: OrdersPort, checks: boolean): string[] {
   const mine = (...names: string[]): string[] => own("task-coder", ...names);
   const fixing = labels.has("fix");
   const judging = labels.has("judge");
-  const { tdd, tested, integration, mockup, ui } = traits(port.readText(labels.get("task") ?? "") ?? "");
+  const { tdd, proving, tested, integration, mockup, ui } = traits(port.readText(labels.get("task") ?? "") ?? "");
   // A fix of the close may touch a test of any layer.
   const testing = tested || (!labels.has("task") && !judging);
   return [
@@ -54,7 +56,7 @@ function taskCoder(labels: Labels, port: OrdersPort, checks: boolean): string[] 
     ...when(fixing && !judging, ...mine("fix", labels.has("task") ? "fix-task" : "fix-spec")),
     ...when(labels.has("base") && !judging, ...mine("repair", "judgement")),
     ...when(judging, ...mine("judge", "judgement")),
-    ...when(labels.has("task") && (tdd === "required" || tdd === "optional"), ...mine("pairs")),
+    ...when(labels.has("task") && proving, ...mine("pairs")),
     ...when(!fixing && tdd === "required", ...mine("tdd-required"), "references/tdd.md"),
     ...when(!fixing && tdd === "optional", ...mine("tdd-optional"), "references/tdd.md"),
     ...when(mockup, ...shared("mockup")),
@@ -67,10 +69,12 @@ function taskCoder(labels: Labels, port: OrdersPort, checks: boolean): string[] 
   ];
 }
 
-function simpleCoder(labels: Labels, checks: boolean): string[] {
+function simpleCoder(labels: Labels, port: OrdersPort, checks: boolean): string[] {
   const mine = (...names: string[]): string[] => own("simple-coder", ...names);
   const final = labels.has("before");
   const reported = labels.has("report");
+  // The title of the stage file is the goal; its other lines name what other stages build too.
+  const stage = port.readText(labels.get("stage") ?? "")?.split("\n", 1)[0];
   return [
     ...mine(final ? "final" : "stage"),
     ...when(labels.has("findings"), ...mine("findings", reported ? "findings-report" : "findings-return")),
@@ -80,7 +84,7 @@ function simpleCoder(labels: Labels, checks: boolean): string[] {
     ...when(checks, ...mine("checks", reported ? "outdated-report" : "outdated-return"), ...shared("check-pair")),
     ...mine("tests"),
     TESTING,
-    ...when(/integration/i.test(labels.get("stage") ?? labels.get("goal") ?? ""), INTEGRATION),
+    ...when(/integration/i.test(stage ?? labels.get("goal") ?? ""), INTEGRATION),
     ...mine(labels.has("blocked") ? "runs-blocked" : "runs"),
     TEST_RUN,
   ];
@@ -88,11 +92,15 @@ function simpleCoder(labels: Labels, checks: boolean): string[] {
 
 function taskReviewer(labels: Labels, port: OrdersPort): string[] {
   const mine = (...names: string[]): string[] => own("task-reviewer", ...names);
-  const { tested, integration, mockup, ui } = traits(port.readText(labels.get("task") ?? "") ?? "");
+  const { tdd, proving, tested, integration, mockup, ui } = traits(port.readText(labels.get("task") ?? "") ?? "");
   if (labels.has("previous")) return [...mine("again", "verify"), TEST_RUN];
   return [
     ...mine("first", "verify"),
-    ...when(tested, ...mine(labels.has("red") ? "tests-red" : "tests"), TESTING),
+    ...when(proving, ...mine("tests")),
+    ...when(integration && tdd === "none (shape)", ...mine("shape-tests")),
+    ...when(tested, ...mine("test-quality")),
+    ...when(labels.has("red"), ...mine("red")),
+    ...when(tested, TESTING),
     ...when(integration, ...mine("integration"), INTEGRATION),
     ...when(mockup, ...mine("mockup"), ...shared("mockup-binds")),
     ...when(ui.length > 0, ...mine("ui"), ...ui),
@@ -124,8 +132,11 @@ function checkWriter(labels: Labels, port: OrdersPort): string[] {
 function planWriter(labels: Labels): string[] {
   const mine = (...names: string[]): string[] => own("plan-writer", ...names);
   // A message to a writer at work holds the added lines alone: it has the rules of its step.
-  const step = !labels.has("intent") ? [] : labels.has("code-map") ? mine("tasks") : mine("requirements");
-  return [...step, ...["fix", "review", "answers", "split"].filter((label) => labels.has(label)).flatMap((label) => mine(label))];
+  const rounds = ["fix", "review", "answers", "split"].filter((label) => labels.has(label));
+  // A round of a plan with tasks may reach the sections too: their rules go along, not the word to leave them.
+  const tasks = rounds.length === 0 ? mine("tasks-first", "tasks") : mine("tasks", "requirements");
+  const step = !labels.has("intent") ? [] : labels.has("code-map") ? tasks : mine("requirements-first", "requirements");
+  return [...step, ...rounds.flatMap((label) => mine(label))];
 }
 
 /** The parts of the orders of a dispatch, as plugin-relative paths; none for an agent whose prompt is whole. */
@@ -138,7 +149,7 @@ export function partsOf(agent: string, lines: string[], port: OrdersPort, checks
     case "task-coder":
       return taskCoder(labels, port, checks);
     case "simple-coder":
-      return simpleCoder(labels, checks);
+      return simpleCoder(labels, port, checks);
     case "task-reviewer":
       return taskReviewer(labels, port);
     case "final-reviewer":

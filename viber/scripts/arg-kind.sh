@@ -15,7 +15,8 @@
 #   cwd    : irrelevant: arg-kind.ts touches no file and runs no other command.
 #   env    : PATH must resolve `node` (22.18 or newer, which runs a .ts file).
 #   file   : arg-kind.ts and lib/ beside it.
-#   stdout : what arg-kind.ts prints: one `NEXT:` or `STOP:` line.
+#   stdout : what arg-kind.ts prints: one `NEXT:` or `STOP:` line, or the
+#            three `pr-parts` lines.
 #   exit   : that of arg-kind.ts: 0 with the line, 2 with one
 #            `error: arg-kind.sh: ...` line on stderr and an empty stdout for a
 #            malformed call. 127 with no `node` on PATH.

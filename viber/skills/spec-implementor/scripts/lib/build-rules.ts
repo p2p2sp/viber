@@ -7,7 +7,7 @@
 
 import { isCheckRule } from "../../../../scripts/lib/checks.ts";
 import { globRegex } from "../../../planner/scripts/lib/plan-order.ts";
-import type { Ctx } from "./build-state.ts";
+import type { Fs } from "./ports.ts";
 
 // The project's rules. The plugin's own zone is its `viber` directory; every other file here is the user's.
 export const RULES_DIR = ".claude/rules/";
@@ -63,8 +63,15 @@ export function pathsOf(text: string): string[] {
   return written.map(unquote).filter((glob) => glob !== "").flatMap(expand);
 }
 
+/** What matchingRules reads: the root, the files of the tree and the text of one. */
+export interface RulesTree {
+  root: string;
+  files(): string[];
+  fs: Pick<Fs, "readText">;
+}
+
 /** The rule files under .claude/rules/, none of a check, whose `paths:` globs match a path of `changes`, the list `changes.md` holds: one `<status>\t<path>` line a file, both paths of a rename. */
-export function matchingRules(ctx: Ctx, changes: string): string[] {
+export function matchingRules(ctx: RulesTree, changes: string): string[] {
   const changed = changes.split("\n").flatMap((line) => line.split("\t").slice(1)).filter((path) => path !== "");
   if (changed.length === 0) return [];
   return ctx.files()

@@ -13,8 +13,6 @@ export interface Lists {
   judged: string[];
 }
 
-export const emptyLists = (): Lists => ({ judged: [] });
-
 /** The list of a report text: its `JUDGED | <test> | <kind> | <reason>` lines, every other line ignored. */
 export function readReport(text: string): Lists {
   const lf = text.replace(/\r\n?/g, "\n");

@@ -4,21 +4,11 @@
  * word stops nothing. Shared by the Full and the Simple flow.
  */
 
-import { FINAL_TEST_RUN } from "./final-test-run.ts";
+import { STOPPABLE } from "./step-subjects.ts";
 
 const WRITERS = ["memory", "rules", "qa", "checks"];
 /** Never stopped: the close needs its return, or it is no agent. */
 const KEPT = /^(finalize|review|code-review|commit)\./;
-/** The task-list subject of a step, telling one that is over. */
-const SUBJECTS: Record<string, string> = {
-  tests: FINAL_TEST_RUN,
-  fix: "Fix review findings",
-  memory: "Update project memory",
-  rules: "Update project rules",
-  qa: "Write QA scenarios",
-  checks: "Settle outdated checks",
-};
-
 /** The names in the user's words, `all writers` as the writers it stands for. */
 const namesIn = (words: string): string[] =>
   words
@@ -43,7 +33,7 @@ export function stopLines(open: string[], list: string[], words: string): string
   const ids = open.filter((id) => !KEPT.test(id) && names.some((name) => means(name, id)));
   if (ids.length > 0) return ["STOP", ...ids];
   const over = (name: string): boolean => {
-    const subject = SUBJECTS[name];
+    const subject = STOPPABLE[name];
     return list.some((line) => line.startsWith("completed | ") && (subject === undefined ? /^t\d+$/.test(name) && new RegExp(`^completed \\| ${name}\\b`, "i").test(line) : line === `completed | ${subject}`));
   };
   return [names.length > 0 && names.every(over) ? "SAY: That step already finished." : "SAY: Nothing stopped."];

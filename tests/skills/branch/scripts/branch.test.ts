@@ -63,6 +63,16 @@ test("a type and a text make a local branch at the fetched tip of the remote bas
   }
 });
 
+test("another remote branch that only ends in the name is no such branch", () => {
+  const { dir, bare, other } = arrange();
+  try {
+    git(other, "push", "-q", "origin", "develop:refs/heads/team/feature/add-login");
+    assert.equal(runEntry(ENTRY, ["feature", "Add login"], dir)[0], "branch: feature/add-login");
+  } finally {
+    for (const each of [dir, bare, other]) removeDir(each);
+  }
+});
+
 test("a name already on the remote stops the script and creates nothing", () => {
   const { dir, bare, other } = arrange();
   try {

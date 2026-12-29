@@ -10,6 +10,7 @@
 import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isOutdated, isProven, keptSentences, outdatedSentences, restoreSentences, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { classesIn, MAX_NEW_CHECKS, namesBuild, recurrencesIn, REGISTER, withClasses, withoutClasses } from "../../../../scripts/lib/findings-register.ts";
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
+import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, MEMORY as MEMORY_SUBJECT, QA, RULES as RULES_SUBJECT } from "../../../../scripts/lib/step-subjects.ts";
 import { firstUnbuilt, headingsOf, phaseDirOf, phasesFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { configPath, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
@@ -17,12 +18,12 @@ import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
 import { readFiles, restoreCoderChecks, withoutChecks } from "./build-tasks.ts";
-import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
-import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
+import { growthOf, writerPaths } from "./build-growth.ts";
 import { isStepRule, VIBER_DIR, matchingRules } from "./build-rules.ts";
+import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "./build-writers.ts";
 import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "../../../simple-implementor/scripts/lib/simple-review.ts";
-import { buildOwn, commitRun, decisionsOf, endLeftLines, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, mockupRel, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type Step } from "./build-state.ts";
+import { buildOwn, commitRun, decisionsOf, endLeftLines, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, mockupRel, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type OwnTree, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -131,53 +132,29 @@ function changes(ctx: Ctx, file = "changes.md", written: string[] = []): string 
 // The change list of each writer: its own work file, so one writer's retry never rewrites another's input.
 const LIST = { memory: "memory-changes.md", rules: "rules-changes.md", qa: "qa-changes.md", checks: "checks-changes.md" };
 
-/** A writer held to a limit of net growth: the differences between the memory and the rules writer, as data. */
-interface Limited {
-  name: "memory" | "rules";
-  agent: string;
-  limit: number;
+/** A limited writer as this flow runs it. */
+interface Limited extends LimitedWriter {
   /** The paths it wrote that differ from HEAD, none of `before` (R14: recorded since the step was entered, or the `named` of its `FILES:` line): measured, listed on a retry, restored. */
   paths: (ctx: Ctx, named: string[]) => string[];
-  /** Its notes file in the work directory and the note line that heads its lines in the outcome. */
-  notes: string;
-  header: string;
   /** The brief lines before a retry's `take off:`. */
   brief: (ctx: Ctx) => string[];
   message: string;
-  /** What its files are called in the restore notes. */
-  what: string;
-  keep: (ctx: Ctx, path: string) => boolean;
   /** Runs on the reported paths outside `before` before the commit. */
   hook?: (ctx: Ctx, paths: string[]) => void;
 }
 
 const MEMORY: Limited = {
-  name: "memory",
-  agent: "viber:memory-writer",
-  limit: MEMORY_LIMIT,
+  ...MEMORY_WRITER,
   paths: (ctx, named) => writerPaths(ctx, "memory", named),
-  notes: "suggest.md",
-  // The suggestions reach the outcome whatever becomes of the writes.
-  header: "- memory | suggested for the root CLAUDE.md:",
   brief: (ctx) => [`spec: ${ctx.spec}`, `notes: ${ctx.work}/notes`, `changes: ${ctx.work}/${LIST.memory}`, `suggest: ${ctx.work}/suggest.md`],
   message: "docs(viber): project memory",
-  what: "nodes",
-  keep: (_ctx, path) => isMemoryFile(path),
 };
 
 const RULES: Limited = {
-  name: "rules",
-  agent: "viber:rules-writer",
-  limit: RULES_LIMIT,
+  ...RULES_WRITER,
   paths: (ctx, named) => writerPaths(ctx, "rules", named),
-  notes: "rules.md",
-  // The notes reach the outcome whatever the return.
-  header: "- rules | notes:",
   brief: (ctx) => [`spec: ${ctx.spec}`, `changes: ${ctx.work}/${LIST.rules}`, `rules notes: ${ctx.work}/rules.md`],
   message: "docs(viber): project rules",
-  what: "rules",
-  // Only the plugin's own files that existed at HEAD are committed, never the rule file of a check.
-  keep: (ctx, path) => isStepRule(path) && ctx.git.sizeAtHead(ctx.root, path) !== null,
   hook: (ctx, paths) => removeEmptied(ctx, paths),
 };
 
@@ -237,7 +214,7 @@ function commitFiles(ctx: Ctx, label: string, message: string, files: { paths: s
 }
 
 /** Removes each of `paths` of length 0 under VIBER_DIR, never the rule file of a check, then the directory once no entry is left. Runs before the commit, so the removal is committed. */
-export function removeEmptied(ctx: Ctx, paths: string[]): void {
+export function removeEmptied(ctx: Pick<OwnTree, "root" | "fs">, paths: string[]): void {
   for (const path of paths) {
     if (isStepRule(path) && ctx.fs.readText(`${ctx.root}/${path}`) === "") ctx.fs.remove(`${ctx.root}/${path}`);
   }
@@ -375,112 +352,354 @@ function provenLines(ctx: Ctx): string[] {
   return proven.length === 0 ? [] : [`proven: ${proven.map((task) => `T${task.num}`).join(", ")}`, `notes: ${ctx.work}/notes`];
 }
 
-/** Enters a step: sends its agents, or moves on when it has nothing to do. */
-function enter(ctx: Ctx, step: Step): void {
-  const close = ctx.state.close;
-  const work = ctx.work;
-  const spec = `spec: ${ctx.spec}`;
-  const plan = `plan: ${work}/plan.md`;
-  close.step = step;
+/** An entry of the session's task list. */
+export interface ListEntry {
+  subject: string;
+  /** Of a step that sends several agents together: the prefix of the ids the entry stands for. */
+  id?: string;
+  /** False when the run has no such step. Absent: every run has it. */
+  on?: (ctx: Ctx) => boolean;
+}
 
-  if (step === "final-review") {
-    // A resumed step starts both reviews afresh: what an earlier try found or noted is gone.
-    close.found = [];
-    close.notes = withoutReviews(close.notes);
-    forget(ctx, ({ kind }) => kind === "Critical" || kind === "important");
-    if (changes(ctx) === "") return enter(ctx, "tests");
-    for (const file of ["review/final.md", CODE_REVIEW]) ctx.fs.remove(`${work}/${file}`);
-    send(ctx, "viber:final-reviewer", "final-review", [spec, plan, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, ...provenLines(ctx), `report: ${work}/review/final.md`]);
-    sendCodeReview(ctx);
-  } else if (step === "final-fix") {
-    close.left = leftOf(ctx);
-    markRecord(ctx.fs, ctx.root, ctx.name, "final-fix");
-    send(ctx, "viber:task-coder", "final-fix", [spec, `fix: ${work}/fix/final-review.md`, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus");
-  } else if (step === "tests") {
-    // This run says anew what fails.
-    forget(ctx, ({ kind }) => kind === "test");
-    ctx.fs.remove(`${work}/review/tests.md`);
-    // The tester runs the builds of the changed packages and the `commands:` file, no other test command.
-    // The commands are written afresh on every entry, a repair round's too: the plan and the installed runner fix the list.
-    ctx.fs.writeText(`${work}/${COMMANDS}`, commandsOf(ctx));
-    // The changed paths name the packages the tester builds: never the whole repository. Written afresh on every entry, so a repair round's files are in it.
-    changes(ctx);
-    send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`, `commands: ${work}/${COMMANDS}`, `changes: ${work}/changes.md`]);
-  } else if (step === "test-fix") {
-    changes(ctx);
-    close.left = leftOf(ctx);
-    markRecord(ctx.fs, ctx.root, ctx.name, "test-fix");
-    // No list of failures from before the run exists: the coder tells them apart by the diff from base.
-    send(
-      ctx,
-      "viber:task-coder",
-      "test-fix",
-      [spec, `fix: ${work}/fix/tests-${close.round}.md`, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `notes: ${work}/notes/test-fix.md`, `blocked: ${work}/blocked/test-fix.md`],
-      "opus",
-    );
-  } else if (step === "test-judge") {
-    // The failures no earlier run reported, kept in `close.judging` and written to `fix/tests-judge.md` on every entry: a resume, whose start removed the
-    // work files, sends them again. The coder changes no code: nothing to commit, no tester after it.
-    if (close.judging !== undefined) ctx.fs.writeText(`${work}/fix/tests-judge.md`, fixText(close.judging.unseen));
-    changes(ctx);
-    send(
-      ctx,
-      "viber:task-coder",
-      "test-judge",
-      [spec, `fix: ${work}/fix/tests-judge.md`, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, "judge: only", `notes: ${work}/notes/test-judge.md`, `blocked: ${work}/blocked/test-judge.md`],
-      "opus",
-    );
-  } else if (step === "writers") {
-    // Entered afresh, a resume too: the writes of an earlier try stay in the tree and count toward the limits; the files of `before` never count.
-    close.overruns = { memory: 0, rules: 0 };
-    // The record length of this moment (D8): the writers take only the files recorded after it, a retry counting from here too.
-    markRecord(ctx.fs, ctx.root, ctx.name, "writers");
-    const yaml = ctx.fs.readText(configPath(ctx.root));
-    const listed = changes(ctx);
-    // No change: no memory writer. `build.rules: false` or no matching rule: no rules writer. `build.qa` other than `true`: no QA writer.
-    if (listed !== "") sendLimited(ctx, MEMORY);
-    if (rulesOn(yaml) && matchingRules(ctx, listed).length > 0) sendLimited(ctx, RULES);
-    if (qaOn(yaml)) {
-      changes(ctx, LIST.qa);
-      send(ctx, "viber:qa-writer", "qa", [spec, `notes: ${work}/notes`, `changes: ${work}/${LIST.qa}`, `out: ${ctx.specDir}`]);
-    }
-    if (close.open.length === 0) enter(ctx, "checks");
-  } else if (step === "checks") {
-    if (close.checks?.accepted !== undefined) {
-      // A call died in the commit of the proven work: made now, none when it went through.
-      commitChecks(ctx, close.checks.accepted);
-      return enter(ctx, "extensions");
-    }
-    if (!settlesChecks(ctx) || (unruled(ctx).length === 0 && (ctx.state.findings ?? []).length === 0)) return enter(ctx, "extensions");
-    if (close.checks === undefined || !ctx.fs.exists(checksCopy(ctx))) {
-      ctx.runner.save(ctx.root, checksCopy(ctx));
-      close.checks = { red: false, failing: failingChecks(ctx.runner.run(ctx.root).output), files: [] };
-      ctx.fs.remove(`${work}/${CHECKS_NOTE}`);
-    }
-    // Resumed with the copy still here: the tree may hold an earlier try, so the copy, the only state before the writer, stays as it is.
-    markRecord(ctx.fs, ctx.root, ctx.name, "checks");
-    sendCheckWriter(ctx, close.checks.red);
-  } else if (step === "extensions") {
-    const { steps, bad } = extensionSteps(ctx.fs.readText(configPath(ctx.root)));
-    if (close.ext === 0 && bad.length > 0) note(ctx, `- extensions | no agent name, not run | ${bad.join(", ")}`);
-    for (; close.ext < steps.length; close.ext++) {
-      const names = steps[close.ext].filter((name) => ctx.fs.exists(`${ctx.root}/.claude/agents/${name}.md`));
-      const missing = steps[close.ext].filter((name) => !names.includes(name));
-      if (missing.length > 0) note(ctx, `- extensions | no .claude/agents file, not run | ${missing.join(", ")}`);
-      if (names.length === 0) continue;
+/** One step of the close: all that is told of it but the names it is stopped by (step-subjects.ts). */
+export interface CloseStep {
+  /** Its entries in the task list; the `within` step's for a step that repairs or judges what that one found. */
+  entries?: ListEntry[];
+  within?: Step;
+  /** Its agent is a coder: what it did to checks is undone and what it reports as outdated kept, whatever its word. */
+  coder?: true;
+  /** Sends its agents, or moves on when it has nothing to do. */
+  enter(ctx: Ctx): void;
+  /** The return of its dispatch `id`, no longer awaited: `STOPPED` when the user stopped the agent. */
+  back?(ctx: Ctx, word: string, files: string, id: string): void;
+}
+
+const specLine = (ctx: Ctx): string => `spec: ${ctx.spec}`;
+const planLine = (ctx: Ctx): string => `plan: ${ctx.work}/plan.md`;
+
+/** The writers return in any order, told apart by the id; the next step waits for the last. */
+function writersBack(ctx: Ctx, word: string, files: string, id: string): void {
+  trioEvent(ctx, id, word, files);
+  if (ctx.state.close.open.length === 0) enter(ctx, "checks");
+}
+
+/** The steps of the close in run order, which is that of their entries in the task list. */
+export const CLOSE_STEPS: Record<Step, CloseStep> = {
+  tasks: { enter: () => {} },
+  "final-review": {
+    entries: [{ subject: FINAL_REVIEW }],
+    enter(ctx) {
+      const close = ctx.state.close;
+      const work = ctx.work;
+      // A resumed step starts both reviews afresh: what an earlier try found or noted is gone.
+      close.found = [];
+      close.notes = withoutReviews(close.notes);
+      forget(ctx, ({ kind }) => kind === "Critical" || kind === "important");
+      if (changes(ctx) === "") return enter(ctx, "tests");
+      for (const file of ["review/final.md", CODE_REVIEW]) ctx.fs.remove(`${work}/${file}`);
+      send(ctx, "viber:final-reviewer", "final-review", [specLine(ctx), planLine(ctx), `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, ...provenLines(ctx), `report: ${work}/review/final.md`]);
+      sendCodeReview(ctx);
+    },
+    back(ctx, word, files, id) {
+      const close = ctx.state.close;
+      const work = ctx.work;
+      // The two reviews return in any order, each read on its own return; the step moves on with the last.
+      if (id.startsWith("code-review.")) codeReviewEvent(ctx, word, files);
+      else finalReviewEvent(ctx, word);
+      if (close.open.length > 0) return;
+      if (close.found.length === 0) return enter(ctx, "tests");
+      ctx.fs.writeText(`${work}/fix/final-review.md`, fixText(close.found));
+      enter(ctx, "final-fix");
+    },
+  },
+  "final-fix": {
+    within: "final-review",
+    coder: true,
+    enter(ctx) {
+      const close = ctx.state.close;
+      const work = ctx.work;
+      close.left = leftOf(ctx);
+      markRecord(ctx.fs, ctx.root, ctx.name, "final-fix");
+      send(ctx, "viber:task-coder", "final-fix", [specLine(ctx), `fix: ${work}/fix/final-review.md`, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus");
+    },
+    back(ctx, word, files) {
+      const close = ctx.state.close;
+      const work = ctx.work;
+      // One fix and no second review: the findings stay in the outcome either way.
+      // `STOPPED` (the user stopped the coder) is worded on its own and, like any word but `DONE`, commits nothing.
+      const outcome = word === "DONE" ? "fixed, not reviewed again" : word === "STOPPED" ? "not fixed, stopped by the user" : `not fixed, the coder returned ${word}`;
+      // A finding the coder proved wrong is not fixed, and no problem for the register either.
+      const { fixed, unfixed, disputed, notes } = fixResults(close.found, word === "DONE" ? ctx.fs.readText(`${work}/notes/final-fix.md`) : null);
+      leave(ctx, ...findingProblems(word === "DONE" ? unfixed : close.found));
+      for (const [result, all] of [[outcome, fixed], ["not fixed, left by the coder", unfixed], ["not fixed, disputed by the coder", disputed]] as const)
+        for (const [review, findings] of [["final", all.filter((each) => !isCodeReview(each))], ["code", all.filter(isCodeReview)]] as const)
+          if (findings.length > 0) note(ctx, `- ${review} review | ${result}:`, ...findings.flatMap((finding) => under(finding)));
+      note(ctx, ...notes);
+      if (disputed.length > 0) ctx.state.findings = (ctx.state.findings ?? []).filter((each) => each.review !== "final" || !disputed.includes(each.text));
+      close.found = [];
+      note(ctx, ...decisionsOf(ctx, "notes/final-fix.md", close.notes));
+      if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", CODE_REVIEW, "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, fresh(ctx, "final-fix"));
+      enter(ctx, "tests");
+    },
+  },
+  tests: {
+    entries: [{ subject: FINAL_TEST_RUN }],
+    enter(ctx) {
+      const work = ctx.work;
+      // This run says anew what fails.
+      forget(ctx, ({ kind }) => kind === "test");
+      ctx.fs.remove(`${work}/review/tests.md`);
+      // The tester runs the builds of the changed packages and the `commands:` file, no other test command.
+      // The commands are written afresh on every entry, a repair round's too: the plan and the installed runner fix the list.
+      ctx.fs.writeText(`${work}/${COMMANDS}`, commandsOf(ctx));
+      // The changed paths name the packages the tester builds: never the whole repository. Written afresh on every entry, so a repair round's files are in it.
       changes(ctx);
-      for (const name of names) {
-        send(ctx, name, `ext.${name}`, [spec, plan, `outcome: ${ctx.specDir}/outcome.md`, `notes: ${work}/notes`, `changes: ${work}/changes.md`, `out: ${work}/ext/${name}`]);
+      send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`, `commands: ${work}/${COMMANDS}`, `changes: ${work}/changes.md`]);
+    },
+    back(ctx, word) {
+      const close = ctx.state.close;
+      const work = ctx.work;
+      const report = ctx.fs.readText(`${work}/review/tests.md`) ?? "";
+      const found = readFindings(report);
+      // The tests an earlier run reported: a failure outside them first shows now.
+      const seen = close.seen ?? [];
+      if (found.critical.length > 0) close.seen = [...new Set([...seen, ...found.critical.map(testOf)])];
+      // Integration tests that cannot start are no failure: the last report's lines replace the earlier ones, END and the outcome name them.
+      const idle = notStartedOf(report);
+      if (idle.length > 0) close.notStarted = idle;
+      else delete close.notStarted;
+      if (word === "PASS" || word === "SKIP") {
+        close.tests = word;
+        return enter(ctx, "writers");
       }
-      return;
-    }
-    enter(ctx, "finalize");
-  } else if (step === "finalize") {
-    // Kept from before the end writes the phases file: an end run again after an interruption finds the same phase.
-    if (close.phase === undefined) close.phase = phaseNumber(ctx);
-    ctx.fs.writeText(`${work}/facts.md`, facts(ctx));
-    send(ctx, "viber:finalizer", "finalize", [spec, plan, `outcome: ${ctx.specDir}/outcome.md`, `facts: ${work}/facts.md`, `notes: ${work}/notes`]);
-  } else if (step === "end") end(ctx);
+      if (word === "STOPPED") {
+        // The user stopped the tester: the tests are unknown to the build, no repair coder is sent.
+        close.tests = "STOPPED";
+        note(ctx, "- tests | stopped by the user");
+        return enter(ctx, "writers");
+      }
+      if (word === "UNKNOWN") {
+        // The tester could not read its own run: no repair coder can mend that, so the reason goes to the outcome.
+        close.tests = "UNKNOWN";
+        note(ctx, "- tests | the tester could not read the result:", ...under(report));
+        return enter(ctx, "writers");
+      }
+      if (word !== "FAIL" && found.critical.length === 0) {
+        note(ctx, "- tests | the tester returned no verdict");
+        leave(ctx, { kind: "test", detail: NO_VERDICT });
+        return enter(ctx, "writers");
+      }
+      // A failure the repair coder judged old, parallel or unstable, or one of a check reported as outdated, is listed, never repaired, and holds the run back no more.
+      const unsettled = found.critical.filter((finding) => !isSettled(ctx, finding));
+      if (found.critical.length > 0 && unsettled.length === 0) {
+        close.tests = "PASS";
+        return enter(ctx, "writers");
+      }
+      close.tests = "FAIL";
+      if (unsettled.length > 0 && close.round < MAX_REPAIRS) {
+        close.round++;
+        ctx.fs.writeText(`${work}/fix/tests-${close.round}.md`, fixText(unsettled));
+        return enter(ctx, "test-fix");
+      }
+      // A failure that first shows after the last repair round is judged once, never repaired; one an earlier run reported closes the run as it stands.
+      const unseen = unsettled.filter((finding) => !seen.includes(testOf(finding)));
+      if (unseen.length > 0) {
+        close.judging = { unseen, failing: unsettled };
+        return enter(ctx, "test-judge");
+      }
+      note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...unsettled.flatMap((finding) => under(finding)));
+      leave(ctx, ...testProblems(unsettled));
+      enter(ctx, "writers");
+    },
+  },
+  "test-fix": {
+    within: "tests",
+    coder: true,
+    enter(ctx) {
+      const close = ctx.state.close;
+      const work = ctx.work;
+      changes(ctx);
+      close.left = leftOf(ctx);
+      markRecord(ctx.fs, ctx.root, ctx.name, "test-fix");
+      // No list of failures from before the run exists: the coder tells them apart by the diff from base.
+      send(
+        ctx,
+        "viber:task-coder",
+        "test-fix",
+        [specLine(ctx), `fix: ${work}/fix/tests-${close.round}.md`, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `notes: ${work}/notes/test-fix.md`, `blocked: ${work}/blocked/test-fix.md`],
+        "opus",
+      );
+    },
+    back(ctx, word, files) {
+      const close = ctx.state.close;
+      const work = ctx.work;
+      if (word !== "DONE") {
+        // `STOPPED` (the user stopped the coder) is worded on its own; `close.tests` stays `FAIL`.
+        const why = word === "STOPPED" ? "was stopped by the user" : `returned ${word}`;
+        const failing = ctx.fs.readText(`${work}/fix/tests-${close.round}.md`) ?? "";
+        note(ctx, `- tests | failing, the repair coder ${why}:`, ...under(failing));
+        leave(ctx, ...testProblems(readFindings(failing).critical));
+        return enter(ctx, "writers");
+      }
+      note(ctx, ...decisionsOf(ctx, "notes/test-fix.md", close.notes));
+      const judged = judgedOf(ctx, "notes/test-fix.md");
+      if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
+      commitFiles(ctx, "tests", "fix(viber): post-test repair", readFiles(ctx, files), named("review/tests.md", `fix/tests-${close.round}.md`, "notes/test-fix.md", "blocked/test-fix.md"), () => true, fresh(ctx, "test-fix"));
+      enter(ctx, "tests");
+    },
+  },
+  "test-judge": {
+    within: "tests",
+    coder: true,
+    enter(ctx) {
+      const close = ctx.state.close;
+      const work = ctx.work;
+      // The failures no earlier run reported, kept in `close.judging` and written to `fix/tests-judge.md` on every entry: a resume, whose start removed the
+      // work files, sends them again. The coder changes no code: nothing to commit, no tester after it.
+      if (close.judging !== undefined) ctx.fs.writeText(`${work}/fix/tests-judge.md`, fixText(close.judging.unseen));
+      changes(ctx);
+      send(
+        ctx,
+        "viber:task-coder",
+        "test-judge",
+        [specLine(ctx), `fix: ${work}/fix/tests-judge.md`, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, "judge: only", `notes: ${work}/notes/test-judge.md`, `blocked: ${work}/blocked/test-judge.md`],
+        "opus",
+      );
+    },
+    back(ctx, word) {
+      const close = ctx.state.close;
+      const work = ctx.work;
+      // The failures live in the state, not in the work files: a resumed start removes those. The report is read only under a state without the field.
+      const failing = close.judging?.failing ?? readFindings(ctx.fs.readText(`${work}/review/tests.md`) ?? "").critical.filter((finding) => !isSettled(ctx, finding));
+      delete close.judging;
+      if (word !== "DONE") {
+        // Not `DONE`: whatever it judged is ignored, `tests` stays `FAIL`, every failure left is named.
+        const why = word === "STOPPED" ? "was stopped by the user" : `returned ${word}`;
+        note(ctx, `- tests | failing, the judging coder ${why}:`, ...failing.flatMap((finding) => under(finding)));
+        leave(ctx, ...testProblems(failing));
+        return enter(ctx, "writers");
+      }
+      note(ctx, ...decisionsOf(ctx, "notes/test-judge.md", close.notes));
+      const judged = judgedOf(ctx, "notes/test-judge.md");
+      if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
+      // The last report still stands: what no judgement and no report of an outdated check covers is left.
+      const left = failing.filter((finding) => !isSettled(ctx, finding));
+      if (left.length === 0) close.tests = "PASS";
+      else {
+        note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...left.flatMap((finding) => under(finding)));
+        leave(ctx, ...testProblems(left));
+      }
+      enter(ctx, "writers");
+    },
+  },
+  writers: {
+    entries: [
+      { subject: MEMORY_SUBJECT, id: "memory." },
+      { subject: RULES_SUBJECT, id: "rules.", on: (ctx) => rulesOn(ctx.fs.readText(configPath(ctx.root))) },
+      { subject: QA, id: "qa.", on: (ctx) => qaOn(ctx.fs.readText(configPath(ctx.root))) },
+    ],
+    enter(ctx) {
+      const close = ctx.state.close;
+      const work = ctx.work;
+      // Entered afresh, a resume too: the writes of an earlier try stay in the tree and count toward the limits; the files of `before` never count.
+      close.overruns = { memory: 0, rules: 0 };
+      // The record length of this moment (D8): the writers take only the files recorded after it, a retry counting from here too.
+      markRecord(ctx.fs, ctx.root, ctx.name, "writers");
+      const yaml = ctx.fs.readText(configPath(ctx.root));
+      const listed = changes(ctx);
+      // No change: no memory writer. `build.rules: false` or no matching rule: no rules writer. `build.qa` other than `true`: no QA writer.
+      if (listed !== "") sendLimited(ctx, MEMORY);
+      if (rulesOn(yaml) && matchingRules(ctx, listed).length > 0) sendLimited(ctx, RULES);
+      if (qaOn(yaml)) {
+        changes(ctx, LIST.qa);
+        send(ctx, "viber:qa-writer", "qa", [specLine(ctx), `notes: ${work}/notes`, `changes: ${work}/${LIST.qa}`, `out: ${ctx.specDir}`]);
+      }
+      if (close.open.length === 0) enter(ctx, "checks");
+    },
+    back: writersBack,
+  },
+  checks: {
+    entries: [{ subject: CHECKS, on: settlesChecks }],
+    enter(ctx) {
+      const close = ctx.state.close;
+      const work = ctx.work;
+      if (close.checks?.accepted !== undefined) {
+        // A call died in the commit of the proven work: made now, none when it went through.
+        commitChecks(ctx, close.checks.accepted);
+        return enter(ctx, "extensions");
+      }
+      if (!settlesChecks(ctx) || (unruled(ctx).length === 0 && (ctx.state.findings ?? []).length === 0)) return enter(ctx, "extensions");
+      if (close.checks === undefined || !ctx.fs.exists(checksCopy(ctx))) {
+        ctx.runner.save(ctx.root, checksCopy(ctx));
+        close.checks = { red: false, failing: failingChecks(ctx.runner.run(ctx.root).output), files: [] };
+        ctx.fs.remove(`${work}/${CHECKS_NOTE}`);
+      }
+      // Resumed with the copy still here: the tree may hold an earlier try, so the copy, the only state before the writer, stays as it is.
+      markRecord(ctx.fs, ctx.root, ctx.name, "checks");
+      sendCheckWriter(ctx, close.checks.red);
+    },
+    back(ctx, word, files) {
+      checksEvent(ctx, ctx.state.close.checks ?? { red: false, failing: [], files: [] }, word, files);
+    },
+  },
+  extensions: {
+    entries: [{ subject: EXTENSIONS, on: (ctx) => extensionSteps(ctx.fs.readText(configPath(ctx.root))).steps.length > 0 }],
+    enter(ctx) {
+      const close = ctx.state.close;
+      const work = ctx.work;
+      const { steps, bad } = extensionSteps(ctx.fs.readText(configPath(ctx.root)));
+      if (close.ext === 0 && bad.length > 0) note(ctx, `- extensions | no agent name, not run | ${bad.join(", ")}`);
+      for (; close.ext < steps.length; close.ext++) {
+        const names = steps[close.ext].filter((name) => ctx.fs.exists(`${ctx.root}/.claude/agents/${name}.md`));
+        const missing = steps[close.ext].filter((name) => !names.includes(name));
+        if (missing.length > 0) note(ctx, `- extensions | no .claude/agents file, not run | ${missing.join(", ")}`);
+        if (names.length === 0) continue;
+        changes(ctx);
+        for (const name of names) {
+          send(ctx, name, `ext.${name}`, [specLine(ctx), planLine(ctx), `outcome: ${ctx.specDir}/outcome.md`, `notes: ${work}/notes`, `changes: ${work}/changes.md`, `out: ${work}/ext/${name}`]);
+        }
+        return;
+      }
+      enter(ctx, "finalize");
+    },
+    back(ctx, word, files, id) {
+      const close = ctx.state.close;
+      const work = ctx.work;
+      const name = id.slice("ext.".length, id.lastIndexOf("."));
+      if (word === "STOPPED") {
+        // The user stopped it: whatever it reported is ignored, nothing is committed, and only its `out:` directory is restored or
+        // removed (another extension of the step may be writing elsewhere); its other changes stay in the tree, END lists them.
+        stopped(ctx, `ext.${name}`);
+        if (!ctx.git.restore(ctx.root, [`${rel(ctx, work)}/ext/${name}`])) note(ctx, `- extension ${name} | restore of its out directory failed, the files are left in the tree`);
+      } else if (word === "WRITTEN") commitFiles(ctx, `extension ${name}`, `chore(viber): extension ${name}`, readFiles(ctx, files), named(`ext/${name}`));
+      else if (word !== "NONE") note(ctx, `- extension ${name} | returned ${word}`);
+      if (close.open.length > 0) return;
+      close.ext++;
+      enter(ctx, "extensions");
+    },
+  },
+  finalize: {
+    entries: [{ subject: FINALIZE }],
+    enter(ctx) {
+      const close = ctx.state.close;
+      const work = ctx.work;
+      // Kept from before the end writes the phases file: an end run again after an interruption finds the same phase.
+      if (close.phase === undefined) close.phase = phaseNumber(ctx);
+      ctx.fs.writeText(`${work}/facts.md`, facts(ctx));
+      send(ctx, "viber:finalizer", "finalize", [specLine(ctx), planLine(ctx), `outcome: ${ctx.specDir}/outcome.md`, `facts: ${work}/facts.md`, `notes: ${work}/notes`]);
+    },
+    back: (ctx) => enter(ctx, "end"),
+  },
+  // The steps of a state written before the joint step: resumed from its start.
+  memory: { enter: (ctx) => enter(ctx, "writers"), back: writersBack },
+  rules: { enter: (ctx) => enter(ctx, "writers"), back: writersBack },
+  end: { enter: end },
+};
+
+/** Enters a step. */
+function enter(ctx: Ctx, step: Step): void {
+  ctx.state.close.step = step;
+  CLOSE_STEPS[step].enter(ctx);
 }
 
 /**
@@ -491,8 +710,6 @@ function enter(ctx: Ctx, step: Step): void {
 export function closeStep(ctx: Ctx): void {
   const close = ctx.state.close;
   if (close.open.length > 0 || close.step === "end") return;
-  // A state written before the joint step resumes it from its start.
-  if (close.step === "memory" || close.step === "rules") return enter(ctx, "writers");
   if (close.step !== "tasks") return enter(ctx, close.step);
   // Only the run's own paths (R10): a file nothing attributes, a parallel edit of the user, stays in the tree.
   const left = withoutChecks(ctx, runLeftOf(ctx));
@@ -506,143 +723,11 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
   const close = ctx.state.close;
   if (!close.open.includes(id)) return;
   close.open = close.open.filter((each) => each !== id);
-  const work = ctx.work;
+  const step = CLOSE_STEPS[close.step];
   // Every coder of the close, whatever its word: its changes to checks are gone before a commit or the next run of the tests.
-  const coder = ["final-fix", "test-fix", "test-judge"].includes(close.step);
-  const files = coder ? restoreCoderChecks(ctx, close.notes, value) : value;
-  if (coder) keepOutdated(ctx, `notes/${close.step}.md`);
-
-  // The trio is recognised by the id: its writers return in any order, and the next step waits for the last.
-  if (/^(memory|rules|qa)\./.test(id)) {
-    trioEvent(ctx, id, word, files);
-    if (close.open.length === 0) enter(ctx, "checks");
-  } else if (close.step === "checks") {
-    checksEvent(ctx, close.checks ?? { red: false, failing: [], files: [] }, word, files);
-  } else if (close.step === "final-review") {
-    // The two reviews return in any order, each read on its own return; the step moves on with the last.
-    if (id.startsWith("code-review.")) codeReviewEvent(ctx, word, files);
-    else finalReviewEvent(ctx, word);
-    if (close.open.length > 0) return;
-    if (close.found.length === 0) return enter(ctx, "tests");
-    ctx.fs.writeText(`${work}/fix/final-review.md`, fixText(close.found));
-    enter(ctx, "final-fix");
-  } else if (close.step === "final-fix") {
-    // One fix and no second review: the findings stay in the outcome either way.
-    // `STOPPED` (the user stopped the coder) is worded on its own and, like any word but `DONE`, commits nothing.
-    const outcome = word === "DONE" ? "fixed, not reviewed again" : word === "STOPPED" ? "not fixed, stopped by the user" : `not fixed, the coder returned ${word}`;
-    // A finding the coder proved wrong is not fixed, and no problem for the register either.
-    const { fixed, unfixed, disputed, notes } = fixResults(close.found, word === "DONE" ? ctx.fs.readText(`${work}/notes/final-fix.md`) : null);
-    leave(ctx, ...findingProblems(word === "DONE" ? unfixed : close.found));
-    for (const [result, all] of [[outcome, fixed], ["not fixed, left by the coder", unfixed], ["not fixed, disputed by the coder", disputed]] as const)
-      for (const [review, findings] of [["final", all.filter((each) => !isCodeReview(each))], ["code", all.filter(isCodeReview)]] as const)
-        if (findings.length > 0) note(ctx, `- ${review} review | ${result}:`, ...findings.flatMap((finding) => under(finding)));
-    note(ctx, ...notes);
-    if (disputed.length > 0) ctx.state.findings = (ctx.state.findings ?? []).filter((each) => each.review !== "final" || !disputed.includes(each.text));
-    close.found = [];
-    note(ctx, ...decisionsOf(ctx, "notes/final-fix.md", close.notes));
-    if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", CODE_REVIEW, "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, fresh(ctx, "final-fix"));
-    enter(ctx, "tests");
-  } else if (close.step === "tests") {
-    const report = ctx.fs.readText(`${work}/review/tests.md`) ?? "";
-    const found = readFindings(report);
-    // The tests an earlier run reported: a failure outside them first shows now.
-    const seen = close.seen ?? [];
-    if (found.critical.length > 0) close.seen = [...new Set([...seen, ...found.critical.map(testOf)])];
-    // Integration tests that cannot start are no failure: the last report's lines replace the earlier ones, END and the outcome name them.
-    const idle = notStartedOf(report);
-    if (idle.length > 0) close.notStarted = idle;
-    else delete close.notStarted;
-    if (word === "PASS" || word === "SKIP") {
-      close.tests = word;
-      return enter(ctx, "writers");
-    }
-    if (word === "STOPPED") {
-      // The user stopped the tester: the tests are unknown to the build, no repair coder is sent.
-      close.tests = "STOPPED";
-      note(ctx, "- tests | stopped by the user");
-      return enter(ctx, "writers");
-    }
-    if (word === "UNKNOWN") {
-      // The tester could not read its own run: no repair coder can mend that, so the reason goes to the outcome.
-      close.tests = "UNKNOWN";
-      note(ctx, "- tests | the tester could not read the result:", ...under(report));
-      return enter(ctx, "writers");
-    }
-    if (word !== "FAIL" && found.critical.length === 0) {
-      note(ctx, "- tests | the tester returned no verdict");
-      leave(ctx, { kind: "test", detail: NO_VERDICT });
-      return enter(ctx, "writers");
-    }
-    // A failure the repair coder judged old, parallel or unstable, or one of a check reported as outdated, is listed, never repaired, and holds the run back no more.
-    const unsettled = found.critical.filter((finding) => !isSettled(ctx, finding));
-    if (found.critical.length > 0 && unsettled.length === 0) {
-      close.tests = "PASS";
-      return enter(ctx, "writers");
-    }
-    close.tests = "FAIL";
-    if (unsettled.length > 0 && close.round < MAX_REPAIRS) {
-      close.round++;
-      ctx.fs.writeText(`${work}/fix/tests-${close.round}.md`, fixText(unsettled));
-      return enter(ctx, "test-fix");
-    }
-    // A failure that first shows after the last repair round is judged once, never repaired; one an earlier run reported closes the run as it stands.
-    const unseen = unsettled.filter((finding) => !seen.includes(testOf(finding)));
-    if (unseen.length > 0) {
-      close.judging = { unseen, failing: unsettled };
-      return enter(ctx, "test-judge");
-    }
-    note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...unsettled.flatMap((finding) => under(finding)));
-    leave(ctx, ...testProblems(unsettled));
-    enter(ctx, "writers");
-  } else if (close.step === "test-judge") {
-    // The failures live in the state, not in the work files: a resumed start removes those. The report is read only under a state without the field.
-    const failing = close.judging?.failing ?? readFindings(ctx.fs.readText(`${work}/review/tests.md`) ?? "").critical.filter((finding) => !isSettled(ctx, finding));
-    delete close.judging;
-    if (word !== "DONE") {
-      // Not `DONE`: whatever it judged is ignored, `tests` stays `FAIL`, every failure left is named.
-      const why = word === "STOPPED" ? "was stopped by the user" : `returned ${word}`;
-      note(ctx, `- tests | failing, the judging coder ${why}:`, ...failing.flatMap((finding) => under(finding)));
-      leave(ctx, ...testProblems(failing));
-      return enter(ctx, "writers");
-    }
-    note(ctx, ...decisionsOf(ctx, "notes/test-judge.md", close.notes));
-    const judged = judgedOf(ctx, "notes/test-judge.md");
-    if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
-    // The last report still stands: what no judgement and no report of an outdated check covers is left.
-    const left = failing.filter((finding) => !isSettled(ctx, finding));
-    if (left.length === 0) close.tests = "PASS";
-    else {
-      note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...left.flatMap((finding) => under(finding)));
-      leave(ctx, ...testProblems(left));
-    }
-    enter(ctx, "writers");
-  } else if (close.step === "test-fix") {
-    if (word !== "DONE") {
-      // `STOPPED` (the user stopped the coder) is worded on its own; `close.tests` stays `FAIL`.
-      const why = word === "STOPPED" ? "was stopped by the user" : `returned ${word}`;
-      const failing = ctx.fs.readText(`${work}/fix/tests-${close.round}.md`) ?? "";
-      note(ctx, `- tests | failing, the repair coder ${why}:`, ...under(failing));
-      leave(ctx, ...testProblems(readFindings(failing).critical));
-      return enter(ctx, "writers");
-    }
-    note(ctx, ...decisionsOf(ctx, "notes/test-fix.md", close.notes));
-    const judged = judgedOf(ctx, "notes/test-fix.md");
-    if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
-    commitFiles(ctx, "tests", "fix(viber): post-test repair", readFiles(ctx, files), named("review/tests.md", `fix/tests-${close.round}.md`, "notes/test-fix.md", "blocked/test-fix.md"), () => true, fresh(ctx, "test-fix"));
-    enter(ctx, "tests");
-  } else if (close.step === "extensions") {
-    const name = id.slice("ext.".length, id.lastIndexOf("."));
-    if (word === "STOPPED") {
-      // The user stopped it: whatever it reported is ignored, nothing is committed, and only its `out:` directory is restored or
-      // removed (another extension of the step may be writing elsewhere); its other changes stay in the tree, END lists them.
-      stopped(ctx, `ext.${name}`);
-      if (!ctx.git.restore(ctx.root, [`${rel(ctx, work)}/ext/${name}`])) note(ctx, `- extension ${name} | restore of its out directory failed, the files are left in the tree`);
-    } else if (word === "WRITTEN") commitFiles(ctx, `extension ${name}`, `chore(viber): extension ${name}`, readFiles(ctx, files), named(`ext/${name}`));
-    else if (word !== "NONE") note(ctx, `- extension ${name} | returned ${word}`);
-    if (close.open.length > 0) return;
-    close.ext++;
-    enter(ctx, "extensions");
-  } else if (close.step === "finalize") enter(ctx, "end");
+  const files = step.coder ? restoreCoderChecks(ctx, close.notes, value) : value;
+  if (step.coder) keepOutdated(ctx, `notes/${close.step}.md`);
+  step.back?.(ctx, word, files, id);
 }
 
 /** The return of the final reviewer: its Critical findings go to the fix, ahead of those of the code review. */
@@ -709,23 +794,23 @@ function limitedEvent(ctx: Ctx, writer: Limited, word: string, value: string): v
   const noted = under(ctx.fs.readText(`${ctx.work}/${writer.notes}`) ?? "");
   if (noted.length > 0) note(ctx, writer.header, ...noted);
   const paths = writer.paths(ctx, readFiles(ctx, value).paths);
-  const over = growthOf(ctx, paths) - writer.limit;
-  if (over > 0 && close.overruns[name] === 0) {
-    close.overruns[name] = 1;
-    note(ctx, `- ${name} | ${over} bytes over the limit, the writer dispatched once more`);
-    return sendLimited(ctx, writer, over, readFiles(ctx, value).paths);
-  }
-  if (over > 0) {
-    note(ctx, `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, any the user changed before the run left as they are`);
-    if (!ctx.git.restore(ctx.root, paths)) note(ctx, `- ${name} | restore to HEAD failed, the ${writer.what} are left in the tree`);
-  } else if (word === "UPDATED") {
+  const within = withinLimit(writer, growthOf(ctx, paths), close.overruns, {
+    note: (line) => note(ctx, line),
+    retry: (over) => sendLimited(ctx, writer, over, readFiles(ctx, value).paths),
+    restore: (over) => {
+      note(ctx, `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, any the user changed before the run left as they are`);
+      if (!ctx.git.restore(ctx.root, paths)) note(ctx, `- ${name} | restore to HEAD failed, the ${writer.what} are left in the tree`);
+    },
+  });
+  if (!within) return;
+  if (word === "UPDATED") {
     const files = readFiles(ctx, value);
     const before = ctx.state.before ?? [];
     const user = files.paths.filter((path) => before.includes(path));
     if (user.length > 0) note(ctx, `- ${name} | not committed, the user's file before the run | ${user.join(", ")}`);
     const own = { paths: files.paths.filter((path) => !before.includes(path)), bad: files.bad };
     writer.hook?.(ctx, own.paths);
-    commitFiles(ctx, name, writer.message, own, named(writer.notes, LIST[name]), (path) => writer.keep(ctx, path));
+    commitFiles(ctx, name, writer.message, own, named(writer.notes, LIST[name]), (path) => writer.may(ctx, path));
   } else if (word !== "NONE") note(ctx, `- ${name} | the writer returned ${word}`);
 }
 

@@ -1,5 +1,3 @@
-Step 1: write the title and the sections above `## Tasks`. Read the `intent:` file, the `phases:` file when it is there and, unless you write it anew, the `draft:` file whole. Of the code, read nothing. A draft holding `## Tasks`: cut that heading with all below it and every `Dropped:` and `Unmapped:` line, they are void.
-
 ## Requirements
 
 - The intent file is your only source for the sections. The lines `- <text>` below its last `---` line are decisions made later: each overrides what it contradicts above.
@@ -17,4 +15,3 @@ Step 1: write the title and the sections above `## Tasks`. Read the `intent:` fi
 - Code: one line per code place the intent file names, the failing test that proves a bug among them. It names none: no section.
 - Contracts: each contract under a `###` heading of its own, or as a paragraph with its list, table or code block right below. It names in its prose, outside any code block, every `R<n>` it concerns: it reaches only the tasks covering one of them. One that names none reaches every task.
 - Glob `prototype.html` in the directory above that of the intent file, the one mockup of all phases of the change (in an older change beside the intent file). It is there and this phase builds a screen of it: one `R` says that the screen (with phases, the screens of this one) is built as the mockup `prototype.html` shows it, every element without `data-mock` binding its structure, order, texts, states, interactions, layout, proportions and visual hierarchy.
-
