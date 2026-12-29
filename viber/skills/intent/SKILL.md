@@ -51,9 +51,13 @@ Format (never more than 3 options):
 - A limit (what stays unchanged, what is left out) is a decision. Before putting it to the user, have `Explore` check that every required behaviour can be built within it: each file the change adds or moves has a home that can reference what it needs.
 - A fact you hold from neither the user, a round nor the code (one carried over from an earlier spec or a pattern): state it in the understanding under `Assumed`, apart from the decisions. It does not bind the build.
 
+## Gaps
+
+Once per interview, when the frontier is first empty: look for inputs, states and failures the settled behaviours will meet and neither an answer nor the code settles (empty or oversized data, a repeated or concurrent action, a failing dependency, a missing permission). Ask those a user would really hit as the next round, most harmful first, at most 5: the question names the condition, each option the behaviour the user sees. None: go on.
+
 ## Done
 
-The interview ends when the frontier is empty: every branch of the tree visited, no exploration still running, nothing silently assumed. Then print the shared understanding whole as message text and, after it, ask the user to confirm it through one `AskUserQuestion` call, every field in the conversation's language. No field of the call holds the understanding or a summary of it: `question` is the fixed sentence of the format. The understanding may be posted to an issue: every path in it repo-relative, every `@name` in backticks.
+The interview ends when the frontier is empty and the gaps were looked for: every branch of the tree visited, no exploration still running, nothing silently assumed. Then print the shared understanding whole as message text and, after it, ask the user to confirm it through one `AskUserQuestion` call, every field in the conversation's language. No field of the call holds the understanding or a summary of it: `question` is the fixed sentence of the format. The understanding may be posted to an issue: every path in it repo-relative, every `@name` in backticks.
 
 ## Parts
 
