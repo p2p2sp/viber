@@ -2,7 +2,7 @@
 
 ## Tasks
 
-- T1 - Record the files each agent writes: todo
+- T1 - Record the files each agent writes: done
 - T2 - Hold a coder whose files violate a check: todo
 - T3 - Skip checks already reported as outdated: todo
 - T4 - Pass over faulty checks and stop after 30 s: todo
@@ -13,3 +13,10 @@
 - T9 - Add missing rule files on /viber:rules update: todo
 - T10 - Pair each check with its rule file in a Full build: todo
 - T11 - Pair each check with its rule file in a Simple build: todo
+
+## Notes
+
+### T1
+
+- decision | where the per-agent record lives | <root>/.temp/viber/agent-records/<session id>/<agent id>, one absolute path a line; outside records/ so no session id can collide with it
+- review | sent | a ## Contracts section

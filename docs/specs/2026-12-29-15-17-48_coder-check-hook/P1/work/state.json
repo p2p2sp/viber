@@ -2,20 +2,23 @@
   "base": "1d85d97c757647c47425ddddfcaa3b9f1944c236",
   "tasks": {
     "1": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [],
       "extra": [],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T1-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | where the per-agent record lives | <root>/.temp/viber/agent-records/<session id>/<agent id>, one absolute path a line; outside records/ so no session id can collide with it",
+        "- review | sent | a ## Contracts section"
+      ]
     },
     "2": {
       "state": "todo",

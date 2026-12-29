@@ -3,12 +3,17 @@
  * while a run of a build is open: the PostToolUse hook on Edit, Write and
  * NotebookEdit (hooks/scripts/write-record.ts) appends each written path, a
  * build script opens the record on its start, reads it before a commit and
- * closes it on its END.
+ * closes it on its END. Beside it the hook keeps one record per agent, which
+ * no build opens or closes.
  *
  * Contract:
  *   place  : <repository root>/.temp/viber/records/<session id>, one absolute
  *            path a line, never committed. A session id holding anything but
  *            letters, digits, `.`, `_` and `-` (or only dots) has no record.
+ *   agent  : <repository root>/.temp/viber/agent-records/<session id>/<agent
+ *            id>, the paths that agent alone wrote, in the same line format.
+ *            The hook creates it on the agent's first write, a build open or
+ *            not; an agent id is held to the rule of the session id.
  *   open   : writes the record empty: a record a run left open counts for
  *            nothing. With an owner (the Full flow: the name of its run) the
  *            first line is `# run: <owner>`, which is no entry; any other
@@ -30,7 +35,7 @@
 import path from "node:path";
 import type { Fs } from "../../skills/spec-implementor/scripts/lib/ports.ts";
 
-const SESSION_RE = /^[A-Za-z0-9._-]+$/;
+const ID_RE = /^[A-Za-z0-9._-]+$/;
 
 /** The path with `/` separators, `.` and `..` resolved, a lowercase drive letter and the leading `//` of a UNC path kept. */
 export function normalPath(raw: string): string {
@@ -47,10 +52,19 @@ export function isAbsolutePath(raw: string): boolean {
   return /^(\/|\\|[A-Za-z]:)/.test(raw);
 }
 
+/** True for an id that can name a file. */
+function isSafeId(id: string): boolean {
+  return ID_RE.test(id) && !/^\.+$/.test(id);
+}
+
 /** The record file of the session under the root; null for a session id that cannot name a file. */
 export function recordFile(root: string, session: string): string | null {
-  if (!SESSION_RE.test(session) || /^\.+$/.test(session)) return null;
-  return `${normalPath(root)}/.temp/viber/records/${session}`;
+  return isSafeId(session) ? `${normalPath(root)}/.temp/viber/records/${session}` : null;
+}
+
+/** The record file of one agent of the session under the root; null for an id that cannot name a file. */
+export function agentRecordFile(root: string, session: string, agent: string): string | null {
+  return isSafeId(session) && isSafeId(agent) ? `${normalPath(root)}/.temp/viber/agent-records/${session}/${agent}` : null;
 }
 
 const OWNER = "# run: ";

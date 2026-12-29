@@ -32,7 +32,7 @@
 ## Session record
 
 - `write-record.sh` stays synchronous: with `async: true` a commit may read the record before the last write lands.
-- It records per session, not per agent: `agent_type` of a plugin agent is undocumented, and an agent a coder starts would be missed.
+- It keeps the session's record, only while a build holds it open, and beside it one per `agent_id`, always. Commits read the session's: an agent a coder starts has its own record, so the coder's misses its files.
 - Its id is `${CLAUDE_SESSION_ID}`: the manifest's `<session-id>` is not the session's id.
 - It sees no change made through Bash: `task-coder` and `simple-coder` name those in `FILES:`.
 
