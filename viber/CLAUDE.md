@@ -32,6 +32,7 @@
 ## Check hook
 
 - `check-gate.sh` repeats rules of the runner (globs, skipped files, `known`), because importing the runner runs it: change `scripts/lib/checks.ts` and `skills/setup/templates/run.test.mts` together.
+- It runs at the end, not per `Edit`: mid-change or in TDD's red phase a file breaks checks for a moment.
 - It must fail open and hold once (`stop_hook_active`): a coder that cannot satisfy a check would never end its build. The final test run still runs every check.
 - It holds only for more violations than the file held at HEAD: the instruction offers no way out for an old one.
 - It reads the ending agent's own record: a change made through Bash, or by an agent the coder started, holds nobody.

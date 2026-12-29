@@ -264,16 +264,16 @@
     }
   },
   "close": {
-    "step": "final-fix",
+    "step": "writers",
     "open": [],
-    "seq": 3,
+    "seq": 6,
     "round": 0,
     "overruns": {
       "memory": 0,
       "rules": 0
     },
     "ext": 0,
-    "tests": "not run",
+    "tests": "PASS",
     "partial": false,
     "found": [],
     "left": [],
