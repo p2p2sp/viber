@@ -18,9 +18,9 @@
 - T14 - Report an outdated check in the Direct flow: done 8b5afe6
 - T15 - Let the check-writer settle outdated checks in Full builds: done 492852d
 - T16 - Let the check-writer settle outdated checks in Simple builds: done 7737d43
-- T17 - Record recurring problems of Full builds in a register: done
-- T18 - Write a check when a problem recurs in a Full build: todo
-- T19 - Give the Simple review result a fixed format: coder
+- T17 - Record recurring problems of Full builds in a register: done 17f3849
+- T18 - Write a check when a problem recurs in a Full build: coder
+- T19 - Give the Simple review result a fixed format: done
 - T20 - Feed the register from Simple builds: todo
 
 ## Notes
@@ -130,3 +130,7 @@
 - decision | what stands of a writer sent for findings alone | only the register: every file it changed goes back, so no red run sends it again
 - decision | whether a red result of the checks holds the register back | no: the line rests on the review, not on a check
 - review | Critical by kind | Bug 1
+
+### T19
+
+- decision | where END and the fix step take their numbers from | still the `FOUND <n> <m>` return, so a result off the format neither hides a fix nor stops the run

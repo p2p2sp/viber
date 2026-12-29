@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { mockupOf, mockupPaths, runSimple } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-run.ts";
+import { reviewFindings } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-review.ts";
 import { GAPS_LINE } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import { fakeFs, fakeGit, ROOT, type FakeFs, type FakeGit } from "../../../../fake-ports.ts";
 
@@ -457,8 +458,9 @@ describe("runSimple", () => {
     assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\nplan: .*\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL.replace(/[.()]/g, "\\$&")}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\nreport: ${DIR}/report/tests\\.3\\.md\\n$`));
     assert.equal(
       call("tests.3", "DONE").stdout,
+      // Changed on purpose: the request spells out the format of the result file.
       // Changed on purpose: the stages are committed by now, so the review is told where the change starts.
-      `TASKS\ncompleted | Final test run\nin_progress | Code review\n\nSKILL: code-review | id: review.4\nreview the diff that git diff base000 prints (the commits of the run and the work tree), write the result to one markdown file at ${REVIEW}, each finding with its severity (important, pre_existing or nit), and return only the number of findings and the number of them that are not nit\n`,
+      `TASKS\ncompleted | Final test run\nin_progress | Code review\n\nSKILL: code-review | id: review.4\nreview the diff that git diff base000 prints (the commits of the run and the work tree), write the result to one markdown file at ${REVIEW}, one line for each finding as \`- <severity> | <path>:<line> | <problem>\`, <severity> one of important, pre_existing or nit, <path> repo-relative, \`-\` in place of <path>:<line> when no one file holds it, <problem> what is wrong and the fix, any further line of the finding indented under it, and return only the number of findings and the number of them that are not nit\n`,
     );
     assert.equal(
       call("review.4", "FOUND", "5 2").stdout,
@@ -501,6 +503,22 @@ describe("runSimple", () => {
       ].join("\n"),
     );
   });
+
+  it("a result in the format reads as its findings, the nit ones told apart, the indented lines of one kept with it", () => {
+    const text = "# Review\r\n\r\n- important | src/a.ts:12 | `a | b` is never true\r\n  Fix: use &&.\r\n- nit | src/b.ts:3 | unclear name\n\n- pre_existing | - | no timeout on the call\n\nTotal: 3\n  not of a finding\n";
+    assert.deepEqual(reviewFindings(text), [
+      { severity: "important", file: "src/a.ts:12", problem: "`a | b` is never true\n  Fix: use &&." },
+      { severity: "nit", file: "src/b.ts:3", problem: "unclear name" },
+      { severity: "pre_existing", file: "-", problem: "no timeout on the call" },
+    ]);
+  });
+
+  for (const [what, text] of [
+    ["a missing file", null],
+    ["free text", "## important\n\nsrc/a.ts:12 is wrong\n"],
+    ["a severity of another name", "- critical | src/a.ts:12 | wrong\n"],
+    ["a line lacking a field", "- important | src/a.ts:12\n- important | | wrong\n"],
+  ] as const) it(`no finding in ${what}`, () => assert.deepEqual(reviewFindings(text), []));
 
   it("no finding above nit: no fix, the end", () => {
     const { call } = run();
@@ -949,7 +967,7 @@ describe("runSimple", () => {
     // Changed on purpose: the review line names the notes comment and the wider binding list.
     assert.ok(
       call("tests.2", "DONE").stdout.includes(
-        `(important, pre_existing or nit), check the diff against the mockup ${copy}, its viber:notes comment first when it has one: every element without data-mock binds its structure, order, texts, states, interactions, layout, proportions and visual hierarchy, not its exact sizes and colours; a Keep: item of the notes binds as shown, a Free: item nothing; the plan wins over the notes, the notes over the markup, and return only`,
+        `indented under it, check the diff against the mockup ${copy}, its viber:notes comment first when it has one: every element without data-mock binds its structure, order, texts, states, interactions, layout, proportions and visual hierarchy, not its exact sizes and colours; a Keep: item of the notes binds as shown, a Free: item nothing; the plan wins over the notes, the notes over the markup, and return only`,
       ),
     );
     assert.ok(call("review.3", "FOUND", "1 1").stdout.includes(`deviations: ${DIR}/deviations.md\nmockup: ${copy}\nfindings: `));

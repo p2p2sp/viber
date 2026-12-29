@@ -259,7 +259,16 @@
  *                      a coder broke to deliver its goal, and for each choice
  *                      it made where the plan left one open.
  *            <root>/.temp/viber/<session-id>/code-review/review.md : not
- *                      written by the script: the file the review writes to.
+ *                      written by the script: the file the review writes to,
+ *                      one line for each finding:
+ *                        - <severity> | <path>:<line> or - | <problem>
+ *                      <severity> is important, pre_existing or nit, further
+ *                      lines of a finding are indented under it. Read by the
+ *                      coder of the fix, and by a script through
+ *                      `reviewFindings` of lib/simple-review.ts: a line off the
+ *                      format is no finding, a missing file holds none. The
+ *                      numbers in END come from the review's return, not from
+ *                      this file.
  *            git    : the script commits nothing: the commit skill commits the
  *                      paths of each `SKILL: viber:commit` block.
  *   stdout : blocks, a blank line between two:
@@ -364,9 +373,10 @@
  *              <one line: the arguments of the skill, verbatim>
  *            its line: `review the diff that git diff <base> prints (the
  *            commits of the run and the work tree), write the result to one
- *            markdown file at <review file>, each finding with its severity
- *            (important, pre_existing or nit), and return only the number of
- *            findings and the number of them that are not nit`; with a mockup
+ *            markdown file at <review file>, <the format>, and return only the
+ *            number of findings and the number of them that are not nit`, <the
+ *            format> being `REVIEW_FORMAT` of lib/simple-review.ts (the lines
+ *            of the review file above, spelled out); with a mockup
  *            copy, `, check the diff against the mockup <dir>/prototype.html,
  *            its viber:notes comment first when it has one: every element
  *            without data-mock binds its structure, order, texts, states,
