@@ -12,9 +12,11 @@ import { FENCE_RE, FIELDS, specSections, type Task } from "../../../planner/scri
 const WHOLE = ["Out of scope", "Must not change", "Decisions", "Contracts", "Constraints", "Root cause", "Assumed"];
 // The mockup of the change, in the run directory: the intent skill's spec-paths.sh copies it there under this name, and one `R` names it.
 export const MOCKUP = "prototype.html";
+// An `R` in the prose of a contract, or a range of them: `R1-R3`, `R1-3`, with an en or em dash, `to` or `through` for the hyphen. Behind a sub-item only an end with its own `R` counts: `R1.1-2` names two sub-items of R1.
+const NAMED_RE = /\bR(\d+)(?:(?:\.\d+)?[`*]*\s*(?:[-\u2013\u2014]|to|through)\s*[`*]*R(\d+)|[`*]*\s*(?:[-\u2013\u2014]|to|through)\s*(\d+))?\b/g;
 const FIELD_RE = new RegExp(`^(${FIELDS.join("|")}):`);
 
-/** One contract: its lines, and the numbers of the requirements its prose names, a range `R<n>-R<m>` as its two ends; `names` empty for a contract of every task. */
+/** One contract: its lines, and the numbers of the requirements its prose names, a range (NAMED_RE) as its two ends; `names` empty for a contract of every task. */
 interface Contract {
   lines: string[];
   names: Array<[number, number]>;
@@ -65,8 +67,8 @@ function contractsOf(body: string[], declared: number[]): Contract[] {
     const contract = contracts[contracts.length - 1];
     contract.lines.push(line);
     if (!inBlock) {
-      for (const id of line.matchAll(/\bR(\d+)(?:\.\d+)?(?: ?- ?R(\d+))?\b/g)) {
-        const [from, to] = [Number(id[1]), Number(id[2] ?? id[1])];
+      for (const id of line.matchAll(NAMED_RE)) {
+        const [from, to] = [Number(id[1]), Number(id[2] ?? id[3] ?? id[1])].sort((a, b) => a - b);
         if (declared.some((num) => num >= from && num <= to)) contract.names.push([from, to]);
       }
     }

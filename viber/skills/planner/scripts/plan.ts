@@ -142,7 +142,7 @@
  *             facts above the first). The R and D items still declared
  *             are numbered from 1 in their order, every `R<n>`/`D<n>` above
  *             the tasks following (of a `## Code` line only
- *             those of its ids field). `## Tasks` and all below it, the
+ *             those of its ids field, of a code block none). `## Tasks` and all below it, the
  *             `Dropped:` and the `Unmapped:` lines are cut, written for the
  *             R's before the split: the tasks are planned anew. Each code-map entry keeps the R's still
  *             declared, renumbered, and goes when none is left. Then `PASS`,

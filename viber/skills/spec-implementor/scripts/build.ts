@@ -127,7 +127,7 @@
  *                      the sections Out of scope, Must not change,
  *                      Decisions, Constraints, Root cause and Assumed whole,
  *                      of Contracts each contract that names a covered `R`
- *                      or a sub-item of one (`R1-R3` names all three) and
+ *                      or a sub-item of one (`R1-R3`, `R1-3` and `R1 to R3` name all three) and
  *                      each that names no declared `R` outside a code block.
  *                      A contract is a `###` heading with all below it, else a
  *                      paragraph with the lists, tables and code blocks below

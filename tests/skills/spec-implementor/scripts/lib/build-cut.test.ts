@@ -51,6 +51,16 @@ describe("cutTask sections", () => {
     assert.equal(contracts(body, "R3"), "- `GET /b` (R2-R3)\n- `GET /c`");
   });
 
+  for (const range of ["R1-3", "R1\u2013R3", "R1 to R3", "R1 through 3", "`R1`-`R3`"]) {
+    it(`reads ${range} as every R from the first to the last`, () => {
+      assert.equal(contracts(`For ${range}.`, "R2"), `For ${range}.`);
+    });
+  }
+
+  it("reads a number behind a sub-item as a sub-item, not as an R", () => {
+    assert.equal(contracts("- `GET /a` (R1.1-2)", "R2"), null);
+  });
+
   it("leaves the section out of a task no contract concerns", () => {
     assert.equal(contracts("- `GET /a` (R1)", "R2"), null);
   });

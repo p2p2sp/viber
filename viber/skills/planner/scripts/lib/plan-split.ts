@@ -149,7 +149,8 @@ export interface Split {
  * A split draft and its code map made whole again. The R and D items the
  * draft still declares are numbered from 1 in their order, every
  * `R<n>`/`D<n>` above its tasks following, of a `## Code` line only those of
- * its ids field (its path and its text are the code's); `## Tasks` with all
+ * its ids field (its path and its text are the code's), a code block left as
+ * it is (its ids are the shape's own text); `## Tasks` with all
  * below it and the `Dropped:` and `Unmapped:` lines go, void once the R's
  * change; a map entry keeps the R's the draft still holds and goes when it
  * holds none. `phasesText` is the phases file of the change, `before` that
@@ -167,6 +168,7 @@ export function splitDraft(draftText: string, mapText: string, phasesText: strin
   const lines = plan.tasksLine === 0 ? all : all.slice(0, plan.tasksLine - 1);
   const cut = new Set([...plan.dropped, ...plan.unmapped].map((entry) => entry.line - 1));
   const inCode: boolean[] = [];
+  const inShape: boolean[] = [];
   const declared = { R: [] as string[], D: [] as string[] };
   let section = "";
   let fenced = false;
@@ -177,7 +179,8 @@ export function splitDraft(draftText: string, mapText: string, phasesText: strin
     if (fence) fenced = !fenced;
     if (heading) section = heading[1];
     inCode[index] = section === "Code";
-    if (fenced || fence) return;
+    inShape[index] = fenced || fence;
+    if (inShape[index]) return;
     const item = section === "Requirements" ? /^- (R\d+): /.exec(line) : section === "Decisions" ? /^- (D\d+): /.exec(line) : null;
     if (item) declared[item[1][0] as "R" | "D"].push(item[1]);
   });
@@ -212,6 +215,7 @@ export function splitDraft(draftText: string, mapText: string, phasesText: strin
     });
   const kept = lines.flatMap((raw, index) => {
     if (cut.has(index)) return [];
+    if (inShape[index]) return [raw];
     if (!inCode[index]) return [renumber(raw, index)];
     const fields = bare(raw).split("|");
     const at = idsField(fields);

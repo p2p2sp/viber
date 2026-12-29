@@ -111,6 +111,13 @@ describe("plan.sh split", () => {
     assert.equal(gone.stdout, "FIX: line 18: names R2, which Requirements no longer holds: reword the line to stand without it\n");
   });
 
+  it("leaves the text of a code block as it is, an id in it kept or gone", () => {
+    const shaped = `${SPLIT_DRAFT}\n## Contracts\n\nThe file of R3:\n\n\`\`\`\nstorage: R3\nbackup: R2\n\`\`\`\n`;
+    const split = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: shaped, [CODE]: MAP, [TESTS]: "" });
+    assert.equal(split.exit, 0);
+    assert.ok(split.files.get(DRAFT)?.endsWith("\nThe file of R2:\n\n```\nstorage: R3\nbackup: R2\n```\n"));
+  });
+
   it("changes nothing on its own result", () => {
     const first = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: SPLIT_DRAFT, [CODE]: MAP, [TESTS]: "" });
     const second = run(["split", DRAFT, INTENT, CODE, TESTS], Object.fromEntries(first.files));
