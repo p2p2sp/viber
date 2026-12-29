@@ -11,12 +11,12 @@ import { isAbsolute, relative, resolve } from "node:path";
 import { matchingRules, pathsOf, RULES_DIR, VIBER_DIR } from "../../../spec-implementor/scripts/lib/build-rules.ts";
 import type { Ctx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { checksOn, configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
-import { CHECKS_DIR, hasRunner, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
+import { CHECKS_DIR, hasRunner, isCheckRule, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
 import { globRegex } from "../../../planner/scripts/lib/plan-order.ts";
 
 // A constant, not configurable: the bytes of one rule.
 const RULE_LIMIT = 2000;
-// A constant, not configurable: the bytes of all of VIBER_DIR.
+// A constant, not configurable: the bytes of all of VIBER_DIR but the rule files of checks.
 const DIR_LIMIT = 20000;
 
 interface Target {
@@ -32,7 +32,7 @@ interface Target {
 
 interface State {
   targets: Target[];
-  /** Every file of VIBER_DIR at prepare: its hash and byte size. */
+  /** Every rule of viberRules at prepare: its hash and byte size. */
   files: Record<string, { hash: string; size: number }>;
   dead: string[];
   /** Set by prepare when checkable rules become checks: the runner is installed and `build.checks` is on. */
@@ -113,6 +113,9 @@ function mdFiles(root: string, dir: string): string[] {
     .sort();
 }
 
+/** The rules of VIBER_DIR these steps assign, delete and measure: all but the rule files of checks, which stand and fall with their check. */
+const viberRules = (root: string): string[] => mdFiles(root, VIBER_DIR).filter((path) => !isCheckRule(path));
+
 const own = (root: string): string[] => mdFiles(root, RULES_DIR).filter((path) => !path.startsWith(VIBER_DIR));
 
 /** The index of the target holding the most files the globs match, the first on a tie; -1 when none holds one. */
@@ -148,12 +151,13 @@ function prepare(root: string, cwd: string, args: string[]): string[] {
   if (dirs.length === 0) dirs.push("");
   for (const dir of dirs) if (!fs.statSync(`${root}/${dir}`, { throwIfNoEntry: false })?.isDirectory()) throw new Usage(`no directory: ${dir}`);
   const picked = cut < 0 ? [] : args.slice(cut + 1).map((arg) => norm(root, cwd, arg));
-  const before = mdFiles(root, VIBER_DIR);
+  const before = viberRules(root);
   // Lower-cased: on a case-insensitive file system a rename would replace a rule.
   const names = new Set(before.map((path) => path.slice(path.lastIndexOf("/") + 1).toLowerCase()));
   for (const file of picked) {
     if (!file.startsWith(RULES_DIR) || file.startsWith(VIBER_DIR) || !file.endsWith(".md") || read(root, file) === null) throw new Usage(`not a user rule: ${file}`);
     const name = file.slice(file.lastIndexOf("/") + 1).toLowerCase();
+    if (isCheckRule(`${VIBER_DIR}${name}`)) throw new Usage(`file name reserved for the rule file of a check: ${name}`);
     if (names.has(name)) throw new Usage(`file name taken in ${VIBER_DIR}: ${name}`);
     names.add(name);
   }
@@ -212,7 +216,7 @@ function prepare(root: string, cwd: string, args: string[]): string[] {
 
 /** Writes the briefs and state.json of prepare and returns its BRIEF lines. */
 function write(root: string, work: string, mode: string, dirs: string[], owner: Map<string, number>, adopt: string[], deadLines: string[]): string[] {
-  const after = mdFiles(root, VIBER_DIR);
+  const after = viberRules(root);
   const total = after.reduce((sum, path) => sum + sizeOf(root, path), 0);
   const free = DIR_LIMIT - total;
   const owned = dirs.map((_, i) => after.filter((path) => owner.get(path) === i).reduce((sum, path) => sum + sizeOf(root, path), 0));
@@ -261,7 +265,7 @@ function check(root: string, args: string[]): string[] {
   const files = tracked(root);
   const dirs = state.targets.map((target) => target.dir);
   const claims = claimsOf(root, state);
-  const paths = [...new Set([...mdFiles(root, VIBER_DIR), ...Object.keys(state.files)])];
+  const paths = [...new Set([...viberRules(root), ...Object.keys(state.files)])];
   const changed = paths.filter((path) => hashOf(root, path) !== (state.files[path]?.hash ?? null));
   const mine: string[][] = dirs.map(() => []);
   for (const path of changed) {
@@ -445,7 +449,7 @@ function checkSections(root: string, state: State): [string, string[]][] {
   }
   const claimed = new Set([...claimsOf(root, state).flat(), ...state.targets.flatMap((target) => target.rules)]);
   const given = [...kept, ...linter, ...(sections.find(([heading]) => heading === "Refused checks")?.[1] ?? [])];
-  const silent = mdFiles(root, VIBER_DIR).filter((path) => claimed.has(path) && !given.some((line) => line.includes(path)));
+  const silent = viberRules(root).filter((path) => claimed.has(path) && !given.some((line) => line.includes(path)));
   return [
     ...sections.filter(([heading]) => heading !== "Linter rules to enable"),
     ["Linter rules to enable", linter],

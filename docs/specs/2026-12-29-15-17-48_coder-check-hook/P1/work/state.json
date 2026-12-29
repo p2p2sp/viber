@@ -77,7 +77,7 @@
         3
       ],
       "extra": [],
-      "sha": null,
+      "sha": "4d1a42f0706d8ac39750a4902b5c440601cfdcaa",
       "fix": "fix/T4-1.md",
       "previous": "fix/T4-1.md",
       "report": "review/T4-4.md",
@@ -90,12 +90,12 @@
       ]
     },
     "5": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T5.coder.1",
       "after": [
         2,
         3,
@@ -110,11 +110,11 @@
       "notes": []
     },
     "6": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         2,
@@ -124,9 +124,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T6-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | what makes a viber rule the rule file of a check | its name alone, `.claude/rules/viber/check-<id>.md` (`isCheckRule` in checks.ts), so one left behind by a removed check counts too",
+        "- decision | a user rule named `check-*.md` picked for adoption | refused like a taken file name (exit 2, nothing changed): once moved it would pass for the rule file of a check",
+        "- review | sent | a ## Contracts section"
+      ]
     },
     "7": {
       "state": "todo",

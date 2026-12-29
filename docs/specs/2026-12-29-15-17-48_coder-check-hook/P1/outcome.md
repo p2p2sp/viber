@@ -5,9 +5,9 @@
 - T1 - Record the files each agent writes: done 0c4087c
 - T2 - Hold a coder whose files violate a check: done bcec87e
 - T3 - Skip checks already reported as outdated: done 4898b26
-- T4 - Pass over faulty checks and stop after 30 s: done
-- T5 - Fit the hold message in the hook output cap: todo
-- T6 - Keep check rule files out of the limits of /viber:rules: todo
+- T4 - Pass over faulty checks and stop after 30 s: done 4d1a42f
+- T5 - Fit the hold message in the hook output cap: coder
+- T6 - Keep check rule files out of the limits of /viber:rules: done
 - T7 - Keep check rule files out of the rules step of a build: todo
 - T8 - Pair each check with its rule file in /viber:rules: todo
 - T9 - Add missing rule files on /viber:rules update: todo
@@ -39,3 +39,9 @@
 - decision | a check whose `bad` or `good` examples prove it wrong | not skipped: its fields are sound, and the hook does not run the examples, only the runner does
 - review | Critical by kind | DoD 1, Test 1
 - review | sent | an earlier review found a Critical
+
+### T6
+
+- decision | what makes a viber rule the rule file of a check | its name alone, `.claude/rules/viber/check-<id>.md` (`isCheckRule` in checks.ts), so one left behind by a removed check counts too
+- decision | a user rule named `check-*.md` picked for adoption | refused like a taken file name (exit 2, nothing changed): once moved it would pass for the rule file of a check
+- review | sent | a ## Contracts section

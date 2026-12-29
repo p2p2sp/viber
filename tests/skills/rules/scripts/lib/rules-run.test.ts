@@ -225,3 +225,51 @@ test("the report names a rule file that stays with no reason", () => {
   assert.deepEqual(rules("turn", "r1"), ["DONE"]);
   assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Rules kept as text", `- no reason given: ${RULE}`]);
 });
+
+const CHECK_RULE = ".claude/rules/viber/check-old.md";
+const checkRule = (paths: string, line = "Never write OLD."): string => `---\npaths:\n  - "${paths}"\n---\n${line}\n`;
+
+test("a rewrite deletes the rules but no rule file of a check, and one with uncommitted changes refuses nothing", () => {
+  const committed = ".claude/rules/viber/check-new.md";
+  writeFiles(dir, { [RULE]: ruleText(LINES), [committed]: checkRule("src/*.ts"), [CHECK_RULE]: checkRule("src/*.ts") });
+  commitAll(dir);
+  const mine = checkRule("src/*.ts", "Never write OLD again.");
+  writeFiles(dir, { [CHECK_RULE]: mine });
+  assert.deepEqual(rules("prepare", "r1", "rewrite"), [`BRIEF: ${dir}/${WORK}/brief-1.md`]);
+  assert.equal(fs.existsSync(`${dir}/${RULE}`), false);
+  assert.equal(text(CHECK_RULE), mine);
+  assert.equal(text(committed), checkRule("src/*.ts"));
+});
+
+test("a rule file of a check whose paths match no file stays and is reported as no dead rule", () => {
+  const dead = ".claude/rules/viber/dead.md";
+  writeFiles(dir, { [dead]: checkRule("gone/**"), [CHECK_RULE]: checkRule("gone/**") });
+  commitAll(dir);
+  rules("prepare", "r1", "update");
+  assert.equal(text(CHECK_RULE), checkRule("gone/**"));
+  assert.deepEqual(rules("report", "r1").slice(0, 3), ["# Rules report", "## Dead rules", `- deleted: ${dead}`]);
+});
+
+test("rule files of checks neither enter a brief nor take room, and none sends the editor back", () => {
+  writeFiles(dir, { [RULE]: ruleText(LINES) });
+  commitAll(dir);
+  rules("prepare", "r1", "update");
+  const without = text(`${WORK}/brief-1.md`);
+  assert.ok(without.includes(`rule: ${dir}/${RULE}\n`));
+
+  writeFiles(dir, { [CHECK_RULE]: checkRule("src/*.ts", "x".repeat(25000)) });
+  commitAll(dir);
+  rules("prepare", "r1", "update");
+  assert.equal(text(`${WORK}/brief-1.md`), without);
+
+  writeFiles(dir, { [CHECK_RULE]: "x".repeat(50000), ".claude/rules/viber/check-new.md": "x".repeat(3000) });
+  assert.deepEqual(rules("check", "r1"), ["DONE"]);
+});
+
+test("a user rule named like the rule file of a check is not adopted", () => {
+  const user = ".claude/rules/Check-mine.md";
+  writeFiles(dir, { [user]: checkRule("src/*.ts") });
+  assert.deepEqual(rules("prepare", "r1", "update", "--adopt", user), []);
+  assert.equal(text(user), checkRule("src/*.ts"));
+  assert.equal(fs.existsSync(`${dir}/.temp`), false);
+});

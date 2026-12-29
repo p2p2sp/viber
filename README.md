@@ -113,6 +113,8 @@ Setup also offers to install the runner of your project's checks, `.claude/check
 
 With the runner installed and `build.checks` on, `/viber:rules` `update` and `rewrite` turn every rule a check can verify into a check at once. A rule loses only the part its check covers, and only after the runner passed; a rule whose check was refused or undone keeps its text. The report lists the checks with the number of old violations each recorded, the refusals with their reason, the ready linter rules to enable (your linter configuration is never changed) and why each remaining rule is still text. Without the runner, or with `build.checks: false`, the report only proposes checks.
 
+A file `.claude/rules/viber/check-<id>.md` is the rule file of the check `<id>`. `/viber:rules` never deletes one, on `rewrite` or as a rule whose `paths:` match no file, and does not count it toward the 20000 byte limit of `.claude/rules/viber/`. The `check-` prefix is reserved for these files: a rule of your own named so cannot be adopted.
+
 ## The whole flow
 
 Every step from an idea to a closed build, the short and the direct path included.

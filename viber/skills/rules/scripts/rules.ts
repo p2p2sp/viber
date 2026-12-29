@@ -7,7 +7,12 @@
  * way back when they do not, and which rules lose their text. The entry holds no logic: lib/rules-run.ts routes the call.
  *
  * A rule is a `.md` file under .claude/rules/; the plugin's rules live flat in
- * .claude/rules/viber/<topic>.md, every other rule is the user's own. A target
+ * .claude/rules/viber/<topic>.md, every other rule is the user's own.
+ * .claude/rules/viber/check-<id>.md is the rule file of the check <id>, known
+ * by its name alone. No call deletes one, not a dead one, one with uncommitted
+ * changes or one on a rewrite; none is assigned, briefed, measured or counted
+ * toward the 20000 bytes. "A rule of viber/" and "the bytes of viber/" below
+ * leave them out. A target
  * is a directory of the repository, `.` the root. A file a rule's `paths:`
  * globs match is a file of `git ls-files`. A path in the argv is resolved
  * against the cwd. A path printed on stdout or written to a brief is absolute
@@ -78,7 +83,7 @@
  *                                           .claude/viber.yml not `false`
  *                note: <work>/note-<k>.md   the note file the agent writes
  *              and <work>/state.json: per target its directory, brief, note,
- *              rules and room; the hash and byte size of every file of viber/
+ *              rules and room; the hash and byte size of every rule of viber/
  *              at this point; the dead rule lines.
  *              Prints `BRIEF: <work>/brief-<k>.md` per target, in order: one
  *              rules-editor each, in parallel.
@@ -95,7 +100,7 @@
  *            check <id>
  *              Run after the agents returned and the cuts of prove are made,
  *              once more after the send-back.
- *              A changed file is one of viber/ (now or in state.json) whose
+ *              A changed file is a rule of viber/ (now or in state.json) whose
  *              content differs from state.json: new, changed or deleted. It
  *              belongs to the target whose note names it in a `file:` line, as
  *              the path before its first `|` (the first such note), else the target it was assigned to by
@@ -207,7 +212,8 @@
  *            bad id, a target or a picked file outside the repository, a target
  *            that is no directory, a picked file absent, not a
  *            rule or inside viber/, two picked files or a picked file and a
- *            rule of viber/ with one file name, compared ignoring case),
+ *            rule of viber/ with one file name, compared ignoring case, a
+ *            picked file named check-<id>.md),
  *            outside a repository, with no or a damaged state.json for check,
  *            turn, prove and report, a state.json without a check-writer for prove, or on a failed file operation. Exit 3 and every exit
  *            2 but a failed file operation of prepare change no file.

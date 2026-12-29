@@ -3,8 +3,9 @@
  * whether their runner is installed, one run of it, a copy of the directory
  * and the way back to that copy, the way back to HEAD of what a coder of a
  * build changed there, a coder's reports of outdated checks and the rulings of
- * the check-writer on them, and the checks themselves, loaded and run on single
- * files for the SubagentStop hook. The copy never asks git: it holds the user's
+ * the check-writer on them, the checks themselves, loaded and run on single
+ * files for the SubagentStop hook, and which viber rule is the rule file of a
+ * check. The copy never asks git: it holds the user's
  * uncommitted and git-ignored files too.
  */
 
@@ -17,6 +18,9 @@ import type { Git } from "../../skills/spec-implementor/scripts/lib/ports.ts";
 /** Repo-relative, as every path here. */
 export const CHECKS_DIR = ".claude/checks";
 export const RUNNER = `${CHECKS_DIR}/run.test.mts`;
+
+/** True for the rule file of a check, `.claude/rules/viber/check-<id>.md`. Its name alone tells: one a removed check left behind counts too. */
+export const isCheckRule = (path: string): boolean => /^\.claude\/rules\/viber\/check-[^/]+\.md$/.test(path);
 
 export const hasRunner = (root: string): boolean => fs.statSync(`${root}/${RUNNER}`, { throwIfNoEntry: false })?.isFile() ?? false;
 

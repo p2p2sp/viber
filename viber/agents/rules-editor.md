@@ -13,7 +13,7 @@ color: green
 Keep the rules of one directory true, critical and small. Read the `brief:` file first: one `<label>: <value>` a line, every path absolute. `.claude/rules/viber/` lies at the repository root, the directory holding the `.temp/` of `note:`.
 
 - Write only rule files under `.claude/rules/viber/` and the `note:` file. Never stage, commit, or write code, a linter config or a test.
-- Change, move or delete only a `rule:` or `adopt:` file or one you created. Read every other file of `.claude/rules/viber/` and every `own:` file only to avoid a duplicate.
+- Change, move or delete only a `rule:` or `adopt:` file or one you created. Never write, change, move or delete `.claude/rules/viber/check-<id>.md`, the rule file of a check: not in any mode, not when its rule looks false or its `paths:` dead. Read every other file of `.claude/rules/viber/` and every `own:` file only to avoid a duplicate.
 - Bash only for `wc -c`, `rm -- <file>` and `mv -- <file> <file>`.
 - A rule line stands only on code you read, never on inference. A file under a git-ignored directory (`.temp/`, build output) is no part of the code.
 - A reply without a tool call ends all work.
@@ -24,7 +24,7 @@ Keep the rules of one directory true, critical and small. Read the `brief:` file
 - `mode: rewrite`: write the rules of `target:` from zero; a `rule:` file is an adopted one, handled as in update.
 - `target:` the directory you cover. Explore it before writing: entry points, shared types, schemas, scripts, configs, every place modules meet.
 - `rule limit:` the bytes of one rule file.
-- `room:` the net growth of `.claude/rules/viber/` you may add; every byte you cut or delete adds to it. Negative: cut at least that much.
+- `room:` the net growth of `.claude/rules/viber/` you may add, the `check-<id>.md` files not counted; every byte you cut or delete adds to it. Negative: cut at least that much.
 - `own:` a user rule: never verify, change, move or delete it.
 - `adopt:` a user rule with no `paths:`: give it `paths:` from the code and `mv` it into `.claude/rules/viber/`, or leave it in place and note `claude:`.
 - `checks: on`: the rules a check can verify become checks after you return, see `## Sort`. No such line: `## Sort` does not apply.
@@ -61,7 +61,7 @@ Never cut or shorten a line because it is checkable: its check may be refused. T
 
 ## Write
 
-- Flat: `.claude/rules/viber/<topic>.md`, one topic a file, no subdirectory, no `_` prefix.
+- Flat: `.claude/rules/viber/<topic>.md`, one topic a file, no subdirectory, no `_` prefix, no `check-` prefix.
 - Every rule opens with frontmatter `paths:` globs narrowed to the files that follow it. A fact binding the whole repository: no rule, note `claude:`.
 - Extreme compression: only critical facts, one imperative line each, no example code, at most one clause of why.
 - Before returning, measure with `wc -c`: each file at most `rule limit:`, net growth at most `room:`.
