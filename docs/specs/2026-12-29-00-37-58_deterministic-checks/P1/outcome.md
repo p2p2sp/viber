@@ -7,8 +7,8 @@
 - T3 - Add the build.checks switch: done ad815dd
 - T4 - Add the check mode of the rules skill: done 587597a
 - T5 - Turn checkable rules into checks in update and rewrite: done 69e9fb1
-- T6 - Run all checks in the final test run of every flow: coder
-- T7 - Have the memory skill write a lint command into the root: done
+- T6 - Run all checks in the final test run of every flow: done
+- T7 - Have the memory skill write a lint command into the root: done f598526
 - T8 - Lint the changed files in the final test run: todo
 - T9 - Restore a coder's changes to checks in the Full flow: todo
 - T10 - Restore a coder's changes to checks in the Simple flow: todo
@@ -56,6 +56,11 @@
 - decision | a rule that a linter rule already on, a type or an existing test catches, with checks on | it stays as text with that reason: R25 removes only what a check covers
 - decision | a second red run with several candidates | R17 literally: every check of the run is put back and no rule is cut; the check-writer is told to take back alone the one it cannot fix
 - review | Critical by kind | DoD 1
+
+### T6
+
+- decision | who decides in Simple and Direct whether the runner is installed | the coder: `TEST_RUN_GOAL` names the condition ("when that file exists"), so Simple and Direct share one literal text and `simple-run.ts` stays unchanged
+- decision | the test name of a violation in a failure line | `check <id> in <path>`, one line per check and file: a judged failure is matched by its test name, so a bare id would drop a new violation in another file too
 
 ### T7
 

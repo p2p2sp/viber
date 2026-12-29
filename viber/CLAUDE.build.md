@@ -15,6 +15,8 @@
 
 - Its scope sentence ("the full suite is left to CI"): `scripts/lib/final-test-run.ts`, `plan-writer`, `plan-reviewer`, `spec-writer`, `task-coder`, `task-reviewer`, `intent/references/parts.md`.
 - `TEST_RUN_GOAL`: copied literally in the implementor skill and the header of `simple.ts`.
+- With the runner installed it also runs all checks, on the whole repository, whatever `build.checks` says: `CHECKS_COMMAND` (`final-test-run.ts`), `build-close.ts`, `final-tester`, `simple-coder`, `viber-checks.yml`.
+- The test name of a violation, `check <id> in <path>`: `final-tester`, `simple-coder`, header. Per file, so judging one old does not hide a new one elsewhere.
 - Labels `report:`, `commands:` (`run:`, `expect:` lines), `changes:`: `final-tester`, `build-close.ts`, header.
 - `UNKNOWN`: `final-tester`, `build-close.ts`, `build-state.ts`, header. It is no `FAIL`: a coder cannot repair a run nobody could read.
 - `- Not started |`: `final-tester`, `build-close.ts`, `build-state.ts`, header; when it applies: `test-run.md`.

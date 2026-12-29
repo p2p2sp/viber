@@ -16,7 +16,8 @@ const DIR = `${ROOT}/.temp/viber/s1/simple`;
 const REVIEW = `${ROOT}/.temp/viber/s1/code-review/review.md`;
 const OUTCOME = "docs/specs/2026-11-28-15-04-05_first/P1/outcome.md";
 const PHASES = "docs/specs/2026-11-28-15-04-05_first/phases.md";
-const GOAL = "run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then repair what the change broke";
+// Changed on purpose: the goal asks for all checks too, where their runner is installed.
+const GOAL = "run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then repair what the change broke";
 const NOW = () => new Date(2026, 10, 28, 15, 4, 5);
 
 function run() {

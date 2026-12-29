@@ -7,7 +7,8 @@
  * commits its phase directory where it lies, a run with a held or skipped task too.
  */
 
-import { resultSentences } from "../../../../scripts/lib/final-test-run.ts";
+import { RUNNER } from "../../../../scripts/lib/checks.ts";
+import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import { configPath, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
@@ -130,13 +131,14 @@ function sendLimited(ctx: Ctx, writer: Limited, over = 0, named: string[] = []):
   send(ctx, writer.agent, writer.name, [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])]);
 }
 
-// The file of the tasks' `Verify` commands and their declared results, handed to the tester.
+// The file of the tasks' `Verify` commands with their declared results and of the command of the checks, handed to the tester.
 const COMMANDS = "verify-commands.md";
 
 /**
  * The `Verify` command of every task of the plan, whatever its `Tests`: a line `run: <command>` (the text before the
  * first ` => `), each command once in the order of its first task, then one `expect: <result>` line (the text after it)
  * for each different result the tasks declare for it. A command with no declared result has its `run:` line alone.
+ * With the runner of the checks installed its command comes last, unless a task already names it; `build.checks` is not read.
  */
 function commandsOf(ctx: Ctx): string {
   const expects = new Map<string, string[]>();
@@ -150,6 +152,7 @@ function commandsOf(ctx: Ctx): string {
     const result = at < 0 ? "" : verify.slice(at + 4).trim();
     if (result !== "" && !results.includes(result)) results.push(result);
   }
+  if (ctx.fs.exists(`${ctx.root}/${RUNNER}`) && !expects.has(CHECKS_COMMAND)) expects.set(CHECKS_COMMAND, []);
   const lines = [...expects].flatMap(([command, results]) => [`run: ${command}`, ...results.map((result) => `expect: ${result}`)]);
   return lines.length === 0 ? "" : `${lines.join("\n")}\n`;
 }
@@ -266,7 +269,7 @@ function enter(ctx: Ctx, step: Step): void {
   } else if (step === "tests") {
     ctx.fs.remove(`${work}/review/tests.md`);
     // The tester runs the builds of the changed packages and the `commands:` file, no other test command.
-    // The commands are written afresh on every entry, a repair round's too: the plan fixes the list.
+    // The commands are written afresh on every entry, a repair round's too: the plan and the installed runner fix the list.
     ctx.fs.writeText(`${work}/${COMMANDS}`, commandsOf(ctx));
     // The changed paths name the packages the tester builds: never the whole repository. Written afresh on every entry, so a repair round's files are in it.
     changes(ctx);

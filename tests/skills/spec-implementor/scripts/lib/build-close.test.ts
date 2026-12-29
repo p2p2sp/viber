@@ -891,6 +891,60 @@ describe("final tester", () => {
     );
   });
 
+  describe("the checks of the project", () => {
+    const RUNNER_FILE = `${ROOT}/.claude/checks/run.test.mts`;
+    const VIOLATION = "- Critical | lib/x.ts | Test | check no-foo in lib/x.ts: line 3 foo is banned | node --test .claude/checks/run.test.mts\n";
+    const commands = (fs: ReturnType<typeof fakeFs>) => fs.readText(`${WORK}/verify-commands.md`);
+
+    for (const { name, files, verify, expected } of [
+      {
+        name: "with the runner their command follows the Verify commands, also with build.checks: false",
+        files: { [RUNNER_FILE]: "", [`${ROOT}/.claude/viber.yml`]: "build:\n  checks: false\n" },
+        verify: "tsc --noEmit => exit 0",
+        expected: "run: tsc --noEmit\nexpect: exit 0\nrun: node --test .claude/checks/run.test.mts\n",
+      },
+      {
+        name: "a task that names the command itself does not make it run twice",
+        files: { [RUNNER_FILE]: "" },
+        verify: "node --test .claude/checks/run.test.mts => all pass",
+        expected: "run: node --test .claude/checks/run.test.mts\nexpect: all pass\n",
+      },
+      {
+        name: "checks without the runner add no command",
+        files: { [`${ROOT}/.claude/checks/no-foo.mts`]: "" },
+        verify: "tsc --noEmit => exit 0",
+        expected: "run: tsc --noEmit\nexpect: exit 0\n",
+      },
+    ]) {
+      it(name, () => {
+        const fs = fakeFs(files);
+        const ctx = fakeCtx({ fs, step: "tests" });
+        ctx.tasks = [task(1, verify, "unit")];
+        closeStep(ctx);
+        assert.equal(commands(fs), expected);
+      });
+    }
+
+    it("a violation goes to the repair coder, the checks run again after each round, and none opens after the second", () => {
+      const fs = fakeFs({ [RUNNER_FILE]: "" });
+      const ctx = fakeCtx({ fs, step: "tests" });
+      closeStep(ctx);
+      for (const round of [1, 2]) {
+        fs.writeText(`${WORK}/review/tests.md`, VIOLATION);
+        closeEvent(ctx, ctx.out[ctx.out.length - 1].id, "FAIL", "");
+        assert.equal(ctx.state.close.step, "test-fix");
+        assert.equal(fs.readText(`${WORK}/fix/tests-${round}.md`), VIOLATION);
+        fs.remove(`${WORK}/verify-commands.md`);
+        closeEvent(ctx, ctx.out[ctx.out.length - 1].id, "DONE", "");
+        assert.equal(commands(fs), "run: node --test .claude/checks/run.test.mts\n");
+      }
+      fs.writeText(`${WORK}/review/tests.md`, VIOLATION);
+      closeEvent(ctx, ctx.out[ctx.out.length - 1].id, "FAIL", "");
+      assert.equal(ctx.state.close.tests, "FAIL");
+      assert.equal(ctx.out.filter((block) => block.agent === "viber:task-coder").length, 2);
+    });
+  });
+
   it("a repair round: the brief names the file again, holding the same list, no new field in the state", () => {
     const fs = fakeFs();
     const ctx = fakeCtx({ fs, step: "tests" });

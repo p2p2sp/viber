@@ -358,7 +358,13 @@
  *                       `Verify` command of every task, whatever its `Tests`,
  *                       as `run: <command>` (the text before the first ` => `),
  *                       each once, then one `expect: <result>` line (the text
- *                       after it) per different result the tasks declare, and
+ *                       after it) per different result the tasks declare, then,
+ *                       with `.claude/checks/run.test.mts` in the repository and
+ *                       whatever `build.checks` says, `run: node --test
+ *                       .claude/checks/run.test.mts` (once, also when a task
+ *                       names it), which runs all checks on the whole
+ *                       repository: a violation is a failure like any other,
+ *                       named `check <id> in <path>`; and
  *                       `changes:`, the file `changes.md` of the changed
  *                       paths, written on each entry too. The tester builds
  *                       the packages holding those paths, never the whole

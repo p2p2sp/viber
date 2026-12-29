@@ -118,12 +118,12 @@
       ]
     },
     "6": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T6.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         2,
         3,
@@ -134,9 +134,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T6-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | who decides in Simple and Direct whether the runner is installed | the coder: `TEST_RUN_GOAL` names the condition (\"when that file exists\"), so Simple and Direct share one literal text and `simple-run.ts` stays unchanged",
+        "- decision | the test name of a violation in a failure line | `check <id> in <path>`, one line per check and file: a judged failure is matched by its test name, so a bare id would drop a new violation in another file too"
+      ]
     },
     "7": {
       "state": "done",
@@ -152,7 +155,7 @@
       "extra": [
         "docs/specs/2026-12-29-00-37-58_deterministic-checks/P1/work/notes/T7.md"
       ],
-      "sha": null,
+      "sha": "f59852601718e836eb06ea55b5a48687209fe359",
       "fix": null,
       "previous": null,
       "report": null,

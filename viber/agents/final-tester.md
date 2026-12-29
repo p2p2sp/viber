@@ -27,6 +27,8 @@ On a failure write `report:`, one line per failing test or build error:
 - Critical | <file> | Test | <test name>: <the error, in one line> | <the command that shows it>
 ```
 
+A failing check of `node --test .claude/checks/run.test.mts`: one failure per check and file, `<file>` the file that breaks it, the test name `check <id> in <that file>`, the error the line numbers with their messages and the check's `why:`. A check that cannot load, breaks its contract or fails its own examples: `<file>` is `.claude/checks/<id>.mts`.
+
 Every line holds all five fields: a script drops one that does not.
 
 Return `VERDICT: PASS` only when every build and every command passes by the rules above and every log holds the summary of every test project with no failure. On a failure, return `VERDICT: FAIL`. After a second unread run of a command, write the reason to `report:` and return `VERDICT: UNKNOWN`.

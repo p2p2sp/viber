@@ -2,7 +2,9 @@
  * final-test-run.ts - the scope of the final test run, one sentence for all three flows:
  * "The final test run runs the builds of the changed packages and the tests the run touched
  * (Full flow: the tasks' `Verify` commands; Simple and Direct flows: the test files of
- * `changed:`); the full suite is left to CI."
+ * `changed:`); the full suite is left to CI." With the runner of the project's
+ * checks installed it also runs all of them, on the whole repository, whatever
+ * `build.checks` says.
  *
  * The wording of the final test run shared by the task
  * lists of the Full and the Simple flow and by the Simple flow's script: the
@@ -13,13 +15,18 @@
  * Also the END sentences of the integration tests that did not start (Full flow)
  * and of the failures not repaired: resultSentences makes them for the Full
  * flow's build-close.ts and for the Simple flow's script, so both print the
- * same words. No import: the module is constants and pure functions.
+ * same words. Constants and pure functions only.
  */
+
+import { RUNNER } from "./checks.ts";
 
 export const FINAL_TEST_RUN = "Final test run";
 
-/** The goal of the Simple and Direct flows' test run, after `goal: `: the build of the changed packages and the touched test files, then the repair of what the change broke. */
-export const TEST_RUN_GOAL = "run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then repair what the change broke";
+/** Runs all checks of the project from its root: the same command locally, in a build and in CI. */
+export const CHECKS_COMMAND = `node --test ${RUNNER}`;
+
+/** The goal of the Simple and Direct flows' test run, after `goal: `: the build of the changed packages, the touched test files and all checks, then the repair of what the change broke. */
+export const TEST_RUN_GOAL = `run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then ${CHECKS_COMMAND} when that file exists, then repair what the change broke`;
 
 /** The END sentence once the step `tests` closed, the same whether or not `changed:` names a test file. */
 export const TESTS_DONE = "The final test run is done: the test files the change touched ran and what the change broke was fixed.";
