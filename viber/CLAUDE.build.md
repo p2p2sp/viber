@@ -6,6 +6,9 @@
 
 - Block format, body labels, return words: header, skill, the agents.
 - Review line `- Critical | <place> | <kind> | <what> | <fix>`, `- Minor |`: `task-reviewer`, `final-reviewer`, `final-tester`, `task-coder`, `build-findings.ts`, header.
+- Final review step: `final-reviewer` and `code-review` start in one printout, the step goes on after the last return, one `final-fix` coder gets the findings of both: `build-close.ts`, header, skill.
+- `SKILL: code-review | id: <id>` with one line of arguments, level first, never the spec or the mockup; returns `FOUND "<findings> <not nit>"` or `LOST`: `build-close.ts`, `printed` (`build-run.ts`), header, skill (words as in the Simple skill).
+- Review file of `code-review`, `- <severity> | <path>:<line> or - | <problem>`, shared with the Simple flow: `simple-review.ts` (`REVIEW_FORMAT`, `reviewFindings`), `build-close.ts`, `task-coder` (all but `nit` in `fix:`), header.
 - `DECISION |`: `task-coder`, `memory-writer`, `decisionsOf` (`build-state.ts`), header.
 - `JUDGED |` and its kinds `old`, `parallel`, `unstable`: `task-coder`, `simple-coder`, implementor skill, `build-close.ts`, `build-state.ts`, `simple-report.ts`, headers of `build.ts` and `simple.ts`.
 - `red:` and `T<n>.md.red.log`: `build-tasks.ts`, header, `tdd.md`, `task-coder`, `task-reviewer`.

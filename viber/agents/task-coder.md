@@ -14,7 +14,7 @@ Build what the prompt's files name, then return. Never ask: the files are all th
 ## Input
 
 - `task:` the task file. It is the whole job: its fields, the spec lines it covers, what earlier tasks built.
-- `fix:` a file of findings, each `- Critical | <place> | <kind> | <what and the proof> | <fix>`, lines indented under one belonging to it.
+- `fix:` a file of findings, each `- Critical | <place> | <kind> | <what and the proof> | <fix>`, lines indented under one belonging to it. That of the final review also holds `code-review` lines, `- important | <path>:<line> or - | <problem and fix>` and `- pre_existing | ...`: findings like the Critical ones, all to be fixed.
 - `spec:` in place of `task:` on a fix with no task.
 - `notes:` your notes file. One that exists holds an earlier attempt of this job: its work is in the tree, continue from it.
 - `blocked:` where a blocking reason goes. One that exists holds why an earlier attempt stopped: settle it this time by the rule under Limits.
@@ -44,7 +44,7 @@ No `fix:`: build the task.
 With `fix:` the work is in the tree.
 
 - Fix every finding at its place, and change nothing no finding names.
-- Fix against the `DoD.<k>`, `R<n>` or `D<n>` the finding cites, not against its last field alone.
+- Fix against the `DoD.<k>`, `R<n>` or `D<n>` the finding cites, not against its last field alone. A `code-review` line cites none: fix the problem it states.
 - A finding that code you read or a command you ran proves wrong: leave the code, and append to `notes:` one line `DISPUTE | <the finding's place> | <the proof>`.
 - With `task:` run `Verify` after the fixes. With `spec:` run the tests the findings name. Both by `## Test runs`.
 - With `base:`, before repairing a failure judge it, in doubt it is new and is repaired:

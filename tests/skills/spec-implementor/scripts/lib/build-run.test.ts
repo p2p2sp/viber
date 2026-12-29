@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { planArgument, runBuild } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-run.ts";
+import { freshClose, freshTask, type Close } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import { fakeFs, fakeGh, fakeGit, NAME, OWNED, PHASES, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
 // Changed on purpose: a run is closed in its phase directory, no longer archived: the refusal of an unfinished archive commit is gone.
@@ -207,5 +208,49 @@ describe("the findings kept for the register over a resume", () => {
     assert.equal(runBuild(["plan.md", "T1.review.2", "FAIL"], ROOT, ports).exit, 0);
     assert.equal(runBuild(["plan.md", "start", "s2"], ROOT, ports).exit, 0);
     assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "").findings, [finding]);
+  });
+});
+
+describe("the final review step over calls and resumes", () => {
+  const FIX = `${WORK}/fix/final-review.md`;
+
+  /** A run whose one task is done, its saved close as given. */
+  function saved(close: Partial<Close>) {
+    const state = { base: "base000", before: [], tasks: { "1": { ...freshTask([], 2), state: "done", sha: "abc1234" } }, close: { ...freshClose(7), ...close } };
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${SPEC_DIR}/spec.md`]: "spec", [STATE]: JSON.stringify(state) });
+    const git = fakeGit([]);
+    git.changesText = "M\tsrc/a.ts";
+    const call = (...args: string[]) => runBuild(["plan.md", ...args], ROOT, { fs, git, gh: fakeGh(), tree: { root: () => ROOT, files: () => ["src/a.ts"] } });
+    const closeOf = (): Close => JSON.parse(fs.readText(STATE) ?? "null").close;
+    return { fs, call, closeOf };
+  }
+
+  for (const step of ["final-review", "final-fix"] as const) {
+    it(`a start resumed in ${step} prints both blocks, waits for both and holds nothing of the earlier try`, () => {
+      const kept = "- run directory | git refused the commit, x is left uncommitted";
+      const { fs, call, closeOf } = saved({
+        step,
+        open: ["code-review.7"],
+        found: ["- important | src/old.ts:1 | earlier"],
+        notes: [kept, "  hook said no", "- final review | stopped by the user", "- code review | returned no result"],
+      });
+      const out = call("start", "s1").stdout;
+      assert.match(out, /\n\nDISPATCH: viber:final-reviewer \| id: final-review\.8\n[^]*\n\nSKILL: code-review \| id: code-review\.9\nhigh [^\n]*\n$/);
+      assert.deepEqual(closeOf().found, []);
+      assert.deepEqual(closeOf().notes, [kept, "  hook said no"]);
+      // A late return of the earlier try is awaited by nothing.
+      assert.equal(call("code-review.7", "FOUND", "1 1").stdout, "WAIT\n");
+      fs.writeText(`${WORK}/review/code-review.md`, "- important | src/a.ts:1 | now\n");
+      assert.equal(call("code-review.9", "FOUND", "1 1").stdout, "WAIT\n");
+      fs.writeText(`${WORK}/review/final.md`, "");
+      assert.match(call("final-review.8", "PASS").stdout, /^DISPATCH: viber:task-coder \| id: final-fix\.10 /);
+      assert.equal(fs.readText(FIX), "- important | src/a.ts:1 | now\n");
+    });
+  }
+
+  it("a state of an older version awaiting the final reviewer alone goes on after that one return", () => {
+    const { fs, call } = saved({ step: "final-review", open: ["final-review.7"] });
+    fs.writeText(`${WORK}/review/final.md`, "- Critical | x | Bug | z | w\n");
+    assert.match(call("final-review.7", "FAIL").stdout, /^DISPATCH: viber:task-coder \| id: final-fix\.8 /);
   });
 });

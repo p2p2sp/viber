@@ -56,11 +56,11 @@ export function planArgument(arg: string): string {
 
 const ended = (lines: string[]): Result => ({ stdout: `${["END", ...lines].join("\n")}\n`, stderr: "", exit: 0 });
 
-/** The blocks of the call: END once the run is closed, else the task-list entries it changed, then its dispatches or WAIT. */
+/** The blocks of the call: END once the run is closed, else the task-list entries it changed, then its dispatches and skills or WAIT. */
 function printed(ctx: Ctx, list: string[]): Result {
   if (ctx.out.length === 0 && ctx.state.close.step === "end") return ended(ctx.state.close.end);
   const tasks = list.length === 0 ? [] : [["TASKS", ...list].join("\n")];
-  const blocks = ctx.out.map((block) => [`DISPATCH: ${block.agent} | id: ${block.id}${block.model === "" ? "" : ` | model: ${block.model}`}`, ...block.lines].join("\n"));
+  const blocks = ctx.out.map((block) => [`${block.kind === "skill" ? "SKILL" : "DISPATCH"}: ${block.agent} | id: ${block.id}${block.model === "" ? "" : ` | model: ${block.model}`}`, ...block.lines].join("\n"));
   return { stdout: `${[...tasks, ...(blocks.length === 0 ? ["WAIT"] : blocks)].join("\n\n")}\n`, stderr: "", exit: 0 };
 }
 

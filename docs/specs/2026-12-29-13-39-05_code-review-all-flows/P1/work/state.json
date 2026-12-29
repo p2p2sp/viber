@@ -10,7 +10,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "f8a3575fb0c4557b5f725011ca8752ba5bebdc9e",
       "fix": null,
       "previous": null,
       "report": "review/T1-2.md",
@@ -18,20 +18,25 @@
       "notes": []
     },
     "2": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T2.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T2-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | whether the code review sees the run directory, which is part of the diff since base and holds the spec and the mockup | its line leaves out the run directory and the phases file, as the change list of final-reviewer does (R11)",
+        "- decision | which diff the code review reads | `git diff <base> HEAD`, as final-reviewer: the tasks are committed by then, and the user's own uncommitted edits stay out",
+        "- decision | what counts as a code review with no result | no readable finding in its file, unless it returned `FOUND` with 0 not nit; a file with findings is used even on `LOST`, as the report of final-reviewer is",
+        "- decision | what a resumed final review step drops of the earlier try | also its outcome notes `- final review | ...` and `- code review | ...`, besides the findings gathered; `state.findings` (the register) stays, as before"
+      ]
     },
     "3": {
       "state": "todo",

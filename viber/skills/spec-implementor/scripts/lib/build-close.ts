@@ -19,12 +19,18 @@ import { readFiles, restoreCoderChecks, withoutChecks } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
+import { REVIEW_FORMAT, reviewFindings } from "../../../simple-implementor/scripts/lib/simple-review.ts";
 import { buildOwn, commitRun, decisionsOf, endLeftLines, GAPS_LINE, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, testLines, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
 // The lines of a refused commit's output kept in the outcome: the cause stands at its top.
 const REFUSAL_LINES = 20;
+
+// The level of the code review: the first argument of code-review, else it reuses the level the user typed last.
+const REVIEW_LEVEL = "high";
+// The file the code review writes its findings to, in the work directory.
+const CODE_REVIEW = "review/code-review.md";
 
 /** The `- Not started | <command> | <reason>` lines of a tester's report as `<command> | <reason>`, each once. */
 export const notStartedOf = (report: string): string[] => [...new Set([...report.matchAll(/^- Not started \| ([^|\n]*?) \| (.*\S)[ \t]*$/gm)].map((line) => `${line[1]} | ${line[2]}`))];
@@ -54,12 +60,28 @@ function read(text: string | null, base: string): string {
   return text;
 }
 
-function send(ctx: Ctx, agent: string, name: string, lines: string[], model = ""): void {
+/** Awaits a new dispatch of the close and returns its id. */
+function awaited(ctx: Ctx, name: string): string {
   const close = ctx.state.close;
   close.seq++;
   const id = `${name}.${close.seq}`;
   close.open.push(id);
-  ctx.out.push({ agent, id, model, lines });
+  return id;
+}
+
+function send(ctx: Ctx, agent: string, name: string, lines: string[], model = ""): void {
+  ctx.out.push({ agent, id: awaited(ctx, name), model, lines });
+}
+
+/**
+ * Starts the built-in code review over the commits since base, as the final reviewer reads them. The build's own files stay
+ * out, as they do of the change list: the run directory holds the spec and the mockup, which this review does without (D6).
+ */
+function sendCodeReview(ctx: Ctx): void {
+  const own = [inRepo(ctx) ? `${rel(ctx, ctx.specDir)}/` : null, phasesRel(ctx)].filter((path) => path !== null);
+  const except = own.length === 0 ? "" : `, leaving out ${own.join(" and ")}`;
+  const line = `${REVIEW_LEVEL} review the whole diff that git diff ${ctx.state.base} HEAD prints${except}, write the result to one markdown file at ${ctx.work}/${CODE_REVIEW}, ${REVIEW_FORMAT}, and return only the number of findings and the number of them that are not nit`;
+  ctx.out.push({ kind: "skill", agent: "code-review", id: awaited(ctx, "code-review"), model: "", lines: [line] });
 }
 
 /**
@@ -257,6 +279,15 @@ function end(ctx: Ctx): void {
   else close.end.push(...hintLines(ctx.fs.readText(configPath(ctx.root)), ctx.git.branch(ctx.root), ctx.issue === null ? [] : [ctx.issue]));
 }
 
+/** The notes without those of the two final reviews, the lines indented under each included. */
+function withoutReviews(notes: string[]): string[] {
+  let dropping = false;
+  return notes.filter((line) => {
+    if (!line.startsWith("  ")) dropping = /^- (?:final|code) review \| /.test(line);
+    return !dropping;
+  });
+}
+
 /** Enters a step: sends its agents, or moves on when it has nothing to do. */
 function enter(ctx: Ctx, step: Step): void {
   const close = ctx.state.close;
@@ -266,9 +297,13 @@ function enter(ctx: Ctx, step: Step): void {
   close.step = step;
 
   if (step === "final-review") {
+    // A resumed step starts both reviews afresh: what an earlier try found or noted is gone.
+    close.found = [];
+    close.notes = withoutReviews(close.notes);
     if (changes(ctx) === "") return enter(ctx, "tests");
-    ctx.fs.remove(`${work}/review/final.md`);
+    for (const file of ["review/final.md", CODE_REVIEW]) ctx.fs.remove(`${work}/${file}`);
     send(ctx, "viber:final-reviewer", "final-review", [spec, plan, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `report: ${work}/review/final.md`]);
+    sendCodeReview(ctx);
   } else if (step === "final-fix") {
     close.left = leftOf(ctx);
     markRecord(ctx.fs, ctx.root, ctx.name, "final-fix");
@@ -392,19 +427,12 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
   } else if (close.step === "checks") {
     checksEvent(ctx, close.checks ?? { red: false, failing: [], files: [] }, word, files);
   } else if (close.step === "final-review") {
-    if (word === "STOPPED") {
-      // The user stopped the reviewer: whatever its report file holds is ignored, no fix coder is sent.
-      note(ctx, "- final review | stopped by the user");
-      return enter(ctx, "tests");
-    }
-    const report = ctx.fs.readText(`${work}/review/final.md`);
-    const found = readFindings(report ?? "");
-    if (report === null && word !== "PASS") note(ctx, "- final review | returned no report");
-    note(ctx, ...found.minor.map((line) => line.replace(/^- /, "- final review | ")), ...found.malformed.map((line) => `- final review | malformed | ${line.replace(/^- /, "")}`));
-    if (found.critical.length === 0) return enter(ctx, "tests");
-    close.found = found.critical;
-    keepFindings(ctx, "final", found.critical);
-    ctx.fs.writeText(`${work}/fix/final-review.md`, fixText(found.critical));
+    // The two reviews return in any order, each read on its own return; the step moves on with the last.
+    if (id.startsWith("code-review.")) codeReviewEvent(ctx, word, files);
+    else finalReviewEvent(ctx, word);
+    if (close.open.length > 0) return;
+    if (close.found.length === 0) return enter(ctx, "tests");
+    ctx.fs.writeText(`${work}/fix/final-review.md`, fixText(close.found));
     enter(ctx, "final-fix");
   } else if (close.step === "final-fix") {
     // One fix and no second review: the findings stay in the outcome either way.
@@ -413,7 +441,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
     note(ctx, `- final review | ${outcome}:`, ...close.found.flatMap((finding) => under(finding)));
     close.found = [];
     note(ctx, ...decisionsOf(ctx, "notes/final-fix.md", close.notes));
-    if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, fresh(ctx, "final-fix"));
+    if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", CODE_REVIEW, "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, fresh(ctx, "final-fix"));
     enter(ctx, "tests");
   } else if (close.step === "tests") {
     const report = ctx.fs.readText(`${work}/review/tests.md`) ?? "";
@@ -508,6 +536,29 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
     close.ext++;
     enter(ctx, "extensions");
   } else if (close.step === "finalize") enter(ctx, "end");
+}
+
+/** The return of the final reviewer: its Critical findings go to the fix, ahead of those of the code review. */
+function finalReviewEvent(ctx: Ctx, word: string): void {
+  if (word === "STOPPED") {
+    // The user stopped the reviewer: whatever its report file holds is ignored.
+    note(ctx, "- final review | stopped by the user");
+    return;
+  }
+  const report = ctx.fs.readText(`${ctx.work}/review/final.md`);
+  const found = readFindings(report ?? "");
+  if (report === null && word !== "PASS") note(ctx, "- final review | returned no report");
+  note(ctx, ...found.minor.map((line) => line.replace(/^- /, "- final review | ")), ...found.malformed.map((line) => `- final review | malformed | ${line.replace(/^- /, "")}`));
+  ctx.state.close.found.unshift(...found.critical);
+  keepFindings(ctx, "final", found.critical);
+}
+
+/** The return of the code review, `FOUND` with `<findings> <not nit>` or `LOST`: its findings but `nit` go to the fix. The file decides, the word only helps. */
+function codeReviewEvent(ctx: Ctx, word: string, value: string): void {
+  const found = reviewFindings(ctx.fs.readText(`${ctx.work}/${CODE_REVIEW}`));
+  // No readable finding is a result only when the review itself says there is nothing to fix.
+  if (found.length === 0 && !(word === "FOUND" && /^\d+\s+0$/.test(value.trim()))) note(ctx, "- code review | returned no result");
+  ctx.state.close.found.push(...found.filter(({ severity }) => severity !== "nit").map(({ severity, file, problem }) => `- ${severity} | ${file} | ${problem}`));
 }
 
 /** The return of a writer of the trio. */

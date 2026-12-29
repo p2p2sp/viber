@@ -79,7 +79,7 @@ export interface Close {
   checks?: ChecksStep;
   /** True when a task is held or skipped: the run is summed up and closed with its phase left unbuilt. */
   partial: boolean;
-  /** The Critical findings of the final review, kept until its fix returns. */
+  /** What the final review step hands its fix coder, kept until that returns: the Critical findings of final-reviewer, then the findings of code-review but `nit`, each gathered as its review returns. */
   found: string[];
   /** What leftOf gave when a fix coder was sent: a file it gives after the return and did not then is that coder's change only when the record holds an entry of it since that dispatch (R13). */
   left: string[];
@@ -129,6 +129,8 @@ export function buildTimeLine(started: string | undefined, now: Date): string[] 
 }
 
 export interface Block {
+  /** `skill`: a `SKILL:` block, `agent` the skill and its one line the arguments. Absent: a `DISPATCH:` block. */
+  kind?: "skill";
   agent: string;
   id: string;
   /** Empty: the agent's own model. */

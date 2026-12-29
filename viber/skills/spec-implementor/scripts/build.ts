@@ -7,7 +7,7 @@
  * coder is handed, whether a review passed, when a task is committed or held,
  * which step closes the run. A model that decides these drifts over a long
  * run; here the spec-implementor skill only reports each agent's return and sends
- * the blocks printed in answer. Free text never passes through the skill:
+ * the blocks printed in answer, a skill to start among them. Free text never passes through the skill:
  * reasons, findings and notes travel in files.
  *
  * Contract:
@@ -61,8 +61,11 @@
  *                      return, `LOST` when it returned none, `STOPPED` when
  *                      the user stopped the agent (the skill sends it for an
  *                      agent it stopped with TaskStop at the user's word).
+ *                      For the `code-review` skill: `FOUND`, or `LOST` when it
+ *                      gave no numbers; the user cannot stop it.
  *            <FILES> : the value of its `FILES:` line, when it returned one:
- *                      repo-relative paths separated by commas.
+ *                      repo-relative paths separated by commas. With
+ *                      `FOUND` the two numbers `<findings> <not nit>`.
  *            A return no step awaits (a repeat, an unknown id) changes nothing
  *            but the commits every call finishes first (see git).
  *   cwd    : any directory inside the host project, a git repository with a
@@ -200,6 +203,7 @@
  *                      <work>/tasks/, and of <work> only the step's own files:
  *                      a task's notes, blocked, diff, review and fix files, the
  *                      fix coder's report, fix, notes and blocked files, the
+ *                      code review's result file, the
  *                      memory writer's suggest.md, the rules writer's rules.md,
  *                      the check-writer's checks.md,
  *                      each writer's own change list, an extension's
@@ -239,6 +243,9 @@
  *            Then
  *              DISPATCH: <agent type> | id: <id> [| model: <model>]
  *              <body lines: the agent's prompt, verbatim>
+ *            and, with the final reviewer's,
+ *              SKILL: code-review | id: <id>
+ *              <one line: the arguments of the skill, verbatim>
  *            or the single line `WAIT` (agents are in flight, nothing to
  *            send), or `END` followed by the summary lines, plain sentences
  *            the skill writes in the conversation's language: first `Build
@@ -464,16 +471,37 @@
  *                       the rest of the plan goes on.
  *              close  : once no task is in flight and none can start. With a
  *                       held or skipped task: the finalizer alone, then the
- *                       end. Else the final review (its
- *                       Critical findings fixed once, not reviewed again; a
+ *                       end. Else the final review: with
+ *                       a change, `viber:final-reviewer` and the `code-review`
+ *                       skill (id `code-review.<n>`) start in one printout,
+ *                       their returns come in any order and the step goes on
+ *                       after the last. The line of `code-review` is the level
+ *                       `high`, the whole diff from `base` to HEAD without
+ *                       <spec dir> and the phases file, the result file
+ *                       <work>/review/code-review.md and its format, shared
+ *                       with the Simple flow (`REVIEW_FORMAT` of
+ *                       simple-review.ts): `- <severity> | <path>:<line> or -
+ *                       | <problem>`, <severity> important, pre_existing or
+ *                       nit. It gets neither the spec nor the mockup. The
+ *                       Critical findings of the first and all but `nit` of
+ *                       the second go into one file, fix/final-review.md, to
+ *                       one `final-fix` coder; with none the tests follow. A
+ *                       review with no result is not sent again and leaves the
+ *                       findings of the other: `- final review | returned no
+ *                       report`, `- code review | returned no result` (no
+ *                       finding to read and no `FOUND` with 0 not nit). A run
+ *                       resumed in the step or its fix starts both afresh, the
+ *                       notes of the earlier try dropped. (The
+ *                       findings are fixed once, not reviewed again; a
  *                       fix coder returning `STOPPED` notes `- final review |
  *                       not fixed, stopped by the user:` and the findings,
  *                       commits nothing and enters the tests; the
  *                       run directory stays out of the changes it is handed;
- *                       its word `STOPPED`, the user stopped it, notes
+ *                       the word `STOPPED` of the final reviewer, the user
+ *                       stopped it, notes
  *                       `- final review | stopped by the user` whatever the
- *                       report file holds, sends no fix coder and enters the
- *                       tests),
+ *                       report file holds; the findings of `code-review` still
+ *                       go to the fix),
  *                       the tests (at most 2 repair rounds), the memory, rules
  *                       and QA writers together (one printout, their returns in
  *                       any order, told by the id prefix `memory.`, `rules.`,
