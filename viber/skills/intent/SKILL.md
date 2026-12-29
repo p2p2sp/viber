@@ -107,6 +107,5 @@ Ask the user nothing here.
 On Plan -> Build alone, right after Intent file; on Short plan -> Build `simple.sh` writes the file. Ask the user nothing here. The file is the `phases:` line of `spec-paths.sh`, a path under the repository root, in the conversation's language. Every `###` line of it is a heading `### P<n> - <title>`, numbered from 1 without gaps.
 
 - With parts: `Write` it: the facts shared by the phases as `- ` lines, then every phase in build order as a heading `### P<n> - <title>`, followed by its behaviours, then everything else the interview settled for it (each decision, with the rejected option and the reason the interview gave for it, edge cases, what was left out, what must keep working), as `- ` lines. Add nothing the interview did not settle.
-- Started from an `outcome.md`, a phase of the file still without ` (built)`: leave the file as it is.
-- Started from an `outcome.md`, the change is the gaps it notes: append `### P<n> - <what this change builds>`, `<n>` one past the highest phase, then each required behaviour as a `- ` line, every other line kept. No such file: `Write` it with `### P1 - <the outcome's title, its first '# ' line without the '# '> (built)` first, then `### P2 - <what this change builds>` and its lines.
+- Started from an `outcome.md`: leave the file as it is.
 - Neither: no phases file.

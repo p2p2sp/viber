@@ -18,7 +18,7 @@ export type PhasePlace = { kind: "place"; change: string; dir: string; phases: s
 export interface PhaseInput {
   /** The value of the plan's `Phases:` line; null with none. */
   phases: string | null;
-  /** The value of the plan's `Gaps of:` line (the title of the outcome a run of gaps started from); null with none. */
+  /** The value of the plan's `Gaps of:` line (the title of the outcome a run of gaps started from), written only by a plan of an earlier version; null with none. */
   gapsOf: string | null;
   /** The value of the plan's `Understanding:` line; null with none. */
   understanding: string | null;
@@ -53,7 +53,7 @@ export function phasesBody(text: string): string | null {
  * phases file the plan's `## Phases` section when it has one. A `Phases:` line (absolute, or relative to the root): the
  * change is the directory holding that file; refused while a phase directory of it holds `work/`; a missing file is
  * written from the `## Phases` section of the change's own `outcome.md` (the old layout) when it has one; with a
- * `Gaps of:` line and no unbuilt heading, a phase of gaps `### P<n> - <first goal>` (n by gapsPhase) with each goal
+ * `Gaps of:` line (a plan of an earlier version) and no unbuilt heading, a phase of gaps `### P<n> - <first goal>` (n by gapsPhase) with each goal
  * as a `- ` line is appended, the file made with `### P1 - <Gaps of> (built)` first when missing; the phase directory
  * then by phaseDirFor.
  * An `Understanding:` line: the run writes into that file's phase directory, unless it holds an `outcome.md` already (the

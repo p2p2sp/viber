@@ -17,9 +17,10 @@
  *             of the change (or the old directory itself) holds `work/`.
  *   phase   : the number of the first `### P<n> - <title>` heading outside a
  *             code block of `<change>/phases.md` not ending in ` (built)`; with
- *             no file or no such heading (a run of gaps only): the highest
- *             heading number plus one, 2 with no heading (the writer of the
- *             gaps adds `### P1 - ... (built)` first).
+ *             no file or no such heading (only a plan of an earlier version
+ *             with a `Gaps of:` line starts a run then): the highest heading
+ *             number plus one, 2 with no heading (that run writes
+ *             `### P1 - ... (built)` first).
  *   dir     : `P<n>`, or `P<n>-<k>` with the lowest free k >= 2 while `P<n>`
  *             exists.
  */
@@ -100,7 +101,7 @@ export const firstUnbuilt = (text: string): number | null => headingsOf(text).fi
 
 export type NextPhase = { kind: "dir"; change: string; dir: string; phases: string; migrate: string | null } | { kind: "refused"; message: string };
 
-/** The number of a new phase of gaps appended to a phases file holding `text`: the highest heading plus one, 2 with none (`### P1 - ... (built)` written first). */
+/** The number of the phase of gaps a plan of an earlier version (`Gaps of:`) appends to a phases file holding `text`: the highest heading plus one, 2 with none (`### P1 - ... (built)` written first). */
 export const gapsPhase = (text: string): number => Math.max(1, ...headingsOf(text).map((heading) => heading.phase)) + 1;
 
 /** What lies below the `## Phases` heading of an old outcome, up to the next `## ` heading outside a code block, leading blank lines cut, ending in a newline; null with none. */
