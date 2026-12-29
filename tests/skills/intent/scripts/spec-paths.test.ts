@@ -29,9 +29,10 @@ describe("spec-paths.sh, a new change", () => {
       // Changed on purpose: the phases path is printed repo-relative, as the committed Phases line names it.
       `phases: docs/done/${name}/phases.md`,
       `intent: ${dir}/docs/done/${name}/P1/intent.md`,
-      `prototype: ${dir}/docs/done/${name}/P1/prototype.html`,
+      // Changed on purpose: one mockup a change, beside its phase directories.
+      `prototype: ${dir}/docs/done/${name}/prototype.html`,
     ]);
-    assert.equal(fs.readFileSync(`${dir}/docs/done/${name}/P1/prototype.html`, "utf-8"), "<p>");
+    assert.equal(fs.readFileSync(`${dir}/docs/done/${name}/prototype.html`, "utf-8"), "<p>");
   });
 
   it("a value holding a slash keeps the default, no phases line without --split", () => {
@@ -65,6 +66,17 @@ describe("spec-paths.sh --next", () => {
     assert.equal(status, 0);
     assert.equal(lines[1], `intent: ${dir}/${CHANGE}/P2/intent.md`);
     assert.equal(fs.readFileSync(`${dir}/${CHANGE}/phases.md`, "utf-8"), "### P1 - one (built)\n\n### P2 - two\n");
+  });
+
+  it("the change's own mockup stays as it is, one of an older phase directory moves up to the change", () => {
+    dir = tempDir(true);
+    writeFiles(dir, { [`${CHANGE}/P1/outcome.md`]: "o", [`${CHANGE}/P1/prototype.html`]: "<p>", [`${CHANGE}/phases.md`]: "### P1 - one (built)\n### P2 - two\n" });
+    for (const mockup of [`${CHANGE}/P1/prototype.html`, `${CHANGE}/prototype.html`]) {
+      const { lines, stderr, status } = run(["--next", `${CHANGE}/P1/outcome.md`, mockup]);
+      assert.deepEqual([lines[2], stderr, status], [`prototype: ${dir}/${CHANGE}/prototype.html`, "", 0]);
+    }
+    assert.equal(fs.readFileSync(`${dir}/${CHANGE}/prototype.html`, "utf-8"), "<p>");
+    assert.equal(fs.existsSync(`${dir}/${CHANGE}/P2`), false);
   });
 
   it("refuses an open run", () => {

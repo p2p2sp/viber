@@ -6,7 +6,7 @@
 
 import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isGuarded, isProven, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { classesIn, MAX_NEW_CHECKS, recurrencesIn, REGISTER, withClasses, withFindings, withoutClasses, type Finding } from "../../../../scripts/lib/findings-register.ts";
-import { headingsOf, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
+import { headingsOf, MOCKUP, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
@@ -26,7 +26,7 @@ import { applyOutdated, applyReport, fixResults, outcomeLines, type Lists } from
 import { listOf, TESTS_STOP } from "./simple-list.ts";
 import { changeName, phasePlace } from "./simple-phases.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "./simple-review.ts";
-import { parseStages, type Stage } from "./simple-stages.ts";
+import { cutStage, parseStages, unclosedBlock, type Stage } from "./simple-stages.ts";
 import { freshState, type ChecksStep, type State } from "./simple-state.ts";
 
 const CODER = "viber:simple-coder";
@@ -86,10 +86,8 @@ const changedFile = (ctx: Ctx): string => `${ctx.dir}/changed.md`;
 /** The paths that differed from HEAD at `start`, one a line: the `before:` of the final test run and the fix. */
 const beforeFile = (ctx: Ctx): string => `${ctx.dir}/before.md`;
 const deviationsFile = (ctx: Ctx): string => `${ctx.dir}/deviations.md`;
-/** The run's copy of the plan's mockup, made on `start`. */
-const mockupFile = (dir: string): string => `${dir}/prototype.html`;
-/** The mockup copy when the run has one, else null. */
-const mockupOfRun = (ctx: Ctx): string | null => (ctx.fs.exists(mockupFile(ctx.dir)) ? mockupFile(ctx.dir) : null);
+/** The mockup of the change when the plan names one, else null. */
+const mockupOfRun = (ctx: Ctx): string | null => (ctx.state.mockup === undefined ? null : `${ctx.root}/${ctx.state.mockup}`);
 const lines = (text: string | null): string[] => (text ?? "").split(/\r?\n/).filter((line) => line.trim() !== "");
 
 /** The report file of a coder's dispatch: its own, named by its id. */
@@ -111,8 +109,8 @@ function send(ctx: Ctx): void {
   const stage = ctx.stages[state.stage];
   state.open = `${state.step === "stage" ? `stage${stage.num}` : state.step}.${state.seq}`;
   if (state.step === "review") {
-    const copy = mockupOfRun(ctx);
-    const against = copy === null ? "" : `, check the diff against the mockup ${copy}, its viber:notes comment first when it has one: every element without data-mock binds its structure, order, texts, states, interactions, layout, proportions and visual hierarchy, not its exact sizes and colours; a Keep: item of the notes binds as shown, a Free: item nothing; the plan wins over the notes, the notes over the markup`;
+    const drawn = mockupOfRun(ctx);
+    const against = drawn === null ? "" : `, check the diff against the mockup ${drawn} (that file itself is not under review), its viber:notes comment first when it has one: every element without data-mock binds its structure, order, texts, states, interactions, layout, proportions and visual hierarchy, not its exact sizes and colours; a Keep: item of the notes binds as shown, a Free: item nothing; the plan wins over the notes, the notes over the markup`;
     ctx.out.push({
       head: `SKILL: code-review | id: ${state.open}`,
       // The stages are committed by now: the review is told where the change starts.
@@ -121,21 +119,25 @@ function send(ctx: Ctx): void {
     return;
   }
   const common = [`changed: ${changedFile(ctx)}`, `blocked: ${blockedFile(ctx)}`, `deviations: ${deviationsFile(ctx)}`];
-  // The stage and fix coders build against the mockup; the final test run does not.
-  const copy = mockupOfRun(ctx);
-  const mockup = copy === null ? [] : [`mockup: ${copy}`];
+  // A stage's coder reads its cut of the plan alone, the later ones the whole plan.
+  const cut = state.step === "stage" ? cutStage(ctx.text, state.stage) : null;
+  const order = cut === null ? `plan: ${ctx.plan}` : `stage: ${ctx.dir}/stages/stage${stage.num}.md`;
+  if (cut !== null) ctx.fs.writeText(`${ctx.dir}/stages/stage${stage.num}.md`, cut.text);
+  // The coders of the fix and of the stages that draw it build against the mockup; the final test run does not.
+  const drawn = mockupOfRun(ctx);
+  const mockup = drawn === null || cut?.mockup === false ? [] : [`mockup: ${drawn}`];
   // The test run and the fix judge a failure old or parallel from the commit the run started from and the files that differed then.
   const since = [`base: ${state.base}`, `before: ${beforeFile(ctx)}`];
   const body =
     state.step === "stage"
-      ? [`stage: ${stage.num}`, ...common, ...mockup]
+      ? [...common, ...mockup]
       : state.step === "tests"
         ? [...common, TESTS_GOAL, ...since]
         : [...common, ...mockup, `findings: ${ctx.review}`, FIX_GOAL, ...since];
   // Every coder reads what was ordered in the plan, and which checks an earlier one reported: a later one never repairs the ordered code to please them.
   const outdated = (state.outdated ?? []).map((each) => each.check);
   const known = outdated.length === 0 ? [] : [`outdated: ${outdated.join(", ")}`];
-  ctx.out.push({ head: `DISPATCH: ${CODER} | id: ${state.open}`, lines: [`plan: ${ctx.plan}`, ...body, ...known, `report: ${reportFile(ctx, state.open)}`] });
+  ctx.out.push({ head: `DISPATCH: ${CODER} | id: ${state.open}`, lines: [order, ...body, ...known, `report: ${reportFile(ctx, state.open)}`] });
 }
 
 /** Adds the paths of a return's FILES to the changed file: repo-relative, once each, none under .temp/. */
@@ -288,14 +290,11 @@ export function renderOutcome(name: string, text: string, stages: Stage[], done:
   return `${out.join("\n")}\n`;
 }
 
-/** The repo-relative path of the mockup's archive copy beside the outcome. */
-const prototypeOf = (outcome: string): string => outcome.replace(/outcome\.md$/, "prototype.html");
-
 /** The run's phase directory, repo-relative, chosen on `start`; for a state saved without it, `P1` of a change named now. */
 const phaseDirOfRun = (ctx: Ctx): string =>
   ctx.state.phaseDir ?? `docs/${directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications}/${changeName(ctx.stages[0].goal, ctx.now())}/P1`;
 
-/** Writes the outcome into the run's phase directory, once a run: before the first extension sent, which reads it, else on entering the finalize step. The run's mockup copy goes beside it as prototype.html. */
+/** Writes the outcome into the run's phase directory, once a run: before the first extension sent, which reads it, else on entering the finalize step. */
 function writeOutcome(ctx: Ctx): void {
   const { state } = ctx;
   if (state.outcome !== undefined) return;
@@ -307,17 +306,15 @@ function writeOutcome(ctx: Ctx): void {
   const unfinished = [state.testsFailed ?? [], state.fixFailed ?? []].flatMap(([what, ...reason]) => (what === undefined ? [] : [`- tests | ${what}`, ...reason.flatMap((line) => under(line))]));
   const notes = [...(state.stops ?? []), ...unfinished, ...outcomeLines(listsOf(state)), ...(state.reviewed ?? []), ...state.notes.filter((note) => note.startsWith(CHECKS_NOTE)), ...outdatedNotes(state.outdated ?? [])];
   ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, notes, state.phases ?? null));
-  const copy = mockupOfRun(ctx);
-  const text = copy === null ? null : ctx.fs.readText(copy);
-  if (text !== null) ctx.fs.writeText(`${ctx.root}/${prototypeOf(state.outcome)}`, text);
 }
 
-/** The run's own files of the close that exist: the outcome and its prototype.html, the understanding when it differs from HEAD, then the phases file when it differs from HEAD and is none of `before`. */
+/** The run's own files of the close that exist: the outcome, the understanding and the mockup of the change when they differ from HEAD, then the phases file when it differs from HEAD and is none of `before`. */
 function outcomeFiles(ctx: Ctx, dirty: string[]): string[] {
-  const { outcome, phases, before, understanding } = ctx.state;
+  const { outcome, phases, before, understanding, mockup } = ctx.state;
   if (outcome === undefined) return [];
   const shared = phases !== undefined && phases !== null && dirty.includes(phases) && !before.includes(phases) ? [phases] : [];
-  return [...[outcome, prototypeOf(outcome)].filter((path) => ctx.fs.exists(`${ctx.root}/${path}`)), ...(understanding !== undefined && dirty.includes(understanding) ? [understanding] : []), ...shared];
+  const own = [understanding, mockup].filter((path) => path !== undefined).filter((path) => dirty.includes(path));
+  return [...[outcome].filter((path) => ctx.fs.exists(`${ctx.root}/${path}`)), ...own, ...shared];
 }
 
 /**
@@ -336,8 +333,8 @@ function extensions(ctx: Ctx): void {
     if (missing.length > 0) state.notes.push(`- extensions | no .claude/agents file, not run | ${missing.join(", ")}`);
     if (names.length === 0) continue;
     writeOutcome(ctx);
-    // Made anew for each step: what the writers and the steps before it wrote is listed, the outcome, its prototype.html and the phases file, the run's own files, are not.
-    const own = [state.outcome, prototypeOf(state.outcome ?? ""), ...(state.phases == null ? [] : [state.phases])];
+    // Made anew for each step: what the writers and the steps before it wrote is listed, the outcome, the mockup and the phases file, the run's own files, are not.
+    const own = [state.outcome, ...(state.mockup === undefined ? [] : [state.mockup]), ...(state.phases == null ? [] : [state.phases])];
     const listed = changeList(ctx).filter((line) => !own.some((path) => line.endsWith(`\t${path}`)));
     ctx.fs.writeText(`${ctx.dir}/ext-changes.md`, listed.map((line) => `${line}\n`).join(""));
     for (const name of names) {
@@ -887,7 +884,7 @@ function commitStep(ctx: Ctx): void {
   else sendCommit(ctx, paths);
 }
 
-/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work and the register, and of the outcome with its prototype.html and intent.md. No such file: the end. */
+/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work and the register, and of the outcome with the mockup and intent.md. No such file: the end. */
 function commitWriters(ctx: Ctx): void {
   ctx.state.step = "commit";
   const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
@@ -1071,6 +1068,7 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   const plan = isAbsolute(slashed) ? slashed : `${cwd}/${slashed}`;
   const text = fs.readText(plan);
   if (text === null) return refuse(`simple.sh: cannot read the plan ${argv[0]}`);
+  if (starting && unclosedBlock(text)) return refuse(`simple.sh: ${argv[0]} holds a code block that is never closed`);
   const stages = parseStages(text);
   if (stages.length === 0) return refuse(`simple.sh: ${argv[0]} holds no stage heading '## <n>. <goal>'`);
 
@@ -1081,7 +1079,7 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   if (starting) {
     const base = git.head(root);
     if (base === null) return refuse(`simple.sh: ${root} is no git repository with a commit`);
-    // The plan's mockup, read before the clearing below, so a copy under <dir> is read too; a relative path resolves against the root, a Git Bash drive path `/x/...` is read as `X:/...` too.
+    // The plan's mockup, read before the clearing below, so one under <dir> is read too; a relative path resolves against the root, a Git Bash drive path `/x/...` is read as `X:/...` too.
     const mockup = mockupOf(text);
     const mockupText = mockup === null ? null : (mockupPaths(mockup, root).map((path) => fs.readText(path)).find((read) => read !== null) ?? null);
     if (mockup !== null && mockupText === null) return refuse(`cannot read the mockup: ${mockup}`);
@@ -1102,14 +1100,17 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
     // No resume: a start clears what an earlier run of this session left.
     fs.remove(dir);
     fs.remove(review);
-    if (mockupText !== null && !fs.writeText(mockupFile(dir), mockupText)) return refuse(`simple.sh: cannot write ${mockupFile(dir)}`);
-    // The plan's failing test and understanding are the run's own: left out of `before`, the commit of the test's stage and that of the outcome take them.
+    // One mockup a change, beside its phase directories: a later phase naming it finds it there, another one replaces it.
+    const drawn = mockupText === null ? null : `${place.change}/${MOCKUP}`;
+    if (drawn !== null && fs.readText(`${root}/${drawn}`) !== mockupText && !fs.writeText(`${root}/${drawn}`, mockupText ?? "")) return refuse(`simple.sh: cannot write ${root}/${drawn}`);
+    // The plan's failing test, understanding and mockup are the run's own: left out of `before`, the commit of the test's stage and that of the outcome take them.
     const test = testOf(text);
-    state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test && path !== place.understanding), base, now().toISOString());
+    state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test && path !== place.understanding && path !== drawn), base, now().toISOString());
     state.record = record;
     state.phaseDir = `${place.change}/${place.dir}`;
     state.phases = place.phases;
     if (place.understanding !== null) state.understanding = place.understanding;
+    if (drawn !== null) state.mockup = drawn;
     // Written after `before` is read: the phases file the run writes is the run's, taken by the commit of the first stage.
     if (place.write !== null && place.phases !== null && !fs.writeText(`${root}/${place.phases}`, place.write)) return refuse(`simple.sh: cannot write ${root}/${place.phases}`);
     // The plan's failing test heads the changed list: the final test run runs it whether or not a stage edits it.
@@ -1124,6 +1125,12 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
       return refuse(`simple.sh: cannot read ${stateFile}`);
     }
     if (state === null) return refuse(`simple.sh: no run of this session: call 'simple.sh <plan> <session-id> start <record-id>' first`);
+    // A run started by an earlier version keeps its mockup under <dir>: moved to the change, where every later step reads it.
+    const old = state.mockup === undefined && state.phaseDir !== undefined ? fs.readText(`${dir}/${MOCKUP}`) : null;
+    if (old !== null) {
+      state.mockup = `${(state.phaseDir ?? "").split("/").slice(0, -1).join("/")}/${MOCKUP}`;
+      fs.writeText(`${root}/${state.mockup}`, old);
+    }
   }
 
   const ctx: Ctx = { root, plan, text, stages, dir, review, state, fs, git, runner, files: () => tree.files(root), now, out: [] };

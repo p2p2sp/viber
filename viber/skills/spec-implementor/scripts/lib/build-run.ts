@@ -9,12 +9,13 @@ import { parsePlan } from "../../../planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { phasesLine } from "../../../planner/scripts/lib/plan-split.ts";
 import { recordFile, relativeTo } from "../../../../scripts/lib/session-record.ts";
+import { MOCKUP, mockupFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { landRecords, recordTargets } from "./build-adr.ts";
 import { BaseUnreadable, closeEvent, closeStep } from "./build-close.ts";
 import { beginRecord, readRecord } from "./build-record.ts";
-import { cutTask, MOCKUP, readSpec } from "./build-cut.ts";
+import { cutTask, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
-import { buildTimeLine, commitRun, freshClose, freshTask, inRepo, leftOf, phasesRel, rel, runKey, runLabel, save, under, type Ctx, type State } from "./build-state.ts";
+import { buildTimeLine, commitRun, freshClose, freshTask, inRepo, leftOf, mockupRel, phasesRel, rel, runKey, runLabel, save, under, type Ctx, type State } from "./build-state.ts";
 import { dispatchReady, finishCommits, taskEvent, tasksInFlight } from "./build-tasks.ts";
 import type { Fs, Gh, Git, Runner } from "./ports.ts";
 
@@ -197,13 +198,15 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
 
       for (const dir of ["tasks", "diff", "review", "fix", "blocked"]) fs.remove(`${work}/${dir}`);
       const cut = run.old ? readSpec(sourceText, true) : readSpec(landed);
-      const mockup = fs.exists(`${specDir}/${MOCKUP}`) ? rel(ctx, `${specDir}/${MOCKUP}`) : null;
+      // The mockup lies beside the phase directories; a run planned by an earlier version has its own copy.
+      const mockup = [mockupFileOf(specDir), `${specDir}/${MOCKUP}`].filter((path) => fs.exists(path)).map((path) => rel(ctx, path))[0] ?? null;
       for (const task of plan.tasks) fs.writeText(`${work}/tasks/T${task.num}.md`, cutTask(task, plan.tasks, cut, mockup));
-      // The run directory is committed once, before the records, with the phases file: a state.json at HEAD means an earlier start committed it.
+      // The run directory is committed once, before the records, with the phases file and the mockup: a state.json at HEAD means an earlier start committed it.
       const dir = rel(ctx, specDir);
       if (inRepo(ctx) && git.sizeAtHead(root, `${dir}/work/state.json`) === null) {
         const shared = phasesRel(ctx);
-        const done = commitRun(ctx, `chore(viber): start ${runLabel(specDir)}`, [dir, ...(shared === null || !fs.exists(phases ?? "") ? [] : [shared])], () => true);
+        const drawn = mockupRel(ctx);
+        const done = commitRun(ctx, `chore(viber): start ${runLabel(specDir)}`, [dir, ...(shared === null || !fs.exists(phases ?? "") ? [] : [shared]), ...(drawn === null ? [] : [drawn])], () => true);
         if (done.kind === "refused") ctx.state.close.notes.push(`- run directory | git refused the commit, ${dir} is left uncommitted`, ...under(done.output).slice(0, REFUSAL_LINES));
       }
       landRecords(ctx, head);

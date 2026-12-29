@@ -6,12 +6,11 @@
  */
 
 import { blockers } from "../../../planner/scripts/lib/plan-order.ts";
+import { MOCKUP } from "../../../../scripts/lib/phase-dir.ts";
 import { FENCE_RE, FIELDS, specSections, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
 
 // The sections handed to the tasks, in the order of the plan: each whole to every task, bar Contracts (see contractsOf). A decision is a choice of the whole change: one cut by `Covers` would miss the tasks it also binds.
 const WHOLE = ["Out of scope", "Must not change", "Decisions", "Contracts", "Constraints", "Root cause", "Assumed"];
-// The mockup of the change, in the run directory: the intent skill's spec-paths.sh copies it there under this name, and one `R` names it.
-export const MOCKUP = "prototype.html";
 // An `R` in the prose of a contract, or a range of them: `R1-R3`, `R1-3`, with an en or em dash, `to` or `through` for the hyphen. Behind a sub-item only an end with its own `R` counts: `R1.1-2` names two sub-items of R1.
 const NAMED_RE = /\bR(\d+)(?:(?:\.\d+)?[`*]*\s*(?:[-\u2013\u2014]|to|through)\s*[`*]*R(\d+)|[`*]*\s*(?:[-\u2013\u2014]|to|through)\s*(\d+))?\b/g;
 const FIELD_RE = new RegExp(`^(${FIELDS.join("|")}):`);
@@ -100,7 +99,7 @@ export function readSpec(text: string, old = false): SpecCut {
   return { items, sections, contracts: old ? [{ lines: contracts, names: [] }] : contractsOf(contracts, [...items.keys()].map((id) => Number(id.slice(1)))) };
 }
 
-/** The file of one task. `Model` and `Blocked-by` are the script's, so they stay out; each DoD clause gets the number a finding cites. `mockup` is the path of the run's mockup, null when it has none: while an `R` names it, a task covering that `R` or carrying `UI` is handed the path. */
+/** The file of one task. `Model` and `Blocked-by` are the script's, so they stay out; each DoD clause gets the number a finding cites. `mockup` is the path of the change's mockup, null when it has none: while an `R` names it, a task covering that `R` or carrying `UI` is handed the path. */
 export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string | null): string {
   const out = [`# T${task.num} - ${task.title}`];
   let inDod = false;

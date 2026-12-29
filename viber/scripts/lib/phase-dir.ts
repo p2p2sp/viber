@@ -2,7 +2,8 @@
  * phase-dir.ts - the phase directories of a change: a change lives in
  * docs/<specifications>/<stamp>_<slug>/, each phase in a subdirectory `P<n>/`,
  * a later attempt of the same phase in `P<n>-<k>/` (k >= 2), `phases.md` of a
- * split change beside them. The choice of the next phase's directory, read by
+ * split change and `prototype.html`, the one mockup of all its phases, beside
+ * them. The choice of the next phase's directory, read by
  * the intent skill's spec-paths.sh (through scripts/phase-dir.ts) and by
  * simple.sh start (openRun, phaseDirFor, gapsPhase and oldPhases on the change of a
  * plan's `Phases:` line: it starts from no outcome).
@@ -90,10 +91,19 @@ export function headingsOf(text: string): PhaseHeading[] {
   });
 }
 
+/** The mockup of a change: one file for all its phases. */
+export const MOCKUP = "prototype.html";
+
 /** The phases file of the change a run directory (`/`) belongs to: beside a phase directory, inside a directory of the old layout. */
-export function phasesFileOf(dir: string): string {
+export const phasesFileOf = (dir: string): string => `${changeOf(dir)}/phases.md`;
+
+/** The mockup of the change a run directory belongs to, in the place of its phases file. */
+export const mockupFileOf = (dir: string): string => `${changeOf(dir)}/${MOCKUP}`;
+
+/** The change a run directory (`/`) belongs to: the directory above a phase directory, the directory itself in the old layout. */
+function changeOf(dir: string): string {
   const cut = dir.lastIndexOf("/");
-  return phaseDirOf(dir.slice(cut + 1)) === null ? `${dir}/phases.md` : `${dir.slice(0, cut + 1)}phases.md`;
+  return phaseDirOf(dir.slice(cut + 1)) === null ? dir : dir.slice(0, cut);
 }
 
 /** The number of the first heading of a phases file not marked built; null with none. */

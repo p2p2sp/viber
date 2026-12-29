@@ -126,8 +126,9 @@
  *            <work>/tasks/T<n>.md  : the cut of a task: its block without
  *                      `Model:` and `Blocked-by:`, each DoD clause as
  *                      `- DoD.<k>:`, the `R` items its `Covers`
- *                      names, whole, `## Mockup` with the path of <spec dir>/prototype.html
- *                      when that file exists, an `R` names it and
+ *                      names, whole, `## Mockup` with the path of <change>/prototype.html (the
+ *                      directory above <spec dir>; <spec dir>/prototype.html
+ *                      in a run of an earlier version) when that file exists, an `R` names it and
  *                      the task covers that `R` or carries `UI:`,
  *                      the sections Out of scope, Must not change,
  *                      Decisions, Constraints, Root cause and Assumed whole,
@@ -234,12 +235,12 @@
  *                      ext/<name>; never the work of another agent in flight.
  *                      The qa commit takes of <spec dir> beyond those only the
  *                      qa.md and qa.e2e.md its writer reported. `close`
- *                      takes <spec dir> whole and the phases file when it
- *                      differs from HEAD. Each commit takes its
+ *                      takes <spec dir> whole, the phases file and the mockup
+ *                      when they differ from HEAD. Each commit takes its
  *                      paths alone through a private index and runs the hooks.
- *                      The phases file is the build's own, as <spec dir> is:
+ *                      The phases file and the mockup are the build's own, as <spec dir> is:
  *                      no change list, `before` or `Left uncommitted` line
- *                      names it.
+ *                      names them.
  *            end    : every run lying in the repository, one with a held or
  *                      skipped task or failing tests too, so no run stays
  *                      open for a user to resume: <work> and
@@ -247,8 +248,7 @@
  *                      moved but <work>/plan.md to <spec dir>/plan.md (not that
  *                      of a plan with a `Spec:` line), and <spec dir> is
  *                      committed where it lies (`close`). It keeps intent.md,
- *                      plan.md (or spec.md), outcome.md and the run's
- *                      prototype.html, qa.md and qa.e2e.md.
+ *                      plan.md (or spec.md), outcome.md, qa.md and qa.e2e.md.
  *   stdout : blocks, a blank line between two:
  *              TASKS
  *              <status> | <subject>

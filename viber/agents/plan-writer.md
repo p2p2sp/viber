@@ -50,7 +50,7 @@ Write the result to `draft:`. When a plan-mode notice names a plan file as yours
 - No steps and nothing on how to build. A file path stands only in Code and Contracts, a code block only in Contracts.
 - Code: one line per code place the intent file names, the failing test that proves a bug among them. It names none: no section.
 - Contracts: each contract under a `###` heading of its own, or as a paragraph with its list, table or code block right below. It names in its prose, outside any code block, every `R<n>` it concerns: it reaches only the tasks covering one of them. One that names none reaches every task.
-- Glob `prototype.html` in the directory of the intent file. It is there and this phase builds a screen of it: one `R` says that the screen (with phases, the screens of this one) is built as the mockup `prototype.html` shows it, every element without `data-mock` binding its structure, order, texts, states, interactions, layout, proportions and visual hierarchy.
+- Glob `prototype.html` in the directory above that of the intent file, the one mockup of all phases of the change (in an older change beside the intent file). It is there and this phase builds a screen of it: one `R` says that the screen (with phases, the screens of this one) is built as the mockup `prototype.html` shows it, every element without `data-mock` binding its structure, order, texts, states, interactions, layout, proportions and visual hierarchy.
 
 ## Split
 

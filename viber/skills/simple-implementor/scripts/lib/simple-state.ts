@@ -82,12 +82,14 @@ export interface State {
   committed: string[];
   /** Every path a commit block named. */
   handed: string[];
-  /** The repo-relative phase directory of the run, `<change>/P<n>[-<k>]`, chosen on `start`: the outcome and its prototype.html go there. Absent in a state saved by an earlier version. */
+  /** The repo-relative phase directory of the run, `<change>/P<n>[-<k>]`, chosen on `start`: the outcome goes there. Absent in a state saved by an earlier version. */
   phaseDir?: string;
   /** The repo-relative phases file of the change, chosen on `start`; null for a change with none. Absent in a state saved by an earlier version. */
   phases?: string | null;
   /** The repo-relative intent.md of the run, in its phase directory: committed with the outcome. Absent with none. */
   understanding?: string;
+  /** The repo-relative mockup of the change, `<change>/prototype.html`: committed with the outcome. Absent with none. */
+  mockup?: string;
   /** The repo-relative path of the outcome, set when it is written: before the first extension sent, else on entering `finalize`. */
   outcome?: string;
   /** True once the end left a phase unbuilt, the supplementary one included, or a stage did not finish: END names the command that goes on from the outcome. */

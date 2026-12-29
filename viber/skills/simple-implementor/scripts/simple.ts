@@ -44,8 +44,12 @@
  *                           headings `### P<n> - <title>`, a built one ending in
  *                           ` (built)`), then one heading `## <n>. <goal>` per stage in
  *                           order, each optionally followed by a line
- *                           `Files: <paths>` (comma-separated). No fact lies
- *                           under a heading.
+ *                           `Files: <paths>` (comma-separated), a line
+ *                           `Screen: <what of the mockup it builds>` and the
+ *                           facts of that stage alone (see cut). A fact above
+ *                           the headings binds every stage, one opened by
+ *                           `[stage <n>]` or `[stages <n>, <n>-<m>]` those only.
+ *                           A code block never closed fails the start.
  *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
  *            <record-id>  : `${CLAUDE_SESSION_ID}`, the key of the session
  *                           record (viber/scripts/lib/session-record.ts,
@@ -55,8 +59,9 @@
  *            start        : opens the run at stage 1, always: no resume, an
  *                           earlier state and work files of the session, and
  *                           its review file, are removed first. With a
- *                           `Mockup:` line the file is copied to
- *                           <dir>/prototype.html; one that cannot be read
+ *                           `Mockup:` line the file is kept as
+ *                           <change>/prototype.html (see mockup); one that
+ *                           cannot be read
  *                           (missing, no regular file) fails the start
  *                           with the line `cannot read the mockup: <path>`
  *                           and no build runs. It chooses the run's phase
@@ -64,6 +69,30 @@
  *                           phase); a refusal there fails the start with its
  *                           line and no build runs. It opens the record
  *                           anew; every END closes it.
+ *            mockup       : one file a change, <change>/prototype.html, beside
+ *                           the phase directories, read by every phase. The
+ *                           plan's `Mockup:` file is written there on `start`
+ *                           when its text differs (another mockup replaces
+ *                           the earlier one); a plan naming that file writes
+ *                           nothing. Left out of `before`, committed with the
+ *                           outcome when it differs from HEAD.
+ *            cut          : what the coder of a stage reads instead of the
+ *                           plan, <dir>/stages/stage<n>.md, written on each of
+ *                           its dispatches (lib/simple-stages.ts): the title
+ *                           `# Stage <n> - <goal>`, its `Files:` and `Screen:`
+ *                           lines, `## Facts of this stage`, `## Shared facts`
+ *                           (the lines above the headings and those of any
+ *                           other `## ` section, without the first unindented
+ *                           one of each the script reads (`Plan:`, `Issue:`, `Mockup:`,
+ *                           `Understanding:`, `Phases:`, `Gaps of:`, the
+ *                           hand-off line), the `## Phases` section and the
+ *                           facts marked for other stages, each with the
+ *                           indented lines and code block right below it; a
+ *                           mark naming a stage the plan lacks counts as none),
+ *                           `## Built before` (goal and files of each earlier
+ *                           stage), `## Built later, not by you` (goals). A
+ *                           section with no line is left out. Every other
+ *                           agent is handed the whole plan.
  *            phase        : where the run writes, chosen on `start`, kept in
  *                           state.json. No `Phases:` line: a new change,
  *                           docs/<specifications>/<stamp>_<slug>/ (<stamp> the
@@ -163,13 +192,14 @@
  *                      id; a state without it reads no record), `phaseDir`
  *                      and `phases` (the run's phase directory and the
  *                      change's phases file, repo-relative, see phase), the
- *                      optional `understanding` (see phase), the
+ *                      optional `understanding` (see phase) and `mockup` (see mockup), the
  *                      optional `outdated` (see outdated), the optional
  *                      `findings` (see register), the optional
  *                      `checks` and the `ruling` of an `outdated` entry (see
  *                      settle).
- *            <dir>/prototype.html : the copy of the plan's mockup, written on
- *                      `start` when the plan has a `Mockup:` line.
+ *            <root>/<change>/prototype.html : the mockup of the change (see
+ *                      mockup), written on `start`.
+ *            <dir>/stages/stage<n>.md : the cut of a stage (see cut).
  *            <dir>/kept/<path> : the content of each `kept` path present on
  *                      entering the writers step, written on that entry.
  *            <dir>/memory-changes.md, <dir>/rules-changes.md : each writer's
@@ -236,10 +266,7 @@
  *                      ones (see outdated), the rulings on them (see
  *                      settle) and the checks of problems that recur (see
  *                      recur).
- *                      With a mockup copy,
- *                      <dir>/prototype.html is copied beside it as
- *                      prototype.html, a run with a stage that did not
- *                      finish too. The finalizer inserts
+ *                      The finalizer inserts
  *                      `## Summary`.
  *            <dir>/outcome-changes.md : the writers' change list, written
  *                      for the finalizer on entering the finalize step.
@@ -256,7 +283,7 @@
  *                      before each extension step by the rule of the writers'
  *                      lists, read then: what the writers and the steps
  *                      before it left in the tree is listed, the outcome,
- *                      its prototype.html and the phases file are not.
+ *                      the mockup and the phases file are not.
  *            <dir>/ext/<name>/ : not written by the script: the scratch
  *                      directory of the extension <name>.
  *            <dir>/before.md : one repo-relative path a line: `before`, written
@@ -332,17 +359,18 @@
  *              DISPATCH: viber:simple-coder | id: <id>
  *              <body lines: the agent's prompt, verbatim>
  *            a stage, body:
- *              plan: <plan, absolute, forward slashes>
- *              stage: <n>
+ *              stage: <dir>/stages/stage<n>.md
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/stage<n>.md
  *              deviations: <dir>/deviations.md
- *              [mockup: <dir>/prototype.html]
+ *              [mockup: <root>/<change>/prototype.html]
  *              [outdated: <check id>, ...]
  *              report: <dir>/report/<id>.md
+ *            (`mockup:` only for a stage with a `Screen:` line, or for every
+ *            stage of a plan with no such line)
  *            the final test run, body (never a `mockup:` line), every dispatch
  *            of it, a second try included:
- *              plan: <plan>
+ *              plan: <plan, absolute, forward slashes>
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/tests.md
  *              deviations: <dir>/deviations.md
@@ -363,7 +391,7 @@
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/fix.md
  *              deviations: <dir>/deviations.md
- *              [mockup: <dir>/prototype.html]
+ *              [mockup: <root>/<change>/prototype.html]
  *              findings: <review file>
  *              goal: fix every important finding, then run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke
  *              base: <HEAD at `start`>
@@ -414,8 +442,9 @@
  *            skill, passed on every run, the two flags `REVIEW_KINDS` of
  *            lib/simple-review.ts (newer models leave both kinds out without
  *            them), <the format> being `REVIEW_FORMAT` of lib/simple-review.ts (the lines
- *            of the review file above, spelled out); with a mockup
- *            copy, `, check the diff against the mockup <dir>/prototype.html,
+ *            of the review file above, spelled out); with a
+ *            mockup, `, check the diff against the mockup
+ *            <root>/<change>/prototype.html (that file itself is not under review),
  *            its viber:notes comment first when it has one: every element
  *            without data-mock binds its structure, order, texts, states,
  *            interactions, layout, proportions and visual hierarchy, not its
@@ -854,7 +883,7 @@
  *                       run wrote (see protect), then the check-writer's and the
  *                       register (see settle, register), then the paths
  *                       the extensions reported that differ from HEAD, then
- *                       the outcome and its prototype.html, the
+ *                       the outcome, the mockup, the
  *                       understanding when it differs from HEAD, then the phases
  *                       file, one the end created too, when it differs from
  *                       HEAD and is none of `before`. A path holding

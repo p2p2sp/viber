@@ -16,6 +16,7 @@ const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
 const REVIEW = `${ROOT}/.temp/viber/s1/code-review/review.md`;
 const OUTCOME = "docs/specs/2026-11-28-15-04-05_first/P1/outcome.md";
+const PROTO = "docs/specs/2026-11-28-15-04-05_first/prototype.html";
 const PHASES = "docs/specs/2026-11-28-15-04-05_first/phases.md";
 // Changed on purpose: the goal asks for all checks too, where their runner is installed, and for the lint of the changed files, where the root CLAUDE.md names a command.
 const GOAL = "run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke";
@@ -371,8 +372,8 @@ describe("runSimple", () => {
         "pending | Finalize",
         "",
         "DISPATCH: viber:simple-coder | id: stage1.1",
-        `plan: ${PLAN}`,
-        "stage: 1",
+        // Changed on purpose: a stage's coder is handed its cut of the plan, not the plan.
+        `stage: ${DIR}/stages/stage1.md`,
         `changed: ${DIR}/changed.md`,
         `blocked: ${DIR}/blocked/stage1.md`,
         // Changed on purpose: a coder is handed the file for the assumptions it broke.
@@ -554,7 +555,7 @@ describe("runSimple", () => {
     const { fs, call } = run();
     call("start", "r1");
     // Changed on purpose: a stage's block ends on its report file, for the outdated checks.
-    assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nplan: .*\nstage: 1\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\nreport: .*\/report\/stage1\.2\.md\n$/);
+    assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nstage: .*\/stages\/stage1\.md\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\nreport: .*\/report\/stage1\.2\.md\n$/);
     fs.writeText(`${DIR}/blocked/stage1.md`, "The API is missing.\n\nNo way around it.\n");
     const out = call("stage1.2", "LOST").stdout;
     assert.match(out, /DISPATCH: viber:finalizer \| id: finalize\.3\n/);
@@ -1014,11 +1015,12 @@ describe("runSimple", () => {
     assert.deepEqual(end.split("\n").slice(-3, -1), ["The build did not finish. To go on from its outcome, run:", `/viber:intent ${OUTCOME}`]);
   });
 
-  it("a Mockup line: copied on start, handed to the stage and fix coders, not the test run, named to the review, archived and committed beside the outcome", () => {
-    const { fs, call } = run();
+  // Changed on purpose: the change keeps one mockup, beside its phase directories.
+  it("a Mockup line: kept once in the change on start, handed to the stage and fix coders, not the test run, named to the review, committed with the outcome", () => {
+    const { fs, git, call } = run();
     fs.writeText(PLAN, "Plan: x\nMockup: .temp\\viber\\ui-prototype\\m.html\n\n## 1. First\n");
     fs.writeText(`${ROOT}/.temp/viber/ui-prototype/m.html`, "<main>M</main>\n");
-    const copy = `${DIR}/prototype.html`;
+    const copy = `${ROOT}/${PROTO}`;
     // Changed on purpose: a stage's block ends on its report file, for the outdated checks.
     assert.ok(call("start", "r1").stdout.endsWith(`deviations: ${DIR}/deviations.md\nmockup: ${copy}\nreport: ${DIR}/report/stage1.1.md\n`));
     assert.equal(fs.readText(copy), "<main>M</main>\n");
@@ -1026,14 +1028,45 @@ describe("runSimple", () => {
     // Changed on purpose: the review line names the notes comment and the wider binding list.
     assert.ok(
       call("tests.2", "DONE").stdout.includes(
-        `indented under it, check the diff against the mockup ${copy}, its viber:notes comment first when it has one: every element without data-mock binds its structure, order, texts, states, interactions, layout, proportions and visual hierarchy, not its exact sizes and colours; a Keep: item of the notes binds as shown, a Free: item nothing; the plan wins over the notes, the notes over the markup, and return only`,
+        `indented under it, check the diff against the mockup ${copy} (that file itself is not under review), its viber:notes comment first when it has one: every element without data-mock binds its structure, order, texts, states, interactions, layout, proportions and visual hierarchy, not its exact sizes and colours; a Keep: item of the notes binds as shown, a Free: item nothing; the plan wins over the notes, the notes over the markup, and return only`,
       ),
     );
     assert.ok(call("review.3", "FOUND", "1 1").stdout.includes(`deviations: ${DIR}/deviations.md\nmockup: ${copy}\nfindings: `));
     assert.match(call("fix.4", "DONE").stdout, /DISPATCH: viber:finalizer/);
-    const proto = OUTCOME.replace("outcome.md", "prototype.html");
-    assert.equal(fs.readText(`${ROOT}/${proto}`), "<main>M</main>\n");
-    assert.equal(call("finalize.5", "DONE").stdout.split("\n").at(-2), `${OUTCOME} ${proto}`);
+    assert.equal(fs.exists(`${ROOT}/${OUTCOME.replace("outcome.md", "prototype.html")}`), false);
+    git.dirtyPaths.push(PROTO);
+    assert.equal(call("finalize.5", "DONE").stdout.split("\n").at(-2), `${OUTCOME} ${PROTO}`);
+  });
+
+  it("a later phase naming the change's mockup writes no copy; another mockup replaces it", () => {
+    const { fs, git, call } = run();
+    const change = PROTO.replace("/prototype.html", "");
+    fs.writeText(`${ROOT}/${change}/phases.md`, "### P1 - One (built)\n\n### P2 - Two\n");
+    fs.writeText(`${ROOT}/${PROTO}`, "<p>1</p>");
+    git.dirtyPaths.push(PROTO);
+    const writes: string[] = [];
+    const write = fs.writeText;
+    fs.writeText = (path, text) => (writes.push(path), write(path, text));
+    write(PLAN, `Phases: ${change}/phases.md\nMockup: ${PROTO}\n\n## 1. First\n`);
+    assert.ok(call("start", "r1").stdout.includes(`\nmockup: ${ROOT}/${PROTO}\n`));
+    assert.deepEqual(writes.filter((path) => path.endsWith("prototype.html")), []);
+    assert.deepEqual(state(fs).before, ["mine.ts"]);
+    write(`${ROOT}/new.html`, "<p>2</p>");
+    write(PLAN, `Phases: ${change}/phases.md\nMockup: new.html\n\n## 1. First\n`);
+    call("start", "r1");
+    assert.deepEqual(writes.filter((path) => path.endsWith("prototype.html")), [`${ROOT}/${PROTO}`]);
+    assert.equal(fs.readText(`${ROOT}/${PROTO}`), "<p>2</p>");
+  });
+
+  it("a stage's coder is handed its own cut, and the mockup only with a Screen line", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "Mockup: m.html\n- shared\n\n## 1. First\n- only one\n\n## 2. Second\nScreen: the list\n- only two\n");
+    fs.writeText(`${ROOT}/m.html`, "<p>");
+    assert.doesNotMatch(call("start", "r1").stdout, /mockup:|plan:/);
+    const one = fs.readText(`${DIR}/stages/stage1.md`) ?? "";
+    assert.ok(one.includes("- shared") && one.includes("- only one") && !one.includes("- only two"));
+    assert.match(call("stage1.1", "DONE").stdout, /\nstage: .*\/stages\/stage2\.md\n[^]*\nmockup: /);
+    assert.ok(!(fs.readText(`${DIR}/stages/stage2.md`) ?? "").includes("- only one"));
   });
 
   it("a Mockup line that cannot be read fails the start, no build runs", () => {
@@ -1043,7 +1076,21 @@ describe("runSimple", () => {
     assert.equal(fs.readText(`${DIR}/state.json`), null);
   });
 
-  it("a run that did not finish archives the mockup beside its outcome too", () => {
+  it("a run started by an earlier version: its copy moves to the change and is handed on", () => {
+    const { fs, call } = run();
+    call("start", "r1");
+    fs.writeText(`${DIR}/prototype.html`, "<p>o</p>");
+    assert.ok(call("stage1.1", "BLOCKED").stdout.includes(`\nmockup: ${ROOT}/${PROTO}\n`));
+    assert.equal(fs.readText(`${ROOT}/${PROTO}`), "<p>o</p>");
+  });
+
+  it("a plan with a code block never closed fails the start", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "## 1. First\n```\n\n## 2. Second\n");
+    assert.deepEqual(call("start", "r1"), { stdout: "", stderr: `simple.sh: ${PLAN} holds a code block that is never closed\n`, exit: 2 });
+  });
+
+  it("a run that did not finish keeps the mockup in the change too", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, `Mockup: ${ROOT}/m.html\n\n## 1. First\n`);
     fs.writeText(`${ROOT}/m.html`, "<p>x</p>");
@@ -1051,7 +1098,7 @@ describe("runSimple", () => {
     call("stage1.1", "BLOCKED");
     call("stage1.2", "BLOCKED");
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished/);
-    assert.equal(fs.readText(`${ROOT}/${OUTCOME.replace("outcome.md", "prototype.html")}`), "<p>x</p>");
+    assert.equal(fs.readText(`${ROOT}/${PROTO}`), "<p>x</p>");
   });
 
   it("a Git Bash drive path that does not read as it is is read in its drive form", () => {
@@ -1059,13 +1106,13 @@ describe("runSimple", () => {
     fs.writeText(PLAN, "Mockup: /c/p/m.html\n\n## 1. First\n");
     fs.writeText("C:/p/m.html", "<p>d</p>");
     call("start", "r1");
-    assert.equal(fs.readText(`${DIR}/prototype.html`), "<p>d</p>");
+    assert.equal(fs.readText(`${ROOT}/${PROTO}`), "<p>d</p>");
   });
 
   it("no Mockup line: no mockup line, no copy, no prototype.html", () => {
     const { fs, call } = run();
     assert.doesNotMatch(call("start", "r1").stdout, /mockup/);
-    assert.equal(fs.exists(`${DIR}/prototype.html`), false);
+    assert.equal(fs.exists(`${ROOT}/${PROTO}`), false);
   });
 });
 

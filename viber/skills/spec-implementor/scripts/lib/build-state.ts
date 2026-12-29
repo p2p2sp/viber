@@ -10,7 +10,7 @@ import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { outdatedNotes, RUNNER, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { withFindings, type Finding } from "../../../../scripts/lib/findings-register.ts";
-import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
+import { mockupFileOf, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import type { Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { checksOn, configPath } from "./build-config.ts";
@@ -207,8 +207,11 @@ export function runLabel(specDir: string): string {
 /** The repo-relative path of the run's phases file when it lies in the repository; null with none. */
 export const phasesRel = (ctx: Ctx): string | null => (ctx.phases == null ? null : relativeTo(ctx.root, ctx.phases));
 
-/** True for a path the build answers for itself, never a file of the run's agents: one under the run directory, or its phases file. */
-export const buildOwn = (ctx: Ctx, path: string): boolean => path.startsWith(`${rel(ctx, ctx.specDir)}/`) || path === phasesRel(ctx);
+/** The repo-relative path of the mockup of the run's change when there is one in the repository; null with none. */
+export const mockupRel = (ctx: Ctx): string | null => (ctx.fs.exists(mockupFileOf(ctx.specDir)) ? relativeTo(ctx.root, mockupFileOf(ctx.specDir)) : null);
+
+/** True for a path the build answers for itself, never a file of the run's agents: one under the run directory, its phases file, or the mockup of its change. */
+export const buildOwn = (ctx: Ctx, path: string): boolean => path.startsWith(`${rel(ctx, ctx.specDir)}/`) || path === phasesRel(ctx) || path === rel(ctx, mockupFileOf(ctx.specDir));
 
 /** True when the run directory lies in the repository: only then is it committed, and cleaned and committed at the close. */
 export const inRepo = (ctx: Ctx): boolean => relativeTo(ctx.root, ctx.specDir) !== null;
@@ -219,7 +222,7 @@ export function ownDirty(ctx: Ctx, paths: string[]): string[] {
   return ctx.git.dirty(ctx.root, paths).filter((path) => !before.has(path));
 }
 
-/** The files that differ from HEAD and are the run's to answer for: none under the run directory or .temp/, not its phases file, none that differed at the first start. */
+/** The files that differ from HEAD and are the run's to answer for: none under the run directory or .temp/, not its phases file or mockup, none that differed at the first start. */
 export function leftOf(ctx: Ctx): string[] {
   return ownDirty(ctx, ["."]).filter((path) => !buildOwn(ctx, path) && !path.startsWith(".temp/"));
 }
@@ -436,7 +439,7 @@ export function save(ctx: Ctx): boolean {
   return ctx.fs.writeText(`${ctx.work}/state.json`, `${JSON.stringify(ctx.state, null, 2)}\n`);
 }
 
-// The files of the run directory every commit takes: those the script writes and another machine resumes from; intent.md (or spec.md) and prototype.html ride only in the start commit.
+// The files of the run directory every commit takes: those the script writes and another machine resumes from; intent.md (or spec.md) and the mockup of the change ride only in the start commit.
 const RUN_FILES = ["work/plan.md", "outcome.md", "work/state.json", "work/tasks"];
 
 /** A test of a work-relative path: true for each of the names and for every path below one. */

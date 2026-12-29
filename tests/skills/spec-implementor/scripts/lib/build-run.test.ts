@@ -279,6 +279,19 @@ describe("a plan with an `Intent:` line", () => {
     assert.doesNotMatch(outcome, /decision record/);
   });
 
+  it("hands the tasks the one mockup of the change and commits it on start; an older run its own copy", () => {
+    const drawn = LANDED.replace("R1: It works.", "R1: As prototype.html shows.");
+    const cut = (mockup: string) => {
+      const { fs, git, call } = begin({ [`${ROOT}/plan.md`]: drawn, [mockup]: "<p>" });
+      call("plan.md", "start", "s1");
+      return { task: fs.readText(`${WORK}/tasks/T1.md`) ?? "", paths: git.commits[0].paths };
+    };
+    const shared = cut(`${ROOT}/docs/specs/run1/prototype.html`);
+    assert.ok(shared.task.includes("## Mockup\n\ndocs/specs/run1/prototype.html\n"), shared.task);
+    assert.deepEqual(shared.paths.slice(0, 3), ["docs/specs/run1/P1", "docs/specs/run1/phases.md", "docs/specs/run1/prototype.html"]);
+    assert.ok(cut(`${SPEC_DIR}/prototype.html`).task.includes("## Mockup\n\ndocs/specs/run1/P1/prototype.html\n"));
+  });
+
   it("resumes from the copy in its work directory", () => {
     const { fs, call } = begin();
     call("plan.md", "start", "s1");

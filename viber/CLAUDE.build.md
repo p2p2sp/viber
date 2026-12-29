@@ -60,6 +60,6 @@
 
 ## Mockup
 
-- `prototype.html`: `spec-paths.sh`, intent skill, `plan-writer`, `lens-code.md`, template, `plan-reviewer`, `build-cut.ts`, `simple-run.ts`, `intent/references/next-phase.md`.
+- `prototype.html`, one a change, beside its phase directories, never copied into one: `mockupFileOf` (`scripts/lib/phase-dir.ts`), `build-state.ts`, `build-run.ts`, `build-close.ts`, header of `build.ts`, `spec-paths.sh`, intent skill, `plan-writer`, `lens-code.md`, template, `plan-reviewer`, `build-cut.ts`, `simple-run.ts`, header of `simple.ts`, simple-plan skill, `intent/references/next-phase.md`.
 - What binds (`structure, order, texts, states, interactions, layout, proportions and visual hierarchy`), `viber:notes` with `Keep:` and `Free:`: `prototype-writer`, `task-coder`, `simple-coder`, `task-reviewer`, `simple-run.ts`, header of `simple.ts`; the list also `plan-writer`.
 - Label `notes:` on `settle`, its labels `Goal:`, `Decided:`, `Keep:`, `Free:`: `ui-prototype` skill, `prototype-writer`.

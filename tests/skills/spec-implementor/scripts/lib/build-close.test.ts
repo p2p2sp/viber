@@ -900,6 +900,14 @@ describe("final review and code review together", () => {
     assert.doesNotMatch(line, /spec\.md|prototype\.html|mockup/);
   });
 
+  it("the mockup of the change, committed beside the run directory, is left out of the review", () => {
+    const git = fakeGit();
+    git.changesText = "M\tsrc/a.ts\n";
+    const ctx = fakeCtx({ fs: fakeFs({ [`${ROOT}/docs/specs/run1/prototype.html`]: "<p>" }), git });
+    closeStep(ctx);
+    assert.match(ctx.out.find((block) => block.agent === "code-review")?.lines[0] ?? "", /leaving out docs\/specs\/run1\/P1\/ and docs\/specs\/run1\/prototype\.html,/);
+  });
+
   /** The body of the final reviewer's block after a run of these done tasks. */
   function briefOf(runs: Array<{ proven?: boolean; why?: string }>): string[] {
     const git = fakeGit();

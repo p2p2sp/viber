@@ -3,8 +3,9 @@
 # spec-paths.sh --next <outcome> [<mockup>]
 #
 # Names the files of one phase of a change. Creates nothing but, when <mockup>
-# is given, its copy beside intent.md, so the mockup is committed with the phase,
-# and the phases file --next migrates.
+# is given, its copy as the one mockup of the change, beside the phase
+# directories, so every phase reads the same file and it is committed once, and
+# the phases file --next migrates.
 #   <slug>   : a new change, `<stamp>_<slug>`, its first phase `P1`.
 #              `--split`: the change has phases, `phases:` is printed too.
 #   --next   : the next phase of the change whose previous phase wrote
@@ -23,9 +24,10 @@
 #              or --next only.
 #            intent: <phase dir>/intent.md
 #              the confirmed interview.
-#            prototype: <phase dir>/prototype.html
-#              with <mockup> only. lib/build-cut.ts of the spec-implementor skill
-#              looks for the file under that name.
+#            prototype: <change dir>/prototype.html
+#              with <mockup> only: another mockup replaces the file, the file
+#              itself given as <mockup> stays as it is. mockupFileOf of
+#              viber/scripts/lib/phase-dir.ts looks for it there.
 #            <phase dir> of a new change: <root>/docs/<specifications>/<change>/P1.
 #   stderr : `spec-paths.sh: the run is still open: <outcome>` while a phase
 #            directory of the change holds work/ (<outcome> its outcome.md);
@@ -95,9 +97,10 @@ if [ -n "$split" ] || [ -n "$next" ]; then
 fi
 echo "intent: $phase_dir/intent.md"
 if [ -n "$mockup" ]; then
-  if ! mkdir -p "$phase_dir" || ! cp "$mockup" "$phase_dir/prototype.html"; then
-    echo "spec-paths.sh: cannot copy the mockup to $phase_dir/prototype.html" >&2
+  prototype="$change_dir/prototype.html"
+  if ! [ "$mockup" -ef "$prototype" ] && { ! mkdir -p "$change_dir" || ! cp "$mockup" "$prototype"; }; then
+    echo "spec-paths.sh: cannot copy the mockup to $prototype" >&2
     exit 1
   fi
-  echo "prototype: $phase_dir/prototype.html"
+  echo "prototype: $prototype"
 fi

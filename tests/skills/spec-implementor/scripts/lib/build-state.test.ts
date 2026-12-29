@@ -147,9 +147,9 @@ describe("the run key and label", () => {
   });
 });
 
-describe("leftOf and the phases file", () => {
-  it("the phases file of the change is the build's own, never a file the run answers for", () => {
-    const ctx = fakeCtx({ git: fakeGit(["docs/specs/run1/phases.md", "src/a.ts"]), phases: "### P1 - One\n" });
+describe("leftOf, the phases file and the mockup", () => {
+  it("the phases file and the mockup of the change are the build's own, never a file the run answers for", () => {
+    const ctx = fakeCtx({ git: fakeGit(["docs/specs/run1/phases.md", "docs/specs/run1/prototype.html", "src/a.ts"]), phases: "### P1 - One\n" });
     assert.equal(ctx.phases, PHASES);
     assert.deepEqual(leftOf(ctx), ["src/a.ts"]);
   });

@@ -97,7 +97,7 @@ For Plan -> Build, Short plan -> Build and Build now, first read `${CLAUDE_PLUGI
 
 Ask the user nothing here.
 
-1. Run `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh" <slug>`, the slug being 2-4 lowercase words joined by hyphens, `--split` after it with parts. An interview started from an `outcome.md`: `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh" --next "<outcome path>"` instead. On Plan -> Build, with a `Mockup: <path>` line in the conversation: the last one's path, double-quoted, as the last argument; the script copies it beside the file as `prototype.html`. A refusal: show it to the user and stop.
+1. Run `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh" <slug>`, the slug being 2-4 lowercase words joined by hyphens, `--split` after it with parts. An interview started from an `outcome.md`: `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh" --next "<outcome path>"` instead. On Plan -> Build, with a `Mockup: <path>` line in the conversation: the last one's path, double-quoted, as the last argument; the script keeps it as `prototype.html` in the directory of the change, one file for all its phases. A refusal: show it to the user and stop.
 2. `Write` the confirmed understanding, verbatim as last printed, to the path of its `intent:` line (`intent.md`).
 3. Only when the change resolves an issue, named in the conversation or by the `Issue:` line of the `outcome.md`: run `"${CLAUDE_SKILL_DIR}/scripts/understanding.sh" post "<that path>" "<issue>" ...`, every such issue as `#<n>` or its link, never one mentioned only as context. An `ERROR` line: tell the user in one line and go on, never retry.
 4. Print the line `Understanding: <that path>`.

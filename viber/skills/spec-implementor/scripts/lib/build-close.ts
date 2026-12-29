@@ -22,7 +22,7 @@ import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth
 import { isStepRule, VIBER_DIR, matchingRules } from "./build-rules.ts";
 import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "../../../simple-implementor/scripts/lib/simple-review.ts";
-import { buildOwn, commitRun, decisionsOf, endLeftLines, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type Step } from "./build-state.ts";
+import { buildOwn, commitRun, decisionsOf, endLeftLines, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, mockupRel, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -106,18 +106,18 @@ function send(ctx: Ctx, agent: string, name: string, lines: string[], model = ""
 
 /**
  * Starts the built-in code review over the commits since base, as the final reviewer reads them. The build's own files stay
- * out, as they do of the change list: the run directory holds the plan or the spec and the mockup, which this review does without (D6).
+ * out, as they do of the change list: the run directory holds the plan or the spec, and the phases file and the mockup lie beside it, all of which this review does without (D6).
  */
 function sendCodeReview(ctx: Ctx): void {
-  const own = [inRepo(ctx) ? `${rel(ctx, ctx.specDir)}/` : null, phasesRel(ctx)].filter((path) => path !== null);
+  const own = [inRepo(ctx) ? `${rel(ctx, ctx.specDir)}/` : null, phasesRel(ctx), mockupRel(ctx)].filter((path) => path !== null);
   const except = own.length === 0 ? "" : `, leaving out ${own.join(" and ")}`;
   const line = `${REVIEW_LEVEL} ${REVIEW_KINDS} review the whole diff that git diff ${ctx.state.base} HEAD prints${except}, write the result to one markdown file at ${ctx.work}/${CODE_REVIEW}, ${REVIEW_FORMAT}, and return only the number of findings and the number of them that are important`;
   ctx.out.push({ kind: "skill", agent: "code-review", id: awaited(ctx, "code-review"), model: "", lines: [line] });
 }
 
 /**
- * Writes the list of files the run changed so far to `file` of the work directory and returns it. The run directory and the
- * phases file stay out: their files are the build's own. Each path of `written`, the writes of an agent's earlier try outside `before`, follows as a `W` line.
+ * Writes the list of files the run changed so far to `file` of the work directory and returns it. The run directory, the
+ * phases file and the mockup stay out: their files are the build's own. Each path of `written`, the writes of an agent's earlier try outside `before`, follows as a `W` line.
  */
 function changes(ctx: Ctx, file = "changes.md", written: string[] = []): string {
   const list = read(ctx.git.changes(ctx.root, ctx.state.base), ctx.state.base)
@@ -346,10 +346,10 @@ function end(ctx: Ctx): void {
   const plan = ctx.spec === `${ctx.work}/plan.md` ? ctx.fs.readText(ctx.spec) : null;
   if (plan !== null) ctx.fs.writeText(`${ctx.specDir}/plan.md`, plan);
   if (inRepo(ctx)) {
-    // The work files and the scratch of the planner skill served the run only: the phase directory keeps intent.md and the plan (or the spec), the mockup, the outcome and the QA scenarios.
+    // The work files and the scratch of the planner skill served the run only: the phase directory keeps intent.md and the plan (or the spec), the outcome and the QA scenarios.
     for (const path of [ctx.work, `${ctx.root}/.temp/viber/${ctx.name}`]) ctx.fs.remove(path);
-    const shared = phasesRel(ctx);
-    const paths = [dir, ...(shared === null || ctx.git.dirty(ctx.root, [shared]).length === 0 ? [] : [shared])];
+    const shared = [phasesRel(ctx), mockupRel(ctx)].filter((path) => path !== null);
+    const paths = [dir, ...shared.filter((path) => ctx.git.dirty(ctx.root, [path]).length > 0)];
     if (ctx.git.commit(ctx.root, `chore(viber): close ${runLabel(ctx.specDir)}`, paths).kind === "refused") close.end.push(`Git refused the commit: ${dir} is left uncommitted.`);
   }
   close.end.push(`Outcome: ${dir}/outcome.md`);
