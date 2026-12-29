@@ -96,7 +96,7 @@
         4
       ],
       "extra": [],
-      "sha": null,
+      "sha": "725647acb171e4b54590d8e46256f37fcc0bc62f",
       "fix": null,
       "previous": null,
       "report": "review/T5-2.md",
@@ -133,11 +133,11 @@
       ]
     },
     "7": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [
         1,
@@ -153,7 +153,11 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the code-review box of the Full flow and of the Direct flow is drawn with the skill badge and the node style, as a skill that runs in the build's session | the skill style of the legend, since the review is a built-in skill, not one of viber's agents",
+        "- decision | where the Full flow's code-review sits in the diagram | beside final-reviewer on the same row, both feeding one line into the final-tester box, labelled \"both reviews, then the tests\"",
+        "- decision | where the Direct flow's code-review sits in the diagram | its own box between the implementor box and the done box, so the path reads implementor, review, done"
+      ]
     }
   },
   "close": {

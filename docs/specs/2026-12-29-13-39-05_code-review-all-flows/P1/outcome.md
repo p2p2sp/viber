@@ -6,9 +6,9 @@
 - T2 - Run code-review beside final-reviewer in the Full flow: done f315a32
 - T3 - Keep code-review findings in the outcome and the register: done 2d4f730
 - T4 - Skip the task review when tests prove the task: done 52df5b6
-- T5 - Have final-reviewer check the tasks that skipped review: done
+- T5 - Have final-reviewer check the tasks that skipped review: done 725647a
 - T6 - Review the change of a Direct build before its final coder: done 86ecee9
-- T7 - Describe the reviews of the three flows in readme and diagram: todo
+- T7 - Describe the reviews of the three flows in readme and diagram: done
 
 ## Notes
 
@@ -44,3 +44,9 @@
 - decision | no git repository with a commit | the recorded and reported files are reviewed whole
 - decision | what counts as a review with no result | `done` handed `LOST` (its return held no numbers, so the coder got no file), no file, or a file with neither a finding nor `No findings.`; an empty file is zero findings
 - Minor | tests/skills/implementor/scripts/lib/direct-run.test.ts:214 | Leftover test proving no DoD clause: `it("refused before start", ...)` asserts only `run().call("review", "src/a.ts").exit, 2`, which also holds without the new code (an unknown word is refused with exit 2), and the `state === null` refusal is already proven by "refused: a call before start, a bad session id, a call of no form"
+
+### T7
+
+- decision | the code-review box of the Full flow and of the Direct flow is drawn with the skill badge and the node style, as a skill that runs in the build's session | the skill style of the legend, since the review is a built-in skill, not one of viber's agents
+- decision | where the Full flow's code-review sits in the diagram | beside final-reviewer on the same row, both feeding one line into the final-tester box, labelled "both reviews, then the tests"
+- decision | where the Direct flow's code-review sits in the diagram | its own box between the implementor box and the done box, so the path reads implementor, review, done

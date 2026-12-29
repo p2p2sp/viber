@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 2962" width="1640" height="2962" role="img" aria-labelledby="svgTitle svgDesc">
   <title id="svgTitle">viber - from an idea to committed code</title>
-  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis. The interview ends in one of three paths. The full path writes a spec with the spec-writer and spec-reviewer agents, then a plan with two plan-mapper agents, the plan-writer and the plan-reviewer, and stops at the gate where you approve the plan. The short path writes a short plan, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the memory and rules writers and the check-writer. The direct path builds in the same session through implementor. The short and the direct path leave the change uncommitted. After the full path's gate, spec-implementor relays between a script and the agents: task-coder, task-reviewer and one commit per task, tasks in parallel where they share no file, a task past its fix rounds held while the rest goes on. The build closes with the final review, the final test run with all checks and the lint of the changed files, the memory, rules and QA writers together, the check-writer, the project's own extension agents, the finalizer and the close of the run in its phase directory, followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
+  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis. The interview ends in one of three paths. The full path writes a spec with the spec-writer and spec-reviewer agents, then a plan with two plan-mapper agents, the plan-writer and the plan-reviewer, and stops at the gate where you approve the plan. The short path writes a short plan, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the memory and rules writers and the check-writer. The direct path builds in the same session through implementor, and code-review reviews its change before the final coder. The short and the direct path leave the change uncommitted. After the full path's gate, spec-implementor relays between a script and the agents: task-coder, task-reviewer (skipped for a task its tests prove) and one commit per task, tasks in parallel where they share no file, a task past its fix rounds held while the rest goes on. The build closes with the final review, where final-reviewer and code-review run together, the final test run with all checks and the lint of the changed files, the memory, rules and QA writers together, the check-writer, the project's own extension agents, the finalizer and the close of the run in its phase directory, followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
 
   <style>
     :root {
@@ -235,11 +235,23 @@
   <text x="724" y="706" class="mono-t">implementor</text>
   <text x="724" y="732" class="desc">Builds in this session, stage by stage,</text>
   <text x="724" y="750" class="desc">one simple-coder agent per stage.</text>
-  <text x="724" y="768" class="desc">Then one final test run, with repairs.</text>
-  <text x="724" y="792" class="desc-s">no plan, no review: picking this path approves the edits</text>
+  <text x="724" y="768" class="desc">Then a review and one final test run, with repairs.</text>
+  <text x="724" y="792" class="desc-s">no plan: picking this path approves the edits</text>
 
-  <path d="M915 806 L915 1106" class="link l-b" marker-end="url(#ar-b)"/>
-  <path d="M915 806 L915 1106" class="flow l-b"/>
+  <path d="M915 806 L915 856" class="link l-b" marker-end="url(#ar-b)"/>
+  <path d="M915 806 L915 856" class="flow l-b"/>
+
+  <rect x="700" y="856" width="430" height="104" rx="10" class="node"/>
+  <rect x="700" y="856" width="4" height="104" rx="2" fill="var(--build)"/>
+  <rect x="1052" y="866" width="58" height="16" rx="8" class="badge"/>
+  <text x="1081" y="878" class="badge-t" text-anchor="middle">skill</text>
+  <text x="724" y="890" class="mono-t">code-review</text>
+  <text x="724" y="912" class="desc">Reads the change at level low, before the final coder.</text>
+  <text x="724" y="930" class="desc">The final coder fixes its important findings.</text>
+  <text x="724" y="950" class="desc-s">skipped when the change is only docs or data</text>
+
+  <path d="M915 960 L915 1106" class="link l-b" marker-end="url(#ar-b)"/>
+  <path d="M915 960 L915 1106" class="flow l-b"/>
 
   <!-- ============ SHORT PATH ============ -->
   <rect x="1170" y="676" width="370" height="100" rx="10" class="node"/>
@@ -319,7 +331,7 @@
 
   <path d="M820 1744 L820 1772" class="link l-b" marker-end="url(#ar-b)"/>
   <path d="M820 1744 L820 1772" class="flow l-b"/>
-  <text x="832" y="1763" class="lbl">skipped for a task with no runtime code</text>
+  <text x="832" y="1763" class="lbl">skipped for a task its tests prove, or with no runtime code</text>
 
   <rect x="560" y="1776" width="520" height="100" rx="10" class="node agent"/>
   <rect x="1002" y="1786" width="58" height="16" rx="8" class="badge"/>
@@ -369,10 +381,22 @@
   <text x="584" y="2066" class="mono-t">final-reviewer</text>
   <text x="584" y="2088" class="desc">Reviews the whole build for what no single task shows:</text>
   <text x="584" y="2106" class="desc">a requirement nothing delivers, a consumer left broken.</text>
-  <text x="584" y="2128" class="desc-s">Critical findings are fixed once, in a commit of their own</text>
+  <text x="584" y="2128" class="desc-s">the findings of both reviews are fixed once, in a commit of their own</text>
+
+  <rect x="1120" y="2036" width="440" height="104" rx="10" class="node"/>
+  <rect x="1120" y="2036" width="4" height="104" rx="2" fill="var(--build)"/>
+  <rect x="1502" y="2046" width="58" height="16" rx="8" class="badge"/>
+  <text x="1531" y="2058" class="badge-t" text-anchor="middle">skill</text>
+  <text x="1144" y="2066" class="mono-t">code-review</text>
+  <text x="1144" y="2088" class="desc">Reviews the whole diff for bugs, at level high.</text>
+  <text x="1144" y="2106" class="desc">Runs at once with final-reviewer, not stoppable.</text>
+  <text x="1144" y="2128" class="desc-s">its findings are fixed with theirs, every one but nit</text>
 
   <path d="M820 2140 L820 2164" class="link l-n" marker-end="url(#ar-n)"/>
   <path d="M820 2140 L820 2164" class="flow l-n"/>
+  <path d="M1340 2140 L1340 2152 L820 2152" class="link l-n"/>
+  <path d="M1340 2140 L1340 2152 L820 2152" class="flow l-n"/>
+  <text x="1352" y="2156" class="lbl">both reviews, then the tests</text>
 
   <rect x="560" y="2168" width="520" height="86" rx="10" class="node agent"/>
   <rect x="1002" y="2178" width="58" height="16" rx="8" class="badge"/>
