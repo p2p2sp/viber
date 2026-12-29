@@ -7,5 +7,5 @@
 - The branch is asked for at the confirmation, not at the build start: the plan would rest on older code than the fetched base, and implementors ask nothing. Uncommitted changes are committed after the branch exists: a commit on the base would stay there.
 - The `branching:` group lives in users' repositories: renaming a key means migrating each by hand.
 - `extension/templates/agent.md` names the brief labels and `VERDICT:` words of `build-close.ts` and `simple-run.ts`: change the three together, no test reads the template.
-- Renaming a file of `ui-designer/references/`: tests compare only `UI_REFS` and `index.md`; also change `plan-template.md`, the header of `plan.ts`, the names in `ui-designer/SKILL.md` and its `anti-slop.md` and `index.md` preloads.
+- Renaming a file of `ui-designer/references/`: a test compares only the files and `index.md`; also change the names in `ui-designer/SKILL.md` and its `anti-slop.md` and `index.md` preloads. `orders/shared/ui-reference.md` names the `Build` group of `index.md`.
 - `memory` sends one editor per target, which places the nodes itself. Rejected: one agent per node, it needs writer waves and a reconcile pass.

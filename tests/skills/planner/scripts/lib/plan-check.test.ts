@@ -4,9 +4,8 @@
  */
 
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { checkMap, checkPlaces, checkPlan, goneFix, mapEntries, mapFix, placeFix, UI_REFS } from "../../../../../viber/skills/planner/scripts/lib/plan-check.ts";
+import { checkMap, checkPlaces, checkPlan, goneFix, mapEntries, mapFix, placeFix } from "../../../../../viber/skills/planner/scripts/lib/plan-check.ts";
 import { parsePlan, specPlaces } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 
 const TREE = ["src/a.ts", "tests/a.test.ts", "tests/b.test.ts", "app/(shop)/cart.test.ts"];
@@ -350,19 +349,10 @@ describe("checkMap dropped entry", () => {
   });
 });
 
-describe("UI_REFS", () => {
-  const dir = new URL("../../../../../viber/skills/ui-designer/references/", import.meta.url);
-  const index = readFileSync(new URL("index.md", dir), "utf8");
-  const named = (group: string): string[] => [...(index.split(/^## /m).find((part) => part.startsWith(group)) ?? "").matchAll(/^- `([^`]+)`/gm)].map((hit) => hit[1]);
-
-  it("is the Build group of the ui-designer index", () => {
-    assert.deepEqual(named("Build"), UI_REFS);
-  });
-
-  it("leaves no reference file out of the index, bar the two preloaded ones", () => {
-    const files = readdirSync(dir).map((name) => name.replace(/.md$/, "")).sort();
-    assert.deepEqual(files, [...named("Build"), ...named("Direction"), "anti-slop", "index"].sort());
-  });
+it("takes only yes on a UI line", () => {
+  const found = (ui: string): string[] => checkPlan(parsePlan(`# T\n\n## Tasks\n\n### T1 - a\nUI: ${ui}\n`), new Set(), TREE, [], "").fix.filter((line) => line.includes("UI is"));
+  assert.deepEqual(found("yes"), []);
+  assert.deepEqual(found("forms, states"), ["FIX: T1: UI is 'forms, states': write yes, or drop the line"]);
 });
 
 // A name the change removes or renames is searched in the tree: a file holding it that the map does not name goes back to the mapper.

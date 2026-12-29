@@ -1,1 +1,1 @@
-- UI: by the UI references below. A finding only where the diff's code shows it: a contrast under the ratio they set, a missing hover, focus, disabled, loading, empty or error state, color as the only signal, a touch target under their floor. The project's own design system and what the mockup shows override their values.
+- UI: by the rules under `## UI`. A finding only where the diff's code breaks one of them, never on taste.

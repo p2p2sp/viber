@@ -31,7 +31,7 @@
 - 30 files a task: `MAX_TASK_FILES` (`plan-check.ts`), header, template, `plan-writer`, `plan-reviewer`. How a task past it is cut: `plan-writer`, `plan-reviewer`.
 - `TDD:` values: template, `plan-reviewer`, `task-coder`, `task-reviewer`, `plan-check.ts`, `modelOf` (`plan-order.ts`), `build-tasks.ts`, header.
 - ` (no test)`: template, `plan-reviewer`, `task-coder`, `task-reviewer`, `build-tasks.ts`.
-- `UI:` names allowed beside `prototype.html`: template, `plan-reviewer`.
+- `UI: yes`: template, `plan-reviewer`, `plan-check.ts`, `modelOf` (`plan-order.ts`), `build-tasks.ts`, `build-cut.ts`, `orders.ts`, header.
 - Blocks, ids, questions and the order of the steps: `plan-drive.ts`, header, skill; option labels are compared in English.
 - Writer rounds through `SendMessage`: `plan-drive.ts`, skill, `plan-writer`. A dispatch without `code-map:` writes the requirements and cuts the tasks, one with it writes the tasks.
 - `globRegex` (`plan-order.ts`) also matches rule `paths:` (`build-rules.ts`, `rules-run.ts`).

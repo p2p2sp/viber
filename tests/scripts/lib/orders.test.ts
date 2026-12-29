@@ -23,9 +23,9 @@ describe("the orders of a task coder", () => {
     assert.deepEqual(parts("task-coder", ["task: /t.md"], task("TDD: none (no-runtime)\nTests: none")), ["task-coder/build", "task-coder/runs-task", "references/test-run"]);
   });
 
-  it("hold the mockup, the UI references the task names and the integration rules only when the task has them", () => {
-    const found = parts("task-coder", ["task: /t.md"], task("TDD: optional\nTests: integration\nUI: forms, states\n\n## Mockup\n\nx.html"));
-    for (const name of ["shared/mockup", "task-coder/ui", "skills/ui-designer/references/forms", "skills/ui-designer/references/states", "references/integration-tests", "task-coder/tdd-optional"]) assert.ok(found.includes(name), name);
+  it("hold the mockup, the UI rules and the integration rules only when the task has them", () => {
+    const found = parts("task-coder", ["task: /t.md"], task("TDD: optional\nTests: integration\nUI: yes\n\n## Mockup\n\nx.html"));
+    for (const name of ["shared/mockup", "shared/ui", "shared/ui-reference", "references/integration-tests", "task-coder/tdd-optional"]) assert.ok(found.includes(name), name);
   });
 
   it("tell a fix, a repair and a judgement of the final test run apart", () => {
@@ -56,6 +56,13 @@ describe("the orders of a simple coder", () => {
     assert.ok(!has("/integration/s.md", "# Stage 1 - Add the query\n\n## Built later, not by you\n\n- Stage 2 - Write the integration test\n"));
   });
 
+  it("hold the UI rules on a stage and a fix, not on the final test run", () => {
+    const has = (lines: string[]): boolean => ["simple-coder/ui", "shared/ui", "shared/ui-reference"].every((name) => parts("simple-coder", lines).includes(name));
+    assert.ok(has(STAGE));
+    assert.ok(has(["findings: /f", "report: /r"]));
+    assert.ok(!parts("simple-coder", ["before: /x", "report: /r"]).some((name) => name.endsWith("/ui") || name.endsWith("/ui-reference")));
+  });
+
   it("send what it judged and left to the report file, or to the return without one", () => {
     const filed = parts("simple-coder", ["before: /x", "findings: /f", "report: /r"], {}, true);
     const returned = parts("simple-coder", ["before: /x", "findings: /f"], {}, true);
@@ -78,6 +85,11 @@ describe("the first review of a task", () => {
   });
   it("asks a shape with integration tests for those of what only the dependency shows", () => {
     assert.deepEqual(review("TDD: none (shape)\nTests: integration"), ["first", "verify", "shape-tests", "test-quality", "integration"]);
+  });
+  it("holds the UI rules, without the way to the references, only on a task with a UI line", () => {
+    const ui = (fields: string): string[] => parts("task-reviewer", ["task: /t.md"], task(fields)).filter((name) => /\/ui/.test(name));
+    assert.deepEqual(ui("TDD: none (no-runtime)\nTests: none\nUI: yes"), ["task-reviewer/ui", "shared/ui"]);
+    assert.deepEqual(ui("TDD: none (no-runtime)\nTests: none"), []);
   });
   it("only judges the tests a refactor changed", () => {
     assert.deepEqual(review("TDD: none (refactor)\nTests: integration"), ["first", "verify", "test-quality", "integration"]);

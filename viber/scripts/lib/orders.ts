@@ -33,15 +33,14 @@ const when = (holds: boolean, ...parts: string[]): string[] => (holds ? parts : 
 
 /** The value of a `<field>:` line of a task file; empty with none. */
 const fieldOf = (text: string, field: string): string => new RegExp(`^${field}:[ \\t]*(.*?)[ \\t]*$`, "m").exec(text)?.[1] ?? "";
-const uiRefs = (task: string): string[] => fieldOf(task, "UI").split(",").map((name) => name.trim()).filter((name) => /^[a-z-]+$/.test(name)).map((name) => `skills/ui-designer/references/${name}.md`);
 
 /** What of a task file decides on the parts of its coder and its reviewer. */
-function traits(task: string): { tdd: string; proving: boolean; tested: boolean; integration: boolean; mockup: boolean; ui: string[] } {
+function traits(task: string): { tdd: string; proving: boolean; tested: boolean; integration: boolean; mockup: boolean; ui: boolean } {
   const tdd = fieldOf(task, "TDD");
   const tests = fieldOf(task, "Tests");
   // `proving`: each clause gets its test. A refactor, a shape or a repro may still write or adapt tests: `tested` alone.
   const proving = tdd === "required" || tdd === "optional";
-  return { tdd, proving, tested: proving || (tests !== "" && tests !== "none"), integration: tests === "integration", mockup: /^## Mockup$/m.test(task), ui: uiRefs(task) };
+  return { tdd, proving, tested: proving || (tests !== "" && tests !== "none"), integration: tests === "integration", mockup: /^## Mockup$/m.test(task), ui: fieldOf(task, "UI") !== "" };
 }
 
 function taskCoder(labels: Labels, port: OrdersPort, checks: boolean): string[] {
@@ -60,7 +59,7 @@ function taskCoder(labels: Labels, port: OrdersPort, checks: boolean): string[] 
     ...when(!fixing && tdd === "required", ...mine("tdd-required"), "references/tdd.md"),
     ...when(!fixing && tdd === "optional", ...mine("tdd-optional"), "references/tdd.md"),
     ...when(mockup, ...shared("mockup")),
-    ...when(ui.length > 0, ...mine("ui"), ...ui),
+    ...when(ui, ...shared("ui", "ui-reference")),
     ...when(checks, ...mine("checks"), ...shared("check-pair")),
     ...when(testing, TESTING),
     ...when(integration || (testing && !labels.has("task")), INTEGRATION),
@@ -80,6 +79,8 @@ function simpleCoder(labels: Labels, port: OrdersPort, checks: boolean): string[
     ...when(labels.has("findings"), ...mine("findings", reported ? "findings-report" : "findings-return")),
     ...when(final, ...mine("judgement", reported ? "judged-report" : "judged-return")),
     ...when(labels.has("mockup"), ...shared("mockup")),
+    // No label tells a stage with a screen from one without: the part itself says when it holds.
+    ...when(!final, ...mine("ui"), ...shared("ui", "ui-reference")),
     ...when(final && checks, ...mine("run-checks")),
     ...when(checks, ...mine("checks", reported ? "outdated-report" : "outdated-return"), ...shared("check-pair")),
     ...mine("tests"),
@@ -103,7 +104,7 @@ function taskReviewer(labels: Labels, port: OrdersPort): string[] {
     ...when(tested, TESTING),
     ...when(integration, ...mine("integration"), INTEGRATION),
     ...when(mockup, ...mine("mockup"), ...shared("mockup-binds")),
-    ...when(ui.length > 0, ...mine("ui"), ...ui),
+    ...when(ui, ...mine("ui"), ...shared("ui")),
     TEST_RUN,
   ];
 }
