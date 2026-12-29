@@ -54,6 +54,15 @@ export function planArgument(arg: string): string {
   return fields.length === 0 ? arg : fields[fields.length - 1][1];
 }
 
+/** The part of a landed plan above its first section: the title and the lines naming the paths of the run. A section may quote such a line. */
+const headOf = (landed: string): string => landed.split(/^## /m, 1)[0];
+
+/** The file whose directory is the run's: the `Intent:` line of a plan's head, or the `Spec:` line of a plan of an older version (`old`), whose requirements lie in that spec; null with neither. */
+function runLine(head: string): { path: string; old: boolean } | null {
+  const line = /^Intent:[ \t]*(\S.*?)\s*$/m.exec(head) ?? /^Spec:[ \t]*(\S.*?)\s*$/m.exec(head);
+  return line === null ? null : { path: line[1], old: line[0].startsWith("Spec:") };
+}
+
 const ended = (lines: string[]): Result => ({ stdout: `${["END", ...lines].join("\n")}\n`, stderr: "", exit: 0 });
 
 /** The blocks of the call: END once the run is closed, else the task-list entries it changed, then its dispatches and skills or WAIT. */
@@ -83,19 +92,20 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
   };
   const whole = readable(argv[0]);
   const arg = whole === undefined ? planArgument(argv[0]) : argv[0];
-  // Bare paths with no field (`<spec> <plan>`): the word that reads as a landed plan, one holding a `Spec:` line.
+  // Bare paths with no field (`<intent> <plan>`): the word that reads as a landed plan, one whose head names its run.
   const landedWord = (): string | undefined =>
-    argv[0].split(/\s+/).map(readable).find((path) => path !== undefined && /^Spec:/m.test(fs.readText(path) ?? ""));
+    argv[0].split(/\s+/).map(readable).find((path) => path !== undefined && runLine(headOf(fs.readText(path) ?? "")) !== null);
   const planPath = whole ?? readable(arg) ?? landedWord();
   if (planPath === undefined) return refuse(`build.sh: cannot read the plan ${arg}`);
   const landed = fs.readText(planPath) ?? "";
-  const specLine = /^Spec:[ \t]*(\S.*?)\s*$/m.exec(landed);
-  if (specLine === null) return refuse(`build.sh: ${arg} holds no 'Spec: <path>' line: it is no landed plan`);
+  const head = headOf(landed);
+  const run = runLine(head);
+  if (run === null) return refuse(`build.sh: ${arg} holds no 'Intent: <path>' line: it is no landed plan`);
   // The run's issue, as plan.sh land writes it: `#<n>` or an issue link; anything else, a pull request link included, is none.
-  const issueLine = /^Issue:[ \t]*(\S.*?)\s*$/m.exec(landed)?.[1] ?? "";
+  const issueLine = /^Issue:[ \t]*(\S.*?)\s*$/m.exec(head)?.[1] ?? "";
   const issue = /^#?\d+$/.test(issueLine) ? issueLine.replace(/^#/, "") : /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+$/.test(issueLine) ? issueLine : null;
-  const spec = isAbsolute(specLine[1]) ? specLine[1].replaceAll("\\", "/") : `${root}/${specLine[1].replace(/^\.\//, "")}`;
-  const specDir = spec.slice(0, spec.lastIndexOf("/"));
+  const source = isAbsolute(run.path) ? run.path.replaceAll("\\", "/") : `${root}/${run.path.replace(/^\.\//, "")}`;
+  const specDir = source.slice(0, source.lastIndexOf("/"));
   // The run is keyed by its phase directory, `<change>-P<n>[-<k>]`, as the planner keys its work files.
   const name = runKey(specDir);
   const work = `${specDir}/work`;
@@ -104,10 +114,10 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
   // A run closed at its end lost its work directory and kept its outcome: the call writes nothing.
   const outcomePath = `${specDir}/outcome.md`;
   if (fs.readText(outcomePath) !== null && fs.readText(`${work}/state.json`) === null) return refuse(`build.sh: the run is closed: ${relativeTo(root, outcomePath) ?? outcomePath}`);
-  const specText = fs.readText(spec);
-  if (specText === null) return refuse(`build.sh: cannot read the spec ${spec}`);
-  // The phases file of a split change, as the spec's `Phases:` line names it (absolute, or relative to the root).
-  const phasesNamed = phasesLine(specText)?.replaceAll("\\", "/") ?? null;
+  const sourceText = fs.readText(source);
+  if (sourceText === null) return refuse(`build.sh: cannot read the ${run.old ? "spec" : "intent"} ${source}`);
+  // The phases file of a split change, as the `Phases:` line of the plan, or of an older plan's spec, names it (absolute, or relative to the root).
+  const phasesNamed = phasesLine(run.old ? sourceText : head)?.replaceAll("\\", "/") ?? null;
   const phases = phasesNamed === null ? null : isAbsolute(phasesNamed) ? phasesNamed : `${root}/${phasesNamed.replace(/^\.\//, "")}`;
 
   if (!fs.lock(lock, LOCK_WAIT_MS)) return refuse(`build.sh: another call holds ${lock}`);
@@ -145,7 +155,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       tasks: plan.tasks,
       state: state ?? { base: "", tasks: {}, close: freshClose(0) },
       ...readRecord(fs, root, name),
-      adr: recordTargets(landed),
+      adr: recordTargets(head),
       out: [],
       files: () => (listed ??= tree.files(root)),
       fs,
@@ -159,10 +169,10 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
     let before = starting ? [] : listOf(ctx);
 
     if (starting) {
-      const head = git.head(root);
-      if (head === null) return refuse(`build.sh: ${root} is no git repository with a commit`);
+      const commit = git.head(root);
+      if (commit === null) return refuse(`build.sh: ${root} is no git repository with a commit`);
       if (ctx.state.base === "") {
-        ctx.state.base = head;
+        ctx.state.base = commit;
         ctx.state.before = leftOf(ctx);
       }
       ctx.state.started = now().toISOString();
@@ -185,7 +195,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       ctx.state.close = allDone ? { ...ctx.state.close, step, open: [] } : freshClose(ctx.state.close.seq);
 
       for (const dir of ["tasks", "diff", "review", "fix", "blocked"]) fs.remove(`${work}/${dir}`);
-      const cut = readSpec(specText);
+      const cut = run.old ? readSpec(sourceText, true) : readSpec(landed);
       const mockup = fs.exists(`${specDir}/${MOCKUP}`) ? rel(ctx, `${specDir}/${MOCKUP}`) : null;
       for (const task of plan.tasks) fs.writeText(`${work}/tasks/T${task.num}.md`, cutTask(task, plan.tasks, cut, mockup));
       // The run directory is committed once, before the records, with the phases file: a state.json at HEAD means an earlier start committed it.
@@ -195,7 +205,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
         const done = commitRun(ctx, `chore(viber): start ${runLabel(specDir)}`, [dir, ...(shared === null || !fs.exists(phases ?? "") ? [] : [shared])], () => true);
         if (done.kind === "refused") ctx.state.close.notes.push(`- run directory | git refused the commit, ${dir} is left uncommitted`, ...under(done.output).slice(0, REFUSAL_LINES));
       }
-      landRecords(ctx, landed);
+      landRecords(ctx, head);
       // The commit of a task carries the state written before its sha was known; a call killed in that commit left the task done with none.
       // The diff, review, fix and blocked files are cleared above: a commit finished here carries the task's notes alone.
       finishCommits(ctx, read.split("\n"));

@@ -1,23 +1,31 @@
 /*
  * build-cut.ts - the cut of one task: the one file its coder and its reviewer
- * are handed, holding the task, the spec lines it covers and what the tasks it
- * is blocked by built.
+ * are handed, holding the task, the requirements it covers, the technical
+ * sections that bind it and what the tasks it is blocked by built. The
+ * sections are the plan's own; for a plan with a `Spec:` line, those of its spec.
  */
 
 import { blockers } from "../../../planner/scripts/lib/plan-order.ts";
-import { FIELDS, specSections, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
+import { FENCE_RE, FIELDS, specSections, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
 
-// The spec sections that bind every task, in the order of the spec. A decision is a choice of the whole change: one cut by `Covers` would miss the tasks it also binds.
-const WHOLE = ["Out of scope", "Must not change", "Decisions", "Contracts", "Constraints", "Root cause"];
-// The mockup of the change, beside the spec: the intent skill's spec-paths.sh copies it there under this name, and the spec names it in one `R`.
+// The sections handed to the tasks, in the order of the plan: each whole to every task, bar Contracts (see contractsOf). A decision is a choice of the whole change: one cut by `Covers` would miss the tasks it also binds.
+const WHOLE = ["Out of scope", "Must not change", "Decisions", "Contracts", "Constraints", "Root cause", "Assumed"];
+// The mockup of the change, in the run directory: the intent skill's spec-paths.sh copies it there under this name, and one `R` names it.
 export const MOCKUP = "prototype.html";
 const FIELD_RE = new RegExp(`^(${FIELDS.join("|")}):`);
+
+/** One contract: its lines, and the numbers of the requirements its prose names, a range `R<n>-R<m>` as its two ends; `names` empty for a contract of every task. */
+interface Contract {
+  lines: string[];
+  names: Array<[number, number]>;
+}
 
 export interface SpecCut {
   /** Each `- R<n>:` item of Requirements by id, its continuation lines included. */
   items: Map<string, string[]>;
-  /** The body of each WHOLE section the spec holds. */
+  /** The body of each WHOLE section there is, Contracts left out. */
   sections: Map<string, string[]>;
+  contracts: Contract[];
 }
 
 /** The lines with the blank ones at both ends cut. */
@@ -26,7 +34,49 @@ function trimmed(lines: string[]): string[] {
   return lines.slice(Math.max(lines.findIndex(written), 0), lines.findLastIndex(written) + 1);
 }
 
-export function readSpec(text: string): SpecCut {
+/** How far out a line opens a contract, 0 the outermost: a `###` to `######` heading, a paragraph (after a blank line or a code block), a top-level list item; null for a line that opens none. */
+function rankOf(line: string, apart: boolean): number | null {
+  const heading = /^(#{3,6}) /.exec(line);
+  if (heading) return heading[1].length - 3;
+  if (/^([-*+]|\d+[.)]) /.test(line)) return 5;
+  return apart && /^[^\s|]/.test(line) ? 4 : null;
+}
+
+/**
+ * The contracts of a Contracts section. A line opens a new one when it ranks at least as far out as the line that opened
+ * the one at hand, so a list, table or code block below a paragraph belongs to it, and all below a heading to that heading.
+ * Ids inside a code block are the shape's own text and name nothing, nor does an id outside `declared`: a contract
+ * is handed to a task too many rather than lost.
+ */
+function contractsOf(body: string[], declared: number[]): Contract[] {
+  const contracts: Contract[] = [];
+  let rank = 0;
+  let fenced = false;
+  let apart = true;
+  for (const line of body) {
+    const fence = FENCE_RE.test(line);
+    const inBlock = fenced || fence;
+    if (fence) fenced = !fenced;
+    const found = inBlock ? null : rankOf(line, apart);
+    if (contracts.length === 0 || (found !== null && found <= rank)) {
+      contracts.push({ lines: [], names: [] });
+      rank = found ?? 4;
+    }
+    const contract = contracts[contracts.length - 1];
+    contract.lines.push(line);
+    if (!inBlock) {
+      for (const id of line.matchAll(/\bR(\d+)(?:\.\d+)?(?: ?- ?R(\d+))?\b/g)) {
+        const [from, to] = [Number(id[1]), Number(id[2] ?? id[1])];
+        if (declared.some((num) => num >= from && num <= to)) contract.names.push([from, to]);
+      }
+    }
+    apart = line.trim() === "" || (fence && !fenced);
+  }
+  return contracts;
+}
+
+/** Reads what the tasks are cut from: a plan, or with `old` the spec of a plan with a `Spec:` line, whose contracts all bind every task. */
+export function readSpec(text: string, old = false): SpecCut {
   const all = specSections(text);
   const items = new Map<string, string[]>();
   let item: string[] | null = null;
@@ -42,12 +92,13 @@ export function readSpec(text: string): SpecCut {
   const sections = new Map<string, string[]>();
   for (const name of WHOLE) {
     const body = all.get(name);
-    if (body !== undefined) sections.set(name, trimmed(body));
+    if (body !== undefined && name !== "Contracts") sections.set(name, trimmed(body));
   }
-  return { items, sections };
+  const contracts = trimmed(all.get("Contracts") ?? []);
+  return { items, sections, contracts: old ? [{ lines: contracts, names: [] }] : contractsOf(contracts, [...items.keys()].map((id) => Number(id.slice(1)))) };
 }
 
-/** The file of one task. `Model` and `Blocked-by` are the script's, so they stay out; each DoD clause gets the number a finding cites. `mockup` is the path of the run's mockup, null when it has none: while an `R` of the spec names it, a task covering that `R` or carrying `UI` is handed the path. */
+/** The file of one task. `Model` and `Blocked-by` are the script's, so they stay out; each DoD clause gets the number a finding cites. `mockup` is the path of the run's mockup, null when it has none: while an `R` names it, a task covering that `R` or carrying `UI` is handed the path. */
 export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string | null): string {
   const out = [`# T${task.num} - ${task.title}`];
   let inDod = false;
@@ -60,13 +111,16 @@ export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string
     out.push(written ? `- DoD.${++clause}: ${written[1]}` : line);
   }
 
-  const covered = (task.fields.get("Covers")?.value ?? "").split(",").flatMap((id) => spec.items.get(id.trim()) ?? []);
+  const ids = (task.fields.get("Covers")?.value ?? "").split(",").map((id) => id.trim()).filter((id) => spec.items.has(id));
+  const covered = ids.flatMap((id) => spec.items.get(id) ?? []);
   if (covered.length > 0) out.push("", "## Spec", "", ...covered);
   const named = (line: string): boolean => line.includes(MOCKUP);
   const ui = task.fields.has("UI") && [...spec.items.values()].some((lines) => lines.some(named));
   if (mockup !== null && (ui || covered.some(named))) out.push("", "## Mockup", "", mockup);
+  const nums = ids.map((id) => Number(id.slice(1)));
+  const contracts = spec.contracts.filter(({ names }) => names.length === 0 || names.some(([from, to]) => nums.some((num) => num >= from && num <= to)));
   for (const name of WHOLE) {
-    const body = spec.sections.get(name) ?? [];
+    const body = name === "Contracts" ? trimmed(contracts.flatMap((contract) => contract.lines)) : (spec.sections.get(name) ?? []);
     if (body.length > 0) out.push("", `## ${name}`, "", ...body);
   }
 

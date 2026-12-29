@@ -23,3 +23,52 @@ describe("cutTask mockup", () => {
     assert.equal(mockupIn(SPEC.replace("prototype.html", "the design"), 1), false);
   });
 });
+
+/** The body of `## <name>` in the file of a task covering `covers`, null with no such section. */
+function sectionIn(source: string, covers: string, name: string, old = false): string | null {
+  const tasks = parsePlan(`# P\n\n## Tasks\n\n### T1 - One\nCovers: ${covers}\n`).tasks;
+  return cutTask(tasks[0], tasks, readSpec(source, old), null).split(`\n## ${name}\n\n`)[1]?.split("\n\n## ")[0].trimEnd() ?? null;
+}
+
+describe("cutTask sections", () => {
+  const REQUIREMENTS = "# P\n\n## Requirements\n\n- R1: One:\n  - R1.1: here\n  - R1.2: there\n- R2: Two.\n- R3: Three.\n\n";
+
+  it("hands a task the whole text of the requirements it covers and no other", () => {
+    assert.equal(sectionIn(REQUIREMENTS, "R1, D1", "Spec"), "- R1: One:\n  - R1.1: here\n  - R1.2: there");
+  });
+
+  for (const name of ["Out of scope", "Must not change", "Decisions", "Constraints", "Root cause", "Assumed"]) {
+    it(`hands ${name} whole to every task, whatever R it names`, () => {
+      assert.equal(sectionIn(`${REQUIREMENTS}## ${name}\n\n- D1: a (R2)\n- D2: b\n`, "R1", name), "- D1: a (R2)\n- D2: b");
+    });
+  }
+
+  const contracts = (body: string, covers: string, old = false) => sectionIn(`${REQUIREMENTS}## Contracts\n\n${body}\n`, covers, "Contracts", old);
+
+  it("hands a contract to the tasks covering an R it names, by a sub-item or a range too, one naming none to every task", () => {
+    const body = "- `GET /a` (R1.2)\n- `GET /b` (R2-R3)\n- `GET /c`";
+    assert.equal(contracts(body, "R1"), "- `GET /a` (R1.2)\n- `GET /c`");
+    assert.equal(contracts(body, "R3"), "- `GET /b` (R2-R3)\n- `GET /c`");
+  });
+
+  it("leaves the section out of a task no contract concerns", () => {
+    assert.equal(contracts("- `GET /a` (R1)", "R2"), null);
+  });
+
+  it("keeps the code blocks and lists below a paragraph, and all below a heading, with it", () => {
+    const paragraph = "The answer (R1):\n\n```\na\n\nb\n```\n\n- `x`: a number";
+    const heading = "### Config (R2)\n\nOne key.\n\n```\nkey: 1\n```";
+    assert.equal(contracts(`${paragraph}\n\n${heading}`, "R1"), paragraph);
+    assert.equal(contracts(`${paragraph}\n\n${heading}`, "R2"), heading);
+  });
+
+  it("hands a contract whose only id stands in its code block, or is no R of the plan, to every task", () => {
+    const body = "The line:\n\n```\n- R2: text\n```\n\nThe key of R9.";
+    assert.equal(contracts(body, "R1"), body);
+  });
+
+  it("hands the contracts of an older plan's spec whole to every task", () => {
+    const body = "- `GET /a` (R1)\n- `GET /b` (R2)";
+    assert.equal(contracts(body, "R3", true), body);
+  });
+});

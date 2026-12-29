@@ -7,7 +7,6 @@
 import { fileEntries } from "../../../planner/scripts/lib/plan-order.ts";
 import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
-import { phasesLine } from "../../../planner/scripts/lib/plan-split.ts";
 import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { outdatedNotes, RUNNER, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { withFindings, type Finding } from "../../../../scripts/lib/findings-register.ts";
@@ -142,13 +141,13 @@ export interface Block {
 
 export interface Ctx {
   root: string;
-  /** The run's key (runKey): `<change>-P<n>[-<k>]` for a spec in a phase directory, else the name of the directory holding the spec. */
+  /** The run's key (runKey): `<change>-P<n>[-<k>]` for a run directory that is a phase directory, else its name. */
   name: string;
   /** `work/` in the run directory: the state, the plan as started and every work file of the build. */
   work: string;
-  /** The run directory: the one holding the spec, the phase directory `P<n>[-<k>]` of its change. */
+  /** The run directory: the one holding `intent.md` (`spec.md` of an older plan), the phase directory `P<n>[-<k>]` of its change. */
   specDir: string;
-  /** The phases file the spec's `Phases:` line names, absolute; null or absent for a change never split. */
+  /** The phases file the `Phases:` line of the plan (of an older plan's spec) names, absolute; null or absent for a change never split. */
   phases?: string | null;
   title: string;
   /** The run's issue from the plan's `Issue:` line, as gh takes it (a number or an issue link); null with none. */
@@ -310,10 +309,9 @@ export const testLines = (lists: { notStarted?: string[]; judged?: string[] }): 
 export function renderOutcome(ctx: Ctx): string {
   // The issue travels in the outcome: the agent of the next phase reads it from there.
   const issue = ctx.issue === null ? [] : [`Issue: ${/^\d+$/.test(ctx.issue) ? `#${ctx.issue}` : ctx.issue}`];
-  // The phases file travels in the outcome by the spec's own line: the next phase's intent run reads it from there.
-  const named = phasesLine(ctx.fs.readText(`${ctx.specDir}/spec.md`) ?? "");
+  // The phases file travels in the outcome: the next phase's intent run reads it from there.
   // Repo-relative: the outcome is committed and read in other clones.
-  const head = [...issue, ...(named === null ? [] : [`Phases: ${phasesRel(ctx) ?? named}`])];
+  const head = [...issue, ...(ctx.phases == null ? [] : [`Phases: ${phasesRel(ctx) ?? ctx.phases}`])];
   const out = [`# Outcome: ${ctx.title}`, ...(head.length === 0 ? [] : ["", ...head]), "", "## Tasks", ""];
   for (const task of ctx.tasks) out.push(`- T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
   const noted = ctx.tasks.filter((task) => runOf(ctx, task.num).notes.length > 0);
@@ -434,7 +432,7 @@ export function save(ctx: Ctx): boolean {
   return ctx.fs.writeText(`${ctx.work}/state.json`, `${JSON.stringify(ctx.state, null, 2)}\n`);
 }
 
-// The files of the run directory every commit takes: those the script writes and another machine resumes from; spec.md and prototype.html ride only in the start commit.
+// The files of the run directory every commit takes: those the script writes and another machine resumes from; intent.md (or spec.md) and prototype.html ride only in the start commit.
 const RUN_FILES = ["work/plan.md", "outcome.md", "work/state.json", "work/tasks"];
 
 /** A test of a work-relative path: true for each of the names and for every path below one. */

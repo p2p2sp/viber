@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildTimeLine, decisionsOf, freshTask, leftOf, markBuilt, phaseCount, phasesOf, endLeftLines, renderOutcome, runKey, runLabel, runLeftOf, type TaskState } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
-import { fakeCtx, fakeFs, fakeGit, PHASES, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+import { fakeCtx, fakeFs, fakeGit, PHASES, WORK } from "../../../../fake-ports.ts";
 
 describe("buildTimeLine", () => {
   const at = (s: number) => new Date(Date.UTC(2026, 0, 1) + s * 1000);
@@ -129,10 +129,9 @@ describe("renderOutcome", () => {
 });
 
 describe("renderOutcome phases", () => {
-  // Changed on purpose: the outcome names the phases file by the spec's `Phases:` line, under the Issue line, and copies no `## Phases` section.
-  it("copies the spec's Phases line under the title and the Issue line", () => {
-    const fs = fakeFs({ [`${SPEC_DIR}/spec.md`]: "# S\n\nPhases: docs/specs/run1/phases.md\n\n## Goal\n\ng\n" });
-    const ctx = fakeCtx({ fs });
+  // Changed on purpose: the outcome names the phases file of the run, whichever file named it, and copies no `## Phases` section.
+  it("names the phases file under the title and the Issue line, relative to the root", () => {
+    const ctx = fakeCtx({ phases: "### P1 - One\n" });
     assert.equal(renderOutcome(ctx), "# Outcome: Run\n\nPhases: docs/specs/run1/phases.md\n\n## Tasks\n\n");
     ctx.issue = "7";
     assert.equal(renderOutcome(ctx), "# Outcome: Run\n\nIssue: #7\nPhases: docs/specs/run1/phases.md\n\n## Tasks\n\n");

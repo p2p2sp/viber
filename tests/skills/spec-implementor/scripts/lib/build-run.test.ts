@@ -254,3 +254,52 @@ describe("the final review step over calls and resumes", () => {
     assert.match(call("final-review.7", "FAIL").stdout, /^DISPATCH: viber:task-coder \| id: final-fix\.8 /);
   });
 });
+
+describe("a plan with an `Intent:` line", () => {
+  const LANDED = PLAN.replace("Spec: docs/specs/run1/P1/spec.md\n\n# Plan\n", [
+    "# Plan", "", "Intent: docs/specs/run1/P1/intent.md", "Plan: plan.md", "Phases: docs/specs/run1/phases.md", "",
+    "## Requirements", "", "- R1: It works.", "",
+    // Lines a contract quotes name neither the run nor its records.
+    "## Contracts", "", "The plan's head:", "", "```", "Spec: docs/specs/other/P1/spec.md", "ADR: docs/other.md", "Issue: #9", "```", "",
+  ].join("\n"));
+  const begin = (extra: Record<string, string> = {}) => {
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: LANDED, [`${SPEC_DIR}/intent.md`]: "It should work.\n", [PHASES]: "### P1 - One\n", ...extra });
+    const git = fakeGit([]);
+    const call = (...argv: string[]) => runBuild(argv, ROOT, { fs, git, gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
+    return { fs, git, call };
+  };
+
+  it("starts in the directory of its intent.md, the task file cut from the plan alone", () => {
+    const { fs, git, call } = begin();
+    assert.equal(call("plan.md", "start", "s1").exit, 0);
+    assert.match(fs.readText(`${WORK}/tasks/T1.md`) ?? "", /\n- R1: It works\.\n[^]*\n## Contracts\n\nThe plan's head:\n/);
+    assert.deepEqual(git.commits[0].paths.slice(0, 2), ["docs/specs/run1/P1", "docs/specs/run1/phases.md"]);
+    const outcome = fs.readText(`${SPEC_DIR}/outcome.md`) ?? "";
+    assert.match(outcome, /^# Outcome: Plan\n\nPhases: docs\/specs\/run1\/phases\.md\n\n## Tasks\n/);
+    assert.doesNotMatch(outcome, /decision record/);
+  });
+
+  it("resumes from the copy in its work directory", () => {
+    const { fs, call } = begin();
+    call("plan.md", "start", "s1");
+    fs.remove(`${ROOT}/plan.md`);
+    assert.match(call(`${WORK}/plan.md`, "start", "s2").stdout, /DISPATCH: viber:task-coder \| id: T1\.coder\.2 /);
+  });
+
+  it("is found among bare paths by that line", () => {
+    assert.equal(begin().call("docs/specs/run1/P1/intent.md plan.md", "start", "s1").exit, 0);
+  });
+});
+
+describe("a plan with a `Spec:` line", () => {
+  it("has its task files cut from its spec, on a resume too", () => {
+    const spec = "# S\n\n## Requirements\n\n- R1: Old way.\n- R2: More.\n\n## Contracts\n\n- `GET /b` (R2)\n";
+    const { fs, result } = started(["plan.md", "start", "s1"], { [`${SPEC_DIR}/spec.md`]: spec });
+    assert.equal(result.exit, 0);
+    const cut = fs.readText(`${WORK}/tasks/T1.md`) ?? "";
+    assert.match(cut, /\n- R1: Old way\.\n[^]*\n## Contracts\n\n- `GET \/b` \(R2\)\n/);
+    fs.remove(`${WORK}/tasks`);
+    assert.equal(runBuild([`${WORK}/plan.md`, "start", "s2"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } }).exit, 0);
+    assert.equal(fs.readText(`${WORK}/tasks/T1.md`), cut);
+  });
+});

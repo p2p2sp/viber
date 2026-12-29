@@ -14,17 +14,22 @@
  *   argv   : <plan> start <record-id>
  *            <plan> <id> <WORD> [<FILES>]
  *            <plan>  : the landed plan (plan.sh land); a relative path resolves
- *                      against the cwd, then the project root. Its `Spec:` line
- *                      names the run, its `ADR:` lines the decision records
+ *                      against the cwd, then the project root. Its `Intent:` line
+ *                      names the `intent.md` whose directory is the run's; a
+ *                      plan of an older version has a `Spec:` line in its
+ *                      place, naming the `spec.md` its requirements and
+ *                      technical sections lie in. Its `ADR:` lines name the decision records
  *                      staged for it, its `Issue:` line (`#<n>` or an issue
  *                      link, none on a pull request link) the run's issue.
  *                      An argument that is no readable file but holds a
  *                      `Plan: <path>` field (the landed plan's lines, on one
  *                      line with blanks between the fields or on lines of
  *                      their own) is read as the path of its last such field.
- *                      One with neither (bare paths, `<spec> <plan>`) is read
+ *                      One with neither (bare paths, `<intent> <plan>`) is read
  *                      as its first blank-separated word that is a readable
- *                      file holding a `Spec:` line.
+ *                      file holding an `Intent:` or `Spec:` line. These
+ *                      lines and the `Issue:`, `ADR:` and `Phases:` ones are
+ *                      read only above the first `## ` heading of the plan.
  *            start   : opens the run, or resumes one a session left before
  *                      its `END` (a run that ended is closed, see end): a
  *                      task that is done stays done (its commit finished, see
@@ -70,17 +75,17 @@
  *            but the commits every call finishes first (see git).
  *   cwd    : any directory inside the host project, a git repository with a
  *            commit.
- *   reads  : the plan, the spec its `Spec:` line names, the phases file
- *            its `Phases: <path>` line names (absolute, or relative to the
+ *   reads  : the plan, for one with a `Spec:` line that spec, the phases file
+ *            the `Phases: <path>` line of the plan (of that spec) names (absolute, or relative to the
  *            project root; none: a change never split), the tree,
  *            .claude/viber.yml (`build.rules`, `build.qa`,
  *            `build.checks` and `build.extensions` only) and the files the agents wrote under
  *            <work>.
- *   writes : <spec dir> is the directory of the spec, the run directory: the
+ *   writes : <spec dir> is the directory of `intent.md` (of the spec), the run directory: the
  *            phase directory docs/<specifications>/<change>/P<n>[-<k>] of its
  *            change (lib/phase-dir.ts of scripts/); <name> is the run's key,
- *            `<change>-P<n>[-<k>]` (a spec in no phase directory: the name of
- *            its directory), <work> is <spec dir>/work. Commit subjects name
+ *            `<change>-P<n>[-<k>]` (a run directory that is no phase directory:
+ *            its own name), <work> is <spec dir>/work. Commit subjects name
  *            the run `<change>/P<n>[-<k>]`. A state file holds no path of
  *            this machine.
  *            <work>/plan.md        : the plan as started.
@@ -90,14 +95,14 @@
  *                      a coder's notes file as the note `- decision | <open>
  *                      | <chosen>`, once, read when that coder returns `DONE`
  *                      (a final-review fix coder: on any return); the line `Issue: <#n or link>` under its
- *                      title when the run has an issue; the spec's
+ *                      title when the run has an issue; the
  *                      `Phases: <path>` line under it (or under the title)
- *                      when the spec has one, its path relative to the
+ *                      when the change has one, its path relative to the
  *                      root.
  *            phases file : a run whose every task is done and whose tests
  *                      are PASS, SKIP or STOPPED appends ` (built)` at `end`
  *                      to the `### P<n> - <title>` heading of its phase (n of
- *                      <spec dir> `P<n>` or `P<n>-<k>`; a spec in no phase
+ *                      <spec dir> `P<n>` or `P<n>-<k>`; a run in no phase
  *                      directory: the first heading) when it lacks it; any
  *                      other run leaves it unmarked. A change never split has
  *                      no mark.
@@ -111,13 +116,21 @@
  *                      optional `findings` (see `register` below).
  *            <work>/tasks/T<n>.md  : the cut of a task: its block without
  *                      `Model:` and `Blocked-by:`, each DoD clause as
- *                      `- DoD.<k>:`, the `R` items of the spec its `Covers`
- *                      names, `## Mockup` with the path of <spec dir>/prototype.html
- *                      when that file exists, an `R` of the spec names it and
+ *                      `- DoD.<k>:`, the `R` items its `Covers`
+ *                      names, whole, `## Mockup` with the path of <spec dir>/prototype.html
+ *                      when that file exists, an `R` names it and
  *                      the task covers that `R` or carries `UI:`,
- *                      the spec's Out of scope, Must not change,
- *                      Decisions, Contracts, Constraints and Root cause
- *                      sections whole, and the title, `Delivers` and `Files`
+ *                      the sections Out of scope, Must not change,
+ *                      Decisions, Constraints, Root cause and Assumed whole,
+ *                      of Contracts each contract that names a covered `R`
+ *                      or a sub-item of one (`R1-R3` names all three) and
+ *                      each that names no declared `R` outside a code block.
+ *                      A contract is a `###` heading with all below it, else a
+ *                      paragraph with the lists, tables and code blocks below
+ *                      it, else a top-level list item with what is below it.
+ *                      All of it is cut from the plan; for a plan with a
+ *                      `Spec:` line from that spec, its Contracts whole into
+ *                      every task. Last the title, `Delivers` and `Files`
  *                      of each `Blocked-by` task.
  *            <work>/diff/T<n>.diff : the task's work against HEAD, built on a
  *                      copy of the index.
@@ -783,8 +796,8 @@
  *   stderr : one line naming the cause when the exit is 2, the usage on a call
  *            that matches neither form.
  *   exit   : 0 with blocks on stdout; 2 on bad usage, a `start` with no
- *            usable record id (see argv), an unreadable plan, spec
- *            or state, a plan with no `Spec:` line or no task, an event before
+ *            usable record id (see argv), an unreadable plan, intent, spec
+ *            or state, a plan with neither an `Intent:` nor a `Spec:` line or no task, an event before
  *            start, changes from base that git cannot read (a base the
  *            repository lacks: the call writes no state, its stderr line
  *            names the remedy), a lock another call holds past 90 seconds, or
