@@ -1,6 +1,7 @@
 /*
  * direct-run.ts - one call of direct.ts: keeps what differed from HEAD before
- * the build, opens and closes the session's record of written files, puts the
+ * the build, opens and closes the session's record of written files, words the
+ * code review of the build's change or skips it and reads its result, puts the
  * checks the build changed back to HEAD, hands the commit skill the change the
  * build's agents left, names what the build left uncommitted and the checks its
  * coders reported as outdated. The contract lives in the header of ../direct.ts.
@@ -9,13 +10,14 @@
 import { CHECKS_DIR, isGuarded, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
-import { changePaths, commitLine, leftLines, pathsOf, repoPath, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+import { changePaths, commitLine, covers, leftLines, pathsOf, repoPath, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+import { REVIEW_FORMAT, reviewFindings } from "../../../simple-implementor/scripts/lib/simple-review.ts";
 import { configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { buildTimeLine } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 
-const USAGE = ["usage: direct.sh <session-id> start <record-id> [<understanding>]", "       direct.sh <session-id> done [<FILES> [BLOCKED] [checks=<paths>] [<OUTDATED line>...] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
+const USAGE = ["usage: direct.sh <session-id> start <record-id> [<understanding>]", "       direct.sh <session-id> review [<FILES>]", "       direct.sh <session-id> done [<FILES> [BLOCKED] [LOST] [checks=<paths>] [<OUTDATED line>...] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
 
 export interface Result {
   stdout: string;
@@ -55,6 +57,10 @@ interface State {
   checks?: string[];
   /** The checks the coders reported as outdated, each once. Absent: none, or before `done`. */
   outdated?: Outdated[];
+  /** What the call `review` printed: the review asked for, or skipped. Absent: no such call. */
+  review?: "asked" | "skipped";
+  /** True when `done` was handed `LOST`: the review returned no numbers, so no coder got its file. */
+  reviewLost?: boolean;
 }
 
 /** One issue as `done` takes it: `#<n>` or a link to a GitHub issue. */
@@ -63,6 +69,34 @@ const ISSUE = /^(#\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+)$/;
 /** The argument of `done` holding the checks the plan names. */
 const NAMED = "checks=";
 
+/** The level of the review: the first argument of code-review, else it reuses the level the user typed last. */
+const REVIEW_LEVEL = "low";
+
+/** Documentation and data: a change of such files alone is not reviewed. */
+const NOT_REVIEWED = /\.(md|txt|json|ya?ml|toml|csv|svg|png|jpe?g|gif|webp|avif|bmp|ico|tiff?|heic)$/i;
+
+/** What the review writes with no finding, so a file off the format is told from a clean result. */
+const NO_FINDINGS = "No findings.";
+
+/** The one line of arguments of code-review. `mixed`: the paths of `changed` the user had changed before the build. */
+function reviewLine(changed: string[], mixed: string[], file: string, inGit: boolean): string {
+  const what = inGit
+    ? `the uncommitted change of these files against HEAD, a file HEAD lacks being new and reviewed whole, and no other uncommitted change: ${changed.join(", ")}`
+    : `these files whole, as there is no git repository with a commit to compare with: ${changed.join(", ")}`;
+  const users = mixed.length === 0 ? "" : ` (the user had changed these before the build, leave out what is the user's own earlier change: ${mixed.join(", ")})`;
+  return `${REVIEW_LEVEL} review ${what}${users}; write the result to one markdown file at ${file}, ${REVIEW_FORMAT}, with no finding the one line \`${NO_FINDINGS}\`, and return only the number of findings and the number of them that are important`;
+}
+
+/** The END line on the review; none when the build never made the call. */
+function reviewLines(state: State, file: string, text: string | null): string[] {
+  if (state.review === undefined) return [];
+  if (state.review === "skipped") return ["The code review was skipped: the build changed nothing but documentation or data."];
+  const findings = reviewFindings(text);
+  const clean = text !== null && (text.trim() === "" || /\bno findings\b/i.test(text));
+  if (state.reviewLost === true || (findings.length === 0 && !clean)) return ["The code review gave no result, so no finding was fixed."];
+  return [`Review findings: ${findings.length}, important: ${findings.filter(({ severity }) => severity === "important").length}. Review file: ${file}`];
+}
+
 const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exit: 2 });
 const print = (...out: string[]): Result => ({ stdout: `${out.join("\n")}\n`, stderr: "", exit: 0 });
 
@@ -70,13 +104,14 @@ const print = (...out: string[]): Result => ({ stdout: `${out.join("\n")}\n`, st
 export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, tree, now = () => new Date() } = ports;
   const word = argv[1] ?? "";
-  if (!["start", "done", "committed"].includes(word) || (word === "start" ? argv.length !== 3 && argv.length !== 4 : word !== "done" && argv.length > 2)) return refuse(USAGE);
+  if (!["start", "review", "done", "committed"].includes(word) || (word === "start" ? argv.length !== 3 && argv.length !== 4 : word !== "done" && argv.length > (word === "review" ? 3 : 2))) return refuse(USAGE);
   const session = argv[0].trim();
   if (!/^[A-Za-z0-9._-]+$/.test(session) || /^\.+$/.test(session)) return refuse(`direct.sh: ${argv[0]} is no session id`);
   const record = word === "start" ? argv[2].trim() : "";
   if (word === "start" && recordFile("/", record) === null) return refuse(`direct.sh: ${argv[2]} is no session id`);
   const root = tree.root(rawCwd.replaceAll("\\", "/").replace(/\/$/, ""));
   const stateFile = `${root}/.temp/viber/${session}/direct/state.json`;
+  const reviewFile = `${root}/.temp/viber/${session}/direct/code-review.md`;
   const dirty = (): string[] => runDirty(git.dirty(root, ["."]));
   const save = (state: State): boolean => fs.writeText(stateFile, `${JSON.stringify(state, null, 2)}\n`);
   const unsaved = (): Result => refuse(`direct.sh: cannot write ${stateFile}`);
@@ -100,7 +135,24 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   if (state === null) return refuse(`direct.sh: no build of this session: call 'direct.sh <session-id> start' first`);
   const { before } = state;
   const kept = state.understanding === undefined ? [] : [state.understanding];
+
+  if (word === "review") {
+    const own = [...pathsOf(root, argv[2] ?? ""), ...(state.record === undefined ? [] : recordedPaths(fs, root, state.record))];
+    // With no commit to compare with, what the agents wrote or reported is the change.
+    const all = before === null ? [...new Set(own)] : dirty().filter((path) => covers(own, path));
+    const changed = all.filter((path) => !kept.includes(path));
+    state.review = changed.every((path) => NOT_REVIEWED.test(path)) ? "skipped" : "asked";
+    // The file of an earlier build of the session is no result of this one.
+    fs.remove(reviewFile);
+    if (!save(state)) return unsaved();
+    if (state.review === "skipped") return print("SKIPPED");
+    return print("SKILL: code-review", reviewLine(changed, changed.filter((path) => before?.includes(path)), reviewFile, before !== null));
+  }
+
   const time = buildTimeLine(state.started, now());
+  const rest = argv.slice(3);
+  if (word === "done") state.reviewLost = rest.includes("LOST");
+  const review = reviewLines(state, reviewFile, fs.readText(reviewFile));
   // Every END closes the record: the hook then records nothing more for the session.
   const close = (): void => {
     if (state.record !== undefined) closeRecord(fs, root, state.record);
@@ -110,7 +162,7 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   if (outdated.length > 0) state.outdated = outdated;
   if (before === null) {
     close();
-    return print("END", ...time, ...outdatedSentences(outdated), "No git repository with a commit: nothing is committed.");
+    return print("END", ...time, ...review, ...outdatedSentences(outdated), "No git repository with a commit: nothing is committed.");
   }
   // The hint of a build that did not end on `BLOCKED`, as the last lines: a branch of a type only (hintLines).
   const hint = (): string[] => (state.blocked === true ? [] : hintLines(fs.readText(configPath(root)), git.branch(root), state.issues ?? []));
@@ -118,12 +170,11 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
     close();
     const own = [...state.reported, ...(state.recorded ?? []), ...kept];
     const checks = restoreSentences(state.checks ?? [], runDirty(git.dirty(root, [CHECKS_DIR])));
-    return print("END", ...time, ...checks, ...outdatedSentences(outdated), made, ...leftLines(dirty(), before, own, state.paths, "written by no agent of this run"), ...hint());
+    return print("END", ...time, ...review, ...checks, ...outdatedSentences(outdated), made, ...leftLines(dirty(), before, own, state.paths, "written by no agent of this run"), ...hint());
   };
 
   if (word === "committed") return end(state.paths.length === 0 ? "Nothing to commit." : commitLine("The change is", state.head, git.head(root)));
   state.reported = pathsOf(root, argv[2] ?? "");
-  const rest = argv.slice(3);
   state.blocked = rest.includes("BLOCKED");
   state.issues = rest.filter((arg) => ISSUE.test(arg));
   state.recorded = state.record === undefined ? [] : recordedPaths(fs, root, state.record);

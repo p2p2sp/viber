@@ -2,7 +2,7 @@
  * runDirect: the files kept as the user's at start, the paths handed to the
  * commit skill (only those the session record holds or a FILES value names),
  * the record opened and closed, the checks put back to HEAD, the checks reported as outdated, the END lines of a commit made, not made and
- * not needed, and a project with no git repository.
+ * not needed, the code review asked for, skipped and counted, and a project with no git repository.
  */
 
 import assert from "node:assert/strict";
@@ -120,6 +120,100 @@ describe("runDirect", () => {
     // Changed on purpose: a build that could not finish is closed by `done` too, so its files are committed.
     assert.equal(call("stopped").exit, 2);
     assert.equal(runDirect([], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).exit, 2);
+  });
+
+  describe("the code review", () => {
+    const REVIEW = `${ROOT}/.temp/viber/s1/direct/code-review.md`;
+    const COUNTS = (all: number, important: number) => `Review findings: ${all}, important: ${important}. Review file: ${REVIEW}`;
+    const LOST = "The code review gave no result, so no finding was fixed.";
+    const SKIPPED = "The code review was skipped: the build changed nothing but documentation or data.";
+
+    /** A started build whose agents left these files. */
+    function built(...paths: string[]) {
+      const each = run();
+      each.call("start", "rec");
+      each.git.dirtyPaths.push(...paths);
+      return each;
+    }
+    /** The END line on the review, once the build is done. */
+    const ended = (call: ReturnType<typeof run>["call"], ...args: string[]) => call("done", "", ...args).stdout.split("\n")[2];
+
+    it("asks for a review of what the agents wrote or reported, at the level low, the user's own and stray files left out", () => {
+      const { fs, call } = built("src/a.ts", "src/new file.ts", "stray.ts");
+      fs.writeText(RECORD, `${ROOT}/src/new file.ts\n`);
+      const [head, line, ...more] = call("review", "src/a.ts").stdout.split("\n");
+      assert.equal(head, "SKILL: code-review");
+      assert.deepEqual(more, [""]);
+      assert.match(line, /^low /);
+      assert.ok(line.includes(": src/a.ts, src/new file.ts;"));
+      assert.ok(line.includes(REVIEW));
+      assert.ok(line.includes("- <severity> | <path>:<line> | <problem>"));
+      assert.doesNotMatch(line, /mine\.ts|stray\.ts/);
+    });
+
+    it("a file the user had changed before and the build changed too is reviewed, named as holding the user's change", () => {
+      const { call } = built();
+      assert.match(call("review", "mine.ts").stdout, /^SKILL: code-review\nlow .*: mine\.ts \(the user had changed these before the build, .*: mine\.ts\);/);
+    });
+
+    for (const [files, printed] of [
+      [["README.md", "a.txt", "b.json", "c.yml", "d.yaml", "e.toml", "f.csv", "g.svg", "h.PNG"], "SKIPPED"],
+      [["README.md", "src/a.ts"], "SKILL: code-review"],
+      [["Makefile"], "SKILL: code-review"],
+      [[], "SKIPPED"],
+    ] as const)
+      it(`a change of ${files.join(", ") || "no file"}: ${printed}`, () => {
+        const { call } = built(...files);
+        assert.equal(call("review", files.join(",")).stdout.split("\n")[0], printed);
+      });
+
+    for (const [what, text, line] of [
+      ["findings", "- important | src/a.ts:1 | wrong\n  more\n- nit | - | name\n- pre_existing | src/b.ts:2 | old\n", COUNTS(3, 1)],
+      ["no finding", "No findings.\n", COUNTS(0, 0)],
+      ["a text off the format", "Two bugs in src/a.ts.\n", LOST],
+      ["no file", null, LOST],
+    ] as const)
+      it(`a review that left ${what}: END says so, on done and on committed`, () => {
+        const { fs, call } = built("src/a.ts");
+        call("review", "src/a.ts");
+        if (text !== null) fs.writeText(REVIEW, text);
+        assert.equal(ended(call), line);
+        assert.equal(call("committed").stdout.split("\n")[2], line);
+      });
+
+    it("done with LOST: no result, whatever the file holds", () => {
+      const { fs, call } = built("src/a.ts");
+      call("review", "src/a.ts");
+      fs.writeText(REVIEW, "- important | src/a.ts:1 | wrong\n");
+      assert.equal(ended(call, "LOST"), LOST);
+    });
+
+    it("a skipped review: END says so", () => {
+      const { call } = built("README.md");
+      call("review", "README.md");
+      assert.equal(ended(call), SKIPPED);
+    });
+
+    it("the file an earlier build of the session left is no result, and gives no line to a build with no review call", () => {
+      const { fs, call } = built("src/a.ts");
+      fs.writeText(REVIEW, "- important | src/a.ts:1 | wrong\n");
+      assert.equal(ended(call), "Nothing to commit.");
+      call("review", "src/a.ts");
+      assert.equal(ended(call), LOST);
+    });
+
+    it("no git repository with a commit: the files of the agents are reviewed whole, and END has the counts", () => {
+      const { fs, git, call } = run();
+      git.head = () => null;
+      call("start", "rec");
+      assert.match(call("review", "src/a.ts").stdout, /^SKILL: code-review\nlow review these files whole, .*: src\/a\.ts;/);
+      fs.writeText(REVIEW, "No findings.\n");
+      assert.equal(ended(call), COUNTS(0, 0));
+    });
+
+    it("refused before start", () => {
+      assert.equal(run().call("review", "src/a.ts").exit, 2);
+    });
   });
 
   describe("the build's changes to checks", () => {

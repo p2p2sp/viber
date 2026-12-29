@@ -4,10 +4,10 @@
 
 - T1 - Pass the level high to code-review in the Simple flow: done f8a3575
 - T2 - Run code-review beside final-reviewer in the Full flow: done f315a32
-- T3 - Keep code-review findings in the outcome and the register: done
-- T4 - Skip the task review when tests prove the task: todo
+- T3 - Keep code-review findings in the outcome and the register: done 2d4f730
+- T4 - Skip the task review when tests prove the task: coder
 - T5 - Have final-reviewer check the tasks that skipped review: todo
-- T6 - Review the change of a Direct build before its final coder: coder
+- T6 - Review the change of a Direct build before its final coder: done
 - T7 - Describe the reviews of the three flows in readme and diagram: todo
 
 ## Notes
@@ -23,3 +23,12 @@
 
 - decision | under which outcome line the code-review findings sent to the final-fix coder stand | their own `- code review | <result>:`, apart from `- final review | <result>:`; before, both stood under the latter
 - decision | which `review` value the code-review findings get in `state.findings` | `final`, as those of final-reviewer: it only serves to drop repeats, and the texts differ by severity
+
+### T6
+
+- decision | which files count as the build's change for the review and its skip | those that differ from HEAD and the session record or a `FILES:` value names, as `done` attributes them; a file of nobody's is neither reviewed nor counted
+- decision | a file the user had changed before the build and the build changed too | reviewed and counted for the skip, named in the line as holding the user's own change, since git cannot separate the two
+- decision | no changed file at all | skipped, with the same sentence
+- decision | no git repository with a commit | the recorded and reported files are reviewed whole
+- decision | what counts as a review with no result | `done` handed `LOST` (its return held no numbers, so the coder got no file), no file, or a file with neither a finding nor `No findings.`; an empty file is zero findings
+- Minor | tests/skills/implementor/scripts/lib/direct-run.test.ts:214 | Leftover test proving no DoD clause: `it("refused before start", ...)` asserts only `run().call("review", "src/a.ts").exit, 2`, which also holds without the new code (an unknown word is refused with exit 2), and the `state === null` refusal is already proven by "refused: a call before start, a bad session id, a call of no form"

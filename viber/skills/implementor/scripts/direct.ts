@@ -1,6 +1,6 @@
 /*
- * direct.ts - closes a build of the direct flow: restores the checks it
- * changed, hands the commit skill the change and names what the build left
+ * direct.ts - closes a build of the direct flow: asks for the code review of
+ * its change or skips it, restores the checks it changed, hands the commit skill the change and names what the build left
  * uncommitted. The entry holds no logic: lib/direct-run.ts does all of it.
  *
  * It exists because what a build left in the work tree is a fact of git, not
@@ -9,7 +9,8 @@
  *
  * Contract:
  *   argv   : <session-id> start <record-id> [<understanding>]
- *            <session-id> done [<FILES> [BLOCKED] [checks=<paths>]
+ *            <session-id> review [<FILES>]
+ *            <session-id> done [<FILES> [BLOCKED] [LOST] [checks=<paths>]
  *                 ["OUTDATED | <check id> | <reason>"...] [<issue>...]]
  *            <session-id> committed
  *            every argument double-quoted by the caller.
@@ -26,6 +27,10 @@
  *                           absolute or relative to the root: left out of
  *                           `before`, a path of the run from there on, so
  *                           `done` hands it to the commit skill.
+ *            review       : every stage returned `DONE`, before the final test
+ *                           run; never after a stage `BLOCKED` twice. <FILES>
+ *                           as below, of the returns so far. A build that never
+ *                           made this call ends with no line on a review.
  *            done         : the build ended: every stage and the final test
  *                           run returned `DONE`, or a dispatch returned
  *                           `BLOCKED` twice. What it left is committed either
@@ -34,6 +39,10 @@
  *                           is reported): a dispatch returned `BLOCKED` twice,
  *                           so the build did not finish. The change is committed
  *                           all the same, and `END` has no hint.
+ *            LOST         : the literal word, after <FILES> (empty when no path
+ *                           is reported): the code review was started and
+ *                           returned no numbers, so no coder got its file and
+ *                           `END` says it gave no result.
  *            checks=<paths> : one argument, after <FILES> (empty when no path
  *                           is reported): the files under .claude/checks/ the
  *                           plan (what the conversation settled) names, by
@@ -64,10 +73,13 @@
  *                           covers every path below it.
  *            committed    : the commit skill returned, whatever it said.
  *   cwd    : any directory inside the host project. Outside a git repository
- *            with a commit `start` still succeeds and every later call prints
- *            `END`, the build time, on `done` the outdated checks, and `No git
+ *            with a commit `start` still succeeds, `review` takes the files
+ *            recorded or named by <FILES> as the change, to be reviewed whole,
+ *            and every other later call prints
+ *            `END`, the build time, the line on the review, on `done` the outdated checks, and `No git
  *            repository with a commit: nothing is committed.`.
- *   reads  : git status and HEAD, <dir>/state.json, the record.
+ *   reads  : git status and HEAD, <dir>/state.json, the record,
+ *            <dir>/code-review.md.
  *   writes : <dir> is <root>/.temp/viber/<session-id>/direct/, never committed.
  *            <dir>/state.json : `before` (the repo-relative paths that differed
  *                      from HEAD at `start`: the user's own files), the
@@ -75,8 +87,14 @@
  *                      paths at `done`, the optional `understanding`, `checks` (a note per check restored),
  *                      the optional `outdated` (`{ check, reason }` per check
  *                      reported as outdated; a second `done` adds to it),
+ *                      the optional `review` (`asked` or `skipped`) and
+ *                      `reviewLost` (`done` was handed `LOST`),
  *                      the paths handed to the commit skill, HEAD at that
  *                      moment and `started` (the time of `start`).
+ *            <dir>/code-review.md : the result of the code review, written by
+ *                      that skill in the format of simple-review.ts of the
+ *                      simple-implementor skill; `review` removes the one an
+ *                      earlier build of the session left.
  *            <root>/.temp/viber/records/<record-id> : the record, written
  *                      empty by `start`, removed by every call printing `END`.
  *            .claude/checks/ : `done` restores every file there that differs
@@ -87,6 +105,18 @@
  *                      the commit skill.
  *            git    : nothing: the commit skill commits.
  *   stdout : `start`: the line `STARTED`.
+ *            `review`: the line `SKIPPED` when every changed file is
+ *            documentation or data (`.md`, `.txt`, `.json`, `.yml`, `.yaml`,
+ *            `.toml`, `.csv`, `.svg` or an image) or none changed, else:
+ *              SKILL: code-review
+ *              <one line: the arguments of the skill, verbatim>
+ *            its line: the level `low`, the changed files, the path of the
+ *            result file, its format, and the return asked for: the number of
+ *            findings and how many are important. A changed file is one that
+ *            differs from HEAD and the record holds or <FILES> names, new files
+ *            included, the understanding left out. One of `before` the build
+ *            changed too is among them, named as holding the user's own earlier
+ *            change, which is not reviewed.
  *            `done` with a path to commit:
  *              SKILL: viber:commit
  *              <one line: the arguments of the skill, verbatim>
@@ -97,10 +127,17 @@
  *            holding a blank, a comma or an apostrophe is left out: the commit
  *            skill cannot read it in a list. Every other path stays in the
  *            tree, untouched.
- *            Any other call: `END` followed by plain lines the caller shows the
+ *            Any other call but `start`: `END` followed by plain lines the caller shows the
  *            user, each path as it is, in this order:
  *              `Build time: [<h> h ][<m> min ]<s> s.`, from `start` to this
  *              call;
+ *              after a call `review` one of `Review findings: <n>, important:
+ *              <n>. Review file: <path>` (zero findings too), `The code review
+ *              was skipped: the build changed nothing but documentation or
+ *              data.` and `The code review gave no result, so no finding was
+ *              fixed.` (`done` was handed `LOST`, or the file is missing or
+ *              holds neither a finding nor `No findings.`; an empty one counts
+ *              as no findings);
  *              `Changes of a coder to checks restored to HEAD: <paths>.` and
  *              `Changes of a coder to checks git could not restore: <paths>.`,
  *              each only with a path;

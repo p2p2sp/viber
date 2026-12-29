@@ -81,7 +81,7 @@ options:
   - label: "Short plan -> Build"
     description: "Skip the spec: approve a short plan, build in a fresh context"
   - label: "Build now"
-    description: "No plan: build in this session from what was settled"
+    description: "No plan: build in this session from what was settled, then a quick code review"
   - label: "Prototype"
     description: "Build an HTML mockup of <the UI part> first, then return to this question"
 ```

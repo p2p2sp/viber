@@ -49,7 +49,7 @@
         2
       ],
       "extra": [],
-      "sha": null,
+      "sha": "2d4f73063447e8087f3bbaaa3574603c67e79c41",
       "fix": null,
       "previous": null,
       "report": "review/T3-2.md",
@@ -60,12 +60,12 @@
       ]
     },
     "4": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T4.coder.1",
       "after": [
         2,
         3
@@ -99,12 +99,12 @@
       "notes": []
     },
     "6": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T6.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         1,
         2
@@ -113,9 +113,16 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T6-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | which files count as the build's change for the review and its skip | those that differ from HEAD and the session record or a `FILES:` value names, as `done` attributes them; a file of nobody's is neither reviewed nor counted",
+        "- decision | a file the user had changed before the build and the build changed too | reviewed and counted for the skip, named in the line as holding the user's own change, since git cannot separate the two",
+        "- decision | no changed file at all | skipped, with the same sentence",
+        "- decision | no git repository with a commit | the recorded and reported files are reviewed whole",
+        "- decision | what counts as a review with no result | `done` handed `LOST` (its return held no numbers, so the coder got no file), no file, or a file with neither a finding nor `No findings.`; an empty file is zero findings",
+        "- Minor | tests/skills/implementor/scripts/lib/direct-run.test.ts:214 | Leftover test proving no DoD clause: `it(\"refused before start\", ...)` asserts only `run().call(\"review\", \"src/a.ts\").exit, 2`, which also holds without the new code (an unknown word is refused with exit 2), and the `state === null` refusal is already proven by \"refused: a call before start, a bad session id, a call of no form\""
+      ]
     },
     "7": {
       "state": "todo",

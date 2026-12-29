@@ -1,6 +1,7 @@
 /*
- * simple-review.ts - the result file of the code review of a Simple build and
- * of the final review step of a Full one (build-close.ts), one shared format:
+ * simple-review.ts - the result file of the code review of a Simple build, of
+ * the final review step of a Full one (build-close.ts) and of a Direct build
+ * (the implementor skill's direct-run.ts), one shared format:
  * as the review is asked for it, and the findings read from a file in it.
  * Pure: text in, findings out.
  *
