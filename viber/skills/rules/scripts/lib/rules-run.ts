@@ -11,7 +11,7 @@ import { isAbsolute, relative, resolve } from "node:path";
 import { matchingRules, pathsOf, RULES_DIR, VIBER_DIR } from "../../../spec-implementor/scripts/lib/build-rules.ts";
 import type { Ctx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { checksOn, configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
-import { changedChecks, checkFile, checkIdOf, checkIds, checkRule, failingChecks, hasRunner, isCheckRule, mismatches, regularText, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
+import { changedChecks, checkFile, checkIdOf, checkIds, checkRule, failingChecks, hasRunner, isCheckRule, isProven, loadableChecks, mismatches, regularText, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
 import { globRegex } from "../../../planner/scripts/lib/plan-order.ts";
 
 // A constant, not configurable: the bytes of one rule.
@@ -45,6 +45,8 @@ interface State {
   candidates?: Candidate[];
   /** The ids of the checks `turn` briefed for the rule file they lack. */
   unpaired?: string[];
+  /** The ids of the checks with no rule file that do not load: with no `files` to compare, none is briefed. */
+  unloadable?: string[];
 }
 
 interface Candidate {
@@ -63,11 +65,15 @@ interface Writer {
   sent: boolean;
   /** Set once no further return of the writer is expected. */
   result?: "green" | "restored";
+  /** The checks red before the writer: not its fault unless it settles them. */
+  failing: string[];
+  /** The checks the second failure is of, the excused ones left out. */
+  failed?: string[];
   /** The log of the last run of the runner. */
   log?: string;
   /** The files put back after the second failure. */
   restored: string[];
-  /** Set when that failure was of the pairs alone, the runner green. */
+  /** Set when that failure was of the pairs alone, the runner green but for excused checks. */
   mismatched?: boolean;
 }
 
@@ -321,10 +327,11 @@ function request(root: string, args: string[]): string[] {
   return brief(root, work, { targets: [], files: {}, dead: [] }, []);
 }
 
-/** Copies the checks and their rule files, writes the brief of the check-writer with the extra lines, and state.json; returns the BRIEF line. */
+/** Copies the checks and their rule files, runs the checks to tell those red before the writer, writes the brief of the check-writer with the extra lines, and state.json; returns the BRIEF line. */
 function brief(root: string, work: string, state: State, extra: string[]): string[] {
-  const checks: Writer = { brief: `${work}/check-brief.md`, note: `${work}/check-note.md`, before: `${work}/checks-before`, sent: false, restored: [] };
+  const checks: Writer = { brief: `${work}/check-brief.md`, note: `${work}/check-note.md`, before: `${work}/checks-before`, sent: false, failing: [], restored: [] };
   saveChecks(root, `${root}/${checks.before}`);
+  checks.failing = failingChecks(runChecks(root).output);
   fs.writeFileSync(`${root}/${checks.brief}`, `${[`root: ${root}`, `runner: ${abs(root, RUNNER)}`, ...extra, `note: ${abs(root, checks.note)}`].join("\n")}\n`);
   fs.writeFileSync(`${root}/${work}/state.json`, `${JSON.stringify({ ...state, checks }, null, 2)}\n`);
   return [`BRIEF: ${abs(root, checks.brief)}`];
@@ -342,7 +349,10 @@ function turn(root: string, args: string[]): string[] {
       return cut < 0 ? [] : [{ target, file: repoRelative(root, line.slice(0, cut)), rule: line.slice(cut + 1).trim() }];
     }),
   );
-  const unpaired = state.update ? checkIds(root).filter((id) => regularText(`${root}/${checkRule(id)}`) === null) : [];
+  const lacking = state.update ? checkIds(root).filter((id) => regularText(`${root}/${checkRule(id)}`) === null) : [];
+  const unpaired = loadableChecks(root, lacking);
+  state.unloadable = lacking.filter((id) => !unpaired.includes(id));
+  fs.writeFileSync(`${root}/${work}/state.json`, `${JSON.stringify(state, null, 2)}\n`);
   if (candidates.length === 0 && unpaired.length === 0) return ["DONE"];
   return brief(root, work, { ...state, candidates, unpaired }, [
     ...candidates.map(({ file, rule }, i) => `candidate: ${i + 1} | ${abs(root, file)} | ${rule}`),
@@ -372,16 +382,19 @@ function coversOf(root: string, checks: Writer): Map<number, Cover> {
   return out;
 }
 
-/** The ids of the checks the run is about: those whose file or rule file the writer changed, those its note says it added, corrected or removed, those it names as covering a candidate, and those `turn` briefed for a missing rule file. */
+/** The ids of the checks the writer answers for: those whose file or rule file it changed, those its note says it added, corrected or removed and those it names as covering a candidate. A check `turn` briefed for a missing rule file is none by that file alone. */
 function settled(root: string, state: State, checks: Writer): string[] {
-  const changed = changedChecks(root, `${root}/${checks.before}`).flatMap((path) => checkIdOf(path) ?? []);
+  const changed = changedChecks(root, `${root}/${checks.before}`).flatMap((path) => {
+    const id = checkIdOf(path);
+    return id === null || (path === checkRule(id) && state.unpaired?.includes(id)) ? [] : [id];
+  });
   // The note tells a check corrected in a data file alone.
   const said = ["added:", "corrected:", "removed:"].flatMap((prefix) => notedIn(root, checks.note, prefix)).flatMap((line) => /^[\w.-]+/.exec(line)?.[0] ?? []);
   const covering = [...coversOf(root, checks)].filter(([n]) => state.candidates?.[n - 1] !== undefined).map(([, { id }]) => id);
-  return [...changed, ...said, ...covering, ...(state.unpaired ?? [])];
+  return [...changed, ...said, ...covering];
 }
 
-/** The candidates whose check stands, by number: prove found the runner green and the pair valid, the check is there and nothing else was answered for it. */
+/** The candidates whose check stands, by number: prove accepted the run and the pair valid, the check is there and nothing else was answered for it. */
 function covered(root: string, state: State): Map<number, Cover> {
   const out = new Map<number, Cover>();
   const checks = state.checks;
@@ -417,17 +430,21 @@ function prove(root: string, args: string[]): string[] {
   if (checks.result !== undefined) return [...cuts(root, work, state), "DONE"];
   // A runner the writer changed proves nothing.
   restoreChecks(root, `${root}/${checks.before}`, RUNNER);
-  const { green, output } = runChecks(root);
+  const run = runChecks(root);
   checks.log = `${work}/checks-${checks.sent ? 2 : 1}.log`;
   // Told on a red run too: the writer is sent back once for both.
-  const wrong = mismatches(root, settled(root, state, checks));
-  fs.writeFileSync(`${root}/${checks.log}`, `${output}${wrong.map((line) => `${line}\n`).join("")}`);
+  const own = settled(root, state, checks);
+  const wrong = mismatches(root, [...own, ...(state.unpaired ?? [])]);
+  const excused = checks.failing.filter((id) => !own.includes(id));
+  const proven = isProven(run, excused);
+  fs.writeFileSync(`${root}/${checks.log}`, `${run.output}${wrong.map((line) => `${line}\n`).join("")}`);
   let out = ["DONE"];
-  if (green && wrong.length === 0) checks.result = "green";
+  if (proven && wrong.length === 0) checks.result = "green";
   else if (checks.sent) {
     checks.restored = restoreChecks(root, `${root}/${checks.before}`);
     checks.result = "restored";
-    checks.mismatched = green;
+    checks.mismatched = proven;
+    checks.failed = [...new Set([...failingChecks(run.output).filter((id) => !excused.includes(id)), ...failingChecks(wrong.join("\n"))])];
   } else {
     checks.sent = true;
     out = [`BACK: ${abs(root, checks.brief)} | red: ${abs(root, checks.log)}`];
@@ -446,7 +463,6 @@ function writerSections(root: string, state: State, checks: Writer): [string, st
   };
   const lines = (...labels: string[]): string[] => labels.flatMap((name) => notedIn(root, checks.note, `${name}:`).map((text) => `${name}: ${text}`));
   const undone = checks.result === "restored";
-  const failing = undone ? failingChecks(read(root, checks.log ?? "") ?? "") : [];
   return [
     ["Checks", undone ? [] : lines("added", "corrected", "removed", "rule file")],
     [
@@ -454,7 +470,7 @@ function writerSections(root: string, state: State, checks: Writer): [string, st
       undone
         ? [
             `${checks.mismatched ? "a check and its rule file did not match" : "the runner was red"} after the correction too, so no change was kept: ${checks.log}`,
-            ...failing.map((id) => `failed: ${id}`),
+            ...(checks.failed ?? []).map((id) => `failed: ${id}`),
             ...checks.restored.map((path) => `put back: ${path}`),
           ]
         : [],
@@ -498,6 +514,7 @@ function report(root: string, args: string[]): string[] {
     ["Dead rules", state.dead],
     ["Over budget", state.targets.flatMap((target) => target.over)],
     ...checkSections(root, state),
+    ["Checks left with no rule file", (state.unloadable ?? []).map((id) => `${id}: the check does not load`)],
     ["Missing notes", [...state.targets, ...(state.checks === undefined ? [] : [state.checks])].filter(({ note }) => read(root, note) === null).map(({ note }) => note)],
   ];
   const out = ["# Rules report"];

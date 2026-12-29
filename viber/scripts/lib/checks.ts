@@ -76,6 +76,12 @@ export function checkedFiles(root: string): string[] {
 /** The text of a regular file; null for a missing file, a symlink and anything else. */
 export const regularText = (path: string): string | null => (fs.lstatSync(path, { throwIfNoEntry: false })?.isFile() ? fs.readFileSync(path, "utf-8") : null);
 
+/** The text of a repo-relative file at HEAD; null when HEAD lacks it. */
+export function headText(root: string, path: string): string | null {
+  const done = spawnSync("git", ["show", `HEAD:${path}`], { cwd: root, encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 256 * 1024 * 1024 });
+  return done.status === 0 ? done.stdout : null;
+}
+
 /** The ids of the checks of the host project, sorted. */
 export const checkIds = (root: string): string[] =>
   fs.readdirSync(`${root}/${CHECKS_DIR}`).filter((name) => name.endsWith(".mts") && `${CHECKS_DIR}/${name}` !== RUNNER).sort().map((name) => name.slice(0, -".mts".length));
@@ -225,6 +231,12 @@ function filesOf(root: string, ids: string[]): Map<string, string[]> {
   const done = spawnSync(process.execPath, ["--input-type=module", "-e", PRINT_FILES, import.meta.url, root, ...ids], { cwd: root, encoding: "utf-8", stdio: ["ignore", "ignore", "ignore", "pipe"], maxBuffer: 256 * 1024 * 1024 });
   const read = (done.output?.[3] ?? "").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as [string, unknown]);
   return new Map(read.filter((pair): pair is [string, string[]] => isListOf(pair[1], isText)));
+}
+
+/** The ids whose check loads and holds a list of globs: only their pair with a rule file can be verified. */
+export function loadableChecks(root: string, ids: string[]): string[] {
+  const files = filesOf(root, ids);
+  return ids.filter((id) => files.has(id));
 }
 
 /** The globs, a brace group expanded, each once and sorted: how `paths:` and `files` are compared. */

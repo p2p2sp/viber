@@ -2,24 +2,28 @@
  * write-record.ts - viber / PostToolUse hook on Edit, Write and NotebookEdit:
  * records the path of each file written while a run of a build holds the
  * session's record open, so the build commits only the files its agents
- * wrote. A path an agent wrote goes to the record of that agent too, whether
- * or not a build holds the session's record open. The entry holds no logic:
+ * wrote. A path a coder wrote goes to the record of that coder too, whether
+ * or not a build holds the session's record open, where the runner of the
+ * checks is installed: the check gate alone reads it. The entry holds no logic:
  * lib/write-record.ts decides, the records are scripts/lib/session-record.ts.
  *
  * Contract:
  *   stdin  : the PostToolUse payload: "session_id", "cwd",
- *            "agent_id" (only when a subagent wrote) and
+ *            "agent_id" and "agent_type" (only when a subagent wrote) and
  *            "tool_input.file_path" (Edit, Write) or
  *            "tool_input.notebook_path" (NotebookEdit).
  *   env    : CLAUDE_PROJECT_DIR, used when the payload has no "cwd".
  *   reads  : the repository root, the first directory at or above "cwd"
  *            holding `.git`, and whether
- *            <root>/.temp/viber/records/<session_id> exists.
+ *            <root>/.temp/viber/records/<session_id> and the runner
+ *            <root>/.claude/checks/run.test.mts exist.
  *   writes : with that record present, appends the written path, absolute
  *            with `/` and spelled as the file system holds it (its true
  *            case) when it can be resolved, as one line. With
  *            none it writes nothing there.
- *            With an "agent_id" that is a safe file name, appends the same
+ *            With that runner, an "agent_type" of `task-coder` or
+ *            `simple-coder`, with or without `viber:`, and an "agent_id"
+ *            that is a safe file name, appends the same
  *            line to <root>/.temp/viber/agent-records/<session_id>/<agent_id>,
  *            created when missing.
  *   stdout : nothing.

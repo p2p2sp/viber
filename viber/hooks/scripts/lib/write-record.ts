@@ -1,11 +1,15 @@
 /*
  * write-record.ts - the core of the PostToolUse hook on Edit, Write and
  * NotebookEdit: appends the written path to the session's record while one is
- * open, and to the record of the agent that wrote it. The contract lives in
- * the header of ../write-record.ts.
+ * open, and to the record of the coder that wrote it where the check gate can
+ * read it. The contract lives in the header of ../write-record.ts.
  */
 
+import { RUNNER } from "../../../scripts/lib/checks.ts";
 import { agentRecordFile, isAbsolutePath, normalPath, recordFile } from "../../../scripts/lib/session-record.ts";
+
+/** The agents the check gate may hold, the only ones with a record of their own. */
+export const CODER = /^(?:viber:)?(?:task-coder|simple-coder)$/;
 
 /** The outside world the hook touches. */
 export interface RecordIo {
@@ -35,7 +39,7 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-/** Appends the written path of the payload to its session's record when one is open and to its agent's record when it names an agent; false when nothing was written. */
+/** Appends the written path of the payload to its session's record when one is open and to its agent's record when a coder wrote it in a repository with the runner of the checks; false when nothing was written. */
 export function writeRecord(payload: unknown, projectDir: string, io: RecordIo): boolean {
   if (payload === null || typeof payload !== "object") return false;
   const input = payload as Record<string, unknown>;
@@ -47,7 +51,9 @@ export function writeRecord(payload: unknown, projectDir: string, io: RecordIo):
   const root = rootAbove(cwd, io);
   if (root === null) return false;
   const sessionFile = recordFile(root, session);
-  const agentFile = agentRecordFile(root, session, text(input.agent_id));
+  // Nothing else reads it, and a repository never set up for viber may not ignore .temp/.
+  const gated = CODER.test(text(input.agent_type)) && io.exists(`${root}/${RUNNER}`);
+  const agentFile = gated ? agentRecordFile(root, session, text(input.agent_id)) : null;
   const files: string[] = [];
   if (sessionFile !== null && io.exists(sessionFile)) files.push(sessionFile);
   if (agentFile !== null) files.push(agentFile);

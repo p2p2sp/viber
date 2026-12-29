@@ -397,3 +397,44 @@ test("prove accepts the added rule files with their checks unchanged, after send
   assert.deepEqual(status(), [`?? ${CHECK_RULE}`, `?? ${third}`]);
   assert.deepEqual(rules("report", "r1").slice(0, 4), ["# Rules report", "## Checks", "- rule file: old", "- rule file: third"]);
 });
+
+test("a check red before the run neither sends the writer of missing rule files back nor undoes them", () => {
+  unpaired();
+  // third is itself one of the checks with no rule file, red is another.
+  writeFiles(dir, { ".claude/checks/red.mts": checkOf("TODO"), ".claude/rules/viber/check-red.md": PAIR, "src/b.ts": "THIRD\n" });
+  commitAll(dir);
+  rules("prepare", "r1", "update");
+  rules("turn", "r1");
+  const third = ".claude/rules/viber/check-third.md";
+  writeFiles(dir, { [CHECK_RULE]: PAIR, [third]: PAIR });
+  note("rule file: old", "rule file: third");
+  assert.deepEqual(rules("prove", "r1"), ["DONE"]);
+  assert.deepEqual(status(), [`?? ${CHECK_RULE}`, `?? ${third}`]);
+});
+
+test("a check red before the run and still red after the writer corrected it is undone", () => {
+  writeFiles(dir, { "src/b.ts": "OLD\n" });
+  commitAll(dir);
+  rules("request", "r1");
+  writeFiles(dir, { [OLD]: `// corrected\n${checkOf("OLD")}` });
+  note("corrected: old | known: 0");
+  assert.match(rules("prove", "r1")[0], /^BACK: /);
+  assert.deepEqual(rules("prove", "r1"), ["DONE"]);
+  assert.equal(text(OLD), checkOf("OLD"));
+  assert.ok(rules("report", "r1").includes("- failed: old"));
+});
+
+test("a check with no rule file that does not load is named in the report and holds the others back no more", () => {
+  unpaired();
+  writeFiles(dir, { ".claude/checks/broken.mts": "export default {" });
+  commitAll(dir);
+  rules("prepare", "r1", "update");
+  rules("turn", "r1");
+  assert.deepEqual(missingIn(), ["no rule file: old", "no rule file: third"]);
+  writeFiles(dir, { [CHECK_RULE]: PAIR, ".claude/rules/viber/check-third.md": PAIR });
+  note("rule file: old", "rule file: third");
+  assert.deepEqual(rules("prove", "r1"), ["DONE"]);
+  const report = rules("report", "r1");
+  const at = report.indexOf("## Checks left with no rule file");
+  assert.deepEqual(report.slice(at, at + 2), ["## Checks left with no rule file", "- broken: the check does not load"]);
+});

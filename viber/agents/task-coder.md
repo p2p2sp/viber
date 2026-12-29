@@ -63,6 +63,7 @@ A check is a file `.claude/checks/<id>.mts`; its `why` says what it guards. It i
 - Build the change as ordered and append to `notes:` one line `OUTDATED | <check id> | <reason>`, the reason one sentence naming the `R<n>` or `D<n>` that breaks it and what the check still demands. One line a check.
 - Never change, delete or silence the check, nor bend the code around it: the script puts a changed check back. Only a check `Files` names literally is changed, as the task says, and not reported.
 - Never write a new check either, unless `Files` names it: at the end of the build the check-writer alone writes checks and rules on your reports.
+- A check `Files` names literally and you create, change or delete: its rule file `.claude/rules/viber/check-<id>.md` changes in the same step, even when `Files` does not name it (then report it in `FILES:`): added with a new check, corrected so that it still matches, removed with a removed one. Its shape: a frontmatter whose `paths:` equal the check's `files`, each glob quoted, one a line, then one line of at most 150 bytes with the order alone, no reason. Then run `"${CLAUDE_PLUGIN_ROOT}/scripts/check-pairs.sh" "<id>" ...` from the repository root with every check you changed, and correct each mismatch until it prints `OK`.
 - The report blocks nothing: a `Verify` red only by violations of reported checks counts as passed; return `STATUS: DONE`.
 - On a fix, with `base:` and with `judge: only` too: a finding whose test name is `check <id> in <path>` of an outdated check gets this line, no repair and no `JUDGED` line.
 

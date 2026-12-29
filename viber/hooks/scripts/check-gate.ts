@@ -13,7 +13,8 @@
  *   env    : CLAUDE_PROJECT_DIR, used when the payload has no "cwd".
  *   reads  : the record of the files that agent wrote
  *            (scripts/lib/session-record.ts), the checks of the repository
- *            above "cwd" and, of the recorded files, those a check matches;
+ *            above "cwd" and, of the recorded files, those a check matches,
+ *            at HEAD too when they violate it;
  *            the agent's prompt (the first user message of its transcript)
  *            and the files that prompt leads to, see `reported` below.
  *   stdout : nothing when the agent may finish. To hold it:
@@ -38,8 +39,8 @@
  *   4. the runner .claude/checks/run.test.mts is installed;
  *   5. a file of its own record, which git does not ignore and which is a
  *      regular file, holds more violations of a matching check than the
- *      check's `known` counts for it, and this build has no report of that
- *      check as outdated.
+ *      check's `known` counts for it and than its text at HEAD held, and
+ *      this build has no report of that check as outdated.
  *
  * faulty   : a check that does not load in 5 s, misses a field of its
  *            contract or has a wrong one, throws, calls process.exit or
@@ -65,7 +66,7 @@ import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { dirname } from "node:path";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
-import { checkedFiles, checkIds, hasRunner, importCheck, regularText } from "../../scripts/lib/checks.ts";
+import { checkedFiles, checkIds, hasRunner, headText, importCheck, regularText } from "../../scripts/lib/checks.ts";
 import { answerWithin, gateAnswer } from "./lib/check-gate.ts";
 
 /** The `timeout` of the SubagentStop hook in hooks.json is the same 30 s: change both. */
@@ -106,5 +107,5 @@ if (isMainThread) {
   // Hands the replacement to `import { exit } from "node:process"` too.
   syncBuiltinESMExports();
   const { raw, projectDir } = workerData as { raw: string; projectDir: string };
-  parentPort?.postMessage(await gateAnswer(raw, projectDir, { exists: fs.existsSync, real, text: regularText, hasRunner, checkedFiles, checkIds, importCheck, write }));
+  parentPort?.postMessage(await gateAnswer(raw, projectDir, { exists: fs.existsSync, real, text: regularText, headText, hasRunner, checkedFiles, checkIds, importCheck, write }));
 }

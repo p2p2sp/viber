@@ -3,7 +3,7 @@
  * while a run of a build is open: the PostToolUse hook on Edit, Write and
  * NotebookEdit (hooks/scripts/write-record.ts) appends each written path, a
  * build script opens the record on its start, reads it before a commit and
- * closes it on its END. Beside it the hook keeps one record per agent, which
+ * closes it on its END. Beside it the hook keeps one record per coder, which
  * no build opens or closes.
  *
  * Contract:
@@ -12,8 +12,9 @@
  *            letters, digits, `.`, `_` and `-` (or only dots) has no record.
  *   agent  : <repository root>/.temp/viber/agent-records/<session id>/<agent
  *            id>, the paths that agent alone wrote, in the same line format.
- *            The hook creates it on the agent's first write, a build open or
- *            not; an agent id is held to the rule of the session id.
+ *            The hook creates it on the first write of a coder, a build open or
+ *            not, only where the runner of the checks is installed; an agent
+ *            id is held to the rule of the session id.
  *   open   : writes the record empty: a record a run left open counts for
  *            nothing. With an owner (the Full flow: the name of its run) the
  *            first line is `# run: <owner>`, which is no entry; any other

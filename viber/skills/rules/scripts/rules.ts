@@ -93,7 +93,9 @@
  *              Run once after the agents returned, before `check`. With no
  *              `checks: on` in the briefs, or with neither a `checkable:` line in
  *              a note nor, after an update, a check with no rule file (a rewrite
- *              looks for none): prints `DONE`, writes nothing. Else copies .claude/checks/ as
+ *              looks for none): prints `DONE`, briefs nobody. A check with no
+ *              rule file that does not load is not briefed, no pair of it can
+ *              be verified: the report names it. Else copies .claude/checks/ as
  *              `request` does, writes <work>/check-brief.md, the brief of
  *              `request` with, before `note:`, one line per `checkable:` line,
  *              then one per check with no rule file
@@ -139,7 +141,8 @@
  *              Else clears <work>, copies every file of .claude/checks/,
  *              uncommitted and git-ignored ones included, to
  *              <work>/checks-before/ and the rule file of every check to
- *              <work>/checks-before-rules/, writes <work>/state.json and
+ *              <work>/checks-before-rules/, runs the runner once to note the
+ *              checks red before the agent, writes <work>/state.json and
  *              <work>/check-brief.md, one `<label>: <value>` a line:
  *                root: <the repository root>
  *                runner: <the runner>
@@ -158,7 +161,10 @@
  *              or that a `covers:` line of a candidate names, and each check of a
  *              `no rule file:` line of the brief. The rule file of
  *              any other check is not verified.
- *              Red below is a red runner or a mismatch.
+ *              Red below is a mismatch or a red runner, unless the only checks
+ *              it fails were red before the agent and are not among those the
+ *              run is about, a check whose rule file alone was missing and is
+ *              added counting as not among them.
  *              Green: prints `DONE`, the changes stay in the work tree. After
  *              `turn`, one line comes before it per target with a rule whose
  *              check stands (a `covers:` line, its check file and valid rule file there, no
@@ -224,6 +230,7 @@
  *                                  answer, with the reason, and `no reason given:
  *                                  <path>` per rule file of a target that no line
  *                                  of this section or the two before it names
+ *                Checks left with no rule file  `<id>: the check does not load`
  *                Missing notes     each note file absent
  *   cwd    : any directory inside the host project, a git repository.
  *   exit   : 0 done; 3 a rewrite or a request refused; 2 with one `error: rules.sh: ...`

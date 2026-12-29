@@ -44,6 +44,7 @@ function world(files: Record<string, string>, checks: Exported[], over: Partial<
     exists: (path) => path === "/r/.git",
     real: (path) => path,
     text: (path) => texts[path] ?? null,
+    headText: () => null,
     hasRunner: () => true,
     checkedFiles: () => Object.keys(files),
     checkIds: () => checks.map(({ id }) => id),
@@ -121,6 +122,21 @@ describe("gateAnswer", () => {
       assert.equal((await reasonOf(world({ "src/a.ts": "// TODO\n// TODO" }, [todo({ known })]))) !== null, held);
     });
   }
+
+  for (const { head, held } of [
+    { head: "// TODO\n// TODO", held: false },
+    { head: "// TODO", held: true },
+    { head: "", held: true },
+  ]) {
+    it(`${held ? "holds" : "passes"} two violations in a file that held ${JSON.stringify(head)} at HEAD`, async () => {
+      assert.equal((await reasonOf(world({ "src/a.ts": "// TODO\n// TODO" }, [todo()], { headText: () => head }))) !== null, held);
+    });
+  }
+
+  it("tells the coder how many of the violations stood before its change", async () => {
+    const reason = await reasonOf(world({ "src/a.ts": "// TODO\n// TODO" }, [todo()], { headText: () => "// TODO" }));
+    assert.match(reason ?? "", /src\/a\.ts holds 2 violation\(s\), 0 known, 1 there before your change:/);
+  });
 
   it("names each check, its why, the file and the lines with their message under one instruction", async () => {
     const files = { "src/a.ts": "// TODO\n\n// TODO", "src/b.ts": "// TODO" };
@@ -350,7 +366,7 @@ describe("answerWithin", () => {
 });
 
 describe("check-gate.ts", () => {
-  it("holds the coder in a real repository for the violating file alone, not for an ignored file, a symlink or a deleted file", () => {
+  it("holds the coder in a real repository for the violating file alone, not for an old violation, an ignored file, a symlink or a deleted file", () => {
     const dir = tempDir(true);
     try {
       const fields = `why: "a todo is lost", files: ["src/*.ts"], bad: [{ path: "src/a.ts", text: "TODO" }], good: [{ path: "src/a.ts", text: "" }], known: {}`;
@@ -363,13 +379,14 @@ describe("check-gate.ts", () => {
         ".claude/checks/exits.mts": `process.exit(1);\nexport default { ${fields}, check: () => [] };\n`,
         ".claude/checks/late-error.mts": `Promise.reject(new Error("late"));\nexport default { ${fields}, check: () => [] };\n`,
         "src/deleted.ts": "// TODO\n",
+        "src/old.ts": "// TODO\n",
         "outside.txt": "// TODO\n",
       });
       commitAll(dir);
       fs.rmSync(`${dir}/src/deleted.ts`);
-      writeFiles(dir, { "src/bad.ts": "// TODO\n", "src/ignored.ts": "// TODO\n" });
+      writeFiles(dir, { "src/bad.ts": "// TODO\n", "src/old.ts": "// TODO\n// more\n", "src/ignored.ts": "// TODO\n" });
       fs.symlinkSync("../outside.txt", `${dir}/src/link.ts`);
-      const written = ["bad", "ignored", "link", "deleted"].map((name) => `${dir}/src/${name}.ts\n`).join("");
+      const written = ["bad", "old", "ignored", "link", "deleted"].map((name) => `${dir}/src/${name}.ts\n`).join("");
       writeFiles(dir, { ".temp/viber/agent-records/s1/a1": written });
 
       const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
@@ -379,7 +396,7 @@ describe("check-gate.ts", () => {
       const { decision, reason } = JSON.parse(done.stdout);
       assert.equal(decision, "block");
       assert.match(reason, /src\/bad\.ts:1 todo left/);
-      assert.doesNotMatch(reason, /ignored|link|deleted|broken/);
+      assert.doesNotMatch(reason, /src\/old|ignored|link|deleted|broken/);
     } finally {
       removeDir(dir);
     }

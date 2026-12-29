@@ -8,7 +8,7 @@
 import type { Worker } from "node:worker_threads";
 import { hostCheck, matches, newViolations, withOutdated, type FileViolations, type HostCheck, type Outdated } from "../../../scripts/lib/checks.ts";
 import { agentRecordFile, isAbsolutePath, normalPath, relativeTo } from "../../../scripts/lib/session-record.ts";
-import { rootAbove } from "./write-record.ts";
+import { CODER, rootAbove } from "./write-record.ts";
 
 /** The outside world the gate reads, and the one file it writes. */
 export interface GateIo {
@@ -18,6 +18,8 @@ export interface GateIo {
   real(path: string): string | null;
   /** The text of a regular file; null for a missing file, a symlink and anything else. */
   text(path: string): string | null;
+  /** The text of a repo-relative file at HEAD; null when HEAD lacks it. */
+  headText(root: string, path: string): string | null;
   /** True when the runner of the checks is installed in the repository. */
   hasRunner(root: string): boolean;
   /** The files the runner looks at, repo-relative: those git does not ignore. */
@@ -30,13 +32,11 @@ export interface GateIo {
   write(path: string, text: string): void;
 }
 
-/** The violations of one check in the files of the agent. */
+/** The violations of one check in the files of the agent; `atHead` counts those the file held at HEAD, 0 when `known` covers them. */
 export interface CheckViolations {
   check: HostCheck;
-  files: FileViolations[];
+  files: (FileViolations & { atHead: number })[];
 }
-
-const CODER = /^(?:viber:)?(?:task-coder|simple-coder)$/;
 
 /** The one instruction a held coder gets, whichever coder it is: where the `OUTDATED` line goes is a rule of its own prompt. */
 export const HOLD_INSTRUCTION =
@@ -69,8 +69,8 @@ function listed(violated: CheckViolations[], room = Infinity): { list: string; l
     // A heading goes out with the first violation under it that fits, so none stands empty.
     let checkHead = `\n\ncheck ${check.id}\nwhy: ${check.why}`;
     let checkSize = sizeInAnswer(checkHead);
-    for (const { path, known, violations } of files) {
-      let fileHead = `\n${path} holds ${violations.length} violation(s), ${known} known:`;
+    for (const { path, known, atHead, violations } of files) {
+      let fileHead = `\n${path} holds ${violations.length} violation(s), ${known} known${atHead > 0 ? `, ${atHead} there before your change` : ""}:`;
       let fileSize = sizeInAnswer(fileHead);
       for (const { line, message } of violations) {
         const entry = `\n  ${path}:${line} ${message}`;
@@ -172,13 +172,17 @@ async function violatedChecks(root: string, record: string, reported: Set<string
   const texts = new Map<string, string | null>();
   const violated: CheckViolations[] = [];
   for (const check of await soundChecks(root, reported, io, loadLimitMs)) {
-    const files: FileViolations[] = [];
+    const files: CheckViolations["files"] = [];
     try {
       for (const path of paths.filter((each) => matches(check, each))) {
         if (!texts.has(path)) texts.set(path, io.text(`${root}/${path}`));
         const content = texts.get(path) ?? null;
         const found = content === null ? null : newViolations(check, { path, text: content });
-        if (found !== null) files.push(found);
+        if (found === null) continue;
+        // What stood before the change is not the coder's to repair: it is held only for a number that grew.
+        const old = io.headText(root, path);
+        const atHead = old === null ? 0 : (newViolations(check, { path, text: old })?.violations.length ?? 0);
+        if (found.violations.length > atHead) files.push({ ...found, atHead });
       }
     } catch {
       // A faulty check, what it found in other files included: the final test run reports it.
