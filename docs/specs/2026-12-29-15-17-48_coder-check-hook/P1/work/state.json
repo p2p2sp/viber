@@ -199,7 +199,7 @@
         8
       ],
       "extra": [],
-      "sha": null,
+      "sha": "7ac00e618c1b7d7b65c5e19fb688ca596213e130",
       "fix": null,
       "previous": null,
       "report": "review/T9-2.md",
@@ -211,11 +211,11 @@
       ]
     },
     "10": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         2,
@@ -228,9 +228,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T10-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | which pairs are verified in a build | only those of the checks the writer settled (ruled corrected or removed, or written for a recurring class): every other change of it goes back before the run, so no baseline of old mismatches is kept",
+        "- decision | a pair of which one file is the user's from before the build | neither file is committed, the other one noted `not committed, the other file of its pair is the user's before the run`",
+        "- review | sent | a ## Contracts section"
+      ]
     },
     "11": {
       "state": "todo",

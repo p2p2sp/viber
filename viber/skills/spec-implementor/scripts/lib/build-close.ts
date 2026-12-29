@@ -7,7 +7,7 @@
  * first commits what the tasks left in the tree; the end strips every run of its work files and commits its phase directory where it lies, a run with a held or skipped task too.
  */
 
-import { checkFile, CHECKS_DIR, failingChecks, isOutdated, isProven, keptSentences, outdatedSentences, restoreSentences, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
+import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isOutdated, isProven, keptSentences, outdatedSentences, restoreSentences, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { classesIn, MAX_NEW_CHECKS, namesBuild, recurrencesIn, REGISTER, withClasses, withoutClasses } from "../../../../scripts/lib/findings-register.ts";
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
@@ -656,7 +656,16 @@ const CHECKS_NOTE = "checks.md";
 const CHECKS_BRIEF = "checks-brief.md";
 const CHECKS_FINDINGS = "checks-findings.md";
 
-/** The copy of the checks as they were before the check-writer, never committed; the log of a red run lies beside it. */
+/** Both files of a check: its own and its rule file. */
+const filesOfCheck = (id: string): string[] => [checkFile(id), checkRule(id)];
+
+/** Both files of the check a path belongs to; the path alone when it belongs to none. */
+const pairOf = (path: string): string[] => {
+  const id = checkIdOf(path);
+  return id === null ? [path] : filesOfCheck(id);
+};
+
+/** The copy of the checks and, beside it, of their rule files as they were before the check-writer, never committed; the log of a red run lies beside it. */
 const checksCopy = (ctx: Ctx): string => `${ctx.root}/.temp/viber/${ctx.name}/checks-before`;
 const checksLog = (ctx: Ctx): string => `${ctx.root}/.temp/viber/${ctx.name}/checks-red.log`;
 
@@ -709,7 +718,9 @@ function commitChecks(ctx: Ctx, paths: string[]): void {
 }
 
 /**
- * The return of the check-writer (R17.2). Whatever its word but `STOPPED`, the script runs the checks itself: proven, the
+ * The return of the check-writer (R17.2). A check and its rule file are one: claimed, put back, undone and committed
+ * together. Whatever its word but `STOPPED`, the script runs the checks itself and verifies the pair of each check the
+ * writer settled, a mismatch being red as a failing check is: proven, the
  * rulings stand and its files are committed; red, it is sent back once; red again, its files go back to the copy made
  * before its work, and only a ruling that changed nothing (`kept`) stands. A new check stands only for a class the
  * register holds from another build, at most MAX_NEW_CHECKS of them. With neither a report nor such a check no file of it
@@ -720,15 +731,20 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): v
   const { root, runner } = ctx;
   const copy = checksCopy(ctx);
   const reported = readFiles(ctx, value);
-  const inChecks = (path: string): boolean => path.startsWith(`${CHECKS_DIR}/`);
-  const outside = [...reported.paths.filter((path) => !inChecks(path) && !buildOwn(ctx, path)), ...reported.bad.filter((path) => !path.replaceAll("\\", "/").includes(`${CHECKS_DIR}/`))];
+  const inStep = (path: string): boolean => path.startsWith(`${CHECKS_DIR}/`) || isCheckRule(path);
+  // As the writer named it, absolute perhaps: a file it added and removed again exists nowhere.
+  const namesStep = (raw: string): boolean => {
+    const path = raw.replaceAll("\\", "/");
+    return path.includes(`${CHECKS_DIR}/`) || isCheckRule(path.slice(Math.max(0, path.lastIndexOf(VIBER_DIR))));
+  };
+  const outside = [...reported.paths.filter((path) => !inStep(path) && !buildOwn(ctx, path)), ...reported.bad.filter((raw) => !namesStep(raw))];
   if (outside.length > 0) note(ctx, `- checks | not committed, outside what this step may write | ${outside.join(", ")}`);
-  step.files = [...new Set([...step.files, ...reported.paths.filter(inChecks)])];
+  step.files = [...new Set([...step.files, ...reported.paths.filter(inStep)])];
 
   const reports = unruled(ctx);
   const checksNote = ctx.fs.readText(`${ctx.work}/${CHECKS_NOTE}`) ?? "";
-  // Its files (R14 of the trio, too): recorded since the step was entered, named by a return, or a check it rules on, which it may remove through Bash. A parallel edit of the user is none.
-  const claimed = new Set([...recordedSince(ctx.fs, root, ctx.name, "checks"), ...step.files, ...reports.map(({ check }) => checkFile(check))]);
+  // Its files (R14 of the trio, too): recorded since the step was entered, named by a return, or a check it rules on, which it may remove through Bash; with either file of a pair the other. A parallel edit of the user is none.
+  const claimed = new Set([...recordedSince(ctx.fs, root, ctx.name, "checks"), ...step.files, ...reports.map(({ check }) => checkFile(check))].flatMap(pairOf));
   const mine = (): string[] => runner.changed(root, copy).filter((path) => claimed.has(path));
   const putBack = (paths: string[]): string[] => paths.flatMap((path) => runner.restore(root, copy, path));
 
@@ -745,7 +761,7 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): v
   const standing = recurring.flatMap((each) => ("check" in each && checkFile(each.check) !== RUNNER && ctx.fs.exists(`${root}/${checkFile(each.check)}`) ? [each] : []));
   // The copy tells a new check, not the word of the note: one an interrupted try of the writer left is new too.
   const created = [...new Set(standing.map(({ check }) => check).filter((id) => !ctx.fs.exists(`${copy}/${id}.mts`)))];
-  for (const id of created) claimed.add(checkFile(id));
+  for (const path of created.flatMap(filesOfCheck)) claimed.add(path);
   const added = created.slice(0, MAX_NEW_CHECKS);
   const over = created.slice(MAX_NEW_CHECKS);
   // Noted now: after a red run the second return finds the file gone.
@@ -754,22 +770,26 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): v
   // A ruling the tree contradicts is none.
   const rulings = new Map([...rulingsIn(checksNote)].filter(([id, { kind }]) => ctx.fs.exists(`${root}/${checkFile(id)}`) === (kind !== "removed")));
   const kindOf = (id: string): string | undefined => rulings.get(id)?.kind;
-  // A check it changed without ruling so, one it says it kept included, or added for no class that recurs goes back before the run; so does the runner, which proves nothing once changed.
-  const settled = [...reports.map(({ check }) => check).filter((id) => kindOf(id) === "corrected" || kindOf(id) === "removed"), ...added].map(checkFile);
+  // A check, or its rule file, it changed without ruling so, one it says it kept included, or added for no class that recurs goes back before the run; so does the runner, which proves nothing once changed.
+  const settledIds = [...reports.map(({ check }) => check).filter((id) => kindOf(id) === "corrected" || kindOf(id) === "removed"), ...added];
+  const settled = settledIds.flatMap(filesOfCheck);
   const idle = reports.length === 0 && added.length === 0;
-  const unasked = mine().filter((path) => path !== RUNNER && (idle || (path.endsWith(".mts") && !settled.includes(path))));
+  const unasked = mine().filter((path) => path !== RUNNER && (idle || ((path.endsWith(".mts") || isCheckRule(path)) && !settled.includes(path))));
   // The note was written for the changed text: what is back proves nothing about a class, after a red run neither.
   step.reverted = [...new Set([...(step.reverted ?? []), ...unasked.filter((path) => path.endsWith(".mts") && ctx.fs.exists(`${copy}/${path.slice(CHECKS_DIR.length + 1)}`))])];
   putBack([RUNNER, ...unasked]);
 
   const run = runner.run(root);
-  const failing = failingChecks(run.output);
+  // Only the pairs it settled: a mismatch on any other check stood before it, or went back above.
+  const wrong = runner.mismatches(root, settledIds);
+  const output = `${run.output}${wrong.map((line) => `${line}\n`).join("")}`;
+  const failing = failingChecks(output);
   // A check kept although violated is no red result, nor is one that failed before the writer and is not its to rule on.
   const excused = [...reports.filter(({ check }) => kindOf(check) === "kept").map(({ check }) => check), ...step.failing.filter((id) => !reports.some(({ check }) => check === id))];
-  const proven = idle || isProven(run, excused);
+  const proven = idle || (wrong.length === 0 && isProven(run, excused));
   if (!proven && !step.red) {
     step.red = true;
-    ctx.fs.writeText(checksLog(ctx), run.output);
+    ctx.fs.writeText(checksLog(ctx), output);
     note(ctx, "- checks | red after the check-writer, dispatched once more");
     return sendCheckWriter(ctx, true);
   }
@@ -795,8 +815,11 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): v
   if (files.length > 0) {
     const before = ctx.state.before ?? [];
     const user = files.filter((path) => before.includes(path));
+    // Both files of a pair or neither: one beside a file of the user stays out with it.
+    const beside = files.filter((path) => !before.includes(path) && pairOf(path).some((each) => before.includes(each)));
     if (user.length > 0) note(ctx, `- checks | not committed, the user's file before the run | ${user.join(", ")}`);
-    step.accepted = files.filter((path) => !before.includes(path));
+    if (beside.length > 0) note(ctx, `- checks | not committed, the other file of its pair is the user's before the run | ${beside.join(", ")}`);
+    step.accepted = files.filter((path) => !user.includes(path) && !beside.includes(path));
     commitChecks(ctx, step.accepted);
   }
   enter(ctx, "extensions");

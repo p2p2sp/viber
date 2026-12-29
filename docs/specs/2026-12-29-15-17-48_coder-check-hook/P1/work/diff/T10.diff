@@ -1,0 +1,487 @@
+diff --git a/README.md b/README.md
+index 22622b48..77341055 100644
+--- a/README.md
++++ b/README.md
+@@ -113,7 +113,7 @@ Setup also offers to install the runner of your project's checks, `.claude/check
+ 
+ With the runner installed and `build.checks` on, `/viber:rules` `update` and `rewrite` turn every rule a check can verify into a check at once. A rule loses only the part its check covers, and only after the runner passed and the check stands with its rule file; a rule whose check was refused or undone keeps its text. The report lists the checks with the number of old violations each recorded, the refusals with their reason, the ready linter rules to enable (your linter configuration is never changed) and why each remaining rule is still text. Without the runner, or with `build.checks: false`, the report only proposes checks.
+ 
+-A file `.claude/rules/viber/check-<id>.md` is the rule file of the check `<id>`: it gives the agent the order before it writes code, while the check catches a violation. Its `paths:` equal the check's `files`, and its text is one line of at most 150 bytes with the order alone, no reason. `/viber:rules` adds, corrects and removes a check and its rule file together, and `/viber:rules update` adds the rule file of every existing check that lacks one, the check unchanged (not without the runner or with `build.checks: false`). A script verifies each pair the run touched: a mismatch is corrected once, and when it stays, the changes to checks and rule files are undone and the report says so. `/viber:rules` otherwise never deletes one, on `rewrite` or as a rule whose `paths:` match no file, and does not count it toward the 20000 byte limit of `.claude/rules/viber/`. The `check-` prefix is reserved for these files: a rule of your own named so cannot be adopted.
++A file `.claude/rules/viber/check-<id>.md` is the rule file of the check `<id>`: it gives the agent the order before it writes code, while the check catches a violation. Its `paths:` equal the check's `files`, and its text is one line of at most 150 bytes with the order alone, no reason. `/viber:rules` adds, corrects and removes a check and its rule file together, and `/viber:rules update` adds the rule file of every existing check that lacks one, the check unchanged (not without the runner or with `build.checks: false`). A script verifies each pair the run touched: a mismatch is corrected once, and when it stays, the changes to checks and rule files are undone and the report says so. `/viber:rules` otherwise never deletes one, on `rewrite` or as a rule whose `paths:` match no file, and does not count it toward the 20000 byte limit of `.claude/rules/viber/`. A full path build keeps the pair together too: the check-writer at its end changes both files, a mismatch sends it back once like a failing check, a second one undoes both, and they are committed together or not at all. The `check-` prefix is reserved for these files: a rule of your own named so cannot be adopted.
+ 
+ ## The whole flow
+ 
+diff --git a/tests/fake-ports.ts b/tests/fake-ports.ts
+index b51460cc..d7bef5b3 100644
+--- a/tests/fake-ports.ts
++++ b/tests/fake-ports.ts
+@@ -98,13 +98,25 @@ export function fakeGh(answer: (args: string[]) => Partial<GhDone> = () => ({}))
+   return { calls, run: (_root, args): GhDone => (calls.push(args), { exit: 0, out: "", err: "", ...answer(args) }) };
+ }
+ 
+-/** A runner over the files of `fs`: a check whose text holds `violated` fails, and with a text `broken` of the runner the run names no check. */
++/**
++ * A runner over the files of `fs`: a check whose text holds `violated` fails, and with a text `broken` of the runner the
++ * run names no check. The `files` of a check is the glob after `files: ` in its text, `**` without one.
++ */
+ export function fakeRunner(fs: FakeFs): Runner {
+   const dir = (root: string): string => `${root}/.claude/checks/`;
++  const ruleOf = (id: string): string => `.claude/rules/viber/check-${id}.md`;
+   const below = (at: string): Map<string, string> => new Map([...fs.files].filter(([path]) => path.startsWith(at)).map(([path, text]) => [path.slice(at.length), text]));
++  /** Both files of every check by repo-relative path, those of the tree or of the copy: the copy keeps the rule files beside it. */
++  const pairs = (checks: string, rules: string): Map<string, string> =>
++    new Map([
++      ...[...below(checks)].map(([path, text]): [string, string] => [`.claude/checks/${path}`, text]),
++      ...[...below(rules)].filter(([path]) => /^check-[^/]+\.md$/.test(path)).map(([path, text]): [string, string] => [`.claude/rules/viber/${path}`, text]),
++    ]);
++  const inTree = (root: string): Map<string, string> => pairs(dir(root), `${root}/.claude/rules/viber/`);
++  const inCopy = (copy: string): Map<string, string> => pairs(`${copy}/`, `${copy}-rules/`);
+   const changed = (root: string, copy: string): string[] => {
+-    const [now, old] = [below(dir(root)), below(`${copy}/`)];
+-    return [...new Set([...now.keys(), ...old.keys()])].filter((path) => now.get(path) !== old.get(path)).map((path) => `.claude/checks/${path}`).sort();
++    const [now, old] = [inTree(root), inCopy(copy)];
++    return [...new Set([...now.keys(), ...old.keys()])].filter((path) => now.get(path) !== old.get(path)).sort();
+   };
+   return {
+     run: (root) => {
+@@ -112,14 +124,28 @@ export function fakeRunner(fs: FakeFs): Runner {
+       const failing = [...below(dir(root))].filter(([, text]) => text.includes("violated")).map(([path]) => `check ${path.replace(/\.mts$/, "")} fails\n`);
+       return { green: failing.length === 0, output: failing.join("") };
+     },
++    mismatches: (root, ids) =>
++      [...new Set(ids)].sort().flatMap((id) => {
++        const [check, rule] = [fs.files.get(`${dir(root)}${id}.mts`), fs.files.get(`${root}/${ruleOf(id)}`)];
++        const wrong: string[] = [];
++        if (check === undefined) {
++          if (rule !== undefined) wrong.push("its rule file stands without the check");
++        } else if (rule === undefined) wrong.push("it has no rule file");
++        else {
++          const [, paths, line] = /^---\npaths: (.*)\n---\n(.*)\n$/.exec(rule) ?? [];
++          if (paths !== (/files: (\S+)/.exec(check)?.[1] ?? "**")) wrong.push("the `paths:` differ from its `files`");
++          if (line === undefined || line === "" || Buffer.byteLength(line) > 150) wrong.push("the text must be one line of at most 150 bytes");
++        }
++        return wrong.map((what) => `check ${id} fails: ${what}`);
++      }),
+     save: (root, copy) => {
+-      for (const path of below(`${copy}/`).keys()) fs.files.delete(`${copy}/${path}`);
+-      for (const [path, text] of below(dir(root))) fs.files.set(`${copy}/${path}`, text);
++      for (const path of [...fs.files.keys()]) if (path.startsWith(`${copy}/`) || path.startsWith(`${copy}-rules/`)) fs.files.delete(path);
++      for (const [path, text] of inTree(root)) fs.files.set(path.startsWith(".claude/checks/") ? `${copy}/${path.slice(".claude/checks/".length)}` : `${copy}-rules/${path.slice(".claude/rules/viber/".length)}`, text);
+     },
+     changed,
+     restore: (root, copy, path) => {
+       if (!changed(root, copy).includes(path)) return [];
+-      const old = fs.files.get(`${copy}/${path.slice(".claude/checks/".length)}`);
++      const old = inCopy(copy).get(path);
+       if (old === undefined) fs.files.delete(`${root}/${path}`);
+       else fs.files.set(`${root}/${path}`, old);
+       return [path];
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+index a7e24d48..925f12be 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+@@ -1962,16 +1962,21 @@ describe("the check-writer on the checks reported as outdated", () => {
+   const NOTE = `${WORK}/checks.md`;
+   const YAML = `${ROOT}/.claude/viber.yml`;
+   const at = (path: string): string => `${ROOT}/${path}`;
++  const ruleFile = (id: string): string => `.claude/rules/viber/check-${id}.md`;
++  const FOO_RULE = ruleFile("no-foo");
++  const BAR_RULE = ruleFile("no-bar");
++  /** The text of a rule file; `**` is the `files` of a check of the fake runner that states none. */
++  const ruleText = (line = "Never foo.", paths = "**"): string => `---\npaths: ${paths}\n---\n${line}\n`;
+ 
+-  /** A close whose final test run is awaited, no-foo violated and reported. */
++  /** A close whose final test run is awaited, no-foo violated and reported, its rule file beside it. */
+   function atTests(files: Record<string, string> = {}, before?: string[]) {
+-    const fs = fakeFs({ [at(RUNNER)]: "runner", [at(FOO)]: "violated", ...files });
+-    // Every check that differs from its text of now counts as dirty, as git has it.
++    const fs = fakeFs({ [at(RUNNER)]: "runner", [at(FOO)]: "violated", [at(FOO_RULE)]: ruleText(), ...files });
++    // Every file of a check that differs from its text of now counts as dirty, as git has it.
+     const head = new Map(fs.files);
+     const git = fakeGit([], { [FOO]: 1, [BAR]: 1 });
+     git.dirty = (_root, paths) =>
+       [...new Set([...head.keys(), ...fs.files.keys()])]
+-        .filter((path) => path.startsWith(at(".claude/checks/")) && head.get(path) !== fs.files.get(path))
++        .filter((path) => (path.startsWith(at(".claude/checks/")) || path.startsWith(at(".claude/rules/viber/"))) && head.get(path) !== fs.files.get(path))
+         .map((path) => path.slice(ROOT.length + 1))
+         .filter((path) => paths.some((each) => each === "." || path === each || path.startsWith(`${each}/`)));
+     const ctx = fakeCtx({ fs, git, step: "tests", before, phases: "### P1 - One\n" });
+@@ -1989,9 +1994,9 @@ describe("the check-writer on the checks reported as outdated", () => {
+     return ctx;
+   }
+ 
+-  /** One return of the writer, which left `text` in no-foo (null: removed) and `note` in its note. */
++  /** One return of the writer, which left `text` in no-foo (null: removed with its rule file) and `note` in its note. */
+   function back(ctx: ReturnType<typeof sent>, text: string | null, note: string, word = "DONE", files = "") {
+-    if (text === null) ctx.fs.files.delete(at(FOO));
++    if (text === null) for (const path of [FOO, FOO_RULE]) ctx.fs.files.delete(at(path));
+     else ctx.fs.writeText(at(FOO), text);
+     ctx.fs.writeText(NOTE, note);
+     ctx.out = [];
+@@ -2056,7 +2061,8 @@ describe("the check-writer on the checks reported as outdated", () => {
+     const ctx = sent();
+     back(ctx, null, "- ruled: no-foo | removed | R1 ends the ban\n");
+     assert.ok(renderOutcome(ctx).includes("- checks | removed | no-foo | R1 ends the ban"));
+-    assert.equal(checksCommits(ctx)[0].paths[0], FOO);
++    assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[FOO, FOO_RULE, ...RUN_FILES]]);
++    assert.ok(!ctx.state.close.notes.some((line) => line.includes("outside what this step may write")));
+   });
+ 
+   it("kept although violated: not red, named in END, nothing committed, the phase built", () => {
+@@ -2132,6 +2138,79 @@ describe("the check-writer on the checks reported as outdated", () => {
+     assert.ok(ctx.state.close.notes.includes(`- checks | not committed, the user's file before the run | ${FOO}`));
+   });
+ 
++  describe("a check and its rule file", () => {
++    const CORRECTED = "ruled: no-foo | corrected | known: 0 | a\n";
++    const LONG = `Never ${"o".repeat(145)}`;
++
++    it("a corrected check and its corrected rule file are committed together, neither noted as outside", () => {
++      const ctx = sent();
++      ctx.fs.writeText(at(FOO_RULE), ruleText("Never foo.", "lib/**"));
++      back(ctx, "files: lib/**", CORRECTED, "DONE", `${FOO}, ${FOO_RULE}`);
++      assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[FOO, FOO_RULE, ...RUN_FILES]]);
++      assert.ok(!ctx.state.close.notes.some((line) => line.includes("outside what this step may write")));
++    });
++
++    const wrongs: Array<[string, string | null, RegExp]> = [
++      ["no rule file", null, /^check no-foo fails: it has no rule file/m],
++      ["other `paths:` than its `files`", ruleText("Never foo.", "lib/**"), /^check no-foo fails: the `paths:` differ/m],
++      ["a line of 151 bytes", ruleText(LONG), /^check no-foo fails: the text must be one line/m],
++    ];
++    for (const [name, rule, line] of wrongs) {
++      it(`a corrected check with ${name} on a green runner: sent back once with the mismatch in its log, then committed`, () => {
++        const ctx = sent();
++        if (rule === null) ctx.fs.files.delete(at(FOO_RULE));
++        else ctx.fs.writeText(at(FOO_RULE), rule);
++        back(ctx, "allows foo", CORRECTED);
++        assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:check-writer"]);
++        assert.match(ctx.fs.readText(ctx.out[0].lines[1].slice("red: ".length)) ?? "", line);
++        assert.deepEqual(checksCommits(ctx), []);
++        ctx.fs.writeText(at(FOO_RULE), ruleText("Never foo again."));
++        back(ctx, "allows foo", CORRECTED);
++        assert.equal(ctx.state.close.step, "finalize");
++        assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[FOO, FOO_RULE, ...RUN_FILES]]);
++      });
++    }
++
++    it("a second mismatch puts both files of the pair back and commits neither", () => {
++      const ctx = sent();
++      ctx.fs.writeText(at(FOO_RULE), ruleText(LONG));
++      back(ctx, "allows foo", CORRECTED);
++      back(ctx, "allows foo", CORRECTED);
++      assert.equal(ctx.state.close.step, "finalize");
++      assert.deepEqual([FOO, FOO_RULE].map((path) => ctx.fs.readText(at(path))), ["violated", ruleText()]);
++      assert.deepEqual(checksCommits(ctx), []);
++      assert.ok(renderOutcome(ctx).includes(`the changes of the check-writer undone | ${FOO}, ${FOO_RULE} | failing: no-foo`));
++    });
++
++    it("a mismatch from before the writer on a check it does not settle sends nobody back", () => {
++      const other = sent({ [at(BAR)]: "fine" });
++      back(other, "allows foo", CORRECTED);
++      assert.equal(other.state.close.step, "finalize");
++      const kept = sent({ [at(FOO_RULE)]: ruleText(LONG) });
++      back(kept, "violated", "ruled: no-foo | kept | a\n");
++      assert.equal(kept.state.close.step, "finalize");
++    });
++
++    it("the rule file of a check it may not change goes back with that check, another viber rule it names is not committed", () => {
++      const OTHER = ".claude/rules/viber/lib.md";
++      const ctx = sent({ [at(BAR)]: "fine", [at(BAR_RULE)]: ruleText("Never bar."), [at(OTHER)]: "old" });
++      ctx.fs.writeText(at(BAR), "weaker");
++      ctx.fs.writeText(at(BAR_RULE), ruleText("Bar at will."));
++      ctx.fs.writeText(at(OTHER), "new");
++      back(ctx, "allows foo", CORRECTED, "DONE", `${BAR_RULE}, ${OTHER}`);
++      assert.deepEqual([BAR, BAR_RULE].map((path) => ctx.fs.readText(at(path))), ["fine", ruleText("Never bar.")]);
++      assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[FOO, ...RUN_FILES]]);
++      assert.ok(ctx.state.close.notes.includes(`- checks | not committed, outside what this step may write | ${OTHER}`));
++    });
++
++    it("a check whose rule file the user had changed before the build stays out of the commit with it", () => {
++      const ctx = sent({}, [FOO_RULE]);
++      back(ctx, "allows foo", CORRECTED);
++      assert.deepEqual(checksCommits(ctx), []);
++      assert.ok(ctx.state.close.notes.includes(`- checks | not committed, the other file of its pair is the user's before the run | ${FOO}`));
++    });
++  });
++
+   it("stopped by the user: its files as before, the report left to the user", () => {
+     const ctx = sent();
+     back(ctx, "allows foo", "ruled: no-foo | corrected | known: 0 | a\n", "STOPPED");
+@@ -2272,9 +2351,12 @@ describe("the check-writer on the checks reported as outdated", () => {
+       const checkOf = (id: string): string => `.claude/checks/${id}.mts`;
+       const HELD = ["a", "b", "c"].map((name) => lineOf(name)).join("\n") + "\n";
+ 
+-      /** One return of the writer with the new checks `made` (id to text) in the tree; no-foo is left alone. */
++      /** One return of the writer with the new checks `made` (id to text) in the tree, the rule file of each beside it and not named; no-foo is left alone. */
+       function wrote(ctx: ReturnType<typeof found>, made: Record<string, string>, note: string) {
+-        for (const [id, text] of Object.entries(made)) ctx.fs.writeText(at(checkOf(id)), text);
++        for (const [id, text] of Object.entries(made)) {
++          ctx.fs.writeText(at(checkOf(id)), text);
++          ctx.fs.writeText(at(ruleFile(id)), ruleText());
++        }
+         back(ctx, ctx.fs.readText(at(FOO)), note, "DONE", Object.keys(made).map(checkOf).join(", "));
+       }
+ 
+@@ -2283,7 +2365,7 @@ describe("the check-writer on the checks reported as outdated", () => {
+         wrote(ctx, { "no-a": "fine" }, "class: a | lib/x.ts\nrecurring: a | written | no-a | known: 4\n");
+         assert.equal(ctx.state.close.step, "finalize");
+         assert.equal(registerOf(ctx), `${lineOf("b")}\n${lineOf("c")}\n`);
+-        assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[checkOf("no-a"), REGISTER, ...RUN_FILES]]);
++        assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[checkOf("no-a"), ruleFile("no-a"), REGISTER, ...RUN_FILES]]);
+         assert.ok(renderOutcome(ctx).includes("- checks | written for a recurring problem | no-a | a | old violations: 4"));
+       });
+ 
+@@ -2315,6 +2397,7 @@ describe("the check-writer on the checks reported as outdated", () => {
+         const ctx = foundSent({ [at(REGISTER)]: HELD });
+         wrote(ctx, { "no-a": "fine", "no-b": "fine", "no-c": "fine" }, ["a", "b", "c"].map((name) => `class: ${name} | lib/x.ts\nrecurring: ${name} | written | no-${name} | known: 0\n`).join(""));
+         assert.deepEqual(["no-a", "no-b", "no-c"].map((id) => ctx.fs.readText(at(checkOf(id)))), ["fine", "fine", null]);
++        assert.equal(ctx.fs.readText(at(ruleFile("no-c"))), null);
+         assert.equal(registerOf(ctx), `${lineOf("c")}\n`);
+         assert.ok(renderOutcome(ctx).includes("- checks | no check for a recurring problem | c | no-c taken back"));
+       });
+diff --git a/viber/CLAUDE.build.md b/viber/CLAUDE.build.md
+index 7623014a..79eec63a 100644
+--- a/viber/CLAUDE.build.md
++++ b/viber/CLAUDE.build.md
+@@ -27,6 +27,7 @@
+ - A class with a line of another build recurs: note line `recurring: <class> | written | <id> | known: <n>`, `| covered | <id>`, `| refused | <reason>`, at most 2 new checks a build, the line leaves once the check stands after the run of the checks: `check-writer`, `recurrencesIn`, `withoutClasses`, `MAX_NEW_CHECKS` (`findings-register.ts`), `checksEvent` (`build-close.ts`), header, README.
+ - The step `checks` runs after the memory, rules and QA writers, alone: the script runs the runner on every return, which must see no other writer at work. The checks red before the writer (`close.checks.failing`) are not its fault: without them an old violation would undo every correction.
+ - Its changes are undone from a copy under `.temp/viber/<name>/`, not from HEAD: HEAD lacks the user's uncommitted checks.
++- The rule file of a check it settles, `.claude/rules/viber/check-<id>.md`, is claimed, put back, undone and committed with the check, and a mismatch `check <id> fails: <what>` is red like a failing check: `check-writer`, `mismatches`, `checkIdOf`, `saveChecks` (`scripts/lib/checks.ts`), `Runner` (`ports.ts`), its adapter and `fakeRunner`, `checksEvent` (`build-close.ts`), header, README. Its shape is listed in `CLAUDE.memory.md`.
+ - Whether a failure is old is the coder's judgement, not a proof: "in doubt it is new" is the only guard, keep it.
+ 
+ ## Final test run
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index 826cbd06..0ed2dfc8 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -140,9 +140,10 @@
+  *                      the record id of the last `start`.
+  *            <root>/.temp/viber/<name>/lock/ : held for the length of
+  *                      one call; it names a process, so it is never committed.
+- *            <root>/.temp/viber/<name>/checks-before/, checks-red.log : the copy
+- *                      of .claude/checks/ made before the check-writer and the
+- *                      output of its red run.
++ *            <root>/.temp/viber/<name>/checks-before/, checks-before-rules/,
++ *                      checks-red.log : the copies of .claude/checks/ and of the
++ *                      rule files of checks made before the check-writer, and the
++ *                      output of its red run with the mismatches of its pairs.
+  *            <root>/.temp/viber/<name>/qa-comment.md : the body of the
+  *                      qa comment, removed once gh returned.
+  *            git    : `chore(viber): start <change>/P<n>` on the first `start`,
+@@ -373,7 +374,8 @@
+  *                       and QA writers returned: with a report of a check that
+  *                       exists, .claude/checks/run.test.mts installed and
+  *                       `build.checks` not `false`, the script copies
+- *                       .claude/checks/, runs the checks once to know those red
++ *                       .claude/checks/ and the rule file of each check,
++ *                       .claude/rules/viber/check-<id>.md, runs the checks once to know those red
+  *                       already and sends one `viber:check-writer` (id
+  *                       `checks.<n>`). Its body is `brief: <work>/checks-brief.md`,
+  *                       a file of the lines `root:`, `runner:`, `spec:`,
+@@ -382,21 +384,31 @@
+  *                       <id> | corrected | known: <n> | <reason>`, `ruled: <id> |
+  *                       removed | <reason>` or `ruled: <id> | kept | <reason>`; one
+  *                       the tree contradicts counts as none. Its files are those
+- *                       under .claude/checks/ that differ from the copy and the
++ *                       under .claude/checks/ and the rule files of checks that
++ *                       differ from the copy and the
+  *                       session record holds since the entry of the step, its
+- *                       `FILES:` line names or a report is about. On each return
++ *                       `FILES:` line names or a report is about, with either
++ *                       file of a pair the other. On each return
+  *                       but `STOPPED`, whatever the word, the script puts back
+- *                       the runner and each check of its files not ruled
+- *                       corrected or removed nor written for a problem that
+- *                       recurs (see `recur`), then runs the checks itself. The
++ *                       the runner and both files of each check of its files not
++ *                       ruled corrected or removed nor written for a problem that
++ *                       recurs (see `recur`), then runs the checks itself and
++ *                       verifies the pair of each check left to it: the rule file
++ *                       exists, or is gone with its check, its `paths:` equal the
++ *                       check's `files`, its text is one line of at most 150
++ *                       bytes. The
+  *                       result is red unless every failing check is one it kept
+  *                       or one red before it that no report is about; a red run
+- *                       naming no check is red. Red first: it is sent once more,
++ *                       naming no check is red, and so is a mismatch, on a green
++ *                       runner too, its line `check <id> fails: <what>` in the
++ *                       log. A mismatch on any other check is not looked at. Red first: it is sent once more,
+  *                       its body with the line `red: <log>`. Red again: its files
+  *                       go back to the copy, noted `- checks | red after the
+  *                       correction too, the changes of the check-writer undone |
+  *                       <paths> | failing: <ids>`, and only its `kept` rulings
+- *                       stand. Else its files, none of `before`, are committed.
++ *                       stand. Else its files, none of `before`, are committed,
++ *                       both of a pair or neither: one whose other file is of
++ *                       `before` is noted as not committed.
+  *                       `### Close` notes each ruling: `- checks | corrected |
+  *                       <id> | old violations: <n> | <reason>`, `- checks | removed
+  *                       | <id> | <reason>`, `- checks | kept | <id> | <reason>`
+diff --git a/viber/skills/spec-implementor/scripts/lib/adapters/runner.ts b/viber/skills/spec-implementor/scripts/lib/adapters/runner.ts
+index af6e7ada..34f46b1a 100644
+--- a/viber/skills/spec-implementor/scripts/lib/adapters/runner.ts
++++ b/viber/skills/spec-implementor/scripts/lib/adapters/runner.ts
+@@ -1,10 +1,11 @@
+ /*
+  * runner.ts - the adapter of the Runner port: runs the checks of the host
+- * project in its root, `node --test .claude/checks/run.test.mts`, and copies,
+- * compares and restores their directory (scripts/lib/checks.ts).
++ * project in its root, `node --test .claude/checks/run.test.mts`, verifies each
++ * with its rule file, and copies, compares and restores the files of both
++ * (scripts/lib/checks.ts).
+  */
+ 
+-import { changedChecks, restoreChecks, runChecks, saveChecks } from "../../../../../scripts/lib/checks.ts";
++import { changedChecks, mismatches, restoreChecks, runChecks, saveChecks } from "../../../../../scripts/lib/checks.ts";
+ import type { Runner } from "../ports.ts";
+ 
+-export const checksRunner: Runner = { run: runChecks, save: saveChecks, changed: changedChecks, restore: restoreChecks };
++export const checksRunner: Runner = { run: runChecks, mismatches, save: saveChecks, changed: changedChecks, restore: restoreChecks };
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-close.ts b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+index 3941da76..c95b7cf1 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+@@ -7,7 +7,7 @@
+  * first commits what the tasks left in the tree; the end strips every run of its work files and commits its phase directory where it lies, a run with a held or skipped task too.
+  */
+ 
+-import { checkFile, CHECKS_DIR, failingChecks, isOutdated, isProven, keptSentences, outdatedSentences, restoreSentences, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
++import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isOutdated, isProven, keptSentences, outdatedSentences, restoreSentences, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
+ import { classesIn, MAX_NEW_CHECKS, namesBuild, recurrencesIn, REGISTER, withClasses, withoutClasses } from "../../../../scripts/lib/findings-register.ts";
+ import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
+ import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
+@@ -656,7 +656,16 @@ const CHECKS_NOTE = "checks.md";
+ const CHECKS_BRIEF = "checks-brief.md";
+ const CHECKS_FINDINGS = "checks-findings.md";
+ 
+-/** The copy of the checks as they were before the check-writer, never committed; the log of a red run lies beside it. */
++/** Both files of a check: its own and its rule file. */
++const filesOfCheck = (id: string): string[] => [checkFile(id), checkRule(id)];
++
++/** Both files of the check a path belongs to; the path alone when it belongs to none. */
++const pairOf = (path: string): string[] => {
++  const id = checkIdOf(path);
++  return id === null ? [path] : filesOfCheck(id);
++};
++
++/** The copy of the checks and, beside it, of their rule files as they were before the check-writer, never committed; the log of a red run lies beside it. */
+ const checksCopy = (ctx: Ctx): string => `${ctx.root}/.temp/viber/${ctx.name}/checks-before`;
+ const checksLog = (ctx: Ctx): string => `${ctx.root}/.temp/viber/${ctx.name}/checks-red.log`;
+ 
+@@ -709,7 +718,9 @@ function commitChecks(ctx: Ctx, paths: string[]): void {
+ }
+ 
+ /**
+- * The return of the check-writer (R17.2). Whatever its word but `STOPPED`, the script runs the checks itself: proven, the
++ * The return of the check-writer (R17.2). A check and its rule file are one: claimed, put back, undone and committed
++ * together. Whatever its word but `STOPPED`, the script runs the checks itself and verifies the pair of each check the
++ * writer settled, a mismatch being red as a failing check is: proven, the
+  * rulings stand and its files are committed; red, it is sent back once; red again, its files go back to the copy made
+  * before its work, and only a ruling that changed nothing (`kept`) stands. A new check stands only for a class the
+  * register holds from another build, at most MAX_NEW_CHECKS of them. With neither a report nor such a check no file of it
+@@ -720,15 +731,20 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): v
+   const { root, runner } = ctx;
+   const copy = checksCopy(ctx);
+   const reported = readFiles(ctx, value);
+-  const inChecks = (path: string): boolean => path.startsWith(`${CHECKS_DIR}/`);
+-  const outside = [...reported.paths.filter((path) => !inChecks(path) && !buildOwn(ctx, path)), ...reported.bad.filter((path) => !path.replaceAll("\\", "/").includes(`${CHECKS_DIR}/`))];
++  const inStep = (path: string): boolean => path.startsWith(`${CHECKS_DIR}/`) || isCheckRule(path);
++  // As the writer named it, absolute perhaps: a file it added and removed again exists nowhere.
++  const namesStep = (raw: string): boolean => {
++    const path = raw.replaceAll("\\", "/");
++    return path.includes(`${CHECKS_DIR}/`) || isCheckRule(path.slice(Math.max(0, path.lastIndexOf(VIBER_DIR))));
++  };
++  const outside = [...reported.paths.filter((path) => !inStep(path) && !buildOwn(ctx, path)), ...reported.bad.filter((raw) => !namesStep(raw))];
+   if (outside.length > 0) note(ctx, `- checks | not committed, outside what this step may write | ${outside.join(", ")}`);
+-  step.files = [...new Set([...step.files, ...reported.paths.filter(inChecks)])];
++  step.files = [...new Set([...step.files, ...reported.paths.filter(inStep)])];
+ 
+   const reports = unruled(ctx);
+   const checksNote = ctx.fs.readText(`${ctx.work}/${CHECKS_NOTE}`) ?? "";
+-  // Its files (R14 of the trio, too): recorded since the step was entered, named by a return, or a check it rules on, which it may remove through Bash. A parallel edit of the user is none.
+-  const claimed = new Set([...recordedSince(ctx.fs, root, ctx.name, "checks"), ...step.files, ...reports.map(({ check }) => checkFile(check))]);
++  // Its files (R14 of the trio, too): recorded since the step was entered, named by a return, or a check it rules on, which it may remove through Bash; with either file of a pair the other. A parallel edit of the user is none.
++  const claimed = new Set([...recordedSince(ctx.fs, root, ctx.name, "checks"), ...step.files, ...reports.map(({ check }) => checkFile(check))].flatMap(pairOf));
+   const mine = (): string[] => runner.changed(root, copy).filter((path) => claimed.has(path));
+   const putBack = (paths: string[]): string[] => paths.flatMap((path) => runner.restore(root, copy, path));
+ 
+@@ -745,7 +761,7 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): v
+   const standing = recurring.flatMap((each) => ("check" in each && checkFile(each.check) !== RUNNER && ctx.fs.exists(`${root}/${checkFile(each.check)}`) ? [each] : []));
+   // The copy tells a new check, not the word of the note: one an interrupted try of the writer left is new too.
+   const created = [...new Set(standing.map(({ check }) => check).filter((id) => !ctx.fs.exists(`${copy}/${id}.mts`)))];
+-  for (const id of created) claimed.add(checkFile(id));
++  for (const path of created.flatMap(filesOfCheck)) claimed.add(path);
+   const added = created.slice(0, MAX_NEW_CHECKS);
+   const over = created.slice(MAX_NEW_CHECKS);
+   // Noted now: after a red run the second return finds the file gone.
+@@ -754,22 +770,26 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): v
+   // A ruling the tree contradicts is none.
+   const rulings = new Map([...rulingsIn(checksNote)].filter(([id, { kind }]) => ctx.fs.exists(`${root}/${checkFile(id)}`) === (kind !== "removed")));
+   const kindOf = (id: string): string | undefined => rulings.get(id)?.kind;
+-  // A check it changed without ruling so, one it says it kept included, or added for no class that recurs goes back before the run; so does the runner, which proves nothing once changed.
+-  const settled = [...reports.map(({ check }) => check).filter((id) => kindOf(id) === "corrected" || kindOf(id) === "removed"), ...added].map(checkFile);
++  // A check, or its rule file, it changed without ruling so, one it says it kept included, or added for no class that recurs goes back before the run; so does the runner, which proves nothing once changed.
++  const settledIds = [...reports.map(({ check }) => check).filter((id) => kindOf(id) === "corrected" || kindOf(id) === "removed"), ...added];
++  const settled = settledIds.flatMap(filesOfCheck);
+   const idle = reports.length === 0 && added.length === 0;
+-  const unasked = mine().filter((path) => path !== RUNNER && (idle || (path.endsWith(".mts") && !settled.includes(path))));
++  const unasked = mine().filter((path) => path !== RUNNER && (idle || ((path.endsWith(".mts") || isCheckRule(path)) && !settled.includes(path))));
+   // The note was written for the changed text: what is back proves nothing about a class, after a red run neither.
+   step.reverted = [...new Set([...(step.reverted ?? []), ...unasked.filter((path) => path.endsWith(".mts") && ctx.fs.exists(`${copy}/${path.slice(CHECKS_DIR.length + 1)}`))])];
+   putBack([RUNNER, ...unasked]);
+ 
+   const run = runner.run(root);
+-  const failing = failingChecks(run.output);
++  // Only the pairs it settled: a mismatch on any other check stood before it, or went back above.
++  const wrong = runner.mismatches(root, settledIds);
++  const output = `${run.output}${wrong.map((line) => `${line}\n`).join("")}`;
++  const failing = failingChecks(output);
+   // A check kept although violated is no red result, nor is one that failed before the writer and is not its to rule on.
+   const excused = [...reports.filter(({ check }) => kindOf(check) === "kept").map(({ check }) => check), ...step.failing.filter((id) => !reports.some(({ check }) => check === id))];
+-  const proven = idle || isProven(run, excused);
++  const proven = idle || (wrong.length === 0 && isProven(run, excused));
+   if (!proven && !step.red) {
+     step.red = true;
+-    ctx.fs.writeText(checksLog(ctx), run.output);
++    ctx.fs.writeText(checksLog(ctx), output);
+     note(ctx, "- checks | red after the check-writer, dispatched once more");
+     return sendCheckWriter(ctx, true);
+   }
+@@ -795,8 +815,11 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): v
+   if (files.length > 0) {
+     const before = ctx.state.before ?? [];
+     const user = files.filter((path) => before.includes(path));
++    // Both files of a pair or neither: one beside a file of the user stays out with it.
++    const beside = files.filter((path) => !before.includes(path) && pairOf(path).some((each) => before.includes(each)));
+     if (user.length > 0) note(ctx, `- checks | not committed, the user's file before the run | ${user.join(", ")}`);
+-    step.accepted = files.filter((path) => !before.includes(path));
++    if (beside.length > 0) note(ctx, `- checks | not committed, the other file of its pair is the user's before the run | ${beside.join(", ")}`);
++    step.accepted = files.filter((path) => !user.includes(path) && !beside.includes(path));
+     commitChecks(ctx, step.accepted);
+   }
+   enter(ctx, "extensions");
+diff --git a/viber/skills/spec-implementor/scripts/lib/ports.ts b/viber/skills/spec-implementor/scripts/lib/ports.ts
+index 9873acac..76675b41 100644
+--- a/viber/skills/spec-implementor/scripts/lib/ports.ts
++++ b/viber/skills/spec-implementor/scripts/lib/ports.ts
+@@ -63,13 +63,15 @@ export interface Gh {
+   run(root: string, args: string[]): GhDone;
+ }
+ 
+-/** The checks of the host project, .claude/checks/, and their runner. `copy` is the absolute directory of a copy `save` made; every path given or returned is repo-relative. */
++/** The checks of the host project, .claude/checks/, the rule file of each, .claude/rules/viber/check-<id>.md, and their runner. `copy` is the absolute directory of a copy `save` made; every path given or returned is repo-relative. */
+ export interface Runner {
+   /** Runs every check on the whole repository: `green` is its result, `output` all it printed. */
+   run(root: string): { green: boolean; output: string };
+-  /** Copies the checks directory, the user's uncommitted files included, into `copy`, emptied first. */
++  /** What is wrong between each check of `ids` and its rule file, one line `check <id> fails: <what>` each; none when every pair matches. */
++  mismatches(root: string, ids: string[]): string[];
++  /** Copies the checks directory, the user's uncommitted files included, into `copy` and the rule files of checks beside it, both emptied first. */
+   save(root: string, copy: string): void;
+-  /** The files that differ from the copy, added and deleted ones included; none when the copy is gone. */
++  /** The files of the checks directory and the rule files of checks that differ from the copy, added and deleted ones included; none when the copy is gone. */
+   changed(root: string, copy: string): string[];
+   /** Puts one file back to the copy, one the copy lacks deleted; the paths it changed. */
+   restore(root: string, copy: string, path: string): string[];

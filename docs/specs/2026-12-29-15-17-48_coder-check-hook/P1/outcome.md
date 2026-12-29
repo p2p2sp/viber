@@ -10,8 +10,8 @@
 - T6 - Keep check rule files out of the limits of /viber:rules: done e9a36c2
 - T7 - Keep check rule files out of the rules step of a build: done 0a8173f
 - T8 - Pair each check with its rule file in /viber:rules: done 0a15fe1
-- T9 - Add missing rule files on /viber:rules update: done
-- T10 - Pair each check with its rule file in a Full build: todo
+- T9 - Add missing rule files on /viber:rules update: done 7ac00e6
+- T10 - Pair each check with its rule file in a Full build: done
 - T11 - Pair each check with its rule file in a Simple build: todo
 
 ## Notes
@@ -69,4 +69,10 @@
 
 - decision | the brief line naming a check with no rule file | `no rule file: <id>`, one a check
 - decision | what the writer notes for an added rule file, since its note may hold no other line | `rule file: <id>`, shown in the section Checks of the report
+- review | sent | a ## Contracts section
+
+### T10
+
+- decision | which pairs are verified in a build | only those of the checks the writer settled (ruled corrected or removed, or written for a recurring class): every other change of it goes back before the run, so no baseline of old mismatches is kept
+- decision | a pair of which one file is the user's from before the build | neither file is committed, the other one noted `not committed, the other file of its pair is the user's before the run`
 - review | sent | a ## Contracts section

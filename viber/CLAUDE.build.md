@@ -27,6 +27,7 @@
 - A class with a line of another build recurs: note line `recurring: <class> | written | <id> | known: <n>`, `| covered | <id>`, `| refused | <reason>`, at most 2 new checks a build, the line leaves once the check stands after the run of the checks: `check-writer`, `recurrencesIn`, `withoutClasses`, `MAX_NEW_CHECKS` (`findings-register.ts`), `checksEvent` (`build-close.ts`), header, README.
 - The step `checks` runs after the memory, rules and QA writers, alone: the script runs the runner on every return, which must see no other writer at work. The checks red before the writer (`close.checks.failing`) are not its fault: without them an old violation would undo every correction.
 - Its changes are undone from a copy under `.temp/viber/<name>/`, not from HEAD: HEAD lacks the user's uncommitted checks.
+- The rule file of a check it settles, `.claude/rules/viber/check-<id>.md`, is claimed, put back, undone and committed with the check, and a mismatch `check <id> fails: <what>` is red like a failing check: `check-writer`, `mismatches`, `checkIdOf`, `saveChecks` (`scripts/lib/checks.ts`), `Runner` (`ports.ts`), its adapter and `fakeRunner`, `checksEvent` (`build-close.ts`), header, README. Its shape is listed in `CLAUDE.memory.md`.
 - Whether a failure is old is the coder's judgement, not a proof: "in doubt it is new" is the only guard, keep it.
 
 ## Final test run
