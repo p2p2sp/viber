@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { afterEach, beforeEach, test } from "node:test";
-import { isOutdated, outdatedSentences, restoreChecks, restoreNotes, restoreSentences, restoreToHead, saveChecks, withOutdated } from "../../../viber/scripts/lib/checks.ts";
+import { changedChecks, isOutdated, isProven, outdatedSentences, restoreChecks, restoreNotes, restoreSentences, restoreToHead, rulingsIn, saveChecks, withOutdated } from "../../../viber/scripts/lib/checks.ts";
 import { fakeGit } from "../../fake-ports.ts";
 import { removeDir, tempDir, writeFiles } from "../../temp-repo.ts";
 
@@ -131,4 +131,37 @@ test("the summary of a report holds the name, the reason and a command whose des
   assert.deepEqual(outdatedSentences([{ check: "no-foo", reason: 'R1 orders "foo"' }]), [
     `The check no-foo is outdated and was left as it is (R1 orders "foo"). To settle it, run: /viber:rules check "The check no-foo is outdated, correct or remove it: R1 orders 'foo'"`,
   ]);
+});
+
+test("a copy that is gone changes nothing on a restore", () => {
+  writeFiles(dir, { ".claude/checks/one.mts": "1" });
+
+  assert.deepEqual(changedChecks(dir, `${dir}/gone`), []);
+  assert.deepEqual(restoreChecks(dir, `${dir}/gone`), []);
+  assert.equal(readCheck("one.mts"), "1");
+});
+
+test("the rulings of a note: each kind, the last line of a check standing, a line lacking its reason none", () => {
+  const note = [
+    "ruled: a | corrected | known: 3 | R1 | allows it",
+    "- ruled: `b.mts` | removed | first",
+    "ruled: b | kept | second",
+    "ruled: c | corrected | no count",
+    "ruled: d | kept |",
+    "ruled: e | refused | x",
+    "added: f | known: 0",
+  ].join("\n");
+
+  assert.deepEqual([...rulingsIn(note)], [
+    ["a", { kind: "corrected", known: 3, reason: "R1 | allows it" }],
+    ["b", { kind: "kept", reason: "second" }],
+    ["c", { kind: "corrected", reason: "no count" }],
+  ]);
+});
+
+test("a red run is proven only when it names checks and every one is excused", () => {
+  const red = { green: false, output: "Error: check no-foo fails\nwhy: x\ncheck no-bar fails\n" };
+  assert.equal(isProven(red, ["no-foo", "no-bar"]), true);
+  assert.equal(isProven(red, ["no-foo"]), false);
+  assert.equal(isProven({ green: false, output: "SyntaxError" }, ["no-foo"]), false);
 });

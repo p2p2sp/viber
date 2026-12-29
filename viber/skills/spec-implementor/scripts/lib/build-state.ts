@@ -9,10 +9,11 @@ import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { phasesLine } from "../../../planner/scripts/lib/plan-split.ts";
 import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
-import { outdatedNotes, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
+import { outdatedNotes, RUNNER, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
-import type { Committed, Fs, Gh, Git } from "./ports.ts";
+import { checksOn, configPath } from "./build-config.ts";
+import type { Committed, Fs, Gh, Git, Runner } from "./ports.ts";
 
 export type TaskState = "todo" | "coder" | "review" | "done" | "held" | "skipped";
 
@@ -47,8 +48,8 @@ export interface TaskRun {
   notes: string[];
 }
 
-// `writers` sends the memory, rules and QA writers together. `memory` and `rules` are the steps of a state written before it: resumed as `writers`.
-export type Step = "tasks" | "final-review" | "final-fix" | "tests" | "test-fix" | "test-judge" | "writers" | "memory" | "rules" | "extensions" | "finalize" | "end";
+// `writers` sends the memory, rules and QA writers together, `checks` the check-writer after them. `memory` and `rules` are the steps of a state written before it: resumed as `writers`.
+export type Step = "tasks" | "final-review" | "final-fix" | "tests" | "test-fix" | "test-judge" | "writers" | "memory" | "rules" | "checks" | "extensions" | "finalize" | "end";
 
 export interface Close {
   step: Step;
@@ -73,6 +74,8 @@ export interface Close {
   seen?: string[];
   /** Kept while the judgement of the run after the last repair round is awaited (step `test-judge`): `unseen` the failures sent to judge, `failing` every unjudged Critical line of that run, so a resume, whose start removes the work files, still has them. Absent: none awaited, or a state saved before it. */
   judging?: { unseen: string[]; failing: string[] };
+  /** The step `checks`, from its entry on. Absent: never entered, or a state saved before it. */
+  checks?: ChecksStep;
   /** True when a task is held or skipped: the run is summed up and closed with its phase left unbuilt. */
   partial: boolean;
   /** The Critical findings of the final review, kept until its fix returns. */
@@ -82,6 +85,19 @@ export interface Close {
   notes: string[];
   /** The lines under END. */
   end: string[];
+}
+
+export interface ChecksStep {
+  /** True once the writer was sent back after a red run: a second one undoes its changes. */
+  red: boolean;
+  /** The ids of the checks that failed before the writer's work: one it did not rule on is not its to mend. */
+  failing: string[];
+  /** The files its returns named, repo-relative. */
+  files: string[];
+  /** The files of its proven work, to commit: a call killed in that commit makes it on the resume. */
+  accepted?: string[];
+  /** The files put back after the second red run. */
+  undone?: string[];
 }
 
 export interface State {
@@ -143,6 +159,7 @@ export interface Ctx {
   fs: Fs;
   git: Git;
   gh: Gh;
+  runner: Runner;
   tree: Tree;
 }
 
@@ -266,6 +283,9 @@ export function keepOutdated(ctx: Ctx, file: string): void {
   const reported = withOutdated(ctx.state.outdated ?? [], ctx.fs.readText(`${ctx.work}/${file}`) ?? "");
   if (reported.length > 0) ctx.state.outdated = reported;
 }
+
+/** True when the check-writer rules on this run's reports of outdated checks: there is one, the runner is installed and `build.checks` is on. */
+export const settlesChecks = (ctx: Ctx): boolean => (ctx.state.outdated ?? []).length > 0 && ctx.fs.exists(`${ctx.root}/${RUNNER}`) && checksOn(ctx.fs.readText(configPath(ctx.root)));
 
 /** The outcome's `- tests | ...` lines of the lists a final test run leaves: `notStarted` entries `<command> | <reason>`, `judged` entries `<test> | <kind> | <reason>`. */
 export const testLines = (lists: { notStarted?: string[]; judged?: string[] }): string[] => [

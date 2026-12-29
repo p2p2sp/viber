@@ -11,6 +11,9 @@
 - `red:` and `T<n>.md.red.log`: `build-tasks.ts`, header, `tdd.md`, `task-coder`, `task-reviewer`.
 - A coder's changes under `.claude/checks/` go back to HEAD on its return, bar a file of `before` or a literal `Files` path of any task: `scripts/lib/checks.ts` (exempt test, notes, END sentences), `build-tasks.ts`, `build-close.ts`, header.
 - `OUTDATED | <check id> | <reason>`, a check the ordered change breaks on purpose: written by `task-coder`; read, matched to a violation's test name and worded for END and the outcome by `scripts/lib/checks.ts`; kept by `keepOutdated` (`build-state.ts`) for `build-tasks.ts` and `build-close.ts`; header.
+- `outdated:`, `spec:`, `changes:` in the brief of the check-writer, its note lines `ruled: <id> | corrected | known: <n> | <reason>`, `| removed |`, `| kept |` and its `FILES:` line: `check-writer`, `rulingsIn`, `outdatedNotes`, `keptSentences` (`scripts/lib/checks.ts`), `build-close.ts`, header.
+- The step `checks` runs after the memory, rules and QA writers, alone: the script runs the runner on every return, which must see no other writer at work. The checks red before the writer (`close.checks.failing`) are not its fault: without them an old violation would undo every correction.
+- Its changes are undone from a copy under `.temp/viber/<name>/`, not from HEAD: HEAD lacks the user's uncommitted checks.
 - Whether a failure is old is the coder's judgement, not a proof: "in doubt it is new" is the only guard, keep it.
 
 ## Final test run

@@ -1754,3 +1754,234 @@ describe("a check reported as outdated", () => {
     assert.ok(ctx.state.close.end.includes(SAID));
   });
 });
+
+describe("the check-writer on the checks reported as outdated", () => {
+  const RUNNER = ".claude/checks/run.test.mts";
+  const FOO = ".claude/checks/no-foo.mts";
+  const BAR = ".claude/checks/no-bar.mts";
+  const NOTE = `${WORK}/checks.md`;
+  const YAML = `${ROOT}/.claude/viber.yml`;
+  const at = (path: string): string => `${ROOT}/${path}`;
+
+  /** A close whose final test run is awaited, no-foo violated and reported. */
+  function atTests(files: Record<string, string> = {}, before?: string[]) {
+    const fs = fakeFs({ [at(RUNNER)]: "runner", [at(FOO)]: "violated", ...files });
+    // Every check that differs from its text of now counts as dirty, as git has it.
+    const head = new Map(fs.files);
+    const git = fakeGit([], { [FOO]: 1, [BAR]: 1 });
+    git.dirty = (_root, paths) =>
+      [...new Set([...head.keys(), ...fs.files.keys()])]
+        .filter((path) => path.startsWith(at(".claude/checks/")) && head.get(path) !== fs.files.get(path))
+        .map((path) => path.slice(ROOT.length + 1))
+        .filter((path) => paths.some((each) => each === "." || path === each || path.startsWith(`${each}/`)));
+    const ctx = fakeCtx({ fs, git, step: "tests", before, phases: "### P1 - One\n" });
+    ctx.state.outdated = [{ check: "no-foo", reason: "R1 orders foo" }];
+    ctx.state.close.open = ["tests.1"];
+    ctx.state.close.seq = 1;
+    return ctx;
+  }
+
+  /** The same close with the check-writer awaited. */
+  function sent(files: Record<string, string> = {}, before?: string[]) {
+    const ctx = atTests(files, before);
+    closeEvent(ctx, "tests.1", "PASS", "");
+    assert.equal(ctx.state.close.step, "checks");
+    return ctx;
+  }
+
+  /** One return of the writer, which left `text` in no-foo (null: removed) and `note` in its note. */
+  function back(ctx: ReturnType<typeof sent>, text: string | null, note: string, word = "DONE", files = "") {
+    if (text === null) ctx.fs.files.delete(at(FOO));
+    else ctx.fs.writeText(at(FOO), text);
+    ctx.fs.writeText(NOTE, note);
+    ctx.out = [];
+    closeEvent(ctx, ctx.state.close.open[0], word, files);
+  }
+
+  const checksCommits = (ctx: ReturnType<typeof sent>) => ctx.git.commits.filter((commit) => commit.message === "chore(viber): project checks");
+  const closed = (ctx: ReturnType<typeof sent>): string[] => {
+    closeEvent(ctx, ctx.state.close.open[0], "DONE", "");
+    return ctx.state.close.end;
+  };
+
+  it("is sent after the last of the other writers, with each report in its brief", () => {
+    const ctx = atTests();
+    ctx.git.changesText = "M\tlib/x.ts";
+    closeEvent(ctx, "tests.1", "PASS", "");
+    assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:memory-writer"]);
+    ctx.out = [];
+    closeEvent(ctx, ctx.state.close.open[0], "NONE", "");
+    assert.deepEqual(ctx.out, [{ agent: "viber:check-writer", id: "checks.3", model: "", lines: [`brief: ${WORK}/checks-brief.md`] }]);
+    assert.equal(
+      ctx.fs.readText(`${WORK}/checks-brief.md`),
+      [`root: ${ROOT}`, `runner: ${at(RUNNER)}`, `spec: ${SPEC_DIR}/spec.md`, `changes: ${WORK}/checks-changes.md`, "outdated: no-foo | R1 orders foo", `note: ${NOTE}`, ""].join("\n"),
+    );
+  });
+
+  const unsent: Array<[string, (ctx: ReturnType<typeof atTests>) => void]> = [
+    ["build.checks: false", (ctx) => void ctx.fs.writeText(YAML, "build:\n  checks: false\n")],
+    ["no runner", (ctx) => void ctx.fs.files.delete(at(RUNNER))],
+    ["no report", (ctx) => void delete ctx.state.outdated],
+    ["a report naming no check", (ctx) => void ctx.fs.files.delete(at(FOO))],
+  ];
+  for (const [name, change] of unsent) {
+    it(`${name}: not sent, the finalizer follows`, () => {
+      const ctx = atTests();
+      change(ctx);
+      closeEvent(ctx, "tests.1", "PASS", "");
+      assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
+    });
+  }
+
+  it("a held task: not sent, though the runner is there and the switch on", () => {
+    const ctx = atTests();
+    ctx.state.close = freshClose(0);
+    ctx.tasks = [task(1, "true", "none")];
+    ctx.state.tasks["1"] = { ...freshTask([], 1), state: "held" };
+    closeStep(ctx);
+    assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
+    assert.ok(closed(ctx).some((line) => line.startsWith("The check no-foo is outdated and was left as it is")));
+  });
+
+  it("corrected: the ruling with its old violations in the outcome, one commit of its own, no command in END", () => {
+    const ctx = sent();
+    back(ctx, "allows foo", "ruled: no-foo | corrected | known: 2 | R1 allows foo in lib\n");
+    assert.ok(renderOutcome(ctx).includes("- checks | corrected | no-foo | old violations: 2 | R1 allows foo in lib"));
+    assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[FOO, ...RUN_FILES]]);
+    assert.equal(ctx.state.close.step, "finalize");
+    assert.ok(!closed(ctx).some((line) => line.startsWith("The check no-foo")));
+  });
+
+  it("removed: the ruling in the outcome, the removal committed", () => {
+    const ctx = sent();
+    back(ctx, null, "- ruled: no-foo | removed | R1 ends the ban\n");
+    assert.ok(renderOutcome(ctx).includes("- checks | removed | no-foo | R1 ends the ban"));
+    assert.equal(checksCommits(ctx)[0].paths[0], FOO);
+  });
+
+  it("kept although violated: not red, named in END, nothing committed, the phase built", () => {
+    const ctx = sent();
+    ctx.state.close.tests = "PASS";
+    back(ctx, "violated", "ruled: no-foo | kept | foo still breaks the release\n");
+    assert.equal(ctx.state.close.step, "finalize");
+    assert.ok(renderOutcome(ctx).includes("- checks | kept although violated | no-foo | foo still breaks the release"));
+    assert.deepEqual(checksCommits(ctx), []);
+    const end = closed(ctx);
+    assert.ok(end.includes("The check no-foo was kept although the code violates it (foo still breaks the release)."));
+    assert.match(ctx.fs.readText(PHASES) ?? "", /\(built\)/);
+  });
+
+  it("a red run: sent back once with its log, a green one after it stands", () => {
+    const ctx = sent();
+    back(ctx, "violated still", "ruled: no-foo | corrected | known: 0 | a\n");
+    assert.equal(ctx.state.close.step, "checks");
+    const [, red] = ctx.out[0].lines;
+    assert.match(red, /^red: /);
+    assert.match(ctx.fs.readText(red.slice("red: ".length)) ?? "", /check no-foo fails/);
+    back(ctx, "allows foo", "ruled: no-foo | corrected | known: 0 | b\n");
+    assert.equal(ctx.state.close.step, "finalize");
+    assert.equal(ctx.state.outdated?.[0].ruling?.reason, "b");
+  });
+
+  it("red twice: its files are as before its work, the user's own change of the file included, noted in the outcome and in END, the report left to the user", () => {
+    const ctx = sent({ [at(FOO)]: "violated, the user's version" }, [FOO]);
+    const added = ".claude/checks/data.json";
+    ctx.fs.writeText(at(added), "{}");
+    back(ctx, "violated a", "ruled: no-foo | corrected | known: 0 | a\n", "DONE", added);
+    back(ctx, "violated b", "ruled: no-foo | corrected | known: 0 | a\n");
+    assert.equal(ctx.fs.readText(at(FOO)), "violated, the user's version");
+    assert.equal(ctx.fs.readText(at(added)), null);
+    assert.deepEqual(checksCommits(ctx), []);
+    assert.ok(renderOutcome(ctx).includes(`the changes of the check-writer undone | ${added}, ${FOO} | failing: no-foo`));
+    const end = closed(ctx);
+    assert.ok(end.includes(`The checks failed after the correction of the check-writer too, so its changes were undone: ${added}, ${FOO}.`));
+    assert.ok(end.some((line) => line.startsWith("The check no-foo is outdated and was left as it is")));
+  });
+
+  it("another check red since before the writer is not its fault; one it broke is", () => {
+    const old = sent({ [at(BAR)]: "violated" });
+    back(old, "allows foo", "ruled: no-foo | corrected | known: 0 | a\n");
+    assert.equal(old.state.close.step, "finalize");
+    const broke = sent({ [at(BAR)]: "fine" });
+    broke.fs.writeText(at(BAR), "violated");
+    back(broke, "allows foo", "ruled: no-foo | corrected | known: 0 | a\n");
+    assert.equal(broke.state.close.step, "checks");
+  });
+
+  it("a red run that names no check is red whatever was kept", () => {
+    const ctx = sent({ [at(RUNNER)]: "broken" });
+    back(ctx, "violated", "ruled: no-foo | kept | a\n");
+    assert.equal(ctx.state.close.step, "checks");
+  });
+
+  it("what it changed without ruling so goes back before the run, the runner too", () => {
+    const ctx = sent({ [at(BAR)]: "fine" });
+    ctx.fs.writeText(at(RUNNER), "always green");
+    ctx.fs.writeText(at(BAR), "weaker");
+    back(ctx, "allows foo", "ruled: no-foo | kept | a\n", "DONE", BAR);
+    assert.deepEqual([RUNNER, BAR, FOO].map((path) => ctx.fs.readText(at(path))), ["runner", "fine", "violated"]);
+    assert.equal(ctx.state.outdated?.[0].ruling?.violated, true);
+  });
+
+  it("a file of the user from before the build and one changed beside the writer stay out of the commit", () => {
+    const ctx = sent({ [at(BAR)]: "fine" }, [FOO]);
+    ctx.fs.writeText(at(BAR), "the user's parallel edit");
+    back(ctx, "allows foo", "ruled: no-foo | corrected | known: 0 | a\n");
+    assert.deepEqual(checksCommits(ctx), []);
+    assert.equal(ctx.fs.readText(at(BAR)), "the user's parallel edit");
+    assert.ok(ctx.state.close.notes.includes(`- checks | not committed, the user's file before the run | ${FOO}`));
+  });
+
+  it("stopped by the user: its files as before, the report left to the user", () => {
+    const ctx = sent();
+    back(ctx, "allows foo", "ruled: no-foo | corrected | known: 0 | a\n", "STOPPED");
+    assert.equal(ctx.fs.readText(at(FOO)), "violated");
+    assert.ok(ctx.state.close.notes.includes("- checks | stopped by the user"));
+    assert.equal(ctx.state.outdated?.[0].ruling, undefined);
+    assert.equal(ctx.state.close.step, "finalize");
+  });
+
+  it("resumed after it removed the check: sent again, and a second red run still puts the check back", () => {
+    const ctx = sent();
+    ctx.fs.files.delete(at(FOO));
+    ctx.state.close.open = [];
+    ctx.out = [];
+    closeStep(ctx);
+    assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:check-writer"]);
+    ctx.fs.writeText(at(BAR), "violated");
+    back(ctx, null, "ruled: no-foo | removed | a\n");
+    back(ctx, null, "ruled: no-foo | removed | a\n");
+    assert.equal(ctx.fs.readText(at(FOO)), "violated");
+  });
+
+  it("resumed on another machine, with no copy of the checks: begun anew", () => {
+    const ctx = sent();
+    back(ctx, "violated a", "ruled: no-foo | corrected | known: 0 | a\n");
+    ctx.fs.remove(`${ROOT}/.temp`);
+    ctx.fs.writeText(at(FOO), "violated");
+    ctx.state.close.open = [];
+    ctx.out = [];
+    closeStep(ctx);
+    assert.equal(ctx.out[0].lines.length, 1);
+    assert.equal(ctx.state.close.checks?.red, false);
+  });
+
+  it("resumed after a call that died in the commit: the commit is made, the writer not sent again", () => {
+    const ctx = sent();
+    ctx.fs.writeText(at(FOO), "allows foo");
+    ctx.state.outdated = [{ check: "no-foo", reason: "R1 orders foo", ruling: { kind: "corrected", known: 0, reason: "a" } }];
+    ctx.state.close.checks = { red: false, failing: [], files: [], accepted: [FOO] };
+    ctx.state.close.open = [];
+    ctx.out = [];
+    closeStep(ctx);
+    assert.equal(checksCommits(ctx).length, 1);
+    assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
+  });
+
+  it("a state saved past the step by an earlier version closes with the command", () => {
+    const ctx = atTests();
+    ctx.state.close.step = "finalize";
+    ctx.state.close.open = ["finalize.1"];
+    assert.ok(closed(ctx).some((line) => line.startsWith("The check no-foo is outdated and was left as it is")));
+  });
+});

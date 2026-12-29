@@ -61,6 +61,7 @@ A check is a file `.claude/checks/<id>.mts`; its `why` says what it guards. It i
 
 - Build the change as ordered and append to `notes:` one line `OUTDATED | <check id> | <reason>`, the reason one sentence naming the `R<n>` or `D<n>` that breaks it and what the check still demands. One line a check.
 - Never change, delete or silence the check, nor bend the code around it: the script puts a changed check back. Only a check `Files` names literally is changed, as the task says, and not reported.
+- Never write a new check either, unless `Files` names it: at the end of the build the check-writer alone writes checks and rules on your reports.
 - The report blocks nothing: a `Verify` red only by violations of reported checks counts as passed; return `STATUS: DONE`.
 - On a fix, with `base:` and with `judge: only` too: a finding whose test name is `check <id> in <path>` of an outdated check gets this line, no repair and no `JUDGED` line.
 

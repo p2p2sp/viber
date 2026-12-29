@@ -36,7 +36,7 @@ Build the plan by relaying between `build.sh` and the agents it names. The scrip
 
 A user message asking to stop names steps or agents, for example `tests`, `T3`, `memory`, `all writers`. Act on it before anything else:
 
-- A running agent is one dispatched whose call is not yet made. It matches when the message names its id (`T3`) or its step (`tests`, `memory`, `rules`, `qa`, `ext.<name>`); `all writers` names `memory`, `rules` and `qa`.
+- A running agent is one dispatched whose call is not yet made. It matches when the message names its id (`T3`) or its step (`tests`, `memory`, `rules`, `qa`, `checks`, `ext.<name>`); `all writers` names `memory`, `rules`, `qa` and `checks`.
 - No running agent matches, or the message names the finalizer: stop nothing; write one line saying nothing was stopped. The wait goes on.
 - A matched agent whose call is not yet made: one `TaskStop` call for each, all in one message; then one call each in turn, `build.sh "<plan>" "<id>" "STOPPED"`, with no `<FILES>`. The blocks each call prints are sent as under Blocks. Its later return, if one comes, gets no call.
 - A matched agent whose call was made: stop nothing; write one line saying its step already finished. The build goes on.
@@ -62,6 +62,7 @@ DISPATCH: <agent type> | id: <id> | model: <model>
 - Set `model` only on a block that carries `| model:`.
 - A `memory` block carrying a `take off: <n> bytes` line is the memory writer's second try, a `rules` block carrying a `take off: <n> bytes` line is the rules writer's second try, a `rules` block's `rules notes: <path>` line names the file the rules writer writes its notes to, and a `qa` block's `out: <dir>` line names the directory the QA writer writes to: it is sent like any other block.
 - The `memory`, `rules` and `qa` blocks of one printout run together: one call for each return as it arrives, a `take off:` block sent while the others still run.
+- A `checks` block sends the check-writer, alone after those three; one with a `red: <path>` line is its second try. Both are sent like any other block.
 - `WAIT`: send nothing; the next return brings the next call.
 - `END`: clear the task list, then write the lines under it in the conversation's language, each path and each phase (`P<n>/P<t>`, with its title) as it is, a `/viber:intent` line verbatim as the last line, nothing added, and stop. A hint (`The branch <name> is ready for a pull request. Run:` and a `/viber:pr-create` line) is relayed the same way: the sentence in the conversation's language with the branch name as it is, the `/viber:pr-create` line verbatim as the last line.
 - Exit 2: clear the task list, then print its stderr line and stop.

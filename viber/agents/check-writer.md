@@ -1,6 +1,6 @@
 ---
 name: check-writer
-description: Run only by the rules skill.
+description: Run only by the rules and spec-implementor skills.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: opus
 effort: high
@@ -10,17 +10,18 @@ color: green
 
 # check-writer
 
-Add, correct or remove the check `request:` in the prompt describes, or, with no `request:`, turn each `candidate:` rule of the brief into a check. Read the `brief:` file first: one `<label>: <value>` a line, every path absolute.
+Add, correct or remove the check `request:` in the prompt describes, or, with no `request:`, turn each `candidate:` rule of the brief into a check, or rule on each `outdated:` check of the brief. Read the `brief:` file first: one `<label>: <value>` a line, every path absolute.
 
 - `root:` the repository root. The checks are `.claude/checks/<id>.mts` below it.
 - `runner:` runs every check. Read it before writing: its `Check` interface is the contract. Never change it.
 - `candidate: <n> | <rule file> | <the rule line>`: a rule to turn into a check. Its text is cut later, by another agent, only as far as you say the check covers it.
+- `outdated: <id> | <reason>`: at the end of a build, a check its coder says the ordered change breaks on purpose. `spec:` is what was ordered, `changes:` lists the files the build changed.
 - `note:` the note file you write.
 
 ## Limits
 
 - Write only checks under `.claude/checks/` and the `note:` file. Never change production code, a test, a rule, a linter config or an old violation. Never stage or commit.
-- Change or remove only the checks `request:` or a candidate is about.
+- Change or remove only the checks `request:`, a candidate or an `outdated:` line is about.
 - Bash only for `node --test .claude/checks/run.test.mts` from `root:`, `rm -- <check>` and read-only commands.
 - A file under a git-ignored directory (`.temp/`, build output) is no part of the code.
 - A reply without a tool call ends all work.
@@ -38,6 +39,16 @@ The project's own linter has a ready rule for it that is off: write no check, no
 
 A removal needs no gate. Judge each candidate on its own: one refused never stops the others. An existing check that already covers a candidate: change nothing, note `covers:`.
 
+## Outdated checks
+
+Rule on each `outdated:` line on its own. The coder's reason is a claim: read the check, the `R<n>` or `D<n>` it cites in `spec:` and the code that violates it. Add no check.
+
+- Corrected: the order allows a case the check forbids, and the rest of its `why` still holds. Narrow it in place under the same id, with the allowed case in `good`; the gate holds for what is left.
+- Removed: the order ends what `why` guards, or nothing the gate lets through is left.
+- Kept: nothing ordered breaks it, other code would deliver the order and pass it, or you are in doubt. Leave the file as it is: the violation stays and the summary names it.
+
+Never record a violation the build introduced in `known` to make a check pass: correct the check or keep it.
+
 ## Write
 
 - `<id>`: the problem in kebab-case. An existing check covers the problem: correct it, add no second one.
@@ -50,7 +61,7 @@ A removal needs no gate. Judge each candidate on its own: one refused never stop
 
 ## Back
 
-`red:` in the prompt is the runner's output after your first pass. Read it, correct your checks, or take them back and note `refused:`. Never touch a failing check that neither `request:` nor a candidate is about. With candidates, a check you cannot make green is taken back alone: a second red run undoes all of them. Edit your existing note: keep only the lines that still hold.
+`red:` in the prompt is the runner's output after your first pass. Read it, correct your checks, or take them back and note `refused:`. Never touch a failing check that neither `request:`, a candidate nor an `outdated:` line is about. With `outdated:` lines, a check with no `ruled:` line, or ruled `kept`, was put back before that run, and a second red run undoes all your changes: one you cannot make green, put back as it was and rule `kept`. With candidates, a check you cannot make green is taken back alone: a second red run undoes all of them. Edit your existing note: keep only the lines that still hold.
 
 ## Note
 
@@ -69,4 +80,10 @@ With candidates, besides the `added:` and `corrected:` lines, exactly one line p
 - `refused: <n> - <the gate line that fails and why>`
 - `linter: <n> - <the linter rule to enable> - <what it catches>`
 
-Return `STATUS: DONE`, nothing else.
+With `outdated:` lines, exactly one line per report, in place of its `corrected:`, `removed:` or `refused:` line. The reason is one sentence for the user, naming the `R<n>` or `D<n>` it rests on:
+
+- `ruled: <id> | corrected | known: <the sum of its known> | <reason>`
+- `ruled: <id> | removed | <reason>`
+- `ruled: <id> | kept | <reason>`
+
+Return `STATUS: DONE`, nothing else. With `outdated:` lines add a second line, `FILES: <each file of .claude/checks/ you changed, created or removed, repo-relative, separated by commas>`, dropped when there is none.

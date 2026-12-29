@@ -7,7 +7,7 @@
 
 import { FINAL_TEST_RUN } from "../../../../scripts/lib/final-test-run.ts";
 import { configPath, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
-import { runOf, type Ctx, type Step } from "./build-state.ts";
+import { runOf, settlesChecks, type Ctx, type Step } from "./build-state.ts";
 
 // The close steps in run order. A fix step belongs to the check it repairs. The writers of one step have an entry each, told by the prefix of their ids.
 const CLOSE: Array<{ subject: string; steps: Step[]; id?: string }> = [
@@ -16,6 +16,7 @@ const CLOSE: Array<{ subject: string; steps: Step[]; id?: string }> = [
   { subject: "Update project memory", steps: ["writers"], id: "memory." },
   { subject: "Update project rules", steps: ["writers"], id: "rules." },
   { subject: "Write QA scenarios", steps: ["writers"], id: "qa." },
+  { subject: "Settle outdated checks", steps: ["checks"] },
   { subject: "Run extensions", steps: ["extensions"] },
   { subject: "Finalize", steps: ["finalize"] },
 ];
@@ -40,6 +41,7 @@ export function listOf(ctx: Ctx): string[] {
   CLOSE.forEach((entry, index) => {
     if (entry.subject === "Update project rules" && !rules) return;
     if (entry.subject === "Write QA scenarios" && !qa) return;
+    if (entry.subject === "Settle outdated checks" && !settlesChecks(ctx)) return;
     if (entry.subject === "Run extensions" && !extensions) return;
     // A partial run closes on its summary alone: no step before it runs.
     const runs = !close.partial || index === CLOSE.length - 1;

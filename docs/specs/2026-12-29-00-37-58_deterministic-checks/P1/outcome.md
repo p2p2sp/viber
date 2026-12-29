@@ -15,8 +15,8 @@
 - T11 - Restore a coder's changes to checks in the Direct flow: done 418858b
 - T12 - Report an outdated check in the Full flow: done 0801f85
 - T13 - Report an outdated check in the Simple flow: done 2493a39
-- T14 - Report an outdated check in the Direct flow: done
-- T15 - Let the check-writer settle outdated checks in Full builds: review
+- T14 - Report an outdated check in the Direct flow: done 8b5afe6
+- T15 - Let the check-writer settle outdated checks in Full builds: done
 - T16 - Let the check-writer settle outdated checks in Simple builds: todo
 - T17 - Record recurring problems of Full builds in a register: todo
 - T18 - Write a check when a problem recurs in a Full build: todo

@@ -1,6 +1,6 @@
 /*
- * ports.ts - the outside world as the build core sees it: a file system, git
- * and gh. The core imports these types only; an adapter implements each against
+ * ports.ts - the outside world as the build core sees it: a file system, git,
+ * gh and the runner of the checks. The core imports these types only; an adapter implements each against
  * the real dependency. The project tree is the planner's Tree port.
  */
 
@@ -61,4 +61,16 @@ export interface GhDone {
 export interface Gh {
   /** Runs `gh <args>` in root, its standard input closed. */
   run(root: string, args: string[]): GhDone;
+}
+
+/** The checks of the host project, .claude/checks/, and their runner. `copy` is the absolute directory of a copy `save` made; every path given or returned is repo-relative. */
+export interface Runner {
+  /** Runs every check on the whole repository: `green` is its result, `output` all it printed. */
+  run(root: string): { green: boolean; output: string };
+  /** Copies the checks directory, the user's uncommitted files included, into `copy`, emptied first. */
+  save(root: string, copy: string): void;
+  /** The files that differ from the copy, added and deleted ones included; none when the copy is gone. */
+  changed(root: string, copy: string): string[];
+  /** Puts one file back to the copy, one the copy lacks deleted; the paths it changed. */
+  restore(root: string, copy: string, path: string): string[];
 }

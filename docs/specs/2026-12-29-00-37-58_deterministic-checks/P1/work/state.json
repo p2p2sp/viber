@@ -332,7 +332,7 @@
         13
       ],
       "extra": [],
-      "sha": null,
+      "sha": "8b5afe69620dd263e475e95dd5d4105916da7bb6",
       "fix": null,
       "previous": null,
       "report": "review/T14-2.md",
@@ -343,12 +343,12 @@
       ]
     },
     "15": {
-      "state": "review",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 2,
-      "open": "T15.review.2",
+      "open": null,
       "after": [
         2,
         3,

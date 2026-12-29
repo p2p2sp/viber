@@ -2,8 +2,9 @@
  * checks.ts - the checks of the host project, .claude/checks/, from outside:
  * whether their runner is installed, one run of it, a copy of the directory
  * and the way back to that copy, the way back to HEAD of what a coder of a
- * build changed there, and a coder's reports of outdated checks. The copy never
- * asks git: it holds the user's uncommitted and git-ignored files too.
+ * build changed there, a coder's reports of outdated checks and the rulings of
+ * the check-writer on them. The copy never asks git: it holds the user's
+ * uncommitted and git-ignored files too.
  */
 
 import { spawnSync } from "node:child_process";
@@ -60,12 +61,26 @@ export function saveChecks(root: string, to: string): void {
   for (const path of entries(`${root}/${CHECKS_DIR}`)) copy(`${root}/${CHECKS_DIR}/${path}`, `${to}/${path}`);
 }
 
-/** Puts the files of the checks directory back to the copy of saveChecks, a file absent from it deleted; the paths it changed, sorted. `only` limits it to one path. */
-export function restoreChecks(root: string, from: string, only?: string): string[] {
+/** The files of the checks directory against the copy of saveChecks, relative to it: `added` the copy lacks, `lost` are gone or differ. A copy that is gone tells nothing: none. */
+function compare(root: string, from: string): { added: string[]; lost: string[] } {
+  if (!fs.existsSync(from)) return { added: [], lost: [] };
   const kept = entries(from);
   const now = entries(`${root}/${CHECKS_DIR}`);
-  const added = now.filter((path) => !kept.includes(path));
-  const lost = kept.filter((path) => !now.includes(path) || !same(`${from}/${path}`, `${root}/${CHECKS_DIR}/${path}`));
+  return {
+    added: now.filter((path) => !kept.includes(path)),
+    lost: kept.filter((path) => !now.includes(path) || !same(`${from}/${path}`, `${root}/${CHECKS_DIR}/${path}`)),
+  };
+}
+
+/** The files of the checks directory that differ from the copy of saveChecks, added and deleted ones included, sorted. */
+export function changedChecks(root: string, from: string): string[] {
+  const { added, lost } = compare(root, from);
+  return [...added, ...lost].map((path) => `${CHECKS_DIR}/${path}`).sort();
+}
+
+/** Puts the files of the checks directory back to the copy of saveChecks, a file absent from it deleted; the paths it changed, sorted. `only` limits it to one path. */
+export function restoreChecks(root: string, from: string, only?: string): string[] {
+  const { added, lost } = compare(root, from);
   const changed = [...added, ...lost].filter((path) => only === undefined || `${CHECKS_DIR}/${path}` === only);
   // The deletions come first: an added file may stand where a kept one needs a directory.
   for (const path of changed) {
@@ -109,7 +124,21 @@ export interface Outdated {
   /** The check's id, its file name without `.mts`. */
   check: string;
   reason: string;
+  /** What the check-writer decided at the end of the build. Absent: it has not ruled, or no longer stands by it (its change was undone). */
+  ruling?: Ruling;
 }
+
+export interface Ruling {
+  kind: "corrected" | "removed" | "kept";
+  reason: string;
+  /** The old violations a corrected check records in `known`. Absent: another kind, or the writer did not say. */
+  known?: number;
+  /** True for a kept check the repository violates. */
+  violated?: boolean;
+}
+
+/** The file of a check. */
+export const checkFile = (id: string): string => `${CHECKS_DIR}/${id}.mts`;
 
 // The id as a coder may write it: bare, quoted, as the path of its file or as the test name `check <id> in <path>`.
 const OUTDATED = /^\s*(?:-\s*)?OUTDATED\s*\|\s*[`'"]?(?:check\s+)?(?:[^\s|]*[\\/])?(\w[\w.-]*?)(?:\.mts)?[`'"]?(?:\s+in\s[^|]*)?\s*\|\s*(.*\S)/;
@@ -130,9 +159,50 @@ export const isOutdated = (test: string, reported: Outdated[]): boolean => repor
 /** The command that settles a report no check-writer rules on, its description filled in: one pair of quotes, so none inside. */
 const settleCommand = ({ check, reason }: Outdated): string => `/viber:rules check "The check ${check} is outdated, correct or remove it: ${reason.replaceAll('"', "'")}"`;
 
-/** The END sentence of each report no check-writer rules on. */
-export const outdatedSentences = (reported: Outdated[]): string[] =>
-  reported.map((each) => `The check ${each.check} is outdated and was left as it is (${each.reason}). To settle it, run: ${settleCommand(each)}`);
+const RULED = /^\s*(?:[-*]\s+)?ruled:\s*[`'"]?(\w[\w.-]*?)(?:\.mts)?[`'"]?\s*\|\s*(?:corrected\s*\|\s*(?:known:\s*(\d+)\s*\|\s*)?|(removed|kept)\s*\|\s*)(.*\S)/;
 
-/** The outcome notes of the same reports. */
-export const outdatedNotes = (reported: Outdated[]): string[] => reported.map((each) => `- checks | outdated, left as it is | ${each.check} | ${each.reason} | ${settleCommand(each)}`);
+/** The `ruled:` lines of the check-writer's note by check id: `<id> | corrected | known: <n> | <reason>`, `<id> | removed | <reason>`, `<id> | kept | <reason>`. The last line of a check stands. */
+export function rulingsIn(note: string): Map<string, Ruling> {
+  const out = new Map<string, Ruling>();
+  for (const line of note.split(/\r?\n/)) {
+    const found = RULED.exec(line);
+    if (found === null) continue;
+    const [, id, known, kind, reason] = found;
+    out.set(id, { kind: (kind as "removed" | "kept" | undefined) ?? "corrected", reason, ...(known === undefined ? {} : { known: Number(known) }) });
+  }
+  return out;
+}
+
+/** The ids of the checks that failed in the output of a run, each once. */
+export const failingChecks = (output: string): string[] => [...new Set([...output.matchAll(/\bcheck (\S+) fails\b/g)].map((found) => found[1]))];
+
+/** True when a run proves the check-writer's work: green, or red by checks of `excused` alone. A red run that names no check proves nothing. */
+export function isProven(run: { green: boolean; output: string }, excused: string[]): boolean {
+  const failing = failingChecks(run.output);
+  return run.green || (failing.length > 0 && failing.every((id) => excused.includes(id)));
+}
+
+const listed = (paths: string[]): string => (paths.length === 0 ? "none" : paths.join(", "));
+
+/** The outcome note of the check-writer's changes undone after a second red run. */
+export const undoneNote = (paths: string[], failing: string[]): string => `- checks | red after the correction too, the changes of the check-writer undone | ${listed(paths)} | failing: ${failing.length === 0 ? "the runner itself" : failing.join(", ")}`;
+
+/** The END sentence of the same. */
+export const undoneSentence = (paths: string[]): string => `The checks failed after the correction of the check-writer too, so its changes were undone: ${listed(paths)}.`;
+
+/** The END sentence of each check the writer kept although it is violated. */
+export const keptSentences = (reported: Outdated[]): string[] =>
+  reported.flatMap(({ check, ruling }) => (ruling?.kind === "kept" && ruling.violated ? [`The check ${check} was kept although the code violates it (${ruling.reason}).`] : []));
+
+/** The END sentence of each report no check-writer ruled on. */
+export const outdatedSentences = (reported: Outdated[]): string[] =>
+  reported.filter((each) => each.ruling === undefined).map((each) => `The check ${each.check} is outdated and was left as it is (${each.reason}). To settle it, run: ${settleCommand(each)}`);
+
+/** The outcome note of each report: the ruling with its reason, else what outdatedSentences says. */
+export const outdatedNotes = (reported: Outdated[]): string[] =>
+  reported.map((each) => {
+    const { check, reason, ruling } = each;
+    if (ruling === undefined) return `- checks | outdated, left as it is | ${check} | ${reason} | ${settleCommand(each)}`;
+    if (ruling.kind === "corrected") return `- checks | corrected | ${check} | old violations: ${ruling.known ?? "not stated"} | ${ruling.reason}`;
+    return `- checks | ${ruling.kind}${ruling.violated ? " although violated" : ""} | ${check} | ${ruling.reason}`;
+  });

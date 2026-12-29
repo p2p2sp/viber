@@ -1,10 +1,10 @@
 /*
  * fake-ports.ts - in-memory ports for the lib/ modules of the build: a file
  * system held in a map, git answering from a list of dirty paths and a map of
- * HEAD sizes, gh recording its calls. Every call that writes is recorded.
+ * HEAD sizes, gh recording its calls, a runner of checks over the file system. Every call that writes is recorded.
  */
 
-import type { Committed, Fs, Gh, GhDone, Git } from "../viber/skills/spec-implementor/scripts/lib/ports.ts";
+import type { Committed, Fs, Gh, GhDone, Git, Runner } from "../viber/skills/spec-implementor/scripts/lib/ports.ts";
 import { freshClose, type Ctx, type State } from "../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 
 export interface FakeFs extends Fs {
@@ -98,6 +98,35 @@ export function fakeGh(answer: (args: string[]) => Partial<GhDone> = () => ({}))
   return { calls, run: (_root, args): GhDone => (calls.push(args), { exit: 0, out: "", err: "", ...answer(args) }) };
 }
 
+/** A runner over the files of `fs`: a check whose text holds `violated` fails, and with a text `broken` of the runner the run names no check. */
+export function fakeRunner(fs: FakeFs): Runner {
+  const dir = (root: string): string => `${root}/.claude/checks/`;
+  const below = (at: string): Map<string, string> => new Map([...fs.files].filter(([path]) => path.startsWith(at)).map(([path, text]) => [path.slice(at.length), text]));
+  const changed = (root: string, copy: string): string[] => {
+    const [now, old] = [below(dir(root)), below(`${copy}/`)];
+    return [...new Set([...now.keys(), ...old.keys()])].filter((path) => now.get(path) !== old.get(path)).map((path) => `.claude/checks/${path}`).sort();
+  };
+  return {
+    run: (root) => {
+      if (fs.files.get(`${dir(root)}run.test.mts`) === "broken") return { green: false, output: "SyntaxError\n" };
+      const failing = [...below(dir(root))].filter(([, text]) => text.includes("violated")).map(([path]) => `check ${path.replace(/\.mts$/, "")} fails\n`);
+      return { green: failing.length === 0, output: failing.join("") };
+    },
+    save: (root, copy) => {
+      for (const path of below(`${copy}/`).keys()) fs.files.delete(`${copy}/${path}`);
+      for (const [path, text] of below(dir(root))) fs.files.set(`${copy}/${path}`, text);
+    },
+    changed,
+    restore: (root, copy, path) => {
+      if (!changed(root, copy).includes(path)) return [];
+      const old = fs.files.get(`${copy}/${path.slice(".claude/checks/".length)}`);
+      if (old === undefined) fs.files.delete(`${root}/${path}`);
+      else fs.files.set(`${root}/${path}`, old);
+      return [path];
+    },
+  };
+}
+
 export const ROOT = "/r";
 /** The change the run belongs to, under docs/specs/. */
 export const CHANGE = "run1";
@@ -141,6 +170,7 @@ export function fakeCtx(
     fs,
     git: opts.git ?? fakeGit(),
     gh: fakeGh(),
+    runner: fakeRunner(fs),
     tree: { root: () => ROOT, files: () => opts.files ?? [] },
   };
 }

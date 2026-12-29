@@ -70,8 +70,8 @@
  *   reads  : the plan, the spec its `Spec:` line names, the phases file
  *            its `Phases: <path>` line names (absolute, or relative to the
  *            project root; none: a change never split), the tree,
- *            .claude/viber.yml (`build.rules`, `build.qa` and
- *            `build.extensions` only) and the files the agents wrote under
+ *            .claude/viber.yml (`build.rules`, `build.qa`,
+ *            `build.checks` and `build.extensions` only) and the files the agents wrote under
  *            <work>.
  *   writes : <spec dir> is the directory of the spec, the run directory: the
  *            phase directory docs/<specifications>/<change>/P<n>[-<k>] of its
@@ -120,6 +120,8 @@
  *            <work>/changes.md, facts.md : the inputs of the close agents;
  *                      memory-changes.md, rules-changes.md, qa-changes.md : the
  *                      change list of each writer of the trio.
+ *            <work>/checks-brief.md, checks-changes.md : the inputs of the
+ *                      check-writer, checks.md its note (see `outdated`).
  *            docs/adr/<name>       : on `start`, each file an `ADR:` line of
  *                      the plan names (repo-relative or absolute) is moved
  *                      here under its own name, a record of that name
@@ -130,6 +132,9 @@
  *                      the record id of the last `start`.
  *            <root>/.temp/viber/<name>/lock/ : held for the length of
  *                      one call; it names a process, so it is never committed.
+ *            <root>/.temp/viber/<name>/checks-before/, checks-red.log : the copy
+ *                      of .claude/checks/ made before the check-writer and the
+ *                      output of its red run.
  *            <root>/.temp/viber/<name>/qa-comment.md : the body of the
  *                      qa comment, removed once gh returned.
  *            git    : `chore(viber): start <change>/P<n>` on the first `start`,
@@ -180,7 +185,8 @@
  *                      `fix(viber): final review`,
  *                      `fix(viber): post-test repair`, `docs(viber):
  *                      project memory`, `docs(viber): project rules`,
- *                      `docs(viber): qa scenarios` and
+ *                      `docs(viber): qa scenarios`,
+ *                      `chore(viber): project checks` and
  *                      `chore(viber): extension <name>` at the close, each
  *                      only when its agent changed a
  *                      file; then `chore(viber): close <change>/P<n>`. When <spec dir>
@@ -191,6 +197,7 @@
  *                      a task's notes, blocked, diff, review and fix files, the
  *                      fix coder's report, fix, notes and blocked files, the
  *                      memory writer's suggest.md, the rules writer's rules.md,
+ *                      the check-writer's checks.md,
  *                      each writer's own change list, an extension's
  *                      ext/<name>; never the work of another agent in flight.
  *                      The qa commit takes of <spec dir> beyond those only the
@@ -220,7 +227,8 @@
  *            `pending`), or a close step: `Final review`, `Final
  *            test run`, `Update project memory`, `Update project rules` (not
  *            with `build.rules: false`), `Write QA scenarios` (only with
- *            `build.qa: true`), `Run extensions` (only with a
+ *            `build.qa: true`), `Settle outdated checks` (only with a report,
+ *            the runner installed and `build.checks` on), `Run extensions` (only with a
  *            `build.extensions` step), `Finalize`. The three writers' entries
  *            turn `in_progress` together, each `completed` on the last return
  *            of its own writer.
@@ -237,8 +245,12 @@
  *            `The user stopped the tests.` on STOPPED,
  *            `Changes of a coder to checks restored to HEAD: <paths>.` and
  *            `Changes of a coder to checks git could not restore: <paths>.`
- *            (each only with a path, see `checks` below), for each check
- *            reported as outdated `The check <id> is outdated and was left as
+ *            (each only with a path, see `checks` below), `The checks failed
+ *            after the correction of the check-writer too, so its changes were
+ *            undone: <paths or none>.`, for each check it kept although
+ *            violated `The check <id> was kept although the code violates it
+ *            (<reason>).`, for each check reported as outdated it did not rule
+ *            on `The check <id> is outdated and was left as
  *            it is (<reason>). To settle it, run: /viber:rules check "The check
  *            <id> is outdated, correct or remove it: <reason>"` (each `"` of
  *            the reason in the command written as `'`),
@@ -336,12 +348,51 @@
  *                       other failure `tests` is `PASS`: the run is clean, and
  *                       the report is no gap. Reported by a `test-fix` or
  *                       `test-judge` coder that returns another word than
- *                       `DONE`, it leaves `tests` `FAIL` as before. No agent
- *                       rules on the check: it stays as it is, `END` names it
- *                       with the reason and the command (see stdout), with
- *                       `build.checks: false` and with a held or skipped task
- *                       too, and `### Close` notes `- checks | outdated, left as
- *                       it is | <id> | <reason> | <command>`.
+ *                       `DONE`, it leaves `tests` `FAIL` as before. The step
+ *                       `checks` rules on the reports (see `settle`). One no
+ *                       check-writer ruled on stays as it is, `END` names it
+ *                       with the reason and the command (see stdout) and
+ *                       `### Close` notes `- checks | outdated, left as it is |
+ *                       <id> | <reason> | <command>`: with `build.checks:
+ *                       false`, without the runner, with a held or skipped task,
+ *                       and after the writer was stopped or its change undone.
+ *              settle : the step `checks`, once the last of the memory, rules
+ *                       and QA writers returned: with a report of a check that
+ *                       exists, .claude/checks/run.test.mts installed and
+ *                       `build.checks` not `false`, the script copies
+ *                       .claude/checks/, runs the checks once to know those red
+ *                       already and sends one `viber:check-writer` (id
+ *                       `checks.<n>`). Its body is `brief: <work>/checks-brief.md`,
+ *                       a file of the lines `root:`, `runner:`, `spec:`,
+ *                       `changes:`, one `outdated: <id> | <reason>` a report and
+ *                       `note:`. It writes to `note:` one line a report: `ruled:
+ *                       <id> | corrected | known: <n> | <reason>`, `ruled: <id> |
+ *                       removed | <reason>` or `ruled: <id> | kept | <reason>`; one
+ *                       the tree contradicts counts as none. Its files are those
+ *                       under .claude/checks/ that differ from the copy and the
+ *                       session record holds since the entry of the step, its
+ *                       `FILES:` line names or a report is about. On each return
+ *                       but `STOPPED`, whatever the word, the script puts back
+ *                       the runner and each check of its files not ruled
+ *                       corrected or removed, then runs the checks itself. The
+ *                       result is red unless every failing check is one it kept
+ *                       or one red before it that no report is about; a red run
+ *                       naming no check is red. Red first: it is sent once more,
+ *                       its body with the line `red: <log>`. Red again: its files
+ *                       go back to the copy, noted `- checks | red after the
+ *                       correction too, the changes of the check-writer undone |
+ *                       <paths> | failing: <ids>`, and only its `kept` rulings
+ *                       stand. Else its files, none of `before`, are committed.
+ *                       `### Close` notes each ruling: `- checks | corrected |
+ *                       <id> | old violations: <n> | <reason>`, `- checks | removed
+ *                       | <id> | <reason>`, `- checks | kept | <id> | <reason>`
+ *                       (`kept although violated`). `STOPPED` notes `- checks |
+ *                       stopped by the user` and puts its files back. None of
+ *                       these makes the run unclean. State: the optional
+ *                       `ruling` of an entry of `outdated` and the optional
+ *                       `close.checks`. A run resumed in the step sends the
+ *                       writer again, on the same copy when it is still there,
+ *                       and one that died in the commit makes that commit alone.
  *              review : every task but `TDD: none (no-runtime)` is reviewed.
  *                       The report decides, the word only helps: its Critical
  *                       lines holding all five fields become the fix file, and
@@ -377,8 +428,8 @@
  *                       and QA writers together (one printout, their returns in
  *                       any order, told by the id prefix `memory.`, `rules.`,
  *                       `qa.`; the next step waits for the last of them, a
- *                       send-back included), each extension step, the
- *                       finalizer, the end. A run resumed in that step, or
+ *                       send-back included), the check-writer (see `settle`),
+ *                       each extension step, the finalizer, the end. A run resumed in that step, or
  *                       from a state whose close step is `memory` or `rules`,
  *                       sends the trio again. The commit of a fix coder (final
  *                       review, post-test repair) takes the files it reported
@@ -600,9 +651,10 @@ import { projectTree } from "../../planner/scripts/lib/adapters/tree.ts";
 import { nodeFs } from "./lib/adapters/fs.ts";
 import { ghCommand } from "./lib/adapters/gh.ts";
 import { gitCommand } from "./lib/adapters/git.ts";
+import { checksRunner } from "./lib/adapters/runner.ts";
 import { runBuild } from "./lib/build-run.ts";
 
-const result = runBuild(process.argv.slice(2), process.cwd(), { fs: nodeFs, git: gitCommand, gh: ghCommand, tree: projectTree });
+const result = runBuild(process.argv.slice(2), process.cwd(), { fs: nodeFs, git: gitCommand, gh: ghCommand, runner: checksRunner, tree: projectTree });
 process.stdout.write(result.stdout);
 process.stderr.write(result.stderr);
 process.exitCode = result.exit;

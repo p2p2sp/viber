@@ -1,13 +1,13 @@
 /*
  * build-close.ts - the close of a run, entered once no task is in flight and
  * none can start: the final review, the tests, the project memory, the project
- * rules and the QA scenarios together, the host's extensions, the summary,
- * then the end, one step after the other. The close first commits what the
- * tasks left in the tree; the end strips every run of its work files and
- * commits its phase directory where it lies, a run with a held or skipped task too.
+ * rules and the QA scenarios together, the checks reported as outdated, the
+ * host's extensions, the summary, then the end, one step after the other. The
+ * close first commits what the tasks left in the tree; the end strips every run
+ * of its work files and commits its phase directory where it lies, a run with a held or skipped task too.
  */
 
-import { CHECKS_DIR, isOutdated, outdatedSentences, restoreSentences, RUNNER } from "../../../../scripts/lib/checks.ts";
+import { checkFile, CHECKS_DIR, failingChecks, isOutdated, isProven, keptSentences, outdatedSentences, restoreSentences, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import { configPath, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
@@ -18,7 +18,7 @@ import { readFiles, restoreCoderChecks, withoutChecks } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { buildOwn, commitRun, decisionsOf, endLeftLines, GAPS_LINE, inRepo, judgedOf, keepOutdated, leftOf, markBuilt, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, statusOf, testLines, under, UNFINISHED_LINE, type Ctx, type Step } from "./build-state.ts";
+import { buildOwn, commitRun, decisionsOf, endLeftLines, GAPS_LINE, inRepo, judgedOf, keepOutdated, leftOf, markBuilt, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, testLines, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -74,8 +74,8 @@ function changes(ctx: Ctx, file = "changes.md", written: string[] = []): string 
   return list;
 }
 
-// The change list of each writer of the trio: its own work file, so one writer's retry never rewrites another's input.
-const LIST = { memory: "memory-changes.md", rules: "rules-changes.md", qa: "qa-changes.md" };
+// The change list of each writer: its own work file, so one writer's retry never rewrites another's input.
+const LIST = { memory: "memory-changes.md", rules: "rules-changes.md", qa: "qa-changes.md", checks: "checks-changes.md" };
 
 /** A writer held to a limit of net growth: the differences between the memory and the rules writer, as data. */
 interface Limited {
@@ -225,7 +225,8 @@ function end(ctx: Ctx): void {
   if (close.tests === "STOPPED") close.end.push("The user stopped the tests.");
   close.end.push(...resultSentences({ notStarted: close.notStarted, judged: close.judged }));
   close.end.push(...restoreSentences([...ctx.tasks.flatMap((task) => runOf(ctx, task.num).notes), ...close.notes], ctx.git.dirty(ctx.root, [CHECKS_DIR])));
-  close.end.push(...outdatedSentences(ctx.state.outdated ?? []));
+  if (close.checks?.undone !== undefined) close.end.push(undoneSentence(close.checks.undone));
+  close.end.push(...keptSentences(ctx.state.outdated ?? []), ...outdatedSentences(ctx.state.outdated ?? []));
   // Every END closes the session record: the hook then records nothing more for the session. Read before the run's .temp directory goes.
   endRecord(ctx.fs, ctx.root, ctx.name);
   // The files left in the tree, in the three lines of R15; a file no agent of the run wrote leaves the run clean (R16).
@@ -317,7 +318,22 @@ function enter(ctx: Ctx, step: Step): void {
       changes(ctx, LIST.qa);
       send(ctx, "viber:qa-writer", "qa", [spec, `notes: ${work}/notes`, `changes: ${work}/${LIST.qa}`, `out: ${ctx.specDir}`]);
     }
-    if (close.open.length === 0) enter(ctx, "extensions");
+    if (close.open.length === 0) enter(ctx, "checks");
+  } else if (step === "checks") {
+    if (close.checks?.accepted !== undefined) {
+      // A call died in the commit of the proven work: made now, none when it went through.
+      commitChecks(ctx, close.checks.accepted);
+      return enter(ctx, "extensions");
+    }
+    if (!settlesChecks(ctx) || unruled(ctx).length === 0) return enter(ctx, "extensions");
+    if (close.checks === undefined || !ctx.fs.exists(checksCopy(ctx))) {
+      ctx.runner.save(ctx.root, checksCopy(ctx));
+      close.checks = { red: false, failing: failingChecks(ctx.runner.run(ctx.root).output), files: [] };
+      ctx.fs.remove(`${work}/${CHECKS_NOTE}`);
+    }
+    // Resumed with the copy still here: the tree may hold an earlier try, so the copy, the only state before the writer, stays as it is.
+    markRecord(ctx.fs, ctx.root, ctx.name, "checks");
+    sendCheckWriter(ctx, close.checks.red);
   } else if (step === "extensions") {
     const { steps, bad } = extensionSteps(ctx.fs.readText(configPath(ctx.root)));
     if (close.ext === 0 && bad.length > 0) note(ctx, `- extensions | no agent name, not run | ${bad.join(", ")}`);
@@ -368,10 +384,12 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
   const files = coder ? restoreCoderChecks(ctx, close.notes, value) : value;
   if (coder) keepOutdated(ctx, `notes/${close.step}.md`);
 
-  // The trio is recognised by the id: its writers return in any order, and extensions wait for the last.
+  // The trio is recognised by the id: its writers return in any order, and the next step waits for the last.
   if (/^(memory|rules|qa)\./.test(id)) {
     trioEvent(ctx, id, word, files);
-    if (close.open.length === 0) enter(ctx, "extensions");
+    if (close.open.length === 0) enter(ctx, "checks");
+  } else if (close.step === "checks") {
+    checksEvent(ctx, close.checks ?? { red: false, failing: [], files: [] }, word, files);
   } else if (close.step === "final-review") {
     if (word === "STOPPED") {
       // The user stopped the reviewer: whatever its report file holds is ignored, no fix coder is sent.
@@ -543,6 +561,107 @@ function limitedEvent(ctx: Ctx, writer: Limited, word: string, value: string): v
     writer.hook?.(ctx, own.paths);
     commitFiles(ctx, name, writer.message, own, named(writer.notes, LIST[name]), (path) => writer.keep(ctx, path));
   } else if (word !== "NONE") note(ctx, `- ${name} | the writer returned ${word}`);
+}
+
+// The check-writer's note in the work directory: its rulings. Its brief lies beside it.
+const CHECKS_NOTE = "checks.md";
+const CHECKS_BRIEF = "checks-brief.md";
+
+/** The copy of the checks as they were before the check-writer, never committed; the log of a red run lies beside it. */
+const checksCopy = (ctx: Ctx): string => `${ctx.root}/.temp/viber/${ctx.name}/checks-before`;
+const checksLog = (ctx: Ctx): string => `${ctx.root}/.temp/viber/${ctx.name}/checks-red.log`;
+
+/** The reports still to rule on whose check exists, or existed before the writer: an id naming no check, or the runner, is nobody's to settle. */
+const unruled = (ctx: Ctx): Outdated[] =>
+  (ctx.state.outdated ?? []).filter(
+    ({ check, ruling }) =>
+      ruling === undefined && checkFile(check) !== RUNNER && (ctx.fs.exists(`${ctx.root}/${checkFile(check)}`) || (ctx.state.close.checks !== undefined && ctx.fs.exists(`${checksCopy(ctx)}/${check}.mts`))),
+  );
+
+/** Sends the check-writer; `red` hands it the log of the red run. */
+function sendCheckWriter(ctx: Ctx, red: boolean): void {
+  const { root, work } = ctx;
+  changes(ctx, LIST.checks);
+  const brief = [
+    `root: ${root}`,
+    `runner: ${root}/${RUNNER}`,
+    `spec: ${ctx.specDir}/spec.md`,
+    `changes: ${work}/${LIST.checks}`,
+    ...unruled(ctx).map(({ check, reason }) => `outdated: ${check} | ${reason}`),
+    `note: ${work}/${CHECKS_NOTE}`,
+  ];
+  ctx.fs.writeText(`${work}/${CHECKS_BRIEF}`, `${brief.join("\n")}\n`);
+  send(ctx, "viber:check-writer", "checks", [`brief: ${work}/${CHECKS_BRIEF}`, ...(red ? [`red: ${checksLog(ctx)}`] : [])]);
+}
+
+/** Commits the check-writer's files, none of `before`. */
+function commitChecks(ctx: Ctx, paths: string[]): void {
+  commitFiles(ctx, "checks", "chore(viber): project checks", { paths, bad: [] }, named(CHECKS_NOTE));
+}
+
+/**
+ * The return of the check-writer (R17.2). Whatever its word but `STOPPED`, the script runs the checks itself: proven, the
+ * rulings stand and its files are committed; red, it is sent back once; red again, its files go back to the copy made
+ * before its work, and only a ruling that changed nothing (`kept`) stands.
+ */
+function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): void {
+  const { root, runner } = ctx;
+  const copy = checksCopy(ctx);
+  const reported = readFiles(ctx, value);
+  const inChecks = (path: string): boolean => path.startsWith(`${CHECKS_DIR}/`);
+  const outside = [...reported.paths.filter((path) => !inChecks(path) && !buildOwn(ctx, path)), ...reported.bad.filter((path) => !path.replaceAll("\\", "/").includes(`${CHECKS_DIR}/`))];
+  if (outside.length > 0) note(ctx, `- checks | not committed, outside what this step may write | ${outside.join(", ")}`);
+  step.files = [...new Set([...step.files, ...reported.paths.filter(inChecks)])];
+
+  const reports = unruled(ctx);
+  // Its files (R14 of the trio, too): recorded since the step was entered, named by a return, or a check it rules on, which it may remove through Bash. A parallel edit of the user is none.
+  const claimed = new Set([...recordedSince(ctx.fs, root, ctx.name, "checks"), ...step.files, ...reports.map(({ check }) => checkFile(check))]);
+  const mine = (): string[] => runner.changed(root, copy).filter((path) => claimed.has(path));
+  const putBack = (paths: string[]): string[] => paths.flatMap((path) => runner.restore(root, copy, path));
+
+  if (word === "STOPPED") {
+    note(ctx, "- checks | stopped by the user");
+    putBack(mine());
+    return enter(ctx, "extensions");
+  }
+  if (word !== "DONE") note(ctx, `- checks | the writer returned ${word}`);
+
+  // A ruling the tree contradicts is none.
+  const rulings = new Map([...rulingsIn(ctx.fs.readText(`${ctx.work}/${CHECKS_NOTE}`) ?? "")].filter(([id, { kind }]) => ctx.fs.exists(`${root}/${checkFile(id)}`) === (kind !== "removed")));
+  const kindOf = (id: string): string | undefined => rulings.get(id)?.kind;
+  // A check it changed without ruling so, one it says it kept included, goes back before the run; so does the runner, which proves nothing once changed.
+  const settled = reports.filter(({ check }) => kindOf(check) === "corrected" || kindOf(check) === "removed").map(({ check }) => checkFile(check));
+  putBack([RUNNER, ...mine().filter((path) => path !== RUNNER && path.endsWith(".mts") && !settled.includes(path))]);
+
+  const run = runner.run(root);
+  const failing = failingChecks(run.output);
+  // A check kept although violated is no red result, nor is one that failed before the writer and is not its to rule on.
+  const excused = [...reports.filter(({ check }) => kindOf(check) === "kept").map(({ check }) => check), ...step.failing.filter((id) => !reports.some(({ check }) => check === id))];
+  const proven = isProven(run, excused);
+  if (!proven && !step.red) {
+    step.red = true;
+    ctx.fs.writeText(checksLog(ctx), run.output);
+    note(ctx, "- checks | red after the check-writer, dispatched once more");
+    return sendCheckWriter(ctx, true);
+  }
+  if (!proven) {
+    step.undone = putBack(mine());
+    note(ctx, undoneNote(step.undone, failing.filter((id) => !excused.includes(id))));
+  }
+  for (const report of reports) {
+    const ruling = rulings.get(report.check);
+    if (ruling === undefined || (!proven && ruling.kind !== "kept")) continue;
+    report.ruling = ruling.kind === "kept" && failing.includes(report.check) ? { ...ruling, violated: true } : ruling;
+  }
+  if (proven) {
+    const before = ctx.state.before ?? [];
+    const files = mine();
+    const user = files.filter((path) => before.includes(path));
+    if (user.length > 0) note(ctx, `- checks | not committed, the user's file before the run | ${user.join(", ")}`);
+    step.accepted = files.filter((path) => !before.includes(path));
+    commitChecks(ctx, step.accepted);
+  }
+  enter(ctx, "extensions");
 }
 
 /**

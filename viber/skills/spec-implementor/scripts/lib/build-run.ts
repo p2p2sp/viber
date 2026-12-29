@@ -16,7 +16,7 @@ import { cutTask, MOCKUP, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
 import { buildTimeLine, commitRun, freshClose, freshTask, inRepo, leftOf, phasesRel, rel, runKey, runLabel, save, under, type Ctx, type State } from "./build-state.ts";
 import { dispatchReady, finishCommits, taskEvent, tasksInFlight } from "./build-tasks.ts";
-import type { Fs, Gh, Git } from "./ports.ts";
+import type { Fs, Gh, Git, Runner } from "./ports.ts";
 
 // A call waits this long for the one before it: a commit whose hooks run the linter holds the lock for a while.
 const LOCK_WAIT_MS = 90_000;
@@ -35,6 +35,7 @@ interface Ports {
   fs: Fs;
   git: Git;
   gh: Gh;
+  runner: Runner;
   tree: Tree;
   now?: () => Date;
 }
@@ -65,7 +66,7 @@ function printed(ctx: Ctx, list: string[]): Result {
 
 /** One call of build.ts. Never throws. */
 export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
-  const { fs, git, gh, tree, now = () => new Date() } = ports;
+  const { fs, git, gh, runner, tree, now = () => new Date() } = ports;
   const starting = argv[1] === "start";
   if (starting && argv.length === 2) return refuse("build.sh: start takes the record id: build.sh <plan> start <record-id>");
   if (argv.length < 2 || argv.length > (starting ? 3 : 4) || (!starting && argv.length === 2)) return refuse(USAGE);
@@ -150,6 +151,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       fs,
       git,
       gh,
+      runner,
       tree,
     };
 

@@ -1,6 +1,6 @@
 /*
  * Characterization of the config read of listOf: the close entries follow
- * build.rules, build.qa and build.extensions of .claude/viber.yml.
+ * build.rules, build.qa, build.checks and build.extensions of .claude/viber.yml.
  */
 
 import assert from "node:assert/strict";
@@ -37,5 +37,18 @@ describe("listOf", () => {
       "pending | Run extensions",
       "pending | Finalize",
     ]);
+  });
+
+  it("the settling of outdated checks: listed with a report, the runner and the switch on, only then", () => {
+    const entry = (step: "tests" | "checks", yaml: string, runner: boolean, reported: boolean): string[] => {
+      const ctx = fakeCtx({ fs: fakeFs({ [`${ROOT}/.claude/viber.yml`]: yaml, ...(runner ? { [`${ROOT}/.claude/checks/run.test.mts`]: "" } : {}) }), step });
+      if (reported) ctx.state.outdated = [{ check: "no-foo", reason: "r" }];
+      return listOf(ctx).filter((line) => line.endsWith("| Settle outdated checks"));
+    };
+    assert.deepEqual(entry("tests", "", true, true), ["pending | Settle outdated checks"]);
+    assert.deepEqual(entry("checks", "", true, true), ["in_progress | Settle outdated checks"]);
+    assert.deepEqual(entry("checks", "build:\n  checks: false\n", true, true), []);
+    assert.deepEqual(entry("checks", "", false, true), []);
+    assert.deepEqual(entry("checks", "", true, false), []);
   });
 });
