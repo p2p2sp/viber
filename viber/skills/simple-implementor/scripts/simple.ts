@@ -174,7 +174,8 @@
  *                      directory once empty; a writer's files are restored
  *                      on its second overrun, a `kept` one from its entry
  *                      snapshot (removed when `gone`), any other from HEAD.
- *                      Never a file of `before`.
+ *                      Never a file of `before`. A coder's changes to checks
+ *                      are restored to HEAD (see checks).
  *            <root>/<change>/phases.md : the phases file (see phase),
  *                      written on `start` from the plan's `## Phases`
  *                      section or with the phase of gaps; on the
@@ -197,7 +198,8 @@
  *                      test run, fix or writer (see stopped) and the failures
  *                      not repaired of the report files, whenever a test run
  *                      took place: `- tests | not repaired | <test> | <kind> |
- *                      <reason>` (the lines of the Full flow's outcome).
+ *                      <reason>` (the lines of the Full flow's outcome), and
+ *                      the restored checks (see checks).
  *                      With a mockup copy,
  *                      <dir>/prototype.html is copied beside it as
  *                      prototype.html, a run with a step that did not
@@ -229,7 +231,8 @@
  *                      every awaited coder return so far and of each writer's
  *                      `UPDATED`, each once, `\`
  *                      turned to `/`, a <root>/ prefix cut, paths under .temp/
- *                      dropped. Written on `start` with the plan's `Test:`
+ *                      dropped, and so are the checks no coder may change
+ *                      (see checks). Written on `start` with the plan's `Test:`
  *                      path alone, empty with none.
  *            <dir>/blocked/<key>.md : not written by the script: the file a
  *                      coder appends its reason to on `BLOCKED`. <key> is
@@ -371,6 +374,9 @@
  *              run or of the fix and after the user stopped either:
  *                `Failures not repaired: <test> (<kind>: <reason>); ....`
  *              a run closed at an earlier stage has none;
+ *              `Changes of a coder to checks restored to HEAD: <paths>.` and
+ *              `Changes of a coder to checks git could not restore: <paths>.`
+ *              (each only with a path, on every end, see checks);
  *              `Review findings: <n>, not nit: <m>. Review file: <review
  *              file>` and then `No finding needed a fix.`, `The findings were
  *              fixed, except the nit ones, and the final test run ran once
@@ -523,6 +529,20 @@
  *                       step are handled as ever, the next extension step or
  *                       the finalizer follows the last return, and the run
  *                       closes in full.
+ *              checks : on every return of a coder (a stage, the final test run,
+ *                       the fix), whatever its word, before its commit or a
+ *                       second try, every file under .claude/checks/ that
+ *                       differs from HEAD is restored to it, a new one removed,
+ *                       whoever changed it. Left as they are: a file of
+ *                       `before` and one the plan names by its full path, in a
+ *                       `Files:` line or anywhere in its text (a glob or a
+ *                       directory names none). A restored path is dropped from
+ *                       the FILES of the return. The outcome notes each once
+ *                       under `## Notes`: `- checks | restored to HEAD |
+ *                       <path>`, or `- checks | git could not restore it to
+ *                       HEAD, the change is left in the tree | <path>`; the run
+ *                       goes on, no commit of a coder step takes a refused one,
+ *                       and neither line is a gap.
  *              review : `FOUND` with two numbers records them; `LOST`, any
  *                       other word or a value that is not two numbers is a
  *                       review that gave no numbers: no fix, the writers.
@@ -583,7 +603,8 @@
  *                       covers the paths below it), and those equal to a
  *                       `Files:` entry of a stage sent so far or to the
  *                       `Test:` path (a directory or glob entry names none),
- *                       and the phases file;
+ *                       and the phases file; never a check no coder may
+ *                       change (see checks);
  *                       a run's path an earlier commit did not take rides
  *                       along;
  *                       the next step follows its return, or the `DONE` at

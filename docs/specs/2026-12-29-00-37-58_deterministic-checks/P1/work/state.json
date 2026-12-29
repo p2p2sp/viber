@@ -218,12 +218,12 @@
       ]
     },
     "10": {
-      "state": "review",
+      "state": "done",
       "attempt": 0,
       "round": 1,
       "lost": 0,
       "seq": 4,
-      "open": "T10.review.4",
+      "open": null,
       "after": [
         6,
         8,
@@ -276,7 +276,7 @@
         9
       ],
       "extra": [],
-      "sha": null,
+      "sha": "0801f85fc52209bb267bd638f17c2b55b49ee7ca",
       "fix": null,
       "previous": null,
       "report": "review/T12-2.md",
@@ -332,12 +332,12 @@
       "notes": []
     },
     "15": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T15.coder.1",
       "after": [
         2,
         3,

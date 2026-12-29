@@ -4,6 +4,7 @@
  * lives in the header of ../simple.ts.
  */
 
+import { CHECKS_DIR, isGuarded, restoreNotes, restoreSentences, restoreToHead } from "../../../../scripts/lib/checks.ts";
 import { phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
@@ -162,6 +163,35 @@ function plannedOf(ctx: Ctx, dirty: string[]): string[] {
   return pathsOf(ctx.root, entries.join(",")).filter((path) => dirty.includes(path));
 }
 
+/** The head of the restore notes among `state.notes`: END words them as sentences, the outcome takes them as they are. */
+const CHECKS_NOTE = "- checks | ";
+
+/**
+ * The checks a coder may change: those that differed from HEAD at `start` and those the plan names by their full path,
+ * in a `Files:` line or anywhere in its text (a stage has a `Files:` line only when its files were settled). A glob or a
+ * directory names none. Markdown around the path and a line reference after it (`:12`, `:12-14`, `#L3`) are cut.
+ */
+function exemptChecks(ctx: Ctx): string[] {
+  const words = ctx.text
+    .replaceAll("\\", "/")
+    .split(/[\s,;|()<>"'`*[\]]+/)
+    .map((word) => word.replace(/^_+|[_.:!?]+$/g, "").replace(/(?:(?::\d+(?:-\d+)?)+|#L\d+(?:-L?\d+)?)$/, ""));
+  return [...ctx.state.before, ...pathsOf(ctx.root, [...ctx.stages.flatMap((stage) => stage.files), ...words].join(","))];
+}
+
+/** The paths without the checks no coder may change. */
+function withoutChecks(ctx: Ctx, paths: string[]): string[] {
+  const exempt = exemptChecks(ctx);
+  return paths.filter((path) => !isGuarded(path, exempt));
+}
+
+/** Restores the checks a coder changed to HEAD, each noted once, and returns the coder's `FILES:` value without them. */
+function restoreCoderChecks(ctx: Ctx, files: string): string {
+  const { notes } = ctx.state;
+  notes.push(...restoreNotes(restoreToHead(ctx.git, ctx.root, exemptChecks(ctx))).filter((note) => !notes.includes(note)));
+  return withoutChecks(ctx, pathsOf(ctx.root, files)).join(",");
+}
+
 /** The END lines every end carries before those of the commits: what ran and what it gave. */
 function summary(ctx: Ctx): string[] {
   const { state } = ctx;
@@ -170,6 +200,7 @@ function summary(ctx: Ctx): string[] {
   if (broken.length > 0) out.push("Settled by the build, off the plan:", ...broken.map((line) => `  ${line.trim()}`));
   if (state.tested) out.push(TESTS_DONE);
   out.push(...resultSentences(listsOf(state)));
+  out.push(...restoreSentences(state.notes, ctx.git.dirty(ctx.root, [CHECKS_DIR])));
   if (state.review === "lost") out.push(`The review gave no numbers, so no finding was fixed. Review file: ${ctx.review}`);
   else if (state.review !== null) {
     out.push(`Review findings: ${state.review.count}, not nit: ${state.review.notNit}. Review file: ${ctx.review}`);
@@ -177,7 +208,7 @@ function summary(ctx: Ctx): string[] {
     else if (state.fixed) out.push(FIXED_AND_RAN);
     else out.push("The findings were not fixed.");
   }
-  out.push(...state.notes);
+  out.push(...state.notes.filter((note) => !note.startsWith(CHECKS_NOTE)));
   return out;
 }
 
@@ -251,7 +282,7 @@ function writeOutcome(ctx: Ctx): void {
   state.outcome = `${dir}/outcome.md`;
   // Named as commit subjects name a phase of a change: `<change>/<P dir>`.
   const name = dir.split("/").slice(-2).join("/");
-  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, [...(state.stops ?? []), ...outcomeLines(listsOf(state))], state.phases ?? null));
+  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, [...(state.stops ?? []), ...outcomeLines(listsOf(state)), ...state.notes.filter((note) => note.startsWith(CHECKS_NOTE))], state.phases ?? null));
   const copy = mockupOfRun(ctx);
   const text = copy === null ? null : ctx.fs.readText(copy);
   if (text !== null) ctx.fs.writeText(`${ctx.root}/${prototypeOf(state.outcome)}`, text);
@@ -609,11 +640,11 @@ function sendCommit(ctx: Ctx, paths: string[]): void {
 
 /**
  * A coder step returned `DONE`, or did not finish: the commit of the run's paths left in the tree, none of `before`:
- * those the hook recorded, a FILES: line named or the plan names. No such path: the next step at once.
+ * those the hook recorded, a FILES: line named or the plan names, never a check git could not restore. No such path: the next step at once.
  */
 function commitStep(ctx: Ctx): void {
   const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
-  const paths = changePaths(dirty, ctx.state.before, [...writtenOf(ctx), ...plannedOf(ctx, dirty)]);
+  const paths = withoutChecks(ctx, changePaths(dirty, ctx.state.before, [...writtenOf(ctx), ...plannedOf(ctx, dirty)]));
   if (paths.length === 0) advance(ctx);
   else sendCommit(ctx, paths);
 }
@@ -703,7 +734,8 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
     } else writers(ctx);
     return;
   }
-  addChanged(ctx, value);
+  // Every coder return, whatever its word: its changes to checks are gone before the commit, a second try or the next step.
+  addChanged(ctx, restoreCoderChecks(ctx, value));
   // The report of the final test run or the fix is read on every return of its dispatch, whatever the word.
   if (state.step === "tests" || state.step === "fix") {
     const lists = applyReport(listsOf(state), ctx.fs.readText(reportFile(ctx, id)));

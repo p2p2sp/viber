@@ -1,7 +1,8 @@
 /*
  * runSimple: the order of the steps, the single retry of a lost or blocked
  * coder, the close of a run whose step did not finish, stale ids, the changed
- * file, the deviations, the review's numbers, the commit after each coder step
+ * file, the deviations, the review's numbers, the commit after each coder step,
+ * the restore of the checks a coder changed
  * and what END names as left uncommitted.
  */
 
@@ -983,6 +984,138 @@ describe("runSimple", () => {
     const { fs, call } = run();
     assert.doesNotMatch(call("start", "r1").stdout, /mockup/);
     assert.equal(fs.exists(`${DIR}/prototype.html`), false);
+  });
+});
+
+describe("runSimple, a coder's changes to checks", () => {
+  const C = ".claude/checks";
+  const EDITED = `${C}/edited.mts`;
+  const NEW = `${C}/new.mts`;
+  const NOTES = `- checks | restored to HEAD | ${EDITED}\n- checks | restored to HEAD | ${NEW}\n`;
+  const RESTORED = `Changes of a coder to checks restored to HEAD: ${EDITED}, ${NEW}.`;
+
+  /** A started run of the plan; `write` is what a coder does before it returns: files changed, in the record and in the tree. */
+  function started(plan = "## 1. First\nFiles: src/a.ts\n", before: string[] = []) {
+    const { fs, git, call } = run();
+    fs.writeText(PLAN, plan);
+    git.dirtyPaths = [...before];
+    git.heads.set(EDITED, 1);
+    // As git does: a file HEAD holds is no longer dirty, one it lacks is gone.
+    git.restore = (_root, paths) => {
+      if (!git.restoreOk) return false;
+      git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.includes(path));
+      for (const path of paths) if (git.sizeAtHead(ROOT, path) === null) fs.remove(`${ROOT}/${path}`);
+      return true;
+    };
+    call("start", "r1");
+    const write = (...paths: string[]): void => {
+      for (const path of paths) fs.writeText(`${ROOT}/${path}`, "x");
+      git.dirtyPaths.push(...paths);
+      hook(fs, ...paths);
+    };
+    return { fs, git, call, write };
+  }
+
+  /** The paths of the commit a printout asks for. */
+  const asked = (out: string): string | undefined => /SKILL: viber:commit \| id: \S+\n(.*)/.exec(out)?.[1];
+
+  /** A run whose coder of `step` is awaited. */
+  function at(step: string) {
+    const each = started();
+    if (step !== "stage1.1") each.call("stage1.1", "DONE");
+    if (step === "fix.4") {
+      each.call("tests.2", "DONE");
+      each.call("review.3", "FOUND", "1 1");
+    }
+    return each;
+  }
+
+  for (const step of ["stage1.1", "tests.2", "fix.4"]) {
+    it(`${step}: at HEAD, a new one removed, before the commit is asked for`, () => {
+      const { fs, git, call, write } = at(step);
+      write("src/a.ts", EDITED, NEW);
+      assert.equal(asked(call(step, "DONE", `src/a.ts, ./${EDITED}, ${ROOT}/${NEW}`).stdout), "src/a.ts");
+      assert.deepEqual(git.dirtyPaths, ["src/a.ts"]);
+      assert.equal(fs.exists(`${ROOT}/${NEW}`), false);
+      assert.equal(fs.readText(`${DIR}/changed.md`), "src/a.ts\n");
+    });
+  }
+
+  for (const word of ["BLOCKED", "LOST", "STOPPED"]) {
+    it(`a return ${word}: at HEAD too`, () => {
+      const { git, call, write } = started();
+      write(EDITED);
+      call("stage1.1", word);
+      assert.deepEqual(git.dirtyPaths, []);
+    });
+  }
+
+  it("a file that differed before the run is left", () => {
+    const { git, call, write } = started(undefined, [`${C}/user.mts`]);
+    write(EDITED);
+    call("stage1.1", "DONE");
+    assert.deepEqual(git.dirtyPaths, [`${C}/user.mts`]);
+  });
+
+  for (const [how, plan] of [
+    ["in a Files: line of a later stage", `## 1. First\n\n## 2. Second\nFiles: \`./${EDITED}\`\n`],
+    ["in a fact", `The check \`${EDITED}\` is out of date.\n\n## 1. First\n`],
+    ["in a goal, at the end of a sentence", `## 1. Correct ${EDITED}.\n`],
+    ["with a line", `The check ${EDITED}:12 is old.\n\n## 1. First\n`],
+    ["with a line range, at the end of a sentence", `Correct \`${EDITED}:12-14\`, see ${EDITED}:12-14.\n\n## 1. First\n`],
+    ["with a line anchor", `The check ${EDITED}#L3 is old.\n\n## 1. First\n`],
+    ["in bold", `Fix **${EDITED}** now.\n\n## 1. First\n`],
+    ["in bold by underscores", `Fix __${EDITED}__ now.\n\n## 1. First\n`],
+    ["in brackets", `Fix [${EDITED}] now.\n\n## 1. First\n`],
+  ]) {
+    it(`a file the plan names ${how} is left and committed`, () => {
+      const { git, call, write } = started(plan);
+      write(EDITED, NEW);
+      assert.equal(asked(call("stage1.1", "DONE", `${EDITED}, ${NEW}`).stdout), EDITED);
+      assert.deepEqual(git.dirtyPaths, [EDITED]);
+    });
+  }
+
+  it("a glob, a directory or a longer path in the plan names no file", () => {
+    const { git, call, write } = started(`Not ${EDITED}.bak or lib/${EDITED}.\n\n## 1. First\nFiles: ${C}/*.mts, ${C}/\n`);
+    write(EDITED);
+    call("stage1.1", "DONE");
+    assert.deepEqual(git.dirtyPaths, []);
+  });
+
+  it("END and the outcome name each restored file once, and the run has no gap", () => {
+    const { fs, call, write } = started();
+    write(EDITED, NEW);
+    call("stage1.1", "DONE");
+    write(EDITED);
+    call("tests.2", "DONE");
+    const end = toEnd(call, call("review.3", "FOUND", "0 0").stdout).trimEnd().split("\n");
+    assert.deepEqual(end.filter((line) => line.includes(C)), [RESTORED]);
+    assert.ok(!end.includes(GAPS_LINE));
+    assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(`## Notes\n\n${NOTES}`));
+  });
+
+  it("a run that did not finish names them too", () => {
+    const { fs, call, write } = started();
+    write(EDITED, NEW);
+    const end = toEnd(call, call("stage1.1", "STOPPED").stdout);
+    assert.ok(end.includes(`${RESTORED}\n`));
+    assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(`## Notes\n\n${NOTES}`));
+  });
+
+  it("one git refuses to restore is in no commit, and END and the outcome name it", () => {
+    const { fs, git, call, write } = started();
+    git.restoreOk = false;
+    write("src/a.ts", EDITED);
+    const out = call("stage1.1", "DONE", `src/a.ts, ${EDITED}`).stdout;
+    assert.equal(asked(out), "src/a.ts");
+    git.dirtyPaths = [EDITED];
+    call("commit.2", "DONE");
+    call("tests.3", "DONE");
+    call("review.4", "LOST");
+    const end = toEnd(call, call("memory.5", "NONE").stdout);
+    assert.ok(end.includes(`Changes of a coder to checks git could not restore: ${EDITED}.\n`));
+    assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(`- checks | git could not restore it to HEAD, the change is left in the tree | ${EDITED}\n`));
   });
 });
 

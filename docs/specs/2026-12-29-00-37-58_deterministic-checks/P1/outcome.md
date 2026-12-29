@@ -11,12 +11,12 @@
 - T7 - Have the memory skill write a lint command into the root: done f598526
 - T8 - Lint the changed files in the final test run: done 467e465
 - T9 - Restore a coder's changes to checks in the Full flow: done 8a026ff
-- T10 - Restore a coder's changes to checks in the Simple flow: review
+- T10 - Restore a coder's changes to checks in the Simple flow: done
 - T11 - Restore a coder's changes to checks in the Direct flow: todo
-- T12 - Report an outdated check in the Full flow: done
+- T12 - Report an outdated check in the Full flow: done 0801f85
 - T13 - Report an outdated check in the Simple flow: todo
 - T14 - Report an outdated check in the Direct flow: todo
-- T15 - Let the check-writer settle outdated checks in Full builds: todo
+- T15 - Let the check-writer settle outdated checks in Full builds: coder
 - T16 - Let the check-writer settle outdated checks in Simple builds: todo
 - T17 - Record recurring problems of Full builds in a register: todo
 - T18 - Write a check when a problem recurs in a Full build: todo
