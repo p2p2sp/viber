@@ -6,8 +6,8 @@
  */
 
 import { blockers } from "../../../planner/scripts/lib/plan-order.ts";
-import { MOCKUP } from "../../../../scripts/lib/phase-dir.ts";
-import { FENCE_RE, FIELDS, specSections, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
+import { blocksOf, MOCKUP } from "../../../../scripts/lib/phase-dir.ts";
+import { FIELDS, specSections, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
 
 // The sections handed to the tasks, in the order of the plan: each whole to every task, bar Contracts (see contractsOf). A decision is a choice of the whole change: one cut by `Covers` would miss the tasks it also binds.
 const WHOLE = ["Out of scope", "Must not change", "Decisions", "Contracts", "Constraints", "Root cause", "Assumed"];
@@ -52,12 +52,10 @@ function rankOf(line: string, apart: boolean): number | null {
 function contractsOf(body: string[], declared: number[]): Contract[] {
   const contracts: Contract[] = [];
   let rank = 0;
-  let fenced = false;
+  const { inside } = blocksOf(body);
   let apart = true;
-  for (const line of body) {
-    const fence = FENCE_RE.test(line);
-    const inBlock = fenced || fence;
-    if (fence) fenced = !fenced;
+  for (const [index, line] of body.entries()) {
+    const inBlock = inside[index];
     const found = inBlock ? null : rankOf(line, apart);
     if (contracts.length === 0 || (found !== null && found <= rank)) {
       contracts.push({ lines: [], names: [] });
@@ -71,7 +69,7 @@ function contractsOf(body: string[], declared: number[]): Contract[] {
         if (declared.some((num) => num >= from && num <= to)) contract.names.push([from, to]);
       }
     }
-    apart = line.trim() === "" || (fence && !fenced);
+    apart = line.trim() === "" || inBlock;
   }
   return contracts;
 }

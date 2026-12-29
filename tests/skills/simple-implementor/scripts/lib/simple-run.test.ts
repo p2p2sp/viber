@@ -1572,6 +1572,10 @@ describe("mockupOf", () => {
     assert.equal(mockupOf("## 1. First\nMockup: a.html\n"), null);
     assert.equal(mockupOf("Mockup: `a.html\n"), "`a.html");
   });
+
+  it("reads past a code block: neither a heading nor a field in it counts", () => {
+    assert.equal(mockupOf("````md\n```\n## Title\nMockup: sample.html\n````\nMockup: m.html\n\n## 1. First\n"), "m.html");
+  });
 });
 
 describe("mockupPaths", () => {

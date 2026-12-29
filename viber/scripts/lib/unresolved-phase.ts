@@ -8,7 +8,7 @@
  *   - <kind> | <detail> | from <P dir>
  */
 
-import { BUILT, fencedLines, headingsOf } from "./phase-dir.ts";
+import { blocksOf, BUILT, headingsOf } from "./phase-dir.ts";
 
 /** The title of the supplementary phase, by which an unbuilt one is found again: the planner's split renumbers phases. */
 export const UNRESOLVED_TITLE = "Fix what the builds left unresolved";
@@ -53,11 +53,12 @@ export function withUnresolved(text: string | null, problems: Problem[], run: Un
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.trimEnd() === "" ? [] : text.trimEnd().split(/\r?\n/);
   // A code block never closed would hide the lines added below it.
-  if (lines.filter((line) => /^\s*```/.test(line)).length % 2 === 1) lines.push("```");
+  const { open: unclosed } = blocksOf(lines);
+  if (unclosed !== null) lines.push(unclosed.fence);
   const headings = headingsOf(lines.join("\n"));
   const open = headings.find((heading) => !heading.built && heading.title === UNRESOLVED_TITLE);
-  const fenced = fencedLines(lines);
-  const next = open === undefined ? -1 : lines.findIndex((line, index) => index > open.line && !fenced[index] && /^#{1,3} /.test(line));
+  const { inside } = blocksOf(lines);
+  const next = open === undefined ? -1 : lines.findIndex((line, index) => index > open.line && !inside[index] && /^#{1,3} /.test(line));
   let end = next < 0 ? lines.length : next;
   while (end > 0 && lines[end - 1].trim() === "") end--;
 

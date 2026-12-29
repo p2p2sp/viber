@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { runPlan } from "../../../../../viber/skills/planner/scripts/lib/plan-run.ts";
+import { phasesLine } from "../../../../../viber/skills/planner/scripts/lib/plan-split.ts";
 
 const ROOT = "/r";
 const INTENT = `${ROOT}/docs/specs/chg/P2/intent.md`;
@@ -137,6 +138,22 @@ describe("plan.sh split", () => {
     assert.equal(split.exit, 1);
     assert.match(split.stdout, /^FIX: the phases file holds no phase after the current one/);
     assert.deepEqual(split.written, []);
+  });
+
+  it("leaves the text of a block that holds a shorter fence as it is", () => {
+    const shaped = `${SPLIT_DRAFT}\n## Contracts\n\n\`\`\`\`md\n\`\`\`\nstorage: R3\n\`\`\`\`\n\nThe file of R3.\n`;
+    const split = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: shaped, [CODE]: MAP, [TESTS]: "" });
+    assert.ok(split.files.get(DRAFT)?.endsWith("```\nstorage: R3\n````\n\nThe file of R2.\n"));
+  });
+
+  it("reads the Phases line below such a block", () => {
+    assert.equal(phasesLine("````md\n```\nPhases: sample.md\n````\nPhases: docs/phases.md\n"), "docs/phases.md");
+  });
+
+  it("counts no phase in a block that holds a shorter fence", () => {
+    const phases = SPLIT_PHASES.replace("### P3 - three\n\n- b\n", "````md\n```\n### P3 - fenced\n````\n");
+    const split = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: SPLIT_DRAFT, [PHASES]: phases, [CODE]: MAP, [TESTS]: "" });
+    assert.match(split.stdout, /^FIX: the phases file holds no phase after the current one/);
   });
 
   it("refuses a split of a change with no phases file", () => {

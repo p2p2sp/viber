@@ -6,7 +6,7 @@
 
 import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isGuarded, isProven, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { classesIn, MAX_NEW_CHECKS, recurrencesIn, REGISTER, withClasses, withFindings, withoutClasses, type Finding } from "../../../../scripts/lib/findings-register.ts";
-import { headingsOf, MOCKUP, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
+import { blocksOf, headingsOf, MOCKUP, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
@@ -244,9 +244,12 @@ export function hintIssueOf(text: string): string | null {
   return issue !== null && (/^#\d+$/.test(issue) || /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+$/.test(issue)) ? issue : null;
 }
 
-/** The value of the plan's `<key>:` line among its facts (above the first `## ` heading), the line optionally bulleted (`- `, `* `), one surrounding pair of backticks, quotes or angle brackets taken off, `\` turned to `/`; null with none. */
+/** The value of the plan's `<key>:` line among its facts (above the first `## ` heading, outside a code block), the line optionally bulleted (`- `, `* `), one surrounding pair of backticks, quotes or angle brackets taken off, `\` turned to `/`; null with none. */
 function factOf(text: string, key: string): string | null {
-  for (const line of text.split(/\r?\n/)) {
+  const lines = text.split(/\r?\n/);
+  const { inside } = blocksOf(lines);
+  for (const [index, line] of lines.entries()) {
+    if (inside[index]) continue;
     if (line.startsWith("## ")) break;
     const fact = new RegExp(`^\\s*(?:[-*]\\s+)?${key}:\\s*(\\S.*?)\\s*$`).exec(line);
     if (fact === null) continue;

@@ -10,7 +10,7 @@ import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { outdatedNotes, RUNNER, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { withFindings, type Finding } from "../../../../scripts/lib/findings-register.ts";
-import { mockupFileOf, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
+import { blocksOf, mockupFileOf, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import type { Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { checksOn, configPath } from "./build-config.ts";
@@ -342,31 +342,15 @@ const BUILT = " (built)";
  * flag per line telling whether it lies inside a code block; null with none.
  */
 function sectionRange(lines: string[]): { start: number; stop: number; fenced: boolean[] } | null {
-  const fenced: boolean[] = [];
-  let inFence = false;
+  const { inside: fenced } = blocksOf(lines);
   let start = -1;
   for (const [i, raw] of lines.entries()) {
     const line = raw.replace(/\r$/, "");
-    const fence = /^\s*```/.test(line);
-    fenced.push(inFence || fence);
-    if (fence) inFence = !inFence;
     if (fenced[i]) continue;
     if (start < 0 && PHASES_RE.test(line)) start = i;
     else if (start >= 0 && line.startsWith("## ")) return { start, stop: i, fenced };
   }
   return start < 0 ? null : { start, stop: lines.length, fenced };
-}
-
-/** The flag per line of a phases file telling whether it lies inside a code block. */
-function fencedLines(lines: string[]): boolean[] {
-  const fenced: boolean[] = [];
-  let inFence = false;
-  for (const raw of lines) {
-    const fence = /^\s*```/.test(raw.replace(/\r$/, ""));
-    fenced.push(inFence || fence);
-    if (fence) inFence = !inFence;
-  }
-  return fenced;
 }
 
 /** The lines of the `## Phases` section of `text` verbatim, its heading first, up to the next `## ` heading outside a code block, trailing blank lines cut; null with none. */
@@ -391,7 +375,7 @@ const unbuilt = (line: string): boolean => PHASE_RE.test(line) && !line.trimEnd(
  */
 export function markBuilt(text: string, number?: number): { text: string; phase: string; next: boolean } | null {
   const lines = text.split("\n");
-  const fenced = fencedLines(lines);
+  const { inside: fenced } = blocksOf(lines);
   const open = (i: number): boolean => !fenced[i] && unbuilt(lines[i].replace(/\r$/, ""));
   const at = lines.findIndex((line, i) => open(i) && (number === undefined || line.startsWith(`### P${number} - `)));
   if (at < 0) return null;
@@ -405,7 +389,7 @@ export function markBuilt(text: string, number?: number): { text: string; phase:
 /** The first `### P<n> - <title>` heading outside a code block of a phases file that lacks ` (built)`, as `P<n> - <title>`; empty with none. */
 export function nextPhase(text: string): string {
   const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
-  const fenced = fencedLines(lines);
+  const { inside: fenced } = blocksOf(lines);
   const at = lines.findIndex((line, i) => !fenced[i] && unbuilt(line));
   return at < 0 ? "" : lines[at].slice("### ".length).trim();
 }
@@ -413,7 +397,7 @@ export function nextPhase(text: string): string {
 /** The number of `### P<n> - <title>` headings outside a code block of a phases file, built or not; 0 with none. */
 export function phaseCount(text: string): number {
   const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
-  const fenced = fencedLines(lines);
+  const { inside: fenced } = blocksOf(lines);
   return lines.filter((line, i) => !fenced[i] && PHASE_RE.test(line)).length;
 }
 

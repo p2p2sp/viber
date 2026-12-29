@@ -57,6 +57,13 @@ describe("cutTask sections", () => {
     });
   }
 
+  it("a block that holds a shorter fence names no R and opens no contract", () => {
+    const body = "The line (R1):\n\n````md\n```\n- of R2\n````\n\nThe key of R3.";
+    assert.equal(contracts(body, "R1"), "The line (R1):\n\n````md\n```\n- of R2\n````");
+    assert.equal(contracts(body, "R3"), "The key of R3.");
+    assert.equal(contracts(body, "R2"), null);
+  });
+
   it("reads a number behind a sub-item as a sub-item, not as an R", () => {
     assert.equal(contracts("- `GET /a` (R1.1-2)", "R2"), null);
   });

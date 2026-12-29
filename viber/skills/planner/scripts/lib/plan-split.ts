@@ -8,7 +8,8 @@
  */
 
 import { baseOf, entryFiles, idsField, idsOf, mapEntries } from "./plan-check.ts";
-import { FENCE_RE, parsePlan } from "./plan-parse.ts";
+import { parsePlan } from "./plan-parse.ts";
+import { blocksOf } from "../../../../scripts/lib/phase-dir.ts";
 
 const BUILT = " (built)";
 
@@ -80,28 +81,23 @@ interface Phase {
 
 /** The `Phases: <path>` line of a spec or a landed plan, outside a code block: the path as written; null with none. */
 export function phasesLine(specText: string): string | null {
-  let fenced = false;
-  for (const raw of specText.split("\n")) {
-    const line = bare(raw);
-    if (/^\s*```/.test(line)) fenced = !fenced;
-    else if (!fenced) {
-      const found = /^Phases: *(.*\S)\s*$/.exec(line);
-      if (found) return found[1];
-    }
+  const lines = specText.split("\n").map(bare);
+  const { inside } = blocksOf(lines);
+  for (const [index, line] of lines.entries()) {
+    const found = inside[index] ? null : /^Phases: *(.*\S)\s*$/.exec(line);
+    if (found) return found[1];
   }
   return null;
 }
 
 /** A phases file: its shared facts and its phases, each text cut of trailing blanks and of blank lines at its ends. */
 function phasesOf(text: string): { shared: string; phases: Phase[] } {
-  let fenced = false;
+  const lines = text.split("\n").map((line) => bare(line).trimEnd());
+  const { inside } = blocksOf(lines);
   const shared: string[] = [];
   const phases: { title: string; built: boolean; body: string[] }[] = [];
-  for (const raw of text.split("\n")) {
-    const line = bare(raw).trimEnd();
-    const fence = /^\s*```/.test(line);
-    if (fence) fenced = !fenced;
-    const phase = fenced || fence ? null : /^### P\d+ - (.*\S)$/.exec(line);
+  for (const [index, line] of lines.entries()) {
+    const phase = inside[index] ? null : /^### P\d+ - (.*\S)$/.exec(line);
     if (phase) phases.push({ title: phase[1].endsWith(BUILT) ? phase[1].slice(0, -BUILT.length) : phase[1], built: phase[1].endsWith(BUILT), body: [] });
     else (phases.length === 0 ? shared : phases[phases.length - 1].body).push(line);
   }
@@ -168,27 +164,23 @@ export function splitDraft(draftText: string, mapText: string, phasesText: strin
   const lines = plan.tasksLine === 0 ? all : all.slice(0, plan.tasksLine - 1);
   const cut = new Set([...plan.dropped, ...plan.unmapped].map((entry) => entry.line - 1));
   const inCode: boolean[] = [];
-  const inShape: boolean[] = [];
+  const { inside: inShape } = blocksOf(lines);
   const declared = { R: [] as string[], D: [] as string[] };
   let section = "";
-  let fenced = false;
   lines.forEach((raw, index) => {
     const line = bare(raw);
-    const fence = FENCE_RE.test(line);
-    const heading = fenced || fence ? null : /^## +(.*\S)\s*$/.exec(line);
-    if (fence) fenced = !fenced;
+    const heading = inShape[index] ? null : /^## +(.*\S)\s*$/.exec(line);
     if (heading) section = heading[1];
     inCode[index] = section === "Code";
-    inShape[index] = fenced || fence;
     if (inShape[index]) return;
     const item = section === "Requirements" ? /^- (R\d+): /.exec(line) : section === "Decisions" ? /^- (D\d+): /.exec(line) : null;
     if (item) declared[item[1][0] as "R" | "D"].push(item[1]);
   });
   const headings: string[] = [];
-  let inBlock = false;
-  for (const line of phasesText.split("\n").map(bare)) {
-    if (/^\s*```/.test(line)) inBlock = !inBlock;
-    const phase = inBlock ? null : /^### (P\d+ - .*\S)\s*$/.exec(line);
+  const phasesLines = phasesText.split("\n").map(bare);
+  const { inside } = blocksOf(phasesLines);
+  for (const [index, line] of phasesLines.entries()) {
+    const phase = inside[index] ? null : /^### (P\d+ - .*\S)\s*$/.exec(line);
     if (phase) headings.push(phase[1]);
   }
 

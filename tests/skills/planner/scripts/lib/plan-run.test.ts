@@ -253,7 +253,7 @@ describe("plan.sh drop", () => {
 // `maps` searches the names a `gone` line gives in the tree, the maps, the draft and the directory of intent.md left out.
 describe("plan.sh maps gone", () => {
   const DRAFT = `${ROOT}/docs/draft.md`;
-  const maps = (code: string, cwd = ROOT, intent = INTENT) => {
+  const maps = (code: string, cwd = ROOT, intent = INTENT, more: Record<string, string> = {}) => {
     const files = new Map([
       [`${ROOT}/code.md`, code],
       [`${ROOT}/tests.md`, ""],
@@ -261,10 +261,11 @@ describe("plan.sh maps gone", () => {
       [INTENT, "Drop teamId."],
       [`${ROOT}/src/a.ts`, "teamId"],
       [`${ROOT}/src/b.ts`, "x(teamId)"],
+      ...Object.entries(more).map(([path, text]): [string, string] => [`${ROOT}/${path}`, text]),
     ]);
     const result = runPlan(["maps", `${ROOT}/code.md`, `${ROOT}/tests.md`, DRAFT, intent], cwd, {
       fs: { readText: (path) => files.get(path) ?? null, writeText: () => true, list: () => [], remove: () => {} },
-      tree: { root: () => ROOT, files: () => ["code.md", "tests.md", "docs/draft.md", "docs/specs/run1/intent.md", "src/a.ts", "src/b.ts"] },
+      tree: { root: () => ROOT, files: () => ["code.md", "tests.md", "docs/draft.md", "docs/specs/run1/intent.md", "src/a.ts", "src/b.ts", ...Object.keys(more)] },
       clock: { now: () => new Date(0) },
     });
     return { stdout: result.stdout, exit: result.exit };
@@ -279,6 +280,14 @@ describe("plan.sh maps gone", () => {
 
   it("passes once every file holding the name is named", () => {
     assert.deepEqual(maps("gone | teamId | R1\nsrc/a.ts | the field | R1\n# src/b.ts | a comment only\n"), { stdout: "PASS\n", exit: 0 });
+  });
+
+  it("searches neither the mockup nor the phases file of the change, beside its phase directories", () => {
+    const intent = `${ROOT}/docs/specs/c/P1/intent.md`;
+    const own = { "docs/specs/c/P1/intent.md": "Drop teamId.", "docs/specs/c/prototype.html": "teamId", "docs/specs/c/phases.md": "teamId" };
+    const code = "gone | teamId | R1\nsrc/a.ts | the field | R1\nsrc/b.ts | its caller | R1\n# docs/specs/run1/intent.md | another change\n";
+    assert.deepEqual(maps(code, ROOT, intent, own), { stdout: "PASS\n", exit: 0 });
+    assert.match(maps(code, ROOT, intent, { ...own, "docs/specs/d/prototype.html": "teamId" }).stdout, /does not name: docs\/specs\/d\/prototype\.html:/);
   });
 
   // The session's cwd moved below the root: a repo-relative path is still found.

@@ -6,6 +6,8 @@
  * never a heading or a field.
  */
 
+import { blocksOf } from "../../../../scripts/lib/phase-dir.ts";
+
 export interface Stage {
   num: number;
   goal: string;
@@ -19,8 +21,6 @@ interface Section extends Stage {
   facts: string[];
 }
 
-/** The line that opens or closes a code block; one that closes on itself (```` ```npm test``` ````) is text. */
-const FENCE_RE = /^\s*```[^`]*$/;
 /** A line above the first `## ` heading the script reads for itself, no fact of the change: the first of each key, unindented. */
 const SCRIPT_LINE = /^(?:(Invoke the viber:simple-implementor skill)\b|(?:[-*]\s+)?(Plan|Issue|Mockup|Understanding|Phases|Gaps of):)/;
 /** The mark of a fact that binds some stages only: `[stage 2] `, `[stages 1, 3-5] `. */
@@ -31,13 +31,12 @@ function read(text: string): { stages: Section[]; shared: string[]; open: boolea
   const stages: Section[] = [];
   const shared: string[] = [];
   let into: string[] | null = shared;
-  let fenced = false;
   let head = true;
   const seen = new Set<string>();
-  for (const line of text.split(/\r?\n/)) {
-    const fence = FENCE_RE.test(line);
-    const inBlock = fenced || fence;
-    if (fence) fenced = !fenced;
+  const lines = text.split(/\r?\n/);
+  const { inside, open } = blocksOf(lines);
+  for (const [index, line] of lines.entries()) {
+    const inBlock = inside[index];
     if (!inBlock && line.startsWith("## ")) {
       head = false;
       const heading = /^## +(\d+)\. +(\S.*?)\s*$/.exec(line);
@@ -69,7 +68,7 @@ function read(text: string): { stages: Section[]; shared: string[]; open: boolea
     if (key === undefined || seen.has(key)) into?.push(line);
     else seen.add(key);
   }
-  return { stages, shared, open: fenced };
+  return { stages, shared, open: open !== null };
 }
 
 /** The stages in plan order; none when the plan holds no stage heading. */
@@ -78,13 +77,14 @@ export const parseStages = (text: string): Stage[] => read(text).stages.map(({ n
 /** True for a plan with a code block never closed: its later stages would be read as text of that block. */
 export const unclosedBlock = (text: string): boolean => read(text).open;
 
-/** The stages a marked line names; null for a line with no mark or naming a stage the plan lacks: it binds every stage, so no fact is lost. */
+/** The stages a marked line names; null for a line with no mark, one naming a stage the plan lacks or a range written backwards: it binds every stage, so no fact is lost. */
 function markedFor(line: string, known: number[]): number[] | null {
   const mark = MARK.exec(line);
   if (mark === null) return null;
   const nums = mark[1].split(/,|and/).flatMap((part) => {
     const [from, to = from] = part.split("-").map((num) => Number(num));
-    return known.filter((num) => num >= from && num <= to).length === to - from + 1 ? known.filter((num) => num >= from && num <= to) : [NaN];
+    const named = known.filter((num) => num >= from && num <= to);
+    return from <= to && named.length === to - from + 1 ? named : [NaN];
   });
   return nums.some(Number.isNaN) ? null : nums;
 }
@@ -93,11 +93,9 @@ function markedFor(line: string, known: number[]): number[] | null {
 function sharedFor(shared: string[], num: number, known: number[]): string[] {
   const out: string[] = [];
   let only: number[] | null = null;
-  let fenced = false;
-  for (const line of shared) {
-    const fence = FENCE_RE.test(line);
-    if (!fenced && !fence && !/^\s+\S/.test(line)) only = markedFor(line, known);
-    if (fence) fenced = !fenced;
+  const { inside } = blocksOf(shared);
+  for (const [index, line] of shared.entries()) {
+    if (!inside[index] && !/^\s+\S/.test(line)) only = markedFor(line, known);
     if (only === null || only.includes(num)) out.push(line);
   }
   return out;

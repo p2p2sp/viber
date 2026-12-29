@@ -88,7 +88,8 @@
  *                           hand-off line), the `## Phases` section and the
  *                           facts marked for other stages, each with the
  *                           indented lines and code block right below it; a
- *                           mark naming a stage the plan lacks counts as none),
+ *                           mark naming a stage the plan lacks, or a
+ *                           range written backwards, counts as none),
  *                           `## Built before` (goal and files of each earlier
  *                           stage), `## Built later, not by you` (goals). A
  *                           section with no line is left out. Every other

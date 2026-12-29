@@ -59,15 +59,21 @@ export function comparePhaseDirs(a: string, b: string): number {
   return x.phase - y.phase || x.attempt - y.attempt;
 }
 
-/** The flag per line telling whether it lies inside a code block, a fence line included. */
-export function fencedLines(lines: string[]): boolean[] {
-  let open = false;
-  return lines.map((line) => {
-    const fence = /^\s*```/.test(line);
-    const inside = open || fence;
-    if (fence) open = !open;
-    return inside;
-  });
+/** The line that opens or closes a code block: its fence and the info after it; one that closes on itself (```` ```npm test``` ````) is text. */
+const FENCE_RE = /^\s*(`{3,}(?=[^`]*$)|~{3,})([^\n]*)$/;
+
+/** Per line whether it lies in a code block, its fences included; a block closes on a fence of its own mark, no shorter and with no info. `open`: the fence and the index of the line opening a block never closed; null with none. */
+export function blocksOf(lines: string[]): { inside: boolean[]; open: { fence: string; line: number } | null } {
+  let open: { fence: string; line: number } | null = null;
+  const inside: boolean[] = [];
+  for (const [index, line] of lines.entries()) {
+    const fence = FENCE_RE.exec(line);
+    inside.push(open !== null || fence !== null);
+    if (fence === null) continue;
+    if (open === null) open = { fence: fence[1], line: index };
+    else if (fence[1].startsWith(open.fence) && fence[2].trim() === "") open = null;
+  }
+  return { inside, open };
 }
 
 /** A `### P<n> - <title>` heading of a phases file: `title` without ` (built)`, `line` its index in the lines of the file. */
@@ -81,9 +87,9 @@ export interface PhaseHeading {
 /** The `### P<n> - <title>` headings outside a code block, in file order. */
 export function headingsOf(text: string): PhaseHeading[] {
   const lines = text.split("\n").map((line) => line.trimEnd());
-  const fenced = fencedLines(lines);
+  const { inside } = blocksOf(lines);
   return lines.flatMap((line, index) => {
-    const match = fenced[index] ? null : HEADING_RE.exec(line);
+    const match = inside[index] ? null : HEADING_RE.exec(line);
     if (match === null) return [];
     const built = line.endsWith(BUILT);
     const title = line.slice(line.indexOf(" - ") + 3, built ? -BUILT.length : undefined).trim();
@@ -117,12 +123,11 @@ export const gapsPhase = (text: string): number => Math.max(1, ...headingsOf(tex
 /** What lies below the `## Phases` heading of an old outcome, up to the next `## ` heading outside a code block, leading blank lines cut, ending in a newline; null with none. */
 export function oldPhases(text: string): string | null {
   const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
-  let fenced = false;
+  const { inside } = blocksOf(lines);
   let start = -1;
   let end = lines.length;
   for (const [index, line] of lines.entries()) {
-    if (/^\s*```/.test(line)) fenced = !fenced;
-    else if (!fenced && /^## /.test(line)) {
+    if (!inside[index] && /^## /.test(line)) {
       if (start >= 0) {
         end = index;
         break;

@@ -4,6 +4,8 @@
  * plan-head.ts and plan-check.ts.
  */
 
+import { blocksOf } from "../../../../scripts/lib/phase-dir.ts";
+
 /** The task field names, in the order the template gives them. `DoD` opens the clause list. */
 export const FIELDS = ["Delivers", "Covers", "Files", "Blocked-by", "TDD", "Tests", "Seam", "Hard", "UI", "Model", "DoD", "Verify"];
 
@@ -62,27 +64,23 @@ export interface Plan {
 const TASK_RE = /^### T(\d+) - (.*\S)\s*$/;
 const FIELD_RE = new RegExp(`^(${FIELDS.join("|")}):[ \\t]*(.*?)\\s*$`);
 const CLAUSE_RE = /^- +(.*?)\s*$/;
-export const FENCE_RE = /^\s*```/;
 const SECTION_RE = /^## +(.*\S)\s*$/;
 
 /** Reads a plan. Never throws. */
 export function parsePlan(text: string): Plan {
   const plan: Plan = { title: null, open: [], dropped: [], unmapped: [], above: [], sections: [], tasksLine: 0, headings: [], tasks: [] };
   const lines = text.split(/\r?\n/);
+  const { inside } = blocksOf(lines);
   let task: Task | null = null;
   let section: Section | null = null;
   let titleSeen = false;
-  let fenced = false;
   let inDod = false;
 
   lines.forEach((line, index) => {
     const n = index + 1;
     if (plan.tasksLine === 0) {
-      const fence = FENCE_RE.test(line);
-      const inBlock = fenced || fence;
-      if (fence) fenced = !fenced;
-      const opened = inBlock ? null : SECTION_RE.exec(line);
-      const marker = inBlock ? null : /^(OPEN|Dropped|Unmapped):(.*)$/.exec(line);
+      const opened = inside[index] ? null : SECTION_RE.exec(line);
+      const marker = inside[index] ? null : /^(OPEN|Dropped|Unmapped):(.*)$/.exec(line);
       if (opened?.[1] === "Tasks") plan.tasksLine = n;
       else if (opened) plan.sections.push((section = { name: opened[1], line: n, lines: [] }));
       else if (marker) (marker[1] === "OPEN" ? plan.open : marker[1] === "Dropped" ? plan.dropped : plan.unmapped).push({ value: marker[2].trim(), line: n });
@@ -138,11 +136,10 @@ export function parsePlan(text: string): Plan {
 export function specSections(text: string): Map<string, string[]> {
   const sections = new Map<string, string[]>();
   let body: string[] | null = null;
-  let fenced = false;
-  for (const line of text.split(/\r?\n/)) {
-    const fence = FENCE_RE.test(line);
-    const heading = fenced || fence ? null : SECTION_RE.exec(line);
-    if (fence) fenced = !fenced;
+  const lines = text.split(/\r?\n/);
+  const { inside } = blocksOf(lines);
+  for (const [index, line] of lines.entries()) {
+    const heading = inside[index] ? null : SECTION_RE.exec(line);
     if (heading) {
       body = [];
       sections.set(heading[1], body);

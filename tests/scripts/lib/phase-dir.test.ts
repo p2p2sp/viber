@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { comparePhaseDirs, nextPhaseDir, type PhaseFs } from "../../../viber/scripts/lib/phase-dir.ts";
+import { comparePhaseDirs, headingsOf, nextPhaseDir, oldPhases, type PhaseFs } from "../../../viber/scripts/lib/phase-dir.ts";
 
 const CHANGE = "/r/docs/specs/2026-01-01-00-00-00_a";
 const OUTCOME = `${CHANGE}/P1/outcome.md`;
@@ -20,6 +20,16 @@ function memFs(files: Record<string, string>): PhaseFs {
 }
 
 const PHASES = "# Phases\n\n### P1 - one (built)\n\n```\n### P2 - fenced\n```\n\n### P2 - two\n\n### P3 - three\n";
+
+describe("code blocks", () => {
+  it("a longer or a tilde fence holds the shorter ones in it, on CRLF lines too", () => {
+    for (const [open, close] of [["````md", "````"], ["~~~", "~~~"]]) {
+      const text = `### P1 - one (built)\n\n${open}\n\`\`\`\n## x\n### P2 - fenced\n${close}\n\n### P2 - two\n`;
+      for (const each of [text, text.replaceAll("\n", "\r\n")]) assert.deepEqual(headingsOf(each).map((heading) => heading.title), ["one", "two"], open);
+      assert.equal(oldPhases(`# O\n\n## Phases\n\n${text}\n## Notes\n`), text);
+    }
+  });
+});
 
 describe("nextPhaseDir", () => {
   it("takes the first unbuilt phase of phases.md, a heading inside a code block skipped", () => {

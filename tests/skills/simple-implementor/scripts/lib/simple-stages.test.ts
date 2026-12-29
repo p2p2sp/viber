@@ -53,6 +53,13 @@ describe("cutStage", () => {
     assert.ok(text.includes("odd mark") && text.includes("- noted"));
   });
 
+  it("a mark with a reversed range binds every stage", () => {
+    for (const mark of ["[stages 2-1]", "[stages 1, 3-2]"]) {
+      const plan = `- ${mark} must keep X\n\n## 1. A\n\n## 2. B\n\n## 3. C\n`;
+      for (const index of [0, 1, 2]) assert.ok(cutStage(plan, index).text.includes("must keep X"), `${mark} in stage ${index + 1}`);
+    }
+  });
+
   it("keeps facts that only look like the script's lines or a mark, and reads a bulleted Screen", () => {
     const plan = "Plan: p.md\n- Plan: free accounts export 100 rows\n- The row:\n  - Issue: its number\n- Stage 1: Lead, grey\n\n## 1. A\n- Screen: list\n\n## 2. B\n";
     const { text } = cutStage(plan, 1);
@@ -65,5 +72,13 @@ describe("cutStage", () => {
     const plan = "## 1. A\n```npm test``` first\n\n## 2. B\n";
     assert.deepEqual([parseStages(plan).length, unclosedBlock(plan)], [2, false]);
     assert.equal(unclosedBlock("## 1. A\n```\n\n## 2. B\n"), true);
+  });
+
+  it("a block closes only on a fence of its own mark, no shorter and with no info", () => {
+    for (const [open, inner, close] of [["````md", "```", "````"], ["~~~", "```", "~~~"], ["```md", "```ts", "````"]]) {
+      const plan = `## 1. A\n${open}\n${inner}\n## 3. inner\n${close}\n- after\n\n## 2. B\n`;
+      assert.deepEqual([parseStages(plan).map((stage) => stage.goal), unclosedBlock(plan)], [["A", "B"], false], open);
+      assert.ok(cutStage(plan, 0).text.includes(`${inner}\n## 3. inner\n${close}\n- after`), open);
+    }
   });
 });

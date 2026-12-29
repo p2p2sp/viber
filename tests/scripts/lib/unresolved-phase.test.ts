@@ -38,6 +38,13 @@ describe("withUnresolved", () => {
     assert.equal(withUnresolved(text, [TEST], RUN), null);
   });
 
+  it("closes a block left open with its own fence, and leaves a closed one that holds a shorter fence", () => {
+    const added = `\n### P2 - ${TITLE}\n\n- test | a.test.ts fails | from P2\n`;
+    const open = "### P1 - one (built)\n\n````md\n```\n";
+    assert.equal(withUnresolved(open, [TEST], RUN), `${open}\`\`\`\`\n${added}`);
+    assert.equal(withUnresolved(`${open}\`\`\`\`\n`, [TEST], RUN), `${open}\`\`\`\`\n${added}`);
+  });
+
   it("no phases file: made for a problem or an unfinished run, P1 built only for a run closed in full", () => {
     const open = { ...RUN, finished: false };
     const phase = `\n### P2 - ${TITLE}\n\n- stopped | QA | from P2\n`;

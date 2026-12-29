@@ -10,7 +10,7 @@ import { blockers, isIntegration, modelOf, orderOf, wavesOf } from "./plan-order
 import { parsePlan, specIds, specPlaces, type Plan, type Section, type Task } from "./plan-parse.ts";
 import { heaviest, sizeLines, splitDraft, type Heaviest } from "./plan-split.ts";
 import type { Clock, Fs, Tree } from "./ports.ts";
-import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
+import { mockupFileOf, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
 
 // A map is an index the writer reads whole: past these it fills the context it was meant to spare.
@@ -179,15 +179,15 @@ function overLines(code: string, tests: string, tree: string[]): { text: string;
 
 /**
  * The `FIX:` lines of the `gone` names of a code map (`maps <code map> <tests map> [<draft> <intent>]`), searched in
- * every file of the tree but the maps, the draft, the files beside `intent.md` and the phases file of the change, which
- * restate the names and are no code.
+ * every file of the tree but the maps, the draft, the files beside `intent.md`, the phases file and the mockup of the
+ * change, which restate the names and are no code.
  */
 function goneLines(code: string, args: string[], cwd: string, ports: Ports): string[] {
   if (goneNames(code).length === 0) return [];
   const root = ports.tree.root(cwd);
   const own = args.slice(0, 3).map((path) => inRoot(path, root));
   const runDir = args.length === 4 ? `${inRoot(args[3], root).split("/").slice(0, -1).join("/")}/` : null;
-  if (args.length === 4) own.push(inRoot(phasesBeside(args[3]), root));
+  if (args.length === 4) own.push(inRoot(phasesBeside(args[3]), root), inRoot(mockupFileOf(args[3].split("/").slice(0, -1).join("/")), root));
   const files = ports.tree.files(root).filter((file) => !own.includes(file) && (runDir === null || !file.startsWith(runDir)));
   return goneFix(code, files, (file) => ports.fs.readText(`${root}/${file}`));
 }

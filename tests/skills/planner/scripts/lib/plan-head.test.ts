@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkHead, phasesFix } from "../../../../../viber/skills/planner/scripts/lib/plan-head.ts";
-import { parsePlan } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
+import { parsePlan, specSections } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 
 /** The check of a draft holding `body` under its title, the first line of `body` being line 3. */
 const check = (body: string) => checkHead(parsePlan(`# T\n\n${body}`));
@@ -36,6 +36,18 @@ describe("checkHead sections", () => {
   it("refuses a code block outside Contracts and one never closed", () => {
     assert.deepEqual(fixes(`${REQ}\n## Constraints\n\n\`\`\`\nx\n\`\`\`\n`), ["FIX: line 13: code block outside Contracts"]);
     assert.deepEqual(fixes(`${REQ}\n## Contracts\n\n\`\`\`\nx\n\n## Tasks\n`), ["FIX: line 13: code block never closed"]);
+  });
+
+  it("a longer or a tilde fence holds a shorter one, no heading or path in it read", () => {
+    for (const [open, close] of [["````md", "````"], ["~~~", "~~~"]]) {
+      const block = `${open}\n\`\`\`\n## Tasks\nOPEN: x\n${close}\n`;
+      const body = `${REQ}\n## Contracts\n\n${block}\n## Assumed\n\n- f\n`;
+      assert.deepEqual(check(body), { fix: [], open: [] }, open);
+      const text = `# T\n\n${body}\n## Tasks\n\n### T1 - a\n`;
+      assert.deepEqual([parsePlan(text).tasks.length, [...specSections(text).keys()]], [1, ["Requirements", "Out of scope", "Contracts", "Assumed", "Tasks"]], open);
+      assert.deepEqual(fixes(`${REQ}\n## Assumed\n\n${block}`), ["FIX: line 13: code block outside Contracts"], open);
+    }
+    assert.deepEqual(fixes(`${REQ}\n## Contracts\n\n\`\`\`\`\n\`\`\`\n`), ["FIX: line 13: code block never closed"]);
   });
 
   it("refuses a file path outside Contracts and Code, a link and a bare name left alone", () => {
@@ -75,6 +87,12 @@ describe("checkHead gaps", () => {
 });
 
 describe("phasesFix", () => {
+  it("a longer fence holds a shorter one; a block never closed is told by its first line", () => {
+    const open = "### P1 - one\n\n````md\n```\n### no heading\n";
+    assert.deepEqual(phasesFix(`${open}\`\`\`\`\n\n### P2 - two\n`, "p.md"), []);
+    assert.deepEqual(phasesFix(open, "p.md"), ["FIX: line 3 of p.md: code block never closed"]);
+  });
+
   it("takes phases numbered from P1, a code block and a built mark among them", () => {
     assert.deepEqual(phasesFix("Shared: a.\n\n### P1 - one (built)\n\n```\n### no heading\n```\n\n### P2 - two\n", "p.md"), []);
   });

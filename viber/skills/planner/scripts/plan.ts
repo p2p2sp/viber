@@ -104,7 +104,8 @@
  *             or `conflict` line, or a `# <path or glob> | <why>` line, a
  *             path ending in `/` as every file below it. The maps, the files
  *             beside <intent>, <draft>, the phases file of the change (as for
- *             `paths`) and a file past 1,000,000 characters are not searched. `FIX:` lines and nothing else:
+ *             `paths`), its mockup (`prototype.html` beside the phases file)
+ *             and a file past 1,000,000 characters are not searched. `FIX:` lines and nothing else:
  *             the mapper rewrites the map. Else
  *             `PASS`, or one `CONFLICT: <path> | <what the code does> | R<n>`
  *             line per `conflict | ...` entry of the code map (the code

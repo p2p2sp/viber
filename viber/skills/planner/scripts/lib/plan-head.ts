@@ -5,7 +5,8 @@
  * `OPEN:` line. The rules live in the header of ../plan.ts.
  */
 
-import { FENCE_RE, type Plan, type Section } from "./plan-parse.ts";
+import type { Plan, Section } from "./plan-parse.ts";
+import { blocksOf } from "../../../../scripts/lib/phase-dir.ts";
 
 /** The sections a plan may hold above `## Order` and `## Tasks`, in their order. */
 export const SECTIONS = ["Requirements", "Out of scope", "Must not change", "Decisions", "Contracts", "Constraints", "Tests", "Root cause", "Assumed", "Code"];
@@ -73,15 +74,11 @@ function checkSection(section: Section, requirements: number, say: (line: number
   const itemRe = new RegExp(`^- ${letter}(\\d+): \\S`);
   let items = 0;
   let places = 0;
-  let fence = 0;
-  for (const { value: line, line: n } of section.lines) {
-    if (FENCE_RE.test(line)) {
-      if (fence === 0 && section.name !== "Contracts") say(n, "code block outside Contracts");
-      fence = fence === 0 ? n : 0;
-      continue;
-    }
+  const { inside, open } = blocksOf(section.lines.map((entry) => entry.value));
+  for (const [index, { value: line, line: n }] of section.lines.entries()) {
+    if (inside[index] && !inside[index - 1] && section.name !== "Contracts") say(n, "code block outside Contracts");
     // A code block's content is a contract shape, not prose: nothing below applies.
-    if (fence > 0 || line.trim() === "") continue;
+    if (inside[index] || line.trim() === "") continue;
     if (placeholder(line)) say(n, "a template placeholder is left: fill it");
     if (isGap(line)) gap(n, line.trim());
 
@@ -110,7 +107,7 @@ function checkSection(section: Section, requirements: number, say: (line: number
       if (path !== undefined) say(n, `file path '${path}': above the tasks a plan names files only in '## Code' and '## Contracts'`);
     }
   }
-  if (fence > 0) say(fence, "code block never closed");
+  if (open !== null) say(section.lines[open.line].line, "code block never closed");
   if (letter !== null && items === 0) say(section.line, `${section.name} holds no '- ${letter}1: ' item`);
   return items;
 }
@@ -119,18 +116,18 @@ function checkSection(section: Section, requirements: number, say: (line: number
 export function phasesFix(text: string, name: string): string[] {
   const fix: string[] = [];
   const say = (line: number, problem: string) => fix.push(`FIX: line ${line} of ${name}: ${problem}`);
-  let fence = 0;
+  const lines = text.split(/\r?\n/);
+  const { inside, open } = blocksOf(lines);
   let phases = 0;
-  text.split(/\r?\n/).forEach((line, index) => {
-    if (FENCE_RE.test(line)) fence = fence === 0 ? index + 1 : 0;
-    else if (fence === 0 && line.startsWith("###")) {
+  lines.forEach((line, index) => {
+    if (!inside[index] && line.startsWith("###")) {
       const phase = /^### P(\d+) - \S/.exec(line);
       if (phase === null) return say(index + 1, "phase heading must be '### P<n> - <title>'");
       if (Number(phase[1]) !== phases + 1) say(index + 1, `expected P${phases + 1}, found P${phase[1]}: number from 1 without gaps`);
       phases = Number(phase[1]);
     }
   });
-  if (fence > 0) say(fence, "code block never closed");
+  if (open !== null) say(open.line + 1, "code block never closed");
   if (phases === 0) say(1, "holds no '### P1 - <title>' heading");
   return fix;
 }

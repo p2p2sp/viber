@@ -156,6 +156,12 @@ describe("leftOf, the phases file and the mockup", () => {
 });
 
 describe("markBuilt", () => {
+  it("skips a heading in a block that holds a shorter fence", () => {
+    const text = "### P1 - A (built)\n````md\n```\n### P2 - fenced\n````\n### P2 - B\n";
+    assert.deepEqual(markBuilt(text), { text: text.replace("P2 - B", "P2 - B (built)"), phase: "P2", next: false });
+    assert.equal(phaseCount(text), 2);
+  });
+
   // Changed on purpose: a text with no `## Phases` section is a phases file, its headings read in the whole text.
   it("every phase built, or no phase heading: null", () => {
     assert.equal(markBuilt("# O\n\nShared\n"), null);
