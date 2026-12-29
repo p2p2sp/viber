@@ -2,20 +2,25 @@
   "base": "debb7ca2491a7f458dbb9c83885048b95f10e3c8",
   "tasks": {
     "1": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [],
       "extra": [],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T1-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the shape of an example in `bad` and `good` | `{ path, text }`, the same object `check(file)` gets, so a check may read the path",
+        "- decision | whether `bad` and `good` may be empty | no: each holds at least one, else nothing proves the check (D4); `known` is required too, `{}` when empty",
+        "- decision | the shape of `known` | an object of file path to number, a `\\` in its paths read as `/`",
+        "- decision | what \"the repository's files\" are | `git ls-files --cached --others --exclude-standard`: uncommitted new files count, a tracked file matching .gitignore counts; symlinks, submodules and deleted files are left out"
+      ]
     },
     "2": {
       "state": "todo",
