@@ -1,0 +1,654 @@
+diff --git a/README.md b/README.md
+index 0d79b2ad..d5d27552 100644
+--- a/README.md
++++ b/README.md
+@@ -100,6 +100,8 @@ Then, in your project, run `/viber:setup` once and start your first change with
+ 
+ Setup also offers to install the runner of your project's checks, `.claude/checks/run.test.mts`, and, when the remote is on GitHub, the workflow `.github/workflows/viber-checks.yml`, which runs `node --test .claude/checks/run.test.mts` on every pull request and on a push to the default branch. Skip it and the next `/viber:setup` asks again. After a plugin upgrade run `/viber:setup` once more: it offers to replace a runner or a workflow that differs from its template and keeps the old one in `.temp/viber/setup/`. Your other workflows are never touched.
+ 
++With the runner installed and `build.checks` on, `/viber:rules` `update` and `rewrite` turn every rule a check can verify into a check at once. A rule loses only the part its check covers, and only after the runner passed; a rule whose check was refused or undone keeps its text. The report lists the checks with the number of old violations each recorded, the refusals with their reason, the ready linter rules to enable (your linter configuration is never changed) and why each remaining rule is still text. Without the runner, or with `build.checks: false`, the report only proposes checks.
++
+ ## The whole flow
+ 
+ Every step from an idea to a closed build, the short and the direct path included.
+diff --git a/tests/skills/rules/scripts/lib/rules-run.test.ts b/tests/skills/rules/scripts/lib/rules-run.test.ts
+index 7788a6e7..46b3d4f4 100644
+--- a/tests/skills/rules/scripts/lib/rules-run.test.ts
++++ b/tests/skills/rules/scripts/lib/rules-run.test.ts
+@@ -1,6 +1,7 @@
+ /*
+- * The mode `check` of the rules skill, driven through rules.ts in a repository
+- * holding the runner of setup; the test writes what the check-writer would.
++ * The checks of the rules skill, in the mode `check` and in `update` and
++ * `rewrite`, driven through rules.ts in a repository holding the runner of
++ * setup; the test writes what the agents would.
+  */
+ 
+ import assert from "node:assert/strict";
+@@ -121,3 +122,106 @@ test("check <id> still judges the rules of update", () => {
+   assert.deepEqual(rules("check", "r1"), ["DONE"]);
+   assert.ok(rules("report", "r1").includes("- no paths: .claude/rules/viber/a.md"));
+ });
++
++const RULE = ".claude/rules/viber/a.md";
++const LINES = ["Never write TODO in src.", "Never log a secret, and rotate it monthly.", "No console calls.", "Ask before a migration."];
++const ruleText = (lines: string[]): string => `---\npaths:\n  - "src/**"\n---\n${lines.map((line) => `- ${line}\n`).join("")}`;
++const editorNote = (...lines: string[]): void => writeFiles(dir, { [`${WORK}/note-1.md`]: `${lines.join("\n")}\n` });
++
++/** prepare, and an editor that leaves every rule in its file, the first three checkable. */
++function edited(mode: string): void {
++  writeFiles(dir, { [RULE]: ruleText(LINES) });
++  commitAll(dir);
++  rules("prepare", "r1", mode);
++  writeFiles(dir, { [RULE]: ruleText(LINES) });
++  editorNote(`file: ${RULE} | src/a.ts`, ...LINES.slice(0, 3).map((line) => `checkable: ${RULE} | ${line}`), `text: ${RULE} | ${LINES[3]} - it is about what a person does`);
++}
++
++for (const mode of ["update", "rewrite"]) {
++  test(`${mode} hands the checkable rules to one check-writer, and only a rule whose check stands is cut`, () => {
++    edited(mode);
++    assert.ok(text(`${WORK}/brief-1.md`).includes("\nchecks: on\n"));
++    assert.deepEqual(rules("turn", "r1"), [`BRIEF: ${dir}/${WORK}/check-brief.md`]);
++    const candidates = text(`${WORK}/check-brief.md`).split("\n").filter((line) => line.startsWith("candidate:"));
++    assert.deepEqual(candidates, LINES.slice(0, 3).map((line, i) => `candidate: ${i + 1} | ${dir}/${RULE} | ${line}`));
++
++    writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`) });
++    note("added: new | known: 1", "covers: 1 | new | all", "refused: 2 - guesses intent", "linter: 3 - no-console - console calls");
++    assert.deepEqual(rules("prove", "r1"), [`CUT: ${dir}/${WORK}/brief-1.md | cut: ${dir}/${WORK}/cut-1.md`, "DONE"]);
++    assert.equal(text(`${WORK}/cut-1.md`), `rule: ${dir}/${RULE} | ${LINES[0]}\ncheck: new\ncovered: all\n`);
++    assert.deepEqual(rules("report", "r1"), [
++      "# Rules report",
++      "## Checks",
++      "- added: new | known: 1",
++      "## Refused checks",
++      `- ${RULE} | ${LINES[1]} - guesses intent`,
++      "## Linter rules to enable",
++      `- ${RULE} | ${LINES[2]} - no-console - console calls`,
++      "## Rules kept as text",
++      `- ${RULE} | ${LINES[3]} - it is about what a person does`,
++    ]);
++  });
++
++  test(`${mode} cuts no rule when the runner stays red after the correction`, () => {
++    edited(mode);
++    rules("turn", "r1");
++    writeFiles(dir, { [NEW]: checkOf("TODO") });
++    note("added: new | known: 0", "covers: 1 | new | all");
++    assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log`]);
++    assert.deepEqual(rules("prove", "r1"), ["DONE"]);
++    assert.equal(fs.existsSync(`${dir}/${NEW}`), false);
++    assert.equal(text(RULE), ruleText(LINES));
++    assert.ok(rules("report", "r1").some((line) => line.startsWith(`- ${RULE} | ${LINES[0]} - its check was put back`)));
++  });
++
++  for (const [what, off] of [
++    ["no runner", () => fs.rmSync(`${dir}/${RUNNER}`)],
++    ["build.checks: false", () => writeFiles(dir, { ".claude/viber.yml": "build:\n  checks: false\n" })],
++  ] as Array<[string, () => void]>) {
++    test(`${mode} with ${what} sends no check-writer and only proposes checks`, () => {
++      off();
++      rules("prepare", "r1", mode);
++      assert.equal(text(`${WORK}/brief-1.md`), `mode: ${mode}\ntarget: ${dir}\nrule limit: 2000 bytes\nroom: 20000 bytes\nnote: ${dir}/${WORK}/note-1.md\n`);
++      editorNote("check: no-console", `checkable: ${RULE} | x`);
++      assert.deepEqual(rules("turn", "r1"), ["DONE"]);
++      assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Proposed checks", "- no-console"]);
++    });
++  }
++}
++
++test("a part the check covers reaches the cut as that part, and a check that is not there cuts nothing", () => {
++  edited("update");
++  rules("turn", "r1");
++  writeFiles(dir, { [NEW]: checkOf("SECRET") });
++  note("added: new | known: 0", "covers: 2 | new | never log a secret", "covers: 3 | gone | all");
++  rules("prove", "r1");
++  assert.equal(text(`${WORK}/cut-1.md`), `rule: ${dir}/${RULE} | ${LINES[1]}\ncheck: new\ncovered: never log a secret\n`);
++  assert.ok(rules("report", "r1").includes(`- ${RULE} | ${LINES[2]} - the check-writer left no check and no reason`));
++});
++
++test("a rule the editor gives to a linter rule is no candidate, and the report names that linter rule", () => {
++  edited("update");
++  editorNote(`file: ${RULE} | src/a.ts`, `checkable: ${RULE} | ${LINES[0]}`, `linter: no-console - ${RULE} | ${LINES[2]}`);
++  rules("turn", "r1");
++  assert.deepEqual(text(`${WORK}/check-brief.md`).split("\n").filter((line) => line.startsWith("candidate:")), [`candidate: 1 | ${dir}/${RULE} | ${LINES[0]}`]);
++  note("refused: 1 - guesses intent");
++  rules("prove", "r1");
++  assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Refused checks", `- ${RULE} | ${LINES[0]} - guesses intent`, "## Linter rules to enable", `- no-console - ${RULE} | ${LINES[2]}`]);
++});
++
++test("a second turn keeps the first copy of the checks", () => {
++  edited("update");
++  rules("turn", "r1");
++  writeFiles(dir, { [NEW]: checkOf("TODO") });
++  rules("turn", "r1");
++  rules("prove", "r1");
++  rules("prove", "r1");
++  assert.equal(fs.existsSync(`${dir}/${NEW}`), false);
++});
++
++test("the report names a rule file that stays with no reason", () => {
++  edited("update");
++  editorNote(`file: ${RULE} | src/a.ts`);
++  assert.deepEqual(rules("turn", "r1"), ["DONE"]);
++  assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Rules kept as text", `- no reason given: ${RULE}`]);
++});
+diff --git a/viber/CLAUDE.memory.md b/viber/CLAUDE.memory.md
+index f6f9b597..835633cb 100644
+--- a/viber/CLAUDE.memory.md
++++ b/viber/CLAUDE.memory.md
+@@ -1,8 +1,8 @@
+ # Memory and rules: change together
+ 
+ - Memory brief lines, `back:` lines, script lines, answer words, note and moved-file labels, `STATUS: DONE`: header of `memory.ts`, `memory-run.ts`, memory skill, `memory-editor`, `references/memory-root.md`.
+-- Rules brief lines `room:`, `take off:`, `no paths:`, line `OVER:`, `STATUS: DONE`: header of `rules.ts`, `rules-run.ts`, rules skill, `rules-editor`.
+-- Check brief lines `root:`, `runner:`, `note:`, prompt lines `request:`, `red:`, note lines `added:`, `corrected:`, `removed:`, `refused:`, `linter:`, lines `REFUSED:`, `BACK:`, `STATUS: DONE`: header of `rules.ts`, `rules-run.ts`, rules skill, `check-writer`.
++- Rules brief lines `room:`, `take off:`, `no paths:`, line `OVER:`, `checks: on`, note lines `check:`, `checkable:`, `linter:`, `text:`, `cut:` and the cut file lines `rule:`, `check:`, `covered:`, `STATUS: DONE`: header of `rules.ts`, `rules-run.ts`, rules skill, `rules-editor`.
++- Check brief lines `root:`, `runner:`, `candidate:`, `note:`, prompt lines `request:`, `red:`, note lines `added:`, `corrected:`, `removed:`, `refused:`, `linter:`, `covers:`, lines `REFUSED:`, `BACK:`, `CUT:`, `STATUS: DONE`: header of `rules.ts`, `rules-run.ts`, rules skill, `check-writer`.
+ - The contract of a check: `Check` in the setup template `run.test.mts`, `check-writer`.
+ - `references/claude-md-nodes.md` is read by `memory-editor` and `memory-writer`: its section names are cited in both and in `memory-root.md`.
+ - `references/claude-md-root.md` is read by the setup skill too, by number: items 3 and 4 of `## Contents`, and `## Commands`.
+diff --git a/viber/agents/check-writer.md b/viber/agents/check-writer.md
+index 610a4707..36b7b563 100644
+--- a/viber/agents/check-writer.md
++++ b/viber/agents/check-writer.md
+@@ -10,16 +10,17 @@ color: green
+ 
+ # check-writer
+ 
+-Add, correct or remove the check `request:` describes. Read the `brief:` file first: one `<label>: <value>` a line, every path absolute.
++Add, correct or remove the check `request:` in the prompt describes, or, with no `request:`, turn each `candidate:` rule of the brief into a check. Read the `brief:` file first: one `<label>: <value>` a line, every path absolute.
+ 
+ - `root:` the repository root. The checks are `.claude/checks/<id>.mts` below it.
+ - `runner:` runs every check. Read it before writing: its `Check` interface is the contract. Never change it.
++- `candidate: <n> | <rule file> | <the rule line>`: a rule to turn into a check. Its text is cut later, by another agent, only as far as you say the check covers it.
+ - `note:` the note file you write.
+ 
+ ## Limits
+ 
+ - Write only checks under `.claude/checks/` and the `note:` file. Never change production code, a test, a rule, a linter config or an old violation. Never stage or commit.
+-- Change or remove only the checks `request:` is about.
++- Change or remove only the checks `request:` or a candidate is about.
+ - Bash only for `node --test .claude/checks/run.test.mts` from `root:`, `rm -- <check>` and read-only commands.
+ - A file under a git-ignored directory (`.temp/`, build output) is no part of the code.
+ - A reply without a tool call ends all work.
+@@ -35,7 +36,7 @@ Write or correct a check only when all of these hold, each on code you read. One
+ 
+ The project's own linter has a ready rule for it that is off: write no check, note `linter:`.
+ 
+-A removal needs no gate.
++A removal needs no gate. Judge each candidate on its own: one refused never stops the others. An existing check that already covers a candidate: change nothing, note `covers:`.
+ 
+ ## Write
+ 
+@@ -49,7 +50,7 @@ A removal needs no gate.
+ 
+ ## Back
+ 
+-`red:` in the prompt is the runner's output after your first pass. Read it, correct your checks, or take them back and note `refused:`. Never touch a failing check `request:` is not about. Edit your existing note: keep only the lines that still hold.
++`red:` in the prompt is the runner's output after your first pass. Read it, correct your checks, or take them back and note `refused:`. Never touch a failing check that neither `request:` nor a candidate is about. With candidates, a check you cannot make green is taken back alone: a second red run undoes all of them. Edit your existing note: keep only the lines that still hold.
+ 
+ ## Note
+ 
+@@ -61,4 +62,11 @@ The `note:` file holds only these lines, always at least one:
+ - `refused: <the problem> - <the gate line that fails and why, or why nothing was to change>`
+ - `linter: <the linter rule to enable> - <what it catches>`
+ 
++With candidates, besides the `added:` and `corrected:` lines, exactly one line per candidate, `<n>` its number:
++
++- `covers: <n> | <id> | all`: every violation of the rule line is caught by the check `<id>`.
++- `covers: <n> | <id> | <the part of the rule line covered>`: only that part is. In doubt name the smaller part.
++- `refused: <n> - <the gate line that fails and why>`
++- `linter: <n> - <the linter rule to enable> - <what it catches>`
++
+ Return `STATUS: DONE`, nothing else.
+diff --git a/viber/agents/rules-editor.md b/viber/agents/rules-editor.md
+index 5b322b46..01e4c41b 100644
+--- a/viber/agents/rules-editor.md
++++ b/viber/agents/rules-editor.md
+@@ -27,6 +27,7 @@ Keep the rules of one directory true, critical and small. Read the `brief:` file
+ - `room:` the net growth of `.claude/rules/viber/` you may add; every byte you cut or delete adds to it. Negative: cut at least that much.
+ - `own:` a user rule: never verify, change, move or delete it.
+ - `adopt:` a user rule with no `paths:`: give it `paths:` from the code and `mv` it into `.claude/rules/viber/`, or leave it in place and note `claude:`.
++- `checks: on`: the rules a check can verify become checks after you return, see `## Sort`. No such line: `## Sort` does not apply.
+ - `note:` the note file you write.
+ 
+ ## Gate
+@@ -34,11 +35,30 @@ Keep the rules of one directory true, critical and small. Read the `brief:` file
+ Every rule line, existing or new, passes all of these; cut a line that fails, delete a rule left empty and note `removed:`.
+ 
+ - It states a deviation from what the model or a competent developer does by default.
+-- No linter, type, schema or fast unit test reading the code statically can detect its violation. One can: no rule line, note `check:`.
++- No linter, type, schema or fast unit test reading the code statically can detect its violation. One can: no rule line, note `check:`. With `checks: on` this line is off: `## Sort` decides.
+ - At least 2 files follow it, named on its `file:` line.
+ - Breaking it causes a failure outside the file being changed: a broken contract, broken data, another module.
+ - Never style, naming or preference.
+ 
++## Sort
++
++Only with `checks: on`. Every rule line that passes the rest of the gate, existing or new, stays in or goes into its rule file, and gets exactly one note line. Take the first that fits:
++
++1. The project's own linter has a ready rule for it that is off: note `linter:`. Never touch the linter configuration.
++2. The violation is visible in the text of the files alone, for the whole line or a part of it, and no linter rule already on, type, schema or existing test catches it: note `checkable:`. Copy the line word for word. A check in `.claude/checks/` that already covers it counts here too.
++3. Else note `text:` with the concrete reason: what a check would have to run, know or guess, or what already catches it.
++
++Never cut or shorten a line because it is checkable: its check may be refused. The bytes of `checkable:` lines do not count for `rule limit:` and `room:` in this pass.
++
++## Cut
++
++`cut:` in the prompt is a file naming the rules whose check now stands, three lines each: `rule: <file> | <the rule line>`, `check: <id>`, `covered: all` or the part covered. Do only this:
++
++- `covered: all`: delete the rule line. A file left with no rule: delete it and note `removed: <file> - covered by the check <id>`.
++- A part: cut only that part, keep the rest true and readable, and note `text:` for what is left.
++- Touch no other line. A rule not named there keeps its text.
++- Edit your existing note: drop the `checkable:` lines of the rules named there, keep every other line.
++
+ ## Write
+ 
+ - Flat: `.claude/rules/viber/<topic>.md`, one topic a file, no subdirectory, no `_` prefix.
+@@ -66,4 +86,10 @@ The `note:` file holds only these lines:
+ - `claude: <the line to add to the root CLAUDE.md>`
+ - `removed: <file> - <reason>`
+ 
++With `checks: on` never `check:`, but one of these per rule line, `<file>` relative to the repository root:
++
++- `checkable: <file> | <the rule line>`
++- `linter: <the linter rule to enable> - <file> | <the rule line>`
++- `text: <file> | <the rule line> - <why no check can verify it>`
++
+ Return `STATUS: DONE`, nothing else.
+diff --git a/viber/skills/rules/SKILL.md b/viber/skills/rules/SKILL.md
+index 642a96c9..ed54c071 100644
+--- a/viber/skills/rules/SKILL.md
++++ b/viber/skills/rules/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: rules
+-description: Verifies, compresses and completes the project rules in .claude/rules/viber/, or rewrites them from the code; adds, corrects or removes a check in .claude/checks/ on request. User-only.
++description: Verifies, compresses and completes the project rules in .claude/rules/viber/, or rewrites them from the code, and turns the rules a check can verify into checks; adds, corrects or removes a check in .claude/checks/ on request. User-only.
+ argument-hint: "[update|rewrite] [directory...] | check \"<description>\""
+ allowed-tools: Agent, AskUserQuestion, Bash(${CLAUDE_SKILL_DIR}/scripts/rules.sh:*)
+ user-invocable: true
+@@ -9,7 +9,7 @@ disable-model-invocation: true
+ 
+ # rules
+ 
+-One `viber:rules-editor` per target directory, or one `viber:check-writer` in the mode `check`, the script around them. Never read a brief, a note, a rule file or anything an agent wrote: act on script lines and return lines only. Arguments: $ARGUMENTS
++One `viber:rules-editor` per target directory, one `viber:check-writer` for the rules a check can verify or in the mode `check`, the script around them. Never read a brief, a note, a rule file or anything an agent wrote: act on script lines and return lines only. Arguments: $ARGUMENTS
+ 
+ `<rules>` is `"${CLAUDE_SKILL_DIR}/scripts/rules.sh"`, `<id>` the manifest's `<session-id>`. Run each call as one Bash line, every path double-quoted. Exit 2: show its `error:` line and stop.
+ 
+@@ -40,6 +40,15 @@ Run `<rules> prepare <id> <mode> "<dir>"...`, followed by `--adopt "<file>"...`
+ 
+ Dispatch one `viber:rules-editor` per `BRIEF:` line, all in one message, prompt `brief: <path>`. Each returns `STATUS: DONE`.
+ 
++## Rules into checks
++
++A rule loses text only after its check is proven, so keep this order.
++
++1. Run `<rules> turn <id>`. `DONE`: go to `## Check`.
++2. On `BRIEF: <path>`: dispatch one `viber:check-writer`, prompt `brief: <path>`. It returns `STATUS: DONE`.
++3. Run `<rules> prove <id>`. On `BACK: <brief> | red: <log>`: dispatch the writer again, prompt `brief: <brief>` and `red: <log>`, then run `<rules> prove <id>` again. The script prints `BACK:` once only.
++4. Per `CUT: <brief> | cut: <file>` line before `DONE`: dispatch that brief's editor again, all in one message, prompt `brief: <brief>` and `cut: <file>`.
++
+ ## Check
+ 
+ Run `<rules> check <id>`, until it prints `DONE`:
+diff --git a/viber/skills/rules/scripts/lib/rules-run.ts b/viber/skills/rules/scripts/lib/rules-run.ts
+index 5af64e11..78e61183 100644
+--- a/viber/skills/rules/scripts/lib/rules-run.ts
++++ b/viber/skills/rules/scripts/lib/rules-run.ts
+@@ -10,7 +10,8 @@ import fs from "node:fs";
+ import { isAbsolute, relative, resolve } from "node:path";
+ import { matchingRules, pathsOf, RULES_DIR, VIBER_DIR } from "../../../spec-implementor/scripts/lib/build-rules.ts";
+ import type { Ctx } from "../../../spec-implementor/scripts/lib/build-state.ts";
+-import { hasRunner, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
++import { checksOn, configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
++import { CHECKS_DIR, hasRunner, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
+ import { globRegex } from "../../../planner/scripts/lib/plan-order.ts";
+ 
+ // A constant, not configurable: the bytes of one rule.
+@@ -34,8 +35,20 @@ interface State {
+   /** Every file of VIBER_DIR at prepare: its hash and byte size. */
+   files: Record<string, { hash: string; size: number }>;
+   dead: string[];
+-  /** Only after `request`: the one check-writer of the run. */
++  /** Set by prepare when checkable rules become checks: the runner is installed and `build.checks` is on. */
++  turns?: boolean;
++  /** Only after `request` or a `turn` with candidates: the one check-writer of the run. */
+   checks?: Writer;
++  /** The rules `turn` gave the check-writer, numbered from 1 by their place. */
++  candidates?: Candidate[];
++}
++
++interface Candidate {
++  /** The index of the target whose editor named it. */
++  target: number;
++  /** The rule file, repo-relative. */
++  file: string;
++  rule: string;
+ }
+ 
+ interface Writer {
+@@ -208,6 +221,7 @@ function write(root: string, work: string, mode: string, dirs: string[], owner:
+   const rooms = owned.map((size) => (free >= 0 ? Math.floor(free / dirs.length) : ownedAll === 0 ? 0 : -Math.ceil((-free * size) / ownedAll)));
+   const others = own(root);
+   const state: State = { targets: [], files: {}, dead: deadLines };
++  if (hasRunner(root) && checksOn(read(root, configPath(root).slice(root.length + 1)))) state.turns = true;
+   for (const path of after) state.files[path] = { hash: hashOf(root, path) ?? "", size: sizeOf(root, path) };
+   const out: string[] = [];
+   dirs.forEach((dir, i) => {
+@@ -215,6 +229,7 @@ function write(root: string, work: string, mode: string, dirs: string[], owner:
+     const lines = [`mode: ${mode}`, `target: ${abs(root, dir)}`, ...target.rules.map((path) => `rule: ${abs(root, path)}`), `rule limit: ${RULE_LIMIT} bytes`, `room: ${target.room} bytes`];
+     lines.push(...others.filter((path) => i > 0 || !adopt.includes(path)).map((path) => `own: ${abs(root, path)}`));
+     if (i === 0) lines.push(...adopt.map((path) => `adopt: ${abs(root, path)}`));
++    if (state.turns) lines.push("checks: on");
+     lines.push(`note: ${abs(root, target.note)}`);
+     fs.mkdirSync(`${root}/${work}`, { recursive: true });
+     fs.writeFileSync(`${root}/${target.brief}`, `${lines.join("\n")}\n`);
+@@ -236,13 +251,16 @@ function notedIn(root: string, note: string, prefix: string): string[] {
+     .map((line) => line.slice(prefix.length).trim());
+ }
+ 
++const repoRelative = (root: string, path: string): string => relative(root, resolve(root, path.trim())).replaceAll("\\", "/");
++/** Per target, the path before the first `|` of each `file:` line of its note, absolute or repo-relative, as repo-relative. */
++const claimsOf = (root: string, state: State): string[][] => noted(root, state, "file:").map((lines) => lines.map((line) => repoRelative(root, line.split("|")[0])));
++
+ function check(root: string, args: string[]): string[] {
+   const work = workOf(root, args[0]);
+   const state = loadState(root, work);
+   const files = tracked(root);
+   const dirs = state.targets.map((target) => target.dir);
+-  // The path before the first `|` of each `file:` line, absolute or repo-relative, as repo-relative.
+-  const claims = noted(root, state, "file:").map((lines) => lines.map((line) => relative(root, resolve(root, line.split("|")[0].trim())).replaceAll("\\", "/")));
++  const claims = claimsOf(root, state);
+   const paths = [...new Set([...mdFiles(root, VIBER_DIR), ...Object.keys(state.files)])];
+   const changed = paths.filter((path) => hashOf(root, path) !== (state.files[path]?.hash ?? null));
+   const mine: string[][] = dirs.map(() => []);
+@@ -288,21 +306,83 @@ function request(root: string, args: string[]): string[] {
+   const work = workOf(root, args[0]);
+   if (args.length > 1) throw new Usage("request takes the id only: the description goes to the check-writer");
+   if (!hasRunner(root)) return [`REFUSED: the runner of the checks, ${RUNNER}, is not installed: run /viber:setup, then ask again`];
+-  const checks: Writer = { brief: `${work}/check-brief.md`, note: `${work}/check-note.md`, before: `${work}/checks-before`, sent: false, restored: [] };
+   fs.rmSync(`${root}/${work}`, { recursive: true, force: true });
++  return brief(root, work, { targets: [], files: {}, dead: [] }, []);
++}
++
++/** Copies the checks, writes the brief of the check-writer with the extra lines, and state.json; returns the BRIEF line. */
++function brief(root: string, work: string, state: State, extra: string[]): string[] {
++  const checks: Writer = { brief: `${work}/check-brief.md`, note: `${work}/check-note.md`, before: `${work}/checks-before`, sent: false, restored: [] };
+   saveChecks(root, `${root}/${checks.before}`);
+-  fs.writeFileSync(`${root}/${checks.brief}`, `root: ${root}\nrunner: ${abs(root, RUNNER)}\nnote: ${abs(root, checks.note)}\n`);
+-  const state: State = { targets: [], files: {}, dead: [], checks };
+-  fs.writeFileSync(`${root}/${work}/state.json`, `${JSON.stringify(state, null, 2)}\n`);
++  fs.writeFileSync(`${root}/${checks.brief}`, `${[`root: ${root}`, `runner: ${abs(root, RUNNER)}`, ...extra, `note: ${abs(root, checks.note)}`].join("\n")}\n`);
++  fs.writeFileSync(`${root}/${work}/state.json`, `${JSON.stringify({ ...state, checks }, null, 2)}\n`);
+   return [`BRIEF: ${abs(root, checks.brief)}`];
+ }
+ 
++function turn(root: string, args: string[]): string[] {
++  const work = workOf(root, args[0]);
++  const state = loadState(root, work);
++  // A second copy of the checks would hold what the writer changed.
++  if (state.checks !== undefined) return [state.checks.result === undefined ? `BRIEF: ${abs(root, state.checks.brief)}` : "DONE"];
++  if (!state.turns) return ["DONE"];
++  const candidates = noted(root, state, "checkable:").flatMap((lines, target) =>
++    lines.flatMap((line): Candidate[] => {
++      const cut = line.indexOf("|");
++      return cut < 0 ? [] : [{ target, file: repoRelative(root, line.slice(0, cut)), rule: line.slice(cut + 1).trim() }];
++    }),
++  );
++  if (candidates.length === 0) return ["DONE"];
++  return brief(root, work, { ...state, candidates }, candidates.map(({ file, rule }, i) => `candidate: ${i + 1} | ${abs(root, file)} | ${rule}`));
++}
++
++/** The note lines `<n> <sep> <text>` of the check-writer under the prefix, by candidate number. */
++function answers(root: string, checks: Writer, prefix: string): Map<number, string> {
++  const found = notedIn(root, checks.note, prefix).map((line) => /^(\d+)\s*[-|]\s*(.+)$/.exec(line));
++  return new Map(found.filter((match) => match !== null).map((match) => [Number(match[1]), match[2]]));
++}
++
++interface Cover {
++  id: string;
++  /** `all`, or the part of the rule the check covers. */
++  part: string;
++}
++
++/** The candidates whose check stands, by number: the runner is green, the check is there and nothing else was answered for it. */
++function covered(root: string, state: State): Map<number, Cover> {
++  const out = new Map<number, Cover>();
++  const checks = state.checks;
++  if (checks?.result !== "green") return out;
++  const others = [answers(root, checks, "refused:"), answers(root, checks, "linter:")];
++  for (const [n, text] of answers(root, checks, "covers:")) {
++    const match = /^([\w.-]+)\s*\|\s*(.+)$/.exec(text);
++    if (match === null || others.some((answer) => answer.has(n))) continue;
++    const path = `${CHECKS_DIR}/${match[1]}.mts`;
++    if (path !== RUNNER && fs.existsSync(`${root}/${path}`)) out.set(n, { id: match[1], part: match[2] });
++  }
++  return out;
++}
++
++/** Writes, per target with a rule to cut, the file naming the cuts and returns its CUT line. */
++function cuts(root: string, work: string, state: State): string[] {
++  const covers = covered(root, state);
++  return state.targets.flatMap((target, i) => {
++    const lines = (state.candidates ?? []).flatMap(({ target: owner, file, rule }, at) => {
++      const cover = covers.get(at + 1);
++      return owner !== i || cover === undefined ? [] : [`rule: ${abs(root, file)} | ${rule}`, `check: ${cover.id}`, `covered: ${cover.part}`];
++    });
++    if (lines.length === 0) return [];
++    const path = `${work}/cut-${i + 1}.md`;
++    fs.writeFileSync(`${root}/${path}`, `${lines.join("\n")}\n`);
++    return [`CUT: ${abs(root, target.brief)} | cut: ${abs(root, path)}`];
++  });
++}
++
+ function prove(root: string, args: string[]): string[] {
+   const work = workOf(root, args[0]);
+   const state = loadState(root, work);
+   const checks = state.checks;
+-  if (checks === undefined) throw new Usage(`no check-writer in ${work}/state.json: run request first`);
+-  if (checks.result !== undefined) return ["DONE"];
++  if (checks === undefined) throw new Usage(`no check-writer in ${work}/state.json: run request or turn first`);
++  if (checks.result !== undefined) return [...cuts(root, work, state), "DONE"];
+   // A runner the writer changed proves nothing.
+   restoreChecks(root, `${root}/${checks.before}`, RUNNER);
+   const { green, output } = runChecks(root);
+@@ -318,11 +398,17 @@ function prove(root: string, args: string[]): string[] {
+     out = [`BACK: ${abs(root, checks.brief)} | red: ${abs(root, checks.log)}`];
+   }
+   fs.writeFileSync(`${root}/${work}/state.json`, `${JSON.stringify(state, null, 2)}\n`);
+-  return out;
++  return [...cuts(root, work, state), ...out];
+ }
+ 
+ /** The report sections of the check-writer. */
+-function checkSections(root: string, checks: Writer): [string, string[]][] {
++function writerSections(root: string, state: State, checks: Writer): [string, string[]][] {
++  const candidates = state.candidates ?? [];
++  // A candidate is answered by its number: the report gives the rule instead.
++  const named = (line: string): string => {
++    const rule = candidates[Number(/^\d+(?=\s*-)/.exec(line)?.[0]) - 1];
++    return rule === undefined ? line : line.replace(/^\d+/, () => `${rule.file} | ${rule.rule}`);
++  };
+   const lines = (...labels: string[]): string[] => labels.flatMap((name) => notedIn(root, checks.note, `${name}:`).map((text) => `${name}: ${text}`));
+   const undone = checks.result === "restored";
+   const failing = undone ? [...new Set([...(read(root, checks.log ?? "") ?? "").matchAll(/\bcheck (\S+) fails\b/g)].map((match) => match[1]))] : [];
+@@ -338,8 +424,32 @@ function checkSections(root: string, checks: Writer): [string, string[]][] {
+           ]
+         : [],
+     ],
+-    ["Refused checks", notedIn(root, checks.note, "refused:")],
+-    ["Linter rules to enable", notedIn(root, checks.note, "linter:")],
++    ["Refused checks", notedIn(root, checks.note, "refused:").map(named)],
++    ["Linter rules to enable", notedIn(root, checks.note, "linter:").map(named)],
++  ];
++}
++
++/** The report sections on checks, those of the editors joined with those of the check-writer. */
++function checkSections(root: string, state: State): [string, string[]][] {
++  const sections = state.checks === undefined ? [] : writerSections(root, state, state.checks);
++  if (!state.turns) return sections;
++  const linter = [...noted(root, state, "linter:").flat(), ...(sections.find(([heading]) => heading === "Linter rules to enable")?.[1] ?? [])];
++  const kept = noted(root, state, "text:").flat();
++  const checks = state.checks;
++  if (checks !== undefined) {
++    const answered = [covered(root, state), answers(root, checks, "refused:"), answers(root, checks, "linter:")];
++    const why = checks.result === "restored" ? "its check was put back, the runner was red twice" : "the check-writer left no check and no reason";
++    (state.candidates ?? []).forEach(({ file, rule }, i) => {
++      if (!answered.some((answer) => answer.has(i + 1))) kept.push(`${file} | ${rule} - ${why}`);
++    });
++  }
++  const claimed = new Set([...claimsOf(root, state).flat(), ...state.targets.flatMap((target) => target.rules)]);
++  const given = [...kept, ...linter, ...(sections.find(([heading]) => heading === "Refused checks")?.[1] ?? [])];
++  const silent = mdFiles(root, VIBER_DIR).filter((path) => claimed.has(path) && !given.some((line) => line.includes(path)));
++  return [
++    ...sections.filter(([heading]) => heading !== "Linter rules to enable"),
++    ["Linter rules to enable", linter],
++    ["Rules kept as text", [...kept, ...silent.map((path) => `no reason given: ${path}`)]],
+   ];
+ }
+ 
+@@ -352,7 +462,7 @@ function report(root: string, args: string[]): string[] {
+     ["Removed rules", noted(root, state, "removed:").flat()],
+     ["Dead rules", state.dead],
+     ["Over budget", state.targets.flatMap((target) => target.over)],
+-    ...(state.checks === undefined ? [] : checkSections(root, state.checks)),
++    ...checkSections(root, state),
+     ["Missing notes", [...state.targets, ...(state.checks === undefined ? [] : [state.checks])].filter(({ note }) => read(root, note) === null).map(({ note }) => note)],
+   ];
+   const out = ["# Rules report"];
+@@ -372,10 +482,11 @@ export function run(args: string[], cwd: string): number {
+     if (command === "list") out = own(root).map((path) => `OWN: ${abs(root, path)}`);
+     else if (command === "prepare") out = prepare(root, cwd, rest);
+     else if (command === "check") out = check(root, rest);
++    else if (command === "turn") out = turn(root, rest);
+     else if (command === "request") out = request(root, rest);
+     else if (command === "prove") out = prove(root, rest);
+     else if (command === "report") out = report(root, rest);
+-    else throw new Usage("usage: rules.sh list | prepare <id> <update|rewrite> [<dir>...] [--adopt <file>...] | check <id> | request <id> | prove <id> | report <id>");
++    else throw new Usage("usage: rules.sh list | prepare <id> <update|rewrite> [<dir>...] [--adopt <file>...] | turn <id> | check <id> | request <id> | prove <id> | report <id>");
+     if (out.length > 0) process.stdout.write(`${out.join("\n")}\n`);
+     return out[0]?.startsWith("REFUSED:") ? 3 : 0;
+   } catch (error) {
+diff --git a/viber/skills/rules/scripts/rules.ts b/viber/skills/rules/scripts/rules.ts
+index 34d7b9d6..667cf4bb 100644
+--- a/viber/skills/rules/scripts/rules.ts
++++ b/viber/skills/rules/scripts/rules.ts
+@@ -2,8 +2,9 @@
+  * rules.ts - the deterministic steps of the rules skill around its
+  * rules-editor agents: which user rules can be adopted, which rule goes to
+  * which target, what each agent may write, whether it kept to it, and the
+- * report; and around the check-writer of the mode `check`: whether the checks
+- * hold after it, and the way back when they do not. The entry holds no logic: lib/rules-run.ts routes the call.
++ * report; and around the check-writer, in the mode `check` and for the
++ * checkable rules of update and rewrite: whether the checks hold after it, the
++ * way back when they do not, and which rules lose their text. The entry holds no logic: lib/rules-run.ts routes the call.
+  *
+  * A rule is a `.md` file under .claude/rules/; the plugin's rules live flat in
+  * .claude/rules/viber/<topic>.md, every other rule is the user's own. A target
+@@ -71,14 +72,29 @@
+  *                adopt: <path>              first target only, one per adopted
+  *                                           file with no `paths:` (never in an
+  *                                           `own:` line of the first target)
++ *                checks: on                 only with the runner
++ *                                           .claude/checks/run.test.mts installed
++ *                                           and `build.checks` of
++ *                                           .claude/viber.yml not `false`
+  *                note: <work>/note-<k>.md   the note file the agent writes
+  *              and <work>/state.json: per target its directory, brief, note,
+  *              rules and room; the hash and byte size of every file of viber/
+  *              at this point; the dead rule lines.
+  *              Prints `BRIEF: <work>/brief-<k>.md` per target, in order: one
+  *              rules-editor each, in parallel.
++ *            turn <id>
++ *              Run once after the agents returned, before `check`. With no
++ *              `checks: on` in the briefs or no `checkable:` line in a note:
++ *              prints `DONE`, writes nothing. Else copies .claude/checks/ as
++ *              `request` does, writes <work>/check-brief.md, the brief of
++ *              `request` with one line per `checkable:` line before `note:`
++ *                candidate: <n> | <rule file> | <the rule line>
++ *              and prints `BRIEF: <work>/check-brief.md`: one check-writer for
++ *              every target. A further call copies nothing: the same line, or
++ *              `DONE` after the `DONE` of prove. No rule loses text here.
+  *            check <id>
+- *              Run after the agents returned, once more after the send-back.
++ *              Run after the agents returned and the cuts of prove are made,
++ *              once more after the send-back.
+  *              A changed file is one of viber/ (now or in state.json) whose
+  *              content differs from state.json: new, changed or deleted. It
+  *              belongs to the target whose note names it in a `file:` line, as
+@@ -122,13 +138,22 @@
+  *              Run after each return of the check-writer: puts the runner back
+  *              when the agent changed it, runs it on the whole repository and
+  *              writes its output to <work>/checks-<1|2>.log.
+- *              Green: prints `DONE`, the changes stay in the work tree.
++ *              Green: prints `DONE`, the changes stay in the work tree. After
++ *              `turn`, one line comes before it per target with a rule whose
++ *              check stands (a `covers:` line, its check file there, no
++ *              `refused:` or `linter:` line for the same candidate):
++ *                CUT: <brief> | cut: <work>/cut-<k>.md
++ *              the file holding per such rule the lines `rule: <file> | <the
++ *              rule line>`, `check: <id>`, `covered: all | <the part>`. The
++ *              skill sends that agent back with it, and only then does a rule
++ *              lose text: a refused or restored check cuts nothing.
+  *              First red: prints
+  *                BACK: <brief> | red: <log>
+  *              The skill sends the agent back once with it.
+  *              Second red: puts every file of .claude/checks/ back to its copy,
+  *              an added one deleted, and prints `DONE`.
+- *              After a `DONE` a further call prints `DONE` and does nothing.
++ *              After a `DONE` a further call prints the same `CUT:` lines and
++ *              `DONE`, and runs nothing.
+  *            report <id>
+  *              Joins the notes of every target with the findings of prepare
+  *              and check into <work>/report.md and prints it. A note line
+@@ -139,13 +164,24 @@
+  *                removed: <file> - <reason>
+  *                file: <path> | <file>, <file>   every rule file the agent
+  *                                  wrote, changed, moved or deleted, then the
+- *                                  files proving it (read by check only)
++ *                                  files proving it (read by check, and by
++ *                                  report for the rules with no reason)
++ *              with `checks: on` in the brief, instead of `check:`:
++ *                checkable: <file> | <rule line>   a check can verify it, its text
++ *                                  still in the file (read by turn only)
++ *                linter: <linter rule> - <file> | <rule line>   a ready rule that is off
++ *                text: <file> | <rule line> - <why no check can verify it>
+  *              and in the note of the check-writer:
+  *                added: <id> | known: <n>       n old violations in `known`
+  *                corrected: <id> | known: <n>
+  *                removed: <id> - <reason>
+  *                refused: <problem> - <reason>
+  *                linter: <rule> - <what it catches>
++ *              where a candidate of `turn` is answered by its number, by one of
++ *                covers: <n> | <id> | all, or the part of the rule covered
++ *                refused: <n> - <reason>
++ *                linter: <n> - <rule> - <what it catches>
++ *              the report giving `<file> | <rule line>` in place of <n>.
+  *              The report: `# Rules report`, then each non-empty section in
+  *              this order, `## <heading>`, an empty line, one `- ` line each:
+  *                Proposed checks   the `check:` texts
+@@ -158,7 +194,12 @@
+  *                Restored checks   after a second red: the log, `failed: <id>`
+  *                                  per failing check, `put back: <path>` per file
+  *                Refused checks    the `refused:` texts
+- *                Linter rules to enable  the `linter:` texts
++ *                Linter rules to enable  the `linter:` texts, the editors' first
++ *                Rules kept as text  with `checks: on` only: the `text:` texts,
++ *                                  each candidate with no standing check and no
++ *                                  answer, with the reason, and `no reason given:
++ *                                  <path>` per rule file of a target that no line
++ *                                  of this section or the two before it names
+  *                Missing notes     each note file absent
+  *   cwd    : any directory inside the host project, a git repository.
+  *   exit   : 0 done; 3 a rewrite or a request refused; 2 with one `error: rules.sh: ...`
+@@ -168,7 +209,7 @@
+  *            rule or inside viber/, two picked files or a picked file and a
+  *            rule of viber/ with one file name, compared ignoring case),
+  *            outside a repository, with no or a damaged state.json for check,
+- *            prove and report, a state.json without a check-writer for prove, or on a failed file operation. Exit 3 and every exit
++ *            turn, prove and report, a state.json without a check-writer for prove, or on a failed file operation. Exit 3 and every exit
+  *            2 but a failed file operation of prepare change no file.
+  */
+ 

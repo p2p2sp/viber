@@ -1,6 +1,6 @@
 ---
 name: rules
-description: Verifies, compresses and completes the project rules in .claude/rules/viber/, or rewrites them from the code; adds, corrects or removes a check in .claude/checks/ on request. User-only.
+description: Verifies, compresses and completes the project rules in .claude/rules/viber/, or rewrites them from the code, and turns the rules a check can verify into checks; adds, corrects or removes a check in .claude/checks/ on request. User-only.
 argument-hint: "[update|rewrite] [directory...] | check \"<description>\""
 allowed-tools: Agent, AskUserQuestion, Bash(${CLAUDE_SKILL_DIR}/scripts/rules.sh:*)
 user-invocable: true
@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 # rules
 
-One `viber:rules-editor` per target directory, or one `viber:check-writer` in the mode `check`, the script around them. Never read a brief, a note, a rule file or anything an agent wrote: act on script lines and return lines only. Arguments: $ARGUMENTS
+One `viber:rules-editor` per target directory, one `viber:check-writer` for the rules a check can verify or in the mode `check`, the script around them. Never read a brief, a note, a rule file or anything an agent wrote: act on script lines and return lines only. Arguments: $ARGUMENTS
 
 `<rules>` is `"${CLAUDE_SKILL_DIR}/scripts/rules.sh"`, `<id>` the manifest's `<session-id>`. Run each call as one Bash line, every path double-quoted. Exit 2: show its `error:` line and stop.
 
@@ -39,6 +39,15 @@ Run `<rules> prepare <id> <mode> "<dir>"...`, followed by `--adopt "<file>"...` 
 ## Edit
 
 Dispatch one `viber:rules-editor` per `BRIEF:` line, all in one message, prompt `brief: <path>`. Each returns `STATUS: DONE`.
+
+## Rules into checks
+
+A rule loses text only after its check is proven, so keep this order.
+
+1. Run `<rules> turn <id>`. `DONE`: go to `## Check`.
+2. On `BRIEF: <path>`: dispatch one `viber:check-writer`, prompt `brief: <path>`. It returns `STATUS: DONE`.
+3. Run `<rules> prove <id>`. On `BACK: <brief> | red: <log>`: dispatch the writer again, prompt `brief: <brief>` and `red: <log>`, then run `<rules> prove <id>` again. The script prints `BACK:` once only.
+4. Per `CUT: <brief> | cut: <file>` line before `DONE`: dispatch that brief's editor again, all in one message, prompt `brief: <brief>` and `cut: <file>`.
 
 ## Check
 

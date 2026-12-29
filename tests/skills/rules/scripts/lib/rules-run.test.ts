@@ -1,6 +1,7 @@
 /*
- * The mode `check` of the rules skill, driven through rules.ts in a repository
- * holding the runner of setup; the test writes what the check-writer would.
+ * The checks of the rules skill, in the mode `check` and in `update` and
+ * `rewrite`, driven through rules.ts in a repository holding the runner of
+ * setup; the test writes what the agents would.
  */
 
 import assert from "node:assert/strict";
@@ -120,4 +121,107 @@ test("check <id> still judges the rules of update", () => {
   assert.deepEqual(rules("check", "r1"), [`BACK: ${dir}/${WORK}/brief-1.md | no paths: .claude/rules/viber/a.md`]);
   assert.deepEqual(rules("check", "r1"), ["DONE"]);
   assert.ok(rules("report", "r1").includes("- no paths: .claude/rules/viber/a.md"));
+});
+
+const RULE = ".claude/rules/viber/a.md";
+const LINES = ["Never write TODO in src.", "Never log a secret, and rotate it monthly.", "No console calls.", "Ask before a migration."];
+const ruleText = (lines: string[]): string => `---\npaths:\n  - "src/**"\n---\n${lines.map((line) => `- ${line}\n`).join("")}`;
+const editorNote = (...lines: string[]): void => writeFiles(dir, { [`${WORK}/note-1.md`]: `${lines.join("\n")}\n` });
+
+/** prepare, and an editor that leaves every rule in its file, the first three checkable. */
+function edited(mode: string): void {
+  writeFiles(dir, { [RULE]: ruleText(LINES) });
+  commitAll(dir);
+  rules("prepare", "r1", mode);
+  writeFiles(dir, { [RULE]: ruleText(LINES) });
+  editorNote(`file: ${RULE} | src/a.ts`, ...LINES.slice(0, 3).map((line) => `checkable: ${RULE} | ${line}`), `text: ${RULE} | ${LINES[3]} - it is about what a person does`);
+}
+
+for (const mode of ["update", "rewrite"]) {
+  test(`${mode} hands the checkable rules to one check-writer, and only a rule whose check stands is cut`, () => {
+    edited(mode);
+    assert.ok(text(`${WORK}/brief-1.md`).includes("\nchecks: on\n"));
+    assert.deepEqual(rules("turn", "r1"), [`BRIEF: ${dir}/${WORK}/check-brief.md`]);
+    const candidates = text(`${WORK}/check-brief.md`).split("\n").filter((line) => line.startsWith("candidate:"));
+    assert.deepEqual(candidates, LINES.slice(0, 3).map((line, i) => `candidate: ${i + 1} | ${dir}/${RULE} | ${line}`));
+
+    writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`) });
+    note("added: new | known: 1", "covers: 1 | new | all", "refused: 2 - guesses intent", "linter: 3 - no-console - console calls");
+    assert.deepEqual(rules("prove", "r1"), [`CUT: ${dir}/${WORK}/brief-1.md | cut: ${dir}/${WORK}/cut-1.md`, "DONE"]);
+    assert.equal(text(`${WORK}/cut-1.md`), `rule: ${dir}/${RULE} | ${LINES[0]}\ncheck: new\ncovered: all\n`);
+    assert.deepEqual(rules("report", "r1"), [
+      "# Rules report",
+      "## Checks",
+      "- added: new | known: 1",
+      "## Refused checks",
+      `- ${RULE} | ${LINES[1]} - guesses intent`,
+      "## Linter rules to enable",
+      `- ${RULE} | ${LINES[2]} - no-console - console calls`,
+      "## Rules kept as text",
+      `- ${RULE} | ${LINES[3]} - it is about what a person does`,
+    ]);
+  });
+
+  test(`${mode} cuts no rule when the runner stays red after the correction`, () => {
+    edited(mode);
+    rules("turn", "r1");
+    writeFiles(dir, { [NEW]: checkOf("TODO") });
+    note("added: new | known: 0", "covers: 1 | new | all");
+    assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log`]);
+    assert.deepEqual(rules("prove", "r1"), ["DONE"]);
+    assert.equal(fs.existsSync(`${dir}/${NEW}`), false);
+    assert.equal(text(RULE), ruleText(LINES));
+    assert.ok(rules("report", "r1").some((line) => line.startsWith(`- ${RULE} | ${LINES[0]} - its check was put back`)));
+  });
+
+  for (const [what, off] of [
+    ["no runner", () => fs.rmSync(`${dir}/${RUNNER}`)],
+    ["build.checks: false", () => writeFiles(dir, { ".claude/viber.yml": "build:\n  checks: false\n" })],
+  ] as Array<[string, () => void]>) {
+    test(`${mode} with ${what} sends no check-writer and only proposes checks`, () => {
+      off();
+      rules("prepare", "r1", mode);
+      assert.equal(text(`${WORK}/brief-1.md`), `mode: ${mode}\ntarget: ${dir}\nrule limit: 2000 bytes\nroom: 20000 bytes\nnote: ${dir}/${WORK}/note-1.md\n`);
+      editorNote("check: no-console", `checkable: ${RULE} | x`);
+      assert.deepEqual(rules("turn", "r1"), ["DONE"]);
+      assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Proposed checks", "- no-console"]);
+    });
+  }
+}
+
+test("a part the check covers reaches the cut as that part, and a check that is not there cuts nothing", () => {
+  edited("update");
+  rules("turn", "r1");
+  writeFiles(dir, { [NEW]: checkOf("SECRET") });
+  note("added: new | known: 0", "covers: 2 | new | never log a secret", "covers: 3 | gone | all");
+  rules("prove", "r1");
+  assert.equal(text(`${WORK}/cut-1.md`), `rule: ${dir}/${RULE} | ${LINES[1]}\ncheck: new\ncovered: never log a secret\n`);
+  assert.ok(rules("report", "r1").includes(`- ${RULE} | ${LINES[2]} - the check-writer left no check and no reason`));
+});
+
+test("a rule the editor gives to a linter rule is no candidate, and the report names that linter rule", () => {
+  edited("update");
+  editorNote(`file: ${RULE} | src/a.ts`, `checkable: ${RULE} | ${LINES[0]}`, `linter: no-console - ${RULE} | ${LINES[2]}`);
+  rules("turn", "r1");
+  assert.deepEqual(text(`${WORK}/check-brief.md`).split("\n").filter((line) => line.startsWith("candidate:")), [`candidate: 1 | ${dir}/${RULE} | ${LINES[0]}`]);
+  note("refused: 1 - guesses intent");
+  rules("prove", "r1");
+  assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Refused checks", `- ${RULE} | ${LINES[0]} - guesses intent`, "## Linter rules to enable", `- no-console - ${RULE} | ${LINES[2]}`]);
+});
+
+test("a second turn keeps the first copy of the checks", () => {
+  edited("update");
+  rules("turn", "r1");
+  writeFiles(dir, { [NEW]: checkOf("TODO") });
+  rules("turn", "r1");
+  rules("prove", "r1");
+  rules("prove", "r1");
+  assert.equal(fs.existsSync(`${dir}/${NEW}`), false);
+});
+
+test("the report names a rule file that stays with no reason", () => {
+  edited("update");
+  editorNote(`file: ${RULE} | src/a.ts`);
+  assert.deepEqual(rules("turn", "r1"), ["DONE"]);
+  assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Rules kept as text", `- no reason given: ${RULE}`]);
 });

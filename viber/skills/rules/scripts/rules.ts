@@ -2,8 +2,9 @@
  * rules.ts - the deterministic steps of the rules skill around its
  * rules-editor agents: which user rules can be adopted, which rule goes to
  * which target, what each agent may write, whether it kept to it, and the
- * report; and around the check-writer of the mode `check`: whether the checks
- * hold after it, and the way back when they do not. The entry holds no logic: lib/rules-run.ts routes the call.
+ * report; and around the check-writer, in the mode `check` and for the
+ * checkable rules of update and rewrite: whether the checks hold after it, the
+ * way back when they do not, and which rules lose their text. The entry holds no logic: lib/rules-run.ts routes the call.
  *
  * A rule is a `.md` file under .claude/rules/; the plugin's rules live flat in
  * .claude/rules/viber/<topic>.md, every other rule is the user's own. A target
@@ -71,14 +72,29 @@
  *                adopt: <path>              first target only, one per adopted
  *                                           file with no `paths:` (never in an
  *                                           `own:` line of the first target)
+ *                checks: on                 only with the runner
+ *                                           .claude/checks/run.test.mts installed
+ *                                           and `build.checks` of
+ *                                           .claude/viber.yml not `false`
  *                note: <work>/note-<k>.md   the note file the agent writes
  *              and <work>/state.json: per target its directory, brief, note,
  *              rules and room; the hash and byte size of every file of viber/
  *              at this point; the dead rule lines.
  *              Prints `BRIEF: <work>/brief-<k>.md` per target, in order: one
  *              rules-editor each, in parallel.
+ *            turn <id>
+ *              Run once after the agents returned, before `check`. With no
+ *              `checks: on` in the briefs or no `checkable:` line in a note:
+ *              prints `DONE`, writes nothing. Else copies .claude/checks/ as
+ *              `request` does, writes <work>/check-brief.md, the brief of
+ *              `request` with one line per `checkable:` line before `note:`
+ *                candidate: <n> | <rule file> | <the rule line>
+ *              and prints `BRIEF: <work>/check-brief.md`: one check-writer for
+ *              every target. A further call copies nothing: the same line, or
+ *              `DONE` after the `DONE` of prove. No rule loses text here.
  *            check <id>
- *              Run after the agents returned, once more after the send-back.
+ *              Run after the agents returned and the cuts of prove are made,
+ *              once more after the send-back.
  *              A changed file is one of viber/ (now or in state.json) whose
  *              content differs from state.json: new, changed or deleted. It
  *              belongs to the target whose note names it in a `file:` line, as
@@ -122,13 +138,22 @@
  *              Run after each return of the check-writer: puts the runner back
  *              when the agent changed it, runs it on the whole repository and
  *              writes its output to <work>/checks-<1|2>.log.
- *              Green: prints `DONE`, the changes stay in the work tree.
+ *              Green: prints `DONE`, the changes stay in the work tree. After
+ *              `turn`, one line comes before it per target with a rule whose
+ *              check stands (a `covers:` line, its check file there, no
+ *              `refused:` or `linter:` line for the same candidate):
+ *                CUT: <brief> | cut: <work>/cut-<k>.md
+ *              the file holding per such rule the lines `rule: <file> | <the
+ *              rule line>`, `check: <id>`, `covered: all | <the part>`. The
+ *              skill sends that agent back with it, and only then does a rule
+ *              lose text: a refused or restored check cuts nothing.
  *              First red: prints
  *                BACK: <brief> | red: <log>
  *              The skill sends the agent back once with it.
  *              Second red: puts every file of .claude/checks/ back to its copy,
  *              an added one deleted, and prints `DONE`.
- *              After a `DONE` a further call prints `DONE` and does nothing.
+ *              After a `DONE` a further call prints the same `CUT:` lines and
+ *              `DONE`, and runs nothing.
  *            report <id>
  *              Joins the notes of every target with the findings of prepare
  *              and check into <work>/report.md and prints it. A note line
@@ -139,13 +164,24 @@
  *                removed: <file> - <reason>
  *                file: <path> | <file>, <file>   every rule file the agent
  *                                  wrote, changed, moved or deleted, then the
- *                                  files proving it (read by check only)
+ *                                  files proving it (read by check, and by
+ *                                  report for the rules with no reason)
+ *              with `checks: on` in the brief, instead of `check:`:
+ *                checkable: <file> | <rule line>   a check can verify it, its text
+ *                                  still in the file (read by turn only)
+ *                linter: <linter rule> - <file> | <rule line>   a ready rule that is off
+ *                text: <file> | <rule line> - <why no check can verify it>
  *              and in the note of the check-writer:
  *                added: <id> | known: <n>       n old violations in `known`
  *                corrected: <id> | known: <n>
  *                removed: <id> - <reason>
  *                refused: <problem> - <reason>
  *                linter: <rule> - <what it catches>
+ *              where a candidate of `turn` is answered by its number, by one of
+ *                covers: <n> | <id> | all, or the part of the rule covered
+ *                refused: <n> - <reason>
+ *                linter: <n> - <rule> - <what it catches>
+ *              the report giving `<file> | <rule line>` in place of <n>.
  *              The report: `# Rules report`, then each non-empty section in
  *              this order, `## <heading>`, an empty line, one `- ` line each:
  *                Proposed checks   the `check:` texts
@@ -158,7 +194,12 @@
  *                Restored checks   after a second red: the log, `failed: <id>`
  *                                  per failing check, `put back: <path>` per file
  *                Refused checks    the `refused:` texts
- *                Linter rules to enable  the `linter:` texts
+ *                Linter rules to enable  the `linter:` texts, the editors' first
+ *                Rules kept as text  with `checks: on` only: the `text:` texts,
+ *                                  each candidate with no standing check and no
+ *                                  answer, with the reason, and `no reason given:
+ *                                  <path>` per rule file of a target that no line
+ *                                  of this section or the two before it names
  *                Missing notes     each note file absent
  *   cwd    : any directory inside the host project, a git repository.
  *   exit   : 0 done; 3 a rewrite or a request refused; 2 with one `error: rules.sh: ...`
@@ -168,7 +209,7 @@
  *            rule or inside viber/, two picked files or a picked file and a
  *            rule of viber/ with one file name, compared ignoring case),
  *            outside a repository, with no or a damaged state.json for check,
- *            prove and report, a state.json without a check-writer for prove, or on a failed file operation. Exit 3 and every exit
+ *            turn, prove and report, a state.json without a check-writer for prove, or on a failed file operation. Exit 3 and every exit
  *            2 but a failed file operation of prepare change no file.
  */
 

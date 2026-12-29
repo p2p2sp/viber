@@ -10,7 +10,8 @@ import fs from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 import { matchingRules, pathsOf, RULES_DIR, VIBER_DIR } from "../../../spec-implementor/scripts/lib/build-rules.ts";
 import type { Ctx } from "../../../spec-implementor/scripts/lib/build-state.ts";
-import { hasRunner, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
+import { checksOn, configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
+import { CHECKS_DIR, hasRunner, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
 import { globRegex } from "../../../planner/scripts/lib/plan-order.ts";
 
 // A constant, not configurable: the bytes of one rule.
@@ -34,8 +35,20 @@ interface State {
   /** Every file of VIBER_DIR at prepare: its hash and byte size. */
   files: Record<string, { hash: string; size: number }>;
   dead: string[];
-  /** Only after `request`: the one check-writer of the run. */
+  /** Set by prepare when checkable rules become checks: the runner is installed and `build.checks` is on. */
+  turns?: boolean;
+  /** Only after `request` or a `turn` with candidates: the one check-writer of the run. */
   checks?: Writer;
+  /** The rules `turn` gave the check-writer, numbered from 1 by their place. */
+  candidates?: Candidate[];
+}
+
+interface Candidate {
+  /** The index of the target whose editor named it. */
+  target: number;
+  /** The rule file, repo-relative. */
+  file: string;
+  rule: string;
 }
 
 interface Writer {
@@ -208,6 +221,7 @@ function write(root: string, work: string, mode: string, dirs: string[], owner: 
   const rooms = owned.map((size) => (free >= 0 ? Math.floor(free / dirs.length) : ownedAll === 0 ? 0 : -Math.ceil((-free * size) / ownedAll)));
   const others = own(root);
   const state: State = { targets: [], files: {}, dead: deadLines };
+  if (hasRunner(root) && checksOn(read(root, configPath(root).slice(root.length + 1)))) state.turns = true;
   for (const path of after) state.files[path] = { hash: hashOf(root, path) ?? "", size: sizeOf(root, path) };
   const out: string[] = [];
   dirs.forEach((dir, i) => {
@@ -215,6 +229,7 @@ function write(root: string, work: string, mode: string, dirs: string[], owner: 
     const lines = [`mode: ${mode}`, `target: ${abs(root, dir)}`, ...target.rules.map((path) => `rule: ${abs(root, path)}`), `rule limit: ${RULE_LIMIT} bytes`, `room: ${target.room} bytes`];
     lines.push(...others.filter((path) => i > 0 || !adopt.includes(path)).map((path) => `own: ${abs(root, path)}`));
     if (i === 0) lines.push(...adopt.map((path) => `adopt: ${abs(root, path)}`));
+    if (state.turns) lines.push("checks: on");
     lines.push(`note: ${abs(root, target.note)}`);
     fs.mkdirSync(`${root}/${work}`, { recursive: true });
     fs.writeFileSync(`${root}/${target.brief}`, `${lines.join("\n")}\n`);
@@ -236,13 +251,16 @@ function notedIn(root: string, note: string, prefix: string): string[] {
     .map((line) => line.slice(prefix.length).trim());
 }
 
+const repoRelative = (root: string, path: string): string => relative(root, resolve(root, path.trim())).replaceAll("\\", "/");
+/** Per target, the path before the first `|` of each `file:` line of its note, absolute or repo-relative, as repo-relative. */
+const claimsOf = (root: string, state: State): string[][] => noted(root, state, "file:").map((lines) => lines.map((line) => repoRelative(root, line.split("|")[0])));
+
 function check(root: string, args: string[]): string[] {
   const work = workOf(root, args[0]);
   const state = loadState(root, work);
   const files = tracked(root);
   const dirs = state.targets.map((target) => target.dir);
-  // The path before the first `|` of each `file:` line, absolute or repo-relative, as repo-relative.
-  const claims = noted(root, state, "file:").map((lines) => lines.map((line) => relative(root, resolve(root, line.split("|")[0].trim())).replaceAll("\\", "/")));
+  const claims = claimsOf(root, state);
   const paths = [...new Set([...mdFiles(root, VIBER_DIR), ...Object.keys(state.files)])];
   const changed = paths.filter((path) => hashOf(root, path) !== (state.files[path]?.hash ?? null));
   const mine: string[][] = dirs.map(() => []);
@@ -288,21 +306,83 @@ function request(root: string, args: string[]): string[] {
   const work = workOf(root, args[0]);
   if (args.length > 1) throw new Usage("request takes the id only: the description goes to the check-writer");
   if (!hasRunner(root)) return [`REFUSED: the runner of the checks, ${RUNNER}, is not installed: run /viber:setup, then ask again`];
-  const checks: Writer = { brief: `${work}/check-brief.md`, note: `${work}/check-note.md`, before: `${work}/checks-before`, sent: false, restored: [] };
   fs.rmSync(`${root}/${work}`, { recursive: true, force: true });
+  return brief(root, work, { targets: [], files: {}, dead: [] }, []);
+}
+
+/** Copies the checks, writes the brief of the check-writer with the extra lines, and state.json; returns the BRIEF line. */
+function brief(root: string, work: string, state: State, extra: string[]): string[] {
+  const checks: Writer = { brief: `${work}/check-brief.md`, note: `${work}/check-note.md`, before: `${work}/checks-before`, sent: false, restored: [] };
   saveChecks(root, `${root}/${checks.before}`);
-  fs.writeFileSync(`${root}/${checks.brief}`, `root: ${root}\nrunner: ${abs(root, RUNNER)}\nnote: ${abs(root, checks.note)}\n`);
-  const state: State = { targets: [], files: {}, dead: [], checks };
-  fs.writeFileSync(`${root}/${work}/state.json`, `${JSON.stringify(state, null, 2)}\n`);
+  fs.writeFileSync(`${root}/${checks.brief}`, `${[`root: ${root}`, `runner: ${abs(root, RUNNER)}`, ...extra, `note: ${abs(root, checks.note)}`].join("\n")}\n`);
+  fs.writeFileSync(`${root}/${work}/state.json`, `${JSON.stringify({ ...state, checks }, null, 2)}\n`);
   return [`BRIEF: ${abs(root, checks.brief)}`];
+}
+
+function turn(root: string, args: string[]): string[] {
+  const work = workOf(root, args[0]);
+  const state = loadState(root, work);
+  // A second copy of the checks would hold what the writer changed.
+  if (state.checks !== undefined) return [state.checks.result === undefined ? `BRIEF: ${abs(root, state.checks.brief)}` : "DONE"];
+  if (!state.turns) return ["DONE"];
+  const candidates = noted(root, state, "checkable:").flatMap((lines, target) =>
+    lines.flatMap((line): Candidate[] => {
+      const cut = line.indexOf("|");
+      return cut < 0 ? [] : [{ target, file: repoRelative(root, line.slice(0, cut)), rule: line.slice(cut + 1).trim() }];
+    }),
+  );
+  if (candidates.length === 0) return ["DONE"];
+  return brief(root, work, { ...state, candidates }, candidates.map(({ file, rule }, i) => `candidate: ${i + 1} | ${abs(root, file)} | ${rule}`));
+}
+
+/** The note lines `<n> <sep> <text>` of the check-writer under the prefix, by candidate number. */
+function answers(root: string, checks: Writer, prefix: string): Map<number, string> {
+  const found = notedIn(root, checks.note, prefix).map((line) => /^(\d+)\s*[-|]\s*(.+)$/.exec(line));
+  return new Map(found.filter((match) => match !== null).map((match) => [Number(match[1]), match[2]]));
+}
+
+interface Cover {
+  id: string;
+  /** `all`, or the part of the rule the check covers. */
+  part: string;
+}
+
+/** The candidates whose check stands, by number: the runner is green, the check is there and nothing else was answered for it. */
+function covered(root: string, state: State): Map<number, Cover> {
+  const out = new Map<number, Cover>();
+  const checks = state.checks;
+  if (checks?.result !== "green") return out;
+  const others = [answers(root, checks, "refused:"), answers(root, checks, "linter:")];
+  for (const [n, text] of answers(root, checks, "covers:")) {
+    const match = /^([\w.-]+)\s*\|\s*(.+)$/.exec(text);
+    if (match === null || others.some((answer) => answer.has(n))) continue;
+    const path = `${CHECKS_DIR}/${match[1]}.mts`;
+    if (path !== RUNNER && fs.existsSync(`${root}/${path}`)) out.set(n, { id: match[1], part: match[2] });
+  }
+  return out;
+}
+
+/** Writes, per target with a rule to cut, the file naming the cuts and returns its CUT line. */
+function cuts(root: string, work: string, state: State): string[] {
+  const covers = covered(root, state);
+  return state.targets.flatMap((target, i) => {
+    const lines = (state.candidates ?? []).flatMap(({ target: owner, file, rule }, at) => {
+      const cover = covers.get(at + 1);
+      return owner !== i || cover === undefined ? [] : [`rule: ${abs(root, file)} | ${rule}`, `check: ${cover.id}`, `covered: ${cover.part}`];
+    });
+    if (lines.length === 0) return [];
+    const path = `${work}/cut-${i + 1}.md`;
+    fs.writeFileSync(`${root}/${path}`, `${lines.join("\n")}\n`);
+    return [`CUT: ${abs(root, target.brief)} | cut: ${abs(root, path)}`];
+  });
 }
 
 function prove(root: string, args: string[]): string[] {
   const work = workOf(root, args[0]);
   const state = loadState(root, work);
   const checks = state.checks;
-  if (checks === undefined) throw new Usage(`no check-writer in ${work}/state.json: run request first`);
-  if (checks.result !== undefined) return ["DONE"];
+  if (checks === undefined) throw new Usage(`no check-writer in ${work}/state.json: run request or turn first`);
+  if (checks.result !== undefined) return [...cuts(root, work, state), "DONE"];
   // A runner the writer changed proves nothing.
   restoreChecks(root, `${root}/${checks.before}`, RUNNER);
   const { green, output } = runChecks(root);
@@ -318,11 +398,17 @@ function prove(root: string, args: string[]): string[] {
     out = [`BACK: ${abs(root, checks.brief)} | red: ${abs(root, checks.log)}`];
   }
   fs.writeFileSync(`${root}/${work}/state.json`, `${JSON.stringify(state, null, 2)}\n`);
-  return out;
+  return [...cuts(root, work, state), ...out];
 }
 
 /** The report sections of the check-writer. */
-function checkSections(root: string, checks: Writer): [string, string[]][] {
+function writerSections(root: string, state: State, checks: Writer): [string, string[]][] {
+  const candidates = state.candidates ?? [];
+  // A candidate is answered by its number: the report gives the rule instead.
+  const named = (line: string): string => {
+    const rule = candidates[Number(/^\d+(?=\s*-)/.exec(line)?.[0]) - 1];
+    return rule === undefined ? line : line.replace(/^\d+/, () => `${rule.file} | ${rule.rule}`);
+  };
   const lines = (...labels: string[]): string[] => labels.flatMap((name) => notedIn(root, checks.note, `${name}:`).map((text) => `${name}: ${text}`));
   const undone = checks.result === "restored";
   const failing = undone ? [...new Set([...(read(root, checks.log ?? "") ?? "").matchAll(/\bcheck (\S+) fails\b/g)].map((match) => match[1]))] : [];
@@ -338,8 +424,32 @@ function checkSections(root: string, checks: Writer): [string, string[]][] {
           ]
         : [],
     ],
-    ["Refused checks", notedIn(root, checks.note, "refused:")],
-    ["Linter rules to enable", notedIn(root, checks.note, "linter:")],
+    ["Refused checks", notedIn(root, checks.note, "refused:").map(named)],
+    ["Linter rules to enable", notedIn(root, checks.note, "linter:").map(named)],
+  ];
+}
+
+/** The report sections on checks, those of the editors joined with those of the check-writer. */
+function checkSections(root: string, state: State): [string, string[]][] {
+  const sections = state.checks === undefined ? [] : writerSections(root, state, state.checks);
+  if (!state.turns) return sections;
+  const linter = [...noted(root, state, "linter:").flat(), ...(sections.find(([heading]) => heading === "Linter rules to enable")?.[1] ?? [])];
+  const kept = noted(root, state, "text:").flat();
+  const checks = state.checks;
+  if (checks !== undefined) {
+    const answered = [covered(root, state), answers(root, checks, "refused:"), answers(root, checks, "linter:")];
+    const why = checks.result === "restored" ? "its check was put back, the runner was red twice" : "the check-writer left no check and no reason";
+    (state.candidates ?? []).forEach(({ file, rule }, i) => {
+      if (!answered.some((answer) => answer.has(i + 1))) kept.push(`${file} | ${rule} - ${why}`);
+    });
+  }
+  const claimed = new Set([...claimsOf(root, state).flat(), ...state.targets.flatMap((target) => target.rules)]);
+  const given = [...kept, ...linter, ...(sections.find(([heading]) => heading === "Refused checks")?.[1] ?? [])];
+  const silent = mdFiles(root, VIBER_DIR).filter((path) => claimed.has(path) && !given.some((line) => line.includes(path)));
+  return [
+    ...sections.filter(([heading]) => heading !== "Linter rules to enable"),
+    ["Linter rules to enable", linter],
+    ["Rules kept as text", [...kept, ...silent.map((path) => `no reason given: ${path}`)]],
   ];
 }
 
@@ -352,7 +462,7 @@ function report(root: string, args: string[]): string[] {
     ["Removed rules", noted(root, state, "removed:").flat()],
     ["Dead rules", state.dead],
     ["Over budget", state.targets.flatMap((target) => target.over)],
-    ...(state.checks === undefined ? [] : checkSections(root, state.checks)),
+    ...checkSections(root, state),
     ["Missing notes", [...state.targets, ...(state.checks === undefined ? [] : [state.checks])].filter(({ note }) => read(root, note) === null).map(({ note }) => note)],
   ];
   const out = ["# Rules report"];
@@ -372,10 +482,11 @@ export function run(args: string[], cwd: string): number {
     if (command === "list") out = own(root).map((path) => `OWN: ${abs(root, path)}`);
     else if (command === "prepare") out = prepare(root, cwd, rest);
     else if (command === "check") out = check(root, rest);
+    else if (command === "turn") out = turn(root, rest);
     else if (command === "request") out = request(root, rest);
     else if (command === "prove") out = prove(root, rest);
     else if (command === "report") out = report(root, rest);
-    else throw new Usage("usage: rules.sh list | prepare <id> <update|rewrite> [<dir>...] [--adopt <file>...] | check <id> | request <id> | prove <id> | report <id>");
+    else throw new Usage("usage: rules.sh list | prepare <id> <update|rewrite> [<dir>...] [--adopt <file>...] | turn <id> | check <id> | request <id> | prove <id> | report <id>");
     if (out.length > 0) process.stdout.write(`${out.join("\n")}\n`);
     return out[0]?.startsWith("REFUSED:") ? 3 : 0;
   } catch (error) {

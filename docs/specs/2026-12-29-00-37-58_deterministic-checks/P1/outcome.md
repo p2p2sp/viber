@@ -5,8 +5,8 @@
 - T1 - Add the runner that proves and runs every check: done 8ee1f8b
 - T2 - Let setup install the runner and the CI workflow: done f8d355a
 - T3 - Add the build.checks switch: done ad815dd
-- T4 - Add the check mode of the rules skill: done
-- T5 - Turn checkable rules into checks in update and rewrite: todo
+- T4 - Add the check mode of the rules skill: done 587597a
+- T5 - Turn checkable rules into checks in update and rewrite: done
 - T6 - Run all checks in the final test run of every flow: todo
 - T7 - Have the memory skill write a lint command into the root: todo
 - T8 - Lint the changed files in the final test run: todo
@@ -47,4 +47,12 @@
 - decision | a runner red already before the writer, by a check the request is not about | R17 literally: one send-back, then restore; the report names the failing checks, so the user sees which one it was
 - decision | the gate on a removal | none: R15 speaks of writing a check
 - review | Critical by kind | DoD 1
+- review | Critical by kind | DoD 1
+
+### T5
+
+- decision | who cuts a rule and when | the editor never cuts a checkable rule in its first pass, `turn <id>` hands the `checkable:` lines to one check-writer for all targets, `prove <id>` prints `CUT:` only for rules whose check stands, and that editor is sent back to cut them
+- decision | the size limits against the text of checkable rules | `check <id>` runs after the cuts, so a line that became a check never sends an editor back
+- decision | a rule that a linter rule already on, a type or an existing test catches, with checks on | it stays as text with that reason: R25 removes only what a check covers
+- decision | a second red run with several candidates | R17 literally: every check of the run is put back and no rule is cut; the check-writer is told to take back alone the one it cannot fix
 - review | Critical by kind | DoD 1
