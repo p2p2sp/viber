@@ -1,8 +1,38 @@
-# Open decision: does the task review earn its place?
+# Decision: a task its tests prove skips the task review
 
-Opened 2026-12-10. Settle it after 5 to 10 builds run with a plugin version that holds commit `8b21d022`.
+Opened 2026-12-10, settled 2026-12-29. What is open now stands under `## Open question`.
 
-## Question
+## Decision
+
+The script skips `task-reviewer` for a task its tests prove. The proof and the exceptions reviewed despite it: `proof` in the header of `viber/skills/spec-implementor/scripts/build.ts`.
+
+Of 454 `Critical` findings of `task-reviewer` counted by kind, in the outcome files and in the analysis of 2026-12-10, 349 (77%) are in the group a script can prove:
+
+| Group | Kinds | Findings |
+|---|---|---|
+| Provable by a script | `Test` 205, `DoD` 137, `Verify` 7 | 349 |
+| Needs a reader | `Bug` 41, `UI` 35, `R` 27, `D` 1, `Leftover` 1 | 105 |
+
+This is the first case under `## Rule`. The kind `Test` also holds test quality (duplicates, the wrong layer, badly built integration tests), which the script cannot prove.
+
+## Open question
+
+How many tasks are skipped, and for what reason are the others not? Each task the script decides on leaves one line in `outcome.md`, under `### T<n>`; a `TDD: none (no-runtime)` task leaves none:
+
+```
+- review | skipped, proven
+- review | sent | <the exception or the missing proof>
+```
+
+Count them over the builds run with a plugin version that writes them:
+
+```
+grep -rhoE --include=outcome.md "^- review \| (skipped, proven|sent \| .*)" docs/specs | sed -E 's/DoD\.[0-9]+/DoD/' | sort | uniq -c | sort -rn
+```
+
+The rest of this file is the question as it was opened and the data it was settled on.
+
+## Question of 2026-12-10
 
 `task-reviewer` runs once per task and is a large share of a build's cost. Can part of its work move to the script and to the plan review, so that it runs on fewer tasks?
 
@@ -62,4 +92,3 @@ No prompt was changed. A new rule for `DoD` is decided by the data of this file:
 Waits for that data:
 
 - A rule tying a `DoD` clause of a `TDD: required` task to an entry of `Seam`.
-- The script proof `DoD.<k> -> test` named under `## Rule`.

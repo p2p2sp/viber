@@ -60,12 +60,12 @@
       ]
     },
     "4": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T4.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         2,
         3
@@ -74,9 +74,14 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T4-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | which files are the test files of the task's diff (R13.2) | the test files its `Seam` names that differ from HEAD; a test in any other file leaves the task reviewed",
+        "- decision | what counts as the last `Verify` log when the coder ran it more than twice (R13.4) | the highest number; `task-coder.md` now numbers every run of a dispatch in turn, and the script removes these logs on each dispatch of the coder",
+        "- decision | whether a refused commit counts as a review with a Critical (R16) | no: only a `Critical` finding of the task's review does, read from `state.findings`, so it holds over a resumed `start` too",
+        "- decision | whether `refactor`, `shape` and `repro` tasks get the outcome line (R18) | yes, `- review | sent | TDD: none (<reason>)`: only `no-runtime` gets none"
+      ]
     },
     "5": {
       "state": "todo",
@@ -110,7 +115,7 @@
         2
       ],
       "extra": [],
-      "sha": null,
+      "sha": "86ecee9c66a95ae2872342e4ddb45fb86c5da374",
       "fix": null,
       "previous": null,
       "report": "review/T6-2.md",

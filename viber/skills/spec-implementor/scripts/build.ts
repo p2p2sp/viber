@@ -106,6 +106,7 @@
  *                      from HEAD then), each task's state (todo, coder,
  *                      review, done, held, skipped) and counters, the close
  *                      step, `started` (the time of the last `start`), the
+ *                      optional `proven` of a task (see `proof` below), the
  *                      optional `outdated` (see `outdated` below) and the
  *                      optional `findings` (see `register` below).
  *            <work>/tasks/T<n>.md  : the cut of a task: its block without
@@ -314,7 +315,8 @@
  *                       `Model:`, every later coder of the task on opus.
  *                       A `TDD: required` task: both bodies have the line
  *                       `red: <work>/blocked/T<n>.md.red.log`, the log of the
- *                       coder's red run, which the reviewer reads.
+ *                       coder's red run, which the reviewer and the script
+ *                       (see `proof`) read.
  *              coder  : after `DONE` the tree is held to `Files` (a `+` path
  *                       exists, a `-` path is gone, any other exists) and
  *                       `FILES` to files of the repository outside .temp/ (a
@@ -452,7 +454,27 @@
  *                       `- checks | a recurring problem is already caught | <id>
  *                       | <class>` and `- checks | no check for a recurring
  *                       problem | <class> | <reason>`.
- *              review : every task but `TDD: none (no-runtime)` is reviewed.
+ *              proof  : on a coder's `DONE` the script decides whether the task
+ *                       is reviewed; `TDD: none (no-runtime)` never is and gets
+ *                       no line. A task its tests prove is committed with no
+ *                       review, `proven: true` in its state, when all hold:
+ *                       every `DoD` clause has a line `DoD.<k> -> <test name>`
+ *                       in <work>/notes/T<n>.md; the name of each such line
+ *                       stands in a test file of `Seam` that differs from HEAD
+ *                       and in the red log <work>/blocked/T<n>.md.red.log;
+ *                       that log ends with an `exit=` code other than 0; the
+ *                       last `Verify` log, the highest <k> of
+ *                       <work>/blocked/T<n>.md.<k>.log, ends with `exit=0`
+ *                       (these logs are removed on each dispatch of the coder,
+ *                       the red log never). Reviewed despite the proof: a
+ *                       `UI:` or `Hard:` line, a `## Mockup` or `## Contracts`
+ *                       section in its task file, `Tests: integration`, a
+ *                       clause ending in ` (no test)`, `TDD: none (refactor |
+ *                       shape | repro)`, and a task a review found a Critical
+ *                       in. The outcome holds one line a task, of the last
+ *                       decision: `- review | skipped, proven` or `- review |
+ *                       sent | <the exception or the missing proof>`.
+ *              review : a task the proof does not skip is reviewed.
  *                       The report decides, the word only helps: its Critical
  *                       lines holding all five fields become the fix file, and
  *                       the task passes when that file is empty. Minor and

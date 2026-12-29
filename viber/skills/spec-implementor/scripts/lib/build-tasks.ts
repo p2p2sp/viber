@@ -5,7 +5,7 @@
  */
 
 import { fileEntries, globRegex, isIntegration, modelOf, ownedFiles } from "../../../planner/scripts/lib/plan-order.ts";
-import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
+import { specSections, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, runOf, under, type Ctx } from "./build-state.ts";
@@ -18,6 +18,8 @@ const MAX_ATTEMPTS = 2;
 const MAX_ROUNDS = 2;
 // Reviews that may return nothing before the task is committed unreviewed.
 const MAX_LOST = 2;
+// The highest `Verify` log of one coder looked for: a gap in its numbers must hide no later log.
+const MAX_LOGS = 50;
 
 // The reason a task is held when the user stopped its coder.
 const STOPPED_WHY = "stopped by the user";
@@ -27,8 +29,71 @@ const flying = (ctx: Ctx): Task[] => ctx.tasks.filter((task) => ["coder", "revie
 /** A task that changes no runtime behaviour has nothing a review could prove. */
 const reviewed = (task: Task): boolean => task.fields.get("TDD")?.value !== "none (no-runtime)";
 
+/** The logs of the task's coder: its red run, and its `n`th `Verify` run since its last dispatch. */
+const redLog = (ctx: Ctx, task: Task): string => `${ctx.work}/blocked/T${task.num}.md.red.log`;
+const verifyLog = (ctx: Ctx, task: Task, n: number): string => `${ctx.work}/blocked/T${task.num}.md.${n}.log`;
+const LOG_NUMBERS = Array.from({ length: MAX_LOGS }, (_, i) => i + 1);
+
+/** The code of the `exit=` line a log ends with; null when it ends with none. */
+function exitOf(log: string): number | null {
+  const code = /(?:^|\n)exit=(\d+)\s*$/.exec(log)?.[1];
+  return code === undefined ? null : Number(code);
+}
+
+/** True when the text holds the test name as a whole: `adds` does not stand in `address`. */
+function holdsName(text: string, name: string): boolean {
+  const word = "[\\p{L}\\p{N}_]";
+  const literal = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<!${word})${literal}(?!${word})`, "u").test(text);
+}
+
+/** The `DoD.<k> -> <test name>` pairs of a notes text. */
+const pairsIn = (text: string): Array<{ clause: number; test: string }> =>
+  text.split(/\r?\n/).flatMap((line) => {
+    const pair = /^\s*(?:-\s*)?DoD\.(\d+)\s*->\s*(.*\S)/.exec(line);
+    return pair === null ? [] : [{ clause: Number(pair[1]), test: pair[2] }];
+  });
+
+/** Why the task is reviewed although tests may prove it; null with no such reason. */
+function exceptionOf(ctx: Ctx, task: Task): string | null {
+  const tdd = task.fields.get("TDD")?.value ?? "";
+  if (tdd !== "required" && tdd !== "optional") return `TDD: ${tdd}`;
+  // Of an earlier round, or of a run a session left: the reports are gone by then, the state keeps the findings.
+  if ((ctx.state.findings ?? []).some((finding) => finding.review === `T${task.num}`)) return "an earlier review found a Critical";
+  for (const name of ["UI", "Hard"]) if (task.fields.has(name)) return `a ${name}: line`;
+  const cut = ctx.fs.readText(`${ctx.work}/tasks/T${task.num}.md`);
+  if (cut === null) return "the task file cannot be read";
+  const sections = specSections(cut);
+  for (const name of ["Mockup", "Contracts"]) if (sections.has(name)) return `a ## ${name} section`;
+  if (isIntegration(task)) return "Tests: integration";
+  const untested = task.dod.findIndex((clause) => clause.endsWith(" (no test)"));
+  return untested < 0 ? null : `DoD.${untested + 1} has no test`;
+}
+
+/** The first proof missing that the tests of the task fail without its code and pass with it, one test at least per clause; null when all hold. */
+function missingProof(ctx: Ctx, task: Task): string | null {
+  const pairs = pairsIn(ctx.fs.readText(`${ctx.work}/notes/T${task.num}.md`) ?? "");
+  const unpaired = task.dod.findIndex((_, i) => !pairs.some((pair) => pair.clause === i + 1));
+  if (unpaired >= 0) return `no test named for DoD.${unpaired + 1}`;
+  const red = ctx.fs.readText(redLog(ctx, task));
+  if (red === null) return "no red log";
+  // As plan-check.ts reads them: a test file may carry a ` (<note>)`.
+  const seam = new Set((task.fields.get("Seam")?.value.split("|")[1] ?? "").replace(/\s+\([^()]*\)(?=\s*(,|$))/g, "").split(",").map((path) => path.trim().replace(/^\.\//, "")));
+  const tests = ctx.git.dirty(ctx.root, taskPaths(ctx, task)).filter((path) => seam.has(path)).map((path) => ctx.fs.readText(`${ctx.root}/${path}`) ?? "");
+  for (const { clause, test } of pairs) {
+    if (!tests.some((text) => holdsName(text, test))) return `the test of DoD.${clause} is in no test file of the diff`;
+    if (!holdsName(red, test)) return `the test of DoD.${clause} is not in the red log`;
+  }
+  const failed = exitOf(red);
+  if (failed === null) return "the red log has no exit code";
+  if (failed === 0) return "the red run did not fail";
+  const last = LOG_NUMBERS.map((n) => ctx.fs.readText(verifyLog(ctx, task, n))).findLast((log) => log !== null) ?? null;
+  if (last === null) return "no Verify log";
+  return exitOf(last) === 0 ? null : "the last Verify run did not pass";
+}
+
 /** The `red:` line of a `TDD: required` task: the log of its coder's red run (`references/tdd.md`), which its reviewer reads. None on `optional`: the coder may write its tests after the code. */
-const redLine = (ctx: Ctx, task: Task): string[] => (task.fields.get("TDD")?.value === "required" ? [`red: ${ctx.work}/blocked/T${task.num}.md.red.log`] : []);
+const redLine = (ctx: Ctx, task: Task): string[] => (task.fields.get("TDD")?.value === "required" ? [`red: ${redLog(ctx, task)}`] : []);
 
 /** The paths of the task's `Files` that are no glob, as written: the task's by the plan alone. */
 const literalFiles = (task: Task): Set<string> =>
@@ -153,6 +218,8 @@ function sendCoder(ctx: Ctx, task: Task): void {
   run.state = "coder";
   run.seq++;
   run.open = `T${task.num}.coder.${run.seq}`;
+  // A log of an earlier dispatch says nothing of the tree this coder leaves.
+  for (const n of LOG_NUMBERS) if (ctx.fs.exists(verifyLog(ctx, task, n))) ctx.fs.remove(verifyLog(ctx, task, n));
   ctx.out.push({
     agent: "viber:task-coder",
     id: run.open,
@@ -282,6 +349,25 @@ export function finishCommits(ctx: Ctx, log: string[]): number[] {
   return finished;
 }
 
+/** Sends the task to its reviewer, or commits it when its tests prove it, and notes which and why: one line a task, of the last decision. */
+function settleReview(ctx: Ctx, task: Task): void {
+  const run = runOf(ctx, task.num);
+  const why = exceptionOf(ctx, task) ?? missingProof(ctx, task);
+  run.notes = run.notes.filter((note) => !/^- review \| (?:skipped, proven$|sent \| )/.test(note));
+  if (why === null) {
+    run.notes.push("- review | skipped, proven");
+    run.proven = true;
+    return commitTask(ctx, task, "");
+  }
+  run.notes.push(`- review | sent | ${why}`);
+  if (run.proven) {
+    // Its commit was refused after the skip: no review saw the task yet, and one handed `previous:` would check the refusal alone.
+    delete run.proven;
+    run.previous = null;
+  }
+  sendReviewer(ctx, task);
+}
+
 function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
   const run = runOf(ctx, task.num);
   // Whatever the word: a held task's change to a check would stay in the tree of the others.
@@ -304,7 +390,7 @@ function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
   run.notes.push(...decisionsOf(ctx, `notes/T${task.num}.md`, run.notes));
   ctx.fs.remove(`${ctx.work}/blocked/T${task.num}.md`);
   ctx.fs.writeText(`${ctx.work}/diff/T${task.num}.diff`, ctx.git.diff(ctx.root, taskPaths(ctx, task)));
-  if (reviewed(task)) sendReviewer(ctx, task);
+  if (reviewed(task)) settleReview(ctx, task);
   else commitTask(ctx, task, "");
 }
 

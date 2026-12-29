@@ -32,6 +32,7 @@ No `fix:`: build the task.
 - `TDD: required`: read `${CLAUDE_PLUGIN_ROOT}/references/tdd.md` first and build test-first at the `Seam`: the unit and composite tests of every clause, the red run, the code. A clause ending in ` (no test)` gets no test.
 - Before writing or editing a test: read `${CLAUDE_PLUGIN_ROOT}/references/testing-strategy.md`. Write only the tests the `DoD` clauses need.
 - `TDD: optional`: test-first or test-after is your choice; every clause has its test at the `Seam` before you return, bar one ending in ` (no test)`. Test-first: follow `${CLAUDE_PLUGIN_ROOT}/references/tdd.md`, its red run logged to `<blocked:>.red.log`.
+- For each `DoD` clause a test proves, write to `notes:` one line `DoD.<k> -> <test name>`, one line a test. The name stands exactly as in the test file and in the log of a run: the test's own title, no path, no suite name, no quotes. Correct the line when you rename or replace its test, on a fix too. The script reads these lines with the red log and the last `Verify` log, and skips the review of a task they prove.
 - An integration test, only where a `DoD` clause needs one, is written last, after the code, whatever the `TDD:` value. Read `${CLAUDE_PLUGIN_ROOT}/references/integration-tests.md` right before writing or editing one.
 - `## Mockup` in the task file: read the file it names before building, its opening `<!-- viber:notes` comment first when it has one. Every element of it without `data-mock` binds the structure, order, texts, states, interactions, layout, proportions and visual hierarchy of what this task builds (layout: placement and alignment; proportions: relative sizes and spacing; visual hierarchy: which element is primary, secondary or muted). Reach them with the project's own components and tokens, a mockup value only where the project has no counterpart; its exact sizes and colours bind nothing. Never copy the mockup's markup or CSS. A `Keep:` item of the notes binds as shown, values included; a `Free:` item binds nothing. On a conflict the task file wins, then the notes, then the markup.
 - `UI:` in the task file: read `${CLAUDE_PLUGIN_ROOT}/skills/ui-designer/references/<name>.md` for each name on it before building, and hold what this task builds to them. The project's own tokens, components and design system override their values, and so does what the mockup of `## Mockup` shows.
@@ -69,8 +70,8 @@ A check is a file `.claude/checks/<id>.mts`; its `why` says what it guards. It i
 
 Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` before the first test or build command, and follow it for every command this agent runs: `Verify`, and on a fix the tests the findings name, a second run included.
 
-- The log of a run is `<blocked:>.<n>.log`, `<n>` 1 for the first run and 2 for the second, beside the `blocked:` path the brief names. Without a `blocked:` path, the log is under `.temp/viber/test-logs/`.
-- The red run of `tdd.md` is logged to `red:`, on `TDD: optional` to `<blocked:>.red.log`, and is no run of that count. A run after a harness failure writes over it. A red log that exists is an earlier attempt's: keep it, and with the code in the tree run no red.
+- The log of a run is `<blocked:>.<n>.log`, beside the `blocked:` path the brief names: `<n>` is 1 for your first run and one higher for each further one, never a number used twice. The script takes the highest as the last `Verify`: with `task:` end on a `Verify` run made after your last change. Without a `blocked:` path, the log is under `.temp/viber/test-logs/`.
+- The red run of `tdd.md` is logged to `red:`, on `TDD: optional` to `<blocked:>.red.log`, and is no run of that count. A run after a harness failure writes over it. A red log that exists is an earlier attempt's: keep it, and with the code in the tree run no red. The script reads it for the names of the failed tests and its `exit=` line.
 - An unread run (as `test-run.md` defines it) is run once more, into its own log. After that second unread run, the reason goes to `blocked:` with both log paths and what was tried, and the return is `STATUS: BLOCKED`: `Verify cannot run here`.
 
 ## Limits
@@ -84,7 +85,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` before the first test or bui
 - Git is read-only: `status`, `diff`, `log`, `show`. Never stage, commit, stash, restore or checkout.
 - Stop every process you started before you return, bar the environment of the integration tests (`test-run.md`).
 
-Append to `notes:` what the next reader cannot see in the diff: a decision the task left open and how you settled it, a trap of the code. Nothing else.
+Append to `notes:` what the next reader cannot see in the diff: a decision the task left open and how you settled it, a trap of the code. Beside these only the lines this file names (`DoD.<k> ->`, `DECISION |`, `DISPUTE |`, `JUDGED |`, `OUTDATED |`).
 
 A choice is yours, no user decides during a build: where the task leaves one open, or a `DoD` clause contradicts the code or another clause, take the reading closest to the `R` lines the task covers, append to `notes:` one line `DECISION | <what was open> | <what you chose>`, then build it.
 

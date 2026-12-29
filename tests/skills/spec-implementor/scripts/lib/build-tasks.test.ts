@@ -1,5 +1,5 @@
 /*
- * Characterization of the task loop at its seam: what a stopped task coder leads to.
+ * The task loop at its seam: what the return of a task's coder or reviewer leads to.
  */
 
 import assert from "node:assert/strict";
@@ -309,7 +309,7 @@ describe("a task coder's changes to checks", () => {
     assert.equal(runOf(ctx, 1).state, "review");
     assert.deepEqual(atDiff, ["src/lit.ts", `${C}/theirs.mts`, `${C}/user.mts`]);
     assert.equal(ctx.fs.exists(`/r/${C}/new.mts`), false);
-    assert.deepEqual(runOf(ctx, 1).notes, restoredNotes);
+    assert.deepEqual(runOf(ctx, 1).notes.filter((note) => note.startsWith("- checks |")), restoredNotes);
   });
 
   for (const word of ["BLOCKED", "LOST", "STOPPED"]) {
@@ -358,5 +358,174 @@ describe("a task coder's report of an outdated check", () => {
     const ctx = started();
     taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
     assert.ok(!("outdated" in ctx.state));
+  });
+});
+
+describe("a task its tests may prove", () => {
+  const TEST = "tests/a.test.ts";
+  const RED = "✖ adds two numbers (1ms)\n✖ rejects a blank (1ms)\nexit=1\n";
+
+  interface Setup {
+    tdd?: string;
+    tests?: string;
+    /** Whole lines of the task's block, such as `UI: forms`. */
+    lines?: string;
+    clause?: string;
+    /** Added to the task file: a section of the cut. */
+    section?: string;
+  }
+
+  /** T1 with two clauses, its first coder in flight. */
+  function sent({ tdd = "required", tests = "unit", lines = "", clause = "it rejects a blank (R2)", section = "" }: Setup = {}) {
+    const plan = parsePlan(
+      `# T\n\n## Tasks\n\n### T1 - task 1\nDelivers: x\nCovers: R1\nFiles: src/a.ts, ${TEST}\nBlocked-by: none\nTDD: ${tdd}\nTests: ${tests}\nSeam: add | ${TEST}\n${lines}DoD:\n- it adds (R1)\n- ${clause}\nVerify: true\n`,
+    );
+    const ctx = fakeCtx({ fs: fakeFs({ "/r/src/a.ts": "a", [`/r/${TEST}`]: 'it("adds two numbers")\nit("rejects a blank")\n' }), git: fakeGit(["src/a.ts", TEST]) });
+    ctx.tasks = plan.tasks;
+    ctx.state.tasks["1"] = freshTask([], 0);
+    ctx.fs.writeText(`${ctx.work}/tasks/T1.md`, `# T1 - task 1\n\n## Spec\n\n- R1: x\n${section}`);
+    dispatchReady(ctx);
+    ctx.out.length = 0;
+    return ctx;
+  }
+  type Run = ReturnType<typeof sent>;
+
+  const file = (ctx: Run, name: string) => `${ctx.work}/${name}`;
+  const verify = (ctx: Run, n: number, exit: number) => ctx.fs.writeText(file(ctx, `blocked/T1.md.${n}.log`), `ran\nexit=${exit}\n`);
+
+  /** Every proof as the coder in flight leaves it. */
+  function prove(ctx: Run): void {
+    ctx.fs.writeText(file(ctx, "notes/T1.md"), "DoD.1 -> adds two numbers\n- DoD.2 -> rejects a blank\n");
+    ctx.fs.writeText(file(ctx, "blocked/T1.md.red.log"), RED);
+    verify(ctx, 1, 0);
+  }
+
+  const done = (ctx: Run) => taskEvent(ctx, 1, runOf(ctx, 1).open ?? "", "DONE", "");
+  const decision = (ctx: Run) => runOf(ctx, 1).notes.filter((note) => /^- review \| (skipped|sent)/.test(note));
+  const reviews = (ctx: Run) => ctx.out.filter((block) => block.agent === "viber:task-reviewer");
+
+  function assertSent(ctx: Run, why: string): void {
+    assert.equal(runOf(ctx, 1).state, "review");
+    assert.equal(reviews(ctx).length, 1);
+    assert.deepEqual(decision(ctx), [`- review | sent | ${why}`]);
+    assert.equal(runOf(ctx, 1).proven, undefined);
+  }
+
+  function assertSkipped(ctx: Run): void {
+    assert.equal(runOf(ctx, 1).state, "done");
+    assert.equal(runOf(ctx, 1).sha, "abc1234");
+    assert.equal(runOf(ctx, 1).proven, true);
+    assert.deepEqual(reviews(ctx), []);
+    assert.deepEqual(decision(ctx), ["- review | skipped, proven"]);
+  }
+
+  for (const tdd of ["required", "optional"]) {
+    it(`is committed with no review on TDD: ${tdd} when every proof holds`, () => {
+      const ctx = sent({ tdd });
+      prove(ctx);
+      done(ctx);
+      assertSkipped(ctx);
+    });
+  }
+
+  const missing: Array<[string, string, (ctx: Run) => void]> = [
+    ["a clause has no pair", "no test named for DoD.2", (ctx) => ctx.fs.writeText(file(ctx, "notes/T1.md"), "DoD.1 -> adds two numbers\n")],
+    ["a test name is only part of a longer one in the test file", "the test of DoD.2 is in no test file of the diff", (ctx) => ctx.fs.writeText(`/r/${TEST}`, "adds two numbers, rejects a blanket")],
+    ["the test file does not differ from HEAD", "the test of DoD.1 is in no test file of the diff", (ctx) => void (ctx.git.dirtyPaths = ["src/a.ts"])],
+    ["a second test of a clause is not in the red log", "the test of DoD.2 is not in the red log", (ctx) => {
+      ctx.fs.writeText(`/r/${TEST}`, "adds two numbers, rejects a blank, rejects a tab");
+      ctx.fs.writeText(file(ctx, "notes/T1.md"), "DoD.1 -> adds two numbers\nDoD.2 -> rejects a blank\nDoD.2 -> rejects a tab\n");
+    }],
+    ["there is no red log", "no red log", (ctx) => ctx.fs.remove(file(ctx, "blocked/T1.md.red.log"))],
+    ["the red run passed", "the red run did not fail", (ctx) => ctx.fs.writeText(file(ctx, "blocked/T1.md.red.log"), RED.replace("exit=1", "exit=0"))],
+    ["the red log has no exit line", "the red log has no exit code", (ctx) => ctx.fs.writeText(file(ctx, "blocked/T1.md.red.log"), RED.replace("exit=1\n", ""))],
+    ["there is no Verify log", "no Verify log", (ctx) => ctx.fs.remove(file(ctx, "blocked/T1.md.1.log"))],
+    ["the last of several Verify logs failed", "the last Verify run did not pass", (ctx) => verify(ctx, 3, 1)],
+  ];
+  for (const [name, why, spoil] of missing) {
+    it(`is reviewed when ${name}`, () => {
+      const ctx = sent({ tdd: "optional" });
+      prove(ctx);
+      spoil(ctx);
+      done(ctx);
+      assertSent(ctx, why);
+    });
+  }
+
+  const exceptions: Array<[Setup, string]> = [
+    [{ lines: "UI: forms\n" }, "a UI: line"],
+    [{ lines: "Hard: ordering\n" }, "a Hard: line"],
+    [{ section: "\n## Mockup\n\n/r/p.html\n" }, "a ## Mockup section"],
+    [{ section: "\n## Contracts\n\nx\n" }, "a ## Contracts section"],
+    [{ tests: "integration" }, "Tests: integration"],
+    [{ clause: "it is shown (no test)" }, "DoD.2 has no test"],
+    [{ tdd: "none (refactor)" }, "TDD: none (refactor)"],
+    [{ tdd: "none (shape)" }, "TDD: none (shape)"],
+    [{ tdd: "none (repro)" }, "TDD: none (repro)"],
+  ];
+  for (const [setup, why] of exceptions) {
+    it(`is reviewed despite full proof with ${why}`, () => {
+      const ctx = sent(setup);
+      prove(ctx);
+      done(ctx);
+      assertSent(ctx, why);
+    });
+  }
+
+  it("is committed with no review and no line on TDD: none (no-runtime)", () => {
+    const ctx = sent({ tdd: "none (no-runtime)" });
+    done(ctx);
+    assert.equal(runOf(ctx, 1).state, "done");
+    assert.deepEqual(reviews(ctx), []);
+    assert.deepEqual(decision(ctx), []);
+  });
+
+  it("is reviewed when only an earlier dispatch of its coder left a Verify log", () => {
+    const ctx = sent();
+    prove(ctx);
+    verify(ctx, 3, 0);
+    taskEvent(ctx, 1, "T1.coder.1", "BLOCKED", "");
+    assert.ok(ctx.fs.exists(file(ctx, "blocked/T1.md.red.log")));
+    done(ctx);
+    assertSent(ctx, "no Verify log");
+  });
+
+  it("goes back to its reviewer after the fix of a Critical, also with full proof", () => {
+    const ctx = sent();
+    done(ctx);
+    ctx.fs.writeText(file(ctx, "review/T1-2.md"), "- Critical | src/a.ts:3 | Bug | c | fix\n");
+    taskEvent(ctx, 1, "T1.review.2", "FAIL", "");
+    prove(ctx);
+    ctx.out.length = 0;
+    done(ctx);
+    assertSent(ctx, "an earlier review found a Critical");
+    assert.ok(reviews(ctx)[0].lines.includes(`previous: ${ctx.work}/fix/T1-1.md`));
+  });
+
+  describe("whose commit was refused after the skip", () => {
+    function refused(): Run {
+      const ctx = sent();
+      prove(ctx);
+      const commit = ctx.git.commit;
+      ctx.git.commit = () => ({ kind: "refused", output: "hook says no" });
+      done(ctx);
+      ctx.git.commit = commit;
+      assert.equal(runOf(ctx, 1).open, "T1.coder.2");
+      return ctx;
+    }
+
+    it("is skipped again with one line when the proof still holds", () => {
+      const ctx = refused();
+      verify(ctx, 1, 0);
+      done(ctx);
+      assertSkipped(ctx);
+    });
+
+    it("gets a whole first review, no recheck, when it no longer holds", () => {
+      const ctx = refused();
+      done(ctx);
+      assertSent(ctx, "no Verify log");
+      assert.ok(!reviews(ctx)[0].lines.some((line) => line.startsWith("previous:")));
+    });
   });
 });

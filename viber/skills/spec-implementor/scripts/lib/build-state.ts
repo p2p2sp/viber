@@ -43,6 +43,8 @@ export interface TaskRun {
   previous: string | null;
   /** The report the review awaited writes. */
   report: string | null;
+  /** True once the task went to its commit with no review, its tests proving it. Absent: reviewed, `no-runtime`, not decided yet, or a state saved before it. */
+  proven?: boolean;
   /** Why it is held or skipped; on done its marks: no-change, unreviewed. */
   why: string;
   /** Its lines of outcome.md. */
