@@ -9,14 +9,16 @@
 - `understanding.sh add` call and its triggers: spec, planner and simple-plan skills. A script appends, not `Edit`: answers fall in plan mode too.
 - Marker `<!-- viber:understanding <path> -->`: `understanding-run.ts`, header of `understanding.ts`. Changing it orphans every posted comment.
 - `## Code` lines, sub-items `R<n>.<k>`: `spec-template.md`, `spec-check.sh`, `spec-writer`, `spec-reviewer`, `lens-code.md`; the sub-items also `plan-mapper`, `plan-writer`, `plan-reviewer`, `plan-parse.ts`, `plan-check.ts`, header.
+- Sections of a plan: `SECTIONS`, `MANDATORY` (`plan-head.ts`), `WHOLE` (`build-cut.ts`), headers of `plan.ts` and `build.ts`, template, `plan-writer`, `plan-reviewer`. What one contract is and which tasks get it: `contractsOf` (`build-cut.ts`), header of `build.ts`, template, `plan-writer`, `plan-reviewer`.
 - The phases file is no work of a plan: `lens-code.md`, `plan-writer`, `plan-reviewer`, `phaseOnly` (`plan-check.ts`).
 
 ## Code map
 
-- `conflict |`, `met |`: `lens-code.md`, `plan-mapper`, `plan-writer`, `plan-check.ts`, `plan-run.ts`, header; `CONFLICT:`, `MET:` also the skill; answer `Follow the code` also `spec-writer`.
+- `conflict |`, `met |`: `lens-code.md`, `plan-mapper`, `plan-writer`, `plan-check.ts`, `plan-run.ts`, header; `CONFLICT:`, `MET:` also the skill; answer `Follow the code` also `plan-writer`.
+- `REWORDED:` of `plan-writer`, label `reworded:` of `plan-mapper`: both agents, skill. A requirement changed after the mapping has no map entry otherwise.
 - `gone |`, `FIX: gone`: `lens-code.md`, `plan-mapper`, `plan-writer`, `plan-check.ts`, `plan-run.ts`, header.
 - `FIX: map line <n>:`: `plan-mapper`, `plan-check.ts`, `plan-run.ts`, header, skill.
-- `BUDGET:`, `SIZE:`, `NOW:`, `LATER:`, `WHOLE:`, `OVER:`, label `split:`: skill, `spec-writer`, `plan-split.ts`, `plan-run.ts`, header.
+- `BUDGET:`, `SIZE:`, `NOW:`, `LATER:`, `WHOLE:`, `OVER:`, label `split:`: skill, `plan-writer`, `plan-split.ts`, `plan-run.ts`, header.
 - Placeholder marks (`isPlaceholder`, `plan-order.ts`): `lens-code.md`, `plan-writer`, template, header.
 
 ## Draft and plan
@@ -27,7 +29,7 @@
 - `TDD:` values: template, `plan-reviewer`, `task-coder`, `task-reviewer`, `plan-check.ts`, `modelOf` (`plan-order.ts`), `build-tasks.ts`, header.
 - ` (no test)`: template, `plan-reviewer`, `task-coder`, `task-reviewer`, `build-tasks.ts`.
 - `UI:` names allowed beside `prototype.html`: template, `plan-reviewer`.
-- Writer rounds through `SendMessage`: skill, `plan-writer`.
+- Writer rounds through `SendMessage`: skill, `plan-writer`. A dispatch without `code-map:` writes the requirements and cuts the tasks, one with it writes the tasks.
 - `globRegex` (`plan-order.ts`) also matches rule `paths:` (`build-rules.ts`, `rules-run.ts`).
 
 ## ADR records

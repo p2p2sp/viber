@@ -129,7 +129,7 @@ export function gateReason(lines: string[]): string | null {
     if (index > landed && event.kind === "use" && (event.name === "Agent" || event.name === "Task") && REVIEWER_RE.test(String(event.input.subagent_type ?? ""))) review = index;
   });
   if (review < 0) {
-    return `Next step: review the plan. The plan landed but viber:plan-reviewer has not judged this text: dispatch it with the plan, spec and report paths, then retry ExitPlanMode.${suffix}`;
+    return `Next step: review the plan. The plan landed but viber:plan-reviewer has not judged this text: dispatch it with the plan, intent, code map and report paths, then retry ExitPlanMode.${suffix}`;
   }
 
   // Its verdict: in the tool result of the dispatch, or in the notification of a background agent, which names the dispatch id.

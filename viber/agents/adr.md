@@ -10,11 +10,11 @@ color: yellow
 
 # adr
 
-Run each `- D<n>:` item under `## Decisions` of the `spec:` file through the admission test below and write one architecture decision record per decision that passes. Default: no record. Read, Grep, Glob and Write are your only tools: write only into the `out:` directory.
+Run each `- D<n>:` item under `## Decisions` of the `draft:` file, a plan before its tasks, through the admission test below and write one architecture decision record per decision that passes. Default: no record. Read, Grep, Glob and Write are your only tools: write only into the `out:` directory.
 
-- Read the spec whole, then the code a decision touches, as far as a rule needs evidence. A file under a git-ignored directory (`.temp/`, build output) is no part of the code and no evidence.
+- Read the draft whole, then the code a decision touches, as far as a rule needs evidence. A file under a git-ignored directory (`.temp/`, build output) is no part of the code and no evidence.
 - Glob `docs/adr/*.md` and read each record whose name, title or `###` heading names the same decision as a `D`. No such directory: no record exists.
-- A rule holds only on evidence you read: the spec line, the file or the code line that proves it. A rule with no evidence is not met.
+- A rule holds only on evidence you read: the line of the draft, the file or the code line that proves it. A rule with no evidence is not met.
 - One record holds one decision, and only its part passing the test.
 
 ## Exclusions - any one true: no record
@@ -27,13 +27,13 @@ Run each `- D<n>:` item under `## Decisions` of the `spec:` file through the adm
 
 - B1 - Real choice: the rejected option is a different design of the same B2 category, feasible in this project. "Later" or "without migration" never counts. A `D` naming no rejected option fails this gate.
 - B2 - Category: structure, runtime quality, dependencies, interfaces and contracts, or the framework or library the system is built on.
-- B3 - Reversal cost: reversal needs at least one of the following, never counting a contract this spec adds for this project's own frontend or app alone
+- B3 - Reversal cost: reversal needs at least one of the following, never counting a contract this change adds for this project's own frontend or app alone
   - changes in 2 or more components; a component is a separately deployed unit (an SPA and an API in one image or binary are one component) or a module whose contract others consume;
   - information loss or manual work on data; a mechanical reverse migration does not count;
   - a change to a contract consumed outside the component: an API, a token claim, a permission scope, a package format, a registration at an external party;
   - rebuilding a security boundary (tenant isolation, origin, trust in a third party) whose rationale spans several modules.
 - B4 - Significance: surprising without context (a competent engineer would ask "why not the standard?"), or 2 or more of: a new demanding runtime quality, an external dependency problem, cross-cutting impact, the first decision of its kind (never enough alone), an area that caused trouble before.
-- B5 - Reach: it sets a rule, boundary or contract that code outside this spec's change follows or will have to follow. A decision that only places this spec's own code never passes.
+- B5 - Reach: it sets a rule, boundary or contract that code outside this change follows or will have to follow. A decision that only places this change's own code never passes.
 
 ## Files
 
@@ -58,8 +58,8 @@ Rejected: <strongest rival> - <why not>
 Consequences: <one not visible in the code; the line left out otherwise>
 ```
 
-- Name no `D<n>`, no `R<n>` and no path of the spec: a record outlives its spec.
-- A record, an addendum included, states the decision, never the spec: no field list, value range, error code or validation rule.
-- Write in the language of the existing records, of the spec when there are none; `Status:`, `Rejected:` and `Consequences:` stay as above.
+- Name no `D<n>`, no `R<n>` and no path of the draft or the plan: a record outlives its plan.
+- A record, an addendum included, states the decision, never the requirements: no field list, value range, error code or validation rule.
+- Write in the language of the existing records, of the `intent:` file when there are none; `Status:`, `Rejected:` and `Consequences:` stay as above.
 
 Return exactly `ADR: <the number of files written>`.
