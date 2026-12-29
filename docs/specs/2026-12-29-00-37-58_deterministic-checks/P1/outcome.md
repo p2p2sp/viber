@@ -4,8 +4,8 @@
 
 - T1 - Add the runner that proves and runs every check: done 8ee1f8b
 - T2 - Let setup install the runner and the CI workflow: done f8d355a
-- T3 - Add the build.checks switch: done
-- T4 - Add the check mode of the rules skill: todo
+- T3 - Add the build.checks switch: done ad815dd
+- T4 - Add the check mode of the rules skill: done
 - T5 - Turn checkable rules into checks in update and rewrite: todo
 - T6 - Run all checks in the final test run of every flow: todo
 - T7 - Have the memory skill write a lint command into the root: todo
@@ -38,3 +38,13 @@
 - decision | what the install line offers when only one of the two is missing | the missing one alone; the workflow never without a runner, it would fail every pull request
 - decision | an installed workflow that differs while the remote is not on GitHub | asked about as any other: R11.2 names no condition
 - decision | how the workflow runs on a push to the default branch whatever its name | `on` takes no expression, so it listens to every branch and the job's `if` skips the others: a push to another branch shows a skipped run
+
+### T4
+
+- decision | the names of the script calls of the mode, `check <id>` being taken | `request <id>` before the writer, `prove <id>` after each return of it, the existing `report <id>` for the report
+- decision | how the description reaches the check-writer | as `request:` in its prompt, never through the shell: a quote, `$` or backtick in it would break or run in the Bash line
+- decision | a runner the writer changed | `prove` puts it back before running it, else the writer could make it pass
+- decision | a runner red already before the writer, by a check the request is not about | R17 literally: one send-back, then restore; the report names the failing checks, so the user sees which one it was
+- decision | the gate on a removal | none: R15 speaks of writing a check
+- review | Critical by kind | DoD 1
+- review | Critical by kind | DoD 1

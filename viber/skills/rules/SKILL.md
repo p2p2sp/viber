@@ -1,7 +1,7 @@
 ---
 name: rules
-description: Verifies, compresses and completes the project rules in .claude/rules/viber/, or rewrites them from the code. User-only.
-argument-hint: "[update|rewrite] [directory...]"
+description: Verifies, compresses and completes the project rules in .claude/rules/viber/, or rewrites them from the code; adds, corrects or removes a check in .claude/checks/ on request. User-only.
+argument-hint: "[update|rewrite] [directory...] | check \"<description>\""
 allowed-tools: Agent, AskUserQuestion, Bash(${CLAUDE_SKILL_DIR}/scripts/rules.sh:*)
 user-invocable: true
 disable-model-invocation: true
@@ -9,12 +9,13 @@ disable-model-invocation: true
 
 # rules
 
-One `viber:rules-editor` per target directory, the script around them. Never read a brief, a note, a rule file or anything an agent wrote: act on script lines and return lines only. Arguments: $ARGUMENTS
+One `viber:rules-editor` per target directory, or one `viber:check-writer` in the mode `check`, the script around them. Never read a brief, a note, a rule file or anything an agent wrote: act on script lines and return lines only. Arguments: $ARGUMENTS
 
 `<rules>` is `"${CLAUDE_SKILL_DIR}/scripts/rules.sh"`, `<id>` the manifest's `<session-id>`. Run each call as one Bash line, every path double-quoted. Exit 2: show its `error:` line and stop.
 
 ## Arguments
 
+- First word `check`: the rest is the description. Follow `## Mode check` only. No description: say the mode needs one and stop.
 - `update` or `rewrite` is the mode.
 - Every other word is a target directory. None: the repository root.
 
@@ -49,3 +50,12 @@ Run `<rules> check <id>`, until it prints `DONE`:
 ## Report
 
 Run `<rules> report <id>` and print its output unchanged. The result stays in the work tree: never stage, commit or offer a commit.
+
+## Mode check
+
+Ask nothing.
+
+1. Run `<rules> request <id>`. A `REFUSED:` line (exit 3): show it and stop.
+2. Dispatch one `viber:check-writer`, prompt `brief: <path>` of the `BRIEF:` line and `request: <the description, word for word>`. It returns `STATUS: DONE`.
+3. Run `<rules> prove <id>`. On `BACK: <brief> | red: <log>`: dispatch the writer again, prompt `brief: <brief>`, the same `request:` line and `red: <log>`, then run `<rules> prove <id>` again. The script prints `BACK:` once only: never send the writer back on your own.
+4. On `DONE`: follow `## Report`.

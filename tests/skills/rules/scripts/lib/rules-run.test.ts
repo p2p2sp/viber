@@ -1,0 +1,123 @@
+/*
+ * The mode `check` of the rules skill, driven through rules.ts in a repository
+ * holding the runner of setup; the test writes what the check-writer would.
+ */
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import { afterEach, beforeEach, test } from "node:test";
+import { commitAll, REPO, removeDir, runEntry, tempDir, writeFiles } from "../../../../temp-repo.ts";
+
+const RUNNER = ".claude/checks/run.test.mts";
+const TEMPLATE = fs.readFileSync(`${REPO}/viber/skills/setup/templates/run.test.mts`, "utf-8");
+const WORK = ".temp/viber/r1/rules";
+const OLD = ".claude/checks/old.mts";
+const NEW = ".claude/checks/new.mts";
+
+/** A check of src/ that catches each file holding the word. */
+const checkOf = (word: string, known = "{}"): string => `export default {
+  why: "it breaks the build",
+  files: ["src/*.ts"],
+  bad: [{ path: "src/bad.ts", text: "${word}" }],
+  good: [{ path: "src/good.ts", text: "fine" }],
+  known: ${known},
+  check: (file) => file.text.includes("${word}") ? [{ line: 1, message: "no ${word}" }] : [],
+};
+`;
+
+let dir = "";
+beforeEach(() => {
+  dir = tempDir(true);
+  writeFiles(dir, { ".gitignore": ".temp/\n", [RUNNER]: TEMPLATE, [OLD]: checkOf("OLD"), "src/a.ts": "TODO\n" });
+  commitAll(dir);
+});
+afterEach(() => removeDir(dir));
+
+const rules = (...args: string[]): string[] => runEntry("viber/skills/rules/scripts/rules.ts", args, dir);
+const note = (...lines: string[]): void => writeFiles(dir, { [`${WORK}/check-note.md`]: `${lines.join("\n")}\n` });
+const text = (path: string): string => fs.readFileSync(`${dir}/${path}`, "utf-8");
+const status = (): string[] => spawnSync("git", ["status", "--porcelain", "-uall"], { cwd: dir, encoding: "utf-8" }).stdout.split("\n").filter((line) => line !== "");
+
+test("without the runner a request names /viber:setup, prints no brief and writes nothing", () => {
+  fs.rmSync(`${dir}/${RUNNER}`);
+  const out = rules("request", "r1");
+  assert.equal(out.length, 1);
+  assert.match(out[0], /^REFUSED: .*\/viber:setup/);
+  assert.equal(fs.existsSync(`${dir}/.temp`), false);
+});
+
+test("a request briefs the check-writer although build.checks is false", () => {
+  writeFiles(dir, { ".claude/viber.yml": "build:\n  checks: false\n" });
+  assert.deepEqual(rules("request", "r1"), [`BRIEF: ${dir}/${WORK}/check-brief.md`]);
+  assert.ok(text(`${WORK}/check-brief.md`).includes(`note: ${dir}/${WORK}/check-note.md\n`));
+});
+
+for (const [what, change, expected, line] of [
+  ["added", () => writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`) }), `?? ${NEW}`, "added: new | known: 1"],
+  ["corrected", () => writeFiles(dir, { [OLD]: checkOf("OLDER") }), ` M ${OLD}`, "corrected: old | known: 0"],
+  ["removed", () => fs.rmSync(`${dir}/${OLD}`), ` D ${OLD}`, "removed: old - the user asked"],
+] as Array<[string, () => void, string, string]>) {
+  test(`a check ${what} with a green runner stays in the work tree, unstaged, and is reported`, () => {
+    rules("request", "r1");
+    change();
+    note(line);
+    assert.deepEqual(rules("prove", "r1"), ["DONE"]);
+    assert.deepEqual(status(), [expected]);
+    assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Checks", `- ${line}`]);
+  });
+}
+
+test("a first red run sends the writer back with the runner's output, and a green one after it keeps the check", () => {
+  rules("request", "r1");
+  writeFiles(dir, { [NEW]: checkOf("TODO") });
+  assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log`]);
+  assert.match(text(`${WORK}/checks-1.log`), /check new fails[^]*src\/a\.ts:1 no TODO/);
+  assert.equal(text(NEW), checkOf("TODO"));
+
+  writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`) });
+  assert.deepEqual(rules("prove", "r1"), ["DONE"]);
+  assert.deepEqual(status(), [`?? ${NEW}`]);
+});
+
+test("a second red run restores the checks as they were before the writer, uncommitted changes included, and the report says so", () => {
+  const mine = `// mine\n${checkOf("OLD")}`;
+  const draft = ".claude/checks/draft.mts";
+  writeFiles(dir, { [OLD]: mine, [draft]: checkOf("DRAFT") });
+  rules("request", "r1");
+  fs.rmSync(`${dir}/${draft}`);
+  writeFiles(dir, { [OLD]: checkOf("OLDER"), [NEW]: checkOf("TODO") });
+  note("added: new | known: 0", "refused: a style problem - only style");
+  rules("prove", "r1");
+  assert.deepEqual(rules("prove", "r1"), ["DONE"]);
+
+  assert.equal(text(OLD), mine);
+  assert.equal(text(draft), checkOf("DRAFT"));
+  assert.equal(fs.existsSync(`${dir}/${NEW}`), false);
+  const report = rules("report", "r1");
+  assert.ok(report.includes("## Restored checks"));
+  for (const line of ["- failed: new", `- put back: ${draft}`, `- put back: ${NEW}`, `- put back: ${OLD}`, "- a style problem - only style"]) assert.ok(report.includes(line), line);
+  assert.ok(!report.some((line) => line.includes("added:")));
+});
+
+test("a runner the writer changed is put back before it judges", () => {
+  rules("request", "r1");
+  writeFiles(dir, { [RUNNER]: "", [NEW]: checkOf("TODO") });
+  assert.match(rules("prove", "r1")[0], /^BACK: /);
+  assert.equal(text(RUNNER), TEMPLATE);
+});
+
+test("the report gives the reason of a refusal and the linter rule to enable", () => {
+  rules("request", "r1");
+  note("- refused: long names - only style", "- linter: no-console - console calls");
+  rules("prove", "r1");
+  assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Refused checks", "- long names - only style", "## Linter rules to enable", "- no-console - console calls"]);
+});
+
+test("check <id> still judges the rules of update", () => {
+  assert.deepEqual(rules("prepare", "r1", "update"), [`BRIEF: ${dir}/${WORK}/brief-1.md`]);
+  writeFiles(dir, { ".claude/rules/viber/a.md": "no paths\n" });
+  assert.deepEqual(rules("check", "r1"), [`BACK: ${dir}/${WORK}/brief-1.md | no paths: .claude/rules/viber/a.md`]);
+  assert.deepEqual(rules("check", "r1"), ["DONE"]);
+  assert.ok(rules("report", "r1").includes("- no paths: .claude/rules/viber/a.md"));
+});

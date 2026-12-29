@@ -1,0 +1,80 @@
+/*
+ * checks.ts on a real directory: the copy of .claude/checks/ and the way back.
+ */
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { afterEach, beforeEach, test } from "node:test";
+import { restoreChecks, saveChecks } from "../../../viber/scripts/lib/checks.ts";
+import { removeDir, tempDir, writeFiles } from "../../temp-repo.ts";
+
+let dir = "";
+beforeEach(() => {
+  dir = tempDir();
+});
+afterEach(() => removeDir(dir));
+
+const readCheck = (name: string): string => fs.readFileSync(`${dir}/.claude/checks/${name}`, "utf-8");
+
+test("a restore undoes a change, a deletion and an addition, and names only those files", () => {
+  writeFiles(dir, { ".claude/checks/changed.mts": "1", ".claude/checks/deep/deleted.json": "2", ".claude/checks/same.mts": "3" });
+  saveChecks(dir, `${dir}/copy`);
+  fs.rmSync(`${dir}/.claude/checks/deep`, { recursive: true });
+  writeFiles(dir, { ".claude/checks/changed.mts": "x", ".claude/checks/added.mts": "x" });
+
+  assert.deepEqual(restoreChecks(dir, `${dir}/copy`), [".claude/checks/added.mts", ".claude/checks/changed.mts", ".claude/checks/deep/deleted.json"]);
+  assert.equal(readCheck("changed.mts"), "1");
+  assert.equal(readCheck("deep/deleted.json"), "2");
+  assert.equal(readCheck("same.mts"), "3");
+  assert.equal(fs.existsSync(`${dir}/.claude/checks/added.mts`), false);
+});
+
+test("a restore puts a directory back where a file was added in its place", () => {
+  writeFiles(dir, { ".claude/checks/data/a.json": "1" });
+  saveChecks(dir, `${dir}/copy`);
+  fs.rmSync(`${dir}/.claude/checks/data`, { recursive: true });
+  writeFiles(dir, { ".claude/checks/data": "x" });
+
+  restoreChecks(dir, `${dir}/copy`);
+  assert.equal(readCheck("data/a.json"), "1");
+});
+
+test("a restore puts back a deleted relative link that points outside the checks", () => {
+  writeFiles(dir, { "src/shared.json": "1", ".claude/checks/z.json": "2" });
+  fs.symlinkSync("../../src/shared.json", `${dir}/.claude/checks/shared.json`);
+  saveChecks(dir, `${dir}/deep/er/copy`);
+  fs.rmSync(`${dir}/.claude/checks`, { recursive: true });
+
+  assert.deepEqual(restoreChecks(dir, `${dir}/deep/er/copy`), [".claude/checks/shared.json", ".claude/checks/z.json"]);
+  assert.equal(fs.readlinkSync(`${dir}/.claude/checks/shared.json`), "../../src/shared.json");
+  assert.equal(readCheck("shared.json"), "1");
+  assert.equal(readCheck("z.json"), "2");
+});
+
+for (const kind of ["relative", "absolute"]) {
+  test(`a save and a restore keep a ${kind} link to a directory and never touch the files behind it`, () => {
+    writeFiles(dir, { "src/d/f": "1", ".claude/checks/z.json": "2" });
+    const target = kind === "relative" ? "../../src/d" : `${dir}/src/d`;
+    const link = `${dir}/.claude/checks/dirlink`;
+    fs.symlinkSync(target, link);
+    saveChecks(dir, `${dir}/deep/er/copy`);
+    assert.equal(fs.readFileSync(`${dir}/src/d/f`, "utf-8"), "1");
+    fs.unlinkSync(link);
+    fs.symlinkSync(target, `${dir}/.claude/checks/added`);
+
+    assert.deepEqual(restoreChecks(dir, `${dir}/deep/er/copy`), [".claude/checks/added", ".claude/checks/dirlink"]);
+    assert.equal(fs.readlinkSync(link), target);
+    assert.deepEqual(fs.readdirSync(`${dir}/.claude/checks`).sort(), ["dirlink", "z.json"]);
+    assert.equal(fs.readFileSync(`${dir}/src/d/f`, "utf-8"), "1");
+  });
+}
+
+test("a restore limited to one path leaves the others", () => {
+  writeFiles(dir, { ".claude/checks/one.mts": "1", ".claude/checks/two.mts": "2" });
+  saveChecks(dir, `${dir}/copy`);
+  writeFiles(dir, { ".claude/checks/one.mts": "x", ".claude/checks/two.mts": "x" });
+
+  assert.deepEqual(restoreChecks(dir, `${dir}/copy`, ".claude/checks/one.mts"), [".claude/checks/one.mts"]);
+  assert.equal(readCheck("one.mts"), "1");
+  assert.equal(readCheck("two.mts"), "x");
+});
