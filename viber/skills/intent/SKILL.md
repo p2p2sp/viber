@@ -1,7 +1,7 @@
 ---
 name: intent
 description: Planning interview. When a change looks like it needs a plan and no confirmed interview or fixer diagnosis is in context, only suggest it, in one line; invoke it once the user agrees or asks to plan, design or be interviewed. Not for a change asked for directly.
-allowed-tools: Read, Grep, Glob, WebSearch, WebFetch, Agent, AskUserQuestion, Skill, Bash(${CLAUDE_PLUGIN_ROOT}/skills/branch/scripts/branch.sh:*), Write(./docs/**), Bash(${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh:*), Bash(${CLAUDE_SKILL_DIR}/scripts/understanding.sh:*)
+allowed-tools: Read, Grep, Glob, WebSearch, WebFetch, Agent, AskUserQuestion, Skill, Bash(${CLAUDE_PLUGIN_ROOT}/skills/branch/scripts/branch.sh:*), Write(./docs/**), Edit(./docs/**), Bash(${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh:*), Bash(${CLAUDE_SKILL_DIR}/scripts/understanding.sh:*)
 ---
 
 # Intent
@@ -67,7 +67,7 @@ Invoked with the path of an `outcome.md`: before the first round, read `${CLAUDE
 
 If the interview shows that the change touches the UI and no prototype of it exists yet, propose running the `viber:ui-prototype` skill by adding the Prototype option; otherwise hide that option.
 
-With parts, show Spec -> Plan -> Build, Short plan -> Build and, if it applies, Prototype; hide Build now. The choice covers the current phase only: each later phase takes its own intent run and its own confirmation.
+With parts, show Plan -> Build, Short plan -> Build and, if it applies, Prototype; hide Build now. The choice covers the current phase only: each later phase takes its own intent run and its own confirmation.
 
 Format:
 
@@ -76,19 +76,19 @@ header: "Intent"
 question: "Is the understanding above correct? Which path?"
 multiSelect: false
 options:
-  - label: "Spec -> Plan -> Build"
-    description: "Full path: spec, task plan, build by agents"
+  - label: "Plan -> Build"
+    description: "Full path: requirements and a task plan written and reviewed by agents, build by agents"
   - label: "Short plan -> Build"
-    description: "Skip the spec: approve a short plan, build in a fresh context"
+    description: "Lighter path: approve a short plan, build in a fresh context"
   - label: "Build now"
     description: "No plan: build in this session from what was settled, then a quick code review"
   - label: "Prototype"
     description: "Build an HTML mockup of <the UI part> first, then return to this question"
 ```
 
-For Spec -> Plan -> Build, Short plan -> Build and Build now, first read `${CLAUDE_PLUGIN_ROOT}/skills/branch/references/before-build.md` whole and follow it. Its `<branch.sh>` is `"${CLAUDE_PLUGIN_ROOT}/skills/branch/scripts/branch.sh"`, run as one literal Bash line. Unless it ended on `End`, then do Intent file, and only then start the path. A path taken without asking counts as the confirmation.
+For Plan -> Build, Short plan -> Build and Build now, first read `${CLAUDE_PLUGIN_ROOT}/skills/branch/references/before-build.md` whole and follow it. Its `<branch.sh>` is `"${CLAUDE_PLUGIN_ROOT}/skills/branch/scripts/branch.sh"`, run as one literal Bash line. Unless it ended on `End`, then do Intent file, on Plan -> Build Phases file too, and only then start the path. A path taken without asking counts as the confirmation.
 
-- Spec -> Plan -> Build: then invoke the `viber:spec` skill.
+- Plan -> Build: then invoke the `viber:planner` skill with the path of the `Understanding:` line, nothing else.
 - Short plan -> Build: then invoke the `viber:simple-plan` skill.
 - Build now: then invoke the `viber:implementor` skill.
 - Prototype: invoke the `viber:ui-prototype` skill; the path question comes back after it.
@@ -97,7 +97,16 @@ For Spec -> Plan -> Build, Short plan -> Build and Build now, first read `${CLAU
 
 Ask the user nothing here.
 
-1. Run `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh" <slug>`, the slug being 2-4 lowercase words joined by hyphens, `--split` after it with parts. An interview started from an `outcome.md`: `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh" --next "<outcome path>"` instead. A refusal: show it to the user and stop.
+1. Run `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh" <slug>`, the slug being 2-4 lowercase words joined by hyphens, `--split` after it with parts. An interview started from an `outcome.md`: `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh" --next "<outcome path>"` instead. On Plan -> Build, with a `Mockup: <path>` line in the conversation: the last one's path, double-quoted, as the last argument; the script copies it beside the file as `prototype.html`. A refusal: show it to the user and stop.
 2. `Write` the confirmed understanding, verbatim as last printed, to the path of its `intent:` line (`intent.md`).
 3. Only when the change resolves an issue, named in the conversation or by the `Issue:` line of the `outcome.md`: run `"${CLAUDE_SKILL_DIR}/scripts/understanding.sh" post "<that path>" "<issue>" ...`, every such issue as `#<n>` or its link, never one mentioned only as context. An `ERROR` line: tell the user in one line and go on, never retry.
 4. Print the line `Understanding: <that path>`.
+
+## Phases file
+
+On Plan -> Build alone, right after Intent file; on Short plan -> Build `simple.sh` writes the file. Ask the user nothing here. The file is the `phases:` line of `spec-paths.sh`, a path under the repository root, in the conversation's language. Every `###` line of it is a heading `### P<n> - <title>`, numbered from 1 without gaps.
+
+- With parts: `Write` it: the facts shared by the phases as `- ` lines, then every phase in build order as a heading `### P<n> - <title>`, followed by its behaviours, then everything else the interview settled for it (each decision, with the rejected option and the reason the interview gave for it, edge cases, what was left out, what must keep working), as `- ` lines. Add nothing the interview did not settle.
+- Started from an `outcome.md`, a phase of the file still without ` (built)`: leave the file as it is.
+- Started from an `outcome.md`, the change is the gaps it notes: append `### P<n> - <what this change builds>`, `<n>` one past the highest phase, then each required behaviour as a `- ` line, every other line kept. No such file: `Write` it with `### P1 - <the outcome's title, its first '# ' line without the '# '> (built)` first, then `### P2 - <what this change builds>` and its lines.
+- Neither: no phases file.

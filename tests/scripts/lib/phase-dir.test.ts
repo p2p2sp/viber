@@ -28,7 +28,6 @@ describe("nextPhaseDir", () => {
       kind: "dir",
       change: CHANGE,
       dir: "P2",
-      key: "2026-01-01-00-00-00_a-P2",
       phases: `${CHANGE}/phases.md`,
       migrate: null,
     });
@@ -38,7 +37,6 @@ describe("nextPhaseDir", () => {
     const fs = memFs({ [OUTCOME]: "o", [`${CHANGE}/phases.md`]: PHASES, [`${CHANGE}/P2/spec.md`]: "s", [`${CHANGE}/P2-3/spec.md`]: "s" });
     const next = nextPhaseDir(OUTCOME, fs);
     assert.equal(next.kind === "dir" && next.dir, "P2-2");
-    assert.equal(next.kind === "dir" && next.key, "2026-01-01-00-00-00_a-P2-2");
   });
 
   // Changed on purpose: a phase of gaps is numbered from the headings, as its writer numbers its heading.
@@ -71,7 +69,6 @@ describe("nextPhaseDir", () => {
       kind: "dir",
       change: CHANGE,
       dir: "P2",
-      key: "2026-01-01-00-00-00_a-P2",
       phases: `${CHANGE}/phases.md`,
       migrate: "Shared.\n\n### P1 - one (built)\n\n### P2 - two\n",
     });

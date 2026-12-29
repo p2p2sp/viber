@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # spec-paths.sh <slug> [--split] [<mockup>]
 # spec-paths.sh --next <outcome> [<mockup>]
-# spec-paths.sh --at <intent.md> [--split] [<mockup>]
 #
 # Names the files of one phase of a change. Creates nothing but, when <mockup>
-# is given, its copy beside the spec, so the mockup is committed with the phase,
+# is given, its copy beside intent.md, so the mockup is committed with the phase,
 # and the phases file --next migrates.
 #   <slug>   : a new change, `<stamp>_<slug>`, its first phase `P1`.
 #              `--split`: the change has phases, `phases:` is printed too.
@@ -15,19 +14,13 @@
 #              outcome of the old layout (`<stamp>_<slug>/outcome.md`): that
 #              directory is the change, its `## Phases` section written to
 #              its missing phases.md.
-#   --at     : the phase directory that already holds <intent.md>, made by
-#              an earlier call of the two forms above.
 #   reads  : <root>/.claude/viber.yml, `specifications` of its `directories:`
 #            group alone: the directory under docs/ holding the changes. No
 #            file, no group, or a value that is empty, `.`, `..` or holds a
 #            slash: `specs`. lib/build-config.ts of the spec-implementor skill
 #            reads the group by the same rules.
-#   stdout : spec: <phase dir>/spec.md
-#            facts: <root>/.temp/viber/<change>-<P dir>/facts.md
-#            review: <root>/.temp/viber/<change>-<P dir>/spec-review.md
-#            phases: <change dir>/phases.md, relative to <root>: the spec
-#              names it so in a committed line. With --split or --next, and
-#              with --at for a phase other than P1 or a change with the file.
+#   stdout : phases: <change dir>/phases.md, relative to <root>. With --split
+#              or --next only.
 #            intent: <phase dir>/intent.md
 #              the confirmed interview.
 #            prototype: <phase dir>/prototype.html
@@ -36,9 +29,8 @@
 #            <phase dir> of a new change: <root>/docs/<specifications>/<change>/P1.
 #   stderr : `spec-paths.sh: the run is still open: <outcome>` while a phase
 #            directory of the change holds work/ (<outcome> its outcome.md);
-#            `spec-paths.sh: cannot read the outcome: <outcome>`;
-#            `spec-paths.sh: no intent.md of a phase directory: <path>`.
-#   exit  : 0 ok, 1 the copy failed or --next or --at refused, 2 bad usage or an
+#            `spec-paths.sh: cannot read the outcome: <outcome>`.
+#   exit  : 0 ok, 1 the copy failed or --next refused, 2 bad usage or an
 #           unreadable <mockup>
 # Dependencies: bash 3.2+, date, awk, mkdir, cp, node 22.18+ (--next); git when
 # the working directory is a repository.
@@ -46,26 +38,20 @@
 set -u
 
 usage() {
-  echo "usage: spec-paths.sh <slug> [--split] [<mockup>] | spec-paths.sh --next <outcome> [<mockup>] | spec-paths.sh --at <intent.md> [--split] [<mockup>]   (slug: lowercase words and digits joined by single hyphens)" >&2
+  echo "usage: spec-paths.sh <slug> [--split] [<mockup>] | spec-paths.sh --next <outcome> [<mockup>]   (slug: lowercase words and digits joined by single hyphens)" >&2
   exit 2
 }
 
 slug_re='^[a-z0-9]+(-[a-z0-9]+)*$'
-next="" at="" split="" slug=""
+next="" split=""
 if [ "${1:-}" = "--next" ]; then
   [ $# -ge 2 ] && [ -n "$2" ] || usage
   next="$2"
   shift 2
 else
-  if [ "${1:-}" = "--at" ]; then
-    [ $# -ge 2 ] && [ -n "$2" ] || usage
-    at="${2//\\//}"
-    shift 2
-  else
-    slug="${1:-}"
-    [ $# -ge 1 ] && [[ "$slug" =~ $slug_re ]] || usage
-    shift
-  fi
+  slug="${1:-}"
+  [ $# -ge 1 ] && [[ "$slug" =~ $slug_re ]] || usage
+  shift
   if [ "${1:-}" = "--split" ]; then
     split=1
     shift
@@ -81,25 +67,8 @@ fi
 root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 
 if [ -n "$next" ]; then
-  chosen="$(node "${0%[/\\]*}/phase-dir.ts" "$next")" || exit $?
-  phase_dir="${chosen%%$'\n'*}"
-  key="${chosen#*$'\n'}"
+  phase_dir="$(node "${0%[/\\]*}/phase-dir.ts" "$next")" || exit $?
   change_dir="${phase_dir%/*}"
-elif [ -n "$at" ]; then
-  # git names the directory below the root: a cwd or a path through a link, or of Git Bash, spells the root otherwise.
-  if prefix="$(git -C "$(dirname "$at")" rev-parse --show-prefix 2>/dev/null)"; then
-    phase_dir="$root/${prefix%/}"
-  else
-    phase_dir="$(cd "$(dirname "$at")" 2>/dev/null && pwd)"
-  fi
-  dir_re='/([^/]+)/(P[1-9][0-9]*(-[1-9][0-9]*)?)$'
-  if [ "${at##*/}" != "intent.md" ] || [ ! -f "$phase_dir/intent.md" ] || ! [[ "$phase_dir" =~ $dir_re ]]; then
-    echo "spec-paths.sh: no intent.md of a phase directory: $at" >&2
-    exit 1
-  fi
-  key="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"
-  change_dir="${phase_dir%/*}"
-  if [ "${phase_dir##*/}" != "P1" ] || [ -f "$change_dir/phases.md" ]; then split=1; fi
 else
   specifications="specs"
   if [ -f "$root/.claude/viber.yml" ]; then
@@ -119,12 +88,8 @@ else
   name="$(date +%Y-%m-%d-%H-%M-%S)_$slug"
   change_dir="$root/docs/$specifications/$name"
   phase_dir="$change_dir/P1"
-  key="$name-P1"
 fi
 
-echo "spec: $phase_dir/spec.md"
-echo "facts: $root/.temp/viber/$key/facts.md"
-echo "review: $root/.temp/viber/$key/spec-review.md"
 if [ -n "$split" ] || [ -n "$next" ]; then
   echo "phases: ${change_dir#"$root"/}/phases.md"
 fi

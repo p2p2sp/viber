@@ -22,7 +22,6 @@
  *             gaps adds `### P1 - ... (built)` first).
  *   dir     : `P<n>`, or `P<n>-<k>` with the lowest free k >= 2 while `P<n>`
  *             exists.
- *   key     : `<change name>-<dir>`, the key of the run's temp directory.
  */
 
 /** The file system as the choice reads it: absolute paths with `/`. */
@@ -75,7 +74,7 @@ function headingsOf(text: string): Array<{ phase: number; built: boolean }> {
 /** The number of the first heading of a phases file not marked built; null with none. */
 export const firstUnbuilt = (text: string): number | null => headingsOf(text).find((heading) => !heading.built)?.phase ?? null;
 
-export type NextPhase = { kind: "dir"; change: string; dir: string; key: string; phases: string; migrate: string | null } | { kind: "refused"; message: string };
+export type NextPhase = { kind: "dir"; change: string; dir: string; phases: string; migrate: string | null } | { kind: "refused"; message: string };
 
 /** The number of a new phase of gaps appended to a phases file holding `text`: the highest heading plus one, 2 with none (`### P1 - ... (built)` written first). */
 export const gapsPhase = (text: string): number => Math.max(1, ...headingsOf(text).map((heading) => heading.phase)) + 1;
@@ -131,5 +130,5 @@ export function nextPhaseDir(outcome: string, fs: PhaseFs): NextPhase {
   const read = fs.readText(phases);
   const migrate = read === null && old ? oldPhases(outcomeText) : null;
   const dir = phaseDirFor(change, read ?? migrate ?? "", fs);
-  return { kind: "dir", change, dir, key: `${change.split("/").pop()}-${dir}`, phases, migrate };
+  return { kind: "dir", change, dir, phases, migrate };
 }

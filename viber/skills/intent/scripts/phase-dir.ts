@@ -3,8 +3,7 @@
  * spec-paths.sh: nextPhaseDir of viber/scripts/lib/phase-dir.ts, whose header
  * is the rule.
  *   argv   : the previous phase's outcome.md, absolute or relative to cwd.
- *   stdout : two lines: the phase directory, absolute with `/`; the temp key
- *            `<change name>-<P dir>`.
+ *   stdout : the phase directory, absolute with `/`.
  *   writes : <change>/phases.md from the `## Phases` section of an outcome of
  *            the old layout, when the file is missing.
  *   stderr : `spec-paths.sh: <refusal>`.
@@ -50,4 +49,4 @@ if (result.migrate !== null) {
     process.exit(1);
   }
 }
-console.log(`${result.change}/${result.dir}\n${result.key}`);
+console.log(`${result.change}/${result.dir}`);

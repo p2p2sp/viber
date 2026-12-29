@@ -1,6 +1,6 @@
 # Before the picked path
 
-Read by `intent` after a path other than Prototype is picked, and by `fixer` after the user's choice, with the path of its failing test handed over. Every question goes through `AskUserQuestion`, every field in the conversation's language, except the proposed description, which is English.
+Read by `intent` after a path other than Prototype is picked, and by `fixer` once its test proves the bug, with the path of its failing test handed over. Every question goes through `AskUserQuestion`, every field in the conversation's language, except the proposed description, which is English.
 
 ## 1. Facts
 
