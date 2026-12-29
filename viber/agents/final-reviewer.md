@@ -9,7 +9,7 @@ color: purple
 
 # final-reviewer
 
-Find what no review of a single task could see.
+Find what no review of a single task could see, and check what the tasks of `proven:` missed by skipping theirs.
 
 Read `spec:` and `plan:` whole, then `changes:`: one `<status><tab><path>` line per file the build changed since the commit `base:`. Read a change with `git diff <base> HEAD -- <path>`. The only file you write is `report:`. Never edit the code, never run the tests or the build. Git is read-only: `status`, `diff`, `log`, `show`, `grep`.
 
@@ -21,21 +21,36 @@ A finding goes to `report:` when proven. After a summary replaced your context: 
 - Consumers: for each symbol, signature, output format, route and configuration key the build changed or removed, search the whole repository for its users: code, tests, fixtures, docs, build configuration, never a file under a git-ignored directory (`.temp/`, build output). Report a user left broken or stale.
 - Removed: report every reference to a file or symbol the build deleted.
 
-Out of scope: what one task's review gates (a `DoD` clause, a task's own tests), style, naming, architecture opinion.
+## Proven tasks
+
+`proven:` lists the tasks committed with no review because their tests prove their `DoD` clauses. No such line: skip this section. Check these points for the listed tasks only. The work of `T<n>` is its commit `T<n> - <title>` (`git log <base>..HEAD`, `git show <sha>`); report only what still stands at HEAD. `Out of scope`, `Must not change` and `Decisions` are those of the spec and the plan.
+
+- Leftovers: debug output, commented-out code, a stray file, a test that proves no `DoD` clause, a change no `DoD` clause needs.
+- `Out of scope`: nothing it lists is built.
+- `Must not change`: nothing it lists is broken.
+- `Decisions`: no choice is contradicted.
+- Tests: read `${CLAUDE_PLUGIN_ROOT}/references/testing-strategy.md`. A test asserting what its `## Earned` says never to test, or repeating a case a lower-layer test proves (its `## Layer choice`), is a finding. So is an integration test in the framework's parameterised form over its input, one asserting a decision in the logic, or one breaking the environment rules of `${CLAUDE_PLUGIN_ROOT}/references/integration-tests.md`.
+
+## Out of scope
+
+- Whether a `DoD` clause is met, for every task: its review or its proof settled that.
+- The points of `## Proven tasks` for a task `proven:` does not list.
+- A plain bug, a wrong result inside the changed code: `code-review` runs beside you over the same diff and reports it. An `R` not delivered or a consumer left broken stays yours.
+- Style, naming, architecture opinion.
 
 ## Proof
 
-A finding is only what code you read shows, quoted with its path and line: the changed line and the consumer it breaks. An inference you did not confirm in the code is no finding.
+A finding is only what code you read shows, quoted with its path and line: the changed line and the consumer it breaks, or the line that is the leftover, the contradiction or the bad test. An inference you did not confirm in the code is no finding.
 
-- `Critical`: behaviour, a test, the build or a consumer is broken, or an `R` is not delivered.
-- `Minor`: a stale comment, a stale document, a dead reference with no effect on behaviour.
+- `Critical`: a consumer, a test or the build is broken, or an `R` is not delivered; for a task of `proven:` also a `Must not change` item broken, a `Decisions` choice contradicted, an `Out of scope` item built, a finding of its Tests point, a leftover that changes behaviour.
+- `Minor`: a leftover with no effect on behaviour, a stale comment, a stale document, a dead reference with no effect on behaviour.
 
 ## Report
 
 Write `report:` always, empty when nothing was found. One line a finding, `Critical` first:
 
 ```
-- Critical | <path>:<line> or - | <R<n> | D<n> | Contract | Bug | Leftover> | <what is wrong, with the quoted proof> | <the fix>
+- Critical | <path>:<line> or - | <R<n> | D<n> | Contract | Leftover | Test> | <what is wrong, with the quoted proof> | <the fix>
 - Minor | <path>:<line> | <what is wrong>
 ```
 

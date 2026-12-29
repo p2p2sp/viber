@@ -5,8 +5,8 @@
 - T1 - Pass the level high to code-review in the Simple flow: done f8a3575
 - T2 - Run code-review beside final-reviewer in the Full flow: done f315a32
 - T3 - Keep code-review findings in the outcome and the register: done 2d4f730
-- T4 - Skip the task review when tests prove the task: done
-- T5 - Have final-reviewer check the tasks that skipped review: todo
+- T4 - Skip the task review when tests prove the task: done 52df5b6
+- T5 - Have final-reviewer check the tasks that skipped review: done
 - T6 - Review the change of a Direct build before its final coder: done 86ecee9
 - T7 - Describe the reviews of the three flows in readme and diagram: todo
 
@@ -30,6 +30,11 @@
 - decision | what counts as the last `Verify` log when the coder ran it more than twice (R13.4) | the highest number; `task-coder.md` now numbers every run of a dispatch in turn, and the script removes these logs on each dispatch of the coder
 - decision | whether a refused commit counts as a review with a Critical (R16) | no: only a `Critical` finding of the task's review does, read from `state.findings`, so it holds over a resumed `start` too
 - decision | whether `refactor`, `shape` and `repro` tasks get the outcome line (R18) | yes, `- review | sent | TDD: none (<reason>)`: only `no-runtime` gets none
+
+### T5
+
+- decision | the name and form of the line for the skipped tasks | `proven: T<n>, T<m>`, after `changes:`, read from `proven` in the state; the reviewer finds a task's work by its commit subject `T<n> - <title>`
+- decision | the kinds of a `final-reviewer` finding once plain bugs are left to `code-review` | `Bug` is gone, `Test` is new; a broken consumer goes under `Contract`
 
 ### T6
 

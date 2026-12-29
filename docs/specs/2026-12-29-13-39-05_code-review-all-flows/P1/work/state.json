@@ -71,7 +71,7 @@
         3
       ],
       "extra": [],
-      "sha": null,
+      "sha": "52df5b63b0bc3610a4cf714bb44c075e3cd424e4",
       "fix": null,
       "previous": null,
       "report": "review/T4-2.md",
@@ -84,11 +84,11 @@
       ]
     },
     "5": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         2,
@@ -99,9 +99,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T5-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | the name and form of the line for the skipped tasks | `proven: T<n>, T<m>`, after `changes:`, read from `proven` in the state; the reviewer finds a task's work by its commit subject `T<n> - <title>`",
+        "- decision | the kinds of a `final-reviewer` finding once plain bugs are left to `code-review` | `Bug` is gone, `Test` is new; a broken consumer goes under `Contract`"
+      ]
     },
     "6": {
       "state": "done",

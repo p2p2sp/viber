@@ -7,6 +7,7 @@
 - Block format, body labels, return words: header, skill, the agents.
 - Review line `- Critical | <place> | <kind> | <what> | <fix>`, `- Minor |`: `task-reviewer`, `final-reviewer`, `final-tester`, `task-coder`, `build-findings.ts`, header.
 - Final review step: `final-reviewer` and `code-review` start in one printout, the step goes on after the last return, one `final-fix` coder gets the findings of both: `build-close.ts`, header, skill.
+- `proven: T<n>, T<m>` in the brief of `final-reviewer`, the tasks the proof skipped, no line without one; for them alone it checks leftovers, `Out of scope`, `Must not change`, `Decisions` and test quality: `provenLine` (`build-close.ts`), `final-reviewer`, header.
 - Outcome lines of that step, the findings indented under each: `- final review | <result>:` and `- code review | <result>:` once the `final-fix` coder returned (`fixed, not reviewed again`, `not fixed, stopped by the user`, `not fixed, the coder returned <word>`), `- code review | not fixed, nit:` for each `nit`: `build-close.ts`, header.
 - `SKILL: code-review | id: <id>` with one line of arguments, level first, never the spec or the mockup; returns `FOUND "<findings> <not nit>"` or `LOST`: `build-close.ts`, `printed` (`build-run.ts`), header, skill (words as in the Simple skill).
 - Review file of `code-review`, `- <severity> | <path>:<line> or - | <problem>`, shared with the Simple flow: `simple-review.ts` (`REVIEW_FORMAT`, `reviewFindings`), `build-close.ts`, `task-coder` (all but `nit` in `fix:`), header.

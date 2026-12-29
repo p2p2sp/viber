@@ -499,7 +499,13 @@
  *                       a change, `viber:final-reviewer` and the `code-review`
  *                       skill (id `code-review.<n>`) start in one printout,
  *                       their returns come in any order and the step goes on
- *                       after the last. The line of `code-review` is the level
+ *                       after the last. The body of the first has the line
+ *                       `proven: T<n>, T<m>`, the tasks the proof skipped
+ *                       (`proven: true` in the state), none without one: for
+ *                       them alone it also checks leftovers, `Out of scope`,
+ *                       `Must not change`, `Decisions` and the quality of the
+ *                       tests. Plain bugs are left to `code-review`.
+ *                       The line of `code-review` is the level
  *                       `high`, the whole diff from `base` to HEAD without
  *                       <spec dir> and the phases file, the result file
  *                       <work>/review/code-review.md and its format, shared

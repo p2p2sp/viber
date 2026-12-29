@@ -291,6 +291,12 @@ function withoutReviews(notes: string[]): string[] {
   });
 }
 
+/** The line of the final reviewer that lists the tasks committed with no review because their tests prove them (`proven`); none without such a task. */
+function provenLine(ctx: Ctx): string[] {
+  const proven = ctx.tasks.filter((task) => runOf(ctx, task.num).proven);
+  return proven.length === 0 ? [] : [`proven: ${proven.map((task) => `T${task.num}`).join(", ")}`];
+}
+
 /** Enters a step: sends its agents, or moves on when it has nothing to do. */
 function enter(ctx: Ctx, step: Step): void {
   const close = ctx.state.close;
@@ -305,7 +311,7 @@ function enter(ctx: Ctx, step: Step): void {
     close.notes = withoutReviews(close.notes);
     if (changes(ctx) === "") return enter(ctx, "tests");
     for (const file of ["review/final.md", CODE_REVIEW]) ctx.fs.remove(`${work}/${file}`);
-    send(ctx, "viber:final-reviewer", "final-review", [spec, plan, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `report: ${work}/review/final.md`]);
+    send(ctx, "viber:final-reviewer", "final-review", [spec, plan, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, ...provenLine(ctx), `report: ${work}/review/final.md`]);
     sendCodeReview(ctx);
   } else if (step === "final-fix") {
     close.left = leftOf(ctx);

@@ -777,6 +777,28 @@ describe("final review and code review together", () => {
     assert.doesNotMatch(line, /spec\.md|prototype\.html|mockup/);
   });
 
+  /** The body of the final reviewer's block after a run of these done tasks. */
+  function briefOf(runs: Array<{ proven?: boolean; why?: string }>): string[] {
+    const git = fakeGit();
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ git });
+    ctx.tasks = runs.map((_, i) => task(i + 1, "true", "none"));
+    ctx.state.tasks = Object.fromEntries(runs.map((run, i) => [String(i + 1), { ...freshTask([], 0), state: "done" as const, ...run }]));
+    closeStep(ctx);
+    return ctx.out.find((block) => block.agent === "viber:final-reviewer")?.lines ?? [];
+  }
+
+  it("the final reviewer is told the tasks skipped by the proof, not a reviewed, unreviewed or no-runtime one", () => {
+    const lines = briefOf([{ proven: true }, {}, { why: "unreviewed" }, { proven: true }]);
+    assert.deepEqual(lines.filter((line) => line.startsWith("proven:")), ["proven: T1, T4"]);
+  });
+
+  it("no task skipped by the proof: the final reviewer gets no such line", () => {
+    const lines = briefOf([{}, { why: "unreviewed" }]);
+    assert.ok(lines.some((line) => line.startsWith("report: ")));
+    assert.ok(!lines.some((line) => line.startsWith("proven:")));
+  });
+
   const BOTH = { [FINAL]: `${CRITICAL}\n`, [CODE]: CODE_REPORT };
   for (const order of [["final-review", "code-review"], ["code-review", "final-review"]] as const) {
     const word = (review: "final-review" | "code-review", final: string): ["final-review" | "code-review", string, string] => (review === "final-review" ? [review, final, ""] : [review, "FOUND", "3 2"]);
