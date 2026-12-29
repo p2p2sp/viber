@@ -4,7 +4,7 @@ Shared facts:
 - The Simple flow stays.
 - README, `docs/viber-flow.svg`, the plugin's `CLAUDE*.md` files, the script headers, the extension template and the tests change together with the code.
 
-### P1 - Plan straight from intent.md
+### P1 - Plan straight from intent.md (built)
 - `understanding.md` is named `intent.md` in all three flows, its content and form unchanged, the same text in the issue comment.
 - Decisions of the planning are appended to it as plain sentences.
 - In the Full flow the intent skill writes `phases.md` after the confirmation, the phase of gaps too.
