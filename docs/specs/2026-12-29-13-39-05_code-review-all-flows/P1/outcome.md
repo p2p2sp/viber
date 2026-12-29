@@ -8,7 +8,7 @@
 - T4 - Skip the task review when tests prove the task: done 52df5b6
 - T5 - Have final-reviewer check the tasks that skipped review: done 725647a
 - T6 - Review the change of a Direct build before its final coder: done 86ecee9
-- T7 - Describe the reviews of the three flows in readme and diagram: done
+- T7 - Describe the reviews of the three flows in readme and diagram: done 610b27e
 
 ## Notes
 
@@ -50,3 +50,10 @@
 - decision | the code-review box of the Full flow and of the Direct flow is drawn with the skill badge and the node style, as a skill that runs in the build's session | the skill style of the legend, since the review is a built-in skill, not one of viber's agents
 - decision | where the Full flow's code-review sits in the diagram | beside final-reviewer on the same row, both feeding one line into the final-tester box, labelled "both reviews, then the tests"
 - decision | where the Direct flow's code-review sits in the diagram | its own box between the implementor box and the done box, so the path reads implementor, review, done
+
+### Close
+
+- final review | Minor | viber/CLAUDE.planner.md:28 | stale coupling note: "` (no test)`, read by no script" is false since `exceptionOf` reads that suffix (viber/skills/spec-implementor/scripts/lib/build-tasks.ts:69, `task.dod.findIndex((clause) => clause.endsWith(" (no test)"))`); name `build-tasks.ts` and the header of `build.ts` there
+- final review | Minor | README.md:131 | the sources of the findings register now read "the critical findings of `final-reviewer` and all but the nits of `code-review` on the full path", which drops those of `task-reviewer`, still kept by build-tasks.ts:411 (`keepFindings(ctx, `T${task.num}`, found.critical)`)
+- rules | notes:
+  - .claude/rules/viber/windows-paths.md | partial: viber/skills/planner/scripts/lib/plan-check.ts still follows it (missingProof in viber/skills/spec-implementor/scripts/lib/build-tasks.ts reads the `Seam:` paths of a plan line without turning `\` to `/`)

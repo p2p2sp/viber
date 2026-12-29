@@ -148,7 +148,7 @@
         6
       ],
       "extra": [],
-      "sha": null,
+      "sha": "610b27ec0de8424141c086d9b8d35d8c3a3b8df7",
       "fix": null,
       "previous": null,
       "report": null,
@@ -161,20 +161,25 @@
     }
   },
   "close": {
-    "step": "tasks",
+    "step": "writers",
     "open": [],
-    "seq": 0,
+    "seq": 4,
     "round": 0,
     "overruns": {
       "memory": 0,
       "rules": 0
     },
     "ext": 0,
-    "tests": "not run",
+    "tests": "PASS",
     "partial": false,
     "found": [],
     "left": [],
-    "notes": [],
+    "notes": [
+      "- final review | Minor | viber/CLAUDE.planner.md:28 | stale coupling note: \"` (no test)`, read by no script\" is false since `exceptionOf` reads that suffix (viber/skills/spec-implementor/scripts/lib/build-tasks.ts:69, `task.dod.findIndex((clause) => clause.endsWith(\" (no test)\"))`); name `build-tasks.ts` and the header of `build.ts` there",
+      "- final review | Minor | README.md:131 | the sources of the findings register now read \"the critical findings of `final-reviewer` and all but the nits of `code-review` on the full path\", which drops those of `task-reviewer`, still kept by build-tasks.ts:411 (`keepFindings(ctx, `T${task.num}`, found.critical)`)",
+      "- rules | notes:",
+      "  - .claude/rules/viber/windows-paths.md | partial: viber/skills/planner/scripts/lib/plan-check.ts still follows it (missingProof in viber/skills/spec-implementor/scripts/lib/build-tasks.ts reads the `Seam:` paths of a plan line without turning `\\` to `/`)"
+    ],
     "end": []
   },
   "before": [],
