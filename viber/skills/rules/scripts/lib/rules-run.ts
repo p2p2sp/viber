@@ -11,7 +11,7 @@ import { isAbsolute, relative, resolve } from "node:path";
 import { matchingRules, pathsOf, RULES_DIR, VIBER_DIR } from "../../../spec-implementor/scripts/lib/build-rules.ts";
 import type { Ctx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { checksOn, configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
-import { CHECKS_DIR, hasRunner, isCheckRule, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
+import { changedChecks, checkFile, checkIdOf, failingChecks, hasRunner, isCheckRule, mismatches, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
 import { globRegex } from "../../../planner/scripts/lib/plan-order.ts";
 
 // A constant, not configurable: the bytes of one rule.
@@ -54,15 +54,17 @@ interface Candidate {
 interface Writer {
   brief: string;
   note: string;
-  /** The copy of the checks directory made before the writer. */
+  /** The copy of the checks and their rule files made before the writer. */
   before: string;
   sent: boolean;
   /** Set once no further return of the writer is expected. */
   result?: "green" | "restored";
   /** The log of the last run of the runner. */
   log?: string;
-  /** The files put back after the second red run. */
+  /** The files put back after the second failure. */
   restored: string[];
+  /** Set when that failure was of the pairs alone, the runner green. */
+  mismatched?: boolean;
 }
 
 class Usage extends Error {}
@@ -314,7 +316,7 @@ function request(root: string, args: string[]): string[] {
   return brief(root, work, { targets: [], files: {}, dead: [] }, []);
 }
 
-/** Copies the checks, writes the brief of the check-writer with the extra lines, and state.json; returns the BRIEF line. */
+/** Copies the checks and their rule files, writes the brief of the check-writer with the extra lines, and state.json; returns the BRIEF line. */
 function brief(root: string, work: string, state: State, extra: string[]): string[] {
   const checks: Writer = { brief: `${work}/check-brief.md`, note: `${work}/check-note.md`, before: `${work}/checks-before`, sent: false, restored: [] };
   saveChecks(root, `${root}/${checks.before}`);
@@ -351,17 +353,34 @@ interface Cover {
   part: string;
 }
 
-/** The candidates whose check stands, by number: the runner is green, the check is there and nothing else was answered for it. */
+/** The `covers:` lines of the check-writer, by candidate number. */
+function coversOf(root: string, checks: Writer): Map<number, Cover> {
+  const out = new Map<number, Cover>();
+  for (const [n, text] of answers(root, checks, "covers:")) {
+    const match = /^([\w.-]+)\s*\|\s*(.+)$/.exec(text);
+    if (match !== null) out.set(n, { id: match[1], part: match[2] });
+  }
+  return out;
+}
+
+/** The ids of the checks the run is about: those whose file or rule file the writer changed, those its note says it added, corrected or removed, and those it names as covering a candidate. */
+function settled(root: string, state: State, checks: Writer): string[] {
+  const changed = changedChecks(root, `${root}/${checks.before}`).flatMap((path) => checkIdOf(path) ?? []);
+  // The note tells a check corrected in a data file alone.
+  const said = ["added:", "corrected:", "removed:"].flatMap((prefix) => notedIn(root, checks.note, prefix)).flatMap((line) => /^[\w.-]+/.exec(line)?.[0] ?? []);
+  const covering = [...coversOf(root, checks)].filter(([n]) => state.candidates?.[n - 1] !== undefined).map(([, { id }]) => id);
+  return [...changed, ...said, ...covering];
+}
+
+/** The candidates whose check stands, by number: prove found the runner green and the pair valid, the check is there and nothing else was answered for it. */
 function covered(root: string, state: State): Map<number, Cover> {
   const out = new Map<number, Cover>();
   const checks = state.checks;
   if (checks?.result !== "green") return out;
   const others = [answers(root, checks, "refused:"), answers(root, checks, "linter:")];
-  for (const [n, text] of answers(root, checks, "covers:")) {
-    const match = /^([\w.-]+)\s*\|\s*(.+)$/.exec(text);
-    if (match === null || others.some((answer) => answer.has(n))) continue;
-    const path = `${CHECKS_DIR}/${match[1]}.mts`;
-    if (path !== RUNNER && fs.existsSync(`${root}/${path}`)) out.set(n, { id: match[1], part: match[2] });
+  for (const [n, cover] of coversOf(root, checks)) {
+    const path = checkFile(cover.id);
+    if (!others.some((answer) => answer.has(n)) && path !== RUNNER && fs.existsSync(`${root}/${path}`)) out.set(n, cover);
   }
   return out;
 }
@@ -391,12 +410,15 @@ function prove(root: string, args: string[]): string[] {
   restoreChecks(root, `${root}/${checks.before}`, RUNNER);
   const { green, output } = runChecks(root);
   checks.log = `${work}/checks-${checks.sent ? 2 : 1}.log`;
-  fs.writeFileSync(`${root}/${checks.log}`, output);
+  // Told on a red run too: the writer is sent back once for both.
+  const wrong = mismatches(root, settled(root, state, checks));
+  fs.writeFileSync(`${root}/${checks.log}`, `${output}${wrong.map((line) => `${line}\n`).join("")}`);
   let out = ["DONE"];
-  if (green) checks.result = "green";
+  if (green && wrong.length === 0) checks.result = "green";
   else if (checks.sent) {
     checks.restored = restoreChecks(root, `${root}/${checks.before}`);
     checks.result = "restored";
+    checks.mismatched = green;
   } else {
     checks.sent = true;
     out = [`BACK: ${abs(root, checks.brief)} | red: ${abs(root, checks.log)}`];
@@ -415,14 +437,14 @@ function writerSections(root: string, state: State, checks: Writer): [string, st
   };
   const lines = (...labels: string[]): string[] => labels.flatMap((name) => notedIn(root, checks.note, `${name}:`).map((text) => `${name}: ${text}`));
   const undone = checks.result === "restored";
-  const failing = undone ? [...new Set([...(read(root, checks.log ?? "") ?? "").matchAll(/\bcheck (\S+) fails\b/g)].map((match) => match[1]))] : [];
+  const failing = undone ? failingChecks(read(root, checks.log ?? "") ?? "") : [];
   return [
     ["Checks", undone ? [] : lines("added", "corrected", "removed")],
     [
       "Restored checks",
       undone
         ? [
-            `the runner was red after the correction too, so no change was kept: ${checks.log}`,
+            `${checks.mismatched ? "a check and its rule file did not match" : "the runner was red"} after the correction too, so no change was kept: ${checks.log}`,
             ...failing.map((id) => `failed: ${id}`),
             ...checks.restored.map((path) => `put back: ${path}`),
           ]
@@ -442,7 +464,7 @@ function checkSections(root: string, state: State): [string, string[]][] {
   const checks = state.checks;
   if (checks !== undefined) {
     const answered = [covered(root, state), answers(root, checks, "refused:"), answers(root, checks, "linter:")];
-    const why = checks.result === "restored" ? "its check was put back, the runner was red twice" : "the check-writer left no check and no reason";
+    const why = checks.result === "restored" ? "its check was put back, the correction failed too" : "the check-writer left no check and no reason";
     (state.candidates ?? []).forEach(({ file, rule }, i) => {
       if (!answered.some((answer) => answer.has(i + 1))) kept.push(`${file} | ${rule} - ${why}`);
     });

@@ -8,8 +8,8 @@
 - T4 - Pass over faulty checks and stop after 30 s: done 4d1a42f
 - T5 - Fit the hold message in the hook output cap: done 799ee82
 - T6 - Keep check rule files out of the limits of /viber:rules: done e9a36c2
-- T7 - Keep check rule files out of the rules step of a build: done
-- T8 - Pair each check with its rule file in /viber:rules: todo
+- T7 - Keep check rule files out of the rules step of a build: done 0a8173f
+- T8 - Pair each check with its rule file in /viber:rules: done
 - T9 - Add missing rule files on /viber:rules update: todo
 - T10 - Pair each check with its rule file in a Full build: todo
 - T11 - Pair each check with its rule file in a Simple build: todo
@@ -56,4 +56,11 @@
 ### T7
 
 - decision | what becomes of a rule file of a check the rules-writer changed against its rules | it stays in the tree, uncommitted: never measured, listed as `W`, restored or removed by the rules step, and noted when `FILES:` of an `UPDATED` within the limit names it
+- review | sent | a ## Contracts section
+
+### T8
+
+- decision | what "equal" means for `paths:` and `files` | the same globs in any order, a brace group compared by what it expands to
+- decision | how the script knows which checks the run is about | those whose check or rule file differs from the copy, plus the ids of the `added:`, `corrected:`, `removed:` lines (a check may be corrected in a data file alone) and of the `covers:` lines of candidates
+- decision | a mismatch beside a red runner | the log of the red run names it too, since the writer is sent back only once for both
 - review | sent | a ## Contracts section

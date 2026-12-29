@@ -16,6 +16,11 @@ const WORK = ".temp/viber/r1/rules";
 const OLD = ".claude/checks/old.mts";
 const NEW = ".claude/checks/new.mts";
 
+const CHECK_RULE = ".claude/rules/viber/check-old.md";
+const checkRule = (paths: string, line = "Never write OLD."): string => `---\npaths:\n  - "${paths}"\n---\n${line}\n`;
+const NEW_RULE = ".claude/rules/viber/check-new.md";
+const PAIR = checkRule("src/*.ts");
+
 /** A check of src/ that catches each file holding the word. */
 const checkOf = (word: string, known = "{}"): string => `export default {
   why: "it breaks the build",
@@ -55,16 +60,18 @@ test("a request briefs the check-writer although build.checks is false", () => {
 });
 
 for (const [what, change, expected, line] of [
-  ["added", () => writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`) }), `?? ${NEW}`, "added: new | known: 1"],
-  ["corrected", () => writeFiles(dir, { [OLD]: checkOf("OLDER") }), ` M ${OLD}`, "corrected: old | known: 0"],
-  ["removed", () => fs.rmSync(`${dir}/${OLD}`), ` D ${OLD}`, "removed: old - the user asked"],
-] as Array<[string, () => void, string, string]>) {
-  test(`a check ${what} with a green runner stays in the work tree, unstaged, and is reported`, () => {
+  ["added", () => writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`), [NEW_RULE]: PAIR }), [`?? ${NEW}`, `?? ${NEW_RULE}`], "added: new | known: 1"],
+  ["corrected", () => writeFiles(dir, { [OLD]: checkOf("OLDER"), [CHECK_RULE]: checkRule("src/*.ts", "Never write OLDER.") }), [` M ${OLD}`, ` M ${CHECK_RULE}`], "corrected: old | known: 0"],
+  ["removed", () => [OLD, CHECK_RULE].forEach((path) => fs.rmSync(`${dir}/${path}`)), [` D ${OLD}`, ` D ${CHECK_RULE}`], "removed: old - the user asked"],
+] as Array<[string, () => void, string[], string]>) {
+  test(`a check ${what} together with its rule file on a green runner stays in the work tree, unstaged, and is reported`, () => {
+    writeFiles(dir, { [CHECK_RULE]: PAIR });
+    commitAll(dir);
     rules("request", "r1");
     change();
     note(line);
     assert.deepEqual(rules("prove", "r1"), ["DONE"]);
-    assert.deepEqual(status(), [expected]);
+    assert.deepEqual(status(), expected);
     assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Checks", `- ${line}`]);
   });
 }
@@ -76,9 +83,9 @@ test("a first red run sends the writer back with the runner's output, and a gree
   assert.match(text(`${WORK}/checks-1.log`), /check new fails[^]*src\/a\.ts:1 no TODO/);
   assert.equal(text(NEW), checkOf("TODO"));
 
-  writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`) });
+  writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`), [NEW_RULE]: PAIR });
   assert.deepEqual(rules("prove", "r1"), ["DONE"]);
-  assert.deepEqual(status(), [`?? ${NEW}`]);
+  assert.deepEqual(status(), [`?? ${NEW}`, `?? ${NEW_RULE}`]);
 });
 
 test("a second red run restores the checks as they were before the writer, uncommitted changes included, and the report says so", () => {
@@ -145,7 +152,7 @@ for (const mode of ["update", "rewrite"]) {
     const candidates = text(`${WORK}/check-brief.md`).split("\n").filter((line) => line.startsWith("candidate:"));
     assert.deepEqual(candidates, LINES.slice(0, 3).map((line, i) => `candidate: ${i + 1} | ${dir}/${RULE} | ${line}`));
 
-    writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`) });
+    writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`), [NEW_RULE]: PAIR });
     note("added: new | known: 1", "covers: 1 | new | all", "refused: 2 - guesses intent", "linter: 3 - no-console - console calls");
     assert.deepEqual(rules("prove", "r1"), [`CUT: ${dir}/${WORK}/brief-1.md | cut: ${dir}/${WORK}/cut-1.md`, "DONE"]);
     assert.equal(text(`${WORK}/cut-1.md`), `rule: ${dir}/${RULE} | ${LINES[0]}\ncheck: new\ncovered: all\n`);
@@ -192,7 +199,7 @@ for (const mode of ["update", "rewrite"]) {
 test("a part the check covers reaches the cut as that part, and a check that is not there cuts nothing", () => {
   edited("update");
   rules("turn", "r1");
-  writeFiles(dir, { [NEW]: checkOf("SECRET") });
+  writeFiles(dir, { [NEW]: checkOf("SECRET"), [NEW_RULE]: PAIR });
   note("added: new | known: 0", "covers: 2 | new | never log a secret", "covers: 3 | gone | all");
   rules("prove", "r1");
   assert.equal(text(`${WORK}/cut-1.md`), `rule: ${dir}/${RULE} | ${LINES[1]}\ncheck: new\ncovered: never log a secret\n`);
@@ -225,9 +232,6 @@ test("the report names a rule file that stays with no reason", () => {
   assert.deepEqual(rules("turn", "r1"), ["DONE"]);
   assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Rules kept as text", `- no reason given: ${RULE}`]);
 });
-
-const CHECK_RULE = ".claude/rules/viber/check-old.md";
-const checkRule = (paths: string, line = "Never write OLD."): string => `---\npaths:\n  - "${paths}"\n---\n${line}\n`;
 
 test("a rewrite deletes the rules but no rule file of a check, and one with uncommitted changes refuses nothing", () => {
   const committed = ".claude/rules/viber/check-new.md";
@@ -272,4 +276,69 @@ test("a user rule named like the rule file of a check is not adopted", () => {
   assert.deepEqual(rules("prepare", "r1", "update", "--adopt", user), []);
   assert.equal(text(user), checkRule("src/*.ts"));
   assert.equal(fs.existsSync(`${dir}/.temp`), false);
+});
+
+/** The two files of an added check, the runner green, its rule file with other `paths:`. */
+const mismatched = { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`), [NEW_RULE]: checkRule("lib/*.ts") };
+
+for (const [mode, start] of [
+  ["request", () => rules("request", "r1")],
+  ["turn", () => { edited("update"); rules("turn", "r1"); }],
+] as Array<[string, () => void]>) {
+  test(`after ${mode} a pair that does not match sends the writer back on a green runner, and a second mismatch restores both files of each pair`, () => {
+    writeFiles(dir, { [CHECK_RULE]: PAIR });
+    commitAll(dir);
+    start();
+    writeFiles(dir, { ...mismatched, [OLD]: checkOf("OLDER"), [CHECK_RULE]: checkRule("src/*.ts", "Never write OLDER.") });
+    note("added: new | known: 1", "corrected: old | known: 0", ...(mode === "turn" ? ["covers: 1 | new | all"] : []));
+    assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log`]);
+    assert.match(text(`${WORK}/checks-1.log`), /^check new fails: the `paths:` of \.claude\/rules\/viber\/check-new\.md differ/m);
+    assert.equal(text(NEW_RULE), mismatched[NEW_RULE]);
+
+    assert.deepEqual(rules("prove", "r1"), ["DONE"]);
+    assert.deepEqual([NEW, NEW_RULE].filter((path) => fs.existsSync(`${dir}/${path}`)), []);
+    assert.deepEqual([text(OLD), text(CHECK_RULE)], [checkOf("OLD"), PAIR]);
+    const report = rules("report", "r1");
+    assert.ok(report.some((line) => line.startsWith("- a check and its rule file did not match")));
+    for (const line of ["- failed: new", ...[NEW, NEW_RULE, OLD, CHECK_RULE].map((path) => `- put back: ${path}`)]) assert.ok(report.includes(line), line);
+    assert.ok(!report.some((line) => line.includes("added:")));
+  });
+}
+
+test("a red first run names the mismatches too, so one correction can settle both", () => {
+  rules("request", "r1");
+  writeFiles(dir, { [NEW]: checkOf("TODO") });
+  rules("prove", "r1");
+  assert.match(text(`${WORK}/checks-1.log`), /^check new fails: it has no rule file/m);
+});
+
+test("a rule file the writer left behind when it removed the check sends it back", () => {
+  writeFiles(dir, { [CHECK_RULE]: PAIR });
+  commitAll(dir);
+  rules("request", "r1");
+  fs.rmSync(`${dir}/${OLD}`);
+  note("removed: old - the user asked");
+  assert.match(rules("prove", "r1")[0], /^BACK: /);
+});
+
+test("a check the run is not about sends nobody back for its rule file and undoes nothing", () => {
+  writeFiles(dir, { ".claude/checks/third.mts": checkOf("THIRD"), ".claude/rules/viber/check-third.md": checkRule("lib/*.ts") });
+  commitAll(dir);
+  rules("request", "r1");
+  writeFiles(dir, { [NEW]: checkOf("NEW"), [NEW_RULE]: PAIR });
+  note("added: new | known: 0");
+  assert.deepEqual(rules("prove", "r1"), ["DONE"]);
+  assert.deepEqual(status(), [`?? ${NEW}`, `?? ${NEW_RULE}`]);
+});
+
+test("an existing check covering a candidate cuts the rule only once it has its rule file", () => {
+  edited("update");
+  rules("turn", "r1");
+  note("covers: 1 | old | all", "refused: 2 - guesses intent", "refused: 3 - guesses intent");
+  assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log`]);
+  assert.equal(fs.existsSync(`${dir}/${WORK}/cut-1.md`), false);
+
+  writeFiles(dir, { [CHECK_RULE]: PAIR });
+  assert.deepEqual(rules("prove", "r1"), [`CUT: ${dir}/${WORK}/brief-1.md | cut: ${dir}/${WORK}/cut-1.md`, "DONE"]);
+  assert.equal(text(CHECK_RULE), PAIR);
 });

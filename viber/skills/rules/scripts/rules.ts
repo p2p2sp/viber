@@ -3,16 +3,18 @@
  * rules-editor agents: which user rules can be adopted, which rule goes to
  * which target, what each agent may write, whether it kept to it, and the
  * report; and around the check-writer, in the mode `check` and for the
- * checkable rules of update and rewrite: whether the checks hold after it, the
- * way back when they do not, and which rules lose their text. The entry holds no logic: lib/rules-run.ts routes the call.
+ * checkable rules of update and rewrite: whether the checks hold after it, each
+ * with its rule file, the way back when they do not, and which rules lose their text. The entry holds no logic: lib/rules-run.ts routes the call.
  *
  * A rule is a `.md` file under .claude/rules/; the plugin's rules live flat in
  * .claude/rules/viber/<topic>.md, every other rule is the user's own.
  * .claude/rules/viber/check-<id>.md is the rule file of the check <id>, known
- * by its name alone. No call deletes one, not a dead one, one with uncommitted
+ * by its name alone. No call but a restore of prove deletes one, not a dead one, one with uncommitted
  * changes or one on a rewrite; none is assigned, briefed, measured or counted
  * toward the 20000 bytes. "A rule of viber/" and "the bytes of viber/" below
- * leave them out. A target
+ * leave them out. Its shape: a frontmatter whose `paths:` hold the globs of the
+ * check's `files`, in any order, then one line with the order alone, at most 150
+ * bytes. The check-writer adds, corrects and removes it with its check. A target
  * is a directory of the repository, `.` the root. A file a rule's `paths:`
  * globs match is a file of `git ls-files`. A path in the argv is resolved
  * against the cwd. A path printed on stdout or written to a brief is absolute
@@ -133,7 +135,8 @@
  *              written.
  *              Else clears <work>, copies every file of .claude/checks/,
  *              uncommitted and git-ignored ones included, to
- *              <work>/checks-before/, writes <work>/state.json and
+ *              <work>/checks-before/ and the rule file of every check to
+ *              <work>/checks-before-rules/, writes <work>/state.json and
  *              <work>/check-brief.md, one `<label>: <value>` a line:
  *                root: <the repository root>
  *                runner: <the runner>
@@ -141,11 +144,20 @@
  *              Prints `BRIEF: <work>/check-brief.md`: one check-writer.
  *            prove <id>
  *              Run after each return of the check-writer: puts the runner back
- *              when the agent changed it, runs it on the whole repository and
- *              writes its output to <work>/checks-<1|2>.log.
+ *              when the agent changed it, runs it on the whole repository,
+ *              verifies the pairs of check and rule file the run is about and
+ *              writes the runner's output to <work>/checks-<1|2>.log, then one
+ *              line per mismatch, `check <id> fails: <what>`: no rule file, a
+ *              rule file without its check, `paths:` other than the check's
+ *              `files`, a text that is not one line of at most 150 bytes.
+ *              The run is about each check whose file or rule file differs from
+ *              the copy, that an `added:`, `corrected:` or `removed:` line names
+ *              or that a `covers:` line of a candidate names. The rule file of
+ *              any other check is not verified.
+ *              Red below is a red runner or a mismatch.
  *              Green: prints `DONE`, the changes stay in the work tree. After
  *              `turn`, one line comes before it per target with a rule whose
- *              check stands (a `covers:` line, its check file there, no
+ *              check stands (a `covers:` line, its check file and valid rule file there, no
  *              `refused:` or `linter:` line for the same candidate):
  *                CUT: <brief> | cut: <work>/cut-<k>.md
  *              the file holding per such rule the lines `rule: <file> | <the
@@ -155,8 +167,9 @@
  *              First red: prints
  *                BACK: <brief> | red: <log>
  *              The skill sends the agent back once with it.
- *              Second red: puts every file of .claude/checks/ back to its copy,
- *              an added one deleted, and prints `DONE`.
+ *              Second red: puts every file of .claude/checks/ and the rule file
+ *              of every check back to its copy, an added one deleted, any other
+ *              rule left as it is, and prints `DONE`.
  *              After a `DONE` a further call prints the same `CUT:` lines and
  *              `DONE`, and runs nothing.
  *            report <id>
@@ -196,7 +209,8 @@
  *                Over budget       the OVER and `no paths:` records of check
  *                Checks            the `added:`, `corrected:` and `removed:` lines
  *                                  of the check-writer; none after a restore
- *                Restored checks   after a second red: the log, `failed: <id>`
+ *                Restored checks   after a second red: whether the runner or
+ *                                  a rule file failed, the log, `failed: <id>`
  *                                  per failing check, `put back: <path>` per file
  *                Refused checks    the `refused:` texts
  *                Linter rules to enable  the `linter:` texts, the editors' first

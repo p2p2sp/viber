@@ -149,7 +149,7 @@
         6
       ],
       "extra": [],
-      "sha": null,
+      "sha": "0a8173f4818d7a9cecd14e33f7ecc20c99ef6ebb",
       "fix": null,
       "previous": null,
       "report": "review/T7-2.md",
@@ -160,11 +160,11 @@
       ]
     },
     "8": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         2,
@@ -176,9 +176,14 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T8-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | what \"equal\" means for `paths:` and `files` | the same globs in any order, a brace group compared by what it expands to",
+        "- decision | how the script knows which checks the run is about | those whose check or rule file differs from the copy, plus the ids of the `added:`, `corrected:`, `removed:` lines (a check may be corrected in a data file alone) and of the `covers:` lines of candidates",
+        "- decision | a mismatch beside a red runner | the log of the red run names it too, since the writer is sent back only once for both",
+        "- review | sent | a ## Contracts section"
+      ]
     },
     "9": {
       "state": "todo",

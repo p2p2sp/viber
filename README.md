@@ -92,7 +92,7 @@ A bug goes through `/viber:fixer`, which finds the root cause, proves it with on
 | Have an issue read with its comments and embedded images, from its number or link | `/viber:issue-read` |
 | Attach a file or link to a GitHub issue | `/viber:attach` |
 | Verify, shorten and complete the `CLAUDE.md` memory or the project rules | `/viber:memory`, `/viber:rules` |
-| Add, correct or remove a check in `.claude/checks/`: it is kept only when the runner passes, and a refusal gives its reason | `/viber:rules check "<description>"` |
+| Add, correct or remove a check in `.claude/checks/`: it is kept only when the runner passes and its rule file matches it, and a refusal gives its reason | `/viber:rules check "<description>"` |
 | Run an agent of your own at the close of every build | `/viber:extension` |
 | Write or tune your own Claude Code skills and agents | `/viber:skill-designer` |
 | Hold a screen to professional UI standards | `/viber:ui-designer` |
@@ -111,9 +111,9 @@ Then, in your project, run `/viber:setup` once and start your first change with 
 
 Setup also offers to install the runner of your project's checks, `.claude/checks/run.test.mts`, and, when the remote is on GitHub, the workflow `.github/workflows/viber-checks.yml`, which runs `node --test .claude/checks/run.test.mts` on every pull request and on a push to the default branch. Skip it and the next `/viber:setup` asks again. After a plugin upgrade run `/viber:setup` once more: it offers to replace a runner or a workflow that differs from its template and keeps the old one in `.temp/viber/setup/`. Your other workflows are never touched.
 
-With the runner installed and `build.checks` on, `/viber:rules` `update` and `rewrite` turn every rule a check can verify into a check at once. A rule loses only the part its check covers, and only after the runner passed; a rule whose check was refused or undone keeps its text. The report lists the checks with the number of old violations each recorded, the refusals with their reason, the ready linter rules to enable (your linter configuration is never changed) and why each remaining rule is still text. Without the runner, or with `build.checks: false`, the report only proposes checks.
+With the runner installed and `build.checks` on, `/viber:rules` `update` and `rewrite` turn every rule a check can verify into a check at once. A rule loses only the part its check covers, and only after the runner passed and the check stands with its rule file; a rule whose check was refused or undone keeps its text. The report lists the checks with the number of old violations each recorded, the refusals with their reason, the ready linter rules to enable (your linter configuration is never changed) and why each remaining rule is still text. Without the runner, or with `build.checks: false`, the report only proposes checks.
 
-A file `.claude/rules/viber/check-<id>.md` is the rule file of the check `<id>`. `/viber:rules` never deletes one, on `rewrite` or as a rule whose `paths:` match no file, and does not count it toward the 20000 byte limit of `.claude/rules/viber/`. The `check-` prefix is reserved for these files: a rule of your own named so cannot be adopted.
+A file `.claude/rules/viber/check-<id>.md` is the rule file of the check `<id>`: it gives the agent the order before it writes code, while the check catches a violation. Its `paths:` equal the check's `files`, and its text is one line of at most 150 bytes with the order alone, no reason. `/viber:rules` adds, corrects and removes a check and its rule file together. A script verifies each pair the run touched: a mismatch is corrected once, and when it stays, the changes to checks and rule files are undone and the report says so. `/viber:rules` otherwise never deletes one, on `rewrite` or as a rule whose `paths:` match no file, and does not count it toward the 20000 byte limit of `.claude/rules/viber/`. The `check-` prefix is reserved for these files: a rule of your own named so cannot be adopted.
 
 ## The whole flow
 

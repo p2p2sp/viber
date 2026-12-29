@@ -1,0 +1,722 @@
+diff --git a/README.md b/README.md
+index 2daf753d..9126b17d 100644
+--- a/README.md
++++ b/README.md
+@@ -92,7 +92,7 @@ A bug goes through `/viber:fixer`, which finds the root cause, proves it with on
+ | Have an issue read with its comments and embedded images, from its number or link | `/viber:issue-read` |
+ | Attach a file or link to a GitHub issue | `/viber:attach` |
+ | Verify, shorten and complete the `CLAUDE.md` memory or the project rules | `/viber:memory`, `/viber:rules` |
+-| Add, correct or remove a check in `.claude/checks/`: it is kept only when the runner passes, and a refusal gives its reason | `/viber:rules check "<description>"` |
++| Add, correct or remove a check in `.claude/checks/`: it is kept only when the runner passes and its rule file matches it, and a refusal gives its reason | `/viber:rules check "<description>"` |
+ | Run an agent of your own at the close of every build | `/viber:extension` |
+ | Write or tune your own Claude Code skills and agents | `/viber:skill-designer` |
+ | Hold a screen to professional UI standards | `/viber:ui-designer` |
+@@ -111,9 +111,9 @@ Then, in your project, run `/viber:setup` once and start your first change with
+ 
+ Setup also offers to install the runner of your project's checks, `.claude/checks/run.test.mts`, and, when the remote is on GitHub, the workflow `.github/workflows/viber-checks.yml`, which runs `node --test .claude/checks/run.test.mts` on every pull request and on a push to the default branch. Skip it and the next `/viber:setup` asks again. After a plugin upgrade run `/viber:setup` once more: it offers to replace a runner or a workflow that differs from its template and keeps the old one in `.temp/viber/setup/`. Your other workflows are never touched.
+ 
+-With the runner installed and `build.checks` on, `/viber:rules` `update` and `rewrite` turn every rule a check can verify into a check at once. A rule loses only the part its check covers, and only after the runner passed; a rule whose check was refused or undone keeps its text. The report lists the checks with the number of old violations each recorded, the refusals with their reason, the ready linter rules to enable (your linter configuration is never changed) and why each remaining rule is still text. Without the runner, or with `build.checks: false`, the report only proposes checks.
++With the runner installed and `build.checks` on, `/viber:rules` `update` and `rewrite` turn every rule a check can verify into a check at once. A rule loses only the part its check covers, and only after the runner passed and the check stands with its rule file; a rule whose check was refused or undone keeps its text. The report lists the checks with the number of old violations each recorded, the refusals with their reason, the ready linter rules to enable (your linter configuration is never changed) and why each remaining rule is still text. Without the runner, or with `build.checks: false`, the report only proposes checks.
+ 
+-A file `.claude/rules/viber/check-<id>.md` is the rule file of the check `<id>`. `/viber:rules` never deletes one, on `rewrite` or as a rule whose `paths:` match no file, and does not count it toward the 20000 byte limit of `.claude/rules/viber/`. The `check-` prefix is reserved for these files: a rule of your own named so cannot be adopted.
++A file `.claude/rules/viber/check-<id>.md` is the rule file of the check `<id>`: it gives the agent the order before it writes code, while the check catches a violation. Its `paths:` equal the check's `files`, and its text is one line of at most 150 bytes with the order alone, no reason. `/viber:rules` adds, corrects and removes a check and its rule file together. A script verifies each pair the run touched: a mismatch is corrected once, and when it stays, the changes to checks and rule files are undone and the report says so. `/viber:rules` otherwise never deletes one, on `rewrite` or as a rule whose `paths:` match no file, and does not count it toward the 20000 byte limit of `.claude/rules/viber/`. The `check-` prefix is reserved for these files: a rule of your own named so cannot be adopted.
+ 
+ ## The whole flow
+ 
+diff --git a/tests/scripts/lib/checks.test.ts b/tests/scripts/lib/checks.test.ts
+index 6b92b383..99339aa6 100644
+--- a/tests/scripts/lib/checks.test.ts
++++ b/tests/scripts/lib/checks.test.ts
+@@ -1,12 +1,13 @@
+ /*
+- * checks.ts on a real directory: the copy of .claude/checks/ and the way back;
++ * checks.ts on a real directory: the copy of the checks with their rule files
++ * and the way back, and what does not match between the two files of a pair;
+  * and, git faked, the way back to HEAD.
+  */
+ 
+ import assert from "node:assert/strict";
+ import fs from "node:fs";
+ import { afterEach, beforeEach, test } from "node:test";
+-import { changedChecks, isOutdated, isProven, outdatedSentences, restoreChecks, restoreNotes, restoreSentences, restoreToHead, rulingsIn, saveChecks, withOutdated } from "../../../viber/scripts/lib/checks.ts";
++import { changedChecks, isOutdated, isProven, mismatches, outdatedSentences, restoreChecks, restoreNotes, restoreSentences, restoreToHead, rulingsIn, saveChecks, withOutdated } from "../../../viber/scripts/lib/checks.ts";
+ import { fakeGit } from "../../fake-ports.ts";
+ import { removeDir, tempDir, writeFiles } from "../../temp-repo.ts";
+ 
+@@ -165,3 +166,59 @@ test("a red run is proven only when it names checks and every one is excused", (
+   assert.equal(isProven(red, ["no-foo"]), false);
+   assert.equal(isProven({ green: false, output: "SyntaxError" }, ["no-foo"]), false);
+ });
++
++const RULES = ".claude/rules/viber";
++const pairRule = (paths: string[], body = "Never write TODO.\n"): string => `---\npaths:\n${paths.map((glob) => `  - "${glob}"\n`).join("")}---\n${body}`;
++
++test("a restore puts both files of a pair back and leaves every other viber rule", () => {
++  writeFiles(dir, { ".claude/checks/changed.mts": "1", [`${RULES}/check-changed.md`]: "1", ".claude/checks/removed.mts": "2", [`${RULES}/check-removed.md`]: "2", [`${RULES}/topic.md`]: "3" });
++  saveChecks(dir, `${dir}/copy`);
++  for (const path of [".claude/checks/removed.mts", `${RULES}/check-removed.md`]) fs.rmSync(`${dir}/${path}`);
++  writeFiles(dir, { ".claude/checks/changed.mts": "x", [`${RULES}/check-changed.md`]: "x", ".claude/checks/added.mts": "x", [`${RULES}/check-added.md`]: "x", [`${RULES}/topic.md`]: "x", [`${RULES}/new.md`]: "x" });
++
++  const undone = ["added", "changed", "removed"];
++  assert.deepEqual(restoreChecks(dir, `${dir}/copy`), [...undone.map((id) => `.claude/checks/${id}.mts`), ...undone.map((id) => `${RULES}/check-${id}.md`)]);
++  assert.deepEqual(fs.readdirSync(`${dir}/.claude/checks`).sort(), ["changed.mts", "removed.mts"]);
++  assert.deepEqual(fs.readdirSync(`${dir}/${RULES}`).sort(), ["check-changed.md", "check-removed.md", "new.md", "topic.md"]);
++  for (const [name, content] of [["check-changed", "1"], ["check-removed", "2"], ["topic", "x"], ["new", "x"]]) assert.equal(fs.readFileSync(`${dir}/${RULES}/${name}.md`, "utf-8"), content);
++});
++
++test("a restore from a copy made without rule files deletes no rule file", () => {
++  writeFiles(dir, { "copy/one.mts": "1", ".claude/checks/one.mts": "x", [`${RULES}/check-one.md`]: "x" });
++
++  assert.deepEqual(restoreChecks(dir, `${dir}/copy`), [".claude/checks/one.mts"]);
++});
++
++const GLOBS = ["src/**/*.{ts,tsx}", ".github/*.yml"];
++const EXACT = `Never write ${"\u00e9".repeat(69)}`;
++
++for (const [what, rule, expected] of [
++  ["no rule file", null, /it has no rule file \.claude\/rules\/viber\/check-no-todo\.md$/],
++  ["a glob missing in its paths", pairRule([GLOBS[0]]), /`paths:` of .* differ from its `files`/],
++  ["a glob its files lack", pairRule([...GLOBS, "lib/*.ts"]), /`paths:` of .* differ from its `files`/],
++  ["no frontmatter", "Never write TODO.\n", /`paths:` of .* differ from its `files`/],
++  ["a text of two lines", pairRule(GLOBS, "Never write TODO.\nIt is lost.\n"), /one line of at most 150 bytes/],
++  ["no text", pairRule(GLOBS, "\n"), /one line of at most 150 bytes/],
++  ["a line of 151 bytes", pairRule(GLOBS, `${EXACT}!\n`), /one line of at most 150 bytes/],
++] as Array<[string, string | null, RegExp]>) {
++  test(`a check with ${what} does not match its rule file`, () => {
++    writeFiles(dir, { ".claude/checks/no-todo.mts": `console.log("loaded");\nexport default { files: ${JSON.stringify(GLOBS)} };\n`, ...(rule === null ? {} : { [`${RULES}/check-no-todo.md`]: rule }) });
++    const found = mismatches(dir, ["no-todo"]);
++    assert.equal(found.length, 1);
++    assert.match(found[0], /^check no-todo fails: /);
++    assert.match(found[0], expected);
++  });
++}
++
++test("a rule file whose check is gone is a mismatch, a pair gone as a whole is none", () => {
++  writeFiles(dir, { ".claude/checks/other.mts": "", [`${RULES}/check-left.md`]: pairRule(GLOBS) });
++
++  assert.deepEqual(mismatches(dir, ["left", "gone"]), [`check left fails: its rule file ${RULES}/check-left.md stands without the check`]);
++});
++
++test("a pair with the globs of the check and one line of 150 bytes matches", () => {
++  assert.equal(Buffer.byteLength(EXACT), 150);
++  writeFiles(dir, { ".claude/checks/no-todo.mts": `export default { files: ${JSON.stringify(GLOBS)} };\n`, [`${RULES}/check-no-todo.md`]: pairRule(GLOBS, `${EXACT}\n`) });
++
++  assert.deepEqual(mismatches(dir, ["no-todo"]), []);
++});
+diff --git a/tests/skills/rules/scripts/lib/rules-run.test.ts b/tests/skills/rules/scripts/lib/rules-run.test.ts
+index 235ba787..1d736e52 100644
+--- a/tests/skills/rules/scripts/lib/rules-run.test.ts
++++ b/tests/skills/rules/scripts/lib/rules-run.test.ts
+@@ -16,6 +16,11 @@ const WORK = ".temp/viber/r1/rules";
+ const OLD = ".claude/checks/old.mts";
+ const NEW = ".claude/checks/new.mts";
+ 
++const CHECK_RULE = ".claude/rules/viber/check-old.md";
++const checkRule = (paths: string, line = "Never write OLD."): string => `---\npaths:\n  - "${paths}"\n---\n${line}\n`;
++const NEW_RULE = ".claude/rules/viber/check-new.md";
++const PAIR = checkRule("src/*.ts");
++
+ /** A check of src/ that catches each file holding the word. */
+ const checkOf = (word: string, known = "{}"): string => `export default {
+   why: "it breaks the build",
+@@ -55,16 +60,18 @@ test("a request briefs the check-writer although build.checks is false", () => {
+ });
+ 
+ for (const [what, change, expected, line] of [
+-  ["added", () => writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`) }), `?? ${NEW}`, "added: new | known: 1"],
+-  ["corrected", () => writeFiles(dir, { [OLD]: checkOf("OLDER") }), ` M ${OLD}`, "corrected: old | known: 0"],
+-  ["removed", () => fs.rmSync(`${dir}/${OLD}`), ` D ${OLD}`, "removed: old - the user asked"],
+-] as Array<[string, () => void, string, string]>) {
+-  test(`a check ${what} with a green runner stays in the work tree, unstaged, and is reported`, () => {
++  ["added", () => writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`), [NEW_RULE]: PAIR }), [`?? ${NEW}`, `?? ${NEW_RULE}`], "added: new | known: 1"],
++  ["corrected", () => writeFiles(dir, { [OLD]: checkOf("OLDER"), [CHECK_RULE]: checkRule("src/*.ts", "Never write OLDER.") }), [` M ${OLD}`, ` M ${CHECK_RULE}`], "corrected: old | known: 0"],
++  ["removed", () => [OLD, CHECK_RULE].forEach((path) => fs.rmSync(`${dir}/${path}`)), [` D ${OLD}`, ` D ${CHECK_RULE}`], "removed: old - the user asked"],
++] as Array<[string, () => void, string[], string]>) {
++  test(`a check ${what} together with its rule file on a green runner stays in the work tree, unstaged, and is reported`, () => {
++    writeFiles(dir, { [CHECK_RULE]: PAIR });
++    commitAll(dir);
+     rules("request", "r1");
+     change();
+     note(line);
+     assert.deepEqual(rules("prove", "r1"), ["DONE"]);
+-    assert.deepEqual(status(), [expected]);
++    assert.deepEqual(status(), expected);
+     assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Checks", `- ${line}`]);
+   });
+ }
+@@ -76,9 +83,9 @@ test("a first red run sends the writer back with the runner's output, and a gree
+   assert.match(text(`${WORK}/checks-1.log`), /check new fails[^]*src\/a\.ts:1 no TODO/);
+   assert.equal(text(NEW), checkOf("TODO"));
+ 
+-  writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`) });
++  writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`), [NEW_RULE]: PAIR });
+   assert.deepEqual(rules("prove", "r1"), ["DONE"]);
+-  assert.deepEqual(status(), [`?? ${NEW}`]);
++  assert.deepEqual(status(), [`?? ${NEW}`, `?? ${NEW_RULE}`]);
+ });
+ 
+ test("a second red run restores the checks as they were before the writer, uncommitted changes included, and the report says so", () => {
+@@ -145,7 +152,7 @@ for (const mode of ["update", "rewrite"]) {
+     const candidates = text(`${WORK}/check-brief.md`).split("\n").filter((line) => line.startsWith("candidate:"));
+     assert.deepEqual(candidates, LINES.slice(0, 3).map((line, i) => `candidate: ${i + 1} | ${dir}/${RULE} | ${line}`));
+ 
+-    writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`) });
++    writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`), [NEW_RULE]: PAIR });
+     note("added: new | known: 1", "covers: 1 | new | all", "refused: 2 - guesses intent", "linter: 3 - no-console - console calls");
+     assert.deepEqual(rules("prove", "r1"), [`CUT: ${dir}/${WORK}/brief-1.md | cut: ${dir}/${WORK}/cut-1.md`, "DONE"]);
+     assert.equal(text(`${WORK}/cut-1.md`), `rule: ${dir}/${RULE} | ${LINES[0]}\ncheck: new\ncovered: all\n`);
+@@ -192,7 +199,7 @@ for (const mode of ["update", "rewrite"]) {
+ test("a part the check covers reaches the cut as that part, and a check that is not there cuts nothing", () => {
+   edited("update");
+   rules("turn", "r1");
+-  writeFiles(dir, { [NEW]: checkOf("SECRET") });
++  writeFiles(dir, { [NEW]: checkOf("SECRET"), [NEW_RULE]: PAIR });
+   note("added: new | known: 0", "covers: 2 | new | never log a secret", "covers: 3 | gone | all");
+   rules("prove", "r1");
+   assert.equal(text(`${WORK}/cut-1.md`), `rule: ${dir}/${RULE} | ${LINES[1]}\ncheck: new\ncovered: never log a secret\n`);
+@@ -226,9 +233,6 @@ test("the report names a rule file that stays with no reason", () => {
+   assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Rules kept as text", `- no reason given: ${RULE}`]);
+ });
+ 
+-const CHECK_RULE = ".claude/rules/viber/check-old.md";
+-const checkRule = (paths: string, line = "Never write OLD."): string => `---\npaths:\n  - "${paths}"\n---\n${line}\n`;
+-
+ test("a rewrite deletes the rules but no rule file of a check, and one with uncommitted changes refuses nothing", () => {
+   const committed = ".claude/rules/viber/check-new.md";
+   writeFiles(dir, { [RULE]: ruleText(LINES), [committed]: checkRule("src/*.ts"), [CHECK_RULE]: checkRule("src/*.ts") });
+@@ -273,3 +277,68 @@ test("a user rule named like the rule file of a check is not adopted", () => {
+   assert.equal(text(user), checkRule("src/*.ts"));
+   assert.equal(fs.existsSync(`${dir}/.temp`), false);
+ });
++
++/** The two files of an added check, the runner green, its rule file with other `paths:`. */
++const mismatched = { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`), [NEW_RULE]: checkRule("lib/*.ts") };
++
++for (const [mode, start] of [
++  ["request", () => rules("request", "r1")],
++  ["turn", () => { edited("update"); rules("turn", "r1"); }],
++] as Array<[string, () => void]>) {
++  test(`after ${mode} a pair that does not match sends the writer back on a green runner, and a second mismatch restores both files of each pair`, () => {
++    writeFiles(dir, { [CHECK_RULE]: PAIR });
++    commitAll(dir);
++    start();
++    writeFiles(dir, { ...mismatched, [OLD]: checkOf("OLDER"), [CHECK_RULE]: checkRule("src/*.ts", "Never write OLDER.") });
++    note("added: new | known: 1", "corrected: old | known: 0", ...(mode === "turn" ? ["covers: 1 | new | all"] : []));
++    assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log`]);
++    assert.match(text(`${WORK}/checks-1.log`), /^check new fails: the `paths:` of \.claude\/rules\/viber\/check-new\.md differ/m);
++    assert.equal(text(NEW_RULE), mismatched[NEW_RULE]);
++
++    assert.deepEqual(rules("prove", "r1"), ["DONE"]);
++    assert.deepEqual([NEW, NEW_RULE].filter((path) => fs.existsSync(`${dir}/${path}`)), []);
++    assert.deepEqual([text(OLD), text(CHECK_RULE)], [checkOf("OLD"), PAIR]);
++    const report = rules("report", "r1");
++    assert.ok(report.some((line) => line.startsWith("- a check and its rule file did not match")));
++    for (const line of ["- failed: new", ...[NEW, NEW_RULE, OLD, CHECK_RULE].map((path) => `- put back: ${path}`)]) assert.ok(report.includes(line), line);
++    assert.ok(!report.some((line) => line.includes("added:")));
++  });
++}
++
++test("a red first run names the mismatches too, so one correction can settle both", () => {
++  rules("request", "r1");
++  writeFiles(dir, { [NEW]: checkOf("TODO") });
++  rules("prove", "r1");
++  assert.match(text(`${WORK}/checks-1.log`), /^check new fails: it has no rule file/m);
++});
++
++test("a rule file the writer left behind when it removed the check sends it back", () => {
++  writeFiles(dir, { [CHECK_RULE]: PAIR });
++  commitAll(dir);
++  rules("request", "r1");
++  fs.rmSync(`${dir}/${OLD}`);
++  note("removed: old - the user asked");
++  assert.match(rules("prove", "r1")[0], /^BACK: /);
++});
++
++test("a check the run is not about sends nobody back for its rule file and undoes nothing", () => {
++  writeFiles(dir, { ".claude/checks/third.mts": checkOf("THIRD"), ".claude/rules/viber/check-third.md": checkRule("lib/*.ts") });
++  commitAll(dir);
++  rules("request", "r1");
++  writeFiles(dir, { [NEW]: checkOf("NEW"), [NEW_RULE]: PAIR });
++  note("added: new | known: 0");
++  assert.deepEqual(rules("prove", "r1"), ["DONE"]);
++  assert.deepEqual(status(), [`?? ${NEW}`, `?? ${NEW_RULE}`]);
++});
++
++test("an existing check covering a candidate cuts the rule only once it has its rule file", () => {
++  edited("update");
++  rules("turn", "r1");
++  note("covers: 1 | old | all", "refused: 2 - guesses intent", "refused: 3 - guesses intent");
++  assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log`]);
++  assert.equal(fs.existsSync(`${dir}/${WORK}/cut-1.md`), false);
++
++  writeFiles(dir, { [CHECK_RULE]: PAIR });
++  assert.deepEqual(rules("prove", "r1"), [`CUT: ${dir}/${WORK}/brief-1.md | cut: ${dir}/${WORK}/cut-1.md`, "DONE"]);
++  assert.equal(text(CHECK_RULE), PAIR);
++});
+diff --git a/viber/CLAUDE.memory.md b/viber/CLAUDE.memory.md
+index a8762bb7..804267b5 100644
+--- a/viber/CLAUDE.memory.md
++++ b/viber/CLAUDE.memory.md
+@@ -3,6 +3,7 @@
+ - Memory brief lines, `back:` lines, script lines, answer words, note and moved-file labels, `STATUS: DONE`: header of `memory.ts`, `memory-run.ts`, memory skill, `memory-editor`, `references/memory-root.md`.
+ - Rules brief lines `room:`, `take off:`, `no paths:`, line `OVER:`, `checks: on`, note lines `check:`, `checkable:`, `linter:`, `text:`, `cut:` and the cut file lines `rule:`, `check:`, `covered:`, `STATUS: DONE`: header of `rules.ts`, `rules-run.ts`, rules skill, `rules-editor`.
+ - Check brief lines `root:`, `runner:`, `candidate:`, `note:`, prompt lines `request:`, `red:`, note lines `added:`, `corrected:`, `removed:`, `refused:`, `linter:`, `covers:`, lines `REFUSED:`, `BACK:`, `CUT:`, `STATUS: DONE`: header of `rules.ts`, `rules-run.ts`, rules skill, `check-writer`.
++- The rule file of a check, `.claude/rules/viber/check-<id>.md` (`paths:` equal to `files`, one line of at most 150 bytes, no reason), and its mismatch line `check <id> fails: <what>`: `mismatches`, `ORDER_LIMIT` (`scripts/lib/checks.ts`), `check-writer`, header of `rules.ts`, README.
+ - The contract of a check: `Check` in the setup template `run.test.mts`, `check-writer`.
+ - `references/claude-md-nodes.md` is read by `memory-editor` and `memory-writer`: its section names are cited in both and in `memory-root.md`.
+ - `references/claude-md-root.md` is read by the setup skill too, by number: items 3 and 4 of `## Contents`, and `## Commands`.
+diff --git a/viber/agents/check-writer.md b/viber/agents/check-writer.md
+index 4d51aef7..2e915586 100644
+--- a/viber/agents/check-writer.md
++++ b/viber/agents/check-writer.md
+@@ -12,7 +12,7 @@ color: green
+ 
+ Add, correct or remove the check `request:` in the prompt describes, or, with no `request:`, turn each `candidate:` rule of the brief into a check, or rule on each `outdated:` check, name the classes of the `findings:` of the brief and write a check for a class that recurs. Read the `brief:` file first: one `<label>: <value>` a line, every path absolute.
+ 
+-- `root:` the repository root. The checks are `.claude/checks/<id>.mts` below it.
++- `root:` the repository root. The checks are `.claude/checks/<id>.mts` below it, the rule file of each is `.claude/rules/viber/check-<id>.md`, see Rule file.
+ - `runner:` runs every check. Read it before writing: its `Check` interface is the contract. Never change it.
+ - `candidate: <n> | <rule file> | <the rule line>`: a rule to turn into a check. Its text is cut later, by another agent, only as far as you say the check covers it.
+ - `outdated: <id> | <reason>`: at the end of a build, a check its coder says the ordered change breaks on purpose. `spec:` is what was ordered, `changes:` lists the files the build changed.
+@@ -21,9 +21,9 @@ Add, correct or remove the check `request:` in the prompt describes, or, with no
+ 
+ ## Limits
+ 
+-- Write only checks under `.claude/checks/` and the `note:` file, never `register:`. Never change production code, a test, a rule, a linter config or an old violation. Never stage or commit.
+-- Change or remove only the checks `request:`, a candidate or an `outdated:` line is about. Add one for a finding only when its class recurs.
+-- Bash only for `node --test .claude/checks/run.test.mts` from `root:`, `rm -- <check>` and read-only commands.
++- Write only checks under `.claude/checks/`, their rule files `.claude/rules/viber/check-<id>.md` and the `note:` file, never `register:`. Never change production code, a test, any other rule, a linter config or an old violation. Never stage or commit.
++- Change or remove only the checks `request:`, a candidate or an `outdated:` line is about, and only their rule files. Add one for a finding only when its class recurs.
++- Bash only for `node --test .claude/checks/run.test.mts` from `root:`, `rm -- <check> <its rule file>` and read-only commands.
+ - A file under a git-ignored directory (`.temp/`, build output) is no part of the code.
+ - A reply without a tool call ends all work.
+ 
+@@ -38,7 +38,7 @@ Write or correct a check only when all of these hold, each on code you read. One
+ 
+ The project's own linter has a ready rule for it that is off: write no check, note `linter:`.
+ 
+-A removal needs no gate. Judge each candidate on its own: one refused never stops the others. An existing check that already covers a candidate: change nothing, note `covers:`.
++A removal needs no gate. Judge each candidate on its own: one refused never stops the others. An existing check that already covers a candidate: leave the check as it is, add its rule file when it lacks one or correct one not in the shape of Rule file, note `covers:`.
+ 
+ ## Outdated checks
+ 
+@@ -77,9 +77,25 @@ Write one check for each class that recurs, only when the whole gate holds, judg
+ - In `files`, `*` and `**` skip a name starting with a dot: spell it out (`.github/**`).
+ - Run the runner and read each hit in the repository. A false alarm: correct the check. A true old violation: count it in `known` under its file, `{}` when there is none. Never put a false alarm in `known`.
+ 
++## Rule file
++
++Every check stands with its rule file: the check catches a violation, the rule file tells the order before the code is written. In the same step as the check, add its rule file, correct it so that it still matches, or remove it with `rm`. A check kept or refused keeps its rule file as it is. The file `.claude/rules/viber/check-<id>.md`:
++
++```
++---
++paths:
++  - "<glob>"
++---
++<one line: the order alone>
++```
++
++- `paths:` equal to the check's `files`: the same globs, each quoted, one a line.
++- The order: what to do or never do, on one line of at most 150 bytes, `paths:` not counted. No reason: the check shows its `why` on a violation.
++- A script verifies each pair you touched or named in `covers:`. A mismatch counts as a red run.
++
+ ## Back
+ 
+-`red:` in the prompt is the runner's output after your first pass. Read it, correct your checks, or take them back and note `refused:`. Never touch a failing check that neither `request:`, a candidate, an `outdated:` line nor a recurring class of yours is about. With `outdated:` lines, a check with no `ruled:` line, or ruled `kept`, was put back before that run, and a second red run undoes all your changes: one you cannot make green, put back as it was and rule `kept`. For a recurring class, a check you cannot make green: delete it and note the class `refused`, or the second red run undoes your other changes too. With candidates, a check you cannot make green is taken back alone: a second red run undoes all of them. Edit your existing note: keep only the lines that still hold.
++`red:` in the prompt is the runner's output after your first pass, then one line `check <id> fails: <what>` per check that does not match its rule file: it has none, its rule file stands without the check, the `paths:` differ from the check's `files`, or the text is not one line of at most 150 bytes. On such a line correct the rule file, or remove the one left behind; the check itself may be right. Read it all, correct your checks and rule files, or take them back and note `refused:`. Taking a check back, deleting it or putting it back as it was always means its rule file too. Never touch a failing check that neither `request:`, a candidate, an `outdated:` line nor a recurring class of yours is about. With `outdated:` lines, a check with no `ruled:` line, or ruled `kept`, was put back before that run, and a second red run undoes all your changes: one you cannot make green, put back as it was and rule `kept`. For a recurring class, a check you cannot make green: delete it and note the class `refused`, or the second red run undoes your other changes too. With candidates, a check you cannot make green is taken back alone: a second red run undoes all of them. Edit your existing note: keep only the lines that still hold.
+ 
+ ## Note
+ 
+@@ -114,4 +130,4 @@ For each class that recurs, besides its `class:` line, exactly one line in place
+ - `recurring: <class> | covered | <id>`
+ - `recurring: <class> | refused | <the gate line that fails and why, the linter rule to enable, or the limit>`
+ 
+-Return `STATUS: DONE`, nothing else. With `outdated:` lines or `findings:` add a second line, `FILES: <each file of .claude/checks/ you changed, created or removed, repo-relative, separated by commas>`, dropped when there is none.
++Return `STATUS: DONE`, nothing else. With `outdated:` lines or `findings:` add a second line, `FILES: <each file of .claude/checks/ and each rule file of a check you changed, created or removed, repo-relative, separated by commas>`, dropped when there is none.
+diff --git a/viber/scripts/lib/checks.ts b/viber/scripts/lib/checks.ts
+index ec6a9ca7..2c87ee5f 100644
+--- a/viber/scripts/lib/checks.ts
++++ b/viber/scripts/lib/checks.ts
+@@ -1,7 +1,8 @@
+ /*
+  * checks.ts - the checks of the host project, .claude/checks/, from outside:
+- * whether their runner is installed, one run of it, a copy of the directory
+- * and the way back to that copy, the way back to HEAD of what a coder of a
++ * whether their runner is installed, one run of it, whether each stands with
++ * its rule file, a copy of the checks and their rule files and the way back to
++ * that copy, the way back to HEAD of what a coder of a
+  * build changed there, a coder's reports of outdated checks and the rulings of
+  * the check-writer on them, the checks themselves, loaded and run on single
+  * files for the SubagentStop hook, and which viber rule is the rule file of a
+@@ -13,12 +14,19 @@ import { execFileSync, spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import { dirname, posix } from "node:path";
+ import { pathToFileURL } from "node:url";
++// build-rules.ts imports this file too: neither may use the other while it loads.
++import { pathsOf } from "../../skills/spec-implementor/scripts/lib/build-rules.ts";
+ import type { Git } from "../../skills/spec-implementor/scripts/lib/ports.ts";
+ 
+ /** Repo-relative, as every path here. */
+ export const CHECKS_DIR = ".claude/checks";
+ export const RUNNER = `${CHECKS_DIR}/run.test.mts`;
+ 
++const RULES = ".claude/rules/viber";
++
++/** The rule file of a check. */
++export const checkRule = (id: string): string => `${RULES}/check-${id}.md`;
++
+ /** True for the rule file of a check, `.claude/rules/viber/check-<id>.md`. Its name alone tells: one a removed check left behind counts too. */
+ export const isCheckRule = (path: string): boolean => /^\.claude\/rules\/viber\/check-[^/]+\.md$/.test(path);
+ 
+@@ -137,40 +145,117 @@ function same(one: string, other: string): boolean {
+   return a.isFile() && fs.readFileSync(one).equals(fs.readFileSync(other));
+ }
+ 
+-/** Copies every file of the checks directory into the absolute directory `to`, emptied first. */
++/** The two places of a pair, repo-relative, and where a copy at `to` keeps each. The rule files stand beside `to`, not in it: no name inside is free of the user's own. */
++const places = (to: string): { dir: string; copy: string; holds: (path: string) => boolean }[] => [
++  { dir: CHECKS_DIR, copy: to, holds: () => true },
++  { dir: RULES, copy: `${to}-rules`, holds: (path) => isCheckRule(`${RULES}/${path}`) },
++];
++
++/** Copies every file of the checks directory into the absolute directory `to` and the rule file of every check into `<to>-rules`, both emptied first. */
+ export function saveChecks(root: string, to: string): void {
+-  fs.rmSync(to, { recursive: true, force: true });
+-  fs.mkdirSync(to, { recursive: true });
+-  for (const path of entries(`${root}/${CHECKS_DIR}`)) copy(`${root}/${CHECKS_DIR}/${path}`, `${to}/${path}`);
++  for (const { dir, copy: kept, holds } of places(to)) {
++    fs.rmSync(kept, { recursive: true, force: true });
++    fs.mkdirSync(kept, { recursive: true });
++    for (const path of entries(`${root}/${dir}`).filter(holds)) copy(`${root}/${dir}/${path}`, `${kept}/${path}`);
++  }
+ }
+ 
+-/** The files of the checks directory against the copy of saveChecks, relative to it: `added` the copy lacks, `lost` are gone or differ. A copy that is gone tells nothing: none. */
+-function compare(root: string, from: string): { added: string[]; lost: string[] } {
+-  if (!fs.existsSync(from)) return { added: [], lost: [] };
+-  const kept = entries(from);
+-  const now = entries(`${root}/${CHECKS_DIR}`);
+-  return {
+-    added: now.filter((path) => !kept.includes(path)),
+-    lost: kept.filter((path) => !now.includes(path) || !same(`${from}/${path}`, `${root}/${CHECKS_DIR}/${path}`)),
+-  };
++interface Change {
++  /** Repo-relative. */
++  path: string;
++  /** Its absolute place in the copy; null for a file the copy lacks. */
++  kept: string | null;
+ }
+ 
+-/** The files of the checks directory that differ from the copy of saveChecks, added and deleted ones included, sorted. */
+-export function changedChecks(root: string, from: string): string[] {
+-  const { added, lost } = compare(root, from);
+-  return [...added, ...lost].map((path) => `${CHECKS_DIR}/${path}`).sort();
++/** The files of the checks directory and the rule files of checks that differ from the copy of saveChecks, those the copy lacks first. A copy that is gone tells nothing: none. */
++function compare(root: string, from: string): Change[] {
++  if (!fs.existsSync(from)) return [];
++  const all = places(from)
++    // A copy made before the rule files were copied lacks their directory.
++    .filter(({ copy: kept }) => fs.existsSync(kept))
++    .flatMap(({ dir, copy: kept, holds }) => {
++      const old = entries(kept);
++      const now = entries(`${root}/${dir}`).filter(holds);
++      return [
++        ...now.filter((path) => !old.includes(path)).map((path): Change => ({ path: `${dir}/${path}`, kept: null })),
++        ...old.filter((path) => !now.includes(path) || !same(`${kept}/${path}`, `${root}/${dir}/${path}`)).map((path): Change => ({ path: `${dir}/${path}`, kept: `${kept}/${path}` })),
++      ];
++    });
++  return [...all.filter(({ kept }) => kept === null), ...all.filter(({ kept }) => kept !== null)];
+ }
+ 
+-/** Puts the files of the checks directory back to the copy of saveChecks, a file absent from it deleted; the paths it changed, sorted. `only` limits it to one path. */
++/** The files of the checks directory and the rule files of checks that differ from the copy of saveChecks, added and deleted ones included, sorted. */
++export const changedChecks = (root: string, from: string): string[] => compare(root, from).map(({ path }) => path).sort();
++
++/** Puts the files of the checks directory and the rule files of checks back to the copy of saveChecks, a file absent from it deleted; the paths it changed, sorted. `only` limits it to one path. */
+ export function restoreChecks(root: string, from: string, only?: string): string[] {
+-  const { added, lost } = compare(root, from);
+-  const changed = [...added, ...lost].filter((path) => only === undefined || `${CHECKS_DIR}/${path}` === only);
++  const changed = compare(root, from).filter(({ path }) => only === undefined || path === only);
+   // The deletions come first: an added file may stand where a kept one needs a directory.
+-  for (const path of changed) {
+-    if (added.includes(path)) fs.rmSync(`${root}/${CHECKS_DIR}/${path}`, { force: true });
+-    else copy(`${from}/${path}`, `${root}/${CHECKS_DIR}/${path}`);
++  for (const { path, kept } of changed) {
++    if (kept === null) fs.rmSync(`${root}/${path}`, { force: true });
++    else copy(kept, `${root}/${path}`);
+   }
+-  return changed.map((path) => `${CHECKS_DIR}/${path}`).sort();
++  return changed.map(({ path }) => path).sort();
++}
++
++// A constant, not configurable: the bytes of the one line of a check's rule file.
++const ORDER_LIMIT = 150;
++
++/** The id of the check a path belongs to, its own file or its rule file; null for any other path and the runner. */
++export function checkIdOf(path: string): string | null {
++  const id = isCheckRule(path) ? path.slice(`${RULES}/check-`.length, -".md".length) : (/^\.claude\/checks\/([^/]+)\.mts$/.exec(path)?.[1] ?? null);
++  return id === null || checkFile(id) === RUNNER ? null : id;
++}
++
++// Written to a pipe of its own: a check may print to stdout as it loads.
++const PRINT_FILES = `
++import { writeSync } from "node:fs";
++const [lib, root, ...ids] = process.argv.slice(1);
++const { importCheck } = await import(lib);
++for (const id of ids) {
++  const files = await importCheck(root, id).then((check) => check?.files, () => undefined);
++  writeSync(3, JSON.stringify([id, files]) + "\\n");
++}
++process.exit(0);
++`;
++
++/** The `files` of each check by id, one that does not load or holds no list of globs left out. Loaded in a process of its own: the callers are synchronous. */
++function filesOf(root: string, ids: string[]): Map<string, string[]> {
++  if (ids.length === 0) return new Map();
++  const done = spawnSync(process.execPath, ["--input-type=module", "-e", PRINT_FILES, import.meta.url, root, ...ids], { cwd: root, encoding: "utf-8", stdio: ["ignore", "ignore", "ignore", "pipe"], maxBuffer: 256 * 1024 * 1024 });
++  const read = (done.output?.[3] ?? "").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as [string, unknown]);
++  return new Map(read.filter((pair): pair is [string, string[]] => isListOf(pair[1], isText)));
++}
++
++/** The globs, a brace group expanded, each once and sorted: how `paths:` and `files` are compared. */
++const globsIn = (rule: string): string => JSON.stringify([...new Set(pathsOf(rule))].sort());
++
++/**
++ * What is wrong between each of the checks and its rule file, one line each, `check <id> fails: <what>`, the head
++ * failingChecks reads: no rule file, a rule file with no check, `paths:` other than the check's `files`, a body that is
++ * not one line of at most 150 bytes. A check that is gone with its rule file is no mismatch.
++ */
++export function mismatches(root: string, ids: string[]): string[] {
++  const asked = [...new Set(ids)].filter((id) => checkFile(id) !== RUNNER).sort();
++  const standing = asked.filter((id) => fs.existsSync(`${root}/${checkFile(id)}`));
++  const files = filesOf(root, standing);
++  return asked.flatMap((id) => {
++    const path = checkRule(id);
++    const text = regularText(`${root}/${path}`);
++    const wrong: string[] = [];
++    if (!standing.includes(id)) {
++      if (text !== null) wrong.push(`its rule file ${path} stands without the check`);
++    } else if (text === null) wrong.push(`it has no rule file ${path}`);
++    else {
++      const globs = files.get(id);
++      if (globs === undefined) wrong.push("its `files` cannot be read");
++      else if (globsIn(text) !== globsIn(`---\npaths:\n${globs.map((glob) => `  - "${glob}"\n`).join("")}---\n`)) wrong.push(`the \`paths:\` of ${path} differ from its \`files\`, ${JSON.stringify(globs)}`);
++      const body = text.replace(/^---[ \t]*\r?\n(?:.*\r?\n)*?---[ \t]*(?:\r?\n|$)/, "").trim();
++      const size = Buffer.byteLength(body);
++      if (body === "" || /[\r\n]/.test(body) || size > ORDER_LIMIT) wrong.push(`the text of ${path} must be one line of at most ${ORDER_LIMIT} bytes, it holds ${body === "" ? 0 : body.split(/\r?\n/).length} line(s), ${size} bytes`);
++    }
++    return wrong.map((what) => `check ${id} fails: ${what}`);
++  });
+ }
+ 
+ /** True for a path of the checks directory a coder may not change: none of `exempt`, the files the plan names literally and those that differed from HEAD before the build. */
+diff --git a/viber/skills/rules/scripts/lib/rules-run.ts b/viber/skills/rules/scripts/lib/rules-run.ts
+index 10f74822..57b235cf 100644
+--- a/viber/skills/rules/scripts/lib/rules-run.ts
++++ b/viber/skills/rules/scripts/lib/rules-run.ts
+@@ -11,7 +11,7 @@ import { isAbsolute, relative, resolve } from "node:path";
+ import { matchingRules, pathsOf, RULES_DIR, VIBER_DIR } from "../../../spec-implementor/scripts/lib/build-rules.ts";
+ import type { Ctx } from "../../../spec-implementor/scripts/lib/build-state.ts";
+ import { checksOn, configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
+-import { CHECKS_DIR, hasRunner, isCheckRule, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
++import { changedChecks, checkFile, checkIdOf, failingChecks, hasRunner, isCheckRule, mismatches, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
+ import { globRegex } from "../../../planner/scripts/lib/plan-order.ts";
+ 
+ // A constant, not configurable: the bytes of one rule.
+@@ -54,15 +54,17 @@ interface Candidate {
+ interface Writer {
+   brief: string;
+   note: string;
+-  /** The copy of the checks directory made before the writer. */
++  /** The copy of the checks and their rule files made before the writer. */
+   before: string;
+   sent: boolean;
+   /** Set once no further return of the writer is expected. */
+   result?: "green" | "restored";
+   /** The log of the last run of the runner. */
+   log?: string;
+-  /** The files put back after the second red run. */
++  /** The files put back after the second failure. */
+   restored: string[];
++  /** Set when that failure was of the pairs alone, the runner green. */
++  mismatched?: boolean;
+ }
+ 
+ class Usage extends Error {}
+@@ -314,7 +316,7 @@ function request(root: string, args: string[]): string[] {
+   return brief(root, work, { targets: [], files: {}, dead: [] }, []);
+ }
+ 
+-/** Copies the checks, writes the brief of the check-writer with the extra lines, and state.json; returns the BRIEF line. */
++/** Copies the checks and their rule files, writes the brief of the check-writer with the extra lines, and state.json; returns the BRIEF line. */
+ function brief(root: string, work: string, state: State, extra: string[]): string[] {
+   const checks: Writer = { brief: `${work}/check-brief.md`, note: `${work}/check-note.md`, before: `${work}/checks-before`, sent: false, restored: [] };
+   saveChecks(root, `${root}/${checks.before}`);
+@@ -351,17 +353,34 @@ interface Cover {
+   part: string;
+ }
+ 
+-/** The candidates whose check stands, by number: the runner is green, the check is there and nothing else was answered for it. */
++/** The `covers:` lines of the check-writer, by candidate number. */
++function coversOf(root: string, checks: Writer): Map<number, Cover> {
++  const out = new Map<number, Cover>();
++  for (const [n, text] of answers(root, checks, "covers:")) {
++    const match = /^([\w.-]+)\s*\|\s*(.+)$/.exec(text);
++    if (match !== null) out.set(n, { id: match[1], part: match[2] });
++  }
++  return out;
++}
++
++/** The ids of the checks the run is about: those whose file or rule file the writer changed, those its note says it added, corrected or removed, and those it names as covering a candidate. */
++function settled(root: string, state: State, checks: Writer): string[] {
++  const changed = changedChecks(root, `${root}/${checks.before}`).flatMap((path) => checkIdOf(path) ?? []);
++  // The note tells a check corrected in a data file alone.
++  const said = ["added:", "corrected:", "removed:"].flatMap((prefix) => notedIn(root, checks.note, prefix)).flatMap((line) => /^[\w.-]+/.exec(line)?.[0] ?? []);
++  const covering = [...coversOf(root, checks)].filter(([n]) => state.candidates?.[n - 1] !== undefined).map(([, { id }]) => id);
++  return [...changed, ...said, ...covering];
++}
++
++/** The candidates whose check stands, by number: prove found the runner green and the pair valid, the check is there and nothing else was answered for it. */
+ function covered(root: string, state: State): Map<number, Cover> {
+   const out = new Map<number, Cover>();
+   const checks = state.checks;
+   if (checks?.result !== "green") return out;
+   const others = [answers(root, checks, "refused:"), answers(root, checks, "linter:")];
+-  for (const [n, text] of answers(root, checks, "covers:")) {
+-    const match = /^([\w.-]+)\s*\|\s*(.+)$/.exec(text);
+-    if (match === null || others.some((answer) => answer.has(n))) continue;
+-    const path = `${CHECKS_DIR}/${match[1]}.mts`;
+-    if (path !== RUNNER && fs.existsSync(`${root}/${path}`)) out.set(n, { id: match[1], part: match[2] });
++  for (const [n, cover] of coversOf(root, checks)) {
++    const path = checkFile(cover.id);
++    if (!others.some((answer) => answer.has(n)) && path !== RUNNER && fs.existsSync(`${root}/${path}`)) out.set(n, cover);
+   }
+   return out;
+ }
+@@ -391,12 +410,15 @@ function prove(root: string, args: string[]): string[] {
+   restoreChecks(root, `${root}/${checks.before}`, RUNNER);
+   const { green, output } = runChecks(root);
+   checks.log = `${work}/checks-${checks.sent ? 2 : 1}.log`;
+-  fs.writeFileSync(`${root}/${checks.log}`, output);
++  // Told on a red run too: the writer is sent back once for both.
++  const wrong = mismatches(root, settled(root, state, checks));
++  fs.writeFileSync(`${root}/${checks.log}`, `${output}${wrong.map((line) => `${line}\n`).join("")}`);
+   let out = ["DONE"];
+-  if (green) checks.result = "green";
++  if (green && wrong.length === 0) checks.result = "green";
+   else if (checks.sent) {
+     checks.restored = restoreChecks(root, `${root}/${checks.before}`);
+     checks.result = "restored";
++    checks.mismatched = green;
+   } else {
+     checks.sent = true;
+     out = [`BACK: ${abs(root, checks.brief)} | red: ${abs(root, checks.log)}`];
+@@ -415,14 +437,14 @@ function writerSections(root: string, state: State, checks: Writer): [string, st
+   };
+   const lines = (...labels: string[]): string[] => labels.flatMap((name) => notedIn(root, checks.note, `${name}:`).map((text) => `${name}: ${text}`));
+   const undone = checks.result === "restored";
+-  const failing = undone ? [...new Set([...(read(root, checks.log ?? "") ?? "").matchAll(/\bcheck (\S+) fails\b/g)].map((match) => match[1]))] : [];
++  const failing = undone ? failingChecks(read(root, checks.log ?? "") ?? "") : [];
+   return [
+     ["Checks", undone ? [] : lines("added", "corrected", "removed")],
+     [
+       "Restored checks",
+       undone
+         ? [
+-            `the runner was red after the correction too, so no change was kept: ${checks.log}`,
++            `${checks.mismatched ? "a check and its rule file did not match" : "the runner was red"} after the correction too, so no change was kept: ${checks.log}`,
+             ...failing.map((id) => `failed: ${id}`),
+             ...checks.restored.map((path) => `put back: ${path}`),
+           ]
+@@ -442,7 +464,7 @@ function checkSections(root: string, state: State): [string, string[]][] {
+   const checks = state.checks;
+   if (checks !== undefined) {
+     const answered = [covered(root, state), answers(root, checks, "refused:"), answers(root, checks, "linter:")];
+-    const why = checks.result === "restored" ? "its check was put back, the runner was red twice" : "the check-writer left no check and no reason";
++    const why = checks.result === "restored" ? "its check was put back, the correction failed too" : "the check-writer left no check and no reason";
+     (state.candidates ?? []).forEach(({ file, rule }, i) => {
+       if (!answered.some((answer) => answer.has(i + 1))) kept.push(`${file} | ${rule} - ${why}`);
+     });
+diff --git a/viber/skills/rules/scripts/rules.ts b/viber/skills/rules/scripts/rules.ts
+index a93f8b7d..61af51a6 100644
+--- a/viber/skills/rules/scripts/rules.ts
++++ b/viber/skills/rules/scripts/rules.ts
+@@ -3,16 +3,18 @@
+  * rules-editor agents: which user rules can be adopted, which rule goes to
+  * which target, what each agent may write, whether it kept to it, and the
+  * report; and around the check-writer, in the mode `check` and for the
+- * checkable rules of update and rewrite: whether the checks hold after it, the
+- * way back when they do not, and which rules lose their text. The entry holds no logic: lib/rules-run.ts routes the call.
++ * checkable rules of update and rewrite: whether the checks hold after it, each
++ * with its rule file, the way back when they do not, and which rules lose their text. The entry holds no logic: lib/rules-run.ts routes the call.
+  *
+  * A rule is a `.md` file under .claude/rules/; the plugin's rules live flat in
+  * .claude/rules/viber/<topic>.md, every other rule is the user's own.
+  * .claude/rules/viber/check-<id>.md is the rule file of the check <id>, known
+- * by its name alone. No call deletes one, not a dead one, one with uncommitted
++ * by its name alone. No call but a restore of prove deletes one, not a dead one, one with uncommitted
+  * changes or one on a rewrite; none is assigned, briefed, measured or counted
+  * toward the 20000 bytes. "A rule of viber/" and "the bytes of viber/" below
+- * leave them out. A target
++ * leave them out. Its shape: a frontmatter whose `paths:` hold the globs of the
++ * check's `files`, in any order, then one line with the order alone, at most 150
++ * bytes. The check-writer adds, corrects and removes it with its check. A target
+  * is a directory of the repository, `.` the root. A file a rule's `paths:`
+  * globs match is a file of `git ls-files`. A path in the argv is resolved
+  * against the cwd. A path printed on stdout or written to a brief is absolute
+@@ -133,7 +135,8 @@
+  *              written.
+  *              Else clears <work>, copies every file of .claude/checks/,
+  *              uncommitted and git-ignored ones included, to
+- *              <work>/checks-before/, writes <work>/state.json and
++ *              <work>/checks-before/ and the rule file of every check to
++ *              <work>/checks-before-rules/, writes <work>/state.json and
+  *              <work>/check-brief.md, one `<label>: <value>` a line:
+  *                root: <the repository root>
+  *                runner: <the runner>
+@@ -141,11 +144,20 @@
+  *              Prints `BRIEF: <work>/check-brief.md`: one check-writer.
+  *            prove <id>
+  *              Run after each return of the check-writer: puts the runner back
+- *              when the agent changed it, runs it on the whole repository and
+- *              writes its output to <work>/checks-<1|2>.log.
++ *              when the agent changed it, runs it on the whole repository,
++ *              verifies the pairs of check and rule file the run is about and
++ *              writes the runner's output to <work>/checks-<1|2>.log, then one
++ *              line per mismatch, `check <id> fails: <what>`: no rule file, a
++ *              rule file without its check, `paths:` other than the check's
++ *              `files`, a text that is not one line of at most 150 bytes.
++ *              The run is about each check whose file or rule file differs from
++ *              the copy, that an `added:`, `corrected:` or `removed:` line names
++ *              or that a `covers:` line of a candidate names. The rule file of
++ *              any other check is not verified.
++ *              Red below is a red runner or a mismatch.
+  *              Green: prints `DONE`, the changes stay in the work tree. After
+  *              `turn`, one line comes before it per target with a rule whose
+- *              check stands (a `covers:` line, its check file there, no
++ *              check stands (a `covers:` line, its check file and valid rule file there, no
+  *              `refused:` or `linter:` line for the same candidate):
+  *                CUT: <brief> | cut: <work>/cut-<k>.md
+  *              the file holding per such rule the lines `rule: <file> | <the
+@@ -155,8 +167,9 @@
+  *              First red: prints
+  *                BACK: <brief> | red: <log>
+  *              The skill sends the agent back once with it.
+- *              Second red: puts every file of .claude/checks/ back to its copy,
+- *              an added one deleted, and prints `DONE`.
++ *              Second red: puts every file of .claude/checks/ and the rule file
++ *              of every check back to its copy, an added one deleted, any other
++ *              rule left as it is, and prints `DONE`.
+  *              After a `DONE` a further call prints the same `CUT:` lines and
+  *              `DONE`, and runs nothing.
+  *            report <id>
+@@ -196,7 +209,8 @@
+  *                Over budget       the OVER and `no paths:` records of check
+  *                Checks            the `added:`, `corrected:` and `removed:` lines
+  *                                  of the check-writer; none after a restore
+- *                Restored checks   after a second red: the log, `failed: <id>`
++ *                Restored checks   after a second red: whether the runner or
++ *                                  a rule file failed, the log, `failed: <id>`
+  *                                  per failing check, `put back: <path>` per file
+  *                Refused checks    the `refused:` texts
+  *                Linter rules to enable  the `linter:` texts, the editors' first

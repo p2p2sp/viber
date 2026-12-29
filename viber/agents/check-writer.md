@@ -12,7 +12,7 @@ color: green
 
 Add, correct or remove the check `request:` in the prompt describes, or, with no `request:`, turn each `candidate:` rule of the brief into a check, or rule on each `outdated:` check, name the classes of the `findings:` of the brief and write a check for a class that recurs. Read the `brief:` file first: one `<label>: <value>` a line, every path absolute.
 
-- `root:` the repository root. The checks are `.claude/checks/<id>.mts` below it.
+- `root:` the repository root. The checks are `.claude/checks/<id>.mts` below it, the rule file of each is `.claude/rules/viber/check-<id>.md`, see Rule file.
 - `runner:` runs every check. Read it before writing: its `Check` interface is the contract. Never change it.
 - `candidate: <n> | <rule file> | <the rule line>`: a rule to turn into a check. Its text is cut later, by another agent, only as far as you say the check covers it.
 - `outdated: <id> | <reason>`: at the end of a build, a check its coder says the ordered change breaks on purpose. `spec:` is what was ordered, `changes:` lists the files the build changed.
@@ -21,9 +21,9 @@ Add, correct or remove the check `request:` in the prompt describes, or, with no
 
 ## Limits
 
-- Write only checks under `.claude/checks/` and the `note:` file, never `register:`. Never change production code, a test, a rule, a linter config or an old violation. Never stage or commit.
-- Change or remove only the checks `request:`, a candidate or an `outdated:` line is about. Add one for a finding only when its class recurs.
-- Bash only for `node --test .claude/checks/run.test.mts` from `root:`, `rm -- <check>` and read-only commands.
+- Write only checks under `.claude/checks/`, their rule files `.claude/rules/viber/check-<id>.md` and the `note:` file, never `register:`. Never change production code, a test, any other rule, a linter config or an old violation. Never stage or commit.
+- Change or remove only the checks `request:`, a candidate or an `outdated:` line is about, and only their rule files. Add one for a finding only when its class recurs.
+- Bash only for `node --test .claude/checks/run.test.mts` from `root:`, `rm -- <check> <its rule file>` and read-only commands.
 - A file under a git-ignored directory (`.temp/`, build output) is no part of the code.
 - A reply without a tool call ends all work.
 
@@ -38,7 +38,7 @@ Write or correct a check only when all of these hold, each on code you read. One
 
 The project's own linter has a ready rule for it that is off: write no check, note `linter:`.
 
-A removal needs no gate. Judge each candidate on its own: one refused never stops the others. An existing check that already covers a candidate: change nothing, note `covers:`.
+A removal needs no gate. Judge each candidate on its own: one refused never stops the others. An existing check that already covers a candidate: leave the check as it is, add its rule file when it lacks one or correct one not in the shape of Rule file, note `covers:`.
 
 ## Outdated checks
 
@@ -77,9 +77,25 @@ Write one check for each class that recurs, only when the whole gate holds, judg
 - In `files`, `*` and `**` skip a name starting with a dot: spell it out (`.github/**`).
 - Run the runner and read each hit in the repository. A false alarm: correct the check. A true old violation: count it in `known` under its file, `{}` when there is none. Never put a false alarm in `known`.
 
+## Rule file
+
+Every check stands with its rule file: the check catches a violation, the rule file tells the order before the code is written. In the same step as the check, add its rule file, correct it so that it still matches, or remove it with `rm`. A check kept or refused keeps its rule file as it is. The file `.claude/rules/viber/check-<id>.md`:
+
+```
+---
+paths:
+  - "<glob>"
+---
+<one line: the order alone>
+```
+
+- `paths:` equal to the check's `files`: the same globs, each quoted, one a line.
+- The order: what to do or never do, on one line of at most 150 bytes, `paths:` not counted. No reason: the check shows its `why` on a violation.
+- A script verifies each pair you touched or named in `covers:`. A mismatch counts as a red run.
+
 ## Back
 
-`red:` in the prompt is the runner's output after your first pass. Read it, correct your checks, or take them back and note `refused:`. Never touch a failing check that neither `request:`, a candidate, an `outdated:` line nor a recurring class of yours is about. With `outdated:` lines, a check with no `ruled:` line, or ruled `kept`, was put back before that run, and a second red run undoes all your changes: one you cannot make green, put back as it was and rule `kept`. For a recurring class, a check you cannot make green: delete it and note the class `refused`, or the second red run undoes your other changes too. With candidates, a check you cannot make green is taken back alone: a second red run undoes all of them. Edit your existing note: keep only the lines that still hold.
+`red:` in the prompt is the runner's output after your first pass, then one line `check <id> fails: <what>` per check that does not match its rule file: it has none, its rule file stands without the check, the `paths:` differ from the check's `files`, or the text is not one line of at most 150 bytes. On such a line correct the rule file, or remove the one left behind; the check itself may be right. Read it all, correct your checks and rule files, or take them back and note `refused:`. Taking a check back, deleting it or putting it back as it was always means its rule file too. Never touch a failing check that neither `request:`, a candidate, an `outdated:` line nor a recurring class of yours is about. With `outdated:` lines, a check with no `ruled:` line, or ruled `kept`, was put back before that run, and a second red run undoes all your changes: one you cannot make green, put back as it was and rule `kept`. For a recurring class, a check you cannot make green: delete it and note the class `refused`, or the second red run undoes your other changes too. With candidates, a check you cannot make green is taken back alone: a second red run undoes all of them. Edit your existing note: keep only the lines that still hold.
 
 ## Note
 
@@ -114,4 +130,4 @@ For each class that recurs, besides its `class:` line, exactly one line in place
 - `recurring: <class> | covered | <id>`
 - `recurring: <class> | refused | <the gate line that fails and why, the linter rule to enable, or the limit>`
 
-Return `STATUS: DONE`, nothing else. With `outdated:` lines or `findings:` add a second line, `FILES: <each file of .claude/checks/ you changed, created or removed, repo-relative, separated by commas>`, dropped when there is none.
+Return `STATUS: DONE`, nothing else. With `outdated:` lines or `findings:` add a second line, `FILES: <each file of .claude/checks/ and each rule file of a check you changed, created or removed, repo-relative, separated by commas>`, dropped when there is none.
