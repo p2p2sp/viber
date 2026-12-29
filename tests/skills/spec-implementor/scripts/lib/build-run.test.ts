@@ -286,6 +286,13 @@ describe("a plan with an `Intent:` line", () => {
     assert.match(call(`${WORK}/plan.md`, "start", "s2").stdout, /DISPATCH: viber:task-coder \| id: T1\.coder\.2 /);
   });
 
+  it("hands the close agents the plan as their `spec:`", () => {
+    const { call } = begin();
+    call("plan.md", "start", "s1");
+    call("plan.md", "T1.coder.1", "BLOCKED");
+    assert.match(call("plan.md", "T1.coder.2", "BLOCKED").stdout, new RegExp(`DISPATCH: viber:finalizer .*\\nspec: ${WORK}/plan\\.md\\n`));
+  });
+
   it("is found among bare paths by that line", () => {
     assert.equal(begin().call("docs/specs/run1/P1/intent.md plan.md", "start", "s1").exit, 0);
   });
@@ -301,5 +308,12 @@ describe("a plan with a `Spec:` line", () => {
     fs.remove(`${WORK}/tasks`);
     assert.equal(runBuild([`${WORK}/plan.md`, "start", "s2"], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } }).exit, 0);
     assert.equal(fs.readText(`${WORK}/tasks/T1.md`), cut);
+  });
+
+  it("hands the close agents its spec", () => {
+    const { fs } = started(["plan.md", "start", "s1"]);
+    const call = (...argv: string[]) => runBuild(["plan.md", ...argv], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
+    call("T1.coder.1", "BLOCKED");
+    assert.match(call("T1.coder.2", "BLOCKED").stdout, new RegExp(`DISPATCH: viber:finalizer .*\\nspec: ${SPEC_DIR}/spec\\.md\\n`));
   });
 });

@@ -467,6 +467,16 @@ describe("phases at the end", () => {
     assert.equal(fs.exists(`${ROOT}/docs/specs/run1/P2-2/outcome.md`), true);
   });
 
+  for (const [name, spec, kept] of [["with its own requirements stays beside intent.md", `${WORK}/plan.md`, "# Plan\n"], ["with a `Spec:` line goes with the work files", `${SPEC_DIR}/spec.md`, null]] as const) {
+    it(`the plan ${name}`, () => {
+      const ctx = { ...fakeCtx({ fs: fakeFs({ [`${WORK}/plan.md`]: "# Plan\n" }), step: "finalize" }), spec };
+      ctx.state.close.open = ["finalize.1"];
+      closeEvent(ctx, "finalize.1", "DONE", "");
+      assert.equal(ctx.fs.readText(`${SPEC_DIR}/plan.md`), kept);
+      assert.equal(ctx.fs.exists(WORK), false);
+    });
+  }
+
   it("a refused close commit: one line names the phase directory left uncommitted", () => {
     const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: OUTCOME });
     const ctx = fakeCtx({ fs, step: "finalize" });
@@ -812,6 +822,12 @@ describe("final review and code review together", () => {
   it("the final reviewer is told the tasks skipped by the proof, not a reviewed, unreviewed or no-runtime one", () => {
     const lines = briefOf([{ proven: true }, {}, { why: "unreviewed" }, { proven: true }]);
     assert.deepEqual(lines.filter((line) => line.startsWith("proven:")), ["proven: T1, T4"]);
+  });
+
+  it("the final reviewer gets the notes pairing clauses with tests only beside a task skipped by the proof", () => {
+    const notes = (runs: Parameters<typeof briefOf>[0]) => briefOf(runs).filter((line) => line.startsWith("notes:"));
+    assert.deepEqual(notes([{ proven: true }, {}]), [`notes: ${WORK}/notes`]);
+    assert.deepEqual(notes([{}]), []);
   });
 
   it("no task skipped by the proof: the final reviewer gets no such line", () => {

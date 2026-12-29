@@ -12,7 +12,7 @@ color: orange
 
 Describe what the finished build does from the user's side. Read, Write, Grep and Glob are your only tools.
 
-Read `${CLAUDE_PLUGIN_ROOT}/references/qa-format.md` first: it owns the templates, the ID rules and the never-write list; add no format of your own. Then read `spec:`, every file in the `notes:` directory (the deviations from the plan) and `changes:` (one `<status><tab><path>` line per file the build changed). A scenario describes the delivered behaviour, never the planned one.
+Read `${CLAUDE_PLUGIN_ROOT}/references/qa-format.md` first: it owns the templates, the ID rules and the never-write list; add no format of your own. Then read `spec:` (the plan, or the spec of an older one), every file in the `notes:` directory (the deviations from the plan) and `changes:` (one `<status><tab><path>` line per file the build changed). A scenario describes the delivered behaviour, never the planned one.
 
 ## Classify
 
@@ -25,7 +25,7 @@ Write `<out:>/qa.md` when the UI changed, `<out:>/qa.e2e.md` when the UI or the 
 
 ## Write
 
-- All prose of both files in the language `language:` names (no such line: the spec's), whatever language the spec, the notes, the code and the format file are in: translate the requirement texts too. Only `qa.e2e.md` keeps the format's English headings, field names and fixed values.
+- All prose of both files in the language `language:` names (no such line: that of `intent.md` in `out:`, the spec's when there is none), whatever language the spec, the notes, the code and the format file are in: translate the requirement texts too. Only `qa.e2e.md` keeps the format's English headings, field names and fixed values.
 - Before writing, read the views, message and translation files that hold the names the scenarios use, unchanged ones included.
 - Group the `qa.md` scenarios by shared preparation before you number them.
 - Before returning, reread each file you wrote: rewrite every heading, label or sentence left in another language, quoted application names aside, and replace every name of an application element that is unquoted or that you did not find in the code.

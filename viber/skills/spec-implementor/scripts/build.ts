@@ -88,7 +88,11 @@
  *            its own name), <work> is <spec dir>/work. Commit subjects name
  *            the run `<change>/P<n>[-<k>]`. A state file holds no path of
  *            this machine.
- *            <work>/plan.md        : the plan as started.
+ *            <work>/plan.md        : the plan as started, <spec dir>/plan.md
+ *                      from the end on.
+ *            `spec:` of a close agent's body or brief names the document
+ *                      of the requirements: <work>/plan.md, the same file as
+ *                      its `plan:`; for a plan with a `Spec:` line that spec.
  *            <spec dir>/outcome.md : the state of each task and the notes of
  *                      the run, rewritten on every call until the finalizer
  *                      returned; each `DECISION | <open> | <chosen>` line of
@@ -235,8 +239,10 @@
  *                      skipped task or failing tests too, so no run stays
  *                      open for a user to resume: <work> and
  *                      <root>/.temp/viber/<name> are removed, nothing is
- *                      moved, and <spec dir> is committed where it lies
- *                      (`close`). It keeps spec.md, outcome.md and the run's
+ *                      moved but <work>/plan.md to <spec dir>/plan.md (not that
+ *                      of a plan with a `Spec:` line), and <spec dir> is
+ *                      committed where it lies (`close`). It keeps intent.md,
+ *                      plan.md (or spec.md), outcome.md and the run's
  *                      prototype.html, qa.md and qa.e2e.md.
  *   stdout : blocks, a blank line between two:
  *              TASKS
@@ -442,8 +448,9 @@
  *                       place. With one, the runner installed and `build.checks`
  *                       not `false`, the step `checks` sends the check-writer also
  *                       with no report, its brief with the lines `findings:
- *                       <work>/checks-findings.md` and `register:
- *                       <root>/.claude/checks/findings.md` before `note:`. It
+ *                       <work>/checks-findings.md`, `register:
+ *                       <root>/.claude/checks/findings.md` and `build: <name>`
+ *                       before `note:`. It
  *                       notes one line `class: <class> | <file>` per class of
  *                       problem a check could catch; a finding of no class
  *                       gets no line. On its last return but `STOPPED`, red or
@@ -531,8 +538,11 @@
  *                       their returns come in any order and the step goes on
  *                       after the last. The body of the first has the line
  *                       `proven: T<n>, T<m>`, the tasks the proof skipped
- *                       (`proven: true` in the state), none without one: for
- *                       them alone it also checks leftovers, `Out of scope`,
+ *                       (`proven: true` in the state), and `notes:
+ *                       <work>/notes`, whose T<n>.md pairs their `DoD` clauses
+ *                       with tests, neither without one: for
+ *                       them alone it also checks that each paired test really
+ *                       proves its clause, leftovers, `Out of scope`,
  *                       `Must not change`, `Decisions` and the quality of the
  *                       tests. Plain bugs are left to `code-review`.
  *                       The line of `code-review` is the level
@@ -544,7 +554,8 @@
  *                       with the Simple flow (`REVIEW_FORMAT` of
  *                       simple-review.ts): `- <severity> | <path>:<line> or -
  *                       | <problem>`, <severity> important, pre_existing or
- *                       nit. It gets neither the spec nor the mockup. The
+ *                       nit. It gets neither the plan (or spec) nor the
+ *                       mockup. The
  *                       Critical findings of the first and all but `nit` of
  *                       the second go into one file, fix/final-review.md, to
  *                       one `final-fix` coder; with none the tests follow. A

@@ -148,6 +148,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       name,
       work,
       specDir,
+      spec: run.old ? source : copy,
       phases,
       // A landed plan opens with the hand-off line, so its title is the first `# ` heading, not the first line.
       title: /^# +(\S.*?)\s*$/m.exec(landed)?.[1] ?? name,

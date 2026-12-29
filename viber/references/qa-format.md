@@ -1,6 +1,6 @@
 # QA document formats
 
-Two documents per build, both in the build's own phase directory (`docs/<specifications>/<change>/P<n>/`, beside `spec.md`): `qa.md`, which a person performs by hand, and `qa.e2e.md`, which an agent turns into Playwright tests.
+Two documents per build, both in the build's own phase directory (`docs/<specifications>/<change>/P<n>/`, beside `outcome.md`): `qa.md`, which a person performs by hand, and `qa.e2e.md`, which an agent turns into Playwright tests.
 
 ## Scenario IDs
 
@@ -19,7 +19,7 @@ Both documents, requirement texts included:
 ## Acceptance document `qa.md`
 
 - Write `qa.md` for a human only, with `ui` scenarios only: manual API testing is out of scope.
-- Write it whole, every heading, label and column name included, in the document's language: the one the brief's `language:` line names, the specification's when there is none, never the English of this plugin's files. Translate a requirement text written in another language.
+- Write it whole, every heading, label and column name included, in the document's language: the one the brief's `language:` line names, that of the build's `intent.md` when there is none, else the specification's, never the English of this plugin's files. Translate a requirement text written in another language.
 - Never translate the IDs.
 
 ```

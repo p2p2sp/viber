@@ -85,7 +85,7 @@ function send(ctx: Ctx, agent: string, name: string, lines: string[], model = ""
 
 /**
  * Starts the built-in code review over the commits since base, as the final reviewer reads them. The build's own files stay
- * out, as they do of the change list: the run directory holds the spec and the mockup, which this review does without (D6).
+ * out, as they do of the change list: the run directory holds the plan or the spec and the mockup, which this review does without (D6).
  */
 function sendCodeReview(ctx: Ctx): void {
   const own = [inRepo(ctx) ? `${rel(ctx, ctx.specDir)}/` : null, phasesRel(ctx)].filter((path) => path !== null);
@@ -138,7 +138,7 @@ const MEMORY: Limited = {
   notes: "suggest.md",
   // The suggestions reach the outcome whatever becomes of the writes.
   header: "- memory | suggested for the root CLAUDE.md:",
-  brief: (ctx) => [`spec: ${ctx.specDir}/spec.md`, `notes: ${ctx.work}/notes`, `changes: ${ctx.work}/${LIST.memory}`, `suggest: ${ctx.work}/suggest.md`],
+  brief: (ctx) => [`spec: ${ctx.spec}`, `notes: ${ctx.work}/notes`, `changes: ${ctx.work}/${LIST.memory}`, `suggest: ${ctx.work}/suggest.md`],
   message: "docs(viber): project memory",
   what: "nodes",
   keep: (_ctx, path) => isMemoryFile(path),
@@ -152,7 +152,7 @@ const RULES: Limited = {
   notes: "rules.md",
   // The notes reach the outcome whatever the return.
   header: "- rules | notes:",
-  brief: (ctx) => [`spec: ${ctx.specDir}/spec.md`, `changes: ${ctx.work}/${LIST.rules}`, `rules notes: ${ctx.work}/rules.md`],
+  brief: (ctx) => [`spec: ${ctx.spec}`, `changes: ${ctx.work}/${LIST.rules}`, `rules notes: ${ctx.work}/rules.md`],
   message: "docs(viber): project rules",
   what: "rules",
   // Only the plugin's own files that existed at HEAD are committed, never the rule file of a check.
@@ -238,10 +238,11 @@ function facts(ctx: Ctx): string {
 
 /**
  * Ends the run and sets the lines under END. Every run inside the repository
- * loses its work files and its .temp/viber/<key>/ directory, and its phase
+ * loses its work files and its .temp/viber/<key>/ directory (the plan as
+ * started moves beside `intent.md`, unless its `Spec:` line names a spec), and its phase
  * directory is committed where it lies, with the phases file: no run stays open
  * for a user to resume. A clean one (every task done, its tests PASS, SKIP or
- * STOPPED) first marks its phase built in the phases file the spec names. A
+ * STOPPED) first marks its phase built in the phases file of its change. A
  * phase left, a run that is not clean, or a clean one with a step the user
  * stopped or a `- tests | ...` line in the outcome, adds a line saying why and
  * `/viber:intent <outcome>` last: the next intent run goes on from the outcome.
@@ -274,8 +275,11 @@ function end(ctx: Ctx): void {
   const number = phaseDirOf(ctx.specDir.slice(ctx.specDir.lastIndexOf("/") + 1))?.phase;
   const built = clean && phasesText !== null ? markBuilt(phasesText, number) : null;
   if (built !== null && ctx.phases != null) ctx.fs.writeText(ctx.phases, built.text);
+  // The requirements the outcome and the QA files cite by id lie in the plan: it stays beside intent.md. A plan with a `Spec:` line leaves them in its spec.md.
+  const plan = ctx.spec === `${ctx.work}/plan.md` ? ctx.fs.readText(ctx.spec) : null;
+  if (plan !== null) ctx.fs.writeText(`${ctx.specDir}/plan.md`, plan);
   if (inRepo(ctx)) {
-    // The work files and the scratch of the spec and planner skills served the run only: the phase directory keeps the spec, its mockup, the outcome and the QA scenarios.
+    // The work files and the scratch of the planner skill served the run only: the phase directory keeps intent.md and the plan (or the spec), the mockup, the outcome and the QA scenarios.
     for (const path of [ctx.work, `${ctx.root}/.temp/viber/${ctx.name}`]) ctx.fs.remove(path);
     const shared = phasesRel(ctx);
     const paths = [dir, ...(shared === null || ctx.git.dirty(ctx.root, [shared]).length === 0 ? [] : [shared])];
@@ -298,17 +302,17 @@ function withoutReviews(notes: string[]): string[] {
   });
 }
 
-/** The line of the final reviewer that lists the tasks committed with no review because their tests prove them (`proven`); none without such a task. */
-function provenLine(ctx: Ctx): string[] {
+/** The lines of the final reviewer on the tasks committed with no review because their tests prove them (`proven`): their list and the notes pairing each `DoD` clause with its tests; none without such a task. */
+function provenLines(ctx: Ctx): string[] {
   const proven = ctx.tasks.filter((task) => runOf(ctx, task.num).proven);
-  return proven.length === 0 ? [] : [`proven: ${proven.map((task) => `T${task.num}`).join(", ")}`];
+  return proven.length === 0 ? [] : [`proven: ${proven.map((task) => `T${task.num}`).join(", ")}`, `notes: ${ctx.work}/notes`];
 }
 
 /** Enters a step: sends its agents, or moves on when it has nothing to do. */
 function enter(ctx: Ctx, step: Step): void {
   const close = ctx.state.close;
   const work = ctx.work;
-  const spec = `spec: ${ctx.specDir}/spec.md`;
+  const spec = `spec: ${ctx.spec}`;
   const plan = `plan: ${work}/plan.md`;
   close.step = step;
 
@@ -318,7 +322,7 @@ function enter(ctx: Ctx, step: Step): void {
     close.notes = withoutReviews(close.notes);
     if (changes(ctx) === "") return enter(ctx, "tests");
     for (const file of ["review/final.md", CODE_REVIEW]) ctx.fs.remove(`${work}/${file}`);
-    send(ctx, "viber:final-reviewer", "final-review", [spec, plan, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, ...provenLine(ctx), `report: ${work}/review/final.md`]);
+    send(ctx, "viber:final-reviewer", "final-review", [spec, plan, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, ...provenLines(ctx), `report: ${work}/review/final.md`]);
     sendCodeReview(ctx);
   } else if (step === "final-fix") {
     close.left = leftOf(ctx);
@@ -615,7 +619,7 @@ function trioEvent(ctx: Ctx, id: string, word: string, files: string): void {
 
 /**
  * The user stopped a writer of the trio: whatever it reported is ignored, nothing is committed or posted, its paths
- * (the memory nodes, the rules, `qa.md` and `qa.e2e.md` beside the spec), none of `before`, are restored to HEAD.
+ * (the memory nodes, the rules, `qa.md` and `qa.e2e.md` of the run directory), none of `before`, are restored to HEAD.
  */
 function stoppedWriter(ctx: Ctx, id: string, files: string): void {
   const name = id.slice(0, id.indexOf("."));
@@ -685,10 +689,10 @@ function sendCheckWriter(ctx: Ctx, red: boolean): void {
   const brief = [
     `root: ${root}`,
     `runner: ${root}/${RUNNER}`,
-    `spec: ${ctx.specDir}/spec.md`,
+    `spec: ${ctx.spec}`,
     `changes: ${work}/${LIST.checks}`,
     ...unruled(ctx).map(({ check, reason }) => `outdated: ${check} | ${reason}`),
-    ...(findings.length > 0 ? [`findings: ${work}/${CHECKS_FINDINGS}`, `register: ${root}/${REGISTER}`] : []),
+    ...(findings.length > 0 ? [`findings: ${work}/${CHECKS_FINDINGS}`, `register: ${root}/${REGISTER}`, `build: ${ctx.name}`] : []),
     `note: ${work}/${CHECKS_NOTE}`,
   ];
   ctx.fs.writeText(`${work}/${CHECKS_BRIEF}`, `${brief.join("\n")}\n`);

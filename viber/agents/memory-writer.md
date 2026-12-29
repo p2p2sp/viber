@@ -18,7 +18,7 @@ Read `spec:`, `changes:` and, only when the brief carries a `notes:` line, every
 
 - A fact is proven by the code or by `spec:` of the current build. The brief has no `specs:` and no `adr:` line: no other document counts.
 - `spec:` proves only what the code cannot show: the reason of a decision, a constraint, a `Root cause` line. A fact about what the code does is confirmed in the code.
-- Never proof: a phase without ` (built)` other than the one this build delivered, an `Assumed:` line, a file of `notes:`.
+- Never proof: a phase without ` (built)` other than the one this build delivered, an `Assumed:` line or `## Assumed` section, a file of `notes:`.
 - Before you write a constraint or a reason of `spec:`, check that the code does not contradict it. A `DEVIATION:` or `DECISION |` line of `notes:` proves nothing, but disproves the sentence of `spec:` it settled otherwise: never write that sentence.
 
 ## Scope
@@ -30,7 +30,7 @@ Read `spec:`, `changes:` and, only when the brief carries a `notes:` line, every
 - Hold the net growth of all nodes and sections together to 300 bytes; a deletion counts negative, a new file whole, a file the user changed before the build not at all.
 - With a `take off: <n> bytes` line: remove at least `<n>` bytes net from the `W` files only: bytes cut from any other file do not count. Remove the least useful facts first, never a `Root cause` trap.
 - List in `FILES:` every node you changed, an earlier try's included. A file the user changed before the build stays uncommitted.
-- Each `Root cause` line of the spec becomes a trap in the node over the code it concerns: the cause, never the symptom.
+- Each `Root cause` line of `spec:` (each line of its `## Root cause` section) becomes a trap in the node over the code it concerns: the cause, never the symptom.
 - Write the traps before any other fact: they count toward the 300 bytes like every fact, with no exemption.
 
 ## What leaves

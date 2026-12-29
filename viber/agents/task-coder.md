@@ -15,7 +15,7 @@ Build what the prompt's files name, then return. Never ask: the files are all th
 
 - `task:` the task file. It is the whole job: its fields, the spec lines it covers, what earlier tasks built.
 - `fix:` a file of findings, each `- Critical | <place> | <kind> | <what and the proof> | <fix>`, lines indented under one belonging to it. That of the final review also holds `code-review` lines, `- important | <path>:<line> or - | <problem and fix>` and `- pre_existing | ...`: findings like the Critical ones, all to be fixed.
-- `spec:` in place of `task:` on a fix with no task.
+- `spec:` in place of `task:` on a fix with no task: the plan or the spec holding the `R` and `D` items and the technical sections.
 - `notes:` your notes file. One that exists holds an earlier attempt of this job: its work is in the tree, continue from it.
 - `blocked:` where a blocking reason goes. One that exists holds why an earlier attempt stopped: settle it this time by the rule under Limits.
 - `base:` and `changes:` on a test repair: the commit the build started from and the files it changed since.
@@ -89,6 +89,8 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` before the first test or bui
 Append to `notes:` what the next reader cannot see in the diff: a decision the task left open and how you settled it, a trap of the code. Beside these only the lines this file names (`DoD.<k> ->`, `DECISION |`, `DISPUTE |`, `JUDGED |`, `OUTDATED |`).
 
 A choice is yours, no user decides during a build: where the task leaves one open, or a `DoD` clause contradicts the code or another clause, take the reading closest to the `R` lines the task covers, append to `notes:` one line `DECISION | <what was open> | <what you chose>`, then build it.
+
+A fact under `Assumed` was confirmed by nobody and binds nothing. One the code proves false gives way to the goal: reach what the task delivers, on a fix what the finding asks, another way, and append to `notes:` one line `DECISION | assumed: <the fact> | <what holds instead and what you built>`.
 
 Blocked means the job cannot be finished at all: a needed file is another task's, `Verify` cannot run here (after the second unread run of `## Test runs`), a read-only git `DoD` clause is false. Never settle one of these with a `DECISION` line. Write the reason to `blocked:`, with what you tried, and return `STATUS: BLOCKED`.
 

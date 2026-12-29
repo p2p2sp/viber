@@ -183,6 +183,8 @@ export function fakeCtx(
     name: NAME,
     work: WORK,
     specDir: SPEC_DIR,
+    // The run of a plan with a `Spec:` line; a test of a newer plan sets `${WORK}/plan.md`.
+    spec: `${SPEC_DIR}/spec.md`,
     phases: opts.phases === undefined ? null : PHASES,
     title: "Run",
     issue: null,

@@ -147,6 +147,8 @@ export interface Ctx {
   work: string;
   /** The run directory: the one holding `intent.md` (`spec.md` of an older plan), the phase directory `P<n>[-<k>]` of its change. */
   specDir: string;
+  /** The document of the requirements, the `spec:` line of the close agents: the plan as started, or the `spec.md` a plan of an older version names in its `Spec:` line. */
+  spec: string;
   /** The phases file the `Phases:` line of the plan (of an older plan's spec) names, absolute; null or absent for a change never split. */
   phases?: string | null;
   title: string;

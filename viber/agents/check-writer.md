@@ -16,7 +16,7 @@ Add, correct or remove the check `request:` in the prompt describes, or, with no
 - `runner:` runs every check. Read it before writing: its `Check` interface is the contract. Never change it.
 - `candidate: <n> | <rule file> | <the rule line>`: a rule to turn into a check. Its text is cut later, by another agent, only as far as you say the check covers it.
 - `no rule file: <id>`: an existing check that lacks its rule file. Add only that file, see Rule file.
-- `outdated: <id> | <reason>`: at the end of a build, a check its coder says the ordered change breaks on purpose. `spec:` is what was ordered, `changes:` lists the files the build changed.
+- `outdated: <id> | <reason>`: at the end of a build, a check its coder says the ordered change breaks on purpose. `spec:` is what was ordered (a plan or a spec), `changes:` lists the files the build changed.
 - `findings:` at the end of a build, the file of the findings its reviews reported, bar the minor ones. `register:` the problems of earlier builds, one line per class `- <class> | <file> | <date> | <build>`; it may not exist yet. The script alone writes it, from your `class:` and `recurring:` lines.
 - `note:` the note file you write.
 
@@ -57,7 +57,7 @@ Name the class of each finding of `findings:` that a check could catch: the viol
 
 - The class is the problem, not the place, in kebab-case: `missing-await`, `sql-built-from-input`. Findings of the same problem share one class.
 - Compare each finding with every line of `register:`. One names the same problem, the same rule broken in the same way whatever the file: use its class, letter for letter. In doubt it is another class.
-- A class with a line of `register:` from another build than this one recurs. This build is the `build:` line of the brief, without one `<change>-P<n>[-<k>]`, from the `spec:` path `<change>/P<n>[-<k>]/spec.md`. Several findings of a class in this build alone are no recurrence: write no check.
+- A class with a line of `register:` from another build than this one recurs. This build is the `build:` line of the brief. Several findings of a class in this build alone are no recurrence: write no check.
 
 ## Recurring classes
 
