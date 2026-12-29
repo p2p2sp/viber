@@ -9,6 +9,7 @@
 - `DECISION |`: `task-coder`, `memory-writer`, `decisionsOf` (`build-state.ts`), header.
 - `JUDGED |` and its kinds `old`, `parallel`, `unstable`: `task-coder`, `simple-coder`, implementor skill, `build-close.ts`, `build-state.ts`, `simple-report.ts`, headers of `build.ts` and `simple.ts`.
 - `red:` and `T<n>.md.red.log`: `build-tasks.ts`, header, `tdd.md`, `task-coder`, `task-reviewer`.
+- A coder's changes under `.claude/checks/` go back to HEAD on its return, bar a file of `before` or a literal `Files` path of any task: `scripts/lib/checks.ts` (exempt test, notes, END sentences), `build-tasks.ts`, `build-close.ts`, header.
 - Whether a failure is old is the coder's judgement, not a proof: "in doubt it is new" is the only guard, keep it.
 
 ## Final test run

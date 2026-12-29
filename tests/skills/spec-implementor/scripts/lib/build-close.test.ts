@@ -1612,3 +1612,65 @@ describe("the files a writer's step takes (R14)", () => {
     assert.equal(ctx.fs.exists(kept), false);
   });
 });
+
+describe("the changes of a coder of the close to checks", () => {
+  const EDITED = ".claude/checks/edited.mts";
+  const USER = ".claude/checks/user.mts";
+  const REFUSED = `- checks | git could not restore it to HEAD, the change is left in the tree | ${EDITED}`;
+
+  /** The coder of `step` awaited; it changed src/a.ts and a check, the record holding both since its dispatch. */
+  function sent(step: "final-fix" | "test-fix", restores: boolean) {
+    const fs = fakeFs({
+      [`${ROOT}/src/a.ts`]: "x",
+      [`${ROOT}/${EDITED}`]: "x",
+      [`${ROOT}/.temp/viber/run1-P1/record.json`]: JSON.stringify({ record: "s1", marks: { [step]: 0 } }),
+    });
+    const git = fakeGit(["src/a.ts", EDITED, USER], { [EDITED]: 1 });
+    git.restore = (_root, paths) => {
+      if (restores) git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.includes(path));
+      return restores;
+    };
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs, git, step, before: [USER], record: "s1", entries: ["src/a.ts", EDITED] });
+    ctx.state.close.open = [`${step}.1`];
+    ctx.state.close.seq = 1;
+    return ctx;
+  }
+
+  for (const step of ["final-fix", "test-fix"] as const) {
+    for (const word of ["DONE", "BLOCKED"]) {
+      it(`${step} returning ${word}: at HEAD and noted before the tests go on, a file of before left`, () => {
+        const ctx = sent(step, true);
+        closeEvent(ctx, `${step}.1`, word, `src/a.ts, ${EDITED}`);
+        assert.deepEqual(ctx.git.dirtyPaths, ["src/a.ts", USER]);
+        assert.ok(ctx.state.close.notes.includes(`- checks | restored to HEAD | ${EDITED}`));
+      });
+    }
+
+    it(`${step}: one git refuses to restore is noted, stays out of the commit, and the tests follow`, () => {
+      const ctx = sent(step, false);
+      closeEvent(ctx, `${step}.1`, "DONE", `src/a.ts, ${EDITED}`);
+      assert.ok(ctx.state.close.notes.includes(REFUSED));
+      const paths = ctx.git.commits.flatMap((commit) => commit.paths);
+      assert.ok(paths.includes("src/a.ts") && !paths.includes(EDITED));
+      assert.equal(ctx.state.close.step, "tests");
+    });
+  }
+
+  it("a check git refused to restore stays out of the commit of the files the tasks left", () => {
+    const ctx = fakeCtx({ git: fakeGit(["src/a.ts", EDITED]), record: "s1", entries: ["src/a.ts", EDITED] });
+    closeStep(ctx);
+    assert.equal(ctx.git.commits[0].message, "chore(viber): files the tasks left");
+    assert.ok(ctx.git.commits[0].paths.includes("src/a.ts") && !ctx.git.commits[0].paths.includes(EDITED));
+  });
+
+  it("END names the restored files of the tasks and of the close", () => {
+    const ctx = fakeCtx({ step: "finalize" });
+    ctx.tasks = [task(1, "true", "none")];
+    ctx.state.tasks["1"] = { ...freshTask([], 1), state: "done", notes: [`- checks | restored to HEAD | ${USER}`] };
+    ctx.state.close.notes = [`- checks | restored to HEAD | ${EDITED}`];
+    ctx.state.close.open = ["finalize.1"];
+    closeEvent(ctx, "finalize.1", "DONE", "");
+    assert.ok(ctx.state.close.end.includes(`Changes of a coder to checks restored to HEAD: ${USER}, ${EDITED}.`));
+  });
+});

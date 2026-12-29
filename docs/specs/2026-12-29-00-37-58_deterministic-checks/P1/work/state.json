@@ -181,7 +181,7 @@
         7
       ],
       "extra": [],
-      "sha": null,
+      "sha": "467e465d67d7a426de5f9e9a309c61dc8935893c",
       "fix": null,
       "previous": null,
       "report": "review/T8-2.md",
@@ -193,11 +193,11 @@
       ]
     },
     "9": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 0,
+      "seq": 4,
       "open": null,
       "after": [
         4,
@@ -206,11 +206,16 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T9-1.md",
+      "previous": "fix/T9-1.md",
+      "report": "review/T9-4.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | a dirty check neither the session record nor `FILES:` attributes to a coder (a Bash change, or a parallel edit of the user during the build) | restored like any other: R33 names two exemptions only, and a coder could otherwise change a check through Bash; the note and END name the file",
+        "- decision | which returns restore | every return of a task coder, `final-fix`, `test-fix` and `test-judge`, whatever its word; `Files` of every task of the plan count for R33.1, a held or skipped one's too",
+        "- decision | a check git refused to restore | it stays in the tree, noted and named in END, and is kept out of every commit of coder work, the commit of the files the tasks left included",
+        "- review | Critical by kind | R 1"
+      ]
     },
     "10": {
       "state": "todo",

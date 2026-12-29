@@ -234,6 +234,9 @@
  *            <total>. With problems: <held and skipped>.`, `The tests fail.`
  *            on FAIL, `The test result could not be read.` on UNKNOWN,
  *            `The user stopped the tests.` on STOPPED,
+ *            `Changes of a coder to checks restored to HEAD: <paths>.` and
+ *            `Changes of a coder to checks git could not restore: <paths>.`
+ *            (each only with a path, see `checks` below),
  *            `The outcome has no summary.`, `Git refused the commit:
  *            <dir> is left uncommitted.` when the `close` commit
  *            was refused, up to three lines naming the files that differ from
@@ -302,6 +305,19 @@
  *                       `stopped by the user` and no second try: every task
  *                       running after it is skipped and the independent tasks
  *                       go on.
+ *              checks : on every return of a coder, whatever its word (a task's,
+ *                       `final-fix`, `test-fix`, `test-judge`), before its diff,
+ *                       review or commit, every file under .claude/checks/ that
+ *                       differs from HEAD is restored to it, a new one removed,
+ *                       whichever coder changed it. Left as they are: a file
+ *                       of `before` and one a task of the plan, any of them,
+ *                       names literally in `Files` (a glob match is restored). A
+ *                       restored path is dropped from the `FILES:` of the return.
+ *                       The outcome notes each once under that coder's task or
+ *                       `### Close`: `- checks | restored to HEAD | <path>`, or
+ *                       `- checks | git could not restore it to HEAD, the change
+ *                       is left in the tree | <path>`; the build goes on and no
+ *                       commit takes a refused one.
  *              review : every task but `TDD: none (no-runtime)` is reviewed.
  *                       The report decides, the word only helps: its Critical
  *                       lines holding all five fields become the fix file, and

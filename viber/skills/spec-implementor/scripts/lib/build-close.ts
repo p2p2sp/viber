@@ -7,14 +7,14 @@
  * commits its phase directory where it lies, a run with a held or skipped task too.
  */
 
-import { RUNNER } from "../../../../scripts/lib/checks.ts";
+import { CHECKS_DIR, restoreSentences, RUNNER } from "../../../../scripts/lib/checks.ts";
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import { configPath, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
-import { readFiles } from "./build-tasks.ts";
+import { readFiles, restoreCoderChecks, withoutChecks } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
@@ -163,7 +163,7 @@ function commandsOf(ctx: Ctx): string {
  */
 const fresh = (ctx: Ctx, key: string): string[] => {
   const since = recordedSince(ctx.fs, ctx.root, ctx.name, key);
-  return leftOf(ctx).filter((path) => !ctx.state.close.left.includes(path) && since.includes(path));
+  return withoutChecks(ctx, leftOf(ctx)).filter((path) => !ctx.state.close.left.includes(path) && since.includes(path));
 };
 
 /**
@@ -221,6 +221,7 @@ function end(ctx: Ctx): void {
   if (close.tests === "UNKNOWN") close.end.push("The test result could not be read.");
   if (close.tests === "STOPPED") close.end.push("The user stopped the tests.");
   close.end.push(...resultSentences({ notStarted: close.notStarted, judged: close.judged }));
+  close.end.push(...restoreSentences([...ctx.tasks.flatMap((task) => runOf(ctx, task.num).notes), ...close.notes], ctx.git.dirty(ctx.root, [CHECKS_DIR])));
   // Every END closes the session record: the hook then records nothing more for the session. Read before the run's .temp directory goes.
   endRecord(ctx.fs, ctx.root, ctx.name);
   // The files left in the tree, in the three lines of R15; a file no agent of the run wrote leaves the run clean (R16).
@@ -346,18 +347,20 @@ export function closeStep(ctx: Ctx): void {
   if (close.step === "memory" || close.step === "rules") return enter(ctx, "writers");
   if (close.step !== "tasks") return enter(ctx, close.step);
   // Only the run's own paths (R10): a file nothing attributes, a parallel edit of the user, stays in the tree.
-  const left = runLeftOf(ctx);
+  const left = withoutChecks(ctx, runLeftOf(ctx));
   if (left.length > 0 && commitRun(ctx, "chore(viber): files the tasks left", left, () => false).kind === "refused") note(ctx, `- close | git refused the commit of the files the tasks left | ${left.join(", ")}`);
   close.partial = ctx.tasks.some((task) => runOf(ctx, task.num).state !== "done");
   enter(ctx, close.partial ? "finalize" : "final-review");
 }
 
 /** The return of the close dispatch `id`. One the close does not await changes nothing. */
-export function closeEvent(ctx: Ctx, id: string, word: string, files: string): void {
+export function closeEvent(ctx: Ctx, id: string, word: string, value: string): void {
   const close = ctx.state.close;
   if (!close.open.includes(id)) return;
   close.open = close.open.filter((each) => each !== id);
   const work = ctx.work;
+  // Every coder of the close, whatever its word: its changes to checks are gone before a commit or the next run of the tests.
+  const files = ["final-fix", "test-fix", "test-judge"].includes(close.step) ? restoreCoderChecks(ctx, close.notes, value) : value;
 
   // The trio is recognised by the id: its writers return in any order, and extensions wait for the last.
   if (/^(memory|rules|qa)\./.test(id)) {

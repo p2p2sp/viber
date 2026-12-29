@@ -1,11 +1,13 @@
 /*
- * checks.ts on a real directory: the copy of .claude/checks/ and the way back.
+ * checks.ts on a real directory: the copy of .claude/checks/ and the way back;
+ * and, git faked, the way back to HEAD.
  */
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { afterEach, beforeEach, test } from "node:test";
-import { restoreChecks, saveChecks } from "../../../viber/scripts/lib/checks.ts";
+import { restoreChecks, restoreNotes, restoreSentences, restoreToHead, saveChecks } from "../../../viber/scripts/lib/checks.ts";
+import { fakeGit } from "../../fake-ports.ts";
 import { removeDir, tempDir, writeFiles } from "../../temp-repo.ts";
 
 let dir = "";
@@ -77,4 +79,25 @@ test("a restore limited to one path leaves the others", () => {
   assert.deepEqual(restoreChecks(dir, `${dir}/copy`, ".claude/checks/one.mts"), [".claude/checks/one.mts"]);
   assert.equal(readCheck("one.mts"), "1");
   assert.equal(readCheck("two.mts"), "x");
+});
+
+test("a restore to HEAD leaves the exempt files and goes on past one git refuses", () => {
+  const git = fakeGit([".claude/checks/a.mts", ".claude/checks/mine.mts", ".claude/checks/z.mts", ".claude/checks-old/b.mts"]);
+  git.restore = (_root, paths) => !paths.includes(".claude/checks/a.mts");
+
+  assert.deepEqual(restoreToHead(git, "/r", [".claude/checks/mine.mts"]), { restored: [".claude/checks/z.mts"], refused: [".claude/checks/a.mts"] });
+});
+
+test("the summary names each restored file once, and a refused one only while it still differs from HEAD", () => {
+  const notes = [
+    ...restoreNotes({ restored: [".claude/checks/a.mts"], refused: [".claude/checks/b.mts", ".claude/checks/c.mts"] }),
+    "- decision | x | y",
+    ...restoreNotes({ restored: [".claude/checks/a.mts", ".claude/checks/b.mts"], refused: [] }),
+  ];
+
+  assert.deepEqual(restoreSentences(notes, [".claude/checks/c.mts"]), [
+    "Changes of a coder to checks restored to HEAD: .claude/checks/a.mts, .claude/checks/b.mts.",
+    "Changes of a coder to checks git could not restore: .claude/checks/c.mts.",
+  ]);
+  assert.deepEqual(restoreSentences(["- decision | x | y"], []), []);
 });

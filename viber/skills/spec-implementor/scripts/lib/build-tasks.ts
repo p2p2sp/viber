@@ -6,6 +6,7 @@
 
 import { fileEntries, globRegex, isIntegration, modelOf, ownedFiles } from "../../../planner/scripts/lib/plan-order.ts";
 import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
+import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { commitRun, decisionsOf, leftOf, runOf, under, type Ctx } from "./build-state.ts";
 
@@ -33,26 +34,54 @@ const redLine = (ctx: Ctx, task: Task): string[] => (task.fields.get("TDD")?.val
 const literalFiles = (task: Task): Set<string> =>
   new Set(fileEntries(task.fields.get("Files")?.value ?? "").entries.filter((entry) => entry.kind !== "glob").map((entry) => entry.path));
 
+/** The checks every coder may change: those a task of the plan, any of them, names literally (coders run at once in one tree) and those that differed from HEAD before the build. */
+const exemptChecks = (ctx: Ctx): string[] => [...(ctx.state.before ?? []), ...ctx.tasks.flatMap((task) => [...literalFiles(task)])];
+
+/** The paths without the checks no coder may change: one git could not restore reaches no commit. */
+export function withoutChecks(ctx: Ctx, paths: string[]): string[] {
+  const exempt = exemptChecks(ctx);
+  return paths.filter((path) => !isGuarded(path, exempt));
+}
+
+/**
+ * Restores the checks a coder changed to HEAD and adds a note per file to `notes`, each once. Returns the coder's
+ * `FILES:` value without them: a new check is gone by now and would read as no file of the repository.
+ */
+export function restoreCoderChecks(ctx: Ctx, notes: string[], files: string): string {
+  const exempt = exemptChecks(ctx);
+  notes.push(...restoreNotes(restoreToHead(ctx.git, ctx.root, exempt)).filter((note) => !notes.includes(note)));
+  return files.split(",").filter((raw) => !isGuarded(reportedPath(ctx, raw), exempt)).join(",");
+}
+
 /**
  * What the task commits: its literal `Files`, the paths its coder reported, and
  * of the tree files only a glob of its `Files` matches those the session record
- * of the call holds: a parallel edit of any other match stays out.
+ * of the call holds: a parallel edit of any other match stays out, and so does
+ * a check no coder may change.
  */
 export function taskPaths(ctx: Ctx, task: Task): string[] {
   const literal = literalFiles(task);
   const recorded = new Set(ctx.recorded);
   const globbed = [...ownedFiles(task, ctx.files())].filter((path) => literal.has(path) || recorded.has(path));
-  return [...new Set([...literal, ...globbed, ...runOf(ctx, task.num).extra])];
+  return withoutChecks(ctx, [...new Set([...literal, ...globbed, ...runOf(ctx, task.num).extra])]);
+}
+
+/** One entry of a `FILES:` value without its quotes. */
+const unquoted = (raw: string): string => raw.trim().replace(/^[`'"]+|[`'"]+$/g, "");
+
+/** One entry of a `FILES:` value as a repo-relative path, when it lies in the repository. */
+function reportedPath(ctx: Ctx, raw: string): string {
+  const path = unquoted(raw).replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/$/, "");
+  return path.startsWith(`${ctx.root}/`) ? path.slice(ctx.root.length + 1) : path;
 }
 
 /** The paths of a `FILES:` value as repo-relative ones; `bad` holds, as written, each that is no file of the repository (a directory included) or lies under .temp/. */
 export function readFiles(ctx: Ctx, value: string): { paths: string[]; bad: string[] } {
   const paths: string[] = [];
   const bad: string[] = [];
-  for (const raw of value.split(",").map((part) => part.trim().replace(/^[`'"]+|[`'"]+$/g, ""))) {
+  for (const raw of value.split(",").map(unquoted)) {
     if (raw === "" || raw === "none") continue;
-    let path = raw.replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/$/, "");
-    if (path.startsWith(`${ctx.root}/`)) path = path.slice(ctx.root.length + 1);
+    const path = reportedPath(ctx, raw);
     const inside = path !== "" && !path.startsWith("/") && !/^[A-Za-z]:/.test(path) && !path.split("/").includes("..") && !path.startsWith(".temp/");
     // A directory reads as no text and has no size at HEAD; a deleted file has one.
     const file = ctx.fs.exists(`${ctx.root}/${path}`) ? ctx.fs.readText(`${ctx.root}/${path}`) !== null : ctx.git.sizeAtHead(ctx.root, path) !== null;
@@ -107,7 +136,7 @@ function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
   const recorded = new Set(ctx.recorded);
   const asked = run.asked ?? [];
   // The dirty paths, not the tree: a file a command deleted or moved away is a match too.
-  for (const path of leftOf(ctx)) {
+  for (const path of withoutChecks(ctx, leftOf(ctx))) {
     if (!globs.some((glob) => glob.test(path)) || literal.has(path) || recorded.has(path) || run.extra.includes(path) || asked.includes(path)) continue;
     if (run.notes.some((note) => note.startsWith(`- conflict | ${path} |`))) continue;
     asked.push(path);
@@ -253,8 +282,10 @@ export function finishCommits(ctx: Ctx, log: string[]): number[] {
   return finished;
 }
 
-function coderBack(ctx: Ctx, task: Task, word: string, files: string): void {
+function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
   const run = runOf(ctx, task.num);
+  // Whatever the word: a held task's change to a check would stay in the tree of the others.
+  const files = restoreCoderChecks(ctx, run.notes, value);
   // The user stopped the coder: its task is held at once, with no second try.
   if (word === "STOPPED") return hold(ctx, task, STOPPED_WHY, "");
   if (word !== "DONE") return retry(ctx, task, word === "BLOCKED" ? "coder blocked" : "coder lost");

@@ -1,13 +1,15 @@
 /*
  * checks.ts - the checks of the host project, .claude/checks/, from outside:
  * whether their runner is installed, one run of it, a copy of the directory
- * and the way back to that copy. git is never asked: the copy holds the user's
- * uncommitted and git-ignored files too.
+ * and the way back to that copy, and the way back to HEAD of what a coder of a
+ * build changed there. The copy never asks git: it holds the user's uncommitted
+ * and git-ignored files too.
  */
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { dirname } from "node:path";
+import type { Git } from "../../skills/spec-implementor/scripts/lib/ports.ts";
 
 /** Repo-relative, as every path here. */
 export const CHECKS_DIR = ".claude/checks";
@@ -71,4 +73,33 @@ export function restoreChecks(root: string, from: string, only?: string): string
     else copy(`${from}/${path}`, `${root}/${CHECKS_DIR}/${path}`);
   }
   return changed.map((path) => `${CHECKS_DIR}/${path}`).sort();
+}
+
+/** True for a path of the checks directory a coder may not change: none of `exempt`, the files the plan names literally and those that differed from HEAD before the build. */
+export const isGuarded = (path: string, exempt: string[]): boolean => (path === CHECKS_DIR || path.startsWith(`${CHECKS_DIR}/`)) && !exempt.includes(path);
+
+/** Puts every guarded file that differs from HEAD back to it, one HEAD lacks removed. `refused` holds each git could not restore. */
+export function restoreToHead(git: Pick<Git, "dirty" | "restore">, root: string, exempt: string[]): { restored: string[]; refused: string[] } {
+  const restored: string[] = [];
+  const refused: string[] = [];
+  // One by one: a file git refuses never keeps the others from HEAD.
+  for (const path of git.dirty(root, [CHECKS_DIR]).filter((each) => isGuarded(each, exempt))) (git.restore(root, [path]) ? restored : refused).push(path);
+  return { restored, refused };
+}
+
+const RESTORED = "- checks | restored to HEAD | ";
+const REFUSED = "- checks | git could not restore it to HEAD, the change is left in the tree | ";
+
+/** The outcome notes of a restore, one a file. */
+export const restoreNotes = (done: { restored: string[]; refused: string[] }): string[] => [...done.restored.map((path) => `${RESTORED}${path}`), ...done.refused.map((path) => `${REFUSED}${path}`)];
+
+/** The END sentences of the restore notes among `notes`, each file once. `dirty`, the files that differ from HEAD now, tells a refused restore a later one made good. */
+export function restoreSentences(notes: string[], dirty: string[]): string[] {
+  const named = (head: string): string[] => [...new Set(notes.filter((note) => note.startsWith(head)).map((note) => note.slice(head.length)))];
+  const refused = named(REFUSED).filter((path) => dirty.includes(path));
+  const restored = named(RESTORED).filter((path) => !refused.includes(path));
+  return [
+    ...(restored.length === 0 ? [] : [`Changes of a coder to checks restored to HEAD: ${restored.join(", ")}.`]),
+    ...(refused.length === 0 ? [] : [`Changes of a coder to checks git could not restore: ${refused.join(", ")}.`]),
+  ];
 }

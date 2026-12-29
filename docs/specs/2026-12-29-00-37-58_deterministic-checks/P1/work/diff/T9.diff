@@ -1,0 +1,434 @@
+diff --git a/tests/scripts/lib/checks.test.ts b/tests/scripts/lib/checks.test.ts
+index bf621e8c..3292b6f9 100644
+--- a/tests/scripts/lib/checks.test.ts
++++ b/tests/scripts/lib/checks.test.ts
+@@ -1,11 +1,13 @@
+ /*
+- * checks.ts on a real directory: the copy of .claude/checks/ and the way back.
++ * checks.ts on a real directory: the copy of .claude/checks/ and the way back;
++ * and, git faked, the way back to HEAD.
+  */
+ 
+ import assert from "node:assert/strict";
+ import fs from "node:fs";
+ import { afterEach, beforeEach, test } from "node:test";
+-import { restoreChecks, saveChecks } from "../../../viber/scripts/lib/checks.ts";
++import { restoreChecks, restoreNotes, restoreSentences, restoreToHead, saveChecks } from "../../../viber/scripts/lib/checks.ts";
++import { fakeGit } from "../../fake-ports.ts";
+ import { removeDir, tempDir, writeFiles } from "../../temp-repo.ts";
+ 
+ let dir = "";
+@@ -78,3 +80,24 @@ test("a restore limited to one path leaves the others", () => {
+   assert.equal(readCheck("one.mts"), "1");
+   assert.equal(readCheck("two.mts"), "x");
+ });
++
++test("a restore to HEAD leaves the exempt files and goes on past one git refuses", () => {
++  const git = fakeGit([".claude/checks/a.mts", ".claude/checks/mine.mts", ".claude/checks/z.mts", ".claude/checks-old/b.mts"]);
++  git.restore = (_root, paths) => !paths.includes(".claude/checks/a.mts");
++
++  assert.deepEqual(restoreToHead(git, "/r", [".claude/checks/mine.mts"]), { restored: [".claude/checks/z.mts"], refused: [".claude/checks/a.mts"] });
++});
++
++test("the summary names each restored file once, and a refused one only while it still differs from HEAD", () => {
++  const notes = [
++    ...restoreNotes({ restored: [".claude/checks/a.mts"], refused: [".claude/checks/b.mts", ".claude/checks/c.mts"] }),
++    "- decision | x | y",
++    ...restoreNotes({ restored: [".claude/checks/a.mts", ".claude/checks/b.mts"], refused: [] }),
++  ];
++
++  assert.deepEqual(restoreSentences(notes, [".claude/checks/c.mts"]), [
++    "Changes of a coder to checks restored to HEAD: .claude/checks/a.mts, .claude/checks/b.mts.",
++    "Changes of a coder to checks git could not restore: .claude/checks/c.mts.",
++  ]);
++  assert.deepEqual(restoreSentences(["- decision | x | y"], []), []);
++});
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+index 7fca2c34..8a4abb96 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-close.test.ts
+@@ -1612,3 +1612,65 @@ describe("the files a writer's step takes (R14)", () => {
+     assert.equal(ctx.fs.exists(kept), false);
+   });
+ });
++
++describe("the changes of a coder of the close to checks", () => {
++  const EDITED = ".claude/checks/edited.mts";
++  const USER = ".claude/checks/user.mts";
++  const REFUSED = `- checks | git could not restore it to HEAD, the change is left in the tree | ${EDITED}`;
++
++  /** The coder of `step` awaited; it changed src/a.ts and a check, the record holding both since its dispatch. */
++  function sent(step: "final-fix" | "test-fix", restores: boolean) {
++    const fs = fakeFs({
++      [`${ROOT}/src/a.ts`]: "x",
++      [`${ROOT}/${EDITED}`]: "x",
++      [`${ROOT}/.temp/viber/run1-P1/record.json`]: JSON.stringify({ record: "s1", marks: { [step]: 0 } }),
++    });
++    const git = fakeGit(["src/a.ts", EDITED, USER], { [EDITED]: 1 });
++    git.restore = (_root, paths) => {
++      if (restores) git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.includes(path));
++      return restores;
++    };
++    git.changesText = "M\tlib/x.ts";
++    const ctx = fakeCtx({ fs, git, step, before: [USER], record: "s1", entries: ["src/a.ts", EDITED] });
++    ctx.state.close.open = [`${step}.1`];
++    ctx.state.close.seq = 1;
++    return ctx;
++  }
++
++  for (const step of ["final-fix", "test-fix"] as const) {
++    for (const word of ["DONE", "BLOCKED"]) {
++      it(`${step} returning ${word}: at HEAD and noted before the tests go on, a file of before left`, () => {
++        const ctx = sent(step, true);
++        closeEvent(ctx, `${step}.1`, word, `src/a.ts, ${EDITED}`);
++        assert.deepEqual(ctx.git.dirtyPaths, ["src/a.ts", USER]);
++        assert.ok(ctx.state.close.notes.includes(`- checks | restored to HEAD | ${EDITED}`));
++      });
++    }
++
++    it(`${step}: one git refuses to restore is noted, stays out of the commit, and the tests follow`, () => {
++      const ctx = sent(step, false);
++      closeEvent(ctx, `${step}.1`, "DONE", `src/a.ts, ${EDITED}`);
++      assert.ok(ctx.state.close.notes.includes(REFUSED));
++      const paths = ctx.git.commits.flatMap((commit) => commit.paths);
++      assert.ok(paths.includes("src/a.ts") && !paths.includes(EDITED));
++      assert.equal(ctx.state.close.step, "tests");
++    });
++  }
++
++  it("a check git refused to restore stays out of the commit of the files the tasks left", () => {
++    const ctx = fakeCtx({ git: fakeGit(["src/a.ts", EDITED]), record: "s1", entries: ["src/a.ts", EDITED] });
++    closeStep(ctx);
++    assert.equal(ctx.git.commits[0].message, "chore(viber): files the tasks left");
++    assert.ok(ctx.git.commits[0].paths.includes("src/a.ts") && !ctx.git.commits[0].paths.includes(EDITED));
++  });
++
++  it("END names the restored files of the tasks and of the close", () => {
++    const ctx = fakeCtx({ step: "finalize" });
++    ctx.tasks = [task(1, "true", "none")];
++    ctx.state.tasks["1"] = { ...freshTask([], 1), state: "done", notes: [`- checks | restored to HEAD | ${USER}`] };
++    ctx.state.close.notes = [`- checks | restored to HEAD | ${EDITED}`];
++    ctx.state.close.open = ["finalize.1"];
++    closeEvent(ctx, "finalize.1", "DONE", "");
++    assert.ok(ctx.state.close.end.includes(`Changes of a coder to checks restored to HEAD: ${USER}, ${EDITED}.`));
++  });
++});
+diff --git a/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts b/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
+index 5d63db2d..3abe1de7 100644
+--- a/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
++++ b/tests/skills/spec-implementor/scripts/lib/build-tasks.test.ts
+@@ -262,3 +262,59 @@ describe("a dirty glob match of Files that nothing names", () => {
+     assert.ok(!commitOf(ctx).includes("src/gen/c.ts"));
+   });
+ });
++
++describe("a task coder's changes to checks", () => {
++  const C = ".claude/checks";
++  const CHANGED = ["src/lit.ts", `${C}/edited.mts`, `${C}/new.mts`, `${C}/theirs.mts`, `${C}/user.mts`];
++  const restoredNotes = [`- checks | restored to HEAD | ${C}/edited.mts`, `- checks | restored to HEAD | ${C}/new.mts`];
++
++  /** T1 owns `src/lit.ts` and globs matching two checks, T2, in flight too, names one check literally; the user changed another before the build. */
++  function checksRun(tdd = "none (no-runtime)") {
++    const plan = parsePlan(`# T\n\n## Tasks\n\n${globTask(1, `src/lit.ts, ${C}/e*.mts, ${C}/n*.mts`).replace("none (no-runtime)", tdd)}\n${globTask(2, `${C}/theirs.mts`)}`);
++    const fs = fakeFs(Object.fromEntries(CHANGED.map((file) => [`/r/${file}`, "changed"])));
++    const git = fakeGit([...CHANGED], { [`${C}/edited.mts`]: 1, [`${C}/theirs.mts`]: 1, [`${C}/user.mts`]: 1 });
++    // As git does: a file HEAD holds is no longer dirty, one it lacks is gone.
++    git.restore = (_root, paths) => {
++      if (!git.restoreOk) return false;
++      git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.includes(path));
++      for (const path of paths) if (git.sizeAtHead("/r", path) === null) fs.remove(`/r/${path}`);
++      return true;
++    };
++    const ctx = fakeCtx({ fs, git, files: CHANGED, before: [`${C}/user.mts`], record: "rec1", entries: [`${C}/edited.mts`, `${C}/new.mts`] });
++    ctx.tasks = plan.tasks;
++    for (const each of plan.tasks) ctx.state.tasks[String(each.num)] = freshTask([], 0);
++    dispatchReady(ctx);
++    return ctx;
++  }
++
++  it("are at HEAD before the diff of its review, but for the file another task names and the one the user changed before", () => {
++    const ctx = checksRun("none (shape)");
++    let atDiff: string[] = [];
++    ctx.git.diff = () => ((atDiff = [...ctx.git.dirtyPaths]), "");
++    taskEvent(ctx, 1, "T1.coder.1", "DONE", `src/lit.ts, ${C}/edited.mts, ./${C}/new.mts`);
++    assert.equal(runOf(ctx, 1).state, "review");
++    assert.deepEqual(atDiff, ["src/lit.ts", `${C}/theirs.mts`, `${C}/user.mts`]);
++    assert.equal(ctx.fs.exists(`/r/${C}/new.mts`), false);
++    assert.deepEqual(runOf(ctx, 1).notes, restoredNotes);
++  });
++
++  for (const word of ["BLOCKED", "LOST", "STOPPED"]) {
++    it(`are at HEAD after a return ${word} too`, () => {
++      const ctx = checksRun();
++      taskEvent(ctx, 1, "T1.coder.1", word, "");
++      assert.deepEqual(ctx.git.dirtyPaths, ["src/lit.ts", `${C}/theirs.mts`, `${C}/user.mts`]);
++      assert.deepEqual(runOf(ctx, 1).notes.filter((note) => note.startsWith("- checks |")), restoredNotes);
++    });
++  }
++
++  it("that git refuses to restore are noted and reach no commit, the task is done", () => {
++    const ctx = checksRun();
++    ctx.git.restoreOk = false;
++    taskEvent(ctx, 1, "T1.coder.1", "DONE", `src/lit.ts, ${C}/edited.mts`);
++    assert.equal(runOf(ctx, 1).state, "done");
++    assert.ok(runOf(ctx, 1).notes.includes(`- checks | git could not restore it to HEAD, the change is left in the tree | ${C}/edited.mts`));
++    const paths = ctx.git.commits.flatMap((commit) => commit.paths);
++    assert.ok(paths.includes("src/lit.ts"));
++    assert.deepEqual(paths.filter((path) => path.startsWith(`${C}/`)), []);
++  });
++});
+diff --git a/viber/CLAUDE.build.md b/viber/CLAUDE.build.md
+index c63ef857..de724b16 100644
+--- a/viber/CLAUDE.build.md
++++ b/viber/CLAUDE.build.md
+@@ -9,6 +9,7 @@
+ - `DECISION |`: `task-coder`, `memory-writer`, `decisionsOf` (`build-state.ts`), header.
+ - `JUDGED |` and its kinds `old`, `parallel`, `unstable`: `task-coder`, `simple-coder`, implementor skill, `build-close.ts`, `build-state.ts`, `simple-report.ts`, headers of `build.ts` and `simple.ts`.
+ - `red:` and `T<n>.md.red.log`: `build-tasks.ts`, header, `tdd.md`, `task-coder`, `task-reviewer`.
++- A coder's changes under `.claude/checks/` go back to HEAD on its return, bar a file of `before` or a literal `Files` path of any task: `scripts/lib/checks.ts` (exempt test, notes, END sentences), `build-tasks.ts`, `build-close.ts`, header.
+ - Whether a failure is old is the coder's judgement, not a proof: "in doubt it is new" is the only guard, keep it.
+ 
+ ## Final test run
+diff --git a/viber/scripts/lib/checks.ts b/viber/scripts/lib/checks.ts
+index a441c0fc..c0fcc0f8 100644
+--- a/viber/scripts/lib/checks.ts
++++ b/viber/scripts/lib/checks.ts
+@@ -1,13 +1,15 @@
+ /*
+  * checks.ts - the checks of the host project, .claude/checks/, from outside:
+  * whether their runner is installed, one run of it, a copy of the directory
+- * and the way back to that copy. git is never asked: the copy holds the user's
+- * uncommitted and git-ignored files too.
++ * and the way back to that copy, and the way back to HEAD of what a coder of a
++ * build changed there. The copy never asks git: it holds the user's uncommitted
++ * and git-ignored files too.
+  */
+ 
+ import { spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import { dirname } from "node:path";
++import type { Git } from "../../skills/spec-implementor/scripts/lib/ports.ts";
+ 
+ /** Repo-relative, as every path here. */
+ export const CHECKS_DIR = ".claude/checks";
+@@ -72,3 +74,32 @@ export function restoreChecks(root: string, from: string, only?: string): string
+   }
+   return changed.map((path) => `${CHECKS_DIR}/${path}`).sort();
+ }
++
++/** True for a path of the checks directory a coder may not change: none of `exempt`, the files the plan names literally and those that differed from HEAD before the build. */
++export const isGuarded = (path: string, exempt: string[]): boolean => (path === CHECKS_DIR || path.startsWith(`${CHECKS_DIR}/`)) && !exempt.includes(path);
++
++/** Puts every guarded file that differs from HEAD back to it, one HEAD lacks removed. `refused` holds each git could not restore. */
++export function restoreToHead(git: Pick<Git, "dirty" | "restore">, root: string, exempt: string[]): { restored: string[]; refused: string[] } {
++  const restored: string[] = [];
++  const refused: string[] = [];
++  // One by one: a file git refuses never keeps the others from HEAD.
++  for (const path of git.dirty(root, [CHECKS_DIR]).filter((each) => isGuarded(each, exempt))) (git.restore(root, [path]) ? restored : refused).push(path);
++  return { restored, refused };
++}
++
++const RESTORED = "- checks | restored to HEAD | ";
++const REFUSED = "- checks | git could not restore it to HEAD, the change is left in the tree | ";
++
++/** The outcome notes of a restore, one a file. */
++export const restoreNotes = (done: { restored: string[]; refused: string[] }): string[] => [...done.restored.map((path) => `${RESTORED}${path}`), ...done.refused.map((path) => `${REFUSED}${path}`)];
++
++/** The END sentences of the restore notes among `notes`, each file once. `dirty`, the files that differ from HEAD now, tells a refused restore a later one made good. */
++export function restoreSentences(notes: string[], dirty: string[]): string[] {
++  const named = (head: string): string[] => [...new Set(notes.filter((note) => note.startsWith(head)).map((note) => note.slice(head.length)))];
++  const refused = named(REFUSED).filter((path) => dirty.includes(path));
++  const restored = named(RESTORED).filter((path) => !refused.includes(path));
++  return [
++    ...(restored.length === 0 ? [] : [`Changes of a coder to checks restored to HEAD: ${restored.join(", ")}.`]),
++    ...(refused.length === 0 ? [] : [`Changes of a coder to checks git could not restore: ${refused.join(", ")}.`]),
++  ];
++}
+diff --git a/viber/skills/spec-implementor/scripts/build.ts b/viber/skills/spec-implementor/scripts/build.ts
+index 4d2b9351..a4c38898 100644
+--- a/viber/skills/spec-implementor/scripts/build.ts
++++ b/viber/skills/spec-implementor/scripts/build.ts
+@@ -234,6 +234,9 @@
+  *            <total>. With problems: <held and skipped>.`, `The tests fail.`
+  *            on FAIL, `The test result could not be read.` on UNKNOWN,
+  *            `The user stopped the tests.` on STOPPED,
++ *            `Changes of a coder to checks restored to HEAD: <paths>.` and
++ *            `Changes of a coder to checks git could not restore: <paths>.`
++ *            (each only with a path, see `checks` below),
+  *            `The outcome has no summary.`, `Git refused the commit:
+  *            <dir> is left uncommitted.` when the `close` commit
+  *            was refused, up to three lines naming the files that differ from
+@@ -302,6 +305,19 @@
+  *                       `stopped by the user` and no second try: every task
+  *                       running after it is skipped and the independent tasks
+  *                       go on.
++ *              checks : on every return of a coder, whatever its word (a task's,
++ *                       `final-fix`, `test-fix`, `test-judge`), before its diff,
++ *                       review or commit, every file under .claude/checks/ that
++ *                       differs from HEAD is restored to it, a new one removed,
++ *                       whichever coder changed it. Left as they are: a file
++ *                       of `before` and one a task of the plan, any of them,
++ *                       names literally in `Files` (a glob match is restored). A
++ *                       restored path is dropped from the `FILES:` of the return.
++ *                       The outcome notes each once under that coder's task or
++ *                       `### Close`: `- checks | restored to HEAD | <path>`, or
++ *                       `- checks | git could not restore it to HEAD, the change
++ *                       is left in the tree | <path>`; the build goes on and no
++ *                       commit takes a refused one.
+  *              review : every task but `TDD: none (no-runtime)` is reviewed.
+  *                       The report decides, the word only helps: its Critical
+  *                       lines holding all five fields become the fix file, and
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-close.ts b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+index d3acadd6..2dc6dd35 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-close.ts
+@@ -7,14 +7,14 @@
+  * commits its phase directory where it lies, a run with a held or skipped task too.
+  */
+ 
+-import { RUNNER } from "../../../../scripts/lib/checks.ts";
++import { CHECKS_DIR, restoreSentences, RUNNER } from "../../../../scripts/lib/checks.ts";
+ import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
+ import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
+ import { configPath, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
+ import { endRecord, markRecord, recordedSince } from "./build-record.ts";
+ import { fixText, readFindings } from "./build-findings.ts";
+ import { hintLines } from "./build-hint.ts";
+-import { readFiles } from "./build-tasks.ts";
++import { readFiles, restoreCoderChecks, withoutChecks } from "./build-tasks.ts";
+ import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
+ import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
+ import { VIBER_DIR, matchingRules } from "./build-rules.ts";
+@@ -163,7 +163,7 @@ function commandsOf(ctx: Ctx): string {
+  */
+ const fresh = (ctx: Ctx, key: string): string[] => {
+   const since = recordedSince(ctx.fs, ctx.root, ctx.name, key);
+-  return leftOf(ctx).filter((path) => !ctx.state.close.left.includes(path) && since.includes(path));
++  return withoutChecks(ctx, leftOf(ctx)).filter((path) => !ctx.state.close.left.includes(path) && since.includes(path));
+ };
+ 
+ /**
+@@ -221,6 +221,7 @@ function end(ctx: Ctx): void {
+   if (close.tests === "UNKNOWN") close.end.push("The test result could not be read.");
+   if (close.tests === "STOPPED") close.end.push("The user stopped the tests.");
+   close.end.push(...resultSentences({ notStarted: close.notStarted, judged: close.judged }));
++  close.end.push(...restoreSentences([...ctx.tasks.flatMap((task) => runOf(ctx, task.num).notes), ...close.notes], ctx.git.dirty(ctx.root, [CHECKS_DIR])));
+   // Every END closes the session record: the hook then records nothing more for the session. Read before the run's .temp directory goes.
+   endRecord(ctx.fs, ctx.root, ctx.name);
+   // The files left in the tree, in the three lines of R15; a file no agent of the run wrote leaves the run clean (R16).
+@@ -346,18 +347,20 @@ export function closeStep(ctx: Ctx): void {
+   if (close.step === "memory" || close.step === "rules") return enter(ctx, "writers");
+   if (close.step !== "tasks") return enter(ctx, close.step);
+   // Only the run's own paths (R10): a file nothing attributes, a parallel edit of the user, stays in the tree.
+-  const left = runLeftOf(ctx);
++  const left = withoutChecks(ctx, runLeftOf(ctx));
+   if (left.length > 0 && commitRun(ctx, "chore(viber): files the tasks left", left, () => false).kind === "refused") note(ctx, `- close | git refused the commit of the files the tasks left | ${left.join(", ")}`);
+   close.partial = ctx.tasks.some((task) => runOf(ctx, task.num).state !== "done");
+   enter(ctx, close.partial ? "finalize" : "final-review");
+ }
+ 
+ /** The return of the close dispatch `id`. One the close does not await changes nothing. */
+-export function closeEvent(ctx: Ctx, id: string, word: string, files: string): void {
++export function closeEvent(ctx: Ctx, id: string, word: string, value: string): void {
+   const close = ctx.state.close;
+   if (!close.open.includes(id)) return;
+   close.open = close.open.filter((each) => each !== id);
+   const work = ctx.work;
++  // Every coder of the close, whatever its word: its changes to checks are gone before a commit or the next run of the tests.
++  const files = ["final-fix", "test-fix", "test-judge"].includes(close.step) ? restoreCoderChecks(ctx, close.notes, value) : value;
+ 
+   // The trio is recognised by the id: its writers return in any order, and extensions wait for the last.
+   if (/^(memory|rules|qa)\./.test(id)) {
+diff --git a/viber/skills/spec-implementor/scripts/lib/build-tasks.ts b/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
+index 1cb556ba..1e189a6e 100644
+--- a/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
++++ b/viber/skills/spec-implementor/scripts/lib/build-tasks.ts
+@@ -6,6 +6,7 @@
+ 
+ import { fileEntries, globRegex, isIntegration, modelOf, ownedFiles } from "../../../planner/scripts/lib/plan-order.ts";
+ import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
++import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
+ import { fixText, kindsOf, readFindings } from "./build-findings.ts";
+ import { commitRun, decisionsOf, leftOf, runOf, under, type Ctx } from "./build-state.ts";
+ 
+@@ -33,26 +34,54 @@ const redLine = (ctx: Ctx, task: Task): string[] => (task.fields.get("TDD")?.val
+ const literalFiles = (task: Task): Set<string> =>
+   new Set(fileEntries(task.fields.get("Files")?.value ?? "").entries.filter((entry) => entry.kind !== "glob").map((entry) => entry.path));
+ 
++/** The checks every coder may change: those a task of the plan, any of them, names literally (coders run at once in one tree) and those that differed from HEAD before the build. */
++const exemptChecks = (ctx: Ctx): string[] => [...(ctx.state.before ?? []), ...ctx.tasks.flatMap((task) => [...literalFiles(task)])];
++
++/** The paths without the checks no coder may change: one git could not restore reaches no commit. */
++export function withoutChecks(ctx: Ctx, paths: string[]): string[] {
++  const exempt = exemptChecks(ctx);
++  return paths.filter((path) => !isGuarded(path, exempt));
++}
++
++/**
++ * Restores the checks a coder changed to HEAD and adds a note per file to `notes`, each once. Returns the coder's
++ * `FILES:` value without them: a new check is gone by now and would read as no file of the repository.
++ */
++export function restoreCoderChecks(ctx: Ctx, notes: string[], files: string): string {
++  const exempt = exemptChecks(ctx);
++  notes.push(...restoreNotes(restoreToHead(ctx.git, ctx.root, exempt)).filter((note) => !notes.includes(note)));
++  return files.split(",").filter((raw) => !isGuarded(reportedPath(ctx, raw), exempt)).join(",");
++}
++
+ /**
+  * What the task commits: its literal `Files`, the paths its coder reported, and
+  * of the tree files only a glob of its `Files` matches those the session record
+- * of the call holds: a parallel edit of any other match stays out.
++ * of the call holds: a parallel edit of any other match stays out, and so does
++ * a check no coder may change.
+  */
+ export function taskPaths(ctx: Ctx, task: Task): string[] {
+   const literal = literalFiles(task);
+   const recorded = new Set(ctx.recorded);
+   const globbed = [...ownedFiles(task, ctx.files())].filter((path) => literal.has(path) || recorded.has(path));
+-  return [...new Set([...literal, ...globbed, ...runOf(ctx, task.num).extra])];
++  return withoutChecks(ctx, [...new Set([...literal, ...globbed, ...runOf(ctx, task.num).extra])]);
++}
++
++/** One entry of a `FILES:` value without its quotes. */
++const unquoted = (raw: string): string => raw.trim().replace(/^[`'"]+|[`'"]+$/g, "");
++
++/** One entry of a `FILES:` value as a repo-relative path, when it lies in the repository. */
++function reportedPath(ctx: Ctx, raw: string): string {
++  const path = unquoted(raw).replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/$/, "");
++  return path.startsWith(`${ctx.root}/`) ? path.slice(ctx.root.length + 1) : path;
+ }
+ 
+ /** The paths of a `FILES:` value as repo-relative ones; `bad` holds, as written, each that is no file of the repository (a directory included) or lies under .temp/. */
+ export function readFiles(ctx: Ctx, value: string): { paths: string[]; bad: string[] } {
+   const paths: string[] = [];
+   const bad: string[] = [];
+-  for (const raw of value.split(",").map((part) => part.trim().replace(/^[`'"]+|[`'"]+$/g, ""))) {
++  for (const raw of value.split(",").map(unquoted)) {
+     if (raw === "" || raw === "none") continue;
+-    let path = raw.replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/$/, "");
+-    if (path.startsWith(`${ctx.root}/`)) path = path.slice(ctx.root.length + 1);
++    const path = reportedPath(ctx, raw);
+     const inside = path !== "" && !path.startsWith("/") && !/^[A-Za-z]:/.test(path) && !path.split("/").includes("..") && !path.startsWith(".temp/");
+     // A directory reads as no text and has no size at HEAD; a deleted file has one.
+     const file = ctx.fs.exists(`${ctx.root}/${path}`) ? ctx.fs.readText(`${ctx.root}/${path}`) !== null : ctx.git.sizeAtHead(ctx.root, path) !== null;
+@@ -107,7 +136,7 @@ function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
+   const recorded = new Set(ctx.recorded);
+   const asked = run.asked ?? [];
+   // The dirty paths, not the tree: a file a command deleted or moved away is a match too.
+-  for (const path of leftOf(ctx)) {
++  for (const path of withoutChecks(ctx, leftOf(ctx))) {
+     if (!globs.some((glob) => glob.test(path)) || literal.has(path) || recorded.has(path) || run.extra.includes(path) || asked.includes(path)) continue;
+     if (run.notes.some((note) => note.startsWith(`- conflict | ${path} |`))) continue;
+     asked.push(path);
+@@ -253,8 +282,10 @@ export function finishCommits(ctx: Ctx, log: string[]): number[] {
+   return finished;
+ }
+ 
+-function coderBack(ctx: Ctx, task: Task, word: string, files: string): void {
++function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
+   const run = runOf(ctx, task.num);
++  // Whatever the word: a held task's change to a check would stay in the tree of the others.
++  const files = restoreCoderChecks(ctx, run.notes, value);
+   // The user stopped the coder: its task is held at once, with no second try.
+   if (word === "STOPPED") return hold(ctx, task, STOPPED_WHY, "");
+   if (word !== "DONE") return retry(ctx, task, word === "BLOCKED" ? "coder blocked" : "coder lost");

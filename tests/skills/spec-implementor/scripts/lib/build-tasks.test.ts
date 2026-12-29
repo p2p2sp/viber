@@ -262,3 +262,59 @@ describe("a dirty glob match of Files that nothing names", () => {
     assert.ok(!commitOf(ctx).includes("src/gen/c.ts"));
   });
 });
+
+describe("a task coder's changes to checks", () => {
+  const C = ".claude/checks";
+  const CHANGED = ["src/lit.ts", `${C}/edited.mts`, `${C}/new.mts`, `${C}/theirs.mts`, `${C}/user.mts`];
+  const restoredNotes = [`- checks | restored to HEAD | ${C}/edited.mts`, `- checks | restored to HEAD | ${C}/new.mts`];
+
+  /** T1 owns `src/lit.ts` and globs matching two checks, T2, in flight too, names one check literally; the user changed another before the build. */
+  function checksRun(tdd = "none (no-runtime)") {
+    const plan = parsePlan(`# T\n\n## Tasks\n\n${globTask(1, `src/lit.ts, ${C}/e*.mts, ${C}/n*.mts`).replace("none (no-runtime)", tdd)}\n${globTask(2, `${C}/theirs.mts`)}`);
+    const fs = fakeFs(Object.fromEntries(CHANGED.map((file) => [`/r/${file}`, "changed"])));
+    const git = fakeGit([...CHANGED], { [`${C}/edited.mts`]: 1, [`${C}/theirs.mts`]: 1, [`${C}/user.mts`]: 1 });
+    // As git does: a file HEAD holds is no longer dirty, one it lacks is gone.
+    git.restore = (_root, paths) => {
+      if (!git.restoreOk) return false;
+      git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.includes(path));
+      for (const path of paths) if (git.sizeAtHead("/r", path) === null) fs.remove(`/r/${path}`);
+      return true;
+    };
+    const ctx = fakeCtx({ fs, git, files: CHANGED, before: [`${C}/user.mts`], record: "rec1", entries: [`${C}/edited.mts`, `${C}/new.mts`] });
+    ctx.tasks = plan.tasks;
+    for (const each of plan.tasks) ctx.state.tasks[String(each.num)] = freshTask([], 0);
+    dispatchReady(ctx);
+    return ctx;
+  }
+
+  it("are at HEAD before the diff of its review, but for the file another task names and the one the user changed before", () => {
+    const ctx = checksRun("none (shape)");
+    let atDiff: string[] = [];
+    ctx.git.diff = () => ((atDiff = [...ctx.git.dirtyPaths]), "");
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", `src/lit.ts, ${C}/edited.mts, ./${C}/new.mts`);
+    assert.equal(runOf(ctx, 1).state, "review");
+    assert.deepEqual(atDiff, ["src/lit.ts", `${C}/theirs.mts`, `${C}/user.mts`]);
+    assert.equal(ctx.fs.exists(`/r/${C}/new.mts`), false);
+    assert.deepEqual(runOf(ctx, 1).notes, restoredNotes);
+  });
+
+  for (const word of ["BLOCKED", "LOST", "STOPPED"]) {
+    it(`are at HEAD after a return ${word} too`, () => {
+      const ctx = checksRun();
+      taskEvent(ctx, 1, "T1.coder.1", word, "");
+      assert.deepEqual(ctx.git.dirtyPaths, ["src/lit.ts", `${C}/theirs.mts`, `${C}/user.mts`]);
+      assert.deepEqual(runOf(ctx, 1).notes.filter((note) => note.startsWith("- checks |")), restoredNotes);
+    });
+  }
+
+  it("that git refuses to restore are noted and reach no commit, the task is done", () => {
+    const ctx = checksRun();
+    ctx.git.restoreOk = false;
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", `src/lit.ts, ${C}/edited.mts`);
+    assert.equal(runOf(ctx, 1).state, "done");
+    assert.ok(runOf(ctx, 1).notes.includes(`- checks | git could not restore it to HEAD, the change is left in the tree | ${C}/edited.mts`));
+    const paths = ctx.git.commits.flatMap((commit) => commit.paths);
+    assert.ok(paths.includes("src/lit.ts"));
+    assert.deepEqual(paths.filter((path) => path.startsWith(`${C}/`)), []);
+  });
+});

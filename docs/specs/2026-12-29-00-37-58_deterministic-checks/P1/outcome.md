@@ -9,8 +9,8 @@
 - T5 - Turn checkable rules into checks in update and rewrite: done 69e9fb1
 - T6 - Run all checks in the final test run of every flow: done e872213
 - T7 - Have the memory skill write a lint command into the root: done f598526
-- T8 - Lint the changed files in the final test run: done
-- T9 - Restore a coder's changes to checks in the Full flow: todo
+- T8 - Lint the changed files in the final test run: done 467e465
+- T9 - Restore a coder's changes to checks in the Full flow: done
 - T10 - Restore a coder's changes to checks in the Simple flow: todo
 - T11 - Restore a coder's changes to checks in the Direct flow: todo
 - T12 - Report an outdated check in the Full flow: todo
@@ -72,3 +72,10 @@
 - decision | which changed files the linter gets | the existing ones of a kind it reads: a linter handed a `.md` or a lockfile can report false errors
 - decision | how the tester tells an old lint error | it does not: it reports every error as `lint <rule> in <path>`, and the coder judges `old` through the existing `JUDGED` lines, so no script changes. Old errors therefore show in `Failures not repaired`
 - decision | a finding of one rule and file holding old and introduced errors | the introduced ones are repaired first, then the rest is judged `old`; a judgement alone never gets a line for it
+
+### T9
+
+- decision | a dirty check neither the session record nor `FILES:` attributes to a coder (a Bash change, or a parallel edit of the user during the build) | restored like any other: R33 names two exemptions only, and a coder could otherwise change a check through Bash; the note and END name the file
+- decision | which returns restore | every return of a task coder, `final-fix`, `test-fix` and `test-judge`, whatever its word; `Files` of every task of the plan count for R33.1, a held or skipped one's too
+- decision | a check git refused to restore | it stays in the tree, noted and named in END, and is kept out of every commit of coder work, the commit of the files the tasks left included
+- review | Critical by kind | R 1
