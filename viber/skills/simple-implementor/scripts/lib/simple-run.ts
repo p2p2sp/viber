@@ -4,7 +4,7 @@
  * lives in the header of ../simple.ts.
  */
 
-import { CHECKS_DIR, isGuarded, restoreNotes, restoreSentences, restoreToHead } from "../../../../scripts/lib/checks.ts";
+import { CHECKS_DIR, isGuarded, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead } from "../../../../scripts/lib/checks.ts";
 import { phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
@@ -19,7 +19,7 @@ import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts"
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
 import { FIXED_AND_RAN, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
-import { applyReport, outcomeLines, type Lists } from "./simple-report.ts";
+import { applyOutdated, applyReport, outcomeLines, type Lists } from "./simple-report.ts";
 import { listOf, TESTS_STOP } from "./simple-list.ts";
 import { changeName, phasePlace } from "./simple-phases.ts";
 import { parseStages, type Stage } from "./simple-stages.ts";
@@ -83,7 +83,7 @@ const mockupFile = (dir: string): string => `${dir}/prototype.html`;
 const mockupOfRun = (ctx: Ctx): string | null => (ctx.fs.exists(mockupFile(ctx.dir)) ? mockupFile(ctx.dir) : null);
 const lines = (text: string | null): string[] => (text ?? "").split(/\r?\n/).filter((line) => line.trim() !== "");
 
-/** The report file of a tests or fix dispatch: its own, named by its id. */
+/** The report file of a coder's dispatch: its own, named by its id. */
 const reportFile = (ctx: Ctx, id: string): string => `${ctx.dir}/report/${id}.md`;
 
 /** The lists of the final test run and the fix, as the reports gathered them so far. */
@@ -119,11 +119,14 @@ function send(ctx: Ctx): void {
   const since = [`base: ${state.base}`, `before: ${beforeFile(ctx)}`];
   const body =
     state.step === "stage"
-      ? [`plan: ${ctx.plan}`, `stage: ${stage.num}`, ...common, ...mockup]
+      ? [`stage: ${stage.num}`, ...common, ...mockup]
       : state.step === "tests"
-        ? [...common, TESTS_GOAL, ...since, `report: ${reportFile(ctx, state.open)}`]
-        : [...common, ...mockup, `findings: ${ctx.review}`, FIX_GOAL, ...since, `report: ${reportFile(ctx, state.open)}`];
-  ctx.out.push({ head: `DISPATCH: ${CODER} | id: ${state.open}`, lines: body });
+        ? [...common, TESTS_GOAL, ...since]
+        : [...common, ...mockup, `findings: ${ctx.review}`, FIX_GOAL, ...since];
+  // Every coder reads what was ordered in the plan, and which checks an earlier one reported: a later one never repairs the ordered code to please them.
+  const outdated = (state.outdated ?? []).map((each) => each.check);
+  const known = outdated.length === 0 ? [] : [`outdated: ${outdated.join(", ")}`];
+  ctx.out.push({ head: `DISPATCH: ${CODER} | id: ${state.open}`, lines: [`plan: ${ctx.plan}`, ...body, ...known, `report: ${reportFile(ctx, state.open)}`] });
 }
 
 /** Adds the paths of a return's FILES to the changed file: repo-relative, once each, none under .temp/. */
@@ -201,6 +204,7 @@ function summary(ctx: Ctx): string[] {
   if (state.tested) out.push(TESTS_DONE);
   out.push(...resultSentences(listsOf(state)));
   out.push(...restoreSentences(state.notes, ctx.git.dirty(ctx.root, [CHECKS_DIR])));
+  out.push(...outdatedSentences(state.outdated ?? []));
   if (state.review === "lost") out.push(`The review gave no numbers, so no finding was fixed. Review file: ${ctx.review}`);
   else if (state.review !== null) {
     out.push(`Review findings: ${state.review.count}, not nit: ${state.review.notNit}. Review file: ${ctx.review}`);
@@ -282,7 +286,7 @@ function writeOutcome(ctx: Ctx): void {
   state.outcome = `${dir}/outcome.md`;
   // Named as commit subjects name a phase of a change: `<change>/<P dir>`.
   const name = dir.split("/").slice(-2).join("/");
-  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, [...(state.stops ?? []), ...outcomeLines(listsOf(state)), ...state.notes.filter((note) => note.startsWith(CHECKS_NOTE))], state.phases ?? null));
+  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, [...(state.stops ?? []), ...outcomeLines(listsOf(state)), ...state.notes.filter((note) => note.startsWith(CHECKS_NOTE)), ...outdatedNotes(state.outdated ?? [])], state.phases ?? null));
   const copy = mockupOfRun(ctx);
   const text = copy === null ? null : ctx.fs.readText(copy);
   if (text !== null) ctx.fs.writeText(`${ctx.root}/${prototypeOf(state.outcome)}`, text);
@@ -736,11 +740,11 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
   }
   // Every coder return, whatever its word: its changes to checks are gone before the commit, a second try or the next step.
   addChanged(ctx, restoreCoderChecks(ctx, value));
-  // The report of the final test run or the fix is read on every return of its dispatch, whatever the word.
-  if (state.step === "tests" || state.step === "fix") {
-    const lists = applyReport(listsOf(state), ctx.fs.readText(reportFile(ctx, id)));
-    state.judged = lists.judged;
-  }
+  // The report is read on every return of its dispatch, whatever the word: the outdated checks of any coder, the judged failures of the final test run and the fix.
+  const report = ctx.fs.readText(reportFile(ctx, id));
+  const outdated = applyOutdated(state.outdated ?? [], report);
+  if (outdated.length > 0) state.outdated = outdated;
+  if (state.step === "tests" || state.step === "fix") state.judged = applyReport(listsOf(state), report).judged;
   if (word === "STOPPED" && state.step === "stage") return stopped(ctx);
   if (word === "STOPPED") return stoppedAndGoOn(ctx);
   if (word !== "DONE") {

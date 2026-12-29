@@ -255,7 +255,7 @@
         10
       ],
       "extra": [],
-      "sha": null,
+      "sha": "418858bd6e04f50406b4bcd396a6f189084afc6a",
       "fix": null,
       "previous": null,
       "report": "review/T11-2.md",
@@ -292,11 +292,11 @@
       ]
     },
     "13": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         6,
@@ -309,9 +309,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T13-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | where a Simple coder reports an outdated check | in its `report:` file; a stage dispatch now carries `report:` too, from which only `OUTDATED` lines are read, never `JUDGED`",
+        "- decision | whether an outdated check is a gap that ends END on `/viber:intent` | no, as in the Full flow: the pull request hint stays",
+        "- decision | how the final test run's and the fix's coder can tell an ordered break from a mistake | their dispatches now carry `plan:`, and every coder dispatch after a report an `outdated: <ids>` line"
+      ]
     },
     "14": {
       "state": "todo",

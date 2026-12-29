@@ -1,8 +1,10 @@
 /*
- * simple-report.ts - the failures not repaired a final test run's coder writes to its `report:` file, their merge across
- * the dispatches of a run and their lines in the outcome. The line form is that of the Full flow's repair coder.
+ * simple-report.ts - what a coder writes to its `report:` file: the failures not repaired of a final test run, their merge
+ * across the dispatches of a run and their lines in the outcome, and the checks any coder reports as outdated. The line
+ * forms are those of the Full flow's coders.
  */
 
+import { withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { judgedIn, testLines } from "../../../spec-implementor/scripts/lib/build-state.ts";
 
 /** `judged` entries `<test> | <kind> | <reason>`. */
@@ -34,6 +36,9 @@ export const mergeReport = (earlier: Lists, report: Lists): Lists => ({ judged: 
 
 /** The lists after a dispatch: its report text merged in, or as they were when it wrote none. */
 export const applyReport = (earlier: Lists, text: string | null): Lists => (text === null ? earlier : mergeReport(earlier, readReport(text)));
+
+/** The outdated checks after a dispatch: those its report text names added, each check once, or as they were when it wrote none. */
+export const applyOutdated = (earlier: Outdated[], text: string | null): Outdated[] => (text === null ? earlier : withOutdated(earlier, text));
 
 /** The `- tests | ...` lines of the lists for the outcome's `## Notes`: those of the Full flow. */
 export const outcomeLines = (lists: Lists): string[] => testLines(lists);

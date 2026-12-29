@@ -144,7 +144,8 @@
  *                      `started` (the time of `start`), `record` (the record
  *                      id; a state without it reads no record), `phaseDir`
  *                      and `phases` (the run's phase directory and the
- *                      change's phases file, repo-relative, see phase).
+ *                      change's phases file, repo-relative, see phase), the
+ *                      optional `outdated` (see outdated).
  *            <dir>/prototype.html : the copy of the plan's mockup, written on
  *                      `start` when the plan has a `Mockup:` line.
  *            <dir>/kept/<path> : the content of each `kept` path present on
@@ -199,7 +200,8 @@
  *                      not repaired of the report files, whenever a test run
  *                      took place: `- tests | not repaired | <test> | <kind> |
  *                      <reason>` (the lines of the Full flow's outcome), and
- *                      the restored checks (see checks).
+ *                      the restored checks (see checks) and the outdated
+ *                      ones (see outdated).
  *                      With a mockup copy,
  *                      <dir>/prototype.html is copied beside it as
  *                      prototype.html, a run with a step that did not
@@ -216,12 +218,15 @@
  *                      directory of the extension <name>.
  *            <dir>/before.md : one repo-relative path a line: `before`, written
  *                      on `start`, the `before:` of the final test run and the fix.
- *            <dir>/report/<id>.md : not written by the script: the results of
- *                      the test run, the `report:` file of the final test run's
- *                      and the fix's dispatch `<id>` (one file of its own each),
- *                      which the coder writes after every test run. Its lines:
+ *            <dir>/report/<id>.md : not written by the script: the `report:`
+ *                      file of a coder's dispatch `<id>` (one file of its own
+ *                      each), which the final test run's and the fix's coder
+ *                      writes after every test run, a stage's only to report
+ *                      an outdated check. Its lines:
  *                      `JUDGED | <test> | old|parallel|unstable | <reason>` (a
- *                      failure not repaired); every other line is ignored. The
+ *                      failure not repaired; not read from a stage) and
+ *                      `OUTDATED | <check id> | <reason>` (see
+ *                      outdated); every other line is ignored. The
  *                      script reads it on every return of that dispatch,
  *                      whatever the word, a missing file changing nothing: the
  *                      failures not repaired of every report are gathered, a
@@ -276,22 +281,28 @@
  *              blocked: <dir>/blocked/stage<n>.md
  *              deviations: <dir>/deviations.md
  *              [mockup: <dir>/prototype.html]
+ *              [outdated: <check id>, ...]
+ *              report: <dir>/report/<id>.md
  *            the final test run, body (never a `mockup:` line), every dispatch
  *            of it, a second try included:
+ *              plan: <plan>
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/tests.md
  *              deviations: <dir>/deviations.md
  *              goal: run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke
  *              base: <HEAD at `start`>
  *              before: <dir>/before.md
+ *              [outdated: <check id>, ...]
  *              report: <dir>/report/<id>.md
  *            (the runner of the project's checks reads the whole repository,
- *            whatever `build.checks` says; a violation is a failure to repair;
+ *            whatever `build.checks` says; a violation is a failure to repair,
+ *            bar one of an outdated check (see outdated);
  *            the lint runs with or without that runner, only when the root
  *            `CLAUDE.md` names a lint command: an error the run introduced is
  *            a failure to repair, a warning is skipped, an old error is judged
  *            `old`)
  *            the fix of the findings, body:
+ *              plan: <plan>
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/fix.md
  *              deviations: <dir>/deviations.md
@@ -300,6 +311,7 @@
  *              goal: fix every finding except the nit ones, then run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke
  *              base: <HEAD at `start`>
  *              before: <dir>/before.md
+ *              [outdated: <check id>, ...]
  *              report: <dir>/report/<id>.md
  *            or the writers, one block each, both in one printout when both
  *            are sent:
@@ -377,6 +389,11 @@
  *              `Changes of a coder to checks restored to HEAD: <paths>.` and
  *              `Changes of a coder to checks git could not restore: <paths>.`
  *              (each only with a path, on every end, see checks);
+ *              for each check reported as outdated, on every end, `The check
+ *              <id> is outdated and was left as it is (<reason>). To settle
+ *              it, run: /viber:rules check "The check <id> is outdated,
+ *              correct or remove it: <reason>"` (each `"` of the reason in
+ *              the command written as `'`, see outdated);
  *              `Review findings: <n>, not nit: <m>. Review file: <review
  *              file>` and then `No finding needed a fix.`, `The findings were
  *              fixed, except the nit ones, and the final test run ran once
@@ -543,6 +560,21 @@
  *                       HEAD, the change is left in the tree | <path>`; the run
  *                       goes on, no commit of a coder step takes a refused one,
  *                       and neither line is a gap.
+ *              outdated : a check the ordered change breaks on purpose. A coder
+ *                       (a stage's, the final test run's, the fix's) writes it
+ *                       to its `report:` file as one line `OUTDATED | <check
+ *                       id> | <reason>`, read on its every return, whatever the
+ *                       word; the next step follows as without it, and every
+ *                       later coder dispatch names the check on its `outdated:`
+ *                       line, so that no coder repairs its violations. Kept in the
+ *                       optional `outdated` of state.json (`{ check, reason }`,
+ *                       each check once, its first report, read with `?? []`).
+ *                       No agent rules on the check: it stays as it is, `END`
+ *                       names it with the reason and the command (see stdout),
+ *                       with `build.checks: false` and after a step that did
+ *                       not finish too, and `## Notes` of the outcome holds
+ *                       `- checks | outdated, left as it is | <id> | <reason> |
+ *                       <command>`. The report is no gap.
  *              review : `FOUND` with two numbers records them; `LOST`, any
  *                       other word or a value that is not two numbers is a
  *                       review that gave no numbers: no fix, the writers.

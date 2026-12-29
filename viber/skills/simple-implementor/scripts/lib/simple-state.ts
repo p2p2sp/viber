@@ -3,6 +3,8 @@
  * <root>/.temp/viber/<session-id>/simple/state.json, never committed.
  */
 
+import type { Outdated } from "../../../../scripts/lib/checks.ts";
+
 /** The step in flight; `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
 export type Step = "stage" | "tests" | "review" | "fix" | "writers" | "extensions" | "finalize" | "commit" | "end";
 
@@ -81,6 +83,8 @@ export interface State {
   notStarted?: string[];
   /** The failures judged not repaired, `<test> | <kind> | <reason>`, from every report, a test once. Absent in a state saved by an earlier version. */
   judged?: string[];
+  /** The checks a coder reported as outdated, each once. Absent: none, or a state saved by an earlier version. */
+  outdated?: Outdated[];
   /** The lines under END. */
   end: string[];
   /** The time of `start`, ISO 8601. */

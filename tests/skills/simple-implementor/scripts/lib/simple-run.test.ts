@@ -2,7 +2,7 @@
  * runSimple: the order of the steps, the single retry of a lost or blocked
  * coder, the close of a run whose step did not finish, stale ids, the changed
  * file, the deviations, the review's numbers, the commit after each coder step,
- * the restore of the checks a coder changed
+ * the restore of the checks a coder changed, the checks a coder reports as outdated
  * and what END names as left uncommitted.
  */
 
@@ -370,6 +370,8 @@ describe("runSimple", () => {
         `blocked: ${DIR}/blocked/stage1.md`,
         // Changed on purpose: a coder is handed the file for the assumptions it broke.
         `deviations: ${DIR}/deviations.md`,
+        // Changed on purpose: a stage coder is handed a report file too, for the outdated checks.
+        `report: ${DIR}/report/stage1.1.md`,
         "",
       ].join("\n"),
     );
@@ -451,7 +453,8 @@ describe("runSimple", () => {
     assert.match(call("stage1.1", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.2\n/);
     // Changed on purpose: the final test run is the touched test files again, handed the commit the run started from and the file of the user's own paths.
     // Changed on purpose: the final test run is handed the report file of its own.
-    assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL.replace(/[.()]/g, "\\$&")}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\nreport: ${DIR}/report/tests\\.3\\.md\\n$`));
+    // Changed on purpose: it and the fix are handed the plan too, to tell a check broken on purpose from a mistake.
+    assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\nplan: .*\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL.replace(/[.()]/g, "\\$&")}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\nreport: ${DIR}/report/tests\\.3\\.md\\n$`));
     assert.equal(
       call("tests.3", "DONE").stdout,
       // Changed on purpose: the stages are committed by now, so the review is told where the change starts.
@@ -460,7 +463,7 @@ describe("runSimple", () => {
     assert.equal(
       call("review.4", "FOUND", "5 2").stdout,
       // Changed on purpose: the fix has an entry of its own and a report file.
-      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then ${GOAL}\nbase: base000\nbefore: ${DIR}/before.md\nreport: ${DIR}/report/fix.5.md\n`,
+      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nplan: ${PLAN}\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then ${GOAL}\nbase: base000\nbefore: ${DIR}/before.md\nreport: ${DIR}/report/fix.5.md\n`,
     );
     // Changed on purpose: every completed run ends with the finalizer of its outcome, then the commit of that outcome.
     assert.equal(
@@ -526,7 +529,8 @@ describe("runSimple", () => {
   it("LOST: the same block once more under a new id; a second one writes the outcome and ends on the intent command", () => {
     const { fs, call } = run();
     call("start", "r1");
-    assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nplan: .*\nstage: 1\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\n$/);
+    // Changed on purpose: a stage's block ends on its report file, for the outdated checks.
+    assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nplan: .*\nstage: 1\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\nreport: .*\/report\/stage1\.2\.md\n$/);
     fs.writeText(`${DIR}/blocked/stage1.md`, "The API is missing.\n\nNo way around it.\n");
     const out = call("stage1.2", "LOST").stdout;
     assert.match(out, /DISPATCH: viber:finalizer \| id: finalize\.3\n/);
@@ -938,7 +942,8 @@ describe("runSimple", () => {
     fs.writeText(PLAN, "Plan: x\nMockup: .temp\\viber\\ui-prototype\\m.html\n\n## 1. First\n");
     fs.writeText(`${ROOT}/.temp/viber/ui-prototype/m.html`, "<main>M</main>\n");
     const copy = `${DIR}/prototype.html`;
-    assert.ok(call("start", "r1").stdout.endsWith(`deviations: ${DIR}/deviations.md\nmockup: ${copy}\n`));
+    // Changed on purpose: a stage's block ends on its report file, for the outdated checks.
+    assert.ok(call("start", "r1").stdout.endsWith(`deviations: ${DIR}/deviations.md\nmockup: ${copy}\nreport: ${DIR}/report/stage1.1.md\n`));
     assert.equal(fs.readText(copy), "<main>M</main>\n");
     assert.doesNotMatch(call("stage1.1", "DONE").stdout, /mockup:/);
     // Changed on purpose: the review line names the notes comment and the wider binding list.
@@ -1116,6 +1121,75 @@ describe("runSimple, a coder's changes to checks", () => {
     const end = toEnd(call, call("memory.5", "NONE").stdout);
     assert.ok(end.includes(`Changes of a coder to checks git could not restore: ${EDITED}.\n`));
     assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(`- checks | git could not restore it to HEAD, the change is left in the tree | ${EDITED}\n`));
+  });
+});
+
+describe("runSimple, a check reported as outdated", () => {
+  const CHECK = `${ROOT}/.claude/checks/no-foo.mts`;
+  const LINE = "OUTDATED | no-foo | the plan orders foo\n";
+  const KEPT = [{ check: "no-foo", reason: "the plan orders foo" }];
+  const COMMAND = '/viber:rules check "The check no-foo is outdated, correct or remove it: the plan orders foo"';
+  const SAID = `The check no-foo is outdated and was left as it is (the plan orders foo). To settle it, run: ${COMMAND}`;
+  const NOTE = `- checks | outdated, left as it is | no-foo | the plan orders foo | ${COMMAND}\n`;
+
+  /** A started one-stage run with `build.checks: false` on a branch the hint knows. */
+  function started() {
+    const { fs, git, call } = run();
+    fs.writeText(PLAN, "## 1. First\n");
+    fs.writeText(`${ROOT}/.claude/viber.yml`, `${YAML}build:\n  checks: false\n`);
+    fs.writeText(CHECK, "check");
+    git.branchName = "feature/12-thing";
+    call("start", "r1");
+    const report = (id: string, text: string): void => void fs.writeText(`${DIR}/report/${id}.md`, text);
+    return { fs, call, report };
+  }
+
+  for (const [step, next] of [["stage1.1", "tests.2"], ["tests.2", "review.3"], ["fix.4", "finalize.5"]]) {
+    it(`reported by ${step}: kept, the next step follows, END and the outcome name it, the check is untouched and the run has no gap`, () => {
+      const { fs, call, report } = started();
+      report(step, LINE);
+      let out = "";
+      for (const args of [["stage1.1", "DONE"], ["tests.2", "DONE"], ["review.3", "FOUND", "1 1"], ["fix.4", "DONE"]]) {
+        out = call(...args).stdout;
+        if (args[0] === step) {
+          assert.ok(out.includes(`| id: ${next}\n`));
+          assert.deepEqual(state(fs).outdated, KEPT);
+        }
+      }
+      const end = toEnd(call, out).trimEnd().split("\n");
+      assert.ok(end.includes(SAID));
+      assert.equal(end.at(-1), "/viber:pr-create");
+      assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(NOTE));
+      assert.equal(fs.readText(CHECK), "check");
+    });
+  }
+
+  it("the coders after the report are told of the check and of the plan that ordered the change, those before it of no check", () => {
+    const { call, report } = started();
+    report("stage1.1", LINE);
+    const tests = call("stage1.1", "DONE").stdout;
+    call("tests.2", "DONE");
+    for (const out of [tests, call("review.3", "FOUND", "1 1").stdout]) assert.ok(out.includes(`\nplan: ${PLAN}\n`) && out.includes("\noutdated: no-foo\n"));
+    assert.doesNotMatch(started().call("stage1.1", "DONE").stdout, /^outdated:/m);
+  });
+
+  it("reported by two coders: kept once, the first reason", () => {
+    const { fs, call, report } = started();
+    report("stage1.1", LINE);
+    call("stage1.1", "DONE");
+    report("tests.2", "OUTDATED | no-foo | said again\n");
+    call("tests.2", "DONE");
+    assert.deepEqual(state(fs).outdated, KEPT);
+  });
+
+  it("a run that goes straight to the finalizer: the report of the first try is named the same", () => {
+    const { fs, call, report } = started();
+    report("stage1.1", LINE);
+    call("stage1.1", "BLOCKED");
+    const out = call("stage1.2", "BLOCKED").stdout;
+    assert.match(out, /id: finalize\.3\n/);
+    assert.ok(toEnd(call, out).includes(`${SAID}\n`));
+    assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(NOTE));
   });
 });
 

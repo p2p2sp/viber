@@ -12,9 +12,9 @@
 - T8 - Lint the changed files in the final test run: done 467e465
 - T9 - Restore a coder's changes to checks in the Full flow: done 8a026ff
 - T10 - Restore a coder's changes to checks in the Simple flow: done 769d5ef
-- T11 - Restore a coder's changes to checks in the Direct flow: done
+- T11 - Restore a coder's changes to checks in the Direct flow: done 418858b
 - T12 - Report an outdated check in the Full flow: done 0801f85
-- T13 - Report an outdated check in the Simple flow: todo
+- T13 - Report an outdated check in the Simple flow: done
 - T14 - Report an outdated check in the Direct flow: todo
 - T15 - Let the check-writer settle outdated checks in Full builds: coder
 - T16 - Let the check-writer settle outdated checks in Simple builds: todo
@@ -97,3 +97,9 @@
 - decision | where a report is kept | in the optional `outdated` at the root of `state.json`: a resumed `start` begins `tasks` and `close` anew, so `build-run.ts` needed no change
 - decision | which returns are read | every return of a task coder, `final-fix`, `test-fix` and `test-judge`, whatever its word; as with `JUDGED`, a `test-fix` or `test-judge` coder that returns no `DONE` still leaves `tests` `FAIL`
 - decision | whether an outdated check is a gap that ends END on `/viber:intent` | no: it has its own command, the pull request hint stays
+
+### T13
+
+- decision | where a Simple coder reports an outdated check | in its `report:` file; a stage dispatch now carries `report:` too, from which only `OUTDATED` lines are read, never `JUDGED`
+- decision | whether an outdated check is a gap that ends END on `/viber:intent` | no, as in the Full flow: the pull request hint stays
+- decision | how the final test run's and the fix's coder can tell an ordered break from a mistake | their dispatches now carry `plan:`, and every coder dispatch after a report an `outdated: <ids>` line
