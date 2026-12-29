@@ -1,7 +1,7 @@
 /*
  * runDirect: the files kept as the user's at start, the paths handed to the
  * commit skill (only those the session record holds or a FILES value names),
- * the record opened and closed, the checks put back to HEAD, the END lines of a commit made, not made and
+ * the record opened and closed, the checks put back to HEAD, the checks reported as outdated, the END lines of a commit made, not made and
  * not needed, and a project with no git repository.
  */
 
@@ -169,6 +169,32 @@ describe("runDirect", () => {
       git.restoreOk = false;
       assert.equal(call("done", `src/a.ts, ${EDITED}, ${NEW}`).stdout, "SKILL: viber:commit\nsrc/a.ts\n");
       assert.ok(call("committed").stdout.includes(`\nChanges of a coder to checks git could not restore: ${EDITED}, ${NEW}.\n`));
+    });
+  });
+
+  describe("a check reported as outdated", () => {
+    const FOO = 'The check no-foo is outdated and was left as it is (the user ordered "foo"). To settle it, run: /viber:rules check "The check no-foo is outdated, correct or remove it: the user ordered \'foo\'"';
+    const BAR = 'The check no-bar is outdated and was left as it is (bar is ordered). To settle it, run: /viber:rules check "The check no-bar is outdated, correct or remove it: bar is ordered"';
+    const REPORTS = ['OUTDATED | no-foo | the user ordered "foo"', "OUTDATED | no-bar | bar is ordered", "OUTDATED | no-foo | said again"];
+
+    it("the change is committed as without a report, and END names each check once with its first reason and the command, before the hint of the issues", () => {
+      const { git, call } = run(YAML, "feature/12-login");
+      call("start", "rec");
+      git.dirtyPaths.push("src/a.ts");
+      assert.equal(call("done", "src/a.ts", ...REPORTS, "#12").stdout, "SKILL: viber:commit\nsrc/a.ts\n");
+      git.dirtyPaths = ["mine.ts"];
+      git.head = () => "1111111aaaa";
+      assert.equal(
+        call("committed").stdout,
+        ["END", "Build time: 0 s.", FOO, BAR, "The change is committed: 1111111.", SENTENCE("feature/12-login"), "/viber:pr-create #12", ""].join("\n"),
+      );
+    });
+
+    it("a build with no git repository names it too", () => {
+      const { git, call } = run();
+      git.head = () => null;
+      call("start", "rec");
+      assert.equal(call("done", "", "BLOCKED", REPORTS[1]).stdout, `END\nBuild time: 0 s.\n${BAR}\nNo git repository with a commit: nothing is committed.\n`);
     });
   });
 

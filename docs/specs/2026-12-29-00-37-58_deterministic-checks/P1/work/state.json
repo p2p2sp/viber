@@ -306,7 +306,7 @@
         12
       ],
       "extra": [],
-      "sha": null,
+      "sha": "2493a390ed765c691d5948b4e5222351aa7e616c",
       "fix": null,
       "previous": null,
       "report": "review/T13-2.md",
@@ -318,11 +318,11 @@
       ]
     },
     "14": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         6,
@@ -335,17 +335,20 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T14-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | how a report reaches `done` | the coder's `OUTDATED | <check id> | <reason>` line itself, one argument each, parsed by `withOutdated`",
+        "- decision | how the final test run's coder of a Direct build, which has no plan file, tells an ordered break from a mistake | its prompt now carries `decisions:` with what the change orders, and every prompt after a report an `outdated: <ids>` line, as in Simple"
+      ]
     },
     "15": {
-      "state": "coder",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T15.coder.1",
+      "seq": 2,
+      "open": "T15.review.2",
       "after": [
         2,
         3,
@@ -360,9 +363,15 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T15-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | where the step stands among the writers | a step `checks` of its own after memory, rules and qa and before the extensions: the script runs the runner on each return, which must see no other writer at work",
+        "- decision | what a red result is when a check no report is about was already red (an old violation, a test left failing) | the script runs the checks once before the writer; a check red then and not reported does not count against it, else an old violation would undo every correction",
+        "- decision | a check the writer changed without a `corrected` or `removed` ruling | put back before the run, as is the runner: no change reaches the commit without its reason in the outcome",
+        "- decision | which rulings stand after the second red run | `kept` ones, which changed nothing; the others are dropped and those reports get the sentence and the command of R37",
+        "- decision | a report whose id names no check file | sends no writer, it keeps the R37 sentence"
+      ]
     },
     "16": {
       "state": "todo",

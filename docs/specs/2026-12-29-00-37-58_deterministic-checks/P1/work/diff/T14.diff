@@ -1,0 +1,264 @@
+diff --git a/tests/skills/implementor/scripts/lib/direct-run.test.ts b/tests/skills/implementor/scripts/lib/direct-run.test.ts
+index 9e394011..552923a1 100644
+--- a/tests/skills/implementor/scripts/lib/direct-run.test.ts
++++ b/tests/skills/implementor/scripts/lib/direct-run.test.ts
+@@ -1,7 +1,7 @@
+ /*
+  * runDirect: the files kept as the user's at start, the paths handed to the
+  * commit skill (only those the session record holds or a FILES value names),
+- * the record opened and closed, the checks put back to HEAD, the END lines of a commit made, not made and
++ * the record opened and closed, the checks put back to HEAD, the checks reported as outdated, the END lines of a commit made, not made and
+  * not needed, and a project with no git repository.
+  */
+ 
+@@ -172,6 +172,32 @@ describe("runDirect", () => {
+     });
+   });
+ 
++  describe("a check reported as outdated", () => {
++    const FOO = 'The check no-foo is outdated and was left as it is (the user ordered "foo"). To settle it, run: /viber:rules check "The check no-foo is outdated, correct or remove it: the user ordered \'foo\'"';
++    const BAR = 'The check no-bar is outdated and was left as it is (bar is ordered). To settle it, run: /viber:rules check "The check no-bar is outdated, correct or remove it: bar is ordered"';
++    const REPORTS = ['OUTDATED | no-foo | the user ordered "foo"', "OUTDATED | no-bar | bar is ordered", "OUTDATED | no-foo | said again"];
++
++    it("the change is committed as without a report, and END names each check once with its first reason and the command, before the hint of the issues", () => {
++      const { git, call } = run(YAML, "feature/12-login");
++      call("start", "rec");
++      git.dirtyPaths.push("src/a.ts");
++      assert.equal(call("done", "src/a.ts", ...REPORTS, "#12").stdout, "SKILL: viber:commit\nsrc/a.ts\n");
++      git.dirtyPaths = ["mine.ts"];
++      git.head = () => "1111111aaaa";
++      assert.equal(
++        call("committed").stdout,
++        ["END", "Build time: 0 s.", FOO, BAR, "The change is committed: 1111111.", SENTENCE("feature/12-login"), "/viber:pr-create #12", ""].join("\n"),
++      );
++    });
++
++    it("a build with no git repository names it too", () => {
++      const { git, call } = run();
++      git.head = () => null;
++      call("start", "rec");
++      assert.equal(call("done", "", "BLOCKED", REPORTS[1]).stdout, `END\nBuild time: 0 s.\n${BAR}\nNo git repository with a commit: nothing is committed.\n`);
++    });
++  });
++
+   describe("the pull request hint", () => {
+     const BRANCH = "feature/12-login";
+     const COMMIT_LINE = "SKILL: viber:commit\nsrc/a.ts\n";
+diff --git a/viber/CLAUDE.simple.md b/viber/CLAUDE.simple.md
+index 47820ee0..048f0ca4 100644
+--- a/viber/CLAUDE.simple.md
++++ b/viber/CLAUDE.simple.md
+@@ -8,6 +8,6 @@
+ - `plan:`, `report:`, `VERDICT:`, `REVIEW:`, the findings' shape: simple-plan skill, `simple-reviewer`. The skill reads that report, so its content is a contract too.
+ - The final test run also runs all checks when their runner is installed: asked for by `TEST_RUN_GOAL`, which names the condition, so no script looks for the runner. The lint of the changed files likewise: it depends only on the lint command of the root `CLAUDE.md`.
+ - A coder's changes under `.claude/checks/` go back to HEAD (Simple: on its return, Direct: on `done`), bar a file of `before` or one the plan names by its full path (Direct: the `checks=` argument the implementor skill hands over), and END names each: `scripts/lib/checks.ts` (exempt test, notes, END sentences), `simple-run.ts`, header of `simple.ts`, `direct-run.ts`, header of `direct.ts`, implementor skill.
+-- `OUTDATED | <check id> | <reason>`, a check the ordered change breaks on purpose: written by `simple-coder` to its `report:` file (every coder dispatch has one); later dispatches name it on `outdated:`; read by `simple-report.ts`, parsed and worded for END and the outcome by `scripts/lib/checks.ts`, kept by `simple-run.ts` in `outdated` (`simple-state.ts`); header of `simple.ts`. `task-coder` holds the same rule.
++- `OUTDATED | <check id> | <reason>`, a check the ordered change breaks on purpose: written by `simple-coder` to its `report:` file (every coder dispatch of Simple has one); later dispatches name it on `outdated:`; read by `simple-report.ts`, parsed and worded for END and the outcome by `scripts/lib/checks.ts`, kept by `simple-run.ts` in `outdated` (`simple-state.ts`); header of `simple.ts`. `task-coder` holds the same rule. Direct has no `report:` file: the line comes in the coder's return, the implementor skill hands each to `done` as one argument, unjudged, and names the ids on `outdated:`; kept by `direct-run.ts` in `outdated`, worded for END by `checks.ts`; header of `direct.ts`.
+ - A rule of the final test run or a judged failure kind holds in `simple-coder` as in `final-tester` and `task-coder`.
+ - In the Direct flow no script reads the coder's `JUDGED` lines: the implementor skill words them as `resultSentences` (`final-test-run.ts`) does.
+diff --git a/viber/agents/simple-coder.md b/viber/agents/simple-coder.md
+index d9eafe48..759d1658 100644
+--- a/viber/agents/simple-coder.md
++++ b/viber/agents/simple-coder.md
+@@ -32,12 +32,12 @@ Deliver the `goal:` of this dispatch. Never ask: no user decides during a build.
+ - `node --test .claude/checks/run.test.mts` runs the project's checks on the whole repository. A failing check is a failed test, repaired and judged like any other, bar one of an outdated check: one failure per check and file, `<file>` the file that breaks it, the test name `check <id> in <that file>`, the error the line numbers with their messages and the check's `why:`. A check that cannot load, breaks its contract or fails its own examples: `<file>` is `.claude/checks/<id>.mts`. `CHECK:`, `REASON:` and a `JUDGED` line name it by that test name.
+ - The lint run is judged by its errors, not by its exit code; its output is its whole summary, so a log holding only `exit=0` is read. Repair only the errors this change introduced (`git diff` from `base:`, or from HEAD without it, shows their lines, or the change caused them), in the code and never by a disable comment, a fixing flag or a change of the linter's configuration. Leave every warning, unnamed, and every old error: neither fails the run. A failure is one rule in one file, named `lint <rule> in <that file>`: once only old errors of it are left, it is judged `old` like a failed test.
+ - Judge each failed test before repairing it. Old: this change cannot have caused it, or files changed uncommitted before the start (`before:`) did. Parallel: a commit of another session made after `base:` did, or an uncommitted file outside `changed:` that is not in `before:`. Unstable: run once alone with no change to the code, it passes. A failure of such a kind is left unrepaired and never holds the run back; name it in `CHECK:` with its kind. In doubt: new. With no `base:`, a commit made after the `before:` file was written is another session's.
+-- With `report:`, an outdated check: what the plan or a finding to fix orders breaks `.claude/checks/<id>.mts` (its `why` says what it guards) on purpose, and no code that delivers the order passes it. A violation other code would avoid is a mistake: change the code. In doubt it is not outdated.
+-  - Build the change as ordered and write to the `report:` file one line `OUTDATED | <check id> | <reason>`, the reason one sentence naming what was ordered and what the check still demands. One line a check, none for one `outdated:` names: it is outdated already.
+-  - Never change, delete or silence the check, nor bend the code around it: the script puts a changed check back. Only a check the plan names by its full path is changed, as the plan says, and not reported.
++- An outdated check: what the plan, a finding to fix or, without `plan:`, `goal:` and `decisions:` order breaks `.claude/checks/<id>.mts` (its `why` says what it guards) on purpose, and no code that delivers the order passes it. A violation other code would avoid is a mistake: change the code. In doubt it is not outdated.
++  - Build the change as ordered and report the check: one line `OUTDATED | <check id> | <reason>` in the `report:` file, or, without `report:`, in your return, on `DONE` and on `BLOCKED`, the reason one sentence naming what was ordered and what the check still demands. One line a check, none for one `outdated:` names: it is outdated already.
++  - Never change, delete or silence the check, nor bend the code around it: the script puts a changed check back. Only a check the plan (without `plan:`, `goal:` or `decisions:`) names by its full path as one to change is changed, as it says, and not reported.
+   - Its violations, `check <id> in <path>`, are no failures: no repair round, no `JUDGED` line, never a reason for `BLOCKED`.
+ - With `report:` and no `stage:`: after every test run, the first and each repair round's, write that file anew, empty too, one line `JUDGED | <test> | old|parallel|unstable | <reason>` for every failure judged in any run of this dispatch, and every `OUTDATED` line of this dispatch.
+-- Without `report:`, on the goal naming the test files of `changed:`: the same lines go into your return, on `DONE` and on `BLOCKED`.
++- Without `report:`, on the goal naming the test files of `changed:`: the same `JUDGED` lines go into your return, on `DONE` and on `BLOCKED`.
+ - The log of each run is `<the blocked: path>.<n>.log` when the prompt names `blocked:`, else `<repository root>/.temp/viber/test-logs/<n>.log`, the repository root being the top of the git checkout. `<n>` is the lowest number whose file does not yet exist, so no log is ever overwritten.
+ - A run that is unread under `test-run.md` is run once more into a new log. A second unread run of any check you run (the typecheck, the build, a test file you touched or of `changed:`), or a run stopped after its fifth wait, is not run again: return `STATUS: BLOCKED` with the check's name and both logs in `REASON:`.
+ - Out of scope: every change the goal does not need.
+@@ -51,8 +51,9 @@ STATUS: DONE | BLOCKED
+ FILES: <repo-relative path of every file changed, created or deleted, separated by commas, no remark>
+ CHECK: <each check run and its result>
+ JUDGED | <test> | old|parallel|unstable | <reason>
++OUTDATED | <check id> | <reason>
+ DEVIATION: <one line for each assumed fact broken, choice made or part of the goal delivered otherwise: the fact, the open point or the part | the change>
+ REASON: <BLOCKED only>
+ ```
+ 
+-On the goal naming the test files of `changed:` without `report:` the block holds its `JUDGED` lines, one per entry; with no entry, none.
++On the goal naming the test files of `changed:` without `report:` the block holds its `JUDGED` lines, one per entry; with no entry, none. Without `report:`, whatever the goal, it holds its `OUTDATED` lines, one a check; with no outdated check, none.
+diff --git a/viber/skills/implementor/SKILL.md b/viber/skills/implementor/SKILL.md
+index bc2a1c58..6dea8c73 100644
+--- a/viber/skills/implementor/SKILL.md
++++ b/viber/skills/implementor/SKILL.md
+@@ -22,9 +22,14 @@ It is all the sub-agent will know. Carry these lines:
+ - `decisions:` every settled decision that binds it.
+ - `assumed:` every fact the understanding lists under `Assumed` that touches it, never among `decisions:`.
+ - `changed:` the files the earlier stages changed.
++- `outdated:` the check ids of the `OUTDATED` lines the returns so far gave, joined with commas; no `outdated:` line with none.
+ - `mockup:` the path of the last `Mockup: <path>` line of the conversation, as it is, in every stage prompt; no `mockup:` line when the conversation has none.
+ 
+-It returns `STATUS: DONE` or `STATUS: BLOCKED`, with `FILES:`, `CHECK:`, a `DEVIATION:` line for each assumed fact it broke, each choice it made where the prompt left one open and each part of the goal it delivered narrower or by another method and, for `BLOCKED`, `REASON:`.
++It returns `STATUS: DONE` or `STATUS: BLOCKED`, with `FILES:`, `CHECK:`, one line `OUTDATED | <check id> | <reason>` for each project check the ordered change breaks on purpose, a `DEVIATION:` line for each assumed fact it broke, each choice it made where the prompt left one open and each part of the goal it delivered narrower or by another method and, for `BLOCKED`, `REASON:`.
++
++## Outdated checks
++
++An `OUTDATED` line, in any return, `BLOCKED` included, is a report for the user, never a reason to stop. Go on as without it and pass it on to `done` (Calls). Never judge it, never dispatch an agent to correct, remove or rule on the check.
+ 
+ ## Returns
+ 
+@@ -37,25 +42,26 @@ A return is interim when the harness note in its completion notification ends wi
+ 
+ After the last stage returned `DONE`:
+ 
+-1. Dispatch one `viber:simple-coder` with `changed:`, `before:` (`.temp/viber/<session-id>/direct/state.json`, the path of this run's state file, on the second try too) and `goal:` set to `run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke`. Its return, on `DONE` and on `BLOCKED`, carries the `JUDGED` lines of its test runs: step 3 reads them. It returned `BLOCKED` twice: go on to step 2 with `BLOCKED`.
++1. Dispatch one `viber:simple-coder` with `changed:`, `before:` (`.temp/viber/<session-id>/direct/state.json`, the path of this run's state file, on the second try too), `decisions:` (what the change orders and every settled decision, so an ordered break of a check is told from a mistake), `outdated:` as in a stage prompt and `goal:` set to `run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke`. Its return, on `DONE` and on `BLOCKED`, carries the `JUDGED` lines of its test runs: step 3 reads them. It returned `BLOCKED` twice: go on to step 2 with `BLOCKED`.
+ 2. Run the `done` call. It prints `SKILL: viber:commit`: invoke the `viber:commit` skill with the line under it as its arguments, verbatim, then run the `committed` call.
+-3. Clear the task list, then tell the user, in the conversation's language, what was built, which checks passed, every `DEVIATION:` and the `REASON:` of a stage left `BLOCKED`, from the returns alone. Then, when step 1 returned at least once (a stage left `BLOCKED` twice means it did not) with a `JUDGED` line, one sentence `Failures not repaired: <test> (<kind>: <reason>); ....`: the `JUDGED` lines of every return of step 1, both tries, each test once, its first line kept. It holds after a finished build, after two `BLOCKED` of step 1 and after the user stopped the run, with what the returns so far gave. Then the lines under `END`, each path as it is. A hint (`The branch <name> is ready for a pull request. Run:` and a `/viber:pr-create` line) is relayed as it comes: the sentence in the conversation's language with the branch name as it is, the `/viber:pr-create` line verbatim as the last line you write.
++3. Clear the task list, then tell the user, in the conversation's language, what was built, which checks passed, every `DEVIATION:` and the `REASON:` of a stage left `BLOCKED`, from the returns alone. Then, when step 1 returned at least once (a stage left `BLOCKED` twice means it did not) with a `JUDGED` line, one sentence `Failures not repaired: <test> (<kind>: <reason>); ....`: the `JUDGED` lines of every return of step 1, both tries, each test once, its first line kept. It holds after a finished build, after two `BLOCKED` of step 1 and after the user stopped the run, with what the returns so far gave. Then the lines under `END`, each path as it is, each `/viber:rules check "..."` command verbatim, its quoted text untranslated. A hint (`The branch <name> is ready for a pull request. Run:` and a `/viber:pr-create` line) is relayed as it comes: the sentence in the conversation's language with the branch name as it is, the `/viber:pr-create` line verbatim as the last line you write.
+ 
+ ## Calls
+ 
+ ```
+ "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" start "${CLAUDE_SESSION_ID}"
+-"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" done "<FILES>" ["BLOCKED"] ["checks=<paths>"] ["<issue>" ...]
++"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" done "<FILES>" ["BLOCKED"] ["checks=<paths>"] ["OUTDATED | <check id> | <reason>" ...] ["<issue>" ...]
+ "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" committed
+ ```
+ 
+ - Run each call as that one line, every argument double-quoted, nothing chained.
+ - `<session-id>`: the manifest's `<session-id>`.
+ - `start` opens the record of the files this session's agents write, `END` closes it: `done` hands `viber:commit` only the paths it holds or a `FILES:` value names, and `END` names the rest as written by no agent of this run.
+-- `<FILES>`: the `FILES:` value of every return of this build, joined with commas; an empty `""` when no return named a file and a word follows.
++- `<FILES>`: the `FILES:` value of every return of this build, joined with commas; an empty `""` when no return named a file and another argument follows.
+ - `"BLOCKED"`: only when a stage or the final test run returned `BLOCKED` twice (Stages step 3), right after `<FILES>`; otherwise leave it out.
+ - `"checks=<paths>"`: the files under `.claude/checks/` the conversation settled to create, change or delete, each by its full repo-relative path, joined with commas in this one argument; leave it out when it named none. `done` puts every other check the build changed back to HEAD, and `END` names it: never add a check only a coder return names.
+-- `"<issue>"`: each issue the built change is to resolve, as `#<n>` or the issue's link, in the order of the conversation, one argument each, after `"BLOCKED"` and `"checks=<paths>"` when they are there. An issue the conversation mentions only as context is left out; with none, no issue argument.
++- `"OUTDATED | <check id> | <reason>"`: every `OUTDATED` line of every return of this build, one argument each, its text as the coder wrote it, only made safe inside the double quotes: each `"` and each backtick written as `'`, a `\` put before each `$` and each `\`. `END` names each check with its reason and the command that settles it. With no such line, no such argument.
++- `"<issue>"`: each issue the built change is to resolve, as `#<n>` or the issue's link, in the order of the conversation, one argument each, after every other argument. An issue the conversation mentions only as context is left out; with none, no issue argument.
+ - Exit 2: show the user its stderr line, run no further call, and say the change is left uncommitted.
+ 
+ ## Task list
+diff --git a/viber/skills/implementor/scripts/direct.ts b/viber/skills/implementor/scripts/direct.ts
+index 88b11281..f90765fa 100644
+--- a/viber/skills/implementor/scripts/direct.ts
++++ b/viber/skills/implementor/scripts/direct.ts
+@@ -9,7 +9,8 @@
+  *
+  * Contract:
+  *   argv   : <session-id> start <record-id>
+- *            <session-id> done [<FILES> [BLOCKED] [checks=<paths>] [<issue>...]]
++ *            <session-id> done [<FILES> [BLOCKED] [checks=<paths>]
++ *                 ["OUTDATED | <check id> | <reason>"...] [<issue>...]]
+  *            <session-id> committed
+  *            every argument double-quoted by the caller.
+  *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
+@@ -35,6 +36,16 @@
+  *                           full path, separated by commas, read as <FILES>
+  *                           is. A directory or a glob names none. Left out
+  *                           when the plan names none.
++ *            OUTDATED | <check id> | <reason> : one argument a report, after
++ *                           <FILES> (empty when no path is reported): each
++ *                           `OUTDATED` line of a coder return of the build, a
++ *                           check the ordered change breaks on purpose. The
++ *                           coder of this flow has no `report:` file, so the line
++ *                           comes in its return and the caller hands it over,
++ *                           never judged. A check named twice counts once, with
++ *                           its first reason. The check stays as it is, no agent
++ *                           rules on it, the change is committed as without a
++ *                           report, and `END` names it. Left out with no report.
+  *            <issue>      : each issue the built change is to resolve, in the
+  *                           order of the conversation: `#<n>` or a link
+  *                           `https://github.com/<owner>/<repo>/issues/<n>`;
+@@ -50,14 +61,16 @@
+  *            committed    : the commit skill returned, whatever it said.
+  *   cwd    : any directory inside the host project. Outside a git repository
+  *            with a commit `start` still succeeds and every later call prints
+- *            `END` and `No git repository with a commit: nothing is
+- *            committed.`.
++ *            `END`, the build time, on `done` the outdated checks, and `No git
++ *            repository with a commit: nothing is committed.`.
+  *   reads  : git status and HEAD, <dir>/state.json, the record.
+  *   writes : <dir> is <root>/.temp/viber/<session-id>/direct/, never committed.
+  *            <dir>/state.json : `before` (the repo-relative paths that differed
+  *                      from HEAD at `start`: the user's own files), the
+  *                      reported paths, `record` (<record-id>), the recorded
+  *                      paths at `done`, `checks` (a note per check restored),
++ *                      the optional `outdated` (`{ check, reason }` per check
++ *                      reported as outdated; a second `done` adds to it),
+  *                      the paths handed to the commit skill, HEAD at that
+  *                      moment and `started` (the time of `start`).
+  *            <root>/.temp/viber/records/<record-id> : the record, written
+@@ -86,6 +99,11 @@
+  *              `Changes of a coder to checks restored to HEAD: <paths>.` and
+  *              `Changes of a coder to checks git could not restore: <paths>.`,
+  *              each only with a path;
++ *              for each check reported as outdated `The check <id> is outdated
++ *              and was left as it is (<reason>). To settle it, run:
++ *              /viber:rules check "The check <id> is outdated, correct or
++ *              remove it: <reason>"` (each `"` of the reason in the command
++ *              written as `'`);
+  *              one of `The change is committed: <short sha>.` (`committed`,
+  *              HEAD moved since `done`), `The change is not committed.`
+  *              (`committed`, HEAD did not move), `Nothing to commit.` (`done`
+diff --git a/viber/skills/implementor/scripts/lib/direct-run.ts b/viber/skills/implementor/scripts/lib/direct-run.ts
+index e6ff78e0..59f1512d 100644
+--- a/viber/skills/implementor/scripts/lib/direct-run.ts
++++ b/viber/skills/implementor/scripts/lib/direct-run.ts
+@@ -2,11 +2,11 @@
+  * direct-run.ts - one call of direct.ts: keeps what differed from HEAD before
+  * the build, opens and closes the session's record of written files, puts the
+  * checks the build changed back to HEAD, hands the commit skill the change the
+- * build's agents left and names what the build left uncommitted. The contract
+- * lives in the header of ../direct.ts.
++ * build's agents left, names what the build left uncommitted and the checks its
++ * coders reported as outdated. The contract lives in the header of ../direct.ts.
+  */
+ 
+-import { CHECKS_DIR, isGuarded, restoreNotes, restoreSentences, restoreToHead } from "../../../../scripts/lib/checks.ts";
++import { CHECKS_DIR, isGuarded, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
+ import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
+ import type { Tree } from "../../../planner/scripts/lib/ports.ts";
+ import { changePaths, commitLine, leftLines, pathsOf, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+@@ -15,7 +15,7 @@ import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
+ import { buildTimeLine } from "../../../spec-implementor/scripts/lib/build-state.ts";
+ import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
+ 
+-const USAGE = ["usage: direct.sh <session-id> start <record-id>", "       direct.sh <session-id> done [<FILES> [BLOCKED] [checks=<paths>] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
++const USAGE = ["usage: direct.sh <session-id> start <record-id>", "       direct.sh <session-id> done [<FILES> [BLOCKED] [checks=<paths>] [<OUTDATED line>...] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
+ 
+ export interface Result {
+   stdout: string;
+@@ -51,6 +51,8 @@ interface State {
+   issues?: string[];
+   /** The restore notes of `done` (restoreNotes), each once; END words them. Absent before `done`. */
+   checks?: string[];
++  /** The checks the coders reported as outdated, each once. Absent: none, or before `done`. */
++  outdated?: Outdated[];
+ }
+ 
+ /** One issue as `done` takes it: `#<n>` or a link to a GitHub issue. */
+@@ -99,9 +101,12 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result
+   const close = (): void => {
+     if (state.record !== undefined) closeRecord(fs, root, state.record);
+   };
++  // A second `done` of one build keeps the reports of the first.
++  const outdated = withOutdated(state.outdated ?? [], word === "done" ? argv.slice(2).join("\n") : "");
++  if (outdated.length > 0) state.outdated = outdated;
+   if (before === null) {
+     close();
+-    return print("END", ...time, "No git repository with a commit: nothing is committed.");
++    return print("END", ...time, ...outdatedSentences(outdated), "No git repository with a commit: nothing is committed.");
+   }
+   // The hint of a build that did not end on `BLOCKED`, as the last lines: a branch of a type only (hintLines).
+   const hint = (): string[] => (state.blocked === true ? [] : hintLines(fs.readText(configPath(root)), git.branch(root), state.issues ?? []));
+@@ -109,7 +114,7 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result
+     close();
+     const own = [...state.reported, ...(state.recorded ?? [])];
+     const checks = restoreSentences(state.checks ?? [], runDirty(git.dirty(root, [CHECKS_DIR])));
+-    return print("END", ...time, ...checks, made, ...leftLines(dirty(), before, own, state.paths, "written by no agent of this run"), ...hint());
++    return print("END", ...time, ...checks, ...outdatedSentences(outdated), made, ...leftLines(dirty(), before, own, state.paths, "written by no agent of this run"), ...hint());
+   };
+ 
+   if (word === "committed") return end(state.paths.length === 0 ? "Nothing to commit." : commitLine("The change is", state.head, git.head(root)));

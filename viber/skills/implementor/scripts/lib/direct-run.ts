@@ -2,11 +2,11 @@
  * direct-run.ts - one call of direct.ts: keeps what differed from HEAD before
  * the build, opens and closes the session's record of written files, puts the
  * checks the build changed back to HEAD, hands the commit skill the change the
- * build's agents left and names what the build left uncommitted. The contract
- * lives in the header of ../direct.ts.
+ * build's agents left, names what the build left uncommitted and the checks its
+ * coders reported as outdated. The contract lives in the header of ../direct.ts.
  */
 
-import { CHECKS_DIR, isGuarded, restoreNotes, restoreSentences, restoreToHead } from "../../../../scripts/lib/checks.ts";
+import { CHECKS_DIR, isGuarded, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { changePaths, commitLine, leftLines, pathsOf, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
@@ -15,7 +15,7 @@ import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { buildTimeLine } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 
-const USAGE = ["usage: direct.sh <session-id> start <record-id>", "       direct.sh <session-id> done [<FILES> [BLOCKED] [checks=<paths>] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
+const USAGE = ["usage: direct.sh <session-id> start <record-id>", "       direct.sh <session-id> done [<FILES> [BLOCKED] [checks=<paths>] [<OUTDATED line>...] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
 
 export interface Result {
   stdout: string;
@@ -51,6 +51,8 @@ interface State {
   issues?: string[];
   /** The restore notes of `done` (restoreNotes), each once; END words them. Absent before `done`. */
   checks?: string[];
+  /** The checks the coders reported as outdated, each once. Absent: none, or before `done`. */
+  outdated?: Outdated[];
 }
 
 /** One issue as `done` takes it: `#<n>` or a link to a GitHub issue. */
@@ -99,9 +101,12 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   const close = (): void => {
     if (state.record !== undefined) closeRecord(fs, root, state.record);
   };
+  // A second `done` of one build keeps the reports of the first.
+  const outdated = withOutdated(state.outdated ?? [], word === "done" ? argv.slice(2).join("\n") : "");
+  if (outdated.length > 0) state.outdated = outdated;
   if (before === null) {
     close();
-    return print("END", ...time, "No git repository with a commit: nothing is committed.");
+    return print("END", ...time, ...outdatedSentences(outdated), "No git repository with a commit: nothing is committed.");
   }
   // The hint of a build that did not end on `BLOCKED`, as the last lines: a branch of a type only (hintLines).
   const hint = (): string[] => (state.blocked === true ? [] : hintLines(fs.readText(configPath(root)), git.branch(root), state.issues ?? []));
@@ -109,7 +114,7 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
     close();
     const own = [...state.reported, ...(state.recorded ?? [])];
     const checks = restoreSentences(state.checks ?? [], runDirty(git.dirty(root, [CHECKS_DIR])));
-    return print("END", ...time, ...checks, made, ...leftLines(dirty(), before, own, state.paths, "written by no agent of this run"), ...hint());
+    return print("END", ...time, ...checks, ...outdatedSentences(outdated), made, ...leftLines(dirty(), before, own, state.paths, "written by no agent of this run"), ...hint());
   };
 
   if (word === "committed") return end(state.paths.length === 0 ? "Nothing to commit." : commitLine("The change is", state.head, git.head(root)));

@@ -9,7 +9,8 @@
  *
  * Contract:
  *   argv   : <session-id> start <record-id>
- *            <session-id> done [<FILES> [BLOCKED] [checks=<paths>] [<issue>...]]
+ *            <session-id> done [<FILES> [BLOCKED] [checks=<paths>]
+ *                 ["OUTDATED | <check id> | <reason>"...] [<issue>...]]
  *            <session-id> committed
  *            every argument double-quoted by the caller.
  *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
@@ -35,6 +36,16 @@
  *                           full path, separated by commas, read as <FILES>
  *                           is. A directory or a glob names none. Left out
  *                           when the plan names none.
+ *            OUTDATED | <check id> | <reason> : one argument a report, after
+ *                           <FILES> (empty when no path is reported): each
+ *                           `OUTDATED` line of a coder return of the build, a
+ *                           check the ordered change breaks on purpose. The
+ *                           coder of this flow has no `report:` file, so the line
+ *                           comes in its return and the caller hands it over,
+ *                           never judged. A check named twice counts once, with
+ *                           its first reason. The check stays as it is, no agent
+ *                           rules on it, the change is committed as without a
+ *                           report, and `END` names it. Left out with no report.
  *            <issue>      : each issue the built change is to resolve, in the
  *                           order of the conversation: `#<n>` or a link
  *                           `https://github.com/<owner>/<repo>/issues/<n>`;
@@ -50,14 +61,16 @@
  *            committed    : the commit skill returned, whatever it said.
  *   cwd    : any directory inside the host project. Outside a git repository
  *            with a commit `start` still succeeds and every later call prints
- *            `END` and `No git repository with a commit: nothing is
- *            committed.`.
+ *            `END`, the build time, on `done` the outdated checks, and `No git
+ *            repository with a commit: nothing is committed.`.
  *   reads  : git status and HEAD, <dir>/state.json, the record.
  *   writes : <dir> is <root>/.temp/viber/<session-id>/direct/, never committed.
  *            <dir>/state.json : `before` (the repo-relative paths that differed
  *                      from HEAD at `start`: the user's own files), the
  *                      reported paths, `record` (<record-id>), the recorded
  *                      paths at `done`, `checks` (a note per check restored),
+ *                      the optional `outdated` (`{ check, reason }` per check
+ *                      reported as outdated; a second `done` adds to it),
  *                      the paths handed to the commit skill, HEAD at that
  *                      moment and `started` (the time of `start`).
  *            <root>/.temp/viber/records/<record-id> : the record, written
@@ -86,6 +99,11 @@
  *              `Changes of a coder to checks restored to HEAD: <paths>.` and
  *              `Changes of a coder to checks git could not restore: <paths>.`,
  *              each only with a path;
+ *              for each check reported as outdated `The check <id> is outdated
+ *              and was left as it is (<reason>). To settle it, run:
+ *              /viber:rules check "The check <id> is outdated, correct or
+ *              remove it: <reason>"` (each `"` of the reason in the command
+ *              written as `'`);
  *              one of `The change is committed: <short sha>.` (`committed`,
  *              HEAD moved since `done`), `The change is not committed.`
  *              (`committed`, HEAD did not move), `Nothing to commit.` (`done`

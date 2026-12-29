@@ -14,9 +14,9 @@
 - T10 - Restore a coder's changes to checks in the Simple flow: done 769d5ef
 - T11 - Restore a coder's changes to checks in the Direct flow: done 418858b
 - T12 - Report an outdated check in the Full flow: done 0801f85
-- T13 - Report an outdated check in the Simple flow: done
-- T14 - Report an outdated check in the Direct flow: todo
-- T15 - Let the check-writer settle outdated checks in Full builds: coder
+- T13 - Report an outdated check in the Simple flow: done 2493a39
+- T14 - Report an outdated check in the Direct flow: done
+- T15 - Let the check-writer settle outdated checks in Full builds: review
 - T16 - Let the check-writer settle outdated checks in Simple builds: todo
 - T17 - Record recurring problems of Full builds in a register: todo
 - T18 - Write a check when a problem recurs in a Full build: todo
@@ -103,3 +103,16 @@
 - decision | where a Simple coder reports an outdated check | in its `report:` file; a stage dispatch now carries `report:` too, from which only `OUTDATED` lines are read, never `JUDGED`
 - decision | whether an outdated check is a gap that ends END on `/viber:intent` | no, as in the Full flow: the pull request hint stays
 - decision | how the final test run's and the fix's coder can tell an ordered break from a mistake | their dispatches now carry `plan:`, and every coder dispatch after a report an `outdated: <ids>` line
+
+### T14
+
+- decision | how a report reaches `done` | the coder's `OUTDATED | <check id> | <reason>` line itself, one argument each, parsed by `withOutdated`
+- decision | how the final test run's coder of a Direct build, which has no plan file, tells an ordered break from a mistake | its prompt now carries `decisions:` with what the change orders, and every prompt after a report an `outdated: <ids>` line, as in Simple
+
+### T15
+
+- decision | where the step stands among the writers | a step `checks` of its own after memory, rules and qa and before the extensions: the script runs the runner on each return, which must see no other writer at work
+- decision | what a red result is when a check no report is about was already red (an old violation, a test left failing) | the script runs the checks once before the writer; a check red then and not reported does not count against it, else an old violation would undo every correction
+- decision | a check the writer changed without a `corrected` or `removed` ruling | put back before the run, as is the runner: no change reaches the commit without its reason in the outcome
+- decision | which rulings stand after the second red run | `kept` ones, which changed nothing; the others are dropped and those reports get the sentence and the command of R37
+- decision | a report whose id names no check file | sends no writer, it keeps the R37 sentence
