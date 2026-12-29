@@ -1,0 +1,455 @@
+diff --git a/tests/hooks/scripts/lib/check-gate.test.ts b/tests/hooks/scripts/lib/check-gate.test.ts
+index a3cbd014..f7b800c7 100644
+--- a/tests/hooks/scripts/lib/check-gate.test.ts
++++ b/tests/hooks/scripts/lib/check-gate.test.ts
+@@ -1,37 +1,43 @@
+ /*
+  * gateAnswer: a coder that ends with DONE is held for the checks the files of
+- * its own record violate, and every other ending passes. One integration test
+- * runs the entry in a real repository.
++ * its own record violate, and every other ending passes. answerWithin: the
++ * time limit. One integration test runs the entry in a real repository.
+  */
+ 
+ import assert from "node:assert/strict";
+ import { spawnSync } from "node:child_process";
+ import fs from "node:fs";
+ import { describe, it } from "node:test";
+-import { gateAnswer, type GateIo } from "../../../../viber/hooks/scripts/lib/check-gate.ts";
++import { Worker } from "node:worker_threads";
++import { answerWithin, gateAnswer, type GateIo } from "../../../../viber/hooks/scripts/lib/check-gate.ts";
+ import type { HostCheck } from "../../../../viber/scripts/lib/checks.ts";
+ import { commitAll, REPO, removeDir, tempDir, writeFiles } from "../../../temp-repo.ts";
+ 
+ const RECORDS = "/r/.temp/viber/agent-records/s1";
+ const PAYLOAD = { session_id: "s1", cwd: "/r", agent_id: "a1", agent_type: "viber:task-coder", stop_hook_active: false, last_assistant_message: "STATUS: DONE" };
+ 
++/** What the file of a check exports, `id` being its file name. */
++type Exported = HostCheck & Record<"bad" | "good", { path: string; text: string }[]>;
++
+ /** Catches each line holding `TODO`; `ran` collects the paths it was run on. */
+-function todo(fields: Partial<HostCheck> = {}, ran: string[] = []): HostCheck {
++function todo(fields: Partial<Record<keyof Exported, unknown>> = {}, ran: string[] = []): Exported {
+   return {
+     id: "no-todo",
+     why: "a todo is lost once merged",
+     files: ["src/**/*.ts"],
++    bad: [{ path: "src/a.ts", text: "// TODO" }],
++    good: [{ path: "src/a.ts", text: "" }],
+     known: {},
+-    check: (file) => {
++    check: (file: { path: string; text: string }) => {
+       ran.push(file.path);
+       return file.text.split("\n").flatMap((line, i) => (line.includes("TODO") ? [{ line: i + 1, message: "todo left" }] : []));
+     },
+     ...fields,
+-  };
++  } as Exported;
+ }
+ 
+ /** A repository /r whose agent a1 wrote `files`, none of them ignored; `over` replaces what the gate reads. */
+-function world(files: Record<string, string>, checks: HostCheck[], over: Partial<GateIo> = {}): GateIo {
++function world(files: Record<string, string>, checks: Exported[], over: Partial<GateIo> = {}): GateIo {
+   const texts: Record<string, string> = { [`${RECORDS}/a1`]: Object.keys(files).map((path) => `/r/${path}\n`).join("") };
+   for (const [path, text] of Object.entries(files)) texts[`/r/${path}`] = text;
+   return {
+@@ -40,7 +46,8 @@ function world(files: Record<string, string>, checks: HostCheck[], over: Partial
+     text: (path) => texts[path] ?? null,
+     hasRunner: () => true,
+     checkedFiles: () => Object.keys(files),
+-    loadChecks: async () => checks,
++    checkIds: () => checks.map(({ id }) => id),
++    importCheck: async (_, id) => checks.find((check) => check.id === id),
+     ...over,
+   };
+ }
+@@ -213,17 +220,82 @@ describe("gateAnswer", () => {
+     };
+     assert.equal(await reasonOf(world(BAD, [todo()], { checkedFiles: fail })), null);
+   });
++
++  /** The checks a coder is held for when `faulty` stands beside a sound violated one. */
++  async function heldBeside(faulty: Exported, files: Record<string, string> = BAD, over: Partial<GateIo> = {}): Promise<string[] | null> {
++    const reason = await reasonOf(world(files, [faulty, todo({ id: "sound" })], over));
++    assert.doesNotMatch(reason ?? "", /faulty/);
++    return reason?.match(/^check .*$/gm) ?? null;
++  }
++
++  it("skips a check that does not load and holds the coder for another", async () => {
++    const importCheck = async (_: string, id: string): Promise<unknown> => {
++      if (id === "faulty") throw new SyntaxError("Unexpected end of input");
++      return todo();
++    };
++    assert.deepEqual(await heldBeside(todo({ id: "faulty" }), BAD, { importCheck }), ["check sound"]);
++  });
++
++  it("skips a check whose load never ends and holds the coder for another", { timeout: 10_000 }, async () => {
++    const importCheck = (_: string, id: string): Promise<unknown> => (id === "faulty" ? new Promise(() => undefined) : Promise.resolve(todo()));
++    const answer = await gateAnswer(JSON.stringify(PAYLOAD), "", world(BAD, [todo({ id: "faulty" }), todo({ id: "sound" })], { importCheck }), 50);
++    assert.deepEqual(answer?.match(/check (?:faulty|sound)/g), ["check sound"]);
++  });
++
++  for (const [fault, fields] of Object.entries({
++    "no why": { why: undefined },
++    "an empty list of files": { files: [] },
++    "a glob for files": { files: "src/*.ts" },
++    "no bad examples": { bad: undefined },
++    "a good example without a text": { good: [{ path: "src/a.ts" }] },
++    "no known": { known: undefined },
++    "a known that is no number": { known: { "src/b.ts": "1" } },
++    "no check": { check: undefined },
++    "a check that returns nothing": { check: () => undefined },
++    "a check that returns violations without a line": { check: () => [{ message: "todo left" }] },
++  })) {
++    it(`skips a check with ${fault} and holds the coder for another`, async () => {
++      assert.deepEqual(await heldBeside(todo({ id: "faulty", ...fields })), ["check sound"]);
++    });
++  }
++
++  it("skips a check that throws on one file for the violations of its other files too", async () => {
++    const check = ({ path }: { path: string }): unknown => {
++      if (path === "src/b.ts") throw new Error("no such token");
++      return [{ line: 1, message: "found" }];
++    };
++    assert.deepEqual(await heldBeside(todo({ id: "faulty", check }), { ...BAD, "src/b.ts": "" }), ["check sound"]);
++  });
++
++  it("runs a check that uses the object it is exported in", async () => {
++    const own = { ...todo(), word: "TODO", check(this: { word: string }, file: { text: string }) { return file.text.includes(this.word) ? [{ line: 1, message: "found" }] : []; } };
++    assert.match((await reasonOf(world(BAD, [own]))) ?? "", /src\/a\.ts:1 found/);
++  });
++});
++
++describe("answerWithin", () => {
++  it("gives no answer once the limit has passed on a check that never returns", { timeout: 10_000 }, async () => {
++    assert.equal(await answerWithin(new Worker("while (true);", { eval: true }), 100), null);
++  });
++
++  it("gives no answer when the thread ends without one", { timeout: 10_000 }, async () => {
++    assert.equal(await answerWithin(new Worker("process.exit(0)", { eval: true }), 60_000), null);
++  });
+ });
+ 
+ describe("check-gate.ts", () => {
+   it("holds the coder in a real repository for the violating file alone, not for an ignored file, a symlink or a deleted file", () => {
+     const dir = tempDir(true);
+     try {
+-      const check = `export default { why: "a todo is lost", files: ["src/*.ts"], bad: [], good: [], known: {}, check: (file: { text: string }) => file.text.includes("TODO") ? [{ line: 1, message: "todo left" }] : [] };\n`;
++      const fields = `why: "a todo is lost", files: ["src/*.ts"], bad: [{ path: "src/a.ts", text: "TODO" }], good: [{ path: "src/a.ts", text: "" }], known: {}`;
++      const check = `console.log("noise");\nawait new Promise((done) => setTimeout(done, 20));\nexport default { ${fields}, check: (file: { text: string }) => file.text.includes("TODO") ? [{ line: 1, message: "todo left" }] : [] };\n`;
+       writeFiles(dir, {
+         ".gitignore": "src/ignored.ts\n.temp/\n",
+         ".claude/checks/run.test.mts": "",
+         ".claude/checks/no-todo.mts": check,
++        ".claude/checks/broken.mts": "export default {",
++        ".claude/checks/exits.mts": `process.exit(1);\nexport default { ${fields}, check: () => [] };\n`,
++        ".claude/checks/late-error.mts": `Promise.reject(new Error("late"));\nexport default { ${fields}, check: () => [] };\n`,
+         "src/deleted.ts": "// TODO\n",
+         "outside.txt": "// TODO\n",
+       });
+@@ -241,7 +313,7 @@ describe("check-gate.ts", () => {
+       const { decision, reason } = JSON.parse(done.stdout);
+       assert.equal(decision, "block");
+       assert.match(reason, /src\/bad\.ts:1 todo left/);
+-      assert.doesNotMatch(reason, /ignored|link|deleted/);
++      assert.doesNotMatch(reason, /ignored|link|deleted|broken/);
+     } finally {
+       removeDir(dir);
+     }
+diff --git a/viber/hooks/hooks.json b/viber/hooks/hooks.json
+index 4c912147..65ab7030 100644
+--- a/viber/hooks/hooks.json
++++ b/viber/hooks/hooks.json
+@@ -1,5 +1,5 @@
+ {
+-  "description": "viber hooks. The SessionStart hook shows the user the loaded plugin version, with a schema note when .claude/viber.yml is at another schema than the setup template, and injects hooks/content/manifest.md verbatim into the main session's context (source == \"resume\" excluded, since the prior injection reloads with the transcript). The PreToolUse hook on ExitPlanMode (plan-gate.sh) guards a plan the planner skill built: armed only when the records after the last ExitPlanMode that was not refused hold a Skill call of planner or a call of its plan.sh, and disarmed by a Skill call that was not refused or a typed command of simple-plan after the last of those, it refuses the exit unless a plan.sh land call wrote the plan, viber:plan-reviewer was dispatched after the last such landing, the last such dispatch returned VERDICT: PASS and the plan file was not edited since; every refusal names the next step. Any other plan passes untouched, a pass takes no permission decision, and the gate fails open: unreadable input or no node lets the call through. The PostToolUse hook on Edit, Write and NotebookEdit (write-record.sh) runs synchronously and appends the written path to <repository root>/.temp/viber/records/<session id> only while a build run holds that record open for the session, and, when a subagent wrote the file, to <repository root>/.temp/viber/agent-records/<session id>/<agent id> whether or not a build runs; it never blocks a call: no node, unreadable input or a failed write end it with exit 0 and no output. The SubagentStop hook (check-gate.sh) holds task-coder and simple-coder once when they end with STATUS: DONE while a file of their own record violates a check of .claude/checks/ beyond its known violations: the reason lists each check with its why and the violating lines, and asks to fix the code or report the check as OUTDATED. Any other agent, a BLOCKED return, the ending after a hold and a project without .claude/checks/run.test.mts pass, and it fails open: no node, unreadable input or any error lets the agent finish.",
++  "description": "viber hooks. The SessionStart hook shows the user the loaded plugin version, with a schema note when .claude/viber.yml is at another schema than the setup template, and injects hooks/content/manifest.md verbatim into the main session's context (source == \"resume\" excluded, since the prior injection reloads with the transcript). The PreToolUse hook on ExitPlanMode (plan-gate.sh) guards a plan the planner skill built: armed only when the records after the last ExitPlanMode that was not refused hold a Skill call of planner or a call of its plan.sh, and disarmed by a Skill call that was not refused or a typed command of simple-plan after the last of those, it refuses the exit unless a plan.sh land call wrote the plan, viber:plan-reviewer was dispatched after the last such landing, the last such dispatch returned VERDICT: PASS and the plan file was not edited since; every refusal names the next step. Any other plan passes untouched, a pass takes no permission decision, and the gate fails open: unreadable input or no node lets the call through. The PostToolUse hook on Edit, Write and NotebookEdit (write-record.sh) runs synchronously and appends the written path to <repository root>/.temp/viber/records/<session id> only while a build run holds that record open for the session, and, when a subagent wrote the file, to <repository root>/.temp/viber/agent-records/<session id>/<agent id> whether or not a build runs; it never blocks a call: no node, unreadable input or a failed write end it with exit 0 and no output. The SubagentStop hook (check-gate.sh) holds task-coder and simple-coder once when they end with STATUS: DONE while a file of their own record violates a check of .claude/checks/ beyond its known violations: the reason lists each check with its why and the violating lines, and asks to fix the code or report the check as OUTDATED. Any other agent, a BLOCKED return, the ending after a hold and a project without .claude/checks/run.test.mts pass, a faulty check is skipped while the others still count, and it fails open: no node, unreadable input, any error or 30 s without an answer (the timeout, which check-gate.ts keeps too) lets the agent finish.",
+   "hooks": {
+     "PreToolUse": [
+       {
+diff --git a/viber/hooks/scripts/check-gate.ts b/viber/hooks/scripts/check-gate.ts
+index 7612c463..fd61b620 100644
+--- a/viber/hooks/scripts/check-gate.ts
++++ b/viber/hooks/scripts/check-gate.ts
+@@ -3,7 +3,8 @@
+  * with DONE while a file it wrote violates a check of the host project
+  * (.claude/checks/) is held once and told what to fix. The entry holds no
+  * logic: lib/check-gate.ts decides, scripts/lib/checks.ts loads and runs the
+- * checks.
++ * checks. It starts itself again as a worker thread, which does the work,
++ * while the main thread keeps the time limit.
+  *
+  * Contract:
+  *   stdin  : the SubagentStop payload: "session_id", "cwd", "agent_id",
+@@ -21,6 +22,8 @@
+  *            the lines and messages of its violations.
+  *   exit   : 0, always. Unreadable input or any failure lets the agent
+  *            finish: the final test run runs every check again.
++ *   limit  : 30 s in total, an endless check included; then the agent
++ *            finishes. The `timeout` in hooks.json is the same.
+  *
+  * The agent is held only when all of these are true:
+  *   1. it is `task-coder` or `simple-coder`, with or without `viber:`;
+@@ -32,6 +35,11 @@
+  *      check's `known` counts for it, and this build has no report of that
+  *      check as outdated.
+  *
++ * faulty   : a check that does not load in 5 s, misses a field of its
++ *            contract or has a wrong one, throws, calls process.exit or
++ *            returns no list of violations is skipped whole and the others
++ *            still count: the final test run reports it.
++ *
+  * reported : a check this build already reported as outdated is skipped. The
+  *            prompt of the ending coder tells the build, so a report of
+  *            another build counts for nothing:
+@@ -48,27 +56,43 @@
+  */
+ 
+ import fs from "node:fs";
+-import { checkedFiles, hasRunner, loadChecks, regularText } from "../../scripts/lib/checks.ts";
+-import { gateAnswer } from "./lib/check-gate.ts";
++import { syncBuiltinESMExports } from "node:module";
++import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
++import { checkedFiles, checkIds, hasRunner, importCheck, regularText } from "../../scripts/lib/checks.ts";
++import { answerWithin, gateAnswer } from "./lib/check-gate.ts";
++
++/** The `timeout` of the SubagentStop hook in hooks.json is the same 30 s: change both. */
++const LIMIT_MS = 30_000;
++
++function real(path: string): string | null {
++  try {
++    return fs.realpathSync.native(path);
++  } catch {
++    return null;
++  }
++}
+ 
+-let raw = "";
+-try {
+-  raw = fs.readFileSync(0, "utf-8");
+-} catch {
+-  // Unreadable input: the gate gives no answer to an empty payload.
++if (isMainThread) {
++  let raw = "";
++  try {
++    raw = fs.readFileSync(0, "utf-8");
++  } catch {
++    // Unreadable input: the gate gives no answer to an empty payload.
++  }
++  // The worker's own stdout and stderr stay unread: what a check prints never mixes with the answer.
++  const worker = new Worker(new URL(import.meta.url), { workerData: { raw, projectDir: process.env.CLAUDE_PROJECT_DIR ?? "" }, stdout: true, stderr: true });
++  // The clock of `performance` starts with the process: the limit counts from there.
++  const answer = await answerWithin(worker, LIMIT_MS - performance.now());
++  if (answer !== null) process.stdout.write(`${answer}\n`);
++} else {
++  // An error a check leaves behind (an unhandled rejection counts as one) would end the thread and the other checks with it.
++  process.on("uncaughtException", () => undefined);
++  // So would an exit: the check that calls it fails as one that throws.
++  process.exit = () => {
++    throw new Error("a check called process.exit");
++  };
++  // Hands the replacement to `import { exit } from "node:process"` too.
++  syncBuiltinESMExports();
++  const { raw, projectDir } = workerData as { raw: string; projectDir: string };
++  parentPort?.postMessage(await gateAnswer(raw, projectDir, { exists: fs.existsSync, real, text: regularText, hasRunner, checkedFiles, checkIds, importCheck }));
+ }
+-const answer = await gateAnswer(raw, process.env.CLAUDE_PROJECT_DIR ?? "", {
+-  exists: (path) => fs.existsSync(path),
+-  real: (path) => {
+-    try {
+-      return fs.realpathSync.native(path);
+-    } catch {
+-      return null;
+-    }
+-  },
+-  text: regularText,
+-  hasRunner,
+-  checkedFiles,
+-  loadChecks,
+-});
+-if (answer !== null) process.stdout.write(`${answer}\n`);
+diff --git a/viber/hooks/scripts/lib/check-gate.ts b/viber/hooks/scripts/lib/check-gate.ts
+index dba9e1d5..02686a63 100644
+--- a/viber/hooks/scripts/lib/check-gate.ts
++++ b/viber/hooks/scripts/lib/check-gate.ts
+@@ -1,10 +1,12 @@
+ /*
+  * check-gate.ts - the core of the SubagentStop hook: whether a coder that
+- * ends its work is held for the checks its files violate, and the reason it is
+- * handed. The contract lives in the header of ../check-gate.ts.
++ * ends its work is held for the checks its files violate, the reason it is
++ * handed, and the time limit on finding that out. The contract lives in the
++ * header of ../check-gate.ts.
+  */
+ 
+-import { matches, newViolations, withOutdated, type FileViolations, type HostCheck, type Outdated } from "../../../scripts/lib/checks.ts";
++import type { Worker } from "node:worker_threads";
++import { hostCheck, matches, newViolations, withOutdated, type FileViolations, type HostCheck, type Outdated } from "../../../scripts/lib/checks.ts";
+ import { agentRecordFile, isAbsolutePath, normalPath, relativeTo } from "../../../scripts/lib/session-record.ts";
+ import { rootAbove } from "./write-record.ts";
+ 
+@@ -20,7 +22,10 @@ export interface GateIo {
+   hasRunner(root: string): boolean;
+   /** The files the runner looks at, repo-relative: those git does not ignore. */
+   checkedFiles(root: string): string[];
+-  loadChecks(root: string): Promise<HostCheck[]>;
++  /** The ids of the checks of the repository. */
++  checkIds(root: string): string[];
++  /** What the file of a check exports by default; rejects when the file does not load. */
++  importCheck(root: string, id: string): Promise<unknown>;
+ }
+ 
+ /** The violations of one check in the files of the agent. */
+@@ -97,8 +102,26 @@ function reportedChecks(input: Record<string, unknown>, io: GateIo): Set<string>
+   return new Set(withOutdated([], [...named, text(input.last_assistant_message)].join("\n")).map((each) => each.check));
+ }
+ 
+-/** The violations of the checks in the files the agent's record names, the `reported` checks skipped. */
+-async function violatedChecks(root: string, record: string, reported: Set<string>, io: GateIo): Promise<CheckViolations[]> {
++/** How long the file of one check may take to load: well under the limit of the hook, so one that never loads leaves time for the others. */
++const LOAD_LIMIT_MS = 5_000;
++
++/** The value of the promise; rejects after `limitMs`. The timer keeps the thread alive: one with nothing but pending promises ends. */
++function within<T>(promise: Promise<T>, limitMs: number): Promise<T> {
++  return new Promise((resolve, reject) => {
++    const timer = setTimeout(() => reject(new Error(`no answer in ${limitMs} ms`)), limitMs);
++    promise.then(resolve, reject).finally(() => clearTimeout(timer));
++  });
++}
++
++/** The checks of the repository but the `reported` ones and those that do not load in time or break their contract. */
++async function soundChecks(root: string, reported: Set<string>, io: GateIo, loadLimitMs: number): Promise<HostCheck[]> {
++  const ids = io.checkIds(root).filter((id) => !reported.has(id));
++  const loaded = await Promise.all(ids.map(async (id) => within(io.importCheck(root, id), loadLimitMs).then((exported) => hostCheck(id, exported)).catch(() => null)));
++  return loaded.filter((check) => check !== null);
++}
++
++/** The violations of the checks in the files the agent's record names, the `reported` checks and the faulty ones skipped. */
++async function violatedChecks(root: string, record: string, reported: Set<string>, io: GateIo, loadLimitMs: number): Promise<CheckViolations[]> {
+   // The record holds real paths, while the cwd may lead through a link.
+   const top = io.real(root) ?? root;
+   const written = new Set((io.text(record) ?? "").split(/\r?\n/).flatMap((line) => relativeTo(top, line) ?? []));
+@@ -107,13 +130,18 @@ async function violatedChecks(root: string, record: string, reported: Set<string
+   if (paths.length === 0) return [];
+   const texts = new Map<string, string | null>();
+   const violated: CheckViolations[] = [];
+-  for (const check of (await io.loadChecks(root)).filter((each) => !reported.has(each.id))) {
++  for (const check of await soundChecks(root, reported, io, loadLimitMs)) {
+     const files: FileViolations[] = [];
+-    for (const path of paths.filter((each) => matches(check, each))) {
+-      if (!texts.has(path)) texts.set(path, io.text(`${root}/${path}`));
+-      const content = texts.get(path) ?? null;
+-      const found = content === null ? null : newViolations(check, { path, text: content });
+-      if (found !== null) files.push(found);
++    try {
++      for (const path of paths.filter((each) => matches(check, each))) {
++        if (!texts.has(path)) texts.set(path, io.text(`${root}/${path}`));
++        const content = texts.get(path) ?? null;
++        const found = content === null ? null : newViolations(check, { path, text: content });
++        if (found !== null) files.push(found);
++      }
++    } catch {
++      // A faulty check, what it found in other files included: the final test run reports it.
++      continue;
+     }
+     if (files.length > 0) violated.push({ check, files });
+   }
+@@ -121,7 +149,7 @@ async function violatedChecks(root: string, record: string, reported: Set<string
+ }
+ 
+ /** The answer to the raw payload: the block decision that holds the coder, null when the agent may finish, on any error too. */
+-export async function gateAnswer(raw: string, projectDir: string, io: GateIo): Promise<string | null> {
++export async function gateAnswer(raw: string, projectDir: string, io: GateIo, loadLimitMs = LOAD_LIMIT_MS): Promise<string | null> {
+   try {
+     const input = JSON.parse(raw) as Record<string, unknown>;
+     if (!CODER.test(text(input.agent_type)) || input.stop_hook_active === true || !isDone(text(input.last_assistant_message))) return null;
+@@ -131,9 +159,29 @@ export async function gateAnswer(raw: string, projectDir: string, io: GateIo): P
+     if (root === null || !io.hasRunner(root)) return null;
+     const record = agentRecordFile(root, text(input.session_id), text(input.agent_id));
+     if (record === null) return null;
+-    const violated = await violatedChecks(root, record, reportedChecks(input, io), io);
++    const violated = await violatedChecks(root, record, reportedChecks(input, io), io, loadLimitMs);
+     return violated.length === 0 ? null : JSON.stringify({ decision: "block", reason: holdReason(violated) });
+   } catch {
+     return null;
+   }
+ }
++
++/**
++ * The answer the worker posts, null when it has none after `limitMs` or dies
++ * without one. The checks run in the worker: one that never returns blocks the
++ * thread it runs on, so the clock is on this one.
++ */
++export function answerWithin(worker: Worker, limitMs: number): Promise<string | null> {
++  return new Promise((resolve) => {
++    const settle = (answer: string | null): void => {
++      clearTimeout(timer);
++      resolve(answer);
++      // Ends an endless check, and one that left a timer or a handle open.
++      void worker.terminate();
++    };
++    const timer = setTimeout(() => settle(null), limitMs);
++    worker.once("message", settle);
++    worker.once("error", () => settle(null));
++    worker.once("exit", () => settle(null));
++  });
++}
+diff --git a/viber/scripts/lib/checks.ts b/viber/scripts/lib/checks.ts
+index 3d4d6d3c..bdff6d64 100644
+--- a/viber/scripts/lib/checks.ts
++++ b/viber/scripts/lib/checks.ts
+@@ -64,22 +64,43 @@ export function checkedFiles(root: string): string[] {
+ /** The text of a regular file; null for a missing file, a symlink and anything else. */
+ export const regularText = (path: string): string | null => (fs.lstatSync(path, { throwIfNoEntry: false })?.isFile() ? fs.readFileSync(path, "utf-8") : null);
+ 
+-/** Every check of the host project, by id. */
+-export async function loadChecks(root: string): Promise<HostCheck[]> {
+-  const names = fs.readdirSync(`${root}/${CHECKS_DIR}`).filter((name) => name.endsWith(".mts") && `${CHECKS_DIR}/${name}` !== RUNNER).sort();
+-  return Promise.all(
+-    names.map(async (name) => {
+-      const { why, files, known, check } = (await import(pathToFileURL(`${root}/${CHECKS_DIR}/${name}`).href)).default;
+-      return { id: name.slice(0, -".mts".length), why, files, known, check };
+-    }),
+-  );
++/** The ids of the checks of the host project, sorted. */
++export const checkIds = (root: string): string[] =>
++  fs.readdirSync(`${root}/${CHECKS_DIR}`).filter((name) => name.endsWith(".mts") && `${CHECKS_DIR}/${name}` !== RUNNER).sort().map((name) => name.slice(0, -".mts".length));
++
++/** What the file of a check exports by default; rejects when the file does not load. */
++export const importCheck = async (root: string, id: string): Promise<unknown> => (await import(pathToFileURL(`${root}/${checkFile(id)}`).href)).default;
++
++const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
++const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
++const isListOf = (value: unknown, holds: (item: unknown) => boolean): boolean => Array.isArray(value) && value.length > 0 && value.every(holds);
++const isExample = (value: unknown): boolean => isObject(value) && isText(value.path) && typeof value.text === "string";
++const isCount = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 0;
++const isViolation = (value: unknown): boolean => isObject(value) && Number.isInteger(value.line) && (value.line as number) > 0 && isText(value.message);
++
++/** The check a file exports; throws when a field the contract asks for is missing or wrong. */
++export function hostCheck(id: string, exported: unknown): HostCheck {
++  const sound =
++    isObject(exported) &&
++    isText(exported.why) &&
++    isListOf(exported.files, isText) &&
++    isListOf(exported.bad, isExample) &&
++    isListOf(exported.good, isExample) &&
++    isObject(exported.known) &&
++    Object.values(exported.known).every(isCount) &&
++    typeof exported.check === "function";
++  if (!sound) throw new Error(`check ${id} breaks its contract`);
++  const own = exported as unknown as HostCheck;
++  // Called on the exported object, as the runner does: a check may use `this`.
++  return { id, why: own.why, files: own.files, known: own.known, check: (file) => own.check(file) };
+ }
+ 
+ export const matches = (check: HostCheck, path: string): boolean => check.files.some((glob) => posix.matchesGlob(path, glob));
+ 
+-/** The violations of the check in the file; null when it holds no more than `known` counts for it. */
++/** The violations of the check in the file; null when it holds no more than `known` counts for it. Throws when the check does, or returns anything but a list of violations. */
+ export function newViolations(check: HostCheck, file: { path: string; text: string }): FileViolations | null {
+-  const violations = check.check(Object.freeze({ ...file }));
++  const violations: unknown = check.check(Object.freeze({ ...file }));
++  if (!Array.isArray(violations) || !violations.every(isViolation)) throw new Error(`check ${check.id} returned no list of violations`);
+   const slashed = (path: string): string => path.replaceAll("\\", "/");
+   const known = Object.entries(check.known).find(([path]) => slashed(path) === slashed(file.path))?.[1] ?? 0;
+   return violations.length > known ? { path: file.path, known, violations } : null;

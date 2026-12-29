@@ -3,7 +3,8 @@
  * with DONE while a file it wrote violates a check of the host project
  * (.claude/checks/) is held once and told what to fix. The entry holds no
  * logic: lib/check-gate.ts decides, scripts/lib/checks.ts loads and runs the
- * checks.
+ * checks. It starts itself again as a worker thread, which does the work,
+ * while the main thread keeps the time limit.
  *
  * Contract:
  *   stdin  : the SubagentStop payload: "session_id", "cwd", "agent_id",
@@ -21,6 +22,8 @@
  *            the lines and messages of its violations.
  *   exit   : 0, always. Unreadable input or any failure lets the agent
  *            finish: the final test run runs every check again.
+ *   limit  : 30 s in total, an endless check included; then the agent
+ *            finishes. The `timeout` in hooks.json is the same.
  *
  * The agent is held only when all of these are true:
  *   1. it is `task-coder` or `simple-coder`, with or without `viber:`;
@@ -31,6 +34,11 @@
  *      regular file, holds more violations of a matching check than the
  *      check's `known` counts for it, and this build has no report of that
  *      check as outdated.
+ *
+ * faulty   : a check that does not load in 5 s, misses a field of its
+ *            contract or has a wrong one, throws, calls process.exit or
+ *            returns no list of violations is skipped whole and the others
+ *            still count: the final test run reports it.
  *
  * reported : a check this build already reported as outdated is skipped. The
  *            prompt of the ending coder tells the build, so a report of
@@ -48,27 +56,43 @@
  */
 
 import fs from "node:fs";
-import { checkedFiles, hasRunner, loadChecks, regularText } from "../../scripts/lib/checks.ts";
-import { gateAnswer } from "./lib/check-gate.ts";
+import { syncBuiltinESMExports } from "node:module";
+import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
+import { checkedFiles, checkIds, hasRunner, importCheck, regularText } from "../../scripts/lib/checks.ts";
+import { answerWithin, gateAnswer } from "./lib/check-gate.ts";
 
-let raw = "";
-try {
-  raw = fs.readFileSync(0, "utf-8");
-} catch {
-  // Unreadable input: the gate gives no answer to an empty payload.
+/** The `timeout` of the SubagentStop hook in hooks.json is the same 30 s: change both. */
+const LIMIT_MS = 30_000;
+
+function real(path: string): string | null {
+  try {
+    return fs.realpathSync.native(path);
+  } catch {
+    return null;
+  }
 }
-const answer = await gateAnswer(raw, process.env.CLAUDE_PROJECT_DIR ?? "", {
-  exists: (path) => fs.existsSync(path),
-  real: (path) => {
-    try {
-      return fs.realpathSync.native(path);
-    } catch {
-      return null;
-    }
-  },
-  text: regularText,
-  hasRunner,
-  checkedFiles,
-  loadChecks,
-});
-if (answer !== null) process.stdout.write(`${answer}\n`);
+
+if (isMainThread) {
+  let raw = "";
+  try {
+    raw = fs.readFileSync(0, "utf-8");
+  } catch {
+    // Unreadable input: the gate gives no answer to an empty payload.
+  }
+  // The worker's own stdout and stderr stay unread: what a check prints never mixes with the answer.
+  const worker = new Worker(new URL(import.meta.url), { workerData: { raw, projectDir: process.env.CLAUDE_PROJECT_DIR ?? "" }, stdout: true, stderr: true });
+  // The clock of `performance` starts with the process: the limit counts from there.
+  const answer = await answerWithin(worker, LIMIT_MS - performance.now());
+  if (answer !== null) process.stdout.write(`${answer}\n`);
+} else {
+  // An error a check leaves behind (an unhandled rejection counts as one) would end the thread and the other checks with it.
+  process.on("uncaughtException", () => undefined);
+  // So would an exit: the check that calls it fails as one that throws.
+  process.exit = () => {
+    throw new Error("a check called process.exit");
+  };
+  // Hands the replacement to `import { exit } from "node:process"` too.
+  syncBuiltinESMExports();
+  const { raw, projectDir } = workerData as { raw: string; projectDir: string };
+  parentPort?.postMessage(await gateAnswer(raw, projectDir, { exists: fs.existsSync, real, text: regularText, hasRunner, checkedFiles, checkIds, importCheck }));
+}

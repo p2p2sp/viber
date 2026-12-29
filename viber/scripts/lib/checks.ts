@@ -64,22 +64,43 @@ export function checkedFiles(root: string): string[] {
 /** The text of a regular file; null for a missing file, a symlink and anything else. */
 export const regularText = (path: string): string | null => (fs.lstatSync(path, { throwIfNoEntry: false })?.isFile() ? fs.readFileSync(path, "utf-8") : null);
 
-/** Every check of the host project, by id. */
-export async function loadChecks(root: string): Promise<HostCheck[]> {
-  const names = fs.readdirSync(`${root}/${CHECKS_DIR}`).filter((name) => name.endsWith(".mts") && `${CHECKS_DIR}/${name}` !== RUNNER).sort();
-  return Promise.all(
-    names.map(async (name) => {
-      const { why, files, known, check } = (await import(pathToFileURL(`${root}/${CHECKS_DIR}/${name}`).href)).default;
-      return { id: name.slice(0, -".mts".length), why, files, known, check };
-    }),
-  );
+/** The ids of the checks of the host project, sorted. */
+export const checkIds = (root: string): string[] =>
+  fs.readdirSync(`${root}/${CHECKS_DIR}`).filter((name) => name.endsWith(".mts") && `${CHECKS_DIR}/${name}` !== RUNNER).sort().map((name) => name.slice(0, -".mts".length));
+
+/** What the file of a check exports by default; rejects when the file does not load. */
+export const importCheck = async (root: string, id: string): Promise<unknown> => (await import(pathToFileURL(`${root}/${checkFile(id)}`).href)).default;
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+const isListOf = (value: unknown, holds: (item: unknown) => boolean): boolean => Array.isArray(value) && value.length > 0 && value.every(holds);
+const isExample = (value: unknown): boolean => isObject(value) && isText(value.path) && typeof value.text === "string";
+const isCount = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 0;
+const isViolation = (value: unknown): boolean => isObject(value) && Number.isInteger(value.line) && (value.line as number) > 0 && isText(value.message);
+
+/** The check a file exports; throws when a field the contract asks for is missing or wrong. */
+export function hostCheck(id: string, exported: unknown): HostCheck {
+  const sound =
+    isObject(exported) &&
+    isText(exported.why) &&
+    isListOf(exported.files, isText) &&
+    isListOf(exported.bad, isExample) &&
+    isListOf(exported.good, isExample) &&
+    isObject(exported.known) &&
+    Object.values(exported.known).every(isCount) &&
+    typeof exported.check === "function";
+  if (!sound) throw new Error(`check ${id} breaks its contract`);
+  const own = exported as unknown as HostCheck;
+  // Called on the exported object, as the runner does: a check may use `this`.
+  return { id, why: own.why, files: own.files, known: own.known, check: (file) => own.check(file) };
 }
 
 export const matches = (check: HostCheck, path: string): boolean => check.files.some((glob) => posix.matchesGlob(path, glob));
 
-/** The violations of the check in the file; null when it holds no more than `known` counts for it. */
+/** The violations of the check in the file; null when it holds no more than `known` counts for it. Throws when the check does, or returns anything but a list of violations. */
 export function newViolations(check: HostCheck, file: { path: string; text: string }): FileViolations | null {
-  const violations = check.check(Object.freeze({ ...file }));
+  const violations: unknown = check.check(Object.freeze({ ...file }));
+  if (!Array.isArray(violations) || !violations.every(isViolation)) throw new Error(`check ${check.id} returned no list of violations`);
   const slashed = (path: string): string => path.replaceAll("\\", "/");
   const known = Object.entries(check.known).find(([path]) => slashed(path) === slashed(file.path))?.[1] ?? 0;
   return violations.length > known ? { path: file.path, known, violations } : null;

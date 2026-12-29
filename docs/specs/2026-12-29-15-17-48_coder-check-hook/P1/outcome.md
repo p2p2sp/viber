@@ -4,8 +4,8 @@
 
 - T1 - Record the files each agent writes: done 0c4087c
 - T2 - Hold a coder whose files violate a check: done bcec87e
-- T3 - Skip checks already reported as outdated: done
-- T4 - Pass over faulty checks and stop after 30 s: todo
+- T3 - Skip checks already reported as outdated: done 4898b26
+- T4 - Pass over faulty checks and stop after 30 s: done
 - T5 - Fit the hold message in the hook output cap: todo
 - T6 - Keep check rule files out of the limits of /viber:rules: todo
 - T7 - Keep check rule files out of the rules step of a build: todo
@@ -32,3 +32,10 @@
 - decision | how the hook finds the build of the ending coder | the first user message of `agent_transcript_path` is its prompt; the state file is `state.json` one directory above that of the `notes:` or `report:` file
 - decision | an `OUTDATED` line only in the return of a Full or Simple coder | no report, the coder is held: the build scripts read the file alone, so the line would be lost
 - review | sent | a ## Contracts section
+
+### T4
+
+- decision | what `agrees` means for the hook's `timeout` | both are 30 s: `LIMIT_MS` in check-gate.ts, counted from the start of the process, and `timeout` 30 in hooks.json, already there; whichever fires first, the agent passes
+- decision | a check whose `bad` or `good` examples prove it wrong | not skipped: its fields are sound, and the hook does not run the examples, only the runner does
+- review | Critical by kind | DoD 1, Test 1
+- review | sent | an earlier review found a Critical

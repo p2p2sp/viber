@@ -1,37 +1,43 @@
 /*
  * gateAnswer: a coder that ends with DONE is held for the checks the files of
- * its own record violate, and every other ending passes. One integration test
- * runs the entry in a real repository.
+ * its own record violate, and every other ending passes. answerWithin: the
+ * time limit. One integration test runs the entry in a real repository.
  */
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { describe, it } from "node:test";
-import { gateAnswer, type GateIo } from "../../../../viber/hooks/scripts/lib/check-gate.ts";
+import { Worker } from "node:worker_threads";
+import { answerWithin, gateAnswer, type GateIo } from "../../../../viber/hooks/scripts/lib/check-gate.ts";
 import type { HostCheck } from "../../../../viber/scripts/lib/checks.ts";
 import { commitAll, REPO, removeDir, tempDir, writeFiles } from "../../../temp-repo.ts";
 
 const RECORDS = "/r/.temp/viber/agent-records/s1";
 const PAYLOAD = { session_id: "s1", cwd: "/r", agent_id: "a1", agent_type: "viber:task-coder", stop_hook_active: false, last_assistant_message: "STATUS: DONE" };
 
+/** What the file of a check exports, `id` being its file name. */
+type Exported = HostCheck & Record<"bad" | "good", { path: string; text: string }[]>;
+
 /** Catches each line holding `TODO`; `ran` collects the paths it was run on. */
-function todo(fields: Partial<HostCheck> = {}, ran: string[] = []): HostCheck {
+function todo(fields: Partial<Record<keyof Exported, unknown>> = {}, ran: string[] = []): Exported {
   return {
     id: "no-todo",
     why: "a todo is lost once merged",
     files: ["src/**/*.ts"],
+    bad: [{ path: "src/a.ts", text: "// TODO" }],
+    good: [{ path: "src/a.ts", text: "" }],
     known: {},
-    check: (file) => {
+    check: (file: { path: string; text: string }) => {
       ran.push(file.path);
       return file.text.split("\n").flatMap((line, i) => (line.includes("TODO") ? [{ line: i + 1, message: "todo left" }] : []));
     },
     ...fields,
-  };
+  } as Exported;
 }
 
 /** A repository /r whose agent a1 wrote `files`, none of them ignored; `over` replaces what the gate reads. */
-function world(files: Record<string, string>, checks: HostCheck[], over: Partial<GateIo> = {}): GateIo {
+function world(files: Record<string, string>, checks: Exported[], over: Partial<GateIo> = {}): GateIo {
   const texts: Record<string, string> = { [`${RECORDS}/a1`]: Object.keys(files).map((path) => `/r/${path}\n`).join("") };
   for (const [path, text] of Object.entries(files)) texts[`/r/${path}`] = text;
   return {
@@ -40,7 +46,8 @@ function world(files: Record<string, string>, checks: HostCheck[], over: Partial
     text: (path) => texts[path] ?? null,
     hasRunner: () => true,
     checkedFiles: () => Object.keys(files),
-    loadChecks: async () => checks,
+    checkIds: () => checks.map(({ id }) => id),
+    importCheck: async (_, id) => checks.find((check) => check.id === id),
     ...over,
   };
 }
@@ -213,17 +220,82 @@ describe("gateAnswer", () => {
     };
     assert.equal(await reasonOf(world(BAD, [todo()], { checkedFiles: fail })), null);
   });
+
+  /** The checks a coder is held for when `faulty` stands beside a sound violated one. */
+  async function heldBeside(faulty: Exported, files: Record<string, string> = BAD, over: Partial<GateIo> = {}): Promise<string[] | null> {
+    const reason = await reasonOf(world(files, [faulty, todo({ id: "sound" })], over));
+    assert.doesNotMatch(reason ?? "", /faulty/);
+    return reason?.match(/^check .*$/gm) ?? null;
+  }
+
+  it("skips a check that does not load and holds the coder for another", async () => {
+    const importCheck = async (_: string, id: string): Promise<unknown> => {
+      if (id === "faulty") throw new SyntaxError("Unexpected end of input");
+      return todo();
+    };
+    assert.deepEqual(await heldBeside(todo({ id: "faulty" }), BAD, { importCheck }), ["check sound"]);
+  });
+
+  it("skips a check whose load never ends and holds the coder for another", { timeout: 10_000 }, async () => {
+    const importCheck = (_: string, id: string): Promise<unknown> => (id === "faulty" ? new Promise(() => undefined) : Promise.resolve(todo()));
+    const answer = await gateAnswer(JSON.stringify(PAYLOAD), "", world(BAD, [todo({ id: "faulty" }), todo({ id: "sound" })], { importCheck }), 50);
+    assert.deepEqual(answer?.match(/check (?:faulty|sound)/g), ["check sound"]);
+  });
+
+  for (const [fault, fields] of Object.entries({
+    "no why": { why: undefined },
+    "an empty list of files": { files: [] },
+    "a glob for files": { files: "src/*.ts" },
+    "no bad examples": { bad: undefined },
+    "a good example without a text": { good: [{ path: "src/a.ts" }] },
+    "no known": { known: undefined },
+    "a known that is no number": { known: { "src/b.ts": "1" } },
+    "no check": { check: undefined },
+    "a check that returns nothing": { check: () => undefined },
+    "a check that returns violations without a line": { check: () => [{ message: "todo left" }] },
+  })) {
+    it(`skips a check with ${fault} and holds the coder for another`, async () => {
+      assert.deepEqual(await heldBeside(todo({ id: "faulty", ...fields })), ["check sound"]);
+    });
+  }
+
+  it("skips a check that throws on one file for the violations of its other files too", async () => {
+    const check = ({ path }: { path: string }): unknown => {
+      if (path === "src/b.ts") throw new Error("no such token");
+      return [{ line: 1, message: "found" }];
+    };
+    assert.deepEqual(await heldBeside(todo({ id: "faulty", check }), { ...BAD, "src/b.ts": "" }), ["check sound"]);
+  });
+
+  it("runs a check that uses the object it is exported in", async () => {
+    const own = { ...todo(), word: "TODO", check(this: { word: string }, file: { text: string }) { return file.text.includes(this.word) ? [{ line: 1, message: "found" }] : []; } };
+    assert.match((await reasonOf(world(BAD, [own]))) ?? "", /src\/a\.ts:1 found/);
+  });
+});
+
+describe("answerWithin", () => {
+  it("gives no answer once the limit has passed on a check that never returns", { timeout: 10_000 }, async () => {
+    assert.equal(await answerWithin(new Worker("while (true);", { eval: true }), 100), null);
+  });
+
+  it("gives no answer when the thread ends without one", { timeout: 10_000 }, async () => {
+    assert.equal(await answerWithin(new Worker("process.exit(0)", { eval: true }), 60_000), null);
+  });
 });
 
 describe("check-gate.ts", () => {
   it("holds the coder in a real repository for the violating file alone, not for an ignored file, a symlink or a deleted file", () => {
     const dir = tempDir(true);
     try {
-      const check = `export default { why: "a todo is lost", files: ["src/*.ts"], bad: [], good: [], known: {}, check: (file: { text: string }) => file.text.includes("TODO") ? [{ line: 1, message: "todo left" }] : [] };\n`;
+      const fields = `why: "a todo is lost", files: ["src/*.ts"], bad: [{ path: "src/a.ts", text: "TODO" }], good: [{ path: "src/a.ts", text: "" }], known: {}`;
+      const check = `console.log("noise");\nawait new Promise((done) => setTimeout(done, 20));\nexport default { ${fields}, check: (file: { text: string }) => file.text.includes("TODO") ? [{ line: 1, message: "todo left" }] : [] };\n`;
       writeFiles(dir, {
         ".gitignore": "src/ignored.ts\n.temp/\n",
         ".claude/checks/run.test.mts": "",
         ".claude/checks/no-todo.mts": check,
+        ".claude/checks/broken.mts": "export default {",
+        ".claude/checks/exits.mts": `process.exit(1);\nexport default { ${fields}, check: () => [] };\n`,
+        ".claude/checks/late-error.mts": `Promise.reject(new Error("late"));\nexport default { ${fields}, check: () => [] };\n`,
         "src/deleted.ts": "// TODO\n",
         "outside.txt": "// TODO\n",
       });
@@ -241,7 +313,7 @@ describe("check-gate.ts", () => {
       const { decision, reason } = JSON.parse(done.stdout);
       assert.equal(decision, "block");
       assert.match(reason, /src\/bad\.ts:1 todo left/);
-      assert.doesNotMatch(reason, /ignored|link|deleted/);
+      assert.doesNotMatch(reason, /ignored|link|deleted|broken/);
     } finally {
       removeDir(dir);
     }

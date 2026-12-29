@@ -53,7 +53,7 @@
         2
       ],
       "extra": [],
-      "sha": null,
+      "sha": "4898b265f018916f0003cad576ef9a96a24d619f",
       "fix": null,
       "previous": null,
       "report": "review/T3-2.md",
@@ -65,11 +65,11 @@
       ]
     },
     "4": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 0,
+      "seq": 4,
       "open": null,
       "after": [
         1,
@@ -78,11 +78,16 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T4-1.md",
+      "previous": "fix/T4-1.md",
+      "report": "review/T4-4.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | what `agrees` means for the hook's `timeout` | both are 30 s: `LIMIT_MS` in check-gate.ts, counted from the start of the process, and `timeout` 30 in hooks.json, already there; whichever fires first, the agent passes",
+        "- decision | a check whose `bad` or `good` examples prove it wrong | not skipped: its fields are sound, and the hook does not run the examples, only the runner does",
+        "- review | Critical by kind | DoD 1, Test 1",
+        "- review | sent | an earlier review found a Critical"
+      ]
     },
     "5": {
       "state": "todo",
@@ -248,5 +253,15 @@
     "end": []
   },
   "before": [],
-  "started": "2026-12-29T14:47:08.222Z"
+  "started": "2026-12-29T14:47:08.222Z",
+  "findings": [
+    {
+      "review": "T4",
+      "text": "- Critical | viber/hooks/scripts/lib/check-gate.ts:103 | DoD.1 | A check whose load never settles or ends the thread is not skipped: it switches off every other check. Run through check-gate.sh with a violated sound check beside `faulty.mts`: a missing import and a wrong export both gave `{\"decision\":\"block\",...}`, while `await new Promise(() => {}); export default {...}` and `process.exit(1); export default {};` both gave no output, at once (0 s, not the 30 s limit). `soundChecks` awaits all loads together (`await Promise.all(ids.map(async (id) => io.importCheck(root, id)...catch(() => null)))`), so one pending import empties the worker's event loop and `worker.once(\"exit\", () => settle(null))` lets the coder pass; the same exit follows a `process.exit` in a check, at load or in `check()` | Give each load its own bound well under 30 s, a timer that keeps the worker alive and yields null for that check, and make `process.exit` throw in the worker branch of check-gate.ts so that check is skipped as one that throws; cover the pending load by a composite test with an `importCheck` that never settles"
+    },
+    {
+      "review": "T4",
+      "text": "- Critical | tests/hooks/scripts/lib/check-gate.test.ts:311 | Test | The endless part of the integration test repeats a case a composite test of the diff proves: `endless.mts` with `answerWithin(worker, 1_000)` equal to null is the case of \"gives no answer once the limit has passed on a check that never returns\" (`new Worker(\"while (true);\", { eval: true }), 100`). It builds its own worker and limit, so it never runs the entry's `LIMIT_MS` path, and null also comes from a worker that fails (`worker.once(\"error\", () => settle(null))`) or is merely slow; the spawn above it already proves the wiring of the entry | Remove the `endless.mts` block (the `writeFiles`, `entry`, `worker` and last assert) and make the test synchronous again"
+    }
+  ]
 }

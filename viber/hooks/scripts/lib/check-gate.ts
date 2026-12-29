@@ -1,10 +1,12 @@
 /*
  * check-gate.ts - the core of the SubagentStop hook: whether a coder that
- * ends its work is held for the checks its files violate, and the reason it is
- * handed. The contract lives in the header of ../check-gate.ts.
+ * ends its work is held for the checks its files violate, the reason it is
+ * handed, and the time limit on finding that out. The contract lives in the
+ * header of ../check-gate.ts.
  */
 
-import { matches, newViolations, withOutdated, type FileViolations, type HostCheck, type Outdated } from "../../../scripts/lib/checks.ts";
+import type { Worker } from "node:worker_threads";
+import { hostCheck, matches, newViolations, withOutdated, type FileViolations, type HostCheck, type Outdated } from "../../../scripts/lib/checks.ts";
 import { agentRecordFile, isAbsolutePath, normalPath, relativeTo } from "../../../scripts/lib/session-record.ts";
 import { rootAbove } from "./write-record.ts";
 
@@ -20,7 +22,10 @@ export interface GateIo {
   hasRunner(root: string): boolean;
   /** The files the runner looks at, repo-relative: those git does not ignore. */
   checkedFiles(root: string): string[];
-  loadChecks(root: string): Promise<HostCheck[]>;
+  /** The ids of the checks of the repository. */
+  checkIds(root: string): string[];
+  /** What the file of a check exports by default; rejects when the file does not load. */
+  importCheck(root: string, id: string): Promise<unknown>;
 }
 
 /** The violations of one check in the files of the agent. */
@@ -97,8 +102,26 @@ function reportedChecks(input: Record<string, unknown>, io: GateIo): Set<string>
   return new Set(withOutdated([], [...named, text(input.last_assistant_message)].join("\n")).map((each) => each.check));
 }
 
-/** The violations of the checks in the files the agent's record names, the `reported` checks skipped. */
-async function violatedChecks(root: string, record: string, reported: Set<string>, io: GateIo): Promise<CheckViolations[]> {
+/** How long the file of one check may take to load: well under the limit of the hook, so one that never loads leaves time for the others. */
+const LOAD_LIMIT_MS = 5_000;
+
+/** The value of the promise; rejects after `limitMs`. The timer keeps the thread alive: one with nothing but pending promises ends. */
+function within<T>(promise: Promise<T>, limitMs: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no answer in ${limitMs} ms`)), limitMs);
+    promise.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+/** The checks of the repository but the `reported` ones and those that do not load in time or break their contract. */
+async function soundChecks(root: string, reported: Set<string>, io: GateIo, loadLimitMs: number): Promise<HostCheck[]> {
+  const ids = io.checkIds(root).filter((id) => !reported.has(id));
+  const loaded = await Promise.all(ids.map(async (id) => within(io.importCheck(root, id), loadLimitMs).then((exported) => hostCheck(id, exported)).catch(() => null)));
+  return loaded.filter((check) => check !== null);
+}
+
+/** The violations of the checks in the files the agent's record names, the `reported` checks and the faulty ones skipped. */
+async function violatedChecks(root: string, record: string, reported: Set<string>, io: GateIo, loadLimitMs: number): Promise<CheckViolations[]> {
   // The record holds real paths, while the cwd may lead through a link.
   const top = io.real(root) ?? root;
   const written = new Set((io.text(record) ?? "").split(/\r?\n/).flatMap((line) => relativeTo(top, line) ?? []));
@@ -107,13 +130,18 @@ async function violatedChecks(root: string, record: string, reported: Set<string
   if (paths.length === 0) return [];
   const texts = new Map<string, string | null>();
   const violated: CheckViolations[] = [];
-  for (const check of (await io.loadChecks(root)).filter((each) => !reported.has(each.id))) {
+  for (const check of await soundChecks(root, reported, io, loadLimitMs)) {
     const files: FileViolations[] = [];
-    for (const path of paths.filter((each) => matches(check, each))) {
-      if (!texts.has(path)) texts.set(path, io.text(`${root}/${path}`));
-      const content = texts.get(path) ?? null;
-      const found = content === null ? null : newViolations(check, { path, text: content });
-      if (found !== null) files.push(found);
+    try {
+      for (const path of paths.filter((each) => matches(check, each))) {
+        if (!texts.has(path)) texts.set(path, io.text(`${root}/${path}`));
+        const content = texts.get(path) ?? null;
+        const found = content === null ? null : newViolations(check, { path, text: content });
+        if (found !== null) files.push(found);
+      }
+    } catch {
+      // A faulty check, what it found in other files included: the final test run reports it.
+      continue;
     }
     if (files.length > 0) violated.push({ check, files });
   }
@@ -121,7 +149,7 @@ async function violatedChecks(root: string, record: string, reported: Set<string
 }
 
 /** The answer to the raw payload: the block decision that holds the coder, null when the agent may finish, on any error too. */
-export async function gateAnswer(raw: string, projectDir: string, io: GateIo): Promise<string | null> {
+export async function gateAnswer(raw: string, projectDir: string, io: GateIo, loadLimitMs = LOAD_LIMIT_MS): Promise<string | null> {
   try {
     const input = JSON.parse(raw) as Record<string, unknown>;
     if (!CODER.test(text(input.agent_type)) || input.stop_hook_active === true || !isDone(text(input.last_assistant_message))) return null;
@@ -131,9 +159,29 @@ export async function gateAnswer(raw: string, projectDir: string, io: GateIo): P
     if (root === null || !io.hasRunner(root)) return null;
     const record = agentRecordFile(root, text(input.session_id), text(input.agent_id));
     if (record === null) return null;
-    const violated = await violatedChecks(root, record, reportedChecks(input, io), io);
+    const violated = await violatedChecks(root, record, reportedChecks(input, io), io, loadLimitMs);
     return violated.length === 0 ? null : JSON.stringify({ decision: "block", reason: holdReason(violated) });
   } catch {
     return null;
   }
+}
+
+/**
+ * The answer the worker posts, null when it has none after `limitMs` or dies
+ * without one. The checks run in the worker: one that never returns blocks the
+ * thread it runs on, so the clock is on this one.
+ */
+export function answerWithin(worker: Worker, limitMs: number): Promise<string | null> {
+  return new Promise((resolve) => {
+    const settle = (answer: string | null): void => {
+      clearTimeout(timer);
+      resolve(answer);
+      // Ends an endless check, and one that left a timer or a handle open.
+      void worker.terminate();
+    };
+    const timer = setTimeout(() => settle(null), limitMs);
+    worker.once("message", settle);
+    worker.once("error", () => settle(null));
+    worker.once("exit", () => settle(null));
+  });
 }
