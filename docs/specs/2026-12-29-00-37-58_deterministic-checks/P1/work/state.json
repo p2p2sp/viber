@@ -230,7 +230,7 @@
         9
       ],
       "extra": [],
-      "sha": null,
+      "sha": "769d5ef9be2f0752ce9125f63ca1ebe2ab4a4399",
       "fix": "fix/T10-1.md",
       "previous": "fix/T10-1.md",
       "report": "review/T10-4.md",
@@ -242,11 +242,11 @@
       ]
     },
     "11": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         6,
@@ -258,9 +258,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T11-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | how the implementor skill hands over the checks the plan names (R33.1), Direct having no plan file | one optional argument of `done`, `checks=<paths>`, full paths joined with commas; `start` keeps its form",
+        "- decision | a dirty check neither the session record nor `FILES:` attributes to a coder | restored like any other, as in the Full and Simple flows; END names it",
+        "- decision | a check git refused to restore | as in the other flows: left in the tree, named in END, never handed to the commit skill"
+      ]
     },
     "12": {
       "state": "done",

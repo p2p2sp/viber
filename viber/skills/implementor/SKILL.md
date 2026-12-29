@@ -45,7 +45,7 @@ After the last stage returned `DONE`:
 
 ```
 "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" start "${CLAUDE_SESSION_ID}"
-"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" done "<FILES>" ["BLOCKED"] ["<issue>" ...]
+"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" done "<FILES>" ["BLOCKED"] ["checks=<paths>"] ["<issue>" ...]
 "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" committed
 ```
 
@@ -54,7 +54,8 @@ After the last stage returned `DONE`:
 - `start` opens the record of the files this session's agents write, `END` closes it: `done` hands `viber:commit` only the paths it holds or a `FILES:` value names, and `END` names the rest as written by no agent of this run.
 - `<FILES>`: the `FILES:` value of every return of this build, joined with commas; an empty `""` when no return named a file and a word follows.
 - `"BLOCKED"`: only when a stage or the final test run returned `BLOCKED` twice (Stages step 3), right after `<FILES>`; otherwise leave it out.
-- `"<issue>"`: each issue the built change is to resolve, as `#<n>` or the issue's link, in the order of the conversation, one argument each, after `"BLOCKED"` when that is there. An issue the conversation mentions only as context is left out; with none, no issue argument.
+- `"checks=<paths>"`: the files under `.claude/checks/` the conversation settled to create, change or delete, each by its full repo-relative path, joined with commas in this one argument; leave it out when it named none. `done` puts every other check the build changed back to HEAD, and `END` names it: never add a check only a coder return names.
+- `"<issue>"`: each issue the built change is to resolve, as `#<n>` or the issue's link, in the order of the conversation, one argument each, after `"BLOCKED"` and `"checks=<paths>"` when they are there. An issue the conversation mentions only as context is left out; with none, no issue argument.
 - Exit 2: show the user its stderr line, run no further call, and say the change is left uncommitted.
 
 ## Task list

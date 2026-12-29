@@ -1,0 +1,268 @@
+diff --git a/tests/skills/implementor/scripts/lib/direct-run.test.ts b/tests/skills/implementor/scripts/lib/direct-run.test.ts
+index ce99cab5..9e394011 100644
+--- a/tests/skills/implementor/scripts/lib/direct-run.test.ts
++++ b/tests/skills/implementor/scripts/lib/direct-run.test.ts
+@@ -1,7 +1,7 @@
+ /*
+  * runDirect: the files kept as the user's at start, the paths handed to the
+  * commit skill (only those the session record holds or a FILES value names),
+- * the record opened and closed, the END lines of a commit made, not made and
++ * the record opened and closed, the checks put back to HEAD, the END lines of a commit made, not made and
+  * not needed, and a project with no git repository.
+  */
+ 
+@@ -110,6 +110,68 @@ describe("runDirect", () => {
+     assert.equal(runDirect([], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).exit, 2);
+   });
+ 
++  describe("the build's changes to checks", () => {
++    const C = ".claude/checks";
++    const EDITED = `${C}/edited.mts`;
++    const NEW = `${C}/new.mts`;
++    const RESTORED = `Changes of a coder to checks restored to HEAD: ${EDITED}, ${NEW}.`;
++
++    /** A started build whose coder changed src/a.ts, a check HEAD holds and a new one. */
++    function built(before: string[] = []) {
++      const each = run();
++      const { fs, git, call } = each;
++      git.dirtyPaths = [...before];
++      git.heads.set(EDITED, 1);
++      // As git does: a file HEAD holds is no longer dirty, one it lacks is gone.
++      git.restore = (_root, paths) => {
++        if (!git.restoreOk) return false;
++        git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.includes(path));
++        for (const path of paths) if (git.sizeAtHead(ROOT, path) === null) fs.remove(`${ROOT}/${path}`);
++        return true;
++      };
++      call("start", "rec");
++      const written = ["src/a.ts", EDITED, NEW];
++      for (const path of written) fs.writeText(`${ROOT}/${path}`, "x");
++      git.dirtyPaths = [...new Set([...git.dirtyPaths, ...written])];
++      return each;
++    }
++
++    it("done puts them back to HEAD, a new one removed, hands over none, and committed names each", () => {
++      const { fs, git, call } = built();
++      assert.equal(call("done", `src/a.ts, ${C}`).stdout, "SKILL: viber:commit\nsrc/a.ts\n");
++      assert.deepEqual(git.dirtyPaths, ["src/a.ts"]);
++      assert.equal(fs.exists(`${ROOT}/${NEW}`), false);
++      git.dirtyPaths = [];
++      git.head = () => "1111111aaaa";
++      assert.equal(call("committed").stdout, `END\nBuild time: 0 s.\n${RESTORED}\nThe change is committed: 1111111.\n`);
++    });
++
++    it("done with nothing else to commit names them in its own END", () => {
++      const { git, call } = built();
++      git.dirtyPaths = [EDITED, NEW];
++      assert.equal(call("done", `${EDITED}, ${NEW}`, "BLOCKED").stdout, `END\nBuild time: 0 s.\n${RESTORED}\nNothing to commit.\n`);
++    });
++
++    it("the checks handed over as named by the plan are left and committed", () => {
++      const { git, call } = built();
++      assert.equal(call("done", `src/a.ts, ${EDITED}, ${NEW}`, "BLOCKED", `checks=./${EDITED}, ${ROOT}/${NEW}`, "#12").stdout, `SKILL: viber:commit\nsrc/a.ts ${EDITED} ${NEW}\n`);
++      assert.deepEqual(git.dirtyPaths, ["src/a.ts", EDITED, NEW]);
++    });
++
++    it("a check that differed from HEAD at start is left, and not committed", () => {
++      const { git, call } = built([EDITED]);
++      assert.equal(call("done", `src/a.ts, ${EDITED}`).stdout, "SKILL: viber:commit\nsrc/a.ts\n");
++      assert.deepEqual(git.dirtyPaths, [EDITED, "src/a.ts"]);
++    });
++
++    it("one git cannot restore is not handed over, and END names it", () => {
++      const { git, call } = built();
++      git.restoreOk = false;
++      assert.equal(call("done", `src/a.ts, ${EDITED}, ${NEW}`).stdout, "SKILL: viber:commit\nsrc/a.ts\n");
++      assert.ok(call("committed").stdout.includes(`\nChanges of a coder to checks git could not restore: ${EDITED}, ${NEW}.\n`));
++    });
++  });
++
+   describe("the pull request hint", () => {
+     const BRANCH = "feature/12-login";
+     const COMMIT_LINE = "SKILL: viber:commit\nsrc/a.ts\n";
+diff --git a/viber/CLAUDE.simple.md b/viber/CLAUDE.simple.md
+index 3d678ebe..e9f03664 100644
+--- a/viber/CLAUDE.simple.md
++++ b/viber/CLAUDE.simple.md
+@@ -7,6 +7,6 @@
+ - `DEVIATION:`: `simple-coder`, implementor skill, `memory-writer`; `deviations:` also `finalizer`, `simple-run.ts`.
+ - `plan:`, `report:`, `VERDICT:`, `REVIEW:`, the findings' shape: simple-plan skill, `simple-reviewer`. The skill reads that report, so its content is a contract too.
+ - The final test run also runs all checks when their runner is installed: asked for by `TEST_RUN_GOAL`, which names the condition, so no script looks for the runner. The lint of the changed files likewise: it depends only on the lint command of the root `CLAUDE.md`.
+-- A coder's changes under `.claude/checks/` go back to HEAD on its return, bar a file of `before` or one the plan names by its full path: `scripts/lib/checks.ts` (exempt test, notes, END sentences), `simple-run.ts`, header of `simple.ts`.
++- A coder's changes under `.claude/checks/` go back to HEAD (Simple: on its return, Direct: on `done`), bar a file of `before` or one the plan names by its full path (Direct: the `checks=` argument the implementor skill hands over), and END names each: `scripts/lib/checks.ts` (exempt test, notes, END sentences), `simple-run.ts`, header of `simple.ts`, `direct-run.ts`, header of `direct.ts`, implementor skill.
+ - A rule of the final test run or a judged failure kind holds in `simple-coder` as in `final-tester` and `task-coder`.
+ - In the Direct flow no script reads the coder's `JUDGED` lines: the implementor skill words them as `resultSentences` (`final-test-run.ts`) does.
+diff --git a/viber/skills/implementor/SKILL.md b/viber/skills/implementor/SKILL.md
+index 6bb11116..bc2a1c58 100644
+--- a/viber/skills/implementor/SKILL.md
++++ b/viber/skills/implementor/SKILL.md
+@@ -45,7 +45,7 @@ After the last stage returned `DONE`:
+ 
+ ```
+ "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" start "${CLAUDE_SESSION_ID}"
+-"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" done "<FILES>" ["BLOCKED"] ["<issue>" ...]
++"${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" done "<FILES>" ["BLOCKED"] ["checks=<paths>"] ["<issue>" ...]
+ "${CLAUDE_SKILL_DIR}/scripts/direct.sh" "<session-id>" committed
+ ```
+ 
+@@ -54,7 +54,8 @@ After the last stage returned `DONE`:
+ - `start` opens the record of the files this session's agents write, `END` closes it: `done` hands `viber:commit` only the paths it holds or a `FILES:` value names, and `END` names the rest as written by no agent of this run.
+ - `<FILES>`: the `FILES:` value of every return of this build, joined with commas; an empty `""` when no return named a file and a word follows.
+ - `"BLOCKED"`: only when a stage or the final test run returned `BLOCKED` twice (Stages step 3), right after `<FILES>`; otherwise leave it out.
+-- `"<issue>"`: each issue the built change is to resolve, as `#<n>` or the issue's link, in the order of the conversation, one argument each, after `"BLOCKED"` when that is there. An issue the conversation mentions only as context is left out; with none, no issue argument.
++- `"checks=<paths>"`: the files under `.claude/checks/` the conversation settled to create, change or delete, each by its full repo-relative path, joined with commas in this one argument; leave it out when it named none. `done` puts every other check the build changed back to HEAD, and `END` names it: never add a check only a coder return names.
++- `"<issue>"`: each issue the built change is to resolve, as `#<n>` or the issue's link, in the order of the conversation, one argument each, after `"BLOCKED"` and `"checks=<paths>"` when they are there. An issue the conversation mentions only as context is left out; with none, no issue argument.
+ - Exit 2: show the user its stderr line, run no further call, and say the change is left uncommitted.
+ 
+ ## Task list
+diff --git a/viber/skills/implementor/scripts/direct.ts b/viber/skills/implementor/scripts/direct.ts
+index 620a8d63..88b11281 100644
+--- a/viber/skills/implementor/scripts/direct.ts
++++ b/viber/skills/implementor/scripts/direct.ts
+@@ -1,7 +1,7 @@
+ /*
+- * direct.ts - closes a build of the direct flow: hands the commit skill the
+- * change and names what the build left uncommitted. The entry holds no logic:
+- * lib/direct-run.ts does all of it.
++ * direct.ts - closes a build of the direct flow: restores the checks it
++ * changed, hands the commit skill the change and names what the build left
++ * uncommitted. The entry holds no logic: lib/direct-run.ts does all of it.
+  *
+  * It exists because what a build left in the work tree is a fact of git, not
+  * of the coders' returns: which files are the user's own, which the build's
+@@ -9,7 +9,7 @@
+  *
+  * Contract:
+  *   argv   : <session-id> start <record-id>
+- *            <session-id> done [<FILES> [BLOCKED] [<issue>...]]
++ *            <session-id> done [<FILES> [BLOCKED] [checks=<paths>] [<issue>...]]
+  *            <session-id> committed
+  *            every argument double-quoted by the caller.
+  *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
+@@ -29,6 +29,12 @@
+  *                           is reported): a dispatch returned `BLOCKED` twice,
+  *                           so the build did not finish. The change is committed
+  *                           all the same, and `END` has no hint.
++ *            checks=<paths> : one argument, after <FILES> (empty when no path
++ *                           is reported): the files under .claude/checks/ the
++ *                           plan (what the conversation settled) names, by
++ *                           full path, separated by commas, read as <FILES>
++ *                           is. A directory or a glob names none. Left out
++ *                           when the plan names none.
+  *            <issue>      : each issue the built change is to resolve, in the
+  *                           order of the conversation: `#<n>` or a link
+  *                           `https://github.com/<owner>/<repo>/issues/<n>`;
+@@ -51,10 +57,17 @@
+  *            <dir>/state.json : `before` (the repo-relative paths that differed
+  *                      from HEAD at `start`: the user's own files), the
+  *                      reported paths, `record` (<record-id>), the recorded
+- *                      paths at `done`, the paths handed to the commit skill,
+- *                      HEAD at that moment and `started` (the time of `start`).
++ *                      paths at `done`, `checks` (a note per check restored),
++ *                      the paths handed to the commit skill, HEAD at that
++ *                      moment and `started` (the time of `start`).
+  *            <root>/.temp/viber/records/<record-id> : the record, written
+  *                      empty by `start`, removed by every call printing `END`.
++ *            .claude/checks/ : `done` restores every file there that differs
++ *                      from HEAD to it, a new one removed, whoever changed it,
++ *                      before it reads the change to commit. Left as they are:
++ *                      a file of `before` and one `checks=` names. One git
++ *                      cannot restore stays in the tree and is never handed to
++ *                      the commit skill.
+  *            git    : nothing: the commit skill commits.
+  *   stdout : `start`: the line `STARTED`.
+  *            `done` with a path to commit:
+@@ -62,13 +75,17 @@
+  *              <one line: the arguments of the skill, verbatim>
+  *            its line: the run's paths, separated by spaces: every path that
+  *            differs from HEAD, is none of `before`, and the record holds or
+- *            <FILES> names. A path holding a blank, a comma or an apostrophe
+- *            is left out: the commit skill cannot read it in a list. Every
+- *            other path stays in the tree, untouched.
++ *            <FILES> names, and is no check git could not restore. A path
++ *            holding a blank, a comma or an apostrophe is left out: the commit
++ *            skill cannot read it in a list. Every other path stays in the
++ *            tree, untouched.
+  *            Any other call: `END` followed by plain lines the caller shows the
+  *            user, each path as it is, in this order:
+  *              `Build time: [<h> h ][<m> min ]<s> s.`, from `start` to this
+  *              call;
++ *              `Changes of a coder to checks restored to HEAD: <paths>.` and
++ *              `Changes of a coder to checks git could not restore: <paths>.`,
++ *              each only with a path;
+  *              one of `The change is committed: <short sha>.` (`committed`,
+  *              HEAD moved since `done`), `The change is not committed.`
+  *              (`committed`, HEAD did not move), `Nothing to commit.` (`done`
+diff --git a/viber/skills/implementor/scripts/lib/direct-run.ts b/viber/skills/implementor/scripts/lib/direct-run.ts
+index 55978942..e6ff78e0 100644
+--- a/viber/skills/implementor/scripts/lib/direct-run.ts
++++ b/viber/skills/implementor/scripts/lib/direct-run.ts
+@@ -1,11 +1,12 @@
+ /*
+  * direct-run.ts - one call of direct.ts: keeps what differed from HEAD before
+- * the build, opens and closes the session's record of written files, hands the
+- * commit skill the change the build's agents left and names what the build
+- * left uncommitted. The contract lives in the header of
+- * ../direct.ts.
++ * the build, opens and closes the session's record of written files, puts the
++ * checks the build changed back to HEAD, hands the commit skill the change the
++ * build's agents left and names what the build left uncommitted. The contract
++ * lives in the header of ../direct.ts.
+  */
+ 
++import { CHECKS_DIR, isGuarded, restoreNotes, restoreSentences, restoreToHead } from "../../../../scripts/lib/checks.ts";
+ import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
+ import type { Tree } from "../../../planner/scripts/lib/ports.ts";
+ import { changePaths, commitLine, leftLines, pathsOf, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+@@ -14,7 +15,7 @@ import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
+ import { buildTimeLine } from "../../../spec-implementor/scripts/lib/build-state.ts";
+ import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
+ 
+-const USAGE = ["usage: direct.sh <session-id> start <record-id>", "       direct.sh <session-id> done [<FILES> [BLOCKED] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
++const USAGE = ["usage: direct.sh <session-id> start <record-id>", "       direct.sh <session-id> done [<FILES> [BLOCKED] [checks=<paths>] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
+ 
+ export interface Result {
+   stdout: string;
+@@ -48,11 +49,16 @@ interface State {
+   blocked?: boolean;
+   /** The issues `done` was handed, in the order handed over. */
+   issues?: string[];
++  /** The restore notes of `done` (restoreNotes), each once; END words them. Absent before `done`. */
++  checks?: string[];
+ }
+ 
+ /** One issue as `done` takes it: `#<n>` or a link to a GitHub issue. */
+ const ISSUE = /^(#\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+)$/;
+ 
++/** The argument of `done` holding the checks the plan names. */
++const NAMED = "checks=";
++
+ const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exit: 2 });
+ const print = (...out: string[]): Result => ({ stdout: `${out.join("\n")}\n`, stderr: "", exit: 0 });
+ 
+@@ -102,7 +108,8 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result
+   const end = (made: string): Result => {
+     close();
+     const own = [...state.reported, ...(state.recorded ?? [])];
+-    return print("END", ...time, made, ...leftLines(dirty(), before, own, state.paths, "written by no agent of this run"), ...hint());
++    const checks = restoreSentences(state.checks ?? [], runDirty(git.dirty(root, [CHECKS_DIR])));
++    return print("END", ...time, ...checks, made, ...leftLines(dirty(), before, own, state.paths, "written by no agent of this run"), ...hint());
+   };
+ 
+   if (word === "committed") return end(state.paths.length === 0 ? "Nothing to commit." : commitLine("The change is", state.head, git.head(root)));
+@@ -111,8 +118,13 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result
+   state.blocked = rest.includes("BLOCKED");
+   state.issues = rest.filter((arg) => ISSUE.test(arg));
+   state.recorded = state.record === undefined ? [] : recordedPaths(fs, root, state.record);
+-  // Only the paths of the run's agents: the hook recorded it or a FILES: value names it.
+-  state.paths = changePaths(dirty(), before, [...state.reported, ...state.recorded]);
++  // Before the change is read: a restored check no longer differs from HEAD, so it is in no commit.
++  const named = argv.slice(2).filter((arg) => arg.startsWith(NAMED)).map((arg) => arg.slice(NAMED.length));
++  const exempt = [...before, ...pathsOf(root, named.join(","))];
++  // A second `done` of one build keeps the notes of the first.
++  state.checks = [...new Set([...(state.checks ?? []), ...restoreNotes(restoreToHead(git, root, exempt))])];
++  // Only the paths of the run's agents: the hook recorded it or a FILES: value names it. Never a check git could not restore.
++  state.paths = changePaths(dirty(), before, [...state.reported, ...state.recorded]).filter((path) => !isGuarded(path, exempt));
+   state.head = git.head(root) ?? "";
+   if (!save(state)) return unsaved();
+   return state.paths.length === 0 ? end("Nothing to commit.") : print("SKILL: viber:commit", state.paths.join(" "));

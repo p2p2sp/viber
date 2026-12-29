@@ -11,8 +11,8 @@
 - T7 - Have the memory skill write a lint command into the root: done f598526
 - T8 - Lint the changed files in the final test run: done 467e465
 - T9 - Restore a coder's changes to checks in the Full flow: done 8a026ff
-- T10 - Restore a coder's changes to checks in the Simple flow: done
-- T11 - Restore a coder's changes to checks in the Direct flow: todo
+- T10 - Restore a coder's changes to checks in the Simple flow: done 769d5ef
+- T11 - Restore a coder's changes to checks in the Direct flow: done
 - T12 - Report an outdated check in the Full flow: done 0801f85
 - T13 - Report an outdated check in the Simple flow: todo
 - T14 - Report an outdated check in the Direct flow: todo
@@ -85,6 +85,12 @@
 - decision | what "the plan names explicitly" (R33.1) means in a Simple plan, where a stage has a `Files:` line only when its files were settled | the check's full path in any `Files:` line or anywhere in the plan's text; a glob, a directory or a bare file name exempts nothing. A fact that names a check only in passing exempts it too
 - decision | a check git refused to restore | as in the Full flow: noted, named in END, in no commit of a coder step, the run goes on; neither restore line is a gap that ends END on `/viber:intent`
 - review | Critical by kind | DoD 1
+
+### T11
+
+- decision | how the implementor skill hands over the checks the plan names (R33.1), Direct having no plan file | one optional argument of `done`, `checks=<paths>`, full paths joined with commas; `start` keeps its form
+- decision | a dirty check neither the session record nor `FILES:` attributes to a coder | restored like any other, as in the Full and Simple flows; END names it
+- decision | a check git refused to restore | as in the other flows: left in the tree, named in END, never handed to the commit skill
 
 ### T12
 

@@ -1,7 +1,7 @@
 /*
  * runDirect: the files kept as the user's at start, the paths handed to the
  * commit skill (only those the session record holds or a FILES value names),
- * the record opened and closed, the END lines of a commit made, not made and
+ * the record opened and closed, the checks put back to HEAD, the END lines of a commit made, not made and
  * not needed, and a project with no git repository.
  */
 
@@ -108,6 +108,68 @@ describe("runDirect", () => {
     // Changed on purpose: a build that could not finish is closed by `done` too, so its files are committed.
     assert.equal(call("stopped").exit, 2);
     assert.equal(runDirect([], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] } }).exit, 2);
+  });
+
+  describe("the build's changes to checks", () => {
+    const C = ".claude/checks";
+    const EDITED = `${C}/edited.mts`;
+    const NEW = `${C}/new.mts`;
+    const RESTORED = `Changes of a coder to checks restored to HEAD: ${EDITED}, ${NEW}.`;
+
+    /** A started build whose coder changed src/a.ts, a check HEAD holds and a new one. */
+    function built(before: string[] = []) {
+      const each = run();
+      const { fs, git, call } = each;
+      git.dirtyPaths = [...before];
+      git.heads.set(EDITED, 1);
+      // As git does: a file HEAD holds is no longer dirty, one it lacks is gone.
+      git.restore = (_root, paths) => {
+        if (!git.restoreOk) return false;
+        git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.includes(path));
+        for (const path of paths) if (git.sizeAtHead(ROOT, path) === null) fs.remove(`${ROOT}/${path}`);
+        return true;
+      };
+      call("start", "rec");
+      const written = ["src/a.ts", EDITED, NEW];
+      for (const path of written) fs.writeText(`${ROOT}/${path}`, "x");
+      git.dirtyPaths = [...new Set([...git.dirtyPaths, ...written])];
+      return each;
+    }
+
+    it("done puts them back to HEAD, a new one removed, hands over none, and committed names each", () => {
+      const { fs, git, call } = built();
+      assert.equal(call("done", `src/a.ts, ${C}`).stdout, "SKILL: viber:commit\nsrc/a.ts\n");
+      assert.deepEqual(git.dirtyPaths, ["src/a.ts"]);
+      assert.equal(fs.exists(`${ROOT}/${NEW}`), false);
+      git.dirtyPaths = [];
+      git.head = () => "1111111aaaa";
+      assert.equal(call("committed").stdout, `END\nBuild time: 0 s.\n${RESTORED}\nThe change is committed: 1111111.\n`);
+    });
+
+    it("done with nothing else to commit names them in its own END", () => {
+      const { git, call } = built();
+      git.dirtyPaths = [EDITED, NEW];
+      assert.equal(call("done", `${EDITED}, ${NEW}`, "BLOCKED").stdout, `END\nBuild time: 0 s.\n${RESTORED}\nNothing to commit.\n`);
+    });
+
+    it("the checks handed over as named by the plan are left and committed", () => {
+      const { git, call } = built();
+      assert.equal(call("done", `src/a.ts, ${EDITED}, ${NEW}`, "BLOCKED", `checks=./${EDITED}, ${ROOT}/${NEW}`, "#12").stdout, `SKILL: viber:commit\nsrc/a.ts ${EDITED} ${NEW}\n`);
+      assert.deepEqual(git.dirtyPaths, ["src/a.ts", EDITED, NEW]);
+    });
+
+    it("a check that differed from HEAD at start is left, and not committed", () => {
+      const { git, call } = built([EDITED]);
+      assert.equal(call("done", `src/a.ts, ${EDITED}`).stdout, "SKILL: viber:commit\nsrc/a.ts\n");
+      assert.deepEqual(git.dirtyPaths, [EDITED, "src/a.ts"]);
+    });
+
+    it("one git cannot restore is not handed over, and END names it", () => {
+      const { git, call } = built();
+      git.restoreOk = false;
+      assert.equal(call("done", `src/a.ts, ${EDITED}, ${NEW}`).stdout, "SKILL: viber:commit\nsrc/a.ts\n");
+      assert.ok(call("committed").stdout.includes(`\nChanges of a coder to checks git could not restore: ${EDITED}, ${NEW}.\n`));
+    });
   });
 
   describe("the pull request hint", () => {

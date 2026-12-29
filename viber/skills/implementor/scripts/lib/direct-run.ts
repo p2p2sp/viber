@@ -1,11 +1,12 @@
 /*
  * direct-run.ts - one call of direct.ts: keeps what differed from HEAD before
- * the build, opens and closes the session's record of written files, hands the
- * commit skill the change the build's agents left and names what the build
- * left uncommitted. The contract lives in the header of
- * ../direct.ts.
+ * the build, opens and closes the session's record of written files, puts the
+ * checks the build changed back to HEAD, hands the commit skill the change the
+ * build's agents left and names what the build left uncommitted. The contract
+ * lives in the header of ../direct.ts.
  */
 
+import { CHECKS_DIR, isGuarded, restoreNotes, restoreSentences, restoreToHead } from "../../../../scripts/lib/checks.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { changePaths, commitLine, leftLines, pathsOf, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
@@ -14,7 +15,7 @@ import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { buildTimeLine } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 
-const USAGE = ["usage: direct.sh <session-id> start <record-id>", "       direct.sh <session-id> done [<FILES> [BLOCKED] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
+const USAGE = ["usage: direct.sh <session-id> start <record-id>", "       direct.sh <session-id> done [<FILES> [BLOCKED] [checks=<paths>] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
 
 export interface Result {
   stdout: string;
@@ -48,10 +49,15 @@ interface State {
   blocked?: boolean;
   /** The issues `done` was handed, in the order handed over. */
   issues?: string[];
+  /** The restore notes of `done` (restoreNotes), each once; END words them. Absent before `done`. */
+  checks?: string[];
 }
 
 /** One issue as `done` takes it: `#<n>` or a link to a GitHub issue. */
 const ISSUE = /^(#\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+)$/;
+
+/** The argument of `done` holding the checks the plan names. */
+const NAMED = "checks=";
 
 const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exit: 2 });
 const print = (...out: string[]): Result => ({ stdout: `${out.join("\n")}\n`, stderr: "", exit: 0 });
@@ -102,7 +108,8 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   const end = (made: string): Result => {
     close();
     const own = [...state.reported, ...(state.recorded ?? [])];
-    return print("END", ...time, made, ...leftLines(dirty(), before, own, state.paths, "written by no agent of this run"), ...hint());
+    const checks = restoreSentences(state.checks ?? [], runDirty(git.dirty(root, [CHECKS_DIR])));
+    return print("END", ...time, ...checks, made, ...leftLines(dirty(), before, own, state.paths, "written by no agent of this run"), ...hint());
   };
 
   if (word === "committed") return end(state.paths.length === 0 ? "Nothing to commit." : commitLine("The change is", state.head, git.head(root)));
@@ -111,8 +118,13 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   state.blocked = rest.includes("BLOCKED");
   state.issues = rest.filter((arg) => ISSUE.test(arg));
   state.recorded = state.record === undefined ? [] : recordedPaths(fs, root, state.record);
-  // Only the paths of the run's agents: the hook recorded it or a FILES: value names it.
-  state.paths = changePaths(dirty(), before, [...state.reported, ...state.recorded]);
+  // Before the change is read: a restored check no longer differs from HEAD, so it is in no commit.
+  const named = argv.slice(2).filter((arg) => arg.startsWith(NAMED)).map((arg) => arg.slice(NAMED.length));
+  const exempt = [...before, ...pathsOf(root, named.join(","))];
+  // A second `done` of one build keeps the notes of the first.
+  state.checks = [...new Set([...(state.checks ?? []), ...restoreNotes(restoreToHead(git, root, exempt))])];
+  // Only the paths of the run's agents: the hook recorded it or a FILES: value names it. Never a check git could not restore.
+  state.paths = changePaths(dirty(), before, [...state.reported, ...state.recorded]).filter((path) => !isGuarded(path, exempt));
   state.head = git.head(root) ?? "";
   if (!save(state)) return unsaved();
   return state.paths.length === 0 ? end("Nothing to commit.") : print("SKILL: viber:commit", state.paths.join(" "));

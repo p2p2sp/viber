@@ -1,7 +1,7 @@
 /*
- * direct.ts - closes a build of the direct flow: hands the commit skill the
- * change and names what the build left uncommitted. The entry holds no logic:
- * lib/direct-run.ts does all of it.
+ * direct.ts - closes a build of the direct flow: restores the checks it
+ * changed, hands the commit skill the change and names what the build left
+ * uncommitted. The entry holds no logic: lib/direct-run.ts does all of it.
  *
  * It exists because what a build left in the work tree is a fact of git, not
  * of the coders' returns: which files are the user's own, which the build's
@@ -9,7 +9,7 @@
  *
  * Contract:
  *   argv   : <session-id> start <record-id>
- *            <session-id> done [<FILES> [BLOCKED] [<issue>...]]
+ *            <session-id> done [<FILES> [BLOCKED] [checks=<paths>] [<issue>...]]
  *            <session-id> committed
  *            every argument double-quoted by the caller.
  *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
@@ -29,6 +29,12 @@
  *                           is reported): a dispatch returned `BLOCKED` twice,
  *                           so the build did not finish. The change is committed
  *                           all the same, and `END` has no hint.
+ *            checks=<paths> : one argument, after <FILES> (empty when no path
+ *                           is reported): the files under .claude/checks/ the
+ *                           plan (what the conversation settled) names, by
+ *                           full path, separated by commas, read as <FILES>
+ *                           is. A directory or a glob names none. Left out
+ *                           when the plan names none.
  *            <issue>      : each issue the built change is to resolve, in the
  *                           order of the conversation: `#<n>` or a link
  *                           `https://github.com/<owner>/<repo>/issues/<n>`;
@@ -51,10 +57,17 @@
  *            <dir>/state.json : `before` (the repo-relative paths that differed
  *                      from HEAD at `start`: the user's own files), the
  *                      reported paths, `record` (<record-id>), the recorded
- *                      paths at `done`, the paths handed to the commit skill,
- *                      HEAD at that moment and `started` (the time of `start`).
+ *                      paths at `done`, `checks` (a note per check restored),
+ *                      the paths handed to the commit skill, HEAD at that
+ *                      moment and `started` (the time of `start`).
  *            <root>/.temp/viber/records/<record-id> : the record, written
  *                      empty by `start`, removed by every call printing `END`.
+ *            .claude/checks/ : `done` restores every file there that differs
+ *                      from HEAD to it, a new one removed, whoever changed it,
+ *                      before it reads the change to commit. Left as they are:
+ *                      a file of `before` and one `checks=` names. One git
+ *                      cannot restore stays in the tree and is never handed to
+ *                      the commit skill.
  *            git    : nothing: the commit skill commits.
  *   stdout : `start`: the line `STARTED`.
  *            `done` with a path to commit:
@@ -62,13 +75,17 @@
  *              <one line: the arguments of the skill, verbatim>
  *            its line: the run's paths, separated by spaces: every path that
  *            differs from HEAD, is none of `before`, and the record holds or
- *            <FILES> names. A path holding a blank, a comma or an apostrophe
- *            is left out: the commit skill cannot read it in a list. Every
- *            other path stays in the tree, untouched.
+ *            <FILES> names, and is no check git could not restore. A path
+ *            holding a blank, a comma or an apostrophe is left out: the commit
+ *            skill cannot read it in a list. Every other path stays in the
+ *            tree, untouched.
  *            Any other call: `END` followed by plain lines the caller shows the
  *            user, each path as it is, in this order:
  *              `Build time: [<h> h ][<m> min ]<s> s.`, from `start` to this
  *              call;
+ *              `Changes of a coder to checks restored to HEAD: <paths>.` and
+ *              `Changes of a coder to checks git could not restore: <paths>.`,
+ *              each only with a path;
  *              one of `The change is committed: <short sha>.` (`committed`,
  *              HEAD moved since `done`), `The change is not committed.`
  *              (`committed`, HEAD did not move), `Nothing to commit.` (`done`
