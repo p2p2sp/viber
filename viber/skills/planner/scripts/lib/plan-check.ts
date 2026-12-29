@@ -1,12 +1,13 @@
 /*
- * plan-check.ts - every rule a script can hold a plan draft to. Each break is
- * one `FIX:` line naming the task and what to change.
+ * plan-check.ts - every rule a script can hold the tasks of a plan draft to
+ * (plan-head.ts: what stands above them). Each break is one
+ * `FIX:` line naming the task and what to change.
  */
 
 import { blockers, fileEntries, globRegex, isIntegration, isPlaceholder, ownedFiles } from "./plan-order.ts";
 import { FIELDS, type Plan } from "./plan-parse.ts";
 
-// Past this many tasks one plan is too much for one build: the user decides whether to split the spec.
+// Past this many tasks one plan is too much for one build: the user decides whether to split the plan.
 export const LARGE_PLAN = 25;
 // Past this many files, a glob counted as the tree files it matches, a coder does not finish a task in one context.
 export const MAX_TASK_FILES = 30;
@@ -32,7 +33,7 @@ function same(path: string): string {
  * staged (`records` holds `docs/adr/<name>` per staged file, an existing record
  * it rewrites included), or, once it staged any, a new record named as it
  * names one. The build lands those, so no task and no map entry holds one.
- * With nothing staged, a task writes the record the spec asks for.
+ * With nothing staged, a task writes the record the plan asks for.
  */
 function isStaged(path: string, records: string[], held: string[]): boolean {
   if (records.length === 0) return false;
@@ -43,13 +44,12 @@ function isStaged(path: string, records: string[], held: string[]): boolean {
 
 export interface Checked {
   fix: string[];
-  open: string[];
   /** One `UNMAPPED:` line per `Unmapped:` line of the draft: the mapper's to answer, never the writer's. */
   unmapped: string[];
 }
 
 /**
- * Checks a parsed draft against its spec ids, the files of the tree and the decision records the adr agent staged (`docs/adr/<name>`).
+ * Checks the tasks of a parsed draft against the ids it declares, the files of the tree and the decision records the adr agent staged (`docs/adr/<name>`).
  * An `Unmapped:` line whose path the code `map` names is the writer's to delete (`FIX:`), whatever R the map gives it: the mapper has answered it.
  */
 export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records: string[] = [], map = ""): Checked {
@@ -61,13 +61,10 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
     if (named(path)) fix.push(`FIX: line ${entry.line}: the code map names '${path}': plan it as the map has it and delete the Unmapped: line`);
     else unmapped.push(`UNMAPPED: ${entry.value}`);
   }
-  const open = plan.open.map((entry) => `OPEN: line ${entry.line}: ${entry.value}`);
   const held = new Set(tree);
 
-  if (plan.title === null) fix.push("FIX: line 1: the first line must be the title: '# <title>'");
   if (plan.tasksLine === 0) fix.push("FIX: no '## Tasks' heading: put every task under it");
-  for (const line of plan.above) fix.push(`FIX: line ${line}: only the title, OPEN: lines, Dropped: lines, Unmapped: lines and tasks belong in a draft: move it into a task or drop it`);
-  for (const heading of plan.headings) fix.push(`FIX: line ${heading.line}: heading '${heading.value}' opens no task: a task is '### T<n> - <title>', and the script writes every other section`);
+  for (const heading of plan.headings) fix.push(`FIX: line ${heading.line}: heading '${heading.value}' opens no task: a task is '### T<n> - <title>', and every section stands above '## Tasks'`);
   if (plan.tasksLine > 0 && plan.tasks.length === 0) fix.push("FIX: '## Tasks' holds no task");
 
   const created = new Set<string>();
@@ -93,7 +90,7 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
 
     for (const token of value("Covers").split(",").map((part) => part.trim()).filter((part) => part !== "")) {
       if (!/^[RD]\d+$/.test(token)) say(`Covers token '${token}' is no R<n> or D<n>`);
-      else if (!ids.has(token)) say(`Covers names ${token}, which the spec does not hold`);
+      else if (!ids.has(token)) say(`Covers names ${token}, which Requirements and Decisions do not declare`);
       else covered.add(token);
     }
 
@@ -170,7 +167,7 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
   for (const id of [...ids].filter((each) => each.startsWith("R"))) {
     if (!covered.has(id)) fix.push(`FIX: ${id} is covered by no task: add it to the Covers of the task that delivers it, or add that task`);
   }
-  return { fix, open, unmapped };
+  return { fix, unmapped };
 }
 
 /**
@@ -182,7 +179,7 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
  * refuses a task holding it. So is an entry holding a placeholder (`<`, `>`,
  * `{`, `}`, `yyyy`), a name known only when the file is made, which `checkPlan`
  * refuses too. So is an entry whose path a `Dropped:` line of the draft names:
- * the spec puts its change out of scope, and the plan reviewer judges that
+ * the plan puts its change out of scope, and the plan reviewer judges that
  * claim on the landed line. So is an entry of a later phase only (`phaseOnly`)
  * and a `gone` line, which names no file.
  */
@@ -356,14 +353,14 @@ export function idsOf(line: string): string[] {
   return at < 0 ? [] : fields[at].trim().split(/[\s,]+/);
 }
 
-/** One `FIX:` line per sub-item of the spec that no line of the code map names: the mapper accounts for every place an R lists. */
+/** One `FIX:` line per sub-item of the plan that no line of the code map names: the mapper accounts for every place an R lists. */
 export function placeFix(places: string[], map: string): string[] {
   const named = new Set(mapEntries(map).flatMap(idsOf));
   return places.filter((place) => !named.has(place)).map((place) => `FIX: ${place} has no map line: add the entry it earns, or a 'met' or 'none' line naming it`);
 }
 
 /**
- * One `FIX:` line per sub-item of the spec that no DoD clause of a task
+ * One `FIX:` line per sub-item of the plan that no DoD clause of a task
  * covering its R names. A sub-item the map settles with `met` or `none` lines
  * or with entries a `Dropped:` line of the draft names, alone, needs no clause.
  */

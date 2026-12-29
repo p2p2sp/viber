@@ -11,6 +11,8 @@ import { runPlan } from "../../../../../viber/skills/planner/scripts/lib/plan-ru
 
 const ROOT = "/r";
 const SPEC = `${ROOT}/docs/specs/chg/P2/spec.md`;
+const INTENT = `${ROOT}/docs/specs/chg/P2/intent.md`;
+const DRAFT = `${ROOT}/.temp/viber/chg-P2/plan-draft.md`;
 const PHASES = `${ROOT}/docs/specs/chg/phases.md`;
 const CODE = `${ROOT}/map-code.md`;
 const TESTS = `${ROOT}/map-tests.md`;
@@ -246,10 +248,10 @@ describe("sub-items in the maps", () => {
   const PLACES_MAP = "src/a.ts | x | R1\nsrc/b.ts | y | R2\nsrc/c.ts | z | R3.1, R3.2\nmet | src/d.ts | does it | R3.2\n";
 
   it("holds the maps on a sub-item no line names", () => {
-    const held = run(["maps", CODE, TESTS, SPEC], { [CODE]: "src/a.ts | x | R1\nsrc/c.ts | z | R3.1\n", [TESTS]: "", [SPEC]: PLACES_SPEC });
+    const held = run(["maps", CODE, TESTS, DRAFT, INTENT], { [CODE]: "src/a.ts | x | R1\nsrc/c.ts | z | R3.1\n", [TESTS]: "", [DRAFT]: PLACES_SPEC });
     assert.equal(held.exit, 1);
     assert.equal(held.stdout, "FIX: R3.2 has no map line: add the entry it earns, or a 'met' or 'none' line naming it\n");
-    assert.equal(run(["maps", CODE, TESTS, SPEC], { [CODE]: PLACES_MAP, [TESTS]: "", [SPEC]: PLACES_SPEC }).stdout, "PASS\nMET: src/d.ts | does it | R3.2\n");
+    assert.equal(run(["maps", CODE, TESTS, DRAFT, INTENT], { [CODE]: PLACES_MAP, [TESTS]: "", [DRAFT]: PLACES_SPEC }).stdout, "PASS\nMET: src/d.ts | does it | R3.2\n");
   });
 
   it("weighs a sub-item for its R", () => {

@@ -13,10 +13,13 @@
  * task block and the order have one reader.
  *
  * Contract:
- *   argv   : paths <spec> | maps <code map> <tests map> [<spec>] | sizes <code map> <spec> |
- *            split <spec> <code map> <tests map> | check <draft> <spec>
- *            <code map> | land <draft> <spec> <code map> <plan> [<issue>] |
+ *   argv   : paths <intent> | head <draft> <intent> |
+ *            maps <code map> <tests map> [<draft> <intent>] | sizes <code map> <spec> |
+ *            split <spec> <code map> <tests map> | check <draft> <intent>
+ *            <code map> | land <draft> <intent> <code map> <plan> [<issue>] |
  *            order <plan> | adr <adr dir> | drop <adr dir> <file>... <issue> is `#<n>`, `<n>` or a GitHub issue link.
+ *            <intent> is the `intent.md` of the phase: it names the run's
+ *            directory, its text is not judged.
  *            A relative path resolves against the cwd, or, when no file is
  *            there, against the work tree root if one is there; a backslash
  *            read as "/".
@@ -25,33 +28,65 @@
  *   reads  : the files named in argv (for `adr` and `drop` the `.md` files of <adr dir>), the tree's file list (tracked and
  *            untracked, ignored left out), for `maps` on a code map with a
  *            `gone` line the text of the tree's files, and for `check` and
- *            `land` the names in <work>/adr, for `sizes` and `split` the
+ *            `land` the names in <work>/adr, for `head` and `land` the
+ *            phases file of the change (`phases.md` beside the phase
+ *            directory of <intent>), for `sizes` and `split` the
  *            phases file the spec's `Phases: <path>` line names (a relative
  *            path under the work tree root), for `split`
  *            <work>/split-before.md and <work>/split-before-phases.md,
- *            <work> being <root>/.temp/viber/<change>-<P dir> for a spec in a
- *            phase directory (`<change>/P<n>[-<k>]/spec.md`), else
- *            <root>/.temp/viber/<the spec's directory name>.
+ *            <work> being <root>/.temp/viber/<change>-<P dir> for an <intent>
+ *            or <spec> in a phase directory (`<change>/P<n>[-<k>]/intent.md`), else
+ *            <root>/.temp/viber/<the name of its directory>.
  *   writes : `land` only <plan>, its directories created; `sizes`
  *            <work>/split-before.md, a copy of <spec>, and
  *            <work>/split-before-phases.md, a copy of its phases file
  *            (removed when the spec names none or it is unreadable); `split`
  *            <spec> and <code map>, in place, never the phases file; `paths` removes
- *            <work>/adr and <work>/plan-draft.md; `drop` removes the named
+ *            <work>/adr and <work>/plan-draft.md, `head` on `PASS`
+ *            <work>/adr; `drop` removes the named
  *            files of <adr dir>.
  *   stdout :
  *     paths : `draft:`, `code-map:`, `tests-map:`, `review:`, each an absolute
- *             path under <work>/, then `phases: <path>`: the phases file the
- *             spec's `Phases:` line names, or, with no such line, `phases.md`
- *             of the change (beside the spec's phase directory), where a
- *             split writes it; relative to the work tree root, as the spec's
- *             committed line names it. On a spec holding a `- D<n>: ` item also
+ *             path under <work>/, then `phases: <path>`: `phases.md` of the
+ *             change, there or not, relative to the work tree root. Creates
+ *             nothing; removes <work>/adr and the draft, void once the phase
+ *             is planned anew: call it once per run, never after a rework of
+ *             the requirements, which the draft holds. An <intent> not named
+ *             `intent.md`: refused, exit 2.
+ *     head  : checks what stands above `## Tasks` in a draft, its tasks
+ *             written or not, before the mapping and after each rework of
+ *             it. `PASS`, and on a draft holding a `- D<n>: ` item also
  *             `adr: <work>/adr`, the directory the adr agent stages its
  *             decision records in, and `stamp: <yyyyMMddHHmmss>`, the local
- *             time that names them. Creates nothing; removes <work>/adr, the
- *             records an earlier run of the spec staged, and the draft, void
- *             once the spec is planned anew, reworded or split.
- *     maps  : with <spec>, one `FIX: R<n>.<k> has no map line` line per
+ *             time that names them; the records staged before are removed.
+ *             Or, nothing removed, one line per problem:
+ *             `OPEN: line <n>: <text>` for an `OPEN:` line and for a line of
+ *             a section carrying the gap marker `[?]` (in backticks, with no
+ *             `?` behind it, it is a mention), `FIX: line <n>: <problem>` or
+ *             `FIX: mandatory section '<name>' is missing` for a broken
+ *             rule, `FIX: line <n> of <phases file>: <problem>` for the
+ *             phases file of the change, when there is one: every `###` line
+ *             outside a code block is `### P<n> - <title>`, ` (built)`
+ *             optionally appended, numbered from P1 without gaps, at least
+ *             one; code blocks closed. The rules of the draft:
+ *               Sections   : `## ` headings in this order, each once and not
+ *                            empty: Requirements, Out of scope (these two
+ *                            mandatory), Must not change, Decisions,
+ *                            Contracts, Constraints, Tests, Root cause,
+ *                            Assumed (facts nobody confirmed, not binding
+ *                            the build), Code. A code block stands only in
+ *                            Contracts, closed; no `{{` or `}}` is left
+ *                            outside one, nor in the title.
+ *               Items      : every line of Requirements is `- R<n>: <text>`
+ *                            and of Decisions `- D<n>: <text>`, numbered
+ *                            from 1 without gaps, or is indented under one.
+ *                            A place or case of an R is an indented
+ *                            `- R<n>.<k>: <text>`, numbered from 1 likewise.
+ *               Code       : every line is `- <path>[:<lines>] | <what is
+ *                            there today> | <R ids>`, its R's declared.
+ *               Files      : no other section but Contracts holds a file
+ *                            path (`<directory>/<name>.<ext>`).
+ *     maps  : with <draft>, one `FIX: R<n>.<k> has no map line` line per
  *             sub-item of an R (an indented `- R<n>.<k>: ` line of
  *             Requirements) that no entry, `met` or `none` line of the code
  *             map names in its ids. Also
@@ -70,8 +105,8 @@
  *             that file: an entry (a glob as the files it matches), a `met`
  *             or `conflict` line, or a `# <path or glob> | <why>` line, a
  *             path ending in `/` as every file below it. The maps, the files
- *             beside <spec>, the phases file of <spec> (as for `paths`) and a
- *             file past 1,000,000 characters are not searched. `FIX:` lines and nothing else:
+ *             beside <intent>, <draft>, the phases file of the change (as for
+ *             `paths`) and a file past 1,000,000 characters are not searched. `FIX:` lines and nothing else:
  *             the mapper rewrites the map. Else
  *             `PASS`, or one `CONFLICT: <path> | <what the code does> | R<n>`
  *             line per `conflict | ...` entry of the code map (the code
@@ -138,7 +173,9 @@
  *             R, is a `FIX: line <n>:` for the writer instead),
  *             `FIX: <T<n> | line <n> | R<n> | map line <n>>: <problem>` for a
  *             broken rule.
- *             A draft is `# <title>`, optional `OPEN:` lines, `Dropped:
+ *             A draft is `# <title>`, the sections of `head`, held to its
+ *             rules here and by `land` too (the phases file is not), and,
+ *             anywhere above `## Tasks` outside a code block, optional `OPEN:` lines, `Dropped:
  *             <map path> | <Out of scope item or no change: <why>>` lines and `Unmapped: <path> |
  *             <R ids>` lines, `## Tasks`, then
  *             `### T<n> - <title>` blocks numbered from 1; the title is the
@@ -147,9 +184,9 @@
  *             fields Delivers, Covers, Files, Blocked-by, TDD, Tests, Seam,
  *             DoD and Verify once each, Hard and UI optionally, Model never, and
  *             nothing else. The rules:
- *               Covers     : `R<n>`/`D<n>` ids of the spec; every R of the
- *                            spec is covered by some task. Every sub-item
- *                            `R<n>.<k>` of the spec is named in a DoD clause
+ *               Covers     : `R<n>`/`D<n>` ids of the draft; every R of the
+ *                            draft is covered by some task. Every sub-item
+ *                            `R<n>.<k>` of the draft is named in a DoD clause
  *                            of a task covering `R<n>`, unless the code map
  *                            names it only in `met` or `none` lines and
  *                            entries a `Dropped:` line names.
@@ -213,20 +250,24 @@
  *                            `FIX: map line` line of `maps`, never skipped.
  *                            The script does not judge a `Dropped:` line:
  *                            `land` carries it into the plan, where the plan
- *                            reviewer holds its item to the spec's Out of
+ *                            reviewer holds its item to Out of
  *                            scope, or its `no change: <why>` to the code.
  *     land  : the lines of `check` when the draft fails it, nothing written.
- *             Else `LANDED: <plan>` and `changed: all | none | T<n>,T<n>`:
- *             the tasks whose text differs from the plan <plan> held before,
- *             `all` when it held none. The plan written is the hand-off line
+ *             Else `LANDED: <plan>` and `changed: all | none | <section>,T<n>,T<n>`:
+ *             the sections (a removed one too) and the tasks whose text
+ *             differs from the plan <plan> held before, `all` when it held
+ *             no task. The plan written is the hand-off line
  *             `Invoke the viber:spec-implementor skill to implement this
- *             plan.`, the title, `Spec: <path>`, `Plan: <plan>`, `Issue:
+ *             plan.`, the title, `Intent: <intent>`, `Plan: <plan>`, `Phases:
+ *             <phases file>` when the change has one, `Issue:
  *             <#n or link>` when an <issue> is given, one `ADR: <path>` line per `.md` file of <work>/adr (each path
  *             repo-relative inside the tree; build.ts moves those files to
  *             docs/adr/ at its start), each `Dropped:` line of the draft as
- *             written, `## Order` with one `- Wave
+ *             written, the sections of the draft as written, `## Order` with one `- Wave
  *             <k>: T<n>, T<n>` line per wave, then `## Tasks` with each block
- *             as written plus a `Model:` line above `DoD:`.
+ *             as written plus a `Model:` line above `DoD:`. Only the lines
+ *             above the first `## ` heading are facts of the run: a section
+ *             may quote a line of the same form.
  *             Model: opus on a task carrying `Hard:` or `UI:`, else haiku
  *             on TDD none (no-runtime), sonnet on none (shape) or none
  *             (refactor), opus otherwise.
@@ -277,8 +318,8 @@
  *   stderr : one line naming the cause when the exit is 2, the usage on a
  *            call that matches no subcommand.
  *   exit   : 0 on PASS, LANDED, for sizes, order, adr, drop (also with a `MISSING:` line) and paths; 1 with CONFLICT, OVER, OPEN, UNMAPPED or
- *            FIX lines (of `maps` too); 2 on bad usage, an <issue> that is none, an unreadable or unwritable file, a
- *            spec with no R item or a plan with no task (stdout empty).
+ *            FIX lines (of `head` and `maps` too); 2 on bad usage, an <issue> that is none, an <intent> of `paths` not named `intent.md`, an unreadable or unwritable file
+ *            or a plan with no task (stdout empty).
  */
 
 import { systemClock } from "./lib/adapters/clock.ts";

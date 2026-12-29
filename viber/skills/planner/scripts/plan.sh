@@ -13,8 +13,8 @@
 #   env    : PATH must resolve `node` (22.18 or newer, which runs a .ts file).
 #   file   : plan.ts beside it and lib/ beside it.
 #   writes : what plan.ts writes: the plan file of `land`; `paths` removes the
-#            staged decision records of the spec's run; `drop` removes the
-#            named files of <adr dir>.
+#            draft and the staged decision records of the run, `head` those
+#            records; `drop` removes the named files of <adr dir>.
 #   stdout : what plan.ts prints.
 #   stderr : what plan.ts prints when the exit is 2.
 #   exit   : that of plan.ts: 0, 1 or 2. 127 with no `node` on PATH.

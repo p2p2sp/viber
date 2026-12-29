@@ -9,16 +9,17 @@ import { describe, it } from "node:test";
 import { runPlan } from "../../../../../viber/skills/planner/scripts/lib/plan-run.ts";
 
 const ROOT = "/r";
-const SPEC = `${ROOT}/docs/specs/run1/spec.md`;
+const INTENT = `${ROOT}/docs/specs/run1/intent.md`;
+const HEAD = "## Requirements\n\n- R1: x\n\n## Out of scope\n\n- CSV export\n";
 const TASKS = "## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n";
 
 function land(draft: string): { stdout: string; exit: number; plan: string | null } {
   const files = new Map<string, string>([
     [`${ROOT}/draft.md`, draft],
-    [SPEC, "# S\n\n## Requirements\n\n- R1: x\n\n## Out of scope\n\n- CSV export\n"],
+    [INTENT, "An interview."],
     [`${ROOT}/map.md`, "src/a.ts | x | R1\nsrc/b.ts | csv export | R1\n"],
   ]);
-  const result = runPlan(["land", `${ROOT}/draft.md`, SPEC, `${ROOT}/map.md`, `${ROOT}/plan.md`], ROOT, {
+  const result = runPlan(["land", `${ROOT}/draft.md`, INTENT, `${ROOT}/map.md`, `${ROOT}/plan.md`], ROOT, {
     fs: {
       readText: (path) => files.get(path) ?? null,
       writeText: (path, text) => {
@@ -35,14 +36,14 @@ function land(draft: string): { stdout: string; exit: number; plan: string | nul
 }
 
 describe("plan.sh land Dropped", () => {
-  it("carries each Dropped: line of the draft into the plan, above ## Order", () => {
-    const landed = land(`# T\n\nDropped: src/b.ts | CSV export\n\n${TASKS}`);
+  it("carries each Dropped: line of the draft into the plan, above its sections", () => {
+    const landed = land(`# T\n\nDropped: src/b.ts | CSV export\n\n${HEAD}\n${TASKS}`);
     assert.equal(landed.exit, 0);
-    assert.match(landed.plan ?? "", /\nPlan: plan\.md\nDropped: src\/b\.ts \| CSV export\n\n## Order\n/);
+    assert.match(landed.plan ?? "", /\nIntent: docs\/specs\/run1\/intent\.md\nPlan: plan\.md\nDropped: src\/b\.ts \| CSV export\n\n## Requirements\n\n- R1: x\n\n## Out of scope\n\n- CSV export\n\n## Order\n/);
   });
 
   it("lands nothing while a map entry is neither in a task nor dropped", () => {
-    const landed = land(`# T\n\n${TASKS}`);
+    const landed = land(`# T\n\n${HEAD}\n${TASKS}`);
     assert.equal(landed.exit, 1);
     assert.match(landed.stdout, /^FIX: map line 2: no task's Files holds 'src\/b\.ts'/);
     assert.equal(landed.plan, null);
@@ -52,7 +53,7 @@ describe("plan.sh land Dropped", () => {
 // The plan writer names a file an R needs that the code map lacks in an `Unmapped:` line: the planner sends it to the mapper.
 describe("plan.sh land Unmapped", () => {
   it("prints each Unmapped: line of the draft as UNMAPPED: and lands nothing", () => {
-    const landed = land(`# T\n\nDropped: src/b.ts | CSV export\nUnmapped: src/c.ts | R1\n\n${TASKS}`);
+    const landed = land(`# T\n\nDropped: src/b.ts | CSV export\nUnmapped: src/c.ts | R1\n\n${HEAD}\n${TASKS}`);
     assert.equal(landed.exit, 1);
     assert.equal(landed.stdout, "UNMAPPED: src/c.ts | R1\n");
     assert.equal(landed.plan, null);
@@ -176,11 +177,11 @@ describe("plan.sh adr rewrite-only groups", () => {
 
 const STAGED = `${ROOT}/.temp/viber/run1/adr`;
 
-/** A stateful fake file system holding the staged records, the spec, a draft and a map; calls share it. */
+/** A stateful fake file system holding the staged records, intent.md, a draft and a map; calls share it. */
 function session(records: Record<string, string>): { run: (argv: string[]) => { stdout: string; exit: number }; staged: () => string[]; files: Map<string, string> } {
   const files = new Map<string, string>([
-    [`${ROOT}/draft.md`, `# T\n\n${TASKS}`],
-    [SPEC, "# S\n\n## Requirements\n\n- R1: x\n\n## Decisions\n\n- D1: y\n"],
+    [`${ROOT}/draft.md`, `# T\n\n${HEAD}\n## Decisions\n\n- D1: y\n\n${TASKS}`],
+    [INTENT, "An interview."],
     [`${ROOT}/map.md`, "src/a.ts | x | R1\n"],
     ...Object.entries(records).map(([name, text]) => [`${STAGED}/${name}`, text] as [string, string]),
   ]);
@@ -242,27 +243,28 @@ describe("plan.sh drop", () => {
   it("lets land write an ADR line only for each file still staged", () => {
     const s = session(ALL);
     s.run(["drop", STAGED, "20261207-queue.md"]);
-    const landed = s.run(["land", `${ROOT}/draft.md`, SPEC, `${ROOT}/map.md`, `${ROOT}/plan.md`]);
+    const landed = s.run(["land", `${ROOT}/draft.md`, INTENT, `${ROOT}/map.md`, `${ROOT}/plan.md`]);
     assert.equal(landed.exit, 0);
     const adrLines = (s.files.get(`${ROOT}/plan.md`) ?? "").split("\n").filter((line) => line.startsWith("ADR:"));
     assert.deepEqual(adrLines, ["ADR: .temp/viber/run1/adr/20261208-other.md"]);
   });
 });
 
-// `maps` searches the names a `gone` line gives in the tree, the maps and the spec's own directory left out.
+// `maps` searches the names a `gone` line gives in the tree, the maps, the draft and the directory of intent.md left out.
 describe("plan.sh maps gone", () => {
-  const SPEC_FILE = `${ROOT}/docs/specs/run1/spec.md`;
-  const maps = (code: string, cwd = ROOT, spec = SPEC_FILE) => {
+  const DRAFT = `${ROOT}/docs/draft.md`;
+  const maps = (code: string, cwd = ROOT, intent = INTENT) => {
     const files = new Map([
       [`${ROOT}/code.md`, code],
       [`${ROOT}/tests.md`, ""],
-      [SPEC_FILE, "# S\n\n## Requirements\n\n- R1: drop teamId\n"],
+      [DRAFT, "# S\n\n## Requirements\n\n- R1: drop teamId\n"],
+      [INTENT, "Drop teamId."],
       [`${ROOT}/src/a.ts`, "teamId"],
       [`${ROOT}/src/b.ts`, "x(teamId)"],
     ]);
-    const result = runPlan(["maps", `${ROOT}/code.md`, `${ROOT}/tests.md`, spec], cwd, {
+    const result = runPlan(["maps", `${ROOT}/code.md`, `${ROOT}/tests.md`, DRAFT, intent], cwd, {
       fs: { readText: (path) => files.get(path) ?? null, writeText: () => true, list: () => [], remove: () => {} },
-      tree: { root: () => ROOT, files: () => ["code.md", "tests.md", "docs/specs/run1/spec.md", "src/a.ts", "src/b.ts"] },
+      tree: { root: () => ROOT, files: () => ["code.md", "tests.md", "docs/draft.md", "docs/specs/run1/intent.md", "src/a.ts", "src/b.ts"] },
       clock: { now: () => new Date(0) },
     });
     return { stdout: result.stdout, exit: result.exit };
@@ -279,38 +281,102 @@ describe("plan.sh maps gone", () => {
     assert.deepEqual(maps("gone | teamId | R1\nsrc/a.ts | the field | R1\n# src/b.ts | a comment only\n"), { stdout: "PASS\n", exit: 0 });
   });
 
-  // The session's cwd moved below the root: a repo-relative spec is still found.
+  // The session's cwd moved below the root: a repo-relative path is still found.
   it("reads a relative path under the tree root when the cwd holds no such file", () => {
-    assert.equal(maps("src/a.ts | x | R1\n", `${ROOT}/src`, "docs/specs/run1/spec.md").stdout, "PASS\n");
+    assert.equal(maps("src/a.ts | x | R1\n", `${ROOT}/src`, "docs/specs/run1/intent.md").stdout, "PASS\n");
   });
 });
 
-// A draft of an earlier run, or of the spec before it was reworded or split, names ids the spec no longer has.
+// A draft of an earlier run names ids the new one does not have.
 describe("plan.sh paths", () => {
-  it("removes the draft and the staged records, and keeps the maps", () => {
-    const removed: string[] = [];
-    const result = runPlan(["paths", SPEC], ROOT, {
-      fs: { readText: (path) => (path === SPEC ? "# S\n\n## Requirements\n\n- R1: x\n" : null), writeText: () => true, list: () => [], remove: (path) => void removed.push(path) },
+  const paths = (intent: string, removed: string[] = []) =>
+    runPlan(["paths", intent], ROOT, {
+      fs: { readText: (path) => (path === intent ? "An interview." : null), writeText: () => true, list: () => [], remove: (path) => void removed.push(path) },
       tree: { root: () => ROOT, files: () => [] },
       clock: { now: () => new Date(0) },
     });
-    assert.equal(result.stdout.split("\n")[0], `draft: ${ROOT}/.temp/viber/run1/plan-draft.md`);
+
+  it("removes the draft and the staged records, and keeps the maps", () => {
+    const removed: string[] = [];
+    assert.equal(paths(INTENT, removed).stdout.split("\n")[0], `draft: ${ROOT}/.temp/viber/run1/plan-draft.md`);
     assert.deepEqual(removed, [`${ROOT}/.temp/viber/run1/adr`, `${ROOT}/.temp/viber/run1/plan-draft.md`]);
   });
 
   // A phase directory names no run alone: every change has a P1.
-  it("keys the work directory of a spec in a phase directory by its change and phase, and names the phases file", () => {
-    const paths = (spec: string, text: string): string[] =>
-      runPlan(["paths", spec], ROOT, {
-        fs: { readText: (path) => (path === spec ? text : null), writeText: () => true, list: () => [], remove: () => {} },
-        tree: { root: () => ROOT, files: () => [] },
+  it("keys the work directory by the change and its phase, and names the phases file repo-relative", () => {
+    const lines = paths(`${ROOT}/docs/specs/2026_x/P2-2/intent.md`).stdout.split("\n");
+    assert.equal(lines[0], `draft: ${ROOT}/.temp/viber/2026_x-P2-2/plan-draft.md`);
+    assert.equal(lines[4], "phases: docs/specs/2026_x/phases.md");
+  });
+
+  it("refuses a spec of an older version and removes nothing", () => {
+    const removed: string[] = [];
+    assert.equal(paths(`${ROOT}/docs/specs/2026_x/P1/spec.md`, removed).exit, 2);
+    assert.deepEqual(removed, []);
+  });
+});
+
+describe("plan.sh head", () => {
+  const RUN = `${ROOT}/docs/specs/chg/P1/intent.md`;
+  const WORK = `${ROOT}/.temp/viber/chg-P1`;
+  const head = (draft: string, phases: string | null = null) => {
+    const files = new Map([[`${ROOT}/draft.md`, draft], [RUN, "An interview."], ...(phases === null ? [] : [[`${ROOT}/docs/specs/chg/phases.md`, phases] as [string, string]])]);
+    const removed: string[] = [];
+    const result = runPlan(["head", `${ROOT}/draft.md`, RUN], ROOT, {
+      fs: { readText: (path) => files.get(path) ?? null, writeText: () => true, list: () => [], remove: (path) => void removed.push(path) },
+      tree: { root: () => ROOT, files: () => [] },
+      clock: { now: () => new Date(2026, 11, 29, 8, 5, 3) },
+    });
+    return { lines: result.stdout.trim().split("\n"), exit: result.exit, removed };
+  };
+
+  it("passes a draft with no tasks yet, naming the record directory only when it holds a decision", () => {
+    assert.deepEqual(head(`# T\n\n${HEAD}`), { lines: ["PASS"], exit: 0, removed: [`${WORK}/adr`] });
+    assert.deepEqual(head(`# T\n\n${HEAD}\n## Decisions\n\n- D1: y\n`).lines, ["PASS", `adr: ${WORK}/adr`, "stamp: 20261229080503"]);
+  });
+
+  it("holds the phases file of the change to its headings and keeps the staged records", () => {
+    assert.deepEqual(head(`# T\n\n${HEAD}`, "### P1 - one (built)\n\n### P3 - three\n"), {
+      lines: ["FIX: line 3 of docs/specs/chg/phases.md: expected P2, found P3: number from 1 without gaps"],
+      exit: 1,
+      removed: [],
+    });
+  });
+});
+
+describe("plan.sh land sections", () => {
+  const RUN = `${ROOT}/docs/specs/chg/P1/intent.md`;
+  /** Lands the drafts one after the other over the same plan file; the last landing. */
+  const lands = (drafts: string[], extra: Record<string, string> = {}) => {
+    const files = new Map<string, string>([[RUN, "An interview."], [`${ROOT}/map.md`, "src/a.ts | x | R1\n"], ...Object.entries(extra)]);
+    let stdout = "";
+    for (const draft of drafts) {
+      files.set(`${ROOT}/draft.md`, draft);
+      stdout = runPlan(["land", `${ROOT}/draft.md`, RUN, `${ROOT}/map.md`, `${ROOT}/plan.md`], ROOT, {
+        fs: { readText: (path) => files.get(path) ?? null, writeText: (path, text) => files.set(path, text) !== undefined, list: () => [], remove: () => {} },
+        tree: { root: () => ROOT, files: () => ["src/a.ts", "tests/a.test.ts"] },
         clock: { now: () => new Date(0) },
-      }).stdout.split("\n");
-    const unsplit = paths(`${ROOT}/docs/specs/2026_x/P2-2/spec.md`, "# S\n\n## Requirements\n\n- R1: x\n");
-    assert.equal(unsplit[0], `draft: ${ROOT}/.temp/viber/2026_x-P2-2/plan-draft.md`);
-    // Changed on purpose: the phases path is printed repo-relative, as the committed Phases line names it.
-    assert.equal(unsplit[4], `phases: docs/specs/2026_x/phases.md`);
-    const named = paths(`${ROOT}/docs/specs/2026_x/P1/spec.md`, "# S\n\nPhases: docs\\specs\\other\\phases.md\n\n## Requirements\n\n- R1: x\n");
-    assert.equal(named[4], `phases: docs/specs/other/phases.md`);
+      }).stdout;
+    }
+    return { stdout, plan: files.get(`${ROOT}/plan.md`) ?? "" };
+  };
+
+  it("writes a section as the writer wrote it, a code block holding headings included, and the phases file of the change", () => {
+    const contracts = "## Contracts\n\n```\n## Tasks\nOPEN: <text>\n\n  indented\n```";
+    const { plan } = lands([`# T\n\n${HEAD}\n${contracts}\n\n${TASKS}`], { [`${ROOT}/docs/specs/chg/phases.md`]: "### P1 - one\n" });
+    assert.ok(plan.includes(`\n\n${contracts}\n\n## Order\n`), plan);
+    assert.match(plan, /\nPlan: plan\.md\nPhases: docs\/specs\/chg\/phases\.md\n\n## Requirements\n/);
+  });
+
+  it("names the changed sections beside the changed tasks", () => {
+    const first = `# T\n\n${HEAD}\n## Assumed\n\n- a\n\n${TASKS}`;
+    assert.match(lands([first]).stdout, /changed: all\n/);
+    assert.match(lands([first, first]).stdout, /changed: none\n/);
+    assert.match(lands([first, first.replace("- R1: x", "- R1: y").replace("## Assumed\n\n- a\n\n", "")]).stdout, /changed: Requirements,Assumed\n/);
+    assert.match(lands([first, first.replace("- a\n", "- b\n").replace("Delivers: x", "Delivers: z")]).stdout, /changed: Assumed,T1\n/);
+  });
+
+  it("lands nothing while a section breaks a rule", () => {
+    assert.equal(lands([`# T\n\n${HEAD}\n## Goal\n\nWhy.\n\n${TASKS}`]).plan, "");
   });
 });

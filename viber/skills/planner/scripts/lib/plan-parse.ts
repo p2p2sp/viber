@@ -1,6 +1,7 @@
 /*
- * plan-parse.ts - reads the text of a plan into its tasks. It judges nothing:
- * every line it cannot place is kept with its number for plan-check.ts.
+ * plan-parse.ts - reads the text of a plan into its sections and its tasks. It
+ * judges nothing: every line it cannot place is kept with its number for
+ * plan-head.ts and plan-check.ts.
  */
 
 /** The task field names, in the order the template gives them. `DoD` opens the clause list. */
@@ -29,17 +30,28 @@ export interface Task {
   block: string[];
 }
 
+/** A `## <name>` section above `## Tasks`: the requirements and the technical part of the plan. */
+export interface Section {
+  name: string;
+  /** The 1-based line of the heading. */
+  line: number;
+  /** The raw lines below the heading, blank ones too, each with its number; the marker lines are left out. */
+  lines: Field[];
+}
+
 export interface Plan {
   /** The text of the first `# ` heading, null when the first written line is no such heading. */
   title: string | null;
-  /** The `OPEN:` lines above `## Tasks`. */
+  /** The `OPEN:` lines above `## Tasks`, in a section or not, as the other marker lines; one inside a code block is none. */
   open: Field[];
-  /** The `Dropped: <map path> | <Out of scope item>` and `Dropped: <map path> | no change: <why>` lines above `## Tasks`, the label cut: code-map entries whose change the spec puts out of scope, or whose file no R changes. */
+  /** The `Dropped: <map path> | <Out of scope item>` and `Dropped: <map path> | no change: <why>` lines above `## Tasks`, the label cut: code-map entries whose change the plan puts out of scope, or whose file no R changes. */
   dropped: Field[];
   /** The `Unmapped: <path> | <R ids>` lines above `## Tasks`, the label cut: files an R needs that the code map lacks. */
   unmapped: Field[];
-  /** The other written lines above `## Tasks`, the title left out. */
+  /** The written lines no section and no task holds, the title left out. */
   above: number[];
+  /** The sections above `## Tasks`, in file order. A heading inside a code block opens none. */
+  sections: Section[];
   /** The line of `## Tasks`, 0 when missing. */
   tasksLine: number;
   /** The `##` and `###` headings below `## Tasks` that open no task. */
@@ -50,24 +62,33 @@ export interface Plan {
 const TASK_RE = /^### T(\d+) - (.*\S)\s*$/;
 const FIELD_RE = new RegExp(`^(${FIELDS.join("|")}):[ \\t]*(.*?)\\s*$`);
 const CLAUSE_RE = /^- +(.*?)\s*$/;
+export const FENCE_RE = /^\s*```/;
+const SECTION_RE = /^## +(.*\S)\s*$/;
 
 /** Reads a plan. Never throws. */
 export function parsePlan(text: string): Plan {
-  const plan: Plan = { title: null, open: [], dropped: [], unmapped: [], above: [], tasksLine: 0, headings: [], tasks: [] };
+  const plan: Plan = { title: null, open: [], dropped: [], unmapped: [], above: [], sections: [], tasksLine: 0, headings: [], tasks: [] };
   const lines = text.split(/\r?\n/);
   let task: Task | null = null;
+  let section: Section | null = null;
   let titleSeen = false;
+  let fenced = false;
   let inDod = false;
 
   lines.forEach((line, index) => {
     const n = index + 1;
     if (plan.tasksLine === 0) {
-      if (/^## Tasks\s*$/.test(line)) plan.tasksLine = n;
+      const fence = FENCE_RE.test(line);
+      const inBlock = fenced || fence;
+      if (fence) fenced = !fenced;
+      const opened = inBlock ? null : SECTION_RE.exec(line);
+      const marker = inBlock ? null : /^(OPEN|Dropped|Unmapped):(.*)$/.exec(line);
+      if (opened?.[1] === "Tasks") plan.tasksLine = n;
+      else if (opened) plan.sections.push((section = { name: opened[1], line: n, lines: [] }));
+      else if (marker) (marker[1] === "OPEN" ? plan.open : marker[1] === "Dropped" ? plan.dropped : plan.unmapped).push({ value: marker[2].trim(), line: n });
+      else if (section) section.lines.push({ value: line, line: n });
       else if (line.trim() === "") return;
       else if (!titleSeen && /^# \S/.test(line)) plan.title = line.slice(2).trim();
-      else if (/^OPEN:/.test(line)) plan.open.push({ value: line.slice(5).trim(), line: n });
-      else if (/^Dropped:/.test(line)) plan.dropped.push({ value: line.slice(8).trim(), line: n });
-      else if (/^Unmapped:/.test(line)) plan.unmapped.push({ value: line.slice(9).trim(), line: n });
       else plan.above.push(n);
       titleSeen = true;
       return;
@@ -113,14 +134,14 @@ export function parsePlan(text: string): Plan {
   return plan;
 }
 
-/** The body lines of each `## ` section of a spec, by name. A heading inside a code block opens none. */
+/** The body lines of each `## ` section of a plan, or of the spec of an older one, by name. A heading inside a code block opens none. */
 export function specSections(text: string): Map<string, string[]> {
   const sections = new Map<string, string[]>();
   let body: string[] | null = null;
   let fenced = false;
   for (const line of text.split(/\r?\n/)) {
-    const fence = /^\s*```/.test(line);
-    const heading = fenced || fence ? null : /^## +(.*\S)\s*$/.exec(line);
+    const fence = FENCE_RE.test(line);
+    const heading = fenced || fence ? null : SECTION_RE.exec(line);
     if (fence) fenced = !fenced;
     if (heading) {
       body = [];
@@ -130,7 +151,7 @@ export function specSections(text: string): Map<string, string[]> {
   return sections;
 }
 
-/** The ids a spec declares: the `- R<n>: ` items of Requirements and the `- D<n>: ` items of Decisions. */
+/** The ids a plan declares: the `- R<n>: ` items of Requirements and the `- D<n>: ` items of Decisions. */
 export function specIds(spec: string): Set<string> {
   const sections = specSections(spec);
   const ids = new Set<string>();
@@ -143,7 +164,7 @@ export function specIds(spec: string): Set<string> {
   return ids;
 }
 
-/** The sub-items a spec declares under its R items: the indented `- R<n>.<k>: ` lines of Requirements, in order. */
+/** The sub-items a plan declares under its R items: the indented `- R<n>.<k>: ` lines of Requirements, in order. */
 export function specPlaces(spec: string): string[] {
   return (specSections(spec).get("Requirements") ?? []).flatMap((line) => /^\s+- (R\d+\.\d+): /.exec(line)?.[1] ?? []);
 }
