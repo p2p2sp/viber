@@ -3,8 +3,8 @@
 ## Tasks
 
 - T1 - Add the runner that proves and runs every check: done 8ee1f8b
-- T2 - Let setup install the runner and the CI workflow: done
-- T3 - Add the build.checks switch: todo
+- T2 - Let setup install the runner and the CI workflow: done f8d355a
+- T3 - Add the build.checks switch: done
 - T4 - Add the check mode of the rules skill: todo
 - T5 - Turn checkable rules into checks in update and rewrite: todo
 - T6 - Run all checks in the final test run of every flow: todo

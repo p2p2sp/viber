@@ -1,9 +1,9 @@
 /*
  * build-config.ts - reads the settings a build takes from
  * .claude/viber.yml: `build.rules`, whether its close runs the rules
- * writer, `build.qa`, whether it runs the QA writer, `build.extensions`, the
- * host agents it runs at its close, and `directories`, where a change lives
- * under docs/.
+ * writer, `build.checks`, whether checks are written, `build.qa`, whether it
+ * runs the QA writer, `build.extensions`, the host agents it runs at its
+ * close, and `directories`, where a change lives under docs/.
  */
 
 /** The path of the config file in the project at `root`. */
@@ -53,6 +53,12 @@ function buildValue(yaml: string | null, name: string): string | null {
 
 /** `build.rules`: off only when the key reads `false`. No file, no `build:`, no key or any other value: on. */
 export const rulesOn = (yaml: string | null): boolean => buildValue(yaml, "rules") !== "false";
+
+/**
+ * `build.checks`: off only when the key reads `false`. No file, no `build:`, no key or any other value: on.
+ * It governs the writing of checks by builds and by `/viber:rules` `update` and `rewrite`, never their running.
+ */
+export const checksOn = (yaml: string | null): boolean => buildValue(yaml, "checks") !== "false";
 
 /** `build.qa`: on only when the key reads `true`. No file, no `build:`, no key or any other value: off. */
 export const qaOn = (yaml: string | null): boolean => buildValue(yaml, "qa") === "true";

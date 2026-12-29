@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { directoriesOf, extensionMap, extensionSteps, qaOn, rulesOn } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-config.ts";
+import { checksOn, directoriesOf, extensionMap, extensionSteps, qaOn, rulesOn } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-config.ts";
 
 const SAMPLE = [
   "# viber config",
@@ -57,6 +57,20 @@ describe("buildValue through rulesOn and qaOn", () => {
   it('rules: "false" turns the rules writer off', () => {
     assert.equal(rulesOn(swap("  rules:", '  rules: "false"')), false);
   });
+});
+
+describe("checksOn", () => {
+  const cases: Array<[string, string | null, boolean]> = [
+    ["false: off", "build:\n  checks: false\n", false],
+    ["true: on", "build:\n  checks: true\n", true],
+    ["any other value: on", "build:\n  checks: no\n", true],
+    ["no key: on", "build:\n  rules: false\n", true],
+    ["no group: on", "directories:\n  specifications: specs\n", true],
+    ["no file: on", null, true],
+  ];
+  for (const [name, yaml, expected] of cases) {
+    it(name, () => assert.equal(checksOn(yaml), expected));
+  }
 });
 
 describe("extensionMap", () => {
