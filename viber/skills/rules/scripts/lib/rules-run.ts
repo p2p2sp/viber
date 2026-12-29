@@ -13,6 +13,7 @@ import type { Ctx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { checksOn, configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { changedChecks, checkFile, checkIdOf, checkIds, checkRule, failingChecks, hasRunner, isCheckRule, isProven, loadableChecks, mismatches, regularText, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
 import { globRegex } from "../../../planner/scripts/lib/plan-order.ts";
+import { withOrders, type OrdersPort } from "../../../../scripts/lib/orders.ts";
 
 // A constant, not configurable: the bytes of one rule.
 const RULE_LIMIT = 2000;
@@ -327,6 +328,25 @@ function request(root: string, args: string[]): string[] {
   return brief(root, work, { targets: [], files: {}, dead: [] }, []);
 }
 
+const PORT: OrdersPort = {
+  readText: (path) => (fs.existsSync(path) ? fs.readFileSync(path, "utf8") : null),
+  writeText: (path, text) => {
+    fs.writeFileSync(path, text);
+    return true;
+  },
+  exists: (path) => fs.existsSync(path),
+};
+
+/** Writes the orders of the check-writer beside its brief and returns their path; `asked`: it is handed a `request:`. */
+function orders(root: string, checks: Writer, asked: boolean, red?: string): string {
+  const file = abs(root, checks.brief.replace(/brief\.md$/, "orders.md"));
+  withOrders("viber:check-writer", [`brief: ${abs(root, checks.brief)}`, ...(asked ? ["request: -"] : []), ...(red === undefined ? [] : [`red: ${red}`])], file, root, PORT);
+  return file;
+}
+
+/** The lines naming what the check-writer is handed. */
+const sentTo = (root: string, checks: Writer, asked: boolean): string[] => [`BRIEF: ${abs(root, checks.brief)}`, `ORDERS: ${orders(root, checks, asked)}`];
+
 /** Copies the checks and their rule files, runs the checks to tell those red before the writer, writes the brief of the check-writer with the extra lines, and state.json; returns the BRIEF line. */
 function brief(root: string, work: string, state: State, extra: string[]): string[] {
   const checks: Writer = { brief: `${work}/check-brief.md`, note: `${work}/check-note.md`, before: `${work}/checks-before`, sent: false, failing: [], restored: [] };
@@ -334,14 +354,14 @@ function brief(root: string, work: string, state: State, extra: string[]): strin
   checks.failing = failingChecks(runChecks(root).output);
   fs.writeFileSync(`${root}/${checks.brief}`, `${[`root: ${root}`, `runner: ${abs(root, RUNNER)}`, ...extra, `note: ${abs(root, checks.note)}`].join("\n")}\n`);
   fs.writeFileSync(`${root}/${work}/state.json`, `${JSON.stringify({ ...state, checks }, null, 2)}\n`);
-  return [`BRIEF: ${abs(root, checks.brief)}`];
+  return sentTo(root, checks, state.candidates === undefined && state.unpaired === undefined);
 }
 
 function turn(root: string, args: string[]): string[] {
   const work = workOf(root, args[0]);
   const state = loadState(root, work);
   // A second copy of the checks would hold what the writer changed.
-  if (state.checks !== undefined) return [state.checks.result === undefined ? `BRIEF: ${abs(root, state.checks.brief)}` : "DONE"];
+  if (state.checks !== undefined) return state.checks.result === undefined ? sentTo(root, state.checks, false) : ["DONE"];
   if (!state.turns) return ["DONE"];
   const candidates = noted(root, state, "checkable:").flatMap((lines, target) =>
     lines.flatMap((line): Candidate[] => {
@@ -447,7 +467,7 @@ function prove(root: string, args: string[]): string[] {
     checks.failed = [...new Set([...failingChecks(run.output).filter((id) => !excused.includes(id)), ...failingChecks(wrong.join("\n"))])];
   } else {
     checks.sent = true;
-    out = [`BACK: ${abs(root, checks.brief)} | red: ${abs(root, checks.log)}`];
+    out = [`BACK: ${abs(root, checks.brief)} | red: ${abs(root, checks.log)} | orders: ${orders(root, checks, state.candidates === undefined && state.unpaired === undefined, abs(root, checks.log))}`];
   }
   fs.writeFileSync(`${root}/${work}/state.json`, `${JSON.stringify(state, null, 2)}\n`);
   return [...cuts(root, work, state), ...out];

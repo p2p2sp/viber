@@ -1,0 +1,3 @@
+## Back
+
+`red:` is the runner's output after your first pass, then one line `check <id> fails: <what>` per check that does not match its rule file: it has none, its rule file stands without the check, the `paths:` differ from the check's `files`, or the text is not one line of at most 150 bytes. On such a line correct the rule file, or remove the one left behind; the check itself may be right. Read it all, correct your checks and rule files, or take them back. Taking a check back, deleting it or putting it back as it was always means its rule file too. Never touch a failing check these orders do not name. This is the last pass: a run still red undoes your changes. Edit your existing note: keep only the lines that still hold.

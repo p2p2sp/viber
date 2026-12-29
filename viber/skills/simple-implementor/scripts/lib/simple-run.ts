@@ -7,6 +7,8 @@
 import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isGuarded, isProven, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { classesIn, MAX_NEW_CHECKS, recurrencesIn, REGISTER, withClasses, withFindings, withoutClasses, type Finding } from "../../../../scripts/lib/findings-register.ts";
 import { blocksOf, headingsOf, MOCKUP, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
+import { withOrders } from "../../../../scripts/lib/orders.ts";
+import { stopLines } from "../../../../scripts/lib/stop.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
@@ -35,7 +37,7 @@ const FIX_GOAL = `goal: fix every important finding, then ${TEST_RUN_GOAL}`;
 // Returns of one coder step that may be no `DONE` in a row: the second try reads the first one's reason and settles it.
 const MAX_TRIES = 2;
 
-const USAGE = ["usage: simple.sh <plan> <session-id> start <record-id>", "       simple.sh <plan> <session-id> <id> <WORD> [<FILES>]"].join("\n");
+const USAGE = ["usage: simple.sh <plan> <session-id> start <record-id>", "       simple.sh <plan> <session-id> <id> <WORD> [<FILES>]", "       simple.sh <plan> <session-id> stop <names>"].join("\n");
 
 export interface Result {
   stdout: string;
@@ -81,6 +83,8 @@ interface Ctx {
 const REVIEW_LEVEL = "high";
 
 const refuse = (text: string): Result => ({ stdout: "", stderr: `${text}\n`, exit: 2 });
+/** The answer to a call that changes nothing: a word to stop, or an agent that will return again. */
+const said = (lines: string[]): Result => ({ stdout: `${lines.join("\n")}\n`, stderr: "", exit: 0 });
 const isAbsolute = (path: string): boolean => path.startsWith("/") || /^[A-Za-z]:/.test(path);
 const changedFile = (ctx: Ctx): string => `${ctx.dir}/changed.md`;
 /** The paths that differed from HEAD at `start`, one a line: the `before:` of the final test run and the fix. */
@@ -1142,12 +1146,18 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   const rules = rulesOn(yaml);
   const extended = extensionSteps(yaml).steps.length > 0;
   const before = starting ? [] : listOf(state, stages, rules, settlesChecks(ctx), extended);
+  if (argv[2] === "stop") return said(stopLines([state.open, ...state.waiting].filter((id) => id !== ""), before, argv[3]));
+  if (!starting && argv[3].trim().toUpperCase() === "INTERIM") return said(["WAIT"]);
   if (starting) send(ctx);
   else {
     const id = argv[2].trim();
     if (state.step === "writers" || state.step === "extensions" ? state.waiting.includes(id) : state.step !== "end" && id === state.open) event(ctx, id, argv[3].trim().toUpperCase(), argv[4] ?? "");
   }
 
+  for (const block of ctx.out) {
+    const sent = /^DISPATCH: (\S+) \| id: (\S+)$/.exec(block.head);
+    if (sent !== null) block.lines = withOrders(sent[1], block.lines, `${dir}/orders/${sent[2]}.md`, root, fs);
+  }
   if (!fs.writeText(stateFile, `${JSON.stringify(state, null, 2)}\n`)) return refuse(`simple.sh: cannot write ${stateFile}`);
   if (state.step === "end") return { stdout: `${["END", ...state.end].join("\n")}\n`, stderr: "", exit: 0 };
   const list = listOf(state, stages, rules, settlesChecks(ctx), extended).filter((line) => !before.includes(line));

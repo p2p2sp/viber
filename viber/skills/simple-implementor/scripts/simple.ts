@@ -14,6 +14,7 @@
  * Contract:
  *   argv   : <plan> <session-id> start <record-id>
  *            <plan> <session-id> <id> <WORD> [<FILES>]
+ *            <plan> <session-id> stop <names>
  *            every argument double-quoted by the caller.
  *            <plan>       : the plan file (the plan-mode file, outside the
  *                           repository); a relative path resolves against the
@@ -56,6 +57,11 @@
  *                           <root>/.temp/viber/records/<record-id>), kept in
  *                           state.json. Missing, naming no file, or a record
  *                           that cannot be written: exit 2, no build runs.
+ *            stop, and INTERIM as <WORD> : as in build.ts of the
+ *                           spec-implementor skill (scripts/lib/stop.ts).
+ *            orders       : the first line of the body of a coder and of the
+ *                           check-writer, `orders: <dir>/orders/<id>.md`
+ *                           (scripts/lib/orders.ts), as in build.ts too.
  *            start        : opens the run at stage 1, always: no resume, an
  *                           earlier state and work files of the session, and
  *                           its review file, are removed first. With a
@@ -375,7 +381,7 @@
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/tests.md
  *              deviations: <dir>/deviations.md
- *              goal: run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke
+ *              goal: do the final test run of your orders and repair what the change broke
  *              base: <HEAD at `start`>
  *              before: <dir>/before.md
  *              [outdated: <check id>, ...]
@@ -394,7 +400,7 @@
  *              deviations: <dir>/deviations.md
  *              [mockup: <root>/<change>/prototype.html]
  *              findings: <review file>
- *              goal: fix every important finding, then run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke
+ *              goal: fix every important finding, then do the final test run of your orders and repair what the change broke
  *              base: <HEAD at `start`>
  *              before: <dir>/before.md
  *              [outdated: <check id>, ...]

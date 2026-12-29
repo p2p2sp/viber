@@ -1,0 +1,1 @@
+- Mockup: read the file `## Mockup` names, its opening `<!-- viber:notes` comment first when it has one. What the diff builds of it matches it by the rules below. A finding on the look only where the diff's code shows the difference.

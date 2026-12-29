@@ -13,6 +13,7 @@
  * Contract:
  *   argv   : <plan> start <record-id>
  *            <plan> <id> <WORD> [<FILES>]
+ *            <plan> stop <names>
  *            <plan>  : the landed plan (plan.sh land); a relative path resolves
  *                      against the cwd, then the project root. Its `Intent:` line
  *                      names the `intent.md` whose directory is the run's; a
@@ -71,6 +72,14 @@
  *            <FILES> : the value of its `FILES:` line, when it returned one:
  *                      repo-relative paths separated by commas. With
  *                      `FOUND` the two numbers `<findings> <important>`.
+ *            stop    : the user's word to stop, <names> separated by commas or
+ *                      blanks (scripts/lib/stop.ts). Prints `STOP` and the ids of
+ *                      the running agents it means, one a line, for the skill to
+ *                      stop and report as `STOPPED`, or one line `SAY: Nothing
+ *                      stopped.` or `SAY: That step already finished.`. Never
+ *                      names code-review or the finalizer. Changes nothing.
+ *            INTERIM : as <WORD>, an agent that will return again: `WAIT`,
+ *                      nothing changes.
  *            A return no step awaits (a repeat, an unknown id) changes nothing
  *            but the commits every call finishes first (see git).
  *   cwd    : any directory inside the host project, a git repository with a
@@ -161,6 +170,11 @@
  *                      noted in the outcome.
  *            <root>/.temp/viber/<name>/record.json : `{"record": "<id>"}`,
  *                      the record id of the last `start`.
+ *            <root>/.temp/viber/<name>/orders/<id>.md : the orders of a dispatch
+ *                      (scripts/lib/orders.ts), the first line of its body,
+ *                      `orders: <path>`: the parts of its agent's instructions that
+ *                      hold for it, by its labels, its task file and whether the
+ *                      runner of the checks is installed. None for an agent whose prompt is whole.
  *            <root>/.temp/viber/<name>/lock/ : held for the length of
  *                      one call; it names a process, so it is never committed.
  *            <root>/.temp/viber/<name>/checks-before/, checks-before-rules/,

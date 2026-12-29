@@ -12,7 +12,8 @@
 #   cwd    : any directory inside the host project.
 #   env    : PATH must resolve `node` (22.18 or newer, which runs a .ts file).
 #   file   : plan.ts beside it and lib/ beside it.
-#   writes : what plan.ts writes: the plan file of `land`; `sizes`
+#   writes : what plan.ts writes: the run of `start` and `next`
+#            (<work>/planner.json, <work>/orders/); the plan file of `land`; `sizes`
 #            copies of the draft and the phases file, `split` the draft and
 #            the code map in place; `paths` removes the
 #            draft and the staged decision records of the run, `head` those

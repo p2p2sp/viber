@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { stopLines } from "../../../viber/scripts/lib/stop.ts";
+
+const NONE = ["SAY: Nothing stopped."];
+const OVER = ["SAY: That step already finished."];
+
+for (const [words, open, list, lines] of [
+  ["T3", ["T3.coder.1", "T30.coder.1"], [], ["STOP", "T3.coder.1"]],
+  ["t2", ["stage2.4"], [], ["STOP", "stage2.4"]],
+  ["tests", ["test-fix.7"], [], ["STOP", "test-fix.7"]],
+  ["all writers", ["memory.4", "qa.6", "finalize.9"], [], ["STOP", "memory.4", "qa.6"]],
+  ["my-agent", ["ext.my-agent.3"], [], ["STOP", "ext.my-agent.3"]],
+  ["code-review", ["code-review.3", "final-review.2"], [], NONE],
+  ["finalizer", ["finalize.3"], [], NONE],
+  ["code-review, tests", ["code-review.3", "tests.2"], [], ["STOP", "tests.2"]],
+  ["T1", ["T2.coder.1"], ["completed | T1 [TDD] - a"], OVER],
+  ["memory", ["qa.2"], ["completed | Update project memory"], OVER],
+  ["T1", ["T2.coder.1"], ["pending | T1 - a"], NONE],
+] as const)
+  it(`'${words}' with ${open.join(", ")} running: ${lines.join(" ")}`, () => assert.deepEqual(stopLines([...open], [...list], words), lines));

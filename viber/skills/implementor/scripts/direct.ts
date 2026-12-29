@@ -8,7 +8,7 @@
  * agents changed, whether the commit was made.
  *
  * Contract:
- *   argv   : <session-id> start <record-id> [<understanding>]
+ *   argv   : <session-id> start <record-id> [MOCKUP] [<understanding>]
  *            <session-id> review [<FILES>]
  *            <session-id> done [<FILES> [BLOCKED] [LOST] [checks=<paths>]
  *                 ["OUTDATED | <check id> | <reason>"...] [<issue>...]]
@@ -23,6 +23,7 @@
  *                           which the PostToolUse hook on Edit, Write and
  *                           NotebookEdit appends to. `start` begins it anew,
  *                           every `END` closes it.
+ *            MOCKUP       : the literal word: the stages build against a mockup.
  *            <understanding> : the intent.md the interview wrote,
  *                           absolute or relative to the root: left out of
  *                           `before`, a path of the run from there on, so
@@ -91,6 +92,8 @@
  *                      `reviewLost` (`done` was handed `LOST`),
  *                      the paths handed to the commit skill, HEAD at that
  *                      moment and `started` (the time of `start`).
+ *            <dir>/orders/stage.md, final.md : the orders of the stage coders
+ *                      and of the final coder (scripts/lib/orders.ts).
  *            <dir>/code-review.md : the result of the code review, written by
  *                      that skill in the format of simple-review.ts of the
  *                      simple-implementor skill; `review` removes the one an
@@ -104,13 +107,18 @@
  *                      cannot restore stays in the tree and is never handed to
  *                      the commit skill.
  *            git    : nothing: the commit skill commits.
- *   stdout : `start`: the line `STARTED`.
+ *   stdout : `start`: the line `STARTED`, then `orders: <dir>/orders/stage.md`.
  *            `review`: the line `SKIPPED` when every changed file is
  *            documentation or data (`.md`, `.txt`, `.json`, `.yml`, `.yaml`,
  *            `.toml`, `.csv`, `.svg` or an image) or none changed, else:
  *              SKILL: code-review
  *              <one line: the arguments of the skill, verbatim>
- *            its line: the level `low`, the changed files, the path of the
+ *            and after either, a blank line between, `DISPATCH:
+ *            viber:simple-coder` with the first lines of the final coder's prompt:
+ *            `orders:`, `goal:`, `findings:` (not after `SKIPPED`) and `before:`
+ *            (<dir>/state.json); the caller adds `changed:`, `decisions:` and
+ *            `outdated:`.
+ *            The line of the review: the level `low`, the changed files, the path of the
  *            result file, its format, and the return asked for: the number of
  *            findings and how many are important. A changed file is one that
  *            differs from HEAD and the record holds or <FILES> names, new files

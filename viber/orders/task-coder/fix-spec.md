@@ -1,0 +1,3 @@
+- `spec:` holds the `R` and `D` items and the technical sections. `Files` is the files the findings name; report every file you changed in `FILES:`.
+- Run the tests the findings name after the fixes.
+- A finding you leave standing for any reason but a proof: append to `notes:` one line `UNFIXED | <the finding's place> | <the reason>`, and remove it once you fixed the finding. A finding no line names counts as fixed.

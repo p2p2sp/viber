@@ -1,0 +1,1 @@
+Each `answers:` line is a question settled in this run and the answer: it binds as a line of the intent file does, so a decision it settles is never a finding and never an `OPEN:`. It binds within this plan only: a task delivering a behaviour of a later phase on an answer is a finding.

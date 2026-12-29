@@ -27,7 +27,7 @@ function run(config: string | null = null, branch: string | null = null) {
 describe("runDirect", () => {
   it("start keeps what differs from HEAD as the user's files, .temp/ dropped", () => {
     const { fs, call } = run();
-    assert.deepEqual(call("start", "rec"), { stdout: "STARTED\n", stderr: "", exit: 0 });
+    assert.deepEqual(call("start", "rec"), { stdout: `STARTED\norders: ${ROOT}/.temp/viber/s1/direct/orders/stage.md\n`, stderr: "", exit: 0 });
     assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "null").before, ["mine.ts"]);
   });
 
@@ -38,7 +38,7 @@ describe("runDirect", () => {
     for (const args of [[], ["rec", "docs/specs/c/P1/intent.md", "x"]]) {
       const { stdout, stderr, exit } = call("start", ...args);
       assert.deepEqual({ stdout, exit }, { stdout: "", exit: 2 });
-      assert.match(stderr, /^usage: direct\.sh <session-id> start <record-id> \[<understanding>\]\n/);
+      assert.match(stderr, /^usage: direct\.sh <session-id> start <record-id> \[MOCKUP\] \[<understanding>\]\n/);
     }
     assert.deepEqual(call("start", "a/b"), { stdout: "", stderr: "direct.sh: a/b is no session id\n", exit: 2 });
     assert.equal(fs.readText(STATE), null);
@@ -107,7 +107,7 @@ describe("runDirect", () => {
   it("no git repository with a commit: start succeeds, done ends with no commit", () => {
     const { git, call } = run();
     git.head = () => null;
-    assert.equal(call("start", "rec").stdout, "STARTED\n");
+    assert.equal(call("start", "rec").stdout, `STARTED\norders: ${ROOT}/.temp/viber/s1/direct/orders/stage.md\n`);
     assert.equal(call("done", "src/a.ts").stdout, "END\nBuild time: 0 s.\nNo git repository with a commit: nothing is committed.\n");
   });
 
@@ -143,7 +143,15 @@ describe("runDirect", () => {
       fs.writeText(RECORD, `${ROOT}/src/new file.ts\n`);
       const [head, line, ...more] = call("review", "src/a.ts").stdout.split("\n");
       assert.equal(head, "SKILL: code-review");
-      assert.deepEqual(more, [""]);
+      assert.deepEqual(more, [
+        "",
+        "DISPATCH: viber:simple-coder",
+        `orders: ${ROOT}/.temp/viber/s1/direct/orders/final.md`,
+        "goal: do the final test run of your orders and repair what the change broke",
+        `findings: ${REVIEW}`,
+        `before: ${ROOT}/.temp/viber/s1/direct/state.json`,
+        "",
+      ]);
       assert.match(line, /^low /);
       assert.ok(line.includes(": src/a.ts, src/new file.ts;"));
       assert.ok(line.includes(REVIEW));

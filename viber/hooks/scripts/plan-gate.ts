@@ -28,7 +28,7 @@
  * skill typed as a command, after the last of those arming events disarms the
  * gate; a later arming event arms it again.
  * When armed it refuses unless, in this order, the episode holds:
- *   1. a Bash call of `plan.sh land` whose result carries `LANDED: <plan>`;
+ *   1. a Bash call of `plan.sh` whose result carries `LANDED: <plan>`;
  *   2. after the last such landing, a dispatch of `viber:plan-reviewer`
  *      (a review of an earlier landing judged another text);
  *   3. for the last such dispatch, a `VERDICT: PASS` line in its tool result

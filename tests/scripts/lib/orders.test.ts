@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { partsOf, PLUGIN, withOrders } from "../../../viber/scripts/lib/orders.ts";
+import { fakeFs } from "../../fake-ports.ts";
+
+const names = (parts: string[]): string[] => parts.map((part) => part.replace(/^orders\/|\.md$/g, ""));
+const parts = (agent: string, lines: string[], files: Record<string, string> = {}, checks = false): string[] => names(partsOf(`viber:${agent}`, lines, fakeFs(files), checks));
+const task = (fields: string): Record<string, string> => ({ "/t.md": `# T1 - a\n${fields}\nDoD:\n- DoD.1: x\n` });
+
+describe("the orders of a task coder", () => {
+  it("hold the build and TDD rules of its task and nothing on fixes, a mockup or checks", () => {
+    const found = parts("task-coder", ["task: /t.md", "notes: /n", "blocked: /b"], task("TDD: required\nTests: unit"));
+    assert.deepEqual(found, ["task-coder/build", "task-coder/pairs", "task-coder/tdd-required", "references/tdd", "references/testing-strategy", "task-coder/runs-task", "references/test-run"]);
+  });
+
+  it("hold no test rule for a task with nothing to test", () => {
+    assert.deepEqual(parts("task-coder", ["task: /t.md"], task("TDD: none (no-runtime)\nTests: none")), ["task-coder/build", "task-coder/runs-task", "references/test-run"]);
+  });
+
+  it("hold the mockup, the UI references the task names and the integration rules only when the task has them", () => {
+    const found = parts("task-coder", ["task: /t.md"], task("TDD: optional\nTests: integration\nUI: forms, states\n\n## Mockup\n\nx.html"));
+    for (const name of ["shared/mockup", "task-coder/ui", "skills/ui-designer/references/forms", "skills/ui-designer/references/states", "references/integration-tests", "task-coder/tdd-optional"]) assert.ok(found.includes(name), name);
+  });
+
+  it("tell a fix, a repair and a judgement of the final test run apart", () => {
+    const has = (lines: string[]): string[] => parts("task-coder", lines).filter((name) => /fix|repair|judge/.test(name)).map((name) => name.replace("task-coder/", ""));
+    assert.deepEqual(has(["task: /t.md", "fix: /f"]), ["fix", "fix-task"]);
+    assert.deepEqual(has(["spec: /s", "fix: /f"]), ["fix", "fix-spec"]);
+    assert.deepEqual(has(["spec: /s", "fix: /f", "base: a"]), ["fix", "fix-spec", "repair", "judgement"]);
+    assert.deepEqual(has(["spec: /s", "fix: /f", "base: a", "judge: only"]), ["judge", "judgement"]);
+  });
+
+  it("hold the rules on checks only with their runner installed", () => {
+    assert.ok(!parts("task-coder", ["task: /t.md"]).includes("task-coder/checks"));
+    assert.ok(parts("task-coder", ["task: /t.md"], {}, true).includes("task-coder/checks"));
+  });
+});
+
+describe("the orders of a simple coder", () => {
+  const STAGE = ["stage: /s.md", "changed: /c", "blocked: /b", "report: /r"];
+  it("of a stage hold no final test run, of the test run no stage", () => {
+    assert.ok(parts("simple-coder", STAGE).includes("simple-coder/stage"));
+    const final = parts("simple-coder", ["plan: /p", "goal: x", "before: /x", "report: /r"]);
+    assert.ok(final.includes("simple-coder/final") && !final.includes("simple-coder/stage") && !final.includes("simple-coder/findings"));
+  });
+
+  it("send what it judged and left to the report file, or to the return without one", () => {
+    const filed = parts("simple-coder", ["before: /x", "findings: /f", "report: /r"], {}, true);
+    const returned = parts("simple-coder", ["before: /x", "findings: /f"], {}, true);
+    for (const name of ["findings", "outdated", "judged"]) {
+      assert.ok(filed.includes(`simple-coder/${name}-report`) && !filed.includes(`simple-coder/${name}-return`), name);
+      assert.ok(returned.includes(`simple-coder/${name}-return`) && !returned.includes(`simple-coder/${name}-report`), name);
+    }
+  });
+});
+
+it("a second review of a task holds the recheck alone", () => {
+  assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: required\nTests: unit")), ["task-reviewer/again", "task-reviewer/verify", "references/test-run"]);
+});
+
+it("the check-writer gets the parts its brief asks for", () => {
+  const brief = { "/b": "root: /r\noutdated: a | x\nnote: /n\n" };
+  assert.deepEqual(parts("check-writer", ["brief: /b"], brief), ["check-writer/outdated", "check-writer/files"]);
+  assert.deepEqual(parts("check-writer", ["brief: /b", "red: /l"], brief), ["check-writer/outdated", "check-writer/files", "check-writer/red", "check-writer/red-outdated"]);
+  assert.deepEqual(parts("check-writer", ["brief: /none", "request: -"]), ["check-writer/request", "check-writer/notes"]);
+});
+
+it("the plan writer gets its step, a message to it the added lines' rules alone", () => {
+  assert.deepEqual(parts("plan-writer", ["intent: /i", "draft: /d"]), ["plan-writer/requirements"]);
+  assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m", "fix:", "FIX: T1: x"]), ["plan-writer/tasks", "plan-writer/fix"]);
+  assert.deepEqual(parts("plan-writer", ["answers:", "a -> b"]), ["plan-writer/answers"]);
+});
+
+it("an agent with no orders keeps its lines, any other names the file first", () => {
+  const fs = fakeFs({ "/t.md": "TDD: none (no-runtime)\n" });
+  assert.deepEqual(withOrders("viber:finalizer", ["plan: /p"], "/o.md", "/r", fs), ["plan: /p"]);
+  assert.deepEqual(withOrders("viber:task-coder", ["task: /t.md"], "/o.md", "/r", fs), ["orders: /o.md", "task: /t.md"]);
+  assert.match(fs.files.get("/o.md") ?? "", /^## Build\n/);
+});
+
+it("every part is there, is reached by the module and leaves no placeholder", () => {
+  const source = readFileSync(`${PLUGIN}/scripts/lib/orders.ts`, "utf8");
+  for (const agent of readdirSync(`${PLUGIN}/orders`)) {
+    for (const file of readdirSync(`${PLUGIN}/orders/${agent}`)) {
+      const name = file.replace(/\.md$/, "");
+      assert.ok(source.includes(`"${name}"`), `${agent}/${name} is used nowhere`);
+      assert.doesNotMatch(readFileSync(`${PLUGIN}/orders/${agent}/${file}`, "utf8").replaceAll("{{plugin}}", ""), /\{\{|CLAUDE_PLUGIN_ROOT/);
+    }
+  }
+  for (const match of source.matchAll(/"((?:references|skills)\/[\w/-]+\.md)"/g)) assert.ok(existsSync(`${PLUGIN}/${match[1]}`), match[1]);
+});

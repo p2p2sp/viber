@@ -428,7 +428,7 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     assert.ok(run.outs.every((out) => !out.includes("check-writer")));
     assert.match(run.outs[0], /\npending \| Settle outdated checks\n/);
     assert.match(run.out, /\nin_progress \| Settle outdated checks\n/);
-    assert.ok(run.out.endsWith(`id: checks.4\nbrief: ${DIR}/checks-brief.md\n`));
+    assert.ok(run.out.endsWith(`id: checks.4\norders: ${DIR}/orders/checks.4.md\nbrief: ${DIR}/checks-brief.md\n`));
     assert.equal(
       run.fs.readText(`${DIR}/checks-brief.md`),
       [`root: ${ROOT}`, `runner: ${at(RUNNER)}`, `spec: ${PLAN}`, `changes: ${DIR}/checks-changes.md`, "outdated: no-foo | the plan orders foo", `note: ${DIR}/checks.md`, ""].join("\n"),
@@ -500,7 +500,7 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
   it("a red run: sent back once with its log, a green one after it stands", () => {
     const run = sent();
     const again = back(run, "checks.4", "violated still", "ruled: no-foo | corrected | known: 0 | a\n");
-    assert.equal(again, `DISPATCH: viber:check-writer | id: checks.5\nbrief: ${DIR}/checks-brief.md\nred: ${DIR}/checks-red.log\n`);
+    assert.equal(again, `DISPATCH: viber:check-writer | id: checks.5\norders: ${DIR}/orders/checks.5.md\nbrief: ${DIR}/checks-brief.md\nred: ${DIR}/checks-red.log\n`);
     assert.match(run.fs.readText(`${DIR}/checks-red.log`) ?? "", /check no-foo fails/);
     const out = back(run, "checks.5", "allows foo", "ruled: no-foo | corrected | known: 0 | b\n");
     assert.ok(outcome(run).includes("- checks | corrected | no-foo | old violations: 0 | b\n"));
@@ -584,7 +584,7 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
         const run = sent();
         if (rule === null) run.fs.files.delete(at(FOO_RULE));
         else run.fs.writeText(at(FOO_RULE), rule);
-        assert.match(back(run, "checks.4", "allows foo", CORRECTED), /^DISPATCH: viber:check-writer \| id: checks\.5\n.*\nred: /);
+        assert.match(back(run, "checks.4", "allows foo", CORRECTED), /^DISPATCH: viber:check-writer \| id: checks\.5\norders: .*\n.*\nred: /);
         assert.match(run.fs.readText(`${DIR}/checks-red.log`) ?? "", line);
         run.fs.writeText(at(FOO_RULE), ruleText("Never foo again."));
         assert.deepEqual(closed(run, back(run, "checks.5", "allows foo", CORRECTED)).commit, [FOO, FOO_RULE, OUTCOME]);
@@ -721,7 +721,7 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     it("red: sent back once; red again: the check goes back and the line stays", () => {
       const run = found({ [at(REGISTER)]: HELD });
       const note = "class: a | src/a.ts\nrecurring: a | written | no-a | known: 0\n";
-      assert.match(wrote(run, { "no-a": "violated" }, note), /id: checks\.6\n.*\nred: /);
+      assert.match(wrote(run, { "no-a": "violated" }, note), /id: checks\.6\norders: .*\n.*\nred: /);
       wrote(run, { "no-a": "violated" }, note, "checks.6");
       assert.equal(run.fs.readText(at(checkOf("no-a"))), null);
       assert.equal(run.fs.readText(at(REGISTER)), HELD);

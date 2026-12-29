@@ -26,8 +26,8 @@ export const FINAL_TEST_RUN = "Final test run";
 /** Runs all checks of the project from its root: the same command locally, in a build and in CI. */
 export const CHECKS_COMMAND = `node --test ${RUNNER}`;
 
-/** The goal of the Simple and Direct flows' test run, after `goal: `: the build of the changed packages, the touched test files, all checks and the lint of the changed files, then the repair of what the change broke. */
-export const TEST_RUN_GOAL = `run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then ${CHECKS_COMMAND} when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke`;
+/** The goal of the Simple and Direct flows' test run, after `goal: `. What it runs stands in the coder's orders (orders/simple-coder/final.md, run-checks.md). */
+export const TEST_RUN_GOAL = "do the final test run of your orders and repair what the change broke";
 
 /** The END sentence once the step `tests` closed, the same whether or not `changed:` names a test file. */
 export const TESTS_DONE = "The final test run is done: the test files the change touched ran and what the change broke was fixed.";

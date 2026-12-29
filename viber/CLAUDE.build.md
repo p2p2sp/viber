@@ -1,5 +1,7 @@
 # Full flow, tests, QA, e2e: change together
 
+A rule named below as standing in `task-coder`, `simple-coder`, `task-reviewer`, `final-reviewer`, `final-tester`, `check-writer`, `plan-writer` or `plan-reviewer` stands in the agent or in its parts, `orders/<agent>/` and `orders/shared/`.
+
 `header` is that of `build.ts`, `skill` the spec-implementor's, `lib` files are its own.
 
 ## Build lines
@@ -43,14 +45,14 @@
 ## Final test run
 
 - Its scope sentence ("the full suite is left to CI"): `scripts/lib/final-test-run.ts`, `plan-writer`, `plan-reviewer`, `task-coder`, `task-reviewer`, `intent/references/parts.md`.
-- `TEST_RUN_GOAL`: copied literally in the implementor skill and the header of `simple.ts`.
+- `TEST_RUN_GOAL`: copied literally in the header of `simple.ts`; what the run is: `orders/simple-coder/final.md`, `run-checks.md`.
 - With the runner installed it also runs all checks, on the whole repository, whatever `build.checks` says: `CHECKS_COMMAND` (`final-test-run.ts`), `build-close.ts`, `final-tester`, `simple-coder`, `viber-checks.yml`.
 - The test name of a violation, `check <id> in <path>`: `final-tester`, `simple-coder`, `isOutdated` (`scripts/lib/checks.ts`), header. Per file, so judging one old does not hide a new one elsewhere.
-- Lint: the command of item 7 of `claude-md-root.md`, read by the agent from the root, so no script adds it to `commands:`. Its rule, and the name `lint <rule> in <path>`: `final-tester`, `task-coder`, `simple-coder`, `TEST_RUN_GOAL`, headers of `build.ts` and `simple.ts`. No `:` in that name: `build-close.ts` cuts it there.
+- Lint: the command of item 7 of `claude-md-root.md`, read by the agent from the root, so no script adds it to `commands:`. Its rule, and the name `lint <rule> in <path>`: `final-tester`, `task-coder`, `simple-coder`, headers of `build.ts` and `simple.ts`. No `:` in that name: `build-close.ts` cuts it there.
 - Labels `report:`, `commands:` (`run:`, `expect:` lines), `changes:`: `final-tester`, `build-close.ts`, header.
 - `UNKNOWN`: `final-tester`, `build-close.ts`, `build-state.ts`, header. It is no `FAIL`: a coder cannot repair a run nobody could read.
 - `- Not started |`: `final-tester`, `build-close.ts`, `build-state.ts`, header; when it applies: `test-run.md`.
-- `test-run.md` is read by `final-tester`, `task-reviewer`, `task-coder`, `simple-coder`: a new agent that runs tests points to it.
+- `test-run.md` stands in the orders of `final-tester`, `task-reviewer`, `task-coder`, `simple-coder`: a new agent that runs tests gets it there.
 
 ## QA and e2e
 
@@ -61,5 +63,6 @@
 ## Mockup
 
 - `prototype.html`, one a change, beside its phase directories, never copied into one: `mockupFileOf` (`scripts/lib/phase-dir.ts`), `plan-run.ts`, header of `plan.ts`, `build-state.ts`, `build-run.ts`, `build-close.ts`, header of `build.ts`, `spec-paths.sh`, intent skill, `plan-writer`, `lens-code.md`, template, `plan-reviewer`, `build-cut.ts`, `simple-run.ts`, header of `simple.ts`, simple-plan skill, `intent/references/next-phase.md`.
+- The words of a stop and the ids they mean: `scripts/lib/stop.ts`, both implementor skills.
 - What binds (`structure, order, texts, states, interactions, layout, proportions and visual hierarchy`), `viber:notes` with `Keep:` and `Free:`: `prototype-writer`, `task-coder`, `simple-coder`, `task-reviewer`, `simple-run.ts`, header of `simple.ts`; the list also `plan-writer`.
 - Label `notes:` on `settle`, its labels `Goal:`, `Decided:`, `Keep:`, `Free:`: `ui-prototype` skill, `prototype-writer`.

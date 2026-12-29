@@ -9,6 +9,9 @@
 
 ## Prompts
 
+- What a script can decide never stands in a prompt, nor that a script decides it: the script hands the agent the instruction that holds. An agent's rules that hold in one mode only are parts in `orders/<agent>/`, chosen by `scripts/lib/orders.ts` from the labels of the dispatch; its own prompt keeps what always holds.
+- Orders travel by path: the skill copies a dispatch word for word, so text in the body is paid twice.
+- A script never runs a command an agent hands it (a test wrapper): it would pass the user's `deny` rules by.
 - A dispatch label or a return line changes in the agent and its skill together.
 - A skill never reads its sub-agents' output: files travel by path, agents return fixed lines (`STATUS:`, `VERDICT:`). One exception, `simple-plan` on `VERDICT: FAIL`: that flow has no writer agent, and in plan mode only the session can edit the plan and knows what the conversation settled.
 - No user decides during a build: an implementor skill never asks, a coder settles what is open and records it, a step that cannot finish is closed by the script.
@@ -47,7 +50,8 @@
 
 ## Change together
 
-- `plan.sh land` call, its `LANDED:` line: `hooks/scripts/lib/plan-gate.ts`, `plan-run.ts`.
+- `LANDED:` line of `plan.sh`: `hooks/scripts/lib/plan-gate.ts`, `plan-run.ts`, `plan-drive.ts`.
+- Labels of a dispatch that choose its orders: `scripts/lib/orders.ts`, the script that sends it.
 - Findings keys `file`, `line`, `severity`, `summary`, `failure_scenario`: `pr-review` skill, `scripts/lib/pr-review.ts`.
 - Marker `<!-- viber:pr-feedback <key> -->`: `pr-reply.sh`, `pr-threads.sh`.
 - Shape of `pr-feedback/<N>/review.md`: `pr-feedback` skill, `pr-reply.sh`.

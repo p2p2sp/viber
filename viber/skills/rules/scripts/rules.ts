@@ -147,7 +147,10 @@
  *                root: <the repository root>
  *                runner: <the runner>
  *                note: <work>/check-note.md   the note file the agent writes
- *              Prints `BRIEF: <work>/check-brief.md`: one check-writer.
+ *              Prints `BRIEF: <work>/check-brief.md`: one check-writer. Then
+ *              `ORDERS: <work>/check-orders.md`, here and after the `BRIEF:` of
+ *              `turn`: what its prompt names on `orders:` (scripts/lib/orders.ts
+ *              of the plugin), written anew for a `BACK:`.
  *            prove <id>
  *              Run after each return of the check-writer: puts the runner back
  *              when the agent changed it, runs it on the whole repository,
@@ -175,7 +178,7 @@
  *              skill sends that agent back with it, and only then does a rule
  *              lose text: a refused or restored check cuts nothing.
  *              First red: prints
- *                BACK: <brief> | red: <log>
+ *                BACK: <brief> | red: <log> | orders: <file>
  *              The skill sends the agent back once with it.
  *              Second red: puts every file of .claude/checks/ and the rule file
  *              of every check back to its copy, an added one deleted, any other

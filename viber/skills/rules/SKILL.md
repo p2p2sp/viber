@@ -45,8 +45,8 @@ Dispatch one `viber:rules-editor` per `BRIEF:` line, all in one message, prompt 
 A rule loses text only after its check is proven, so keep this order. On `update` the same writer adds the rule file of each check that lacks one, so a `BRIEF:` can come with no rule to turn.
 
 1. Run `<rules> turn <id>`. `DONE`: go to `## Check`.
-2. On `BRIEF: <path>`: dispatch one `viber:check-writer`, prompt `brief: <path>`. It returns `STATUS: DONE`.
-3. Run `<rules> prove <id>`. On `BACK: <brief> | red: <log>`: dispatch the writer again, prompt `brief: <brief>` and `red: <log>`, then run `<rules> prove <id>` again. The script prints `BACK:` once only.
+2. On `BRIEF: <path>` and `ORDERS: <file>`: dispatch one `viber:check-writer`, prompt `orders: <file>` and `brief: <path>`. It returns `STATUS: DONE`.
+3. Run `<rules> prove <id>`. On `BACK: <brief> | red: <log> | orders: <file>`: dispatch the writer again, prompt `orders: <file>`, `brief: <brief>` and `red: <log>`, then run `<rules> prove <id>` again.
 4. Per `CUT: <brief> | cut: <file>` line before `DONE`: dispatch that brief's editor again, all in one message, prompt `brief: <brief>` and `cut: <file>`.
 
 ## Check
@@ -54,7 +54,7 @@ A rule loses text only after its check is proven, so keep this order. On `update
 Run `<rules> check <id>`, until it prints `DONE`:
 
 - Per `BACK: <brief> | <violation> | ...` line, dispatch that brief's editor again, all in one message, prompt `brief: <brief>` and one `back: <violation>` line per violation.
-- Then run `<rules> check <id>` again. The script prints one target's `BACK:` once only: never send an editor back on your own.
+- Then run `<rules> check <id>` again. Never send an editor back on your own.
 
 ## Report
 
@@ -65,6 +65,6 @@ Run `<rules> report <id>` and print its output unchanged. The result stays in th
 Ask nothing.
 
 1. Run `<rules> request <id>`. A `REFUSED:` line (exit 3): show it and stop.
-2. Dispatch one `viber:check-writer`, prompt `brief: <path>` of the `BRIEF:` line and `request: <the description, word for word>`. It returns `STATUS: DONE`.
-3. Run `<rules> prove <id>`. On `BACK: <brief> | red: <log>`: dispatch the writer again, prompt `brief: <brief>`, the same `request:` line and `red: <log>`, then run `<rules> prove <id>` again. The script prints `BACK:` once only: never send the writer back on your own.
+2. Dispatch one `viber:check-writer`, prompt `orders: <file>` of the `ORDERS:` line, `brief: <path>` of the `BRIEF:` line and `request: <the description, word for word>`. It returns `STATUS: DONE`.
+3. Run `<rules> prove <id>`. On `BACK: <brief> | red: <log> | orders: <file>`: dispatch the writer again, prompt `orders: <file>`, `brief: <brief>`, the same `request:` line and `red: <log>`, then run `<rules> prove <id>` again. Never send the writer back on your own.
 4. On `DONE`: follow `## Report`.

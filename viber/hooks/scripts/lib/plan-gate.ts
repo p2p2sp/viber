@@ -31,8 +31,6 @@ const SIMPLE_PLAN_RE = /^(viber:)?simple-plan$/;
 const REVIEWER_RE = /^(viber:)?plan-reviewer$/;
 // Any call of the planner's own script.
 const PLAN_SH_RE = /planner\/scripts\/plan\.sh\b/;
-// `plan.sh land`, the script and the subcommand each quoted or not.
-const LAND_RE = /plan\.sh["']?\s+["']?land\b/;
 
 function flat(content: unknown): string {
   if (typeof content === "string") return content;
@@ -106,13 +104,13 @@ export function gateReason(lines: string[]): string | null {
   );
   if (armed < 0 || simple > armed) return null;
 
-  const suffix = " (This is the planner's review gate, not an error.)";
+  const suffix = " Go on with the blocks plan.sh prints and call ExitPlanMode only on its EXIT block. (This is the planner's review gate, not an error.)";
 
   // The last landing that wrote the plan.
   let landed = -1;
   let plan = "";
   events.forEach((event, index) => {
-    if (event.kind !== "use" || event.name !== "Bash" || !LAND_RE.test(String(event.input.command ?? ""))) return;
+    if (event.kind !== "use" || event.name !== "Bash" || !PLAN_SH_RE.test(String(event.input.command ?? ""))) return;
     const result = resultOf(events, event.id, index + 1);
     const line = result && !result.error ? /(?:^|\n)LANDED: (.+)/.exec(result.text) : null;
     if (!line) return;
@@ -120,7 +118,7 @@ export function gateReason(lines: string[]): string | null {
     plan = line[1].trim();
   });
   if (landed < 0) {
-    return `Next step: land the plan. No plan.sh land call wrote this plan: run the planner skill's steps up to it, then dispatch viber:plan-reviewer and retry ExitPlanMode.${suffix}`;
+    return `Next step: land the plan: no plan.sh call wrote it yet.${suffix}`;
   }
 
   // The last review dispatched after that landing: an earlier one judged another text.
@@ -129,7 +127,7 @@ export function gateReason(lines: string[]): string | null {
     if (index > landed && event.kind === "use" && (event.name === "Agent" || event.name === "Task") && REVIEWER_RE.test(String(event.input.subagent_type ?? ""))) review = index;
   });
   if (review < 0) {
-    return `Next step: review the plan. The plan landed but viber:plan-reviewer has not judged this text: dispatch it with the plan, intent, code map and report paths, then retry ExitPlanMode.${suffix}`;
+    return `Next step: review the plan: viber:plan-reviewer has not judged this text.${suffix}`;
   }
 
   // Its verdict: in the tool result of the dispatch, or in the notification of a background agent, which names the dispatch id.
@@ -141,17 +139,17 @@ export function gateReason(lines: string[]): string | null {
     for (const match of event.text.matchAll(VERDICT_RE)) verdict = match[1];
   }
   if (verdict === "") {
-    return `Next step: wait for the review. viber:plan-reviewer has returned no VERDICT line yet: take its return, or dispatch it again, then retry ExitPlanMode.${suffix}`;
+    return `Next step: wait for the review: viber:plan-reviewer has returned no VERDICT line yet.${suffix}`;
   }
   if (verdict === "FAIL") {
-    return `Next step: answer the failed review. Dispatch viber:plan-writer with the review path, land its draft with plan.sh land, dispatch viber:plan-reviewer again and retry ExitPlanMode only on VERDICT: PASS.${suffix}`;
+    return `Next step: answer the failed review: hand its return to plan.sh next.${suffix}`;
   }
 
   // `land` prints the plan with `/`, a Write or Edit call may name it with `\` and another drive-letter case.
   const target = normalPath(plan);
   const edited = events.slice(review + 1).some((event) => event.kind === "use" && (event.name === "Write" || event.name === "Edit") && normalPath(String(event.input.file_path ?? "")) === target);
   if (edited) {
-    return `Next step: review the changed plan. The plan file was edited after its PASS: change it through viber:plan-writer and plan.sh land, then dispatch viber:plan-reviewer again.${suffix}`;
+    return `Next step: review the changed plan: its file was edited after its PASS. Hand the change to plan.sh next as 'reject'.${suffix}`;
   }
   return null;
 }

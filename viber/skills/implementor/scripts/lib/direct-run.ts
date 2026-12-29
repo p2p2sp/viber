@@ -9,6 +9,8 @@
 
 import { CHECKS_DIR, isGuarded, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
+import { withOrders } from "../../../../scripts/lib/orders.ts";
+import { TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, leftLines, pathsOf, repoPath, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { REVIEW_FORMAT, reviewFindings } from "../../../simple-implementor/scripts/lib/simple-review.ts";
@@ -17,7 +19,7 @@ import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { buildTimeLine } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import type { Fs, Git } from "../../../spec-implementor/scripts/lib/ports.ts";
 
-const USAGE = ["usage: direct.sh <session-id> start <record-id> [<understanding>]", "       direct.sh <session-id> review [<FILES>]", "       direct.sh <session-id> done [<FILES> [BLOCKED] [LOST] [checks=<paths>] [<OUTDATED line>...] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
+const USAGE = ["usage: direct.sh <session-id> start <record-id> [MOCKUP] [<understanding>]", "       direct.sh <session-id> review [<FILES>]", "       direct.sh <session-id> done [<FILES> [BLOCKED] [LOST] [checks=<paths>] [<OUTDATED line>...] [<issue>...]]", "       direct.sh <session-id> committed"].join("\n");
 
 export interface Result {
   stdout: string;
@@ -104,7 +106,7 @@ const print = (...out: string[]): Result => ({ stdout: `${out.join("\n")}\n`, st
 export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, tree, now = () => new Date() } = ports;
   const word = argv[1] ?? "";
-  if (!["start", "review", "done", "committed"].includes(word) || (word === "start" ? argv.length !== 3 && argv.length !== 4 : word !== "done" && argv.length > (word === "review" ? 3 : 2))) return refuse(USAGE);
+  if (!["start", "review", "done", "committed"].includes(word) || (word === "start" ? argv.length < 3 || argv.length > (argv[3] === "MOCKUP" ? 5 : 4) : word !== "done" && argv.length > (word === "review" ? 3 : 2))) return refuse(USAGE);
   const session = argv[0].trim();
   if (!/^[A-Za-z0-9._-]+$/.test(session) || /^\.+$/.test(session)) return refuse(`direct.sh: ${argv[0]} is no session id`);
   const record = word === "start" ? argv[2].trim() : "";
@@ -113,17 +115,18 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   const stateFile = `${root}/.temp/viber/${session}/direct/state.json`;
   const reviewFile = `${root}/.temp/viber/${session}/direct/code-review.md`;
   const dirty = (): string[] => runDirty(git.dirty(root, ["."]));
+  const coder = (step: string, lines: string[]): string[] => withOrders("viber:simple-coder", lines, `${root}/.temp/viber/${session}/direct/orders/${step}.md`, root, fs);
   const save = (state: State): boolean => fs.writeText(stateFile, `${JSON.stringify(state, null, 2)}\n`);
   const unsaved = (): Result => refuse(`direct.sh: cannot write ${stateFile}`);
 
   if (word === "start") {
     // No resume: a start replaces what an earlier build of this session kept.
-    const understanding = repoPath(root, argv[3] ?? "");
+    const understanding = repoPath(root, (argv[3] === "MOCKUP" ? argv[4] : argv[3]) ?? "");
     const before = git.head(root) === null ? null : dirty().filter((path) => path !== understanding);
     const state: State = { before, record, reported: [], paths: [], head: "", started: now().toISOString(), ...(understanding === null ? {} : { understanding }) };
     if (!save(state)) return unsaved();
     // Begun anew: a record a run left open with no END counts for nothing.
-    return openRecord(fs, root, record) ? print("STARTED") : refuse(`direct.sh: cannot write ${recordFile(root, record)}`);
+    return openRecord(fs, root, record) ? print("STARTED", ...coder("stage", argv[3] === "MOCKUP" ? ["mockup: -"] : []).slice(0, 1)) : refuse(`direct.sh: cannot write ${recordFile(root, record)}`);
   }
 
   let state: State | null = null;
@@ -145,8 +148,10 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
     // The file of an earlier build of the session is no result of this one.
     fs.remove(reviewFile);
     if (!save(state)) return unsaved();
-    if (state.review === "skipped") return print("SKIPPED");
-    return print("SKILL: code-review", reviewLine(changed, changed.filter((path) => before?.includes(path)), reviewFile, before !== null));
+    const skipped = state.review === "skipped";
+    const final = ["", "DISPATCH: viber:simple-coder", ...coder("final", [`goal: ${TEST_RUN_GOAL}`, ...(skipped ? [] : [`findings: ${reviewFile}`]), `before: ${stateFile}`])];
+    if (skipped) return print("SKIPPED", ...final);
+    return print("SKILL: code-review", reviewLine(changed, changed.filter((path) => before?.includes(path)), reviewFile, before !== null), ...final);
   }
 
   const time = buildTimeLine(state.started, now());

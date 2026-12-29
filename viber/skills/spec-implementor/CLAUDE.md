@@ -34,5 +34,5 @@
 - `JUDGED |` (`judgedIn`): `task-coder`, `simple-coder`. `DECISION |` (`decisionsOf`): `task-coder`, `memory-writer`.
 - `run:`, `expect:`, `- Not started |`: `final-tester`. `W` lines, `take off:`: `memory-writer`, `rules-writer`.
 - `## Summary`: `finalizer`. The next interview reads problems from the supplementary phase (`close.problems`), not from outcome notes: a new way to leave a problem is recorded there too.
-- Id prefixes of the close dispatches: the step names under Stop in `SKILL.md`.
+- Id prefixes of the close dispatches: `scripts/lib/stop.ts`.
 - The hint sentence of `build-hint.ts`: the `SKILL.md` of the three implementor skills.

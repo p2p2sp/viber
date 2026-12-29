@@ -13,7 +13,10 @@
  * task block and the order have one reader.
  *
  * Contract:
- *   argv   : paths <intent> | head <draft> <intent> |
+ *   argv   : start <intent> [<issue>] | next <intent> <id> <line>... (the run, see
+ *            `run` under stdout: the planner skill calls these two and `drop`; the
+ *            steps below are what they run) | at <intent> |
+ *            paths <intent> | head <draft> <intent> |
  *            maps <code map> <tests map> [<draft> <intent>] | sizes <code map>
  *            <draft> <intent> | split <draft> <intent> <code map> <tests map> |
  *            check <draft> <intent> <code map> | land <draft> <intent> <code map> <plan> [<issue>] |
@@ -44,6 +47,46 @@
  *            <work>/adr; `drop` removes the named
  *            files of <adr dir>.
  *   stdout :
+ *     run   : `start` and `next` (lib/plan-drive.ts) print blocks, a blank line
+ *             between two, and keep the run in <work>/planner.json, the orders
+ *             of its agents in <work>/orders/ (scripts/lib/orders.ts of the
+ *             plugin). `start` runs `paths` and sends the writer. `next` takes
+ *             what the block <id> was answered with, one argument a line: the
+ *             lines of an agent's return (none it must hold, `DRAFT:`, `MAP:`,
+ *             `ADR:` or `VERDICT:`: sent once more, a second one ends the
+ *             run), the plan file of `PLAN MODE`, one answer a question of
+ *             `ASK`, one a line of `OPEN`. <id> `reject` hands the user's words on a
+ *             plan they rejected. An id nothing awaits changes nothing: `WAIT`.
+ *             Blocks: `DISPATCH: <agent> | id: <id>` and `MESSAGE: <agent> |
+ *             id: <id>` (to the writer at work) with the body below; `ASK | id: <id>` with
+ *             `header:`, `question:`, `option: <label> | <description>` lines,
+ *             4 questions at most, the rest after them; `OPEN | id: <id>` with
+ *             the `OPEN:` lines; `RECORD` with the decisions to keep in
+ *             intent.md, and once records were ruled on `STAGED: <adr dir>`
+ *             with their lines; `SAY`; `PLAN MODE | id: <id>`; `LANDED:
+ *             <plan>` (read by the plan gate); `EXIT | id: <id>`; `WAIT`;
+ *             `END` with the lines to show. The order:
+ *               head   : the writer writes the sections, `head` checks them.
+ *               maps   : both mappers and, on an `adr:` line, the adr agent;
+ *                        `maps` checks them. A `CONFLICT:` line is asked about
+ *                        unless kept before; any other answer rewords the R
+ *                        and starts the maps anew, an R twice at most. Then an
+ *                        `OVER:` line, then the staged records.
+ *               split  : `sizes`, the writer, `split`, once more on `OVER:`;
+ *                        then `head`, the tests map and the records.
+ *               tasks  : the writer writes the tasks, `check` checks them;
+ *                        `LARGE:` is asked about once a run.
+ *               review : `land`, then viber:plan-reviewer, from the second on
+ *                        with `changed:`. The first five `FAIL` go to the
+ *                        writer; the sixth, one after a landing that changed
+ *                        nothing and each after `Fix again` ask the user.
+ *             Any failed check goes back to where it is mended: a line of the
+ *             map to its mapper, `UNMAPPED:` to the mapper, then the writer,
+ *             `OPEN:` to the user, then the writer, any other to the writer. The fifth
+ *             of one kind in a row (third of `maps` and `split`) ends the run.
+ *             A round is a message to the writer at work, unless its step
+ *             changed, a mapper, `split` or plan mode came between or it had two messages.
+ *     at    : `intent: <intent>`, then the lines of `paths`, nothing removed.
  *     paths : `draft:`, `code-map:`, `tests-map:`, `review:`, each an absolute
  *             path under <work>/, then `phases: <path>`: `phases.md` of the
  *             change, there or not, relative to the work tree root. Creates
@@ -325,9 +368,12 @@
 import { systemClock } from "./lib/adapters/clock.ts";
 import { nodeFs } from "./lib/adapters/fs.ts";
 import { projectTree } from "./lib/adapters/tree.ts";
+import { runDrive } from "./lib/plan-drive.ts";
 import { runPlan } from "./lib/plan-run.ts";
 
-const result = runPlan(process.argv.slice(2), process.cwd(), { fs: nodeFs, tree: projectTree, clock: systemClock });
+const argv = process.argv.slice(2);
+const run = argv[0] === "start" || argv[0] === "next" ? runDrive : runPlan;
+const result = run(argv, process.cwd(), { fs: nodeFs, tree: projectTree, clock: systemClock });
 process.stdout.write(result.stdout);
 process.stderr.write(result.stderr);
 process.exitCode = result.exit;

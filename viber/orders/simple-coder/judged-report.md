@@ -1,0 +1,1 @@
+After every test run, the first and each repair round's, write the `report:` file anew, empty too: one line `JUDGED | <test> | old|parallel|unstable | <reason>` for every failure judged in any run of this dispatch, and every other line these orders send there.

@@ -42,7 +42,7 @@ export interface Result {
   exit: number;
 }
 
-interface Ports {
+export interface Ports {
   fs: Fs;
   tree: Tree;
   clock: Clock;
@@ -199,7 +199,7 @@ function marked(code: string, kind: string, label: string): string[] {
 }
 
 // A GitHub issue: `#<n>`, `<n>` or the link of an issue; a pull request link is none.
-const ISSUE_RE = /^(?:#?\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+)$/;
+export const ISSUE_RE = /^(?:#?\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+)$/;
 
 /** One call of plan.ts. Never throws. */
 export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
@@ -207,16 +207,19 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
   const [command, ...rest] = argv;
   const args = rest.map((arg) => absolute(arg, cwd, ports));
 
-  if (command === "paths" && args.length === 1) {
+  // `at` names the paths of a run at work: what `paths` prints, nothing removed.
+  if ((command === "paths" || command === "at") && args.length === 1) {
     if (ports.fs.readText(args[0]) === null) return refuse(`plan.sh: cannot read ${args[0]}`);
     // A spec or an understanding of an older version with no plan yet is not planned on.
     if (!args[0].endsWith("/intent.md")) return refuse(`plan.sh: ${args[0]} is no intent.md: start again from viber:intent`);
     const root = ports.tree.root(cwd);
     const dir = workDir(args[0], root);
     // What an earlier run of this phase staged and drafted is void.
-    ports.fs.remove(`${dir}/adr`);
-    ports.fs.remove(`${dir}/plan-draft.md`);
-    return ok([`draft: ${dir}/plan-draft.md`, `code-map: ${dir}/map-code.md`, `tests-map: ${dir}/map-tests.md`, `review: ${dir}/plan-review.md`, `phases: ${inRoot(phasesBeside(args[0]), root)}`]);
+    if (command === "paths") {
+      ports.fs.remove(`${dir}/adr`);
+      ports.fs.remove(`${dir}/plan-draft.md`);
+    }
+    return ok([...(command === "at" ? [`intent: ${args[0]}`] : []), `draft: ${dir}/plan-draft.md`, `code-map: ${dir}/map-code.md`, `tests-map: ${dir}/map-tests.md`, `review: ${dir}/plan-review.md`, `phases: ${inRoot(phasesBeside(args[0]), root)}`]);
   }
 
   if (command === "head" && args.length === 2) {

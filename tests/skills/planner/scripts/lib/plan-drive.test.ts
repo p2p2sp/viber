@@ -1,0 +1,233 @@
+/*
+ * The planning of one phase through `start` and `next`: which block each return
+ * and each answer leads to. The files the agents would write are put into the fake file system.
+ */
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { runDrive } from "../../../../../viber/skills/planner/scripts/lib/plan-drive.ts";
+
+const ROOT = "/r";
+const CHANGE = `${ROOT}/docs/specs/change`;
+const INTENT = `${CHANGE}/P1/intent.md`;
+const DIR = `${ROOT}/.temp/viber/change-P1`;
+const DRAFT = `${DIR}/plan-draft.md`;
+const CODE = `${DIR}/map-code.md`;
+const TESTS = `${DIR}/map-tests.md`;
+const PLAN = "/plans/p.md";
+const HEAD = "# T\n\n## Requirements\n\n- R1: x\n\n## Out of scope\n\n- CSV export\n";
+const DECISIONS = "\n## Decisions\n\n- D1: a over b\n";
+const TASKS = "\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n";
+const MAP = "src/a.ts | x | R1\n";
+
+function planning(issue?: string) {
+  const files = new Map<string, string>([[INTENT, "An interview."]]);
+  const ports = {
+    fs: {
+      readText: (path: string) => files.get(path) ?? null,
+      writeText: (path: string, text: string) => (files.set(path, text), true),
+      list: (dir: string) => [...files.keys()].filter((path) => path.startsWith(`${dir}/`)).map((path) => path.slice(dir.length + 1)),
+      remove: (path: string) => [...files.keys()].filter((each) => each === path || each.startsWith(`${path}/`)).forEach((each) => files.delete(each)),
+    },
+    tree: { root: () => ROOT, files: () => ["src/a.ts", "tests/a.test.ts"] },
+    clock: { now: () => new Date(0) },
+  };
+  let last = runDrive(["start", INTENT, ...(issue === undefined ? [] : [issue])], ROOT, ports);
+  /** The id of the printed block that names `what`. */
+  const id = (what: string): string => new RegExp(`${what}[^\\n]* id: (${what === "ASK" || what === "OPEN" ? "ask" : "[\\w-]+"}\\.\\d+)`).exec(last.stdout)?.[1] ?? assert.fail(`no ${what} in\n${last.stdout}`);
+  const next = (at: string, ...lines: string[]): string => {
+    last = runDrive(["next", INTENT, at, ...lines], ROOT, ports);
+    assert.equal(last.stderr, "");
+    return last.stdout;
+  };
+  const idOf = (prefix: string): string => new RegExp(`id: (${prefix}\\.\\d+)`).exec(last.stdout)?.[1] ?? assert.fail(`no ${prefix} in\n${last.stdout}`);
+  const writer = (text: string, ...more: string[]): string => {
+    files.set(DRAFT, text);
+    return next(idOf("writer"), `DRAFT: ${DRAFT}`, ...more);
+  };
+  /** Both mappers of the last printout return, the code map holding `map`. */
+  const maps = (map = MAP): string => {
+    files.set(CODE, map);
+    files.set(TESTS, "tests/a.test.ts | unit | R1\n");
+    const [code, tests] = [idOf("code-map"), idOf("tests-map")];
+    assert.equal(next(code, `MAP: ${CODE}`), "WAIT\n");
+    return next(tests, `MAP: ${TESTS}`);
+  };
+  const remap = (map = MAP): string => {
+    files.set(CODE, map);
+    return next(idOf("code-map"), `MAP: ${CODE}`);
+  };
+  const review = (verdict: string): string => next(idOf("review"), `VERDICT: ${verdict}`, `REVIEW: ${DIR}/plan-review.md`);
+  /** Up to the first review. */
+  const landed = (): string => {
+    writer(HEAD);
+    maps();
+    writer(HEAD + TASKS);
+    return next(idOf("plan-mode"), PLAN);
+  };
+  return { files, next, id, idOf, writer, maps, remap, review, landed, out: () => last.stdout };
+}
+
+describe("a plan with nothing to ask", () => {
+  it("goes writer, maps, writer, plan mode, landing, review, exit", () => {
+    const run = planning("#7");
+    assert.match(run.out(), new RegExp(`^DISPATCH: viber:plan-writer \\| id: writer\\.1\\norders: ${DIR}/orders/writer\\.1\\.md\\nintent: ${INTENT}\\nphases: docs/specs/change/phases\\.md\\ntemplate: .*/planner/references/plan-template\\.md\\ndraft: ${DRAFT}\\n$`));
+    assert.match(run.writer(HEAD), /^DISPATCH: viber:plan-mapper \| id: code-map\.2\ndraft: .*\nlens: .*lens-code\.md\nmap: .*map-code\.md\n\nDISPATCH: viber:plan-mapper \| id: tests-map\.3\n/);
+    assert.match(run.maps(), new RegExp(`^DISPATCH: viber:plan-writer[^]*code-map: ${CODE}\\ntests-map: ${TESTS}\\n$`));
+    assert.match(run.writer(HEAD + TASKS), /^PLAN MODE \| id: plan-mode\.\d+\n$/);
+    const landed = run.next(run.idOf("plan-mode"), PLAN);
+    assert.match(landed, /^LANDED: \/plans\/p\.md\n\nDISPATCH: viber:plan-reviewer/);
+    assert.doesNotMatch(landed, /changed:/);
+    assert.match(run.files.get(PLAN) ?? "", /\nIssue: #7\n/);
+    assert.match(run.review("PASS"), /^EXIT \| id: exit\.\d+\n$/);
+  });
+});
+
+describe("a check that fails", () => {
+  it("is a message to the writer at work, twice, then a new writer", () => {
+    const run = planning();
+    const broken = "# T\n\n## Requirements\n\n- R1: x\n";
+    assert.match(run.writer(broken), /^MESSAGE: viber:plan-writer \| id: writer\.2\norders: .*\nfix:\nFIX: mandatory section 'Out of scope' is missing\n$/);
+    assert.match(run.writer(broken), /^MESSAGE: /);
+    assert.match(run.writer(broken), /^DISPATCH: viber:plan-writer[^]*\nintent: [^]*\nfix:\n/);
+    run.writer(broken);
+    assert.match(run.writer(broken), /^END\nFIX: .*\nDraft: /);
+  });
+
+  it("a message that brings no draft goes to a new writer with every line, once more after that, then ends", () => {
+    const run = planning();
+    run.writer("# T\n");
+    assert.match(run.next(run.idOf("writer"), "LOST"), /^DISPATCH: viber:plan-writer[^]*\nintent: [^]*\nfix:\n/);
+    assert.match(run.next(run.idOf("writer"), "LOST"), /^DISPATCH: viber:plan-writer/);
+    assert.equal(run.next(run.idOf("writer"), "LOST"), "END\nviber:plan-writer returned no result twice.\n");
+  });
+
+  it("a gap goes to the user, the answer to the record and the writer", () => {
+    const run = planning();
+    assert.match(run.writer(HEAD.replace("- R1: x", "- R1: x [?] which day?")), /^OPEN \| id: ask\.2\nOPEN: line 5: /);
+    assert.match(run.next("ask.2", "Monday"), /^RECORD\n.*which day\? -> Monday\n\nMESSAGE: viber:plan-writer[^]*\nanswers:\n.* -> Monday\n$/);
+  });
+
+  it("a file the map lacks goes to the mapper before the writer", () => {
+    const run = planning();
+    run.writer(HEAD);
+    run.maps();
+    assert.match(run.writer(`# T\n\nUnmapped: src/c.ts | R1\n${HEAD.slice(4)}${TASKS}`), /^DISPATCH: viber:plan-mapper \| id: code-map[^]*\nmissing:\nUNMAPPED: src\/c\.ts \| R1\n$/);
+    assert.match(run.remap(), /^DISPATCH: viber:plan-writer[^]*\nfix:\nUNMAPPED: src\/c\.ts \| R1\n$/);
+  });
+
+  it("a requirement the writer reworded is mapped again before the draft is checked", () => {
+    const run = planning();
+    run.writer(HEAD);
+    run.maps();
+    run.writer(HEAD);
+    assert.match(run.writer(HEAD + TASKS, "REWORDED: R1"), /^DISPATCH: viber:plan-mapper[^]*\nreworded: R1\n$/);
+    assert.match(run.remap(), /^PLAN MODE/);
+  });
+});
+
+describe("a conflict with the code", () => {
+  const CONFLICT = `${MAP}conflict | src/a.ts | returns null | R1\n`;
+  it("kept as settled is never asked again", () => {
+    const run = planning();
+    run.writer(HEAD);
+    assert.match(run.maps(CONFLICT), /^ASK \| id: ask\.\d+\nheader: Conflict\nquestion: .*src\/a\.ts \| returns null \| R1.*\noption: Follow the code \| .*\noption: Keep the requirement \| /);
+    assert.match(run.next(run.idOf("ask"), "Keep the requirement"), /^DISPATCH: viber:plan-writer/);
+    run.writer(HEAD + TASKS, "REWORDED: R1");
+    assert.match(run.remap(CONFLICT), /^PLAN MODE/);
+  });
+
+  it("settled for the code rewords the requirement and maps it anew, twice at most", () => {
+    const run = planning();
+    run.writer(HEAD);
+    run.maps(CONFLICT);
+    for (let i = 0; i < 2; i++) {
+      assert.match(run.next(run.idOf("ask"), "Follow the code"), /^RECORD\n[^]*viber:plan-writer[^]*\nfix:\nCONFLICT: .* -> Follow the code\n$/);
+      assert.match(run.writer(HEAD), /id: code-map\.\d+\n[^]*\nreworded: R1\n[^]*id: tests-map/);
+      run.maps(CONFLICT);
+    }
+    assert.match(run.out(), /^END\nCONFLICT: /);
+  });
+});
+
+describe("staged decision records", () => {
+  const RECORD = "# Use a\n\nStatus: accepted (2026-01-01)\n\nWe use a.\n\nRejected: b - slow\n";
+  it("are asked about once each, the refused ones removed", () => {
+    const run = planning();
+    assert.match(run.writer(HEAD + DECISIONS), /DISPATCH: viber:adr \| id: adr\.\d+\ndraft: .*\nintent: .*\nout: .*\/adr\nstamp: \d{14}\n$/);
+    run.files.set(`${DIR}/adr/1-a.md`, RECORD);
+    const adr = run.idOf("adr");
+    assert.equal(run.maps(), "WAIT\n");
+    assert.match(run.next(adr, "ADR: 1"), /header: ADR\nquestion: Use a: We use a\. Rejected option: b - slow\. Save this record\?\n/);
+    assert.match(run.next(run.idOf("ask"), "Drop"), /^DISPATCH: viber:plan-writer/);
+    assert.equal(run.files.has(`${DIR}/adr/1-a.md`), false);
+  });
+});
+
+describe("a failed review", () => {
+  it("is answered by the writer and reviewed again on what changed", () => {
+    const run = planning();
+    run.landed();
+    assert.match(run.review("FAIL"), new RegExp(`viber:plan-writer[^]*\\nreview: ${DIR}/plan-review\\.md\\n$`));
+    assert.match(run.writer(HEAD + TASKS.replace("- done", "- ended")), /^LANDED: [^]*viber:plan-reviewer[^]*\nchanged: T1\n$/);
+  });
+
+  it("with nothing changed after it asks the user", () => {
+    const run = planning();
+    run.landed();
+    run.review("FAIL");
+    assert.match(run.writer(HEAD + TASKS), /ASK \| id: ask\.\d+\nheader: Review\n/);
+    assert.match(run.next(run.idOf("ask"), "Stop"), /^END\nThe plan stays unapproved: \/plans\/p\.md\n$/);
+  });
+
+  it("the sixth asks the user, and so does each one after a fix again", () => {
+    const run = planning();
+    run.landed();
+    for (let i = 0; i < 5; i++) {
+      run.review("FAIL");
+      run.writer(HEAD + TASKS.replace("- done", `- done ${i}`));
+    }
+    assert.match(run.review("FAIL"), /^ASK /);
+    assert.match(run.next(run.idOf("ask"), "Fix again"), /viber:plan-writer/);
+    run.writer(HEAD + TASKS.replace("- done", "- last"));
+    assert.match(run.review("FAIL"), /^ASK /);
+  });
+});
+
+it("a plan the user rejects goes back to the writer with their words, is landed and reviewed again", () => {
+  const run = planning();
+  run.landed();
+  run.review("PASS");
+  assert.match(run.next("reject", "add a log line"), /^RECORD\nadd a log line\n\n[^]*viber:plan-writer[^]*\nfix:\nadd a log line\n$/);
+  assert.match(run.writer(HEAD + TASKS.replace("- done", "- logged")), /^LANDED: [^]*\nchanged: T1\n$/);
+  assert.match(run.review("PASS"), /^EXIT/);
+});
+
+describe("a map past its limit", () => {
+  // Two R's, so no one alone holds the map past it.
+  const BIG = Array.from({ length: 130 }, (_, i) => `+src/n${i}.ts | x | R${(i % 2) + 1}\n`).join("");
+  const TWO = HEAD.replace("- R1: x\n", "- R1: x\n- R2: y\n");
+  it("planned whole is not asked about again", () => {
+    const run = planning();
+    run.writer(TWO);
+    assert.match(run.maps(BIG), /^ASK [^]*header: Plan size\nquestion: OVER: the code map holds 130 entries/);
+    assert.match(run.next(run.idOf("ask"), "Plan it whole"), /^DISPATCH: viber:plan-writer/);
+  });
+
+  it("split leaves a later phase, maps the tests again and plans the tasks", () => {
+    const run = planning();
+    run.writer(TWO);
+    run.maps(BIG);
+    assert.match(run.next(run.idOf("ask"), "Split the plan"), /viber:plan-writer[^]*\nsplit:\nOVER: [^]*\nBUDGET: [^]*\nSIZE: R1 /);
+    run.files.set(`${CHANGE}/phases.md`, "### P1 - a\n\n- x\n\n### P2 - b\n\n- y\n");
+    const out = run.writer(HEAD);
+    assert.match(out, /^SAY\nPlanned now: P1 - a\. Waiting in the phases file: P2 - b\.\n\nRECORD\nThe plan is split: phase "P2 - b" holds what was put off\.\n\nDISPATCH: viber:plan-mapper \| id: tests-map/);
+    assert.doesNotMatch(out, /id: code-map/);
+    assert.match(run.next(run.idOf("tests-map"), `MAP: ${TESTS}`), /^DISPATCH: viber:plan-writer[^]*code-map: /);
+  });
+});
+
+it("a return nothing awaits changes nothing", () => {
+  const run = planning();
+  assert.equal(run.next("writer.9", "DRAFT: /x"), "WAIT\n");
+});

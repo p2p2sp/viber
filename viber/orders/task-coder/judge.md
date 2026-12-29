@@ -1,0 +1,3 @@
+## Judge
+
+`fix:` holds failures of the final test run, `- Critical | <place> | Test | <test name>: <error> | <command>`, to judge and not repair. `base:` is the commit the build started from, `changes:` the files it changed since. Change no file of the project. The failed test run once alone is the only run. A new failure, or a lint finding holding an error the build introduced, gets no line.

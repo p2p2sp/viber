@@ -9,13 +9,15 @@ import { parsePlan } from "../../../planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { phasesLine } from "../../../planner/scripts/lib/plan-split.ts";
 import { recordFile, relativeTo } from "../../../../scripts/lib/session-record.ts";
+import { withOrders } from "../../../../scripts/lib/orders.ts";
+import { stopLines } from "../../../../scripts/lib/stop.ts";
 import { MOCKUP, mockupFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { landRecords, recordTargets } from "./build-adr.ts";
 import { BaseUnreadable, closeEvent, closeStep } from "./build-close.ts";
 import { beginRecord, readRecord } from "./build-record.ts";
 import { cutTask, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
-import { buildTimeLine, commitRun, freshClose, freshTask, inRepo, leftOf, mockupRel, phasesRel, rel, runKey, runLabel, save, under, type Ctx, type State } from "./build-state.ts";
+import { buildTimeLine, commitRun, freshClose, freshTask, inRepo, leftOf, mockupRel, phasesRel, rel, runKey, runOf, runLabel, save, under, type Ctx, type State } from "./build-state.ts";
 import { dispatchReady, finishCommits, taskEvent, tasksInFlight } from "./build-tasks.ts";
 import type { Fs, Gh, Git, Runner } from "./ports.ts";
 
@@ -24,7 +26,7 @@ const LOCK_WAIT_MS = 90_000;
 // The lines of a refused commit's output kept in the outcome: the cause stands at its top.
 const REFUSAL_LINES = 20;
 
-const USAGE = ["usage: build.sh <plan> start <record-id>", "       build.sh <plan> <id> <WORD> [<FILES>]"].join("\n");
+const USAGE = ["usage: build.sh <plan> start <record-id>", "       build.sh <plan> <id> <WORD> [<FILES>]", "       build.sh <plan> stop <names>"].join("\n");
 
 export interface Result {
   stdout: string;
@@ -63,6 +65,12 @@ function runLine(head: string): { path: string; old: boolean } | null {
   const line = /^Intent:[ \t]*(\S.*?)\s*$/m.exec(head) ?? /^Spec:[ \t]*(\S.*?)\s*$/m.exec(head);
   return line === null ? null : { path: line[1], old: line[0].startsWith("Spec:") };
 }
+
+/** The answer to a call that changes nothing: a word to stop, or an agent that will return again. */
+const said = (lines: string[]): Result => ({ stdout: `${lines.join("\n")}\n`, stderr: "", exit: 0 });
+
+/** The ids of the dispatches awaited. */
+const awaitedIds = (ctx: Ctx): string[] => [...ctx.tasks.flatMap((task) => runOf(ctx, task.num)?.open ?? []), ...ctx.state.close.open];
 
 const ended = (lines: string[]): Result => ({ stdout: `${["END", ...lines].join("\n")}\n`, stderr: "", exit: 0 });
 
@@ -167,6 +175,9 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       tree,
     };
 
+    if (argv[1] === "stop") return said(stopLines(awaitedIds(ctx), listOf(ctx), argv[2]));
+    if (!starting && argv[2].trim().toUpperCase() === "INTERIM") return said(["WAIT"]);
+
     // A start lists every entry: the session it runs in holds none of them.
     let before = starting ? [] : listOf(ctx);
 
@@ -235,6 +246,10 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
     if (ctx.out.length === 0 && !tasksInFlight(ctx)) closeStep(ctx);
     // Timed once, as the run ends: a later call on a run kept outside the repository prints the same lines.
     if (!wasEnd && ctx.state.close.step === "end") ctx.state.close.end.unshift(...buildTimeLine(ctx.state.started, now()));
+
+    for (const block of ctx.out) {
+      if (block.kind !== "skill") block.lines = withOrders(block.agent, block.lines, `${root}/.temp/viber/${name}/orders/${block.id}.md`, root, fs);
+    }
 
     // A run closed inside the repository has lost its work directory: a write would bring it back.
     const closed = ctx.state.close.step === "end" && inRepo(ctx);

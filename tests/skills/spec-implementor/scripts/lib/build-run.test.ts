@@ -89,7 +89,7 @@ describe("a decision record whose commit on start was refused", () => {
 
 describe("start and the record id", () => {
   it("R1: the call that starts a build is `<plan> start <record-id>`, the usage and the refusals show it", () => {
-    assert.equal(started(["plan.md"]).result.stderr, "usage: build.sh <plan> start <record-id>\n       build.sh <plan> <id> <WORD> [<FILES>]\n");
+    assert.equal(started(["plan.md"]).result.stderr, "usage: build.sh <plan> start <record-id>\n       build.sh <plan> <id> <WORD> [<FILES>]\n       build.sh <plan> stop <names>\n");
     assert.equal(started(["plan.md", "T1.coder.1", "DONE"]).result.stderr, "build.sh: no run of this plan: call 'build.sh <plan> start <record-id>' first\n");
     assert.equal(started(["plan.md", "start", "s1"]).result.exit, 0);
   });
