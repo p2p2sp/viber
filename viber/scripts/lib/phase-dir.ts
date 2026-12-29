@@ -35,7 +35,8 @@ export interface PhaseFs {
 /** A phase directory's name: `P<n>` or `P<n>-<k>`, k >= 2. */
 const PHASE_DIR_RE = /^P([1-9]\d*)(?:-([1-9]\d*))?$/;
 const HEADING_RE = /^### P([1-9]\d*) - \S/;
-const BUILT = " (built)";
+/** The end of the heading of a phase built. */
+export const BUILT = " (built)";
 /** The name of a change directory: `<stamp>_<slug>`. */
 const CHANGE_RE = /^\d{4}(?:-\d{2}){5}_/;
 
@@ -56,19 +57,42 @@ export function comparePhaseDirs(a: string, b: string): number {
   return x.phase - y.phase || x.attempt - y.attempt;
 }
 
+/** The flag per line telling whether it lies inside a code block, a fence line included. */
+export function fencedLines(lines: string[]): boolean[] {
+  let open = false;
+  return lines.map((line) => {
+    const fence = /^\s*```/.test(line);
+    const inside = open || fence;
+    if (fence) open = !open;
+    return inside;
+  });
+}
+
+/** A `### P<n> - <title>` heading of a phases file: `title` without ` (built)`, `line` its index in the lines of the file. */
+export interface PhaseHeading {
+  phase: number;
+  title: string;
+  built: boolean;
+  line: number;
+}
+
 /** The `### P<n> - <title>` headings outside a code block, in file order. */
-function headingsOf(text: string): Array<{ phase: number; built: boolean }> {
-  const found: Array<{ phase: number; built: boolean }> = [];
-  let fenced = false;
-  for (const raw of text.split("\n")) {
-    const line = raw.replace(/\r$/, "");
-    if (/^\s*```/.test(line)) fenced = !fenced;
-    else if (!fenced) {
-      const match = HEADING_RE.exec(line);
-      if (match !== null) found.push({ phase: Number(match[1]), built: line.trimEnd().endsWith(BUILT) });
-    }
-  }
-  return found;
+export function headingsOf(text: string): PhaseHeading[] {
+  const lines = text.split("\n").map((line) => line.trimEnd());
+  const fenced = fencedLines(lines);
+  return lines.flatMap((line, index) => {
+    const match = fenced[index] ? null : HEADING_RE.exec(line);
+    if (match === null) return [];
+    const built = line.endsWith(BUILT);
+    const title = line.slice(line.indexOf(" - ") + 3, built ? -BUILT.length : undefined).trim();
+    return [{ phase: Number(match[1]), title, built, line: index }];
+  });
+}
+
+/** The phases file of the change a run directory (`/`) belongs to: beside a phase directory, inside a directory of the old layout. */
+export function phasesFileOf(dir: string): string {
+  const cut = dir.lastIndexOf("/");
+  return phaseDirOf(dir.slice(cut + 1)) === null ? `${dir}/phases.md` : `${dir.slice(0, cut + 1)}phases.md`;
 }
 
 /** The number of the first heading of a phases file not marked built; null with none. */
