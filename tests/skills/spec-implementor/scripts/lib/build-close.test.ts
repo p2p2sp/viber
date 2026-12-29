@@ -730,6 +730,13 @@ describe("final review", () => {
     assert.deepEqual(ctx.state.close.notes, ["- final review | returned no report"]);
     assert.equal(ctx.state.close.step, "tests");
   });
+
+  it("its Critical findings are kept for the register beside those of the tasks", () => {
+    const { ctx } = reviewing({ [`${WORK}/review/final.md`]: `${REVIEW}\n` });
+    ctx.state.findings = [{ review: "T1", text: "- Critical | x | y | z | w" }];
+    closeEvent(ctx, "final-review.1", "FAIL", "");
+    assert.deepEqual(ctx.state.findings.map((each) => each.review), ["T1", "final"]);
+  });
 });
 
 describe("final fix", () => {
@@ -1976,6 +1983,116 @@ describe("the check-writer on the checks reported as outdated", () => {
     closeStep(ctx);
     assert.equal(checksCommits(ctx).length, 1);
     assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
+  });
+
+  describe("the register of recurring problems", () => {
+    const REGISTER = ".claude/checks/findings.md";
+    const FINDING = "- Critical | lib/x.ts:3 | Bug | foo is not awaited | await it";
+    const LINE = "- missing-await | lib/x.ts | 2026-12-29 | run1-P1";
+
+    /** atTests with a finding kept and no report. */
+    function found(files: Record<string, string> = {}, before?: string[]) {
+      const ctx = atTests(files, before);
+      delete ctx.state.outdated;
+      ctx.state.findings = [{ review: "T1", text: FINDING }];
+      ctx.state.started = "2026-12-29T08:00:00.000Z";
+      return ctx;
+    }
+    function foundSent(files: Record<string, string> = {}, before?: string[]) {
+      const ctx = found(files, before);
+      closeEvent(ctx, "tests.1", "PASS", "");
+      assert.equal(ctx.state.close.step, "checks");
+      return ctx;
+    }
+    const registerOf = (ctx: ReturnType<typeof found>): string => ctx.fs.readText(at(REGISTER)) ?? "";
+
+    it("with findings and no report the writer is sent, with the findings and the register", () => {
+      const ctx = foundSent();
+      assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:check-writer"]);
+      const brief = (ctx.fs.readText(`${WORK}/checks-brief.md`) ?? "").split("\n");
+      assert.ok(brief.includes(`register: ${at(REGISTER)}`));
+      const findings = brief.find((line) => line.startsWith("findings: "))?.slice("findings: ".length) ?? "";
+      assert.equal(ctx.fs.readText(findings), `${FINDING}\n`);
+    });
+
+    it("a named class gets its line, committed; the checks are as before, whatever was red", () => {
+      const ctx = foundSent({ [at(RUNNER)]: "broken" });
+      back(ctx, "weaker", "class: missing-await | lib/x.ts\n", "DONE", FOO);
+      assert.equal(ctx.state.close.step, "finalize");
+      assert.ok(registerOf(ctx).endsWith(`\n${LINE}\n`));
+      assert.equal(ctx.fs.readText(at(FOO)), "violated");
+      assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[REGISTER, ...RUN_FILES]]);
+    });
+
+    it("no class named: no register, no commit", () => {
+      const ctx = foundSent();
+      back(ctx, "violated", "class: none\n");
+      assert.equal(ctx.fs.readText(at(REGISTER)), null);
+      assert.deepEqual(checksCommits(ctx), []);
+    });
+
+    it("beside a corrected check: one commit of both, what the writer wrote into the register itself gone", () => {
+      const ctx = found();
+      ctx.state.outdated = [{ check: "no-foo", reason: "R1 orders foo" }];
+      closeEvent(ctx, "tests.1", "PASS", "");
+      ctx.fs.writeText(at(REGISTER), "- by-hand | a.ts | 2026-01-01 | other\n");
+      back(ctx, "allows foo", "ruled: no-foo | corrected | known: 0 | a\nclass: missing-await | lib/x.ts\n", "DONE", `${FOO}, ${REGISTER}`);
+      assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[FOO, REGISTER, ...RUN_FILES]]);
+      assert.doesNotMatch(registerOf(ctx), /by-hand/);
+    });
+
+    it("red twice: the check goes back, the line stands", () => {
+      const ctx = found();
+      ctx.state.outdated = [{ check: "no-foo", reason: "R1 orders foo" }];
+      closeEvent(ctx, "tests.1", "PASS", "");
+      const note = "ruled: no-foo | corrected | known: 0 | a\nclass: missing-await | lib/x.ts\n";
+      back(ctx, "violated a", note);
+      assert.equal(registerOf(ctx), "");
+      back(ctx, "violated b", note);
+      assert.equal(ctx.fs.readText(at(FOO)), "violated");
+      assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[REGISTER, ...RUN_FILES]]);
+    });
+
+    it("a register the user had changed before the build is written and left uncommitted", () => {
+      const ctx = foundSent({ [at(REGISTER)]: "- old | a.ts | 2026-01-01 | other\n" }, [REGISTER]);
+      back(ctx, "violated", "class: missing-await | lib/x.ts\n");
+      assert.ok(registerOf(ctx).includes(LINE));
+      assert.deepEqual(checksCommits(ctx), []);
+      assert.ok(ctx.state.close.notes.includes(`- checks | not committed, the user's file before the run | ${REGISTER}`));
+    });
+
+    it("a line a call that died before its commit left is committed on the resume", () => {
+      const ctx = foundSent();
+      ctx.fs.writeText(at(REGISTER), `${LINE}\n`);
+      back(ctx, "violated", "class: missing-await | lib/x.ts\n");
+      assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[REGISTER, ...RUN_FILES]]);
+    });
+
+    it("stopped by the user: no line", () => {
+      const ctx = foundSent();
+      back(ctx, "violated", "class: missing-await | lib/x.ts\n", "STOPPED");
+      assert.equal(ctx.fs.readText(at(REGISTER)), null);
+    });
+
+    for (const [name, change] of unsent.slice(0, 2)) {
+      it(`${name}: no writer, no register`, () => {
+        const ctx = found();
+        change(ctx);
+        closeEvent(ctx, "tests.1", "PASS", "");
+        assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
+        assert.equal(ctx.fs.readText(at(REGISTER)), null);
+      });
+    }
+
+    it("a held task: no writer, no register", () => {
+      const ctx = found();
+      ctx.state.close = freshClose(0);
+      ctx.tasks = [task(1, "true", "none")];
+      ctx.state.tasks["1"] = { ...freshTask([], 1), state: "held" };
+      closeStep(ctx);
+      assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
+      assert.equal(ctx.fs.readText(at(REGISTER)), null);
+    });
   });
 
   it("a state saved past the step by an earlier version closes with the command", () => {

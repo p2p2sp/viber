@@ -390,7 +390,7 @@
         15
       ],
       "extra": [],
-      "sha": null,
+      "sha": "7737d4365168939ef8e1d9f4dbd170bcf306958e",
       "fix": null,
       "previous": null,
       "report": "review/T16-2.md",
@@ -402,12 +402,12 @@
       ]
     },
     "17": {
-      "state": "review",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 2,
-      "open": "T17.review.2",
+      "seq": 4,
+      "open": null,
       "after": [
         2,
         3,
@@ -421,15 +421,16 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": "review/T17-2.md",
+      "fix": "fix/T17-1.md",
+      "previous": "fix/T17-1.md",
+      "report": "review/T17-4.md",
       "why": "",
       "notes": [
         "- decision | the form of a register line and who names its fields | `- <class> | <file> | <YYYY-MM-DD> | <build>`: the writer notes `class: <class> | <file>`, the script adds the day of the last `start` and the run's key (`<change>-P<n>`)",
         "- decision | a class the register already holds, from another build | its line stays as it is: one line per class, and the recurrence is a later task's",
         "- decision | what stands of a writer sent for findings alone | only the register: every file it changed goes back, so no red run sends it again",
-        "- decision | whether a red result of the checks holds the register back | no: the line rests on the review, not on a check"
+        "- decision | whether a red result of the checks holds the register back | no: the line rests on the review, not on a check",
+        "- review | Critical by kind | Bug 1"
       ]
     },
     "18": {
@@ -460,12 +461,12 @@
       "notes": []
     },
     "19": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T19.coder.1",
       "after": [
         6,
         8,

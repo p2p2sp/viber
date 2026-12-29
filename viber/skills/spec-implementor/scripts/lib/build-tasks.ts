@@ -8,7 +8,7 @@ import { fileEntries, globRegex, isIntegration, modelOf, ownedFiles } from "../.
 import type { Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
-import { commitRun, decisionsOf, keepOutdated, leftOf, runOf, under, type Ctx } from "./build-state.ts";
+import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, runOf, under, type Ctx } from "./build-state.ts";
 
 // Agents at once: past it their returns pile up in the one context that routes them.
 const MAX_FLIGHT = 5;
@@ -322,6 +322,7 @@ function reviewBack(ctx: Ctx, task: Task, word: string): void {
     else sendReviewer(ctx, task);
     return;
   }
+  keepFindings(ctx, `T${task.num}`, found.critical);
   run.notes.push(...found.minor, ...found.malformed.map((line) => `- malformed | ${line.replace(/^- /, "")}`));
   if (found.critical.length > 0) {
     // What the review caught reaches the outcome by kind: the fix files are removed at the end. A finding standing from the last round was counted then.

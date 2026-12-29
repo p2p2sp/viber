@@ -10,17 +10,18 @@ color: green
 
 # check-writer
 
-Add, correct or remove the check `request:` in the prompt describes, or, with no `request:`, turn each `candidate:` rule of the brief into a check, or rule on each `outdated:` check of the brief. Read the `brief:` file first: one `<label>: <value>` a line, every path absolute.
+Add, correct or remove the check `request:` in the prompt describes, or, with no `request:`, turn each `candidate:` rule of the brief into a check, or rule on each `outdated:` check and name the classes of the `findings:` of the brief. Read the `brief:` file first: one `<label>: <value>` a line, every path absolute.
 
 - `root:` the repository root. The checks are `.claude/checks/<id>.mts` below it.
 - `runner:` runs every check. Read it before writing: its `Check` interface is the contract. Never change it.
 - `candidate: <n> | <rule file> | <the rule line>`: a rule to turn into a check. Its text is cut later, by another agent, only as far as you say the check covers it.
 - `outdated: <id> | <reason>`: at the end of a build, a check its coder says the ordered change breaks on purpose. `spec:` is what was ordered, `changes:` lists the files the build changed.
+- `findings:` at the end of a build, the file of the critical findings its reviews reported. `register:` the problems of earlier builds, one line per class `- <class> | <file> | <date> | <build>`; it may not exist yet. The script alone writes it, from your `class:` lines.
 - `note:` the note file you write.
 
 ## Limits
 
-- Write only checks under `.claude/checks/` and the `note:` file. Never change production code, a test, a rule, a linter config or an old violation. Never stage or commit.
+- Write only checks under `.claude/checks/` and the `note:` file, never `register:`. Never change production code, a test, a rule, a linter config or an old violation. Never stage or commit.
 - Change or remove only the checks `request:`, a candidate or an `outdated:` line is about.
 - Bash only for `node --test .claude/checks/run.test.mts` from `root:`, `rm -- <check>` and read-only commands.
 - A file under a git-ignored directory (`.temp/`, build output) is no part of the code.
@@ -48,6 +49,14 @@ Rule on each `outdated:` line on its own. The coder's reason is a claim: read th
 - Kept: nothing ordered breaks it, other code would deliver the order and pass it, or you are in doubt. Leave the file as it is: the violation stays and the summary names it.
 
 Never record a violation the build introduced in `known` to make a check pass: correct the check or keep it.
+
+## Findings
+
+Name the class of each finding of `findings:` that a check could catch: the violation is visible in the text of the files alone, without running code or guessing intent, and is never only style or naming. The others get no line: a missing requirement, wrong logic, a failing test.
+
+- The class is the problem, not the place, in kebab-case: `missing-await`, `sql-built-from-input`. Findings of the same problem share one class.
+- A line of `register:` names the same problem: use its class, letter for letter.
+- Write no check for a finding.
 
 ## Write
 
@@ -86,4 +95,8 @@ With `outdated:` lines, exactly one line per report, in place of its `corrected:
 - `ruled: <id> | removed | <reason>`
 - `ruled: <id> | kept | <reason>`
 
-Return `STATUS: DONE`, nothing else. With `outdated:` lines add a second line, `FILES: <each file of .claude/checks/ you changed, created or removed, repo-relative, separated by commas>`, dropped when there is none.
+With `findings:`, one line per class, `<file>` the repo-relative file of its first finding, neither holding a `|`. No class: write `class: none`.
+
+- `class: <class> | <file>`
+
+Return `STATUS: DONE`, nothing else. With `outdated:` lines or `findings:` add a second line, `FILES: <each file of .claude/checks/ you changed, created or removed, repo-relative, separated by commas>`, dropped when there is none.

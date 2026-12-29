@@ -103,7 +103,8 @@
  *                      from HEAD then), each task's state (todo, coder,
  *                      review, done, held, skipped) and counters, the close
  *                      step, `started` (the time of the last `start`), the
- *                      optional `outdated` (see `outdated` below).
+ *                      optional `outdated` (see `outdated` below) and the
+ *                      optional `findings` (see `register` below).
  *            <work>/tasks/T<n>.md  : the cut of a task: its block without
  *                      `Model:` and `Blocked-by:`, each DoD clause as
  *                      `- DoD.<k>:`, the `R` items of the spec its `Covers`
@@ -120,8 +121,11 @@
  *            <work>/changes.md, facts.md : the inputs of the close agents;
  *                      memory-changes.md, rules-changes.md, qa-changes.md : the
  *                      change list of each writer of the trio.
- *            <work>/checks-brief.md, checks-changes.md : the inputs of the
- *                      check-writer, checks.md its note (see `outdated`).
+ *            <work>/checks-brief.md, checks-changes.md, checks-findings.md :
+ *                      the inputs of the check-writer, checks.md its note (see
+ *                      `settle` and `register`).
+ *            <root>/.claude/checks/findings.md : the register of recurring
+ *                      problems (see `register`).
  *            docs/adr/<name>       : on `start`, each file an `ADR:` line of
  *                      the plan names (repo-relative or absolute) is moved
  *                      here under its own name, a record of that name
@@ -227,8 +231,8 @@
  *            `pending`), or a close step: `Final review`, `Final
  *            test run`, `Update project memory`, `Update project rules` (not
  *            with `build.rules: false`), `Write QA scenarios` (only with
- *            `build.qa: true`), `Settle outdated checks` (only with a report,
- *            the runner installed and `build.checks` on), `Run extensions` (only with a
+ *            `build.qa: true`), `Settle outdated checks` (only with a report
+ *            or a finding of a review, the runner installed and `build.checks` on), `Run extensions` (only with a
  *            `build.extensions` step), `Finalize`. The three writers' entries
  *            turn `in_progress` together, each `completed` on the last return
  *            of its own writer.
@@ -393,6 +397,28 @@
  *                       `close.checks`. A run resumed in the step sends the
  *                       writer again, on the same copy when it is still there,
  *                       and one that died in the commit makes that commit alone.
+ *              register : the Critical findings of every task review and of the
+ *                       final review are kept in the optional `findings` of
+ *                       state.json (`{ review, text }`, `review` being `T<n>` or
+ *                       `final`, read with `?? []`), one a later round of the same
+ *                       review repeats once; a resumed `start` leaves them in
+ *                       place. With one, the runner installed and `build.checks`
+ *                       not `false`, the step `checks` sends the check-writer also
+ *                       with no report, its brief with the lines `findings:
+ *                       <work>/checks-findings.md` and `register:
+ *                       <root>/.claude/checks/findings.md` before `note:`. It
+ *                       notes one line `class: <class> | <file>` per class of
+ *                       problem a check could catch; a finding of no class
+ *                       gets no line. On its last return but `STOPPED`, red or
+ *                       not, the script (scripts/lib/findings-register.ts) adds
+ *                       to the register, which it alone writes, one line `- <class>
+ *                       | <file> | <YYYY-MM-DD> | <name>` for each class it lacks,
+ *                       the day that of the last `start`; past 50 lines the oldest
+ *                       drops out. The register rides in the commit
+ *                       `chore(viber): project checks`, not when it is of
+ *                       `before`. With no report every file the writer changed is
+ *                       put back and no run of the checks sends it again. A run
+ *                       that goes straight to the finalizer writes no line.
  *              review : every task but `TDD: none (no-runtime)` is reviewed.
  *                       The report decides, the word only helps: its Critical
  *                       lines holding all five fields become the fix file, and

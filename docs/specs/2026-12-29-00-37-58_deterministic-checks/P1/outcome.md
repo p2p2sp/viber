@@ -17,10 +17,10 @@
 - T13 - Report an outdated check in the Simple flow: done 2493a39
 - T14 - Report an outdated check in the Direct flow: done 8b5afe6
 - T15 - Let the check-writer settle outdated checks in Full builds: done 492852d
-- T16 - Let the check-writer settle outdated checks in Simple builds: done
-- T17 - Record recurring problems of Full builds in a register: review
+- T16 - Let the check-writer settle outdated checks in Simple builds: done 7737d43
+- T17 - Record recurring problems of Full builds in a register: done
 - T18 - Write a check when a problem recurs in a Full build: todo
-- T19 - Give the Simple review result a fixed format: todo
+- T19 - Give the Simple review result a fixed format: coder
 - T20 - Feed the register from Simple builds: todo
 
 ## Notes
@@ -129,3 +129,4 @@
 - decision | a class the register already holds, from another build | its line stays as it is: one line per class, and the recurrence is a later task's
 - decision | what stands of a writer sent for findings alone | only the register: every file it changed goes back, so no red run sends it again
 - decision | whether a red result of the checks holds the register back | no: the line rests on the review, not on a check
+- review | Critical by kind | Bug 1

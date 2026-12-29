@@ -194,3 +194,18 @@ describe("a report of an outdated check over a resume", () => {
     assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "").outdated, [{ check: "no-foo", reason: "R1 orders foo" }]);
   });
 });
+
+describe("the findings kept for the register over a resume", () => {
+  it("stay in the state when start begins its task and the close anew; a state with no such field is read", () => {
+    const { fs } = started(["plan.md", "start", "s1"]);
+    const ports = { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } };
+    const state = JSON.parse(fs.readText(STATE) ?? "");
+    assert.ok(!("findings" in state));
+    const finding = { review: "T1", text: "- Critical | src/a.ts:3 | Bug | c | fix" };
+    fs.writeText(STATE, JSON.stringify({ ...state, tasks: { "1": { ...state.tasks["1"], state: "review", open: "T1.review.2", report: "review/T1-2.md" } } }));
+    fs.writeText(`${WORK}/review/T1-2.md`, `${finding.text}\n`);
+    assert.equal(runBuild(["plan.md", "T1.review.2", "FAIL"], ROOT, ports).exit, 0);
+    assert.equal(runBuild(["plan.md", "start", "s2"], ROOT, ports).exit, 0);
+    assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "").findings, [finding]);
+  });
+});

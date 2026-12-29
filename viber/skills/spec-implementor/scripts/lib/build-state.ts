@@ -10,6 +10,7 @@ import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { phasesLine } from "../../../planner/scripts/lib/plan-split.ts";
 import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { outdatedNotes, RUNNER, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
+import { withFindings, type Finding } from "../../../../scripts/lib/findings-register.ts";
 import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { checksOn, configPath } from "./build-config.ts";
@@ -109,6 +110,8 @@ export interface State {
   close: Close;
   /** The checks a coder reported as outdated, each once. Beside the tasks and the close, which a resumed `start` begins anew. Absent: none, or a state saved before it. */
   outdated?: Outdated[];
+  /** The Critical findings of the task reviews and the final review, for the register of recurring problems. Kept over a resumed `start` as `outdated` is, which removes the reports. Absent: none, or a state saved before it. */
+  findings?: Finding[];
   /** The time of the last `start`, ISO 8601: a resumed run is timed from its resume. A state written before this field has none. */
   started?: string;
 }
@@ -284,8 +287,13 @@ export function keepOutdated(ctx: Ctx, file: string): void {
   if (reported.length > 0) ctx.state.outdated = reported;
 }
 
-/** True when the check-writer rules on this run's reports of outdated checks: there is one, the runner is installed and `build.checks` is on. */
-export const settlesChecks = (ctx: Ctx): boolean => (ctx.state.outdated ?? []).length > 0 && ctx.fs.exists(`${ctx.root}/${RUNNER}`) && checksOn(ctx.fs.readText(configPath(ctx.root)));
+/** Keeps the Critical findings of one round of a review (`T<n>` or `final`). */
+export function keepFindings(ctx: Ctx, review: string, critical: string[]): void {
+  if (critical.length > 0) ctx.state.findings = withFindings(ctx.state.findings ?? [], review, critical);
+}
+
+/** True when the check-writer has work at the end of this run: a report of an outdated check or a finding of a review, the runner installed and `build.checks` on. */
+export const settlesChecks = (ctx: Ctx): boolean => (ctx.state.outdated ?? []).length + (ctx.state.findings ?? []).length > 0 && ctx.fs.exists(`${ctx.root}/${RUNNER}`) && checksOn(ctx.fs.readText(configPath(ctx.root)));
 
 /** The outcome's `- tests | ...` lines of the lists a final test run leaves: `notStarted` entries `<command> | <reason>`, `judged` entries `<test> | <kind> | <reason>`. */
 export const testLines = (lists: { notStarted?: string[]; judged?: string[] }): string[] => [

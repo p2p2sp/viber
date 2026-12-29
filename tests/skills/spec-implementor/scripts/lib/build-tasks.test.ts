@@ -100,6 +100,20 @@ describe("a task review with Critical findings", () => {
     taskEvent(ctx, 1, "T1.review.4", "FAIL", "");
     assert.deepEqual(kindNotes(ctx), ["- review | Critical by kind | Bug 1", "- review | Critical by kind | Contract 1"]);
   });
+
+  it("keeps them for the close, one a later round repeats once", () => {
+    const ctx = inReview();
+    const bug = "- Critical | src/a.ts:3 | Bug | c | fix\n  the quote";
+    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, `${bug}\n- Minor | src/a.ts:4 | m\n`);
+    taskEvent(ctx, 1, "T1.review.2", "FAIL", "");
+    taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
+    ctx.fs.writeText(`${ctx.work}/review/T1-4.md`, `${bug}\n- Critical | src/a.ts:9 | Contract | e | fix\n`);
+    taskEvent(ctx, 1, "T1.review.4", "FAIL", "");
+    assert.deepEqual(ctx.state.findings, [
+      { review: "T1", text: bug },
+      { review: "T1", text: "- Critical | src/a.ts:9 | Contract | e | fix" },
+    ]);
+  });
 });
 
 describe("a stopped task reviewer", () => {
