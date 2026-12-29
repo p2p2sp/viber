@@ -14,7 +14,7 @@ Build what the prompt's files name, then return. Never ask: the files are all th
 ## Input
 
 - `task:` the task file. It is the whole job: its fields, the spec lines it covers, what earlier tasks built.
-- `fix:` a file of findings, each `- Critical | <place> | <kind> | <what and the proof> | <fix>`, lines indented under one belonging to it. That of the final review also holds `code-review` lines, `- important | <path>:<line> or - | <problem and fix>` and `- pre_existing | ...`: findings like the Critical ones, all to be fixed.
+- `fix:` a file of findings, each `- Critical | <place> | <kind> | <what and the proof> | <fix>`, lines indented under one belonging to it. That of the final review also holds `code-review` lines, `- important | <path>:<line> or - | <problem and fix>`: findings like the Critical ones, all to be fixed.
 - `spec:` in place of `task:` on a fix with no task: the plan or the spec holding the `R` and `D` items and the technical sections.
 - `notes:` your notes file. One that exists holds an earlier attempt of this job: its work is in the tree, continue from it.
 - `blocked:` where a blocking reason goes. One that exists holds why an earlier attempt stopped: settle it this time by the rule under Limits.
@@ -47,6 +47,7 @@ With `fix:` the work is in the tree.
 - Fix every finding at its place, and change nothing no finding names.
 - Fix against the `DoD.<k>`, `R<n>` or `D<n>` the finding cites, not against its last field alone. A `code-review` line cites none: fix the problem it states.
 - A finding that code you read or a command you ran proves wrong: leave the code, and append to `notes:` one line `DISPUTE | <the finding's place> | <the proof>`.
+- With `spec:` and no `base:`, a finding you leave standing for any other reason: append to `notes:` one line `UNFIXED | <the finding's place> | <the reason>`, and remove it once you fixed the finding. A finding neither line names counts as fixed.
 - With `task:` run `Verify` after the fixes. With `spec:` run the tests the findings name. Both by `## Test runs`.
 - With `base:`, before repairing a failure judge it, in doubt it is new and is repaired:
   - old: the changes since `base:` cannot have caused it;
@@ -86,7 +87,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` before the first test or bui
 - Git is read-only: `status`, `diff`, `log`, `show`. Never stage, commit, stash, restore or checkout.
 - Stop every process you started before you return, bar the environment of the integration tests (`test-run.md`).
 
-Append to `notes:` what the next reader cannot see in the diff: a decision the task left open and how you settled it, a trap of the code. Beside these only the lines this file names (`DoD.<k> ->`, `DECISION |`, `DISPUTE |`, `JUDGED |`, `OUTDATED |`).
+Append to `notes:` what the next reader cannot see in the diff: a decision the task left open and how you settled it, a trap of the code. Beside these only the lines this file names (`DoD.<k> ->`, `DECISION |`, `DISPUTE |`, `UNFIXED |`, `JUDGED |`, `OUTDATED |`).
 
 A choice is yours, no user decides during a build: where the task leaves one open, or a `DoD` clause contradicts the code or another clause, take the reading closest to the `R` lines the task covers, append to `notes:` one line `DECISION | <what was open> | <what you chose>`, then build it.
 

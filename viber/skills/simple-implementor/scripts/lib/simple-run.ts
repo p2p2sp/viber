@@ -6,8 +6,9 @@
 
 import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isGuarded, isProven, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { classesIn, MAX_NEW_CHECKS, recurrencesIn, REGISTER, withClasses, withFindings, withoutClasses, type Finding } from "../../../../scripts/lib/findings-register.ts";
-import { phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
+import { headingsOf, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
+import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close.ts";
@@ -16,21 +17,21 @@ import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
 import { fixText } from "../../../spec-implementor/scripts/lib/build-findings.ts";
 import { isStepRule, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
-import { buildTimeLine, GAPS_LINE, markBuilt, nextPhase, phaseCount, phaseLeftLine, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
+import { buildTimeLine, markBuilt, nextPhase, phaseCount, phaseLeftLine, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git, Runner } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
-import { FIXED_AND_RAN, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
-import { applyOutdated, applyReport, outcomeLines, type Lists } from "./simple-report.ts";
+import { FIXED_AND_RAN, FIXED_IN_PART, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
+import { applyOutdated, applyReport, fixResults, outcomeLines, type Lists } from "./simple-report.ts";
 import { listOf, TESTS_STOP } from "./simple-list.ts";
 import { changeName, phasePlace } from "./simple-phases.ts";
-import { REVIEW_FORMAT, REVIEW_KINDS, reviewFindings } from "./simple-review.ts";
+import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "./simple-review.ts";
 import { parseStages, type Stage } from "./simple-stages.ts";
 import { freshState, type ChecksStep, type State } from "./simple-state.ts";
 
 const CODER = "viber:simple-coder";
 const TESTS_GOAL = `goal: ${TEST_RUN_GOAL}`;
-const FIX_GOAL = `goal: fix every finding except the nit ones, then ${TEST_RUN_GOAL}`;
+const FIX_GOAL = `goal: fix every important finding, then ${TEST_RUN_GOAL}`;
 // Returns of one coder step that may be no `DONE` in a row: the second try reads the first one's reason and settles it.
 const MAX_TRIES = 2;
 
@@ -115,7 +116,7 @@ function send(ctx: Ctx): void {
     ctx.out.push({
       head: `SKILL: code-review | id: ${state.open}`,
       // The stages are committed by now: the review is told where the change starts.
-      lines: [`${REVIEW_LEVEL} ${REVIEW_KINDS} review the diff that git diff ${state.base} prints (the commits of the run and the work tree), write the result to one markdown file at ${ctx.review}, ${REVIEW_FORMAT}${against}, and return only the number of findings and the number of them that are not nit`],
+      lines: [`${REVIEW_LEVEL} ${REVIEW_KINDS} review the diff that git diff ${state.base} prints (the commits of the run and the work tree), write the result to one markdown file at ${ctx.review}, ${REVIEW_FORMAT}${against}, and return only the number of findings and the number of them that are important`],
     });
     return;
   }
@@ -210,6 +211,7 @@ function summary(ctx: Ctx): string[] {
   const broken = lines(ctx.fs.readText(deviationsFile(ctx)));
   if (broken.length > 0) out.push("Settled by the build, off the plan:", ...broken.map((line) => `  ${line.trim()}`));
   if (state.tested) out.push(TESTS_DONE);
+  out.push(...(state.testsFailed ?? []));
   out.push(...resultSentences(listsOf(state)));
   out.push(...restoreSentences(state.notes, ctx.git.dirty(ctx.root, [CHECKS_DIR])));
   if ((state.stops ?? []).includes(CHECKS_STOP)) out.push(CHECKS_STOP);
@@ -217,11 +219,13 @@ function summary(ctx: Ctx): string[] {
   out.push(...keptSentences(state.outdated ?? []), ...outdatedSentences(state.outdated ?? []));
   if (state.review === "lost") out.push(`The review gave no numbers, so no finding was fixed. Review file: ${ctx.review}`);
   else if (state.review !== null) {
-    out.push(`Review findings: ${state.review.count}, not nit: ${state.review.notNit}. Review file: ${ctx.review}`);
-    if (state.review.notNit === 0) out.push("No finding needed a fix.");
-    else if (state.fixed) out.push(FIXED_AND_RAN);
+    const { count, important, notNit } = state.review;
+    out.push(`Review findings: ${count}, ${important === undefined ? `not nit: ${notNit}` : `important: ${important}`}. Review file: ${ctx.review}`);
+    if (state.fixed) out.push((state.reviewed ?? []).some((line) => LEFT_RESULTS.some((result) => line === reviewLine(result))) ? FIXED_IN_PART : FIXED_AND_RAN);
+    else if ((important ?? notNit) === 0 && importantOf(ctx).length === 0) out.push("No finding needed a fix.");
     else out.push("The findings were not fixed.");
   }
+  out.push(...(state.fixFailed ?? []));
   out.push(...state.notes.filter((note) => !note.startsWith(CHECKS_NOTE)));
   return out;
 }
@@ -273,14 +277,14 @@ export function mockupPaths(mockup: string, root: string): string[] {
   return drive === null ? [mockup] : [mockup, `${drive[1].toUpperCase()}:/${drive[2]}`];
 }
 
-/** The outcome before the finalizer's summary: the title, the `Issue:` line, the `Phases:` line naming `phases` (repo-relative) when the change has a phases file, the stages with their status, `## Unfinished` with the lines of a step that did not finish, `## Notes`. */
-export function renderOutcome(name: string, text: string, stages: Stage[], done: number, failed: string[] = [], stops: string[] = [], phases: string | null = null): string {
+/** The outcome before the finalizer's summary: the title, the `Issue:` line, the `Phases:` line naming `phases` (repo-relative) when the change has a phases file, the stages with their status, `## Unfinished` with the lines of a stage that did not finish, `## Notes`. */
+export function renderOutcome(name: string, text: string, stages: Stage[], done: number, failed: string[] = [], notes: string[] = [], phases: string | null = null): string {
   const issue = issueOf(text);
   const head = [...(issue === null ? [] : [`Issue: ${issue}`]), ...(phases === null ? [] : [`Phases: ${phases}`])];
   const out = [`# Outcome: ${name}`, ...(head.length === 0 ? [] : ["", ...head]), "", "## Stages", ""];
   for (const [index, stage] of stages.entries()) out.push(`- T${stage.num} - ${stage.goal}: ${index < done ? "done" : "todo"}`);
   if (failed.length > 0) out.push("", "## Unfinished", "", ...failed);
-  if (stops.length > 0) out.push("", "## Notes", "", ...stops);
+  if (notes.length > 0) out.push("", "## Notes", "", ...notes);
   return `${out.join("\n")}\n`;
 }
 
@@ -299,7 +303,10 @@ function writeOutcome(ctx: Ctx): void {
   state.outcome = `${dir}/outcome.md`;
   // Named as commit subjects name a phase of a change: `<change>/<P dir>`.
   const name = dir.split("/").slice(-2).join("/");
-  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, [...(state.stops ?? []), ...outcomeLines(listsOf(state)), ...state.notes.filter((note) => note.startsWith(CHECKS_NOTE)), ...outdatedNotes(state.outdated ?? [])], state.phases ?? null));
+  // A final test run or a fix that did not finish: what did not, its reason indented below.
+  const unfinished = [state.testsFailed ?? [], state.fixFailed ?? []].flatMap(([what, ...reason]) => (what === undefined ? [] : [`- tests | ${what}`, ...reason.flatMap((line) => under(line))]));
+  const notes = [...(state.stops ?? []), ...unfinished, ...outcomeLines(listsOf(state)), ...(state.reviewed ?? []), ...state.notes.filter((note) => note.startsWith(CHECKS_NOTE)), ...outdatedNotes(state.outdated ?? [])];
+  ctx.fs.writeText(`${ctx.root}/${state.outcome}`, renderOutcome(name, ctx.text, ctx.stages, state.stage, state.failed, notes, state.phases ?? null));
   const copy = mockupOfRun(ctx);
   const text = copy === null ? null : ctx.fs.readText(copy);
   if (text !== null) ctx.fs.writeText(`${ctx.root}/${prototypeOf(state.outcome)}`, text);
@@ -388,7 +395,7 @@ function extensionEvent(ctx: Ctx, id: string, word: string, value: string): void
   extensions(ctx);
 }
 
-/** The place after the extensions, or after the commit of a step that did not finish: the outcome is written, unless an extension had it written, and the finalizer sent to sum it up. */
+/** The place after the extensions, or after the commit of a stage that did not finish: the outcome is written, unless an extension had it written, and the finalizer sent to sum it up. */
 function finalize(ctx: Ctx): void {
   const { state } = ctx;
   // No writer ran on a run that did not finish: the change list is made here.
@@ -404,24 +411,50 @@ function finalize(ctx: Ctx): void {
   });
 }
 
-/** The finalizer's return, whatever it says: a run closed in full has its phase (the `P<n>` of its phase directory) marked built in the phases file, one that did not finish leaves it; a step that did not finish, a phase left or a gap the outcome notes sets the `/viber:intent` line; then the commit of the writers' and extensions' files, the outcome and the phases file. */
+/** What the run leaves unresolved: the findings left unfixed, a final test run and a fix that did not finish, each step the user stopped but the fix, whose findings are named. */
+function unresolved(state: State): Problem[] {
+  const failed = [state.testsFailed, state.fixFailed].flatMap((lines): Problem[] => (lines === undefined ? [] : [{ kind: "test", detail: lines.join(" ") }]));
+  const stopped = (state.stops ?? []).filter((stop) => stop !== FIX_STOP).flatMap((stop): Problem[] => {
+    const step = /^- (.+) \| stopped by the user$/.exec(stop)?.[1];
+    return step === undefined ? [] : [{ kind: "stopped", detail: step }];
+  });
+  return [...findingProblems(state.unfixed ?? []), ...failed, ...stopped];
+}
+
+/**
+ * The finalizer's return, whatever it says. A run with every stage done has its phase (the `P<n>` of its phase directory)
+ * marked built in the phases file, one with a stage that did not finish leaves it; then what the run leaves unresolved is
+ * recorded there (unresolved-phase.ts), a file created where there is none, the outcome then naming it. A phase left or a
+ * stage that did not finish sets the `/viber:intent` line. Then the commit of the writers' and extensions' files, the
+ * outcome and the phases file. Twice in a row it writes nothing more.
+ */
 function finalizeEvent(ctx: Ctx): void {
   const { state } = ctx;
-  const phases = state.phases == null ? null : `${ctx.root}/${state.phases}`;
-  const text = phases === null ? null : ctx.fs.readText(phases);
-  const number = phaseDirOf(phaseDirOfRun(ctx).split("/").pop() ?? "")?.phase;
-  const built = state.failed === undefined && text !== null ? markBuilt(text, number) : null;
-  if (built !== null && phases !== null) ctx.fs.writeText(phases, built.text);
-  // A gap the outcome notes: a step the user stopped or a `- tests | ...` line.
-  const gaps = (state.stops ?? []).length > 0 || outcomeLines(listsOf(state)).length > 0;
-  state.next = state.failed !== undefined || built?.next === true || gaps;
-  if (state.failed !== undefined) state.lead = UNFINISHED_LINE;
-  else if (built?.next === true) state.lead = phaseLeftLine(built.phase, nextPhase(built.text), phaseCount(built.text));
-  else if (gaps) state.lead = GAPS_LINE;
+  const dir = phaseDirOfRun(ctx);
+  const from = dir.split("/").pop() ?? "";
+  const number = phaseDirOf(from)?.phase;
+  const finished = state.failed === undefined;
+  const phases = state.phases ?? phasesFileOf(dir);
+  const old = ctx.fs.readText(`${ctx.root}/${phases}`);
+  const outcome = state.outcome === undefined ? null : ctx.fs.readText(`${ctx.root}/${state.outcome}`);
+  const marked = old === null || !finished ? old : (markBuilt(old, number)?.text ?? old);
+  const text = withUnresolved(marked, unresolved(state), { from, outcome: outcome ?? "", finished }) ?? marked;
+  if (text !== null) {
+    // From here on a file the end creates is the run's own, taken by its commit.
+    state.phases = phases;
+    if (text !== old) ctx.fs.writeText(`${ctx.root}/${phases}`, text);
+    const named = outcome === null ? null : withPhasesLine(outcome, phases);
+    if (named !== null && named !== outcome) ctx.fs.writeText(`${ctx.root}/${state.outcome}`, named);
+  }
+  const next = text === null ? "" : nextPhase(text);
+  const built = headingsOf(text ?? "").some((heading) => heading.built && heading.phase === number);
+  state.next = !finished || next !== "";
+  if (!finished) state.lead = UNFINISHED_LINE;
+  else if (next !== "") state.lead = phaseLeftLine(built ? `P${number}` : "", next, phaseCount(text ?? ""));
   commitWriters(ctx);
 }
 
-/** Ends the run: the lines under END, first those of a step that did not finish, the last ones naming the commits and what still differs from HEAD, then the pull request hint of a run closed in full. */
+/** Ends the run: the lines under END, first those of a stage that did not finish, the last ones naming the commits and what still differs from HEAD, then the pull request hint of a run closed in full. */
 function finish(ctx: Ctx): void {
   const { state } = ctx;
   const made = state.committed.length === 0 ? ["Nothing to commit."] : state.committed;
@@ -429,11 +462,11 @@ function finish(ctx: Ctx): void {
   const left = leftLines(dirty, state.before, writtenOf(ctx), [...state.handed, ...plannedOf(ctx, dirty)]);
   // Every END closes the record: the hook then records nothing more for the session.
   if (state.record !== undefined) closeRecord(ctx.fs, ctx.root, state.record);
-  // A phase left after the one this run built, or a step that did not finish: the line saying why, then the command that goes on from the outcome, last.
+  // A phase left, or a stage that did not finish: the line saying why, then the command that goes on from the outcome, last.
   // A state saved without `lead` (by a version before it): the line follows `failed`, never the unfinished one for a run closed in full.
   const lead = state.lead ?? (state.failed !== undefined ? UNFINISHED_LINE : phaseLeftLine("", "", 0));
   const next = state.next === true ? [lead, `/viber:intent ${state.outcome}`] : [];
-  // A run closed in full with no phase left: the hint of the branch, after every other line (a stopped test run or fix, a file left uncommitted hold nothing back).
+  // A run closed in full with no phase left: the hint of the branch, after every other line (a file left uncommitted holds nothing back).
   const issue = hintIssueOf(ctx.text);
   const hint = state.failed === undefined && state.next !== true ? hintLines(ctx.fs.readText(configPath(ctx.root)), ctx.git.branch(ctx.root), issue === null ? [] : [issue]) : [];
   state.end = [...buildTimeLine(state.started, ctx.now()), ...(state.failed ?? []), ...summary(ctx), ...made, ...left, ...next, ...hint];
@@ -824,6 +857,10 @@ function checksEvent(ctx: Ctx, word: string, value: string): void {
 }
 
 const FIX_STOP = "- fix | stopped by the user";
+/** The results of the findings a fix that returned `DONE` left. */
+const LEFT_RESULTS = ["not fixed, left by the coder", "not fixed, disputed by the coder"];
+/** The outcome's line over the findings of one result, as the Full flow words it. */
+const reviewLine = (result: string): string => `- code review | ${result}:`;
 const CHECKS_STOP = `${CHECKS_NOTE}stopped by the user`;
 
 const SUBJECT = { tests: TESTS_COMMIT, fix: "The fix of the findings is", commit: "The writers' files are" };
@@ -873,16 +910,16 @@ function commitEvent(ctx: Ctx): void {
   else advance(ctx);
 }
 
-/** A coder step is closed, its commit returned or not needed: the next stage, the final test run, the review, or after the fix the writers; after a step that did not finish, the outcome. */
+/** A coder step is closed, its commit returned or not needed: the next stage, the final test run, the review, or after the fix the writers; after a stage that did not finish, the outcome. */
 function advance(ctx: Ctx): void {
   const { state } = ctx;
   if (state.failed !== undefined) return finalize(ctx);
   if (state.step === "fix") {
-    state.fixed = !(state.stops ?? []).includes(FIX_STOP);
+    state.fixed = !(state.stops ?? []).includes(FIX_STOP) && state.fixFailed === undefined;
     return writers(ctx);
   }
   if (state.step === "tests") {
-    state.tested = !(state.stops ?? []).includes(TESTS_STOP);
+    state.tested = !(state.stops ?? []).includes(TESTS_STOP) && state.testsFailed === undefined;
     state.step = "review";
   } else {
     state.stage += 1;
@@ -891,19 +928,60 @@ function advance(ctx: Ctx): void {
   send(ctx);
 }
 
-/**
- * A coder step returned no `DONE` twice in a row: no user is asked. Its lines head END and the outcome, what it left in
- * the tree is committed, the steps after it are not run, and END names the intent run that goes on from the outcome.
- */
-function fail(ctx: Ctx): void {
+/** The findings of the review the fix is about, as list items: the `important` ones kept on its return. */
+const importantOf = (ctx: Ctx): string[] => findingsOf(ctx).map(({ text }) => text).filter((text) => text.startsWith("- important |"));
+
+/** Notes findings for the outcome under one result; none, no line. */
+function noteReview(state: State, result: string, findings: string[]): void {
+  if (findings.length > 0) (state.reviewed ??= []).push(reviewLine(result), ...findings.flatMap((finding) => under(finding)));
+}
+
+/** Leaves every `important` finding unfixed, `result` saying why; those the review counted and its file does not hold readable are named by their number. */
+function leaveFindings(ctx: Ctx, result: string): void {
   const { state } = ctx;
-  const what = state.step === "stage" ? `Stage ${ctx.stages[state.stage].num} did not finish after a second try.` : state.step === "tests" ? TESTS_FAILED : "The fix of the findings did not finish after a second try.";
+  const found = importantOf(ctx);
+  noteReview(state, result, found);
+  const told = state.review === null || state.review === "lost" ? 0 : (state.review.important ?? 0);
+  const lost = told - found.length;
+  state.unfixed = [...found, ...(lost > 0 ? [`- important | - | findings the review counted and its file does not hold readable: ${lost}`] : [])];
+}
+
+/** The fix returned `DONE`: its report names the findings it left standing, for the supplementary phase, and those it proved wrong, no problem for the register either. It ran the tests again: a final test run that did not finish counts no more. */
+function closeFix(ctx: Ctx, report: string | null): void {
+  const { state } = ctx;
+  const { fixed, unfixed, disputed, notes } = fixResults(importantOf(ctx), report);
+  noteReview(state, "fixed, not reviewed again", fixed);
+  noteReview(state, LEFT_RESULTS[0], unfixed);
+  noteReview(state, LEFT_RESULTS[1], disputed);
+  if (notes.length > 0) (state.reviewed ??= []).push(...notes);
+  if (unfixed.length > 0) state.unfixed = unfixed;
+  if (disputed.length > 0) state.findings = findingsOf(ctx).filter(({ text }) => !disputed.includes(text));
+  if (state.testsFailed === undefined) return;
+  delete state.testsFailed;
+  state.tested = !(state.stops ?? []).includes(TESTS_STOP);
+}
+
+/**
+ * A coder step returned no `DONE` twice in a row: no user is asked, and what it left in the tree is committed. A stage
+ * ends the run: its lines head END and the outcome, the steps after it are not run, and END names the intent run that
+ * goes on from the outcome. After the final test run or the fix the next step follows, its lines a `test` problem.
+ */
+function fail(ctx: Ctx, word: string): void {
+  const { state } = ctx;
   const reason = lines(ctx.fs.readText(blockedFile(ctx)));
-  state.failed = [what, ...(reason.length === 0 ? ["No reason was written."] : reason)];
+  const why = reason.length === 0 ? ["No reason was written."] : reason;
+  if (state.step === "stage") state.failed = [`Stage ${ctx.stages[state.stage].num} did not finish after a second try.`, ...why];
+  else if (state.step === "tests") state.testsFailed = [TESTS_FAILED, ...why];
+  else {
+    state.fixFailed = ["The fix of the findings did not finish after a second try.", ...why];
+    leaveFindings(ctx, `not fixed, the coder returned ${word}`);
+  }
+  // The next step has tries of its own.
+  state.tries = 0;
   commitStep(ctx);
 }
 
-/** A stage coder the user stopped: no second try, the close of a step that did not finish, its reason the stop. */
+/** A stage coder the user stopped: no second try, the close of a stage that did not finish, its reason the stop. */
 function stopped(ctx: Ctx): void {
   const { state } = ctx;
   state.failed = [`Stage ${ctx.stages[state.stage].num} was stopped by the user.`, "Stopped by the user."];
@@ -914,6 +992,10 @@ function stopped(ctx: Ctx): void {
 function stoppedAndGoOn(ctx: Ctx): void {
   const { state } = ctx;
   const note = state.step === "tests" ? TESTS_STOP : FIX_STOP;
+  // What a first try could not settle stays known, though the user stopped the second.
+  const reason = state.step === "tests" && state.tries > 0 ? lines(ctx.fs.readText(blockedFile(ctx))) : [];
+  if (reason.length > 0) state.testsFailed = ["The first try of the final test run did not finish.", ...reason];
+  if (state.step === "fix") leaveFindings(ctx, "not fixed, stopped by the user");
   state.stops = [...(state.stops ?? []), note];
   state.notes.push(note);
   state.tries = 0;
@@ -929,15 +1011,24 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
   if (state.step === "extensions") return extensionEvent(ctx, id, word, value);
   if (state.step === "finalize") return finalizeEvent(ctx);
   if (state.step === "review") {
-    const numbers = word === "FOUND" ? /^(\d+)\s+(\d+)$/.exec(value.trim()) : null;
+    const read = word === "FOUND" ? /^(\d+)\s+(\d+)$/.exec(value.trim()) : null;
+    const numbers = read === null ? null : { count: Number(read[1]), important: Number(read[2]) };
     // Kept now: the coder of the fix works on the file next.
-    const findings = reviewFindings(ctx.fs.readText(ctx.review)).filter(({ severity }) => severity !== "nit");
-    if (findings.length > 0) state.findings = withFindings(findingsOf(ctx), "review", findings.map(({ severity, file, problem }) => `- ${severity} | ${file} | ${problem}`));
-    state.review = numbers === null ? "lost" : { count: Number(numbers[1]), notNit: Number(numbers[2]) };
-    if (state.review !== "lost" && state.review.notNit > 0) {
+    const report = ctx.fs.readText(ctx.review);
+    const found = reviewFindings(report);
+    const kept = findingTexts(found, "important", "pre_existing");
+    if (kept.length > 0) state.findings = withFindings(findingsOf(ctx), "review", kept);
+    const notes = [...(numbers === null && found.length === 0 ? ["- code review | returned no result"] : []), ...reviewNotes(report, numbers)];
+    if (notes.length > 0) state.reviewed = notes;
+    state.review = numbers ?? "lost";
+    // A finding the file holds is fixed though the numbers do not count it.
+    if (numbers !== null && (numbers.important > 0 || importantOf(ctx).length > 0)) {
       state.step = "fix";
       send(ctx);
-    } else writers(ctx);
+      return;
+    }
+    if (numbers === null) leaveFindings(ctx, "not fixed, the review returned no numbers");
+    writers(ctx);
     return;
   }
   // Every coder return, whatever its word: its changes to checks are gone before the commit, a second try or the next step.
@@ -953,10 +1044,11 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
     // `BLOCKED` and a lost return alike: the same block once more, whose coder reads the first one's reason.
     state.tries += 1;
     if (state.tries < MAX_TRIES) send(ctx);
-    else fail(ctx);
+    else fail(ctx, word);
     return;
   }
   state.tries = 0;
+  if (state.step === "fix") closeFix(ctx, report);
   commitStep(ctx);
 }
 

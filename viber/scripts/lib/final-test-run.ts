@@ -33,12 +33,15 @@ export const TEST_RUN_GOAL = `run the build or typecheck of the packages holding
 export const TESTS_DONE = "The final test run is done: the test files the change touched ran and what the change broke was fixed.";
 
 /** The END sentence once the fix of the findings closed. */
-export const FIXED_AND_RAN = "The findings were fixed, except the nit ones, and the final test run ran once more.";
+export const FIXED_AND_RAN = "The important findings were fixed, and the final test run ran once more.";
+
+/** The same with a finding the coder left standing or proved wrong. */
+export const FIXED_IN_PART = "The important findings were fixed, bar those the outcome notes as not fixed, and the final test run ran once more.";
 
 /** The subject of the commit line of the step `tests`: `<subject> committed: <sha>.` or `<subject> not committed.`. */
 export const TESTS_COMMIT = "The fixes of the final test run are";
 
-/** The failed-step line of the step `tests` that returned no `DONE` twice. */
+/** The line of the step `tests` that returned no `DONE` twice, for END and the outcome. */
 export const TESTS_FAILED = "The final test run did not finish after a second try.";
 
 /**

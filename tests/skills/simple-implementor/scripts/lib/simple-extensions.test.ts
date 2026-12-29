@@ -8,7 +8,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { runSimple } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-run.ts";
-import { GAPS_LINE } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import { fakeFs, fakeGit, ROOT } from "../../../../fake-ports.ts";
 
 const PLAN = "/plans/plan.md";
@@ -145,8 +144,8 @@ describe("runSimple extensions", () => {
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Notes\n\n- tests \| stopped by the user\n- extension first \| stopped by the user\n- extension second \| stopped by the user\n$/);
   });
 
-  // Changed on purpose: the stop is a gap the outcome notes, so END ends on the gaps line and the intent command; the phases live in phases.md, the outcome names it.
-  it("a run whose only stop was an extension closes in full: the note stands under ## Notes, the phase is marked built in phases.md, the gaps line, no unfinished line", () => {
+  // Changed on purpose: the stop is recorded in the supplementary phase, on which END ends; the phases live in phases.md, the outcome names it.
+  it("a run whose only stop was an extension closes in full: the note stands under ## Notes, the phase is marked built in phases.md, the supplementary phase left, no unfinished line", () => {
     const plan = "Facts.\n\n## Phases\n\n### P1 - One\n\n## 1. Only\n";
     const { fs, call, close } = run("build:\n  extensions:\n    help-builder:\n", { ...agent("help-builder"), [PLAN]: plan });
     close();
@@ -158,6 +157,6 @@ describe("runSimple extensions", () => {
     assert.match(fs.readText(`${ROOT}/docs/specs/2026-11-28-15-04-05_only/phases.md`) ?? "", /### P1 - One \(built\)/);
     assert.doesNotMatch(outcome, /## Unfinished/);
     assert.doesNotMatch(end, /did not finish/);
-    assert.ok(end.trimEnd().endsWith(`${GAPS_LINE}\n/viber:intent ${OUTCOME}`));
+    assert.ok(end.trimEnd().endsWith(`Phase P1/P2 is built. Left to build: P2/P2 - Fix what the builds left unresolved. Run:\n/viber:intent ${OUTCOME}`));
   });
 });

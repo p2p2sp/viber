@@ -10,7 +10,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { mockupOf, mockupPaths, runSimple } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-run.ts";
 import { reviewFindings } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-review.ts";
-import { GAPS_LINE } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import { fakeFs, fakeGit, ROOT, type FakeFs, type FakeGit } from "../../../../fake-ports.ts";
 
 const PLAN = "/plans/plan.md";
@@ -20,6 +19,9 @@ const OUTCOME = "docs/specs/2026-11-28-15-04-05_first/P1/outcome.md";
 const PHASES = "docs/specs/2026-11-28-15-04-05_first/phases.md";
 // Changed on purpose: the goal asks for all checks too, where their runner is installed, and for the lint of the changed files, where the root CLAUDE.md names a command.
 const GOAL = "run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke";
+const LEFT_LINE = "Phase P1/P2 is built. Left to build: P2/P2 - Fix what the builds left unresolved. Run:";
+/** The supplementary phase `P<n>` holding these lines, as the end appends it. */
+const left = (n: number, ...lines: string[]): string => `\n### P${n} - Fix what the builds left unresolved\n\n${lines.map((line) => `- ${line}\n`).join("")}`;
 const NOW = () => new Date(2026, 10, 28, 15, 4, 5);
 
 function run() {
@@ -117,22 +119,23 @@ describe("runSimple, the pull request hint at the end", () => {
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^# Outcome: .*\n\nIssue: #12 #15\n/);
   });
 
-  // Changed on purpose: a stopped step is a gap the outcome notes, so END ends on the gaps line and the intent command instead of the hint.
+  // Changed on purpose: a stopped step is recorded in the supplementary phase, on which END ends instead of the hint.
   it("the final tests the user stopped: no hint, the stopped line stays in END, the intent command last", () => {
     const end = ending({ tests: "STOPPED" });
     assert.ok(end.includes("- tests | stopped by the user"));
-    assert.deepEqual(end.slice(-2), [GAPS_LINE, `/viber:intent ${OUTCOME}`]);
+    assert.deepEqual(end.slice(-2), [LEFT_LINE, `/viber:intent ${OUTCOME}`]);
   });
 
   // Changed on purpose: as above.
   it("the fix of the findings the user stopped: no hint, the stopped line stays in END, the intent command last", () => {
     const end = ending({ fix: "STOPPED" });
     assert.ok(end.includes("- fix | stopped by the user"));
-    assert.deepEqual(end.slice(-2), [GAPS_LINE, `/viber:intent ${OUTCOME}`]);
+    assert.deepEqual(end.slice(-2), [LEFT_LINE, `/viber:intent ${OUTCOME}`]);
   });
 
   it("the last phase built: the hint", () => {
-    assert.equal(ending({ plan: "## Phases\n\n### P1 - One (built)\n\n### P2 - Two\n" }).at(-1), "/viber:pr-create");
+    // Changed on purpose: the run of P1 has no phase left after it; one left unbuilt is always named.
+    assert.equal(ending({ plan: "## Phases\n\n### P1 - One\n\n### P2 - Two (built)\n" }).at(-1), "/viber:pr-create");
     assert.equal(ending({ plan: "## Phases\n\n### P1 - One\n" }).at(-1), "/viber:pr-create");
   });
 
@@ -209,8 +212,8 @@ describe("runSimple, the lists of the final test run", () => {
     const at = end.indexOf("The final test run is done: the test files the change touched ran and what the change broke was fixed.");
     assert.deepEqual(end.slice(at + 1, at + 2), SENTENCES);
     assert.ok(outcome.includes(`## Notes\n\n${NOTES.join("\n")}\n`));
-    // Changed on purpose: the lists are a gap the outcome notes, so END ends on the gaps line and the intent command.
-    assert.deepEqual(end.slice(-2), [GAPS_LINE, `/viber:intent ${OUTCOME}`]);
+    // Changed on purpose: failures judged leave no phase, so END names no intent command.
+    assert.equal(end.at(-1), "The writers' files are not committed.");
   });
 
   it("both tries of the step: the failures of both, the other lists of the last report", () => {
@@ -251,16 +254,19 @@ describe("runSimple, the lists of the final test run", () => {
     assert.ok(outcome.includes("- tests | not repaired | b: 2 | parallel | other session"));
   });
 
-  it("two BLOCKED of the final test run: the sentences and the notes, the run not finished", () => {
+  // Changed on purpose: a final test run that did not finish ends the run no more, the review follows.
+  it("two BLOCKED of the final test run: the sentences and the notes, the stages all done", () => {
     const { end, outcome } = one((call, fs) => {
       call("stage1.1", "DONE");
       report(fs, "tests.2", REPORT_A);
       call("tests.2", "BLOCKED");
-      return call("tests.3", "BLOCKED").stdout;
+      call("tests.3", "BLOCKED");
+      return call("review.4", "FOUND", "0 0").stdout;
     });
     assert.ok(end.includes("The final test run did not finish after a second try."));
     assert.deepEqual(end.filter((line) => SENTENCES.includes(line)), SENTENCES);
-    assert.ok(outcome.includes("## Unfinished") && outcome.includes(`## Notes\n\n${NOTES.join("\n")}\n`));
+    assert.ok(!outcome.includes("## Unfinished"));
+    assert.ok(outcome.includes(`## Notes\n\n- tests | The final test run did not finish after a second try.\n  No reason was written.\n${NOTES.join("\n")}\n`));
   });
 
   it("two BLOCKED of the fix: the sentences of the lists of both steps", () => {
@@ -338,8 +344,8 @@ describe("runSimple, the lists of the final test run", () => {
         git.branchName = "feature/12-thing";
       },
     );
-    // Changed on purpose: the lists are a gap the outcome notes, so the intent command ends END instead of the hint.
-    assert.deepEqual(end.slice(-2), [GAPS_LINE, `/viber:intent ${OUTCOME}`]);
+    // Changed on purpose: failures judged leave no phase, so the hint ends END.
+    assert.equal(end.at(-1), "/viber:pr-create");
     // Changed on purpose: the phase is marked in the change's phases.md, not in the outcome.
     assert.ok(outcome.includes(`Phases: ${PHASES}`));
     assert.ok(fs.readText(`${ROOT}/${PHASES}`)?.includes("### P1 - One (built)"));
@@ -460,12 +466,12 @@ describe("runSimple", () => {
       call("tests.3", "DONE").stdout,
       // Changed on purpose: the request spells out the format of the result file.
       // Changed on purpose: the stages are committed by now, so the review is told where the change starts.
-      `TASKS\ncompleted | Final test run\nin_progress | Code review\n\nSKILL: code-review | id: review.4\nhigh --include-pre-existing --include-nits review the diff that git diff base000 prints (the commits of the run and the work tree), write the result to one markdown file at ${REVIEW}, one line for each finding as \`- <severity> | <path>:<line> | <problem>\`, <severity> one of important, pre_existing or nit, <path> repo-relative, \`-\` in place of <path>:<line> when no one file holds it, <problem> what is wrong and the fix, any further line of the finding indented under it, and return only the number of findings and the number of them that are not nit\n`,
+      `TASKS\ncompleted | Final test run\nin_progress | Code review\n\nSKILL: code-review | id: review.4\nhigh --include-pre-existing --include-nits review the diff that git diff base000 prints (the commits of the run and the work tree), write the result to one markdown file at ${REVIEW}, one line for each finding as \`- <severity> | <path>:<line> | <problem>\`, <severity> one of important, pre_existing or nit, <path> repo-relative, \`-\` in place of <path>:<line> when no one file holds it, <problem> what is wrong and the fix, any further line of the finding indented under it, and return only the number of findings and the number of them that are important\n`,
     );
     assert.equal(
       call("review.4", "FOUND", "5 2").stdout,
       // Changed on purpose: the fix has an entry of its own and a report file.
-      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nplan: ${PLAN}\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every finding except the nit ones, then ${GOAL}\nbase: base000\nbefore: ${DIR}/before.md\nreport: ${DIR}/report/fix.5.md\n`,
+      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nplan: ${PLAN}\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every important finding, then ${GOAL}\nbase: base000\nbefore: ${DIR}/before.md\nreport: ${DIR}/report/fix.5.md\n`,
     );
     // Changed on purpose: every completed run ends with the finalizer of its outcome, then the commit of that outcome.
     assert.equal(
@@ -496,8 +502,8 @@ describe("runSimple", () => {
         "Stages done: 2 of 2.",
         // Changed on purpose: the sentence after the final test run, and the one after the fix of the findings.
         "The final test run is done: the test files the change touched ran and what the change broke was fixed.",
-        `Review findings: 5, not nit: 2. Review file: ${REVIEW}`,
-        "The findings were fixed, except the nit ones, and the final test run ran once more.",
+        `Review findings: 5, important: 2. Review file: ${REVIEW}`,
+        "The important findings were fixed, and the final test run ran once more.",
         "The writers' files are committed: 4444444.",
         "",
       ].join("\n"),
@@ -520,7 +526,7 @@ describe("runSimple", () => {
     ["a line lacking a field", "- important | src/a.ts:12\n- important | | wrong\n"],
   ] as const) it(`no finding in ${what}`, () => assert.deepEqual(reviewFindings(text), []));
 
-  it("no finding above nit: no fix, the end", () => {
+  it("no important finding: no fix, the end", () => {
     const { call } = run();
     call("start", "r1");
     call("stage1.1", "DONE");
@@ -528,7 +534,7 @@ describe("runSimple", () => {
     call("tests.3", "DONE");
     const out = toEnd(call, call("review.4", "FOUND", "3 0").stdout);
     assert.match(out, /^END\n/);
-    assert.match(out, /Review findings: 3, not nit: 0\. .*\nNo finding needed a fix\.\n/);
+    assert.match(out, /Review findings: 3, important: 0\. .*\nNo finding needed a fix\.\n/);
   });
 
   it("a review that gave no numbers: no fix, the end says so", () => {
@@ -738,7 +744,7 @@ describe("runSimple", () => {
         "Stages done: 2 of 2.",
         // Changed on purpose: the final test run's sentence and its commit line.
         "The final test run is done: the test files the change touched ran and what the change broke was fixed.",
-        `Review findings: 0, not nit: 0. Review file: ${REVIEW}`,
+        `Review findings: 0, important: 0. Review file: ${REVIEW}`,
         "No finding needed a fix.",
         "- memory | nothing to update",
         "Stage 1 is committed: 1111111.",
@@ -765,23 +771,29 @@ describe("runSimple", () => {
     git.dirtyPaths.push("src/a.ts");
     assert.equal(call("fix.5", "DONE", "src/a.ts").stdout, "SKILL: viber:commit | id: commit.6\nsrc/a.ts\n");
     made(git, ["src/a.ts"], "3333333cccc");
-    assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The findings were fixed, except the nit ones, and the final test run ran once more\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\n$/);
+    assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The important findings were fixed, and the final test run ran once more\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\n$/);
   });
 
-  // Changed on purpose: a final test run that returned no DONE twice heads END and ## Unfinished with its own failed-step line.
-  it("the final test run that did not finish twice: its line heads END and ## Unfinished, the outcome gets no sentence of the run", () => {
-    const { fs, call } = run();
+  // Changed on purpose: a final test run that returned no DONE twice no longer ends the run: its reason is noted and goes to the supplementary phase.
+  it("the final test run that did not finish twice: what it left is committed, the review follows, the phase is built, its reason one line of the supplementary phase", () => {
+    const { fs, git, call } = run();
+    fs.writeText(PLAN, "## 1. First\n");
     call("start", "r1");
     call("stage1.1", "DONE");
-    call("stage2.2", "DONE");
-    fs.writeText(`${DIR}/blocked/tests.md`, "The build tool is missing.\n");
-    assert.match(call("tests.3", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: tests\.4\n/);
-    const out = call("tests.4", "BLOCKED").stdout;
-    assert.match(out, /DISPATCH: viber:finalizer \| id: finalize\.5\n/);
-    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nThe final test run did not finish after a second try\.\nThe build tool is missing\.\n$/);
+    fs.writeText(`${DIR}/blocked/tests.md`, "a.test.ts fails:\n```\nboom\n");
+    assert.match(call("tests.2", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: tests\.3\n/);
+    git.dirtyPaths.push("src/t.ts");
+    assert.equal(call("tests.3", "BLOCKED", "src/t.ts").stdout, "SKILL: viber:commit | id: commit.4\nsrc/t.ts\n");
+    made(git, ["src/t.ts"], "3333333ccc");
+    assert.match(call("commit.4", "DONE").stdout, /^TASKS\ncompleted \| Final test run\nin_progress \| Code review\n\nSKILL: code-review \| id: review\.5\n/);
+    const end = toEnd(call, call("review.5", "FOUND", "0 0").stdout);
+    const outcome = fs.readText(`${ROOT}/${OUTCOME}`) ?? "";
+    assert.ok(outcome.endsWith("## Notes\n\n- tests | The final test run did not finish after a second try.\n  a.test.ts fails:\n  ```\n  boom\n"));
+    assert.ok(outcome.includes(`\nPhases: ${PHASES}\n`));
+    assert.equal(fs.readText(`${ROOT}/${PHASES}`), `### P1 - Outcome: 2026-11-28-15-04-05_first/P1 (built)\n${left(2, "test | The final test run did not finish after a second try. a.test.ts fails: ``` boom | from P1")}`);
     assert.equal(
-      toEnd(call, out),
-      `END\nBuild time: 0 s.\nThe final test run did not finish after a second try.\nThe build tool is missing.\nStages done: 2 of 2.\nThe writers' files are not committed.\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
+      end,
+      `END\nBuild time: 0 s.\nStages done: 1 of 1.\nThe final test run did not finish after a second try.\na.test.ts fails:\n\`\`\`\nboom\nReview findings: 0, important: 0. Review file: ${REVIEW}\nNo finding needed a fix.\nThe fixes of the final test run are committed: 3333333.\nThe writers' files are not committed.\n${LEFT_LINE}\n/viber:intent ${OUTCOME}\n`,
     );
   });
 
@@ -1057,6 +1069,134 @@ describe("runSimple", () => {
   });
 });
 
+describe("runSimple, what the run leaves unresolved", () => {
+  const A = "- important | src/a.ts:3 | broken loop\n  the quoted line";
+  const B = "- important | src/b.ts:4 | lost write";
+  const OLD = "- pre_existing | src/c.ts:7 | old leak";
+  const NIT = "- nit | src/d.ts:1 | a name";
+  const KEPT = "- code review | not fixed, pre_existing:\n  - pre_existing | src/c.ts:7 | old leak\n- code review | not fixed, nit:\n  - nit | src/d.ts:1 | a name\n";
+  const A_LEFT = "important | src/a.ts:3 | broken loop the quoted line | from P1";
+  const B_LEFT = "important | src/b.ts:4 | lost write | from P1";
+
+  /** A one-stage run of a change of one phase whose review wrote its file: the review awaited as `review.3`. */
+  function atReview(tests: "DONE" | "BLOCKED" = "DONE") {
+    const each = run();
+    each.fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\n");
+    each.call("start", "r1");
+    each.call("stage1.1", "DONE");
+    each.call("tests.2", tests);
+    if (tests !== "DONE") each.call("tests.3", tests);
+    each.fs.writeText(REVIEW, `${[A, B, OLD, NIT].join("\n")}\n`);
+    return each;
+  }
+  const texts = (fs: FakeFs) => ({ outcome: fs.readText(`${ROOT}/${OUTCOME}`) ?? "", phases: fs.readText(`${ROOT}/${PHASES}`) });
+  const built = (...lines: string[]): string => `### P1 - One (built)\n${lines.length === 0 ? "" : left(2, ...lines)}`;
+
+  it("a fix returning DONE: a finding it reports unfixed is left with its reason, a disputed one only noted and off the register, the rest fixed", () => {
+    const { fs, call } = atReview();
+    fs.writeText(REVIEW, `${[A, B, "- important | src/e.ts:1 | third", OLD, NIT].join("\n")}\n`);
+    call("review.3", "FOUND", "5 3");
+    fs.writeText(`${DIR}/report/fix.4.md`, "UNFIXED | `src/a.ts:3` | needs a new API\nDISPUTE | src/b.ts:4 | the write is awaited\n");
+    const end = toEnd(call, call("fix.4", "DONE").stdout);
+    const { outcome, phases } = texts(fs);
+    assert.ok(outcome.endsWith(`## Notes\n\n${KEPT}- code review | fixed, not reviewed again:\n  - important | src/e.ts:1 | third\n- code review | not fixed, left by the coder:\n  - important | src/a.ts:3 | broken loop\n    the quoted line\n- code review | not fixed, disputed by the coder:\n  - important | src/b.ts:4 | lost write\n- unfixed | \`src/a.ts:3\` | needs a new API\n- dispute | src/b.ts:4 | the write is awaited\n`));
+    assert.equal(phases, built(A_LEFT));
+    assert.deepEqual(state(fs).findings.map(({ text }: { text: string }) => text), [A, "- important | src/e.ts:1 | third", OLD]);
+    assert.ok(end.includes("\nThe important findings were fixed, bar those the outcome notes as not fixed, and the final test run ran once more.\n"));
+  });
+
+  it("a fix returning no DONE twice: every important finding and its reason are left, the writers follow, the phase is built", () => {
+    const { fs, git, call } = atReview();
+    call("review.3", "FOUND", "4 2");
+    fs.writeText(`${DIR}/blocked/fix.md`, "b.test.ts fails\n");
+    call("fix.4", "BLOCKED");
+    git.changesText = "A\tsrc/a.ts";
+    const out = call("fix.5", "LOST").stdout;
+    assert.match(out, /DISPATCH: viber:memory-writer \| id: memory\.6\n/);
+    const end = toEnd(call, call("memory.6", "NONE").stdout);
+    const { outcome, phases } = texts(fs);
+    assert.ok(outcome.includes(`${KEPT}- code review | not fixed, the coder returned LOST:\n  - important | src/a.ts:3`));
+    assert.ok(outcome.includes("- tests | The fix of the findings did not finish after a second try.\n  b.test.ts fails\n"));
+    assert.equal(phases, built(A_LEFT, B_LEFT, "test | The fix of the findings did not finish after a second try. b.test.ts fails | from P1"));
+    assert.match(end, /\nThe findings were not fixed\.\nThe fix of the findings did not finish after a second try\.\nb\.test\.ts fails\n/);
+    assert.ok(end.endsWith(`${LEFT_LINE}\n/viber:intent ${OUTCOME}\n`));
+  });
+
+  it("a fix the user stopped: its findings are left and no entry of the stop; those counted and not readable are named by their number", () => {
+    const { fs, call } = atReview();
+    call("review.3", "FOUND", "5 3");
+    toEnd(call, call("fix.4", "STOPPED").stdout);
+    assert.equal(texts(fs).phases, built(A_LEFT, B_LEFT, "important | - | findings the review counted and its file does not hold readable: 1 | from P1"));
+  });
+
+  it("a review that gave no numbers: the important findings of its file are left, nothing else", () => {
+    const { fs, call } = atReview();
+    toEnd(call, call("review.3", "LOST").stdout);
+    const { outcome, phases } = texts(fs);
+    assert.ok(outcome.includes("- code review | not fixed, the review returned no numbers:\n  - important | src/a.ts:3"));
+    assert.equal(phases, built(A_LEFT, B_LEFT));
+  });
+
+  it("a review that returned nothing: noted, nothing left", () => {
+    const { fs, call } = atReview();
+    fs.files.delete(REVIEW);
+    toEnd(call, call("review.3", "LOST").stdout);
+    assert.ok(texts(fs).outcome.endsWith("## Notes\n\n- code review | returned no result\n"));
+    assert.equal(texts(fs).phases, built());
+  });
+
+  it("an important finding the numbers do not count is fixed all the same", () => {
+    assert.match(atReview().call("review.3", "FOUND", "4 0").stdout, /DISPATCH: viber:simple-coder \| id: fix\.4\n/);
+  });
+
+  it("a fix returning DONE after a final test run that did not finish clears its entry, the fix having two tries of its own", () => {
+    const { fs, call } = atReview("BLOCKED");
+    call("review.4", "FOUND", "4 2");
+    assert.match(call("fix.5", "BLOCKED").stdout, /id: fix\.6\n/);
+    const end = toEnd(call, call("fix.6", "DONE").stdout);
+    assert.equal(texts(fs).phases, built());
+    assert.doesNotMatch(texts(fs).outcome, /- tests \|/);
+    assert.doesNotMatch(end, /did not finish/);
+  });
+
+  it("the user stops the second try of the final test run: the reason of the first stays known beside the stop", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\n");
+    call("start", "r1");
+    call("stage1.1", "DONE");
+    fs.writeText(`${DIR}/blocked/tests.md`, "a.test.ts fails\n");
+    call("tests.2", "BLOCKED");
+    call("tests.3", "STOPPED");
+    toEnd(call, call("review.4", "FOUND", "0 0").stdout);
+    assert.equal(texts(fs).phases, built("test | The first try of the final test run did not finish. a.test.ts fails | from P1", "stopped | tests | from P1"));
+  });
+
+  it("a stage that did not finish and no phases file: one is created with the phase unbuilt, named in the outcome and committed with it", () => {
+    const { fs, git, call } = run();
+    call("start", "r1");
+    call("stage1.1", "STOPPED");
+    git.dirtyPaths.push(PHASES);
+    assert.equal(call("finalize.2", "DONE").stdout, `SKILL: viber:commit | id: commit.3\n${OUTCOME} ${PHASES}\n`);
+    assert.equal(texts(fs).phases, "### P1 - Outcome: 2026-11-28-15-04-05_first/P1\n");
+    assert.ok(texts(fs).outcome.includes(`\nPhases: ${PHASES}\n`));
+  });
+
+  it("the end run again after an interruption adds nothing and prints the same closing lines", () => {
+    const { fs, call } = run();
+    fs.writeText(PLAN, "## 1. First\n");
+    call("start", "r1");
+    call("stage1.1", "DONE");
+    call("tests.2", "STOPPED");
+    call("review.3", "FOUND", "0 0");
+    const saved = fs.readText(`${DIR}/state.json`) ?? "";
+    const end = toEnd(call, call("finalize.4", "DONE").stdout);
+    const first = texts(fs);
+    fs.writeText(`${DIR}/state.json`, saved);
+    assert.equal(toEnd(call, call("finalize.4", "DONE").stdout), end);
+    assert.deepEqual(texts(fs), first);
+  });
+});
+
 describe("runSimple, a coder's changes to checks", () => {
   const C = ".claude/checks";
   const EDITED = `${C}/edited.mts`;
@@ -1161,7 +1301,7 @@ describe("runSimple, a coder's changes to checks", () => {
     call("tests.2", "DONE");
     const end = toEnd(call, call("review.3", "FOUND", "0 0").stdout).trimEnd().split("\n");
     assert.deepEqual(end.filter((line) => line.includes(C)), [RESTORED]);
-    assert.ok(!end.includes(GAPS_LINE));
+    assert.ok(!end.some((line) => line.startsWith("/viber:intent")));
     assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(`## Notes\n\n${NOTES}`));
   });
 
@@ -1310,8 +1450,8 @@ describe("runSimple, a writer the user stopped", () => {
     assert.equal(call("finalize.7", "DONE").stdout, `SKILL: viber:commit | id: commit.8\n${ONLY}\n`);
     const end = toEnd(call, `SKILL: viber:commit | id: commit.8\n`);
     assert.match(end, /\n- memory \| stopped by the user\n/);
-    // Changed on purpose: a stopped writer is a gap the outcome notes, so END ends on the gaps line and the intent command.
-    assert.ok(end.trimEnd().endsWith(`${GAPS_LINE}\n/viber:intent ${ONLY}`));
+    // Changed on purpose: a stopped writer is recorded in the supplementary phase, on which END ends.
+    assert.ok(end.trimEnd().endsWith(`${LEFT_LINE}\n/viber:intent ${ONLY}`));
     // Changed on purpose: the phase is marked in the change's phases.md.
     assert.match(fs.readText(`${ROOT}/${ONLY.replace("P1/outcome.md", "phases.md")}`) ?? "", /### P1 - One \(built\)/);
   });

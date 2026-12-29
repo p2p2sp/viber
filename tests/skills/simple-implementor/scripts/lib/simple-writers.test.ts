@@ -334,7 +334,7 @@ describe("runSimple writers", () => {
         "Stages done: 1 of 1.",
         // Changed on purpose: the sentence after the final test run.
         "The final test run is done: the test files the change touched ran and what the change broke was fixed.",
-        `Review findings: 1, not nit: 0. Review file: ${ROOT}/.temp/viber/s1/code-review/review.md`,
+        `Review findings: 1, important: 0. Review file: ${ROOT}/.temp/viber/s1/code-review/review.md`,
         "No finding needed a fix.",
         "- memory | suggested for the root CLAUDE.md:",
         "  - Add the parser.",
@@ -460,11 +460,13 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     });
   }
 
-  it("a step that did not finish: not sent, though the runner is there and the switch on", () => {
+  it("a stage that did not finish: not sent, though the runner is there and the switch on", () => {
+    // Changed on purpose: only a stage that did not finish skips the step, a fix does not.
     const run = atReview();
-    run.call("review.3", "FOUND", "1 1");
-    run.call("fix.4", "BLOCKED");
-    const out = run.call("fix.5", "BLOCKED");
+    run.call("start", "r1");
+    run.fs.writeText(`${DIR}/report/stage1.1.md`, "OUTDATED | no-foo | the plan orders foo\n");
+    run.call("stage1.1", "BLOCKED");
+    const out = run.call("stage1.2", "BLOCKED");
     assert.match(out, /DISPATCH: viber:finalizer/);
     assert.ok(closed(run, out).end.some((line) => line.startsWith(LEFT)));
   });
@@ -753,12 +755,12 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
       });
     }
 
-    it("a fix that did not finish: no writer, no register", () => {
+    // Changed on purpose: the steps after a fix that did not finish run as ever.
+    it("a fix that did not finish: the writer is sent all the same", () => {
       const run = reviewed();
       run.call("review.3", "FOUND", "1 1");
       run.call("fix.4", "BLOCKED");
-      assert.match(run.call("fix.5", "BLOCKED"), /DISPATCH: viber:finalizer/);
-      assert.equal(run.fs.readText(at(REGISTER)), null);
+      assert.match(run.call("fix.5", "BLOCKED"), /DISPATCH: viber:check-writer/);
     });
   });
 });

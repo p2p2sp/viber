@@ -11,6 +11,7 @@ import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/sim
 import { outdatedNotes, RUNNER, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { withFindings, type Finding } from "../../../../scripts/lib/findings-register.ts";
 import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
+import type { Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { checksOn, configPath } from "./build-config.ts";
 import type { Committed, Fs, Gh, Git, Runner } from "./ports.ts";
@@ -80,11 +81,15 @@ export interface Close {
   checks?: ChecksStep;
   /** True when a task is held or skipped: the run is summed up and closed with its phase left unbuilt. */
   partial: boolean;
-  /** What the final review step hands its fix coder, kept until that returns: the Critical findings of final-reviewer, then the findings of code-review but `nit`, each gathered as its review returns. */
+  /** What the final review step hands its fix coder, kept until that returns: the Critical findings of final-reviewer, then the `important` ones of code-review, each gathered as its review returns. */
   found: string[];
   /** What leftOf gave when a fix coder was sent: a file it gives after the return and did not then is that coder's change only when the record holds an entry of it since that dispatch (R13). */
   left: string[];
   notes: string[];
+  /** What the steps of the close left unresolved, for the supplementary phase the end writes. Absent: nothing, or a state saved before it. */
+  problems?: Problem[];
+  /** The number of the run's phase in its phases file, kept on entering `finalize`: an end run again after an interruption marks no other. Null: none. Absent: not entered yet, or a state saved before it. */
+  phase?: number | null;
   /** The lines under END. */
   end: string[];
 }
@@ -113,7 +118,7 @@ export interface State {
   close: Close;
   /** The checks a coder reported as outdated, each once. Beside the tasks and the close, which a resumed `start` begins anew. Absent: none, or a state saved before it. */
   outdated?: Outdated[];
-  /** The Critical findings of the task reviews and the final review and the findings of code-review but `nit`, for the register of recurring problems. Kept over a resumed `start` as `outdated` is, which removes the reports. Absent: none, or a state saved before it. */
+  /** The Critical findings of the task reviews and the final review and the `important` and `pre_existing` ones of code-review, for the register of recurring problems. Kept over a resumed `start` as `outdated` is, which removes the reports. Absent: none, or a state saved before it. */
   findings?: Finding[];
   /** The time of the last `start`, ISO 8601: a resumed run is timed from its resume. A state written before this field has none. */
   started?: string;
@@ -409,11 +414,8 @@ export function phaseCount(text: string): number {
   return lines.filter((line, i) => !fenced[i] && PHASE_RE.test(line)).length;
 }
 
-/** The line END prints before `/viber:intent` for a run that did not close in full. */
+/** The line END prints before `/viber:intent` for a run that did not close in full: a held or skipped task, a stage not done. */
 export const UNFINISHED_LINE = "The build did not finish. To go on from its outcome, run:";
-
-/** The line END prints before `/viber:intent` for a run closed in full with no phase left whose outcome notes a gap: a stopped step or a `- tests | ...` line. */
-export const GAPS_LINE = "The build is done, with gaps its outcome notes. To go on from its outcome, run:";
 
 /**
  * The line END prints before `/viber:intent` for a run closed in full with a

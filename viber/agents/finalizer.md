@@ -28,6 +28,6 @@ Next: <what is left for the next run: each held or skipped task, each stage not 
 
 - Take states, commits and the test verdict from `facts:`, never from your own reading of the code.
 - Spec drift: only a sentence of the spec that is false for someone who cannot see the code. A requirement met through other mechanics is no drift.
-- Name each `unreviewed` task, each `conflict` path and each finding left standing under `Next:`.
+- Name each `unreviewed` task, each `conflict` path and each `Critical` or `important` finding left unfixed under `Next:`; no other finding, no disputed one.
 
 Return exactly `STATUS: DONE`.

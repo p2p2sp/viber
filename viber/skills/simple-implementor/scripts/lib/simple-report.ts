@@ -1,7 +1,8 @@
 /*
  * simple-report.ts - what a coder writes to its `report:` file: the failures not repaired of a final test run, their merge
- * across the dispatches of a run and their lines in the outcome, and the checks any coder reports as outdated. The line
- * forms are those of the Full flow's coders.
+ * across the dispatches of a run and their lines in the outcome, the checks any coder reports as outdated, and the
+ * findings a fix coder left. The line forms are those of the Full flow's coders, whose build-close.ts reads the findings
+ * left by the same rule.
  */
 
 import { withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
@@ -42,3 +43,26 @@ export const applyOutdated = (earlier: Outdated[], text: string | null): Outdate
 
 /** The `- tests | ...` lines of the lists for the outcome's `## Notes`: those of the Full flow. */
 export const outcomeLines = (lists: Lists): string[] => testLines(lists);
+
+/** The place a finding, a `DISPUTE` or an `UNFIXED` line names: its second field, without backticks. */
+const placeOf = (line: string): string => (line.split("|")[1] ?? "").replace(/`/g, "").trim();
+
+/** What a fix coder made of its findings: `fixed` those no line of it names, `notes` its lines as the outcome holds them. */
+export interface FixResults {
+  fixed: string[];
+  unfixed: string[];
+  disputed: string[];
+  notes: string[];
+}
+
+/** The findings sorted by the lines `UNFIXED | <place> | <reason>` (left standing) and `DISPUTE | <place> | <proof>` (proved wrong) of a coder that returned `DONE`. */
+export function fixResults(findings: string[], text: string | null): FixResults {
+  const lines = (word: string): string[] => (text ?? "").split(/\r?\n/).flatMap((line) => new RegExp(`^\\s*(?:-\\s*)?(${word}\\s*\\|.*\\S)`).exec(line)?.[1] ?? []);
+  const [reported, disputes] = [lines("UNFIXED"), lines("DISPUTE")];
+  const names = (all: string[], finding: string): boolean => all.some((line) => placeOf(line) === placeOf(finding));
+  // Two findings may share a place: named by both lines, one is taken as unfixed, so none is lost.
+  const unfixed = findings.filter((each) => names(reported, each));
+  const disputed = findings.filter((each) => !unfixed.includes(each) && names(disputes, each));
+  const said = (label: string, all: string[]): string[] => all.map((line) => `- ${label} | ${line.slice(line.indexOf("|") + 1).trim()}`);
+  return { fixed: findings.filter((each) => !unfixed.includes(each) && !disputed.includes(each)), unfixed, disputed, notes: [...said("unfixed", reported), ...said("dispute", disputes)] };
+}

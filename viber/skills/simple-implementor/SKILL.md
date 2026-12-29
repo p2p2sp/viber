@@ -32,7 +32,7 @@ Build the plan by relaying between `simple.sh` and the agents and skill it names
 - A stopped agent's call carries `<WORD>` `STOPPED` (see `## Stop`).
 - Never time out, nudge or message a waiting agent: no timer, no message to it; its next return alone moves the wait.
 - `<FILES>`: the value of the `FILES:` line of the return, copied whole; drop the argument when the return holds none.
-- After the review returns, one call for it: `<WORD>` is `FOUND` and `<FILES>` the two numbers as `<findings> <not nit>` (e.g. `"5 2"`); `LOST` with no `<FILES>` when the review gave no numbers.
+- After the review returns, one call for it: `<WORD>` is `FOUND` and `<FILES>` the two numbers as `<findings> <important>` (e.g. `"5 2"`); `LOST` with no `<FILES>` when the review gave no numbers.
 - After a commit returns, one call for it: `<WORD>` is `DONE`, no `<FILES>`.
 - Pass nothing else of a return, and act on nothing else in it.
 

@@ -2,12 +2,15 @@
  * simple-review.ts - the result file of the code review of a Simple build, of
  * the final review step of a Full one (build-close.ts) and of a Direct build
  * (the implementor skill's direct-run.ts), one shared format:
- * as the review is asked for it, and the findings read from a file in it.
- * Pure: text in, findings out.
+ * as the review is asked for it, and the findings read from a file in it, with
+ * the notes both builds leave of them. Pure: text in, findings out.
  *
  *   - <severity> | <path>:<line> or - | <problem>
  *     further lines of the finding, indented
  */
+
+import type { Problem } from "../../../../scripts/lib/unresolved-phase.ts";
+import { under } from "../../../spec-implementor/scripts/lib/build-state.ts";
 
 /** The format as the review request spells it out, on one line. */
 export const REVIEW_FORMAT =
@@ -17,7 +20,7 @@ export const REVIEW_FORMAT =
 export const REVIEW_KINDS = "--include-pre-existing --include-nits";
 
 export interface ReviewFinding {
-  /** `nit`: not fixed. */
+  /** Only `important` is fixed. */
   severity: "important" | "pre_existing" | "nit";
   /** As the review wrote it: `<path>:<line>`, or `-` for none. */
   file: string;
@@ -43,3 +46,31 @@ export function reviewFindings(text: string | null): ReviewFinding[] {
 /** The top-level list lines off the format, which `reviewFindings` drops. */
 export const malformedLines = (text: string | null): string[] =>
   (text ?? "").split(/\r?\n/).filter((line) => /^(?:[-*]|\d+[.)])\s+\S/.test(line) && reviewFindings(line).length === 0);
+
+/** The findings of these severities as list items, the further lines of each below it. */
+export const findingTexts = (found: ReviewFinding[], ...severities: Array<ReviewFinding["severity"]>): string[] =>
+  found.filter(({ severity }) => severities.includes(severity)).map(({ severity, file, problem }) => `- ${severity} | ${file} | ${problem}`);
+
+/**
+ * The outcome's notes of a review file, whatever becomes of its `important` findings: those never fixed, the numbers
+ * the review returned (`<findings> <important>`, null to compare none) when the file holds others, the lines off the format.
+ */
+export function reviewNotes(text: string | null, told: { count: number; important: number } | null): string[] {
+  const found = reviewFindings(text);
+  const out: string[] = [];
+  for (const kind of ["pre_existing", "nit"] as const) {
+    const kept = findingTexts(found, kind);
+    if (kept.length > 0) out.push(`- code review | not fixed, ${kind}:`, ...kept.flatMap(under));
+  }
+  const important = findingTexts(found, "important").length;
+  if (told !== null && (told.count !== found.length || told.important !== important))
+    out.push(`- code review | returned ${told.count} findings, ${told.important} important; its file holds ${found.length} readable, ${important} important`);
+  return [...out, ...malformedLines(text).map((line) => `- code review | malformed | ${line.replace(/^(?:[-*]|\d+[.)])\s+/, "")}`)];
+}
+
+/** The findings as problems of the supplementary phase, those of another severity than `Critical` and `important` left out. */
+export const findingProblems = (findings: string[]): Problem[] =>
+  findings.flatMap((finding) => {
+    const [, kind, detail] = /^- (Critical|important) *\| *([\s\S]*)$/.exec(finding) ?? [];
+    return kind === undefined ? [] : [{ kind: kind as Problem["kind"], detail }];
+  });

@@ -10,7 +10,8 @@
 import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isOutdated, isProven, keptSentences, outdatedSentences, restoreSentences, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { classesIn, MAX_NEW_CHECKS, namesBuild, recurrencesIn, REGISTER, withClasses, withoutClasses } from "../../../../scripts/lib/findings-register.ts";
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
-import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
+import { firstUnbuilt, headingsOf, phaseDirOf, phasesFileOf } from "../../../../scripts/lib/phase-dir.ts";
+import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { configPath, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
@@ -19,11 +20,14 @@ import { readFiles, restoreCoderChecks, withoutChecks } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
 import { isStepRule, VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { malformedLines, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings } from "../../../simple-implementor/scripts/lib/simple-review.ts";
-import { buildOwn, commitRun, decisionsOf, endLeftLines, GAPS_LINE, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, testLines, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type Step } from "./build-state.ts";
+import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
+import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "../../../simple-implementor/scripts/lib/simple-review.ts";
+import { buildOwn, commitRun, decisionsOf, endLeftLines, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
+// What a final test run without a readable verdict leaves for the supplementary phase.
+const NO_VERDICT = "the final test run returned no verdict";
 // The lines of a refused commit's output kept in the outcome: the cause stands at its top.
 const REFUSAL_LINES = 20;
 
@@ -53,14 +57,30 @@ const isSettled = (ctx: Ctx, finding: string): boolean => isJudged(finding, ctx.
 /** True for a finding of the code review in `close.found`: its severity tells it from a Critical one of the final reviewer. */
 const isCodeReview = (finding: string): boolean => /^- (?:important|pre_existing) \|/.test(finding);
 
-/** The place a finding or a `DISPUTE` line names: its second field, without backticks. */
-const placeOf = (line: string): string => (line.split("|")[1] ?? "").replace(/`/g, "").trim();
-
-/** The `DISPUTE | <place> | <proof>` lines of the final fix coder: findings it proved wrong and left alone. */
-const disputesOf = (ctx: Ctx): string[] =>
-  (ctx.fs.readText(`${ctx.work}/notes/final-fix.md`) ?? "").split(/\r?\n/).flatMap((line) => /^\s*(?:-\s*)?(DISPUTE\s*\|.*\S)/.exec(line)?.[1] ?? []);
-
 const note = (ctx: Ctx, ...lines: string[]): void => void ctx.state.close.notes.push(...lines);
+
+/** Records what the build leaves for the supplementary phase. */
+function leave(ctx: Ctx, ...problems: Problem[]): void {
+  if (problems.length > 0) (ctx.state.close.problems ??= []).push(...problems);
+}
+
+/** Drops the recorded problems of a step that runs again. */
+function forget(ctx: Ctx, stale: (problem: Problem) => boolean): void {
+  const close = ctx.state.close;
+  if (close.problems !== undefined) close.problems = close.problems.filter((problem) => !stale(problem));
+}
+
+/** The failures left as problems of the supplementary phase. */
+const testProblems = (failures: string[]): Problem[] => failures.map((finding) => ({ kind: "test", detail: finding.replace(/^- Critical *\| */, "") }));
+
+/** A step as the notes of the outcome name it, from the name its dispatch carries. */
+const stepName = (name: string): string => (name === "final-review" ? "final review" : name.replace(/^ext\./, "extension "));
+
+/** Notes a step the user stopped and records it for the supplementary phase. */
+function stopped(ctx: Ctx, name: string): void {
+  note(ctx, `- ${stepName(name)} | stopped by the user`);
+  leave(ctx, { kind: "stopped", detail: stepName(name) });
+}
 
 /** Thrown when git cannot read the changes from base, its message the base: build-run.ts refuses the call, which writes no state. */
 export class BaseUnreadable extends Error {}
@@ -73,6 +93,7 @@ function read(text: string | null, base: string): string {
 /** Awaits a new dispatch of the close and returns its id. */
 function awaited(ctx: Ctx, name: string): string {
   const close = ctx.state.close;
+  forget(ctx, ({ kind, detail }) => kind === "stopped" && detail === stepName(name));
   close.seq++;
   const id = `${name}.${close.seq}`;
   close.open.push(id);
@@ -90,7 +111,7 @@ function send(ctx: Ctx, agent: string, name: string, lines: string[], model = ""
 function sendCodeReview(ctx: Ctx): void {
   const own = [inRepo(ctx) ? `${rel(ctx, ctx.specDir)}/` : null, phasesRel(ctx)].filter((path) => path !== null);
   const except = own.length === 0 ? "" : `, leaving out ${own.join(" and ")}`;
-  const line = `${REVIEW_LEVEL} ${REVIEW_KINDS} review the whole diff that git diff ${ctx.state.base} HEAD prints${except}, write the result to one markdown file at ${ctx.work}/${CODE_REVIEW}, ${REVIEW_FORMAT}, and return only the number of findings and the number of them that are not nit`;
+  const line = `${REVIEW_LEVEL} ${REVIEW_KINDS} review the whole diff that git diff ${ctx.state.base} HEAD prints${except}, write the result to one markdown file at ${ctx.work}/${CODE_REVIEW}, ${REVIEW_FORMAT}, and return only the number of findings and the number of them that are important`;
   ctx.out.push({ kind: "skill", agent: "code-review", id: awaited(ctx, "code-review"), model: "", lines: [line] });
 }
 
@@ -236,19 +257,71 @@ function facts(ctx: Ctx): string {
   return `${out.join("\n")}\n`;
 }
 
+/** The number of the run's phase in its phases file: that of its phase directory, else the first one unbuilt; 1 with no file, which the end creates; null with none. */
+function phaseNumber(ctx: Ctx): number | null {
+  const text = ctx.fs.readText(ctx.phases ?? phasesFileOf(ctx.specDir));
+  if (text === null) return 1;
+  return phaseDirOf(ctx.specDir.slice(ctx.specDir.lastIndexOf("/") + 1))?.phase ?? firstUnbuilt(text);
+}
+
+/** What the build leaves unresolved: the tasks committed unreviewed, each path in conflict once, what the steps of the close recorded, and a test run with no result it could record. */
+function unresolved(ctx: Ctx): Problem[] {
+  const close = ctx.state.close;
+  const out: Problem[] = [];
+  const conflicts = new Map<string, string>();
+  for (const task of ctx.tasks) {
+    const run = runOf(ctx, task.num);
+    if (run.state === "done" && run.why.includes("unreviewed")) out.push({ kind: "unreviewed", detail: `T${task.num} - ${task.title}` });
+    for (const line of run.notes) {
+      const conflict = /^- conflict \| (([^|]*?) \|.*)$/.exec(line);
+      if (conflict !== null && !conflicts.has(conflict[2])) conflicts.set(conflict[2], conflict[1]);
+    }
+  }
+  for (const detail of conflicts.values()) out.push({ kind: "conflict", detail });
+  const kept = close.problems ?? [];
+  out.push(...kept);
+  // A run with a held or skipped task runs no tests.
+  if (close.partial || close.tests === "PASS" || close.tests === "SKIP" || kept.some(({ kind }) => kind === "test")) return out;
+  if (close.tests === "STOPPED") out.push({ kind: "stopped", detail: "tests" });
+  else out.push({ kind: "test", detail: close.tests === "FAIL" ? "the final test run fails, the outcome holds what it reported" : close.tests === "UNKNOWN" ? "the result of the final test run could not be read" : NO_VERDICT });
+  return out;
+}
+
+/**
+ * Marks the phase of a run closed in full built, then records what the run leaves in the supplementary phase
+ * (unresolved-phase.ts), a phases file created where there is none, the outcome then naming it. Returns the file's text,
+ * null with none, and the run's phase. Twice in a row it changes nothing more: the phase is that of the entry of
+ * `finalize`, kept in the state.
+ */
+function recordPhases(ctx: Ctx): { text: string | null; number: number | null } {
+  const close = ctx.state.close;
+  const number = close.phase === undefined ? phaseNumber(ctx) : close.phase;
+  // From here on a file the end creates is the build's own, as one the plan names is.
+  const path = (ctx.phases ??= phasesFileOf(ctx.specDir));
+  const old = ctx.fs.readText(path);
+  const outcome = ctx.fs.readText(`${ctx.specDir}/outcome.md`);
+  const marked = old === null || close.partial || number === null ? old : (markBuilt(old, number)?.text ?? old);
+  const text = withUnresolved(marked, unresolved(ctx), { from: ctx.specDir.slice(ctx.specDir.lastIndexOf("/") + 1), outcome: outcome ?? "", finished: !close.partial }) ?? marked;
+  if (text !== null && text !== old) ctx.fs.writeText(path, text);
+  if (text !== null && outcome !== null) {
+    const named = withPhasesLine(outcome, phasesRel(ctx) ?? path);
+    if (named !== outcome) ctx.fs.writeText(`${ctx.specDir}/outcome.md`, named);
+  }
+  return { text, number };
+}
+
 /**
  * Ends the run and sets the lines under END. Every run inside the repository
  * loses its work files and its .temp/viber/<key>/ directory (the plan as
  * started moves beside `intent.md`, unless its `Spec:` line names a spec), and its phase
  * directory is committed where it lies, with the phases file: no run stays open
- * for a user to resume. A clean one (every task done, its tests PASS, SKIP or
- * STOPPED) first marks its phase built in the phases file of its change. A
- * phase left, a run that is not clean, or a clean one with a step the user
- * stopped or a `- tests | ...` line in the outcome, adds a line saying why and
+ * for a user to resume. A run with every task done, whatever its tests, first
+ * marks its phase built in the phases file of its change; one with a held or
+ * skipped task leaves it unbuilt. Either records what it leaves unresolved there.
+ * A phase left or a run not done adds a line saying why and
  * `/viber:intent <outcome>` last: the next intent run goes on from the outcome.
- * Any other clean run with no phase left, on a branch matching a type of the
- * `branching:` group, ends on the two lines of the pull request hint
- * (build-hint.ts) after the `Outcome:` line.
+ * Any other run, on a branch matching a type of the `branching:` group, ends on
+ * the two lines of the pull request hint (build-hint.ts) after the `Outcome:` line.
  */
 function end(ctx: Ctx): void {
   const close = ctx.state.close;
@@ -261,20 +334,14 @@ function end(ctx: Ctx): void {
   close.end.push(...restoreSentences([...ctx.tasks.flatMap((task) => runOf(ctx, task.num).notes), ...close.notes], ctx.git.dirty(ctx.root, [CHECKS_DIR])));
   if (close.checks?.undone !== undefined) close.end.push(undoneSentence(close.checks.undone));
   close.end.push(...keptSentences(ctx.state.outdated ?? []), ...outdatedSentences(ctx.state.outdated ?? []));
+  const phases = recordPhases(ctx);
   // Every END closes the session record: the hook then records nothing more for the session. Read before the run's .temp directory goes.
   endRecord(ctx.fs, ctx.root, ctx.name);
-  // The files left in the tree, in the three lines of R15; a file no agent of the run wrote leaves the run clean (R16).
+  // The files left in the tree, in the three lines of R15; a file no agent of the run wrote holds nothing back (R16).
   close.end.push(...endLeftLines(ctx));
   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");
 
   const dir = rel(ctx, ctx.specDir);
-  // A clean run marks its phase built in the phases file, before the close commit takes it: the phase of its directory
-  // (`P<n>-<k>` marks `P<n>`), else the first one unbuilt. Any other leaves it unbuilt: the next intent run would otherwise skip it.
-  const clean = !close.partial && (close.tests === "PASS" || close.tests === "SKIP" || close.tests === "STOPPED");
-  const phasesText = ctx.phases == null ? null : ctx.fs.readText(ctx.phases);
-  const number = phaseDirOf(ctx.specDir.slice(ctx.specDir.lastIndexOf("/") + 1))?.phase;
-  const built = clean && phasesText !== null ? markBuilt(phasesText, number) : null;
-  if (built !== null && ctx.phases != null) ctx.fs.writeText(ctx.phases, built.text);
   // The requirements the outcome and the QA files cite by id lie in the plan: it stays beside intent.md. A plan with a `Spec:` line leaves them in its spec.md.
   const plan = ctx.spec === `${ctx.work}/plan.md` ? ctx.fs.readText(ctx.spec) : null;
   if (plan !== null) ctx.fs.writeText(`${ctx.specDir}/plan.md`, plan);
@@ -286,9 +353,9 @@ function end(ctx: Ctx): void {
     if (ctx.git.commit(ctx.root, `chore(viber): close ${runLabel(ctx.specDir)}`, paths).kind === "refused") close.end.push(`Git refused the commit: ${dir} is left uncommitted.`);
   }
   close.end.push(`Outcome: ${dir}/outcome.md`);
-  // A gap the outcome notes: a step the user stopped or a `- tests | ...` line.
-  const gaps = close.tests === "STOPPED" || testLines(close).length > 0 || close.notes.some((line) => /\| (?:not fixed, )?stopped by the user:?$/.test(line));
-  const lead = !clean ? UNFINISHED_LINE : built?.next === true ? phaseLeftLine(built.phase, nextPhase(built.text), phaseCount(built.text)) : gaps ? GAPS_LINE : null;
+  const next = phases.text === null ? "" : nextPhase(phases.text);
+  const built = headingsOf(phases.text ?? "").some((heading) => heading.built && heading.phase === phases.number);
+  const lead = close.partial ? UNFINISHED_LINE : next === "" ? null : phaseLeftLine(built ? `P${phases.number}` : "", next, phaseCount(phases.text ?? ""));
   if (lead !== null) close.end.push(lead, `/viber:intent ${dir}/outcome.md`);
   else close.end.push(...hintLines(ctx.fs.readText(configPath(ctx.root)), ctx.git.branch(ctx.root), ctx.issue === null ? [] : [ctx.issue]));
 }
@@ -320,6 +387,7 @@ function enter(ctx: Ctx, step: Step): void {
     // A resumed step starts both reviews afresh: what an earlier try found or noted is gone.
     close.found = [];
     close.notes = withoutReviews(close.notes);
+    forget(ctx, ({ kind }) => kind === "Critical" || kind === "important");
     if (changes(ctx) === "") return enter(ctx, "tests");
     for (const file of ["review/final.md", CODE_REVIEW]) ctx.fs.remove(`${work}/${file}`);
     send(ctx, "viber:final-reviewer", "final-review", [spec, plan, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, ...provenLines(ctx), `report: ${work}/review/final.md`]);
@@ -329,6 +397,8 @@ function enter(ctx: Ctx, step: Step): void {
     markRecord(ctx.fs, ctx.root, ctx.name, "final-fix");
     send(ctx, "viber:task-coder", "final-fix", [spec, `fix: ${work}/fix/final-review.md`, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus");
   } else if (step === "tests") {
+    // This run says anew what fails.
+    forget(ctx, ({ kind }) => kind === "test");
     ctx.fs.remove(`${work}/review/tests.md`);
     // The tester runs the builds of the changed packages and the `commands:` file, no other test command.
     // The commands are written afresh on every entry, a repair round's too: the plan and the installed runner fix the list.
@@ -406,6 +476,8 @@ function enter(ctx: Ctx, step: Step): void {
     }
     enter(ctx, "finalize");
   } else if (step === "finalize") {
+    // Kept from before the end writes the phases file: an end run again after an interruption finds the same phase.
+    if (close.phase === undefined) close.phase = phaseNumber(ctx);
     ctx.fs.writeText(`${work}/facts.md`, facts(ctx));
     send(ctx, "viber:finalizer", "finalize", [spec, plan, `outcome: ${ctx.specDir}/outcome.md`, `facts: ${work}/facts.md`, `notes: ${work}/notes`]);
   } else if (step === "end") end(ctx);
@@ -459,13 +531,12 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
     // `STOPPED` (the user stopped the coder) is worded on its own and, like any word but `DONE`, commits nothing.
     const outcome = word === "DONE" ? "fixed, not reviewed again" : word === "STOPPED" ? "not fixed, stopped by the user" : `not fixed, the coder returned ${word}`;
     // A finding the coder proved wrong is not fixed, and no problem for the register either.
-    const disputes = word === "DONE" ? disputesOf(ctx) : [];
-    const disputed = close.found.filter((each) => disputes.some((line) => placeOf(line) === placeOf(each)));
-    const left = close.found.filter((each) => !disputed.includes(each));
-    for (const [result, all] of [[outcome, left], ["not fixed, disputed by the coder", disputed]] as const)
+    const { fixed, unfixed, disputed, notes } = fixResults(close.found, word === "DONE" ? ctx.fs.readText(`${work}/notes/final-fix.md`) : null);
+    leave(ctx, ...findingProblems(word === "DONE" ? unfixed : close.found));
+    for (const [result, all] of [[outcome, fixed], ["not fixed, left by the coder", unfixed], ["not fixed, disputed by the coder", disputed]] as const)
       for (const [review, findings] of [["final", all.filter((each) => !isCodeReview(each))], ["code", all.filter(isCodeReview)]] as const)
         if (findings.length > 0) note(ctx, `- ${review} review | ${result}:`, ...findings.flatMap((finding) => under(finding)));
-    note(ctx, ...disputes.map((line) => `- dispute | ${line.slice(line.indexOf("|") + 1).trim()}`));
+    note(ctx, ...notes);
     if (disputed.length > 0) ctx.state.findings = (ctx.state.findings ?? []).filter((each) => each.review !== "final" || !disputed.includes(each.text));
     close.found = [];
     note(ctx, ...decisionsOf(ctx, "notes/final-fix.md", close.notes));
@@ -477,7 +548,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
     // The tests an earlier run reported: a failure outside them first shows now.
     const seen = close.seen ?? [];
     if (found.critical.length > 0) close.seen = [...new Set([...seen, ...found.critical.map(testOf)])];
-    // Integration tests that cannot start are no failure: the last report's lines replace the earlier ones, a gap END and the outcome name.
+    // Integration tests that cannot start are no failure: the last report's lines replace the earlier ones, END and the outcome name them.
     const idle = notStartedOf(report);
     if (idle.length > 0) close.notStarted = idle;
     else delete close.notStarted;
@@ -486,19 +557,20 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
       return enter(ctx, "writers");
     }
     if (word === "STOPPED") {
-      // The user stopped the tester: the tests are unknown to the build, no repair coder is sent, the run stays clean.
+      // The user stopped the tester: the tests are unknown to the build, no repair coder is sent.
       close.tests = "STOPPED";
       note(ctx, "- tests | stopped by the user");
       return enter(ctx, "writers");
     }
     if (word === "UNKNOWN") {
-      // The tester could not read its own run: no repair coder can mend that, so the reason goes to the outcome and the run is not clean.
+      // The tester could not read its own run: no repair coder can mend that, so the reason goes to the outcome.
       close.tests = "UNKNOWN";
       note(ctx, "- tests | the tester could not read the result:", ...under(report));
       return enter(ctx, "writers");
     }
     if (word !== "FAIL" && found.critical.length === 0) {
       note(ctx, "- tests | the tester returned no verdict");
+      leave(ctx, { kind: "test", detail: NO_VERDICT });
       return enter(ctx, "writers");
     }
     // A failure the repair coder judged old, parallel or unstable, or one of a check reported as outdated, is listed, never repaired, and holds the run back no more.
@@ -520,15 +592,17 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
       return enter(ctx, "test-judge");
     }
     note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...unsettled.flatMap((finding) => under(finding)));
+    leave(ctx, ...testProblems(unsettled));
     enter(ctx, "writers");
   } else if (close.step === "test-judge") {
     // The failures live in the state, not in the work files: a resumed start removes those. The report is read only under a state without the field.
     const failing = close.judging?.failing ?? readFindings(ctx.fs.readText(`${work}/review/tests.md`) ?? "").critical.filter((finding) => !isSettled(ctx, finding));
     delete close.judging;
     if (word !== "DONE") {
-      // Not `DONE`: whatever it judged is ignored, `tests` stays `FAIL`, the run is not clean, every failure left is named.
+      // Not `DONE`: whatever it judged is ignored, `tests` stays `FAIL`, every failure left is named.
       const why = word === "STOPPED" ? "was stopped by the user" : `returned ${word}`;
       note(ctx, `- tests | failing, the judging coder ${why}:`, ...failing.flatMap((finding) => under(finding)));
+      leave(ctx, ...testProblems(failing));
       return enter(ctx, "writers");
     }
     note(ctx, ...decisionsOf(ctx, "notes/test-judge.md", close.notes));
@@ -537,13 +611,18 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
     // The last report still stands: what no judgement and no report of an outdated check covers is left.
     const left = failing.filter((finding) => !isSettled(ctx, finding));
     if (left.length === 0) close.tests = "PASS";
-    else note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...left.flatMap((finding) => under(finding)));
+    else {
+      note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...left.flatMap((finding) => under(finding)));
+      leave(ctx, ...testProblems(left));
+    }
     enter(ctx, "writers");
   } else if (close.step === "test-fix") {
     if (word !== "DONE") {
-      // `STOPPED` (the user stopped the coder) is worded on its own; `close.tests` stays `FAIL`, so the run is not clean.
+      // `STOPPED` (the user stopped the coder) is worded on its own; `close.tests` stays `FAIL`.
       const why = word === "STOPPED" ? "was stopped by the user" : `returned ${word}`;
-      note(ctx, `- tests | failing, the repair coder ${why}:`, ...under(ctx.fs.readText(`${work}/fix/tests-${close.round}.md`) ?? ""));
+      const failing = ctx.fs.readText(`${work}/fix/tests-${close.round}.md`) ?? "";
+      note(ctx, `- tests | failing, the repair coder ${why}:`, ...under(failing));
+      leave(ctx, ...testProblems(readFindings(failing).critical));
       return enter(ctx, "writers");
     }
     note(ctx, ...decisionsOf(ctx, "notes/test-fix.md", close.notes));
@@ -556,7 +635,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
     if (word === "STOPPED") {
       // The user stopped it: whatever it reported is ignored, nothing is committed, and only its `out:` directory is restored or
       // removed (another extension of the step may be writing elsewhere); its other changes stay in the tree, END lists them.
-      note(ctx, `- extension ${name} | stopped by the user`);
+      stopped(ctx, `ext.${name}`);
       if (!ctx.git.restore(ctx.root, [`${rel(ctx, work)}/ext/${name}`])) note(ctx, `- extension ${name} | restore of its out directory failed, the files are left in the tree`);
     } else if (word === "WRITTEN") commitFiles(ctx, `extension ${name}`, `chore(viber): extension ${name}`, readFiles(ctx, files), named(`ext/${name}`));
     else if (word !== "NONE") note(ctx, `- extension ${name} | returned ${word}`);
@@ -570,7 +649,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
 function finalReviewEvent(ctx: Ctx, word: string): void {
   if (word === "STOPPED") {
     // The user stopped the reviewer: whatever its report file holds is ignored.
-    note(ctx, "- final review | stopped by the user");
+    stopped(ctx, "final-review");
     return;
   }
   const report = ctx.fs.readText(`${ctx.work}/review/final.md`);
@@ -581,23 +660,18 @@ function finalReviewEvent(ctx: Ctx, word: string): void {
   keepFindings(ctx, "final", found.critical);
 }
 
-/** The return of the code review, `FOUND` with `<findings> <not nit>` or `LOST`: its findings but `nit` go to the fix and the register, each `nit` to the outcome as not fixed. The file decides, the word only helps. */
+/** The return of the code review, `FOUND` with `<findings> <important>` or `LOST`: its `important` findings go to the fix, they and the `pre_existing` ones to the register, each `pre_existing` and `nit` to the outcome as not fixed. The file decides, the word only helps. */
 function codeReviewEvent(ctx: Ctx, word: string, value: string): void {
   const report = ctx.fs.readText(`${ctx.work}/${CODE_REVIEW}`);
   const found = reviewFindings(report);
   // No readable finding is a result only when the review itself says there is nothing to fix.
   if (found.length === 0 && !(word === "FOUND" && /^\d+\s+0$/.test(value.trim()))) note(ctx, "- code review | returned no result");
-  const texts = (nit: boolean): string[] => found.filter(({ severity }) => (severity === "nit") === nit).map(({ severity, file, problem }) => `- ${severity} | ${file} | ${problem}`);
-  const nits = texts(true);
-  if (nits.length > 0) note(ctx, "- code review | not fixed, nit:", ...nits.flatMap((finding) => under(finding)));
-  const toFix = texts(false);
   // What the file holds off the format, or not at all, reaches no fix: the outcome says so.
   const told = /^(\d+)\s+(\d+)$/.exec(value.trim());
-  if (told !== null && (Number(told[1]) !== found.length || Number(told[2]) !== toFix.length) && (found.length > 0 || told[2] === "0"))
-    note(ctx, `- code review | returned ${told[1]} findings, ${told[2]} not nit; its file holds ${found.length} readable, ${toFix.length} not nit`);
-  note(ctx, ...malformedLines(report).map((line) => `- code review | malformed | ${line.replace(/^(?:[-*]|\d+[.)])\s+/, "")}`));
-  ctx.state.close.found.push(...toFix);
-  keepFindings(ctx, "final", toFix);
+  const numbers = told === null || (found.length === 0 && told[2] !== "0") ? null : { count: Number(told[1]), important: Number(told[2]) };
+  note(ctx, ...reviewNotes(report, numbers));
+  ctx.state.close.found.push(...findingTexts(found, "important"));
+  keepFindings(ctx, "final", findingTexts(found, "important", "pre_existing"));
 }
 
 /** The return of a writer of the trio. */
@@ -624,7 +698,7 @@ function trioEvent(ctx: Ctx, id: string, word: string, files: string): void {
 function stoppedWriter(ctx: Ctx, id: string, files: string): void {
   const name = id.slice(0, id.indexOf("."));
   const paths = writerPaths(ctx, name === "memory" || name === "rules" ? name : "qa", readFiles(ctx, files).paths);
-  note(ctx, `- ${name} | stopped by the user`);
+  stopped(ctx, name);
   if (!ctx.git.restore(ctx.root, paths)) note(ctx, `- ${name} | restore to HEAD failed, the files are left in the tree`);
 }
 
@@ -753,7 +827,7 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): v
   const putBack = (paths: string[]): string[] => paths.flatMap((path) => runner.restore(root, copy, path));
 
   if (word === "STOPPED") {
-    note(ctx, "- checks | stopped by the user");
+    stopped(ctx, "checks");
     putBack(mine());
     return enter(ctx, "extensions");
   }

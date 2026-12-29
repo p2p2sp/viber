@@ -70,7 +70,7 @@
  *                      gave no numbers; the user cannot stop it.
  *            <FILES> : the value of its `FILES:` line, when it returned one:
  *                      repo-relative paths separated by commas. With
- *                      `FOUND` the two numbers `<findings> <not nit>`.
+ *                      `FOUND` the two numbers `<findings> <important>`.
  *            A return no step awaits (a repeat, an unknown id) changes nothing
  *            but the commits every call finishes first (see git).
  *   cwd    : any directory inside the host project, a git repository with a
@@ -101,21 +101,26 @@
  *                      (a final-review fix coder: on any return); the line `Issue: <#n or link>` under its
  *                      title when the run has an issue; the
  *                      `Phases: <path>` line under it (or under the title)
- *                      when the change has one, its path relative to the
- *                      root.
- *            phases file : a run whose every task is done and whose tests
- *                      are PASS, SKIP or STOPPED appends ` (built)` at `end`
+ *                      when the change has one, added at `end` when that
+ *                      creates it, its path relative to the root.
+ *            phases file : a run whose every task is done, whatever its
+ *                      tests, appends ` (built)` at `end`
  *                      to the `### P<n> - <title>` heading of its phase (n of
  *                      <spec dir> `P<n>` or `P<n>-<k>`; a run in no phase
- *                      directory: the first heading) when it lacks it; any
- *                      other run leaves it unmarked. A change never split has
- *                      no mark.
+ *                      directory: the first heading without it) when it lacks
+ *                      it; one with a held or skipped task leaves it unmarked.
+ *                      Then what the run leaves unresolved is recorded (see
+ *                      `phase` below). With no file it is created, beside the
+ *                      phase directory (a run in no phase directory: inside
+ *                      it), as `### P1 - <title of the outcome>`, for a run
+ *                      with a problem to record or a held or skipped task.
  *            <work>/state.json     : the run between two calls: `base` (HEAD
  *                      at the first start), `before` (the files that differed
  *                      from HEAD then), each task's state (todo, coder,
  *                      review, done, held, skipped) and counters, the close
  *                      step, `started` (the time of the last `start`), the
  *                      optional `proven` of a task (see `proof` below), the
+ *                      optional `close.problems` and `close.phase` (see `phase` below), the
  *                      optional `outdated` (see `outdated` below) and the
  *                      optional `findings` (see `register` below).
  *            <work>/tasks/T<n>.md  : the cut of a task: its block without
@@ -298,23 +303,19 @@
  *            `before` the record holds or a `FILES:` line named; it is only
  *            named, never committed or restored) and `Left uncommitted,
  *            written by no agent of this run: <paths>` (every other file,
- *            none of `before`; it leaves the run clean: the phase is still
+ *            none of `before`; the phase is still
  *            marked built and the pull request hint stays), `Outcome: <spec dir>/outcome.md`, and last `/viber:intent <spec
- *            dir>/outcome.md`, when that ` (built)` left a phase heading without
- *            it, the run is not clean (a held or skipped task, tests other
- *            than PASS, SKIP or STOPPED), or a clean one has a gap (a step
- *            the user stopped, a `- tests | ...` line in the outcome): the next intent run goes on from the outcome,
+ *            dir>/outcome.md`, when a phase heading without ` (built)` is left,
+ *            the supplementary phase included, or a task is held or skipped:
+ *            the next intent run goes on from the outcome,
  *            no step is handed to the user. The line before it says why: `The
  *            build did not finish. To go on from its outcome, run:` for a run
- *            not clean, `Phase P<n>/P<t> is built. Left to build: P<m>/P<t> - <title>.
+ *            with a held or skipped task, `Phase P<n>/P<t> is built. Left to build: P<m>/P<t> - <title>.
  *            Run:` for a phase left (P<n> the phase marked built, P<m> the
- *            first heading after it without ` (built)`, <t> the number of
+ *            first heading without ` (built)`, <t> the number of
  *            `### P<n> - <title>` headings), `A phase is left
- *            to build. Run:` when either heading is off `### P<n> - <title>`,
- *            or `The build is done, with gaps its outcome notes. To go on from
- *            its outcome, run:` for a gap with no phase left.
- *            A run closed in full (a ` (built)` phase, tests PASS, SKIP or
- *            STOPPED, no held or skipped task) with no phase left and no gap, on a git
+ *            to build. Run:` when either heading is off `### P<n> - <title>`.
+ *            A run with no held or skipped task and no phase left, on a git
  *            branch matching a type of the `branching:` group of
  *            .claude/viber.yml (by the prefix rule of `pr-create`, lib/
  *            build-hint.ts), ends instead on two lines after `Outcome:`: `The
@@ -378,8 +379,8 @@
  *                       which a resumed `start` leaves in place. A failure of
  *                       the final test run named `check <id> in <path>` of such
  *                       a check goes to no repair or judging coder and with no
- *                       other failure `tests` is `PASS`: the run is clean, and
- *                       the report is no gap. Reported by a `test-fix` or
+ *                       other failure `tests` is `PASS`: the report is no
+ *                       problem of the supplementary phase. Reported by a `test-fix` or
  *                       `test-judge` coder that returns another word than
  *                       `DONE`, it leaves `tests` `FAIL` as before. The step
  *                       `checks` rules on the reports (see `settle`). One no
@@ -433,14 +434,14 @@
  *                       | <id> | <reason>`, `- checks | kept | <id> | <reason>`
  *                       (`kept although violated`). `STOPPED` notes `- checks |
  *                       stopped by the user` and puts its files back. None of
- *                       these makes the run unclean. State: the optional
+ *                       these leaves the phase unbuilt. State: the optional
  *                       `ruling` of an entry of `outdated` and the optional
  *                       `close.checks`. A run resumed in the step sends the
  *                       writer again, on the same copy when it is still there,
  *                       and one that died in the commit makes that commit alone.
  *              register : the Critical findings of every task review and of the
- *                       final review, and the findings of `code-review` but
- *                       `nit` as `- <severity> | <file> | <problem>`, are kept in
+ *                       final review, and the `important` and `pre_existing`
+ *                       findings of `code-review` as `- <severity> | <file> | <problem>`, are kept in
  *                       the optional `findings` of state.json (`{ review, text }`,
  *                       `review` being `T<n>`, or `final` for both reviews of the
  *                       final step, read with `?? []`), one a later round of the same
@@ -556,16 +557,16 @@
  *                       | <problem>`, <severity> important, pre_existing or
  *                       nit. It gets neither the plan (or spec) nor the
  *                       mockup. The
- *                       Critical findings of the first and all but `nit` of
+ *                       Critical findings of the first and the `important` of
  *                       the second go into one file, fix/final-review.md, to
  *                       one `final-fix` coder; with none the tests follow. A
  *                       review with no result is not sent again and leaves the
  *                       findings of the other: `- final review | returned no
  *                       report`, `- code review | returned no result` (no
- *                       finding to read and no `FOUND` with 0 not nit).
+ *                       finding to read and no `FOUND` with 0 important).
  *                       Numbers of `FOUND` that differ from the findings read
- *                       leave `- code review | returned <n> findings, <m> not
- *                       nit; its file holds <n> readable, <m> not nit`, each
+ *                       leave `- code review | returned <n> findings, <m>
+ *                       important; its file holds <n> readable, <m> important`, each
  *                       list line off the format `- code review | malformed |
  *                       <line>`. A run
  *                       resumed in the step or its fix starts both afresh, the
@@ -579,12 +580,16 @@
  *                       coder returned <word>`; on `DONE` a finding whose
  *                       place a `DISPUTE | <place> | <proof>` line of
  *                       notes/final-fix.md names stands under `not fixed,
- *                       disputed by the coder` and leaves the register, and
+ *                       disputed by the coder` and leaves the register, one
+ *                       whose place an `UNFIXED | <place> | <reason>` line
+ *                       names (it wins over a `DISPUTE` of the same place)
+ *                       under `not fixed, left by the coder`, and
  *                       each such line is noted as `- dispute | <place> |
- *                       <proof>`; any word but `DONE` commits
- *                       nothing, and the tests follow; each `nit` stands under
- *                       `- code review | not fixed, nit:`, with no fix coder
- *                       too; the
+ *                       <proof>` or `- unfixed | <place> | <reason>`; any word but `DONE` commits
+ *                       nothing, and the tests follow; each `pre_existing` and
+ *                       `nit` stands under `- code review | not fixed,
+ *                       pre_existing:` or `- code review | not fixed, nit:`,
+ *                       with no fix coder too; the
  *                       run directory stays out of the changes it is handed;
  *                       the word `STOPPED` of the final reviewer, the user
  *                       stopped it, notes
@@ -649,18 +654,16 @@
  *                       did not run: <command> (<reason>); ...`, and the
  *                       outcome's `### Close` notes each as `- tests |
  *                       integration tests did not run | <command> | <reason>`,
- *                       a gap that ends END on the intent command. At the step
+ *                       no problem of the supplementary phase. At the step
  *                       `tests` its word `UNKNOWN` (the run stayed unread
  *                       after a second try) sets the close's `tests` to
  *                       `UNKNOWN`, notes `- tests | the tester could not read
  *                       the result:` and the text of `report:` in the outcome,
- *                       opens no repair round and enters the writers: such a
- *                       run is not clean, no ` (built)`, and `END` says `The
- *                       test result could not be read.`. Its word `STOPPED`
+ *                       opens no repair round and enters the writers: `END`
+ *                       says `The test result could not be read.`. Its word `STOPPED`
  *                       (the user stopped it) sets `tests` to `STOPPED`, notes
  *                       `- tests | stopped by the user`, opens no repair round
- *                       and enters the writers: such a run is clean like one
- *                       with `SKIP`, and `END` says `The user stopped the tests.`.
+ *                       and enters the writers: `END` says `The user stopped the tests.`.
  *                       A repair coder (`test-fix`, returning `DONE`) judges each
  *                       failure old, parallel or unstable and notes for each one line
  *                       `JUDGED | <test> | old|parallel|unstable | <reason>` in its
@@ -670,8 +673,8 @@
  *                       `<test> | <kind> | <reason>`, once over the rounds, read
  *                       with `?? []`); the next tester report's findings of those
  *                       tests are dropped from the next `fix:` file and, with no
- *                       other failure, no repair round opens and `tests` is `PASS`:
- *                       the run is clean. `END` says once, after the test sentences,
+ *                       other failure, no repair round opens and `tests` is `PASS`.
+ *                       `END` says once, after the test sentences,
  *                       `Failures not repaired: <test> (<kind>: <reason>); ...`, and
  *                       the outcome's `### Close` notes each as `- tests | not
  *                       repaired | <test> | <kind> | <reason>`, whatever `tests` is;
@@ -688,8 +691,8 @@
  *                       same three rules, notes `JUDGED | ...` lines the same
  *                       way and changes no code. Returning `DONE`, the judged
  *                       ones join `close.judged`; with no unjudged failure of
- *                       the last report left `tests` is `PASS` (the run is clean,
- *                       the failures listed as above), else `FAIL` with the
+ *                       the last report left `tests` is `PASS` (the
+ *                       failures listed as above), else `FAIL` with the
  *                       failures left noted `- tests | failing after <round> repair
  *                       rounds:`. Any other word notes `- tests | failing, the
  *                       judging coder returned <word>:` and every unjudged
@@ -705,7 +708,7 @@
  *                       user stopped it) notes `- tests | failing, the repair
  *                       coder was stopped by the user:` and the failures of
  *                       `fix/tests-<round>.md`, commits nothing, leaves `tests`
- *                       `FAIL` (the run is not clean) and enters the writers.
+ *                       `FAIL` and enters the writers.
  *                       The word `STOPPED` of a writer of the trio (`memory.`,
  *                       `rules.`, `qa.`; the user stopped it) is told by the id:
  *                       whatever it reported is ignored, nothing is committed
@@ -715,8 +718,7 @@
  *                       <spec dir>/qa.md and qa.e2e.md, each by that same rule
  *                       (recorded since the entry of the step or named by the
  *                       `FILES:` line of its return). The other writers finish
- *                       as usual and the extensions follow the last return. A
- *                       stopped writer alone leaves the run clean.
+ *                       as usual and the extensions follow the last return.
  *                       The word `STOPPED` of an extension (`ext.<name>.`; the
  *                       user stopped it) is told by the id: whatever it
  *                       reported is ignored, nothing is committed, `- extension
@@ -725,8 +727,27 @@
  *                       removed. Its other changes stay uncommitted in the
  *                       tree and `END` lists them under `Left uncommitted`.
  *                       The other extensions of the step finish as usual, the
- *                       next step or `finalize` follows the last return, and a
- *                       stopped extension alone leaves the run clean.
+ *                       next step or `finalize` follows the last return.
+ *              phase  : what the run leaves unresolved goes at `end`, once its
+ *                       phase is marked, to the end of the unbuilt phase `### P<n>
+ *                       - Fix what the builds left unresolved` of the phases file,
+ *                       found by its title, else to a new one after the last phase
+ *                       (scripts/lib/unresolved-phase.ts), a line `- <kind> |
+ *                       <detail> | from <P dir>` each, folded into one, none twice:
+ *                       `Critical` and `important`, a finding an `UNFIXED` line
+ *                       names, every one when the fix coder returned another word
+ *                       than `DONE`; `test`, a failure left and not judged, or a
+ *                       final test run with no readable result or no verdict;
+ *                       `stopped`, a step the user stopped (tests, final review,
+ *                       memory, rules, qa, checks, an extension); `unreviewed`, a
+ *                       task committed so; `conflict`, a path of a conflict note,
+ *                       once. Never a disputed finding, a judged failure, tests
+ *                       not started or a review with no result. The steps keep
+ *                       theirs in the optional `close.problems` of state.json, one
+ *                       that runs again drops its own; `close.phase`, the number
+ *                       of the run's phase, is kept on entering `finalize`, so an
+ *                       `end` run again after an interruption marks the same phase,
+ *                       adds nothing and prints the same lines.
  *              memory : sent when the run changed a file. The body names
  *                       `spec:`, `notes:`, `changes:` and `suggest:`. The net growth in
  *                       bytes of the nodes and sections below the root against

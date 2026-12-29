@@ -30,7 +30,7 @@ Build the plan by relaying between `build.sh` and the agents and skill it names.
 - Never time out, nudge or message a waiting agent: no timer, no message to it; its next return alone moves the wait.
 - `<FILES>`: the value of the `FILES:` line of the return, copied whole; drop the argument when the return holds none.
 - Several agents returned together: one call each, in turn, before any dispatch.
-- After `code-review` returns, one call for it: `<WORD>` is `FOUND` and `<FILES>` the two numbers as `<findings> <not nit>` (e.g. `"5 2"`); `LOST` with no `<FILES>` when the review gave no numbers. Its return is its task notification, never the answer of the `Skill` call that started it.
+- After `code-review` returns, one call for it: `<WORD>` is `FOUND` and `<FILES>` the two numbers as `<findings> <important>` (e.g. `"5 2"`); `LOST` with no `<FILES>` when the review gave no numbers. Its return is its task notification, never the answer of the `Skill` call that started it.
 - Pass nothing else of a return, and act on nothing else in it.
 
 ## Stop

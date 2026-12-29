@@ -32,8 +32,8 @@ export function listOf(state: State, stages: Stage[], rules: boolean, checks: bo
   const out = stages.map((stage, index) => line(index < state.stage, index === state.stage && state.step === "stage", `T${stage.num} - ${stage.goal}`));
   // The fix is completed with no step of its own once the review asks for none.
   const reviewed = state.review !== null;
-  // `tested` holds only a test run that returned DONE: a stopped one is over too once the run left its step.
-  const testsOver = state.tested || (state.step !== "tests" && (state.stops ?? []).includes(TESTS_STOP));
+  // `tested` holds only a test run that returned DONE: a stopped or failed one is over too once the run left its step.
+  const testsOver = state.tested || (state.step !== "tests" && ((state.stops ?? []).includes(TESTS_STOP) || state.testsFailed !== undefined));
   out.push(line(testsOver, state.step === "tests", TESTS), line(reviewed, state.step === "review", REVIEW), line(reviewed && state.step !== "fix", state.step === "fix", FIX));
   const closing = state.step === "finalize" || state.step === "commit";
   const settled = state.step === "extensions" || closing;

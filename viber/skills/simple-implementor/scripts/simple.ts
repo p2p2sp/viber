@@ -121,7 +121,7 @@
  *            <FILES>      : a coder's, a writer's or an extension's return: the value of its
  *                           `FILES:` line, paths separated by commas; left out
  *                           when it held none. The review's return with
- *                           `FOUND`: the two numbers as `<findings> <not nit>`
+ *                           `FOUND`: the two numbers as `<findings> <important>`
  *                           (e.g. `"5 2"`).
  *            A return whose <id> is not the one awaited (a stale or repeated
  *            return, an unknown id) changes nothing: it prints `WAIT`, or the
@@ -154,7 +154,11 @@
  *                      numbers, the
  *                      paths of the commit awaited and HEAD when it was sent,
  *                      every path a commit block named, the commits' lines,
- *                      the lines of a step that did not finish, the END lines,
+ *                      the lines of a stage that did not finish, the END lines,
+ *                      the optional `testsFailed` and `fixFailed` (the lines
+ *                      of a final test run and of a fix that did not finish),
+ *                      `reviewed` (the outcome's lines of the review) and
+ *                      `unfixed` (the findings left, see problems),
  *                      `started` (the time of `start`), `record` (the record
  *                      id; a state without it reads no record), `phaseDir`
  *                      and `phases` (the run's phase directory and the
@@ -201,11 +205,14 @@
  *            <root>/<change>/phases.md : the phases file (see phase),
  *                      written on `start` from the plan's `## Phases`
  *                      section or with the phase of gaps; on the
- *                      finalizer's return of a run with no step that did
- *                      not finish, ` (built)` is appended to the heading
+ *                      finalizer's return of a run with every stage done,
+ *                      whatever its tests, ` (built)` is appended to the heading
  *                      `### P<n> - <title>` outside a code block of the run's
  *                      phase (the <n> of its phase directory) when it lacks
- *                      it.
+ *                      it, then the problems the run leaves are recorded (see
+ *                      problems). With no file one is created, `### P1 -
+ *                      <title of the outcome>`, for a run with a problem or a
+ *                      stage that did not finish.
  *            <root>/<outcome> : <outcome> is <change>/<P dir>/outcome.md
  *                      (see phase); written
  *                      once, before the first extension
@@ -213,21 +220,25 @@
  *                      `# Outcome: <change name>/<P dir>`, `Issue: <#n or link>`
  *                      when the plan has an `Issue:` line, `Phases:
  *                      <change>/phases.md` (repo-relative) when the change
- *                      has a phases file, `## Stages` with
+ *                      has a phases file (added on the finalizer's return
+ *                      when that creates it), `## Stages` with
  *                      one `- T<n> - <goal>: done` or `: todo` line a stage,
- *                      `## Unfinished` with the lines of a step that did not
+ *                      `## Unfinished` with the lines of a stage that did not
  *                      finish (see retry), `## Notes` with the lines of a stopped
- *                      test run, fix or writer (see stopped) and the failures
+ *                      test run, fix or writer (see stopped), of a final test
+ *                      run or a fix that did not finish (`- tests | <what did
+ *                      not finish>`, its reason indented under it), the failures
  *                      not repaired of the report files, whenever a test run
  *                      took place: `- tests | not repaired | <test> | <kind> |
- *                      <reason>` (the lines of the Full flow's outcome), and
+ *                      <reason>` (the lines of the Full flow's outcome), the
+ *                      findings of the review (see findings), and
  *                      the restored checks (see checks), the outdated
  *                      ones (see outdated), the rulings on them (see
  *                      settle) and the checks of problems that recur (see
  *                      recur).
  *                      With a mockup copy,
  *                      <dir>/prototype.html is copied beside it as
- *                      prototype.html, a run with a step that did not
+ *                      prototype.html, a run with a stage that did not
  *                      finish too. The finalizer inserts
  *                      `## Summary`.
  *            <dir>/outcome-changes.md : the writers' change list, written
@@ -254,7 +265,8 @@
  *                      file of a coder's dispatch `<id>` (one file of its own
  *                      each), which the final test run's and the fix's coder
  *                      writes after every test run, a stage's only to report
- *                      an outdated check. Its lines:
+ *                      an outdated check. Its lines, bar the `DISPUTE` and
+ *                      `UNFIXED` ones of a fix (see findings):
  *                      `JUDGED | <test> | old|parallel|unstable | <reason>` (a
  *                      failure not repaired; not read from a stage) and
  *                      `OUTDATED | <check id> | <reason>` (see
@@ -353,7 +365,7 @@
  *              deviations: <dir>/deviations.md
  *              [mockup: <dir>/prototype.html]
  *              findings: <review file>
- *              goal: fix every finding except the nit ones, then run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke
+ *              goal: fix every important finding, then run the build or typecheck of the packages holding the files of changed:, then the test files present in changed:, then node --test .claude/checks/run.test.mts when that file exists, then the lint command of the root CLAUDE.md on the existing files of changed: (no lint when it names none), then repair what the change broke
  *              base: <HEAD at `start`>
  *              before: <dir>/before.md
  *              [outdated: <check id>, ...]
@@ -397,7 +409,7 @@
  *            its line: `high --include-pre-existing --include-nits
  *            review the diff that git diff <base> prints (the commits of the run and the work tree), write the result to one
  *            markdown file at <review file>, <the format>, and return only the
- *            number of findings and the number of them that are not nit`,
+ *            number of findings and the number of them that are important`,
  *            `high` being the level of the review, the first argument of the
  *            skill, passed on every run, the two flags `REVIEW_KINDS` of
  *            lib/simple-review.ts (newer models leave both kinds out without
@@ -421,10 +433,9 @@
  *            path as it is, in this order:
  *              `Build time: [<h> h ][<m> min ]<s> s.`, from `start` to the
  *              end;
- *              `<Stage <n>|The final test run|The fix of the findings> did
- *              not finish after a second try.`, then each non-blank line of
- *              its blocked file or `No reason was written.` (only on a run
- *              with such a step);
+ *              `Stage <n> did not finish after a second try.`, then each
+ *              non-blank line of its blocked file or `No reason was written.`
+ *              (only on a run with such a stage);
  *              `Stages done: <k> of <total>.`;
  *              `Settled by the build, off the plan:` then each
  *              non-blank line of deviations.md indented by two spaces (only
@@ -432,7 +443,10 @@
  *              `The final test run is done: the test files the change
  *              touched ran and what the change broke was fixed.` (once the
  *              test run returned DONE, the same with or without a test file
- *              in `changed:`);
+ *              in `changed:`), or `The final test run did not finish after a
+ *              second try.` and its reason as above (`The first try of the
+ *              final test run did not finish.` when the user stopped the
+ *              second), none once a fix returned DONE after it;
  *              then, with a failure not repaired, the sentence of the Full
  *              flow (viber/scripts/lib/final-test-run.ts, `resultSentences`),
  *              after a finished run, after two `BLOCKED` of the final test
@@ -453,12 +467,15 @@
  *              it, run: /viber:rules check "The check <id> is outdated,
  *              correct or remove it: <reason>"` (each `"` of the reason in
  *              the command written as `'`, see outdated);
- *              `Review findings: <n>, not nit: <m>. Review file: <review
- *              file>` and then `No finding needed a fix.`, `The findings were
- *              fixed, except the nit ones, and the final test run ran once
- *              more.` or `The findings were not fixed.`; or `The review gave
+ *              `Review findings: <n>, important: <m>. Review file: <review
+ *              file>` and then `No finding needed a fix.`, `The important
+ *              findings were fixed, and the final test run ran once more.`
+ *              (`..., bar those the outcome notes as not fixed, and ...` with a
+ *              finding the coder left) or `The findings were not fixed.`; or `The review gave
  *              no numbers, so no finding was fixed. Review file: <review
  *              file>` (once the review returned);
+ *              `The fix of the findings did not finish after a second try.`
+ *              and its reason as above;
  *              the writers' lines, in the order their returns came, <name>
  *              `memory` or `rules`:
  *                `- memory | suggested for the root CLAUDE.md:` then each
@@ -518,22 +535,19 @@
  *                <paths>`: the rest, none of `before`; the run stays clean.
  *              A path of `before` neither recorded nor reported is never
  *              named.
- *              Last, when that ` (built)` left a phase heading of the
- *              phases file without it,
- *              a step did not finish, or the outcome notes a gap (a step
- *              the user stopped, a `- tests | ...` line): the line saying why, then
+ *              Last, when a phase heading of the phases file is left without
+ *              ` (built)`, the supplementary phase included, or a stage did
+ *              not finish: the line saying why, then
  *              `/viber:intent <outcome>`. That line is `The build did not
- *              finish. To go on from its outcome, run:` for a step that did
+ *              finish. To go on from its outcome, run:` for a stage that did
  *              not finish, `Phase P<n>/P<t> is built. Left to build: P<m>/P<t> -
  *              <title>. Run:` for a phase left (P<n> the phase marked built,
- *              P<m> the first heading after it without ` (built)`, <t> the
+ *              P<m> the first heading without ` (built)`, <t> the
  *              number of `### P<n> - <title>` headings), or `A
  *              phase is left to build. Run:` when either heading is off
- *              `### P<n> - <title>`, or `The build is done, with gaps its
- *              outcome notes. To go on from its outcome, run:` for a gap
- *              with no phase left.
- *              Instead, a run closed in full (no step that did not finish)
- *              with no phase left and no gap, on a git branch matching a type of the
+ *              `### P<n> - <title>`.
+ *              Instead, a run closed in full (every stage done)
+ *              with no phase left, on a git branch matching a type of the
  *              `branching:` group of .claude/viber.yml (by the prefix rule of
  *              `pr-create`, ../../spec-implementor/scripts/lib/build-hint.ts),
  *              ends on two lines after every other line, the Left uncommitted
@@ -551,9 +565,10 @@
  *            The rules behind the blocks:
  *              order  : the stages one at a time in plan order, never two
  *                       together; after the last stage's `DONE` the final test
- *                       run; after its `DONE` the review; with <not nit> above
- *                       0 the fix, else the writers; after the fix's `DONE`
- *                       the writers; after the writers the check-writer (see
+ *                       run; after it, `DONE` or not, the review; with
+ *                       <important> above 0 or an `important` finding in its
+ *                       file the fix, else the writers; after the fix, `DONE`
+ *                       or not, the writers; after the writers the check-writer (see
  *                       settle), then the extensions; after
  *                       them the finalizer, any
  *                       return of it taken as done; after it the commit of
@@ -567,13 +582,47 @@
  *                       settles it; its FILES are added to changed.md either
  *                       way. The second in a row is a step that did not
  *                       finish, and no user is asked: what it left in the tree
- *                       is committed, no later stage, test run, review, fix,
+ *                       is committed. After the final test run or the fix the
+ *                       next step follows and the run closes in full (see
+ *                       problems). After a stage no later stage, test run, review, fix,
  *                       writer or extension runs, the outcome is written with `##
  *                       Unfinished` and no phase marked, the finalizer and
  *                       the commit of the outcome follow, and END ends on
  *                       `The build did not finish. To go on from its outcome,
  *                       run:` and `/viber:intent <outcome>`. The commits made before it
  *                       stay.
+ *              findings: the outcome notes the findings of the review file, each
+ *                       indented under its line, in the lines of the Full flow:
+ *                       `- code review | <result>:`, <result> being `not fixed,
+ *                       pre_existing`, `not fixed, nit`, and for the
+ *                       `important` ones `fixed, not reviewed again`, `not
+ *                       fixed, left by the coder` (its place named by a line
+ *                       `UNFIXED | <place> | <reason>` of the report file of the
+ *                       fix that returned DONE), `not fixed, disputed by the
+ *                       coder` (by a line `DISPUTE | <place> | <proof>`; the
+ *                       finding leaves the register), `not fixed, stopped by the
+ *                       user`, `not fixed, the coder returned <word>` or `not
+ *                       fixed, the review returned no numbers`; each such line as
+ *                       `- unfixed | <place> | <reason>` or `- dispute | <place>
+ *                       | <proof>`; `- code review | returned no result` for no
+ *                       numbers and no finding; numbers that differ from the
+ *                       file and lines off its format as in the Full flow
+ *                       (`reviewNotes` of lib/simple-review.ts).
+ *              problems: what the run leaves unresolved goes, on the finalizer's
+ *                       return, once the phase of the run is marked, to the end
+ *                       of the unbuilt phase `### P<n> - Fix what the builds
+ *                       left unresolved` of the phases file, else to a new one
+ *                       after the last phase (viber/scripts/lib/unresolved-phase.ts),
+ *                       a line `- <kind> | <detail> | from <P dir>` each, none
+ *                       twice: `important`, a finding left by the coder, every
+ *                       one when the fix did not return DONE or was stopped or
+ *                       the review gave no numbers (with one line for those it
+ *                       counted and its file does not hold readable); `test`, a
+ *                       final test run that did not finish, with its reason,
+ *                       unless a fix returned DONE after it, and a fix that did
+ *                       not; `stopped`, the final test run, a writer, the
+ *                       check-writer or an extension the user stopped. Never a
+ *                       disputed finding or a judged failure.
  *              stopped: a stage coder's `STOPPED` is a step that did not
  *                       finish at once, no second try: the close of retry
  *                       follows, its lines `Stage <n> was stopped by the
@@ -620,7 +669,7 @@
  *                       <path>`, or `- checks | git could not restore it to
  *                       HEAD, the change is left in the tree | <path>`; the run
  *                       goes on, no commit of a coder step takes a refused one,
- *                       and neither line is a gap.
+ *                       and neither line is a problem.
  *              outdated : a check the ordered change breaks on purpose. A coder
  *                       (a stage's, the final test run's, the fix's) writes it
  *                       to its `report:` file as one line `OUTDATED | <check
@@ -635,9 +684,9 @@
  *                       the reason and the command (see stdout) and `## Notes`
  *                       of the outcome holds `- checks | outdated, left as it
  *                       is | <id> | <reason> | <command>`: with `build.checks:
- *                       false`, without the runner, after a step that did not
+ *                       false`, without the runner, after a stage that did not
  *                       finish, and after the writer was stopped or its change
- *                       undone. The report is no gap.
+ *                       undone. The report is no problem.
  *              settle : once the last of the memory and rules writers returned:
  *                       with a report of a check that exists or a finding of the
  *                       review (see register),
@@ -683,9 +732,9 @@
  *                       outcome notes each ruling: `- checks | corrected | <id> |
  *                       old violations: <n> | <reason>`, `- checks | removed |
  *                       <id> | <reason>`, `- checks | kept | <id> | <reason>`
- *                       (`kept although violated`). None of these is a gap.
+ *                       (`kept although violated`). None of these is a problem.
  *                       `STOPPED` puts its files back and, as for the other
- *                       writers, is a gap: `- checks | stopped by the user`
+ *                       writers, is a problem: `- checks | stopped by the user`
  *                       under END and `## Notes`.
  *              register : on the review's return, whatever its word, the
  *                       findings of its file other than `nit` are kept in the
@@ -706,7 +755,7 @@
  *                       register rides in the commit after the finalizer, not
  *                       when it is of `before`. With no report and no check of
  *                       recur every file the writer changed is put back and no
- *                       run of the checks sends it again. A run with a step that
+ *                       run of the checks sends it again. A run with a stage that
  *                       did not finish writes no line.
  *              recur  : a class the register holds a line of from another build
  *                       recurs; several findings of it in one build count once.
@@ -726,13 +775,13 @@
  *                       recurring problem | <id> | <class> | old violations:
  *                       <n>`, `- checks | a recurring problem is already caught |
  *                       <id> | <class>` and `- checks | no check for a recurring
- *                       problem | <class> | <reason>`. None of these is a gap.
+ *                       problem | <class> | <reason>`. None of these is a problem.
  *              review : `FOUND` with two numbers records them; `LOST`, any
  *                       other word or a value that is not two numbers is a
  *                       review that gave no numbers: no fix, the writers.
  *              writers: after the last code-changing step (the fix, or the
  *                       review when no fix runs or it gave no numbers),
- *                       before their commit; a run with a step that did not
+ *                       before their commit; a run with a stage that did not
  *                       finish sends none. The
  *                       memory writer when the change list is not empty; the
  *                       rules writer when
@@ -755,7 +804,7 @@
  *                       none of `before`, for the commit after the finalizer;
  *                       `NONE` records nothing; any other word is noted and
  *                       the run goes on. No step, or none left: the
- *                       finalizer. A run with a step that did not finish
+ *                       finalizer. A run with a stage that did not finish
  *                       sends none.
  *              protect: `before` is never the writers': never measured,
  *                       listed as `W`, restored or removed. The writer's
@@ -804,7 +853,8 @@
  *                       the extensions reported that differ from HEAD, then
  *                       the outcome and its prototype.html, the
  *                       understanding when it differs from HEAD, then the phases
- *                       file when it differs from HEAD. A path holding
+ *                       file, one the end created too, when it differs from
+ *                       HEAD and is none of `before`. A path holding
  *                       a blank, a comma or an apostrophe is in none: the
  *                       commit skill cannot read it in a list. The script never reads what the skill
  *                       returned: a commit is made when HEAD moved.

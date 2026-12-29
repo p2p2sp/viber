@@ -43,8 +43,8 @@ export interface State {
   base: string;
   /** True once the final test run returned `DONE`. */
   tested: boolean;
-  /** The numbers the review gave, `lost` when it gave none, null before it returned. */
-  review: { count: number; notNit: number } | "lost" | null;
+  /** The numbers the review gave, `lost` when it gave none, null before it returned. `notNit` in place of `important`: a state saved by an earlier version. */
+  review: { count: number; important: number; notNit?: undefined } | { count: number; notNit: number; important?: undefined } | "lost" | null;
   /** True once the fix of the findings returned `DONE`. */
   fixed: boolean;
   /** The ids of the memory and rules writers awaited, or of the extensions of the step in flight, in any order. */
@@ -90,12 +90,20 @@ export interface State {
   understanding?: string;
   /** The repo-relative path of the outcome, set when it is written: before the first extension sent, else on entering `finalize`. */
   outcome?: string;
-  /** True once marking the outcome's phase built left a phase unbuilt, or a step did not finish: END names the command that goes on from the outcome. */
+  /** True once the end left a phase unbuilt, the supplementary one included, or a stage did not finish: END names the command that goes on from the outcome. */
   next?: boolean;
   /** With `next`: the line END prints before that command, saying why the run ends on it. */
   lead?: string;
-  /** The lines of the coder step that returned no `DONE` twice in a row: what did not finish, then its reason. They head END and the outcome's `## Unfinished`. */
+  /** The lines of the stage that did not finish or was stopped: what did not finish, then its reason. They head END and the outcome's `## Unfinished`. A state saved by an earlier version holds here those of the final test run or the fix too. */
   failed?: string[];
+  /** The lines of a final test run that did not finish, what did not, then its reason: a `test` problem of the supplementary phase. A fix that returns `DONE` drops them, it ran the tests again. */
+  testsFailed?: string[];
+  /** The lines of a fix of the findings that did not finish, as `testsFailed`. */
+  fixFailed?: string[];
+  /** The outcome's `- code review | ...` lines, the findings indented under each. Absent: none, or a state saved by an earlier version. */
+  reviewed?: string[];
+  /** The `important` findings left unfixed, for the supplementary phase. Absent: none, or a state saved by an earlier version. */
+  unfixed?: string[];
   /** The lines of the steps the user stopped and the run went on from (`- tests | stopped by the user`): END names them and the outcome's `## Notes` holds them. Absent in a state saved by an earlier version. */
   stops?: string[];
   /** Written by v1.14 only (the test commands the root CLAUDE.md lacked): no longer read or written, kept for a state saved then. */

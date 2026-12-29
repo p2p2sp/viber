@@ -1,11 +1,11 @@
 /*
  * simple-report: the failures not repaired a test run's coder writes, the merge of a later report into the earlier ones,
- * the outcome's lines for them.
+ * the outcome's lines for them, the findings a fix coder left.
  */
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { applyReport, mergeReport, outcomeLines, readReport } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-report.ts";
+import { applyReport, fixResults, mergeReport, outcomeLines, readReport } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-report.ts";
 
 describe("readReport", () => {
   // Changed on purpose: the final test run runs only the touched tests again, so Missing and Not started lines are other lines.
@@ -61,5 +61,13 @@ describe("outcomeLines", () => {
 
   it("gives no line for an empty list", () => {
     assert.deepEqual(outcomeLines({ judged: [] }), []);
+  });
+});
+
+describe("fixResults", () => {
+  it("matches findings to the coder's lines by place: one named by both is unfixed, one named by neither fixed", () => {
+    const [a, b, c] = ["- important | src/a.ts:3 | x", "- important | src/b.ts:4 | y", "- important | src/c.ts:5 | z"];
+    const text = "# Notes\r\n- UNFIXED | `src/a.ts:3` | needs an API\r\nDISPUTE | src/a.ts:3 | fine\r\nDISPUTE | src/b.ts:4 | awaited\r\n";
+    assert.deepEqual(fixResults([a, b, c], text), { fixed: [c], unfixed: [a], disputed: [b], notes: ["- unfixed | `src/a.ts:3` | needs an API", "- dispute | src/a.ts:3 | fine", "- dispute | src/b.ts:4 | awaited"] });
   });
 });
