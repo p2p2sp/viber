@@ -1,5 +1,28 @@
 # Outcome: Deterministic checks
 
+## Summary
+
+Delivered: all 20 tasks are done and the final tests pass.
+- R1-R7: one command, `node --test .claude/checks/run.test.mts`, proves every check on its examples and fails only on new violations, locally, in the build and in CI.
+- R8-R13: `/viber:setup` offers to install the runner and, for a GitHub remote, the workflow, and asks before replacing a copy that differs.
+- R14-R19: a new `check-writer` agent writes checks under a gate. The script runs them after it, allows one correction and otherwise undoes its changes.
+- R20-R27: `/viber:rules check "<description>"` adds, corrects or removes a check, and `update` and `rewrite` turn checkable rules into checks.
+- R28-R31, R39: every flow runs all checks in its final test run, a coder repairs what the build broke, and `build.checks` switches off the writing of checks in builds and in `update` and `rewrite`.
+- R32-R38: coder changes to checks are restored. A check broken on purpose is reported, then settled by the check-writer (Full and Simple) or left to the user with the ready command.
+- R40-R43: `/viber:memory` records a lint command, and the final test run lints the changed files.
+- R44-R51: Full and Simple builds keep a register of recurring problems and write a check on a recurrence, from a Simple review result in a fixed format.
+- R52: the documentation and script contracts describe the new behaviour.
+
+Not delivered: none
+
+Spec drift:
+- "A red result gives the writer one correction attempt; after a second red result the script restores the writer's files to their state before its work and notes that in the summary shown to the user." (R17): in a build, a check that was already red before the writer ran and that no outdated report names does not count against it, so the writer's work can stay although the runner is red.
+
+Next: no task is held, skipped or unreviewed, no test fails and there is no conflict. Three Minor findings of the final review are left standing:
+- `viber/agents/check-writer.md:3`: the description names only the rules and spec-implementor skills, though the simple-implementor skill sends the agent too.
+- `viber/skills/simple-implementor/scripts/lib/simple-list.ts:5` (and the comment at line 30): it says the check-writer entry comes only with an outdated report, but a review finding gives it one too.
+- `docs/viber-flow.svg:381`: the final-tester box omits the run of all checks and the lint, and the description on line 3 omits the check-writer.
+
 ## Tasks
 
 - T1 - Add the runner that proves and runs every check: done 8ee1f8b
