@@ -1,31 +1,31 @@
 /*
  * build-growth.ts - the size limits of the project memory and the plugin's
- * project rules: the net growth in bytes of their files against HEAD. A new
- * file counts whole, a deleted one counts negative, a changed one counts by its
+ * project rules, the rule files of checks not counted: the net growth in bytes
+ * of their files against HEAD. A new file counts whole, a deleted one counts negative, a changed one counts by its
  * difference. The close step decides on the sum; this module only measures.
  */
 
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
-import { VIBER_DIR } from "./build-rules.ts";
+import { isStepRule, VIBER_DIR } from "./build-rules.ts";
 import { recordedSince } from "./build-record.ts";
 import { ownDirty, rel, type Ctx } from "./build-state.ts";
 
 // The bytes of net growth one build may add to the memory: a constant, not configurable.
 export const MEMORY_LIMIT = 300;
-// The bytes of net growth one build may add to the plugin's rules under VIBER_DIR: a constant, not configurable.
+// The bytes of net growth one build may add to the plugin's rules under VIBER_DIR but the rule files of checks: a constant, not configurable.
 export const RULES_LIMIT = 200;
 /** Every memory file of the work tree that differs from HEAD, none of `before`: new and deleted ones included. */
 export function memoryPaths(ctx: Ctx): string[] {
   return ownDirty(ctx, ["."]).filter(isMemoryFile);
 }
 
-/** Every path of the work tree under VIBER_DIR that differs from HEAD, none of `before`: new and deleted ones included. */
+/** Every path of the work tree under VIBER_DIR that differs from HEAD, none of `before` and no rule file of a check: new and deleted ones included. */
 export function rulesPaths(ctx: Ctx): string[] {
-  return ownDirty(ctx, [VIBER_DIR]);
+  return ownDirty(ctx, [VIBER_DIR]).filter(isStepRule);
 }
 
 /**
- * The paths of a writer's step (R14): of the dirty ones outside `before` (the memory files, the paths under VIBER_DIR, or
+ * The paths of a writer's step (R14): of the dirty ones outside `before` (the memory files, the paths of rulesPaths, or
  * qa.md and qa.e2e.md of the run directory) only those the hook recorded since the step `writers` was entered (D8) or that
  * `named`, the paths of that writer's `FILES:` line, name. With no readable record only `named` count. memoryPaths and
  * rulesPaths stay as they are: the Simple flow calls them with a context that holds no record.

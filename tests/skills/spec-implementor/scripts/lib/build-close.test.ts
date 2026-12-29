@@ -185,6 +185,23 @@ describe("rules writer", () => {
       "- rules | restore to HEAD failed, the rules are left in the tree",
     ]);
   });
+
+  it("the rule file of a check it names is neither removed nor committed, and noted", () => {
+    const files = { [`${V}/a.md`]: "a", [`${V}/check-no-foo.md`]: "", [`${V}/check-no-bar.md`]: "b" };
+    const ctx = awaiting("rules.1", files, Object.keys(files), { [`${V}/a.md`]: 1, [`${V}/check-no-foo.md`]: 30, [`${V}/check-no-bar.md`]: 1 });
+    closeEvent(ctx, "rules.1", "UPDATED", Object.keys(files).join(", "));
+    assert.deepEqual(ctx.git.commits, [{ message: "docs(viber): project rules", paths: [`${V}/a.md`, ...RUN_FILES] }]);
+    assert.deepEqual(ctx.fs.removed, []);
+    assert.deepEqual(ctx.state.close.notes, [`- rules | not committed, outside what this step may write | ${V}/check-no-foo.md, ${V}/check-no-bar.md`]);
+  });
+
+  it("the growth of the rule file of a check counts nothing, that of any other viber rule does", () => {
+    const files = { [`${V}/a.md`]: "a".repeat(300), [`${V}/check-no-foo.md`]: "c".repeat(5000) };
+    const ctx = awaiting("rules.1", files, Object.keys(files), {});
+    closeEvent(ctx, "rules.1", "UPDATED", Object.keys(files).join(", "));
+    assert.equal(ctx.out[0].lines.at(-1), "take off: 100 bytes");
+    assert.equal(ctx.fs.readText(`${WORK}/rules-changes.md`), `M\tlib/x.ts\nW\t${V}/a.md\n`);
+  });
 });
 
 describe("a stopped writer of the trio", () => {
@@ -366,15 +383,19 @@ describe("a state written before close.overruns", () => {
 });
 
 describe("config reads", () => {
-  const writers = (yaml: string | null) => {
-    const fs = fakeFs({ [`${ROOT}/.claude/rules/r.md`]: "---\npaths: src/a.ts\n---\nrule\n" });
+  const writers = (yaml: string | null, rule = ".claude/rules/r.md") => {
+    const fs = fakeFs({ [`${ROOT}/${rule}`]: "---\npaths: src/a.ts\n---\nrule\n" });
     if (yaml !== null) fs.writeText(`${ROOT}/.claude/viber.yml`, yaml);
     const git = fakeGit();
     git.changesText = "M\tsrc/a.ts";
-    const ctx = fakeCtx({ fs, git, step: "writers", files: [".claude/rules/r.md"] });
+    const ctx = fakeCtx({ fs, git, step: "writers", files: [rule] });
     closeStep(ctx);
     return ctx.out.map((block) => block.agent);
   };
+
+  it("only the rule file of a check matches the changed files: no rules writer", () => {
+    assert.deepEqual(writers(null, `${V}/check-no-foo.md`), ["viber:memory-writer"]);
+  });
 
   it("the writers step reads build.rules and build.qa from .claude/viber.yml", () => {
     assert.deepEqual(writers(null), ["viber:memory-writer", "viber:rules-writer"]);

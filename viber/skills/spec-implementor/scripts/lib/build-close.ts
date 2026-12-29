@@ -18,7 +18,7 @@ import { hintLines } from "./build-hint.ts";
 import { readFiles, restoreCoderChecks, withoutChecks } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
-import { VIBER_DIR, matchingRules } from "./build-rules.ts";
+import { isStepRule, VIBER_DIR, matchingRules } from "./build-rules.ts";
 import { malformedLines, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings } from "../../../simple-implementor/scripts/lib/simple-review.ts";
 import { buildOwn, commitRun, decisionsOf, endLeftLines, GAPS_LINE, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, testLines, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type Step } from "./build-state.ts";
 
@@ -155,8 +155,8 @@ const RULES: Limited = {
   brief: (ctx) => [`spec: ${ctx.specDir}/spec.md`, `changes: ${ctx.work}/${LIST.rules}`, `rules notes: ${ctx.work}/rules.md`],
   message: "docs(viber): project rules",
   what: "rules",
-  // Only the plugin's own files that existed at HEAD are committed.
-  keep: (ctx, path) => path.startsWith(VIBER_DIR) && ctx.git.sizeAtHead(ctx.root, path) !== null,
+  // Only the plugin's own files that existed at HEAD are committed, never the rule file of a check.
+  keep: (ctx, path) => isStepRule(path) && ctx.git.sizeAtHead(ctx.root, path) !== null,
   hook: (ctx, paths) => removeEmptied(ctx, paths),
 };
 
@@ -215,10 +215,10 @@ function commitFiles(ctx: Ctx, label: string, message: string, files: { paths: s
   if (done.kind === "refused") note(ctx, `- ${label} | git refused the commit, the change is left in the tree`, ...under(done.output).slice(0, REFUSAL_LINES));
 }
 
-/** Removes each of `paths` of length 0 under VIBER_DIR, then the directory once no entry is left. Runs before the commit, so the removal is committed. */
+/** Removes each of `paths` of length 0 under VIBER_DIR, never the rule file of a check, then the directory once no entry is left. Runs before the commit, so the removal is committed. */
 export function removeEmptied(ctx: Ctx, paths: string[]): void {
   for (const path of paths) {
-    if (path.startsWith(VIBER_DIR) && ctx.fs.readText(`${ctx.root}/${path}`) === "") ctx.fs.remove(`${ctx.root}/${path}`);
+    if (isStepRule(path) && ctx.fs.readText(`${ctx.root}/${path}`) === "") ctx.fs.remove(`${ctx.root}/${path}`);
   }
   ctx.fs.removeEmptyDir(`${ctx.root}/${VIBER_DIR.slice(0, -1)}`);
 }

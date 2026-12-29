@@ -146,8 +146,8 @@
  *                      the user's own files), `base` (HEAD at `start`), `kept`
  *                      (the memory files and files under .claude/rules/viber/
  *                      that differed from HEAD on entering the writers step,
- *                      none of `before`: a coder of this run changed them and
- *                      no commit took them) and `gone` (those of `kept`
+ *                      none of `before` and no rule file of a check: a
+ *                      coder of this run changed them and no commit took them) and `gone` (those of `kept`
  *                      absent from disk then), the change list, the
  *                      writers' overrun counters, the extension step in flight
  *                      and the paths the extensions reported, the review's
@@ -722,7 +722,9 @@
  *                       rules writer when
  *                       `build.rules` of .claude/viber.yml is not `false` and
  *                       a listed path matches a `paths:` glob of a rule under
- *                       .claude/rules/. Neither: the check-writer (see settle).
+ *                       .claude/rules/, the rule files of checks
+ *                       (.claude/rules/viber/check-<id>.md) not asked.
+ *                       Neither: the check-writer (see settle).
  *                       They return in any order; it follows the last.
  *              extensions: the entries of `build.extensions` of
  *                       .claude/viber.yml, as the build of spec-implementor
@@ -751,7 +753,8 @@
  *              limits : on each return, the net growth in bytes since
  *                       entering the writers step of the writer's files, none
  *                       of `before`: the memory files (300) or the files under
- *                       .claude/rules/viber/ (200); a `kept` file counts
+ *                       .claude/rules/viber/ (200), the rule files of checks
+ *                       not counted; a `kept` file counts
  *                       against its entry snapshot, any other against HEAD.
  *                       A first overrun sends that writer once more, on its
  *                       own counter, with `take off: <n> bytes` and the files
@@ -760,7 +763,8 @@
  *                       a `kept` one to its snapshot, any other from HEAD.
  *              may    : the memory writer may write memory files; the rules
  *                       writer files under .claude/rules/viber/ that exist
- *                       at HEAD. Any other reported path is left in the
+ *                       at HEAD, never the rule file of a check. Any other
+ *                       reported path is left in the
  *                       tree and noted.
  *              commits: one block at a time, each only when it holds a
  *                       path. After the `DONE` of a stage, of the final test

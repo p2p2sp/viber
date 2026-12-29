@@ -15,7 +15,7 @@ import { checksOn, configPath, directoriesOf, extensionSteps, rulesOn } from "..
 import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
 import { fixText } from "../../../spec-implementor/scripts/lib/build-findings.ts";
-import { VIBER_DIR, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
+import { isStepRule, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
 import { buildTimeLine, GAPS_LINE, markBuilt, nextPhase, phaseCount, phaseLeftLine, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git, Runner } from "../../../spec-implementor/scripts/lib/ports.ts";
@@ -478,13 +478,13 @@ const RULES: Writer = {
   agent: "viber:rules-writer",
   limit: RULES_LIMIT,
   paths: rulesPaths,
-  owns: (path) => path.startsWith(VIBER_DIR),
+  owns: isStepRule,
   notes: "rules.md",
   header: "- rules | notes:",
   what: "rules",
   brief: (ctx) => [`spec: ${ctx.plan}`, `changes: ${ctx.dir}/rules-changes.md`, `rules notes: ${ctx.dir}/rules.md`],
-  // Only the plugin's own rule files that exist at HEAD.
-  may: (ctx, path) => path.startsWith(VIBER_DIR) && ctx.git.sizeAtHead(ctx.root, path) !== null,
+  // Only the plugin's own rule files that exist at HEAD, never the rule file of a check.
+  may: (ctx, path) => isStepRule(path) && ctx.git.sizeAtHead(ctx.root, path) !== null,
 };
 
 /** The part of the build's Ctx the reused build modules read: root, files(), fs, git and `state.before`, so ownDirty leaves the user's files out of every measure, `W` list and restore. */

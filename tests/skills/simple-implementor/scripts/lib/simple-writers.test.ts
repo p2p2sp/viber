@@ -15,6 +15,7 @@ const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
 const RULE = ".claude/rules/viber/src.md";
 const RULE_TEXT = '---\npaths:\n  - "src/**"\n---\n\n# Src\n';
+const CHECK_RULE = ".claude/rules/viber/check-no-foo.md";
 const OUTCOME = "docs/specs/2026-11-28-15-04-05_only/P1/outcome.md";
 
 /**
@@ -154,6 +155,36 @@ describe("runSimple writers", () => {
     const out = close("src/a.ts", ["src/a.ts"]);
     assert.match(out, /memory-writer/);
     assert.doesNotMatch(out, /rules-writer|Update project rules/);
+  });
+
+  it("only the rule file of a check matches: no rules writer", () => {
+    const { close } = run({ files: [CHECK_RULE], disk: { [`${ROOT}/${CHECK_RULE}`]: RULE_TEXT } });
+    const out = close("src/a.ts", ["src/a.ts"]);
+    assert.match(out, /memory-writer/);
+    assert.doesNotMatch(out, /DISPATCH: viber:rules-writer/);
+  });
+
+  it("the rule file of a check the rules writer names is left out of the commit of the writers' files", () => {
+    const { git, call, write, close, end } = run(bothRules);
+    git.heads.set(RULE, RULE_TEXT.length);
+    git.heads.set(CHECK_RULE, 10);
+    close("src/a.ts", ["src/a.ts"]);
+    call("memory.5", "NONE");
+    write(RULE, "r");
+    write(CHECK_RULE, "changed");
+    call("rules.6", "UPDATED", `${RULE}, ${CHECK_RULE}`);
+    const commit = call("finalize.7", "DONE").stdout;
+    assert.equal(commit, `SKILL: viber:commit | id: commit.8\n${RULE} ${OUTCOME}\n`);
+    assert.ok(end(commit).includes(`- rules | left in the tree, outside what this step may write | ${CHECK_RULE}\n`));
+  });
+
+  it("the growth of the rule file of a check counts nothing, that of any other viber rule does", () => {
+    const { fs, call, write, close } = run(bothRules);
+    close("src/a.ts", ["src/a.ts"]);
+    write(CHECK_RULE, "c".repeat(5000));
+    write(RULE, "r".repeat(300));
+    assert.match(call("rules.6", "UPDATED", `${RULE}, ${CHECK_RULE}`).stdout, /take off: 100 bytes\n/);
+    assert.equal(fs.readText(`${DIR}/rules-changes.md`), `A\tsrc/a.ts\nW\t${RULE}\n`);
   });
 
   it("both in one printout; rules first, then memory: WAIT, then the outcome", () => {

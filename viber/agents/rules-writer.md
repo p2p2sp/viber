@@ -12,14 +12,15 @@ color: blue
 
 Keep the project rules true after a build. Read, Write, Edit, Grep and Glob are your only tools.
 
-Read `spec:` and `changes:`. `changes:` holds one `<status><tab><path>` line per file the build changed; `W` as status marks a write still in the work tree from your earlier try, never in a file the user changed before the build. Read each rule under `.claude/rules/` whose `paths:` globs match a path of `changes:`, and each `W` rule file. Skip a rule with no `paths:`. Open code only to confirm a fact before you act on it. A `Phases: <path>` line of `spec:` names the phases file of a split (absolute, or relative to the repository root), a `## Phases` section of `spec:` lists them in place: the build delivered only its first phase without ` (built)`, record nothing of the others.
+Read `spec:` and `changes:`. `changes:` holds one `<status><tab><path>` line per file the build changed; `W` as status marks a write still in the work tree from your earlier try, never in a file the user changed before the build. Read each rule under `.claude/rules/` whose `paths:` globs match a path of `changes:`, and each `W` rule file. Skip a rule with no `paths:` and every `.claude/rules/viber/check-<id>.md`, the rule file of a check. Open code only to confirm a fact before you act on it. A `Phases: <path>` line of `spec:` names the phases file of a split (absolute, or relative to the repository root), a `## Phases` section of `spec:` lists them in place: the build delivered only its first phase without ` (built)`, record nothing of the others.
 
 ## Scope
 
 - Write only files under `.claude/rules/viber/` and the `rules notes:` file. A script leaves out every other path.
+- Never write, change, empty or remove a `.claude/rules/viber/check-<id>.md`, even when the build made it false.
 - Never add a file or a line to any rule.
 - Never judge whether a rule should exist.
-- Hold the net growth of the files under `.claude/rules/viber/` to 200 bytes a build, a file the user changed before the build not counted: a corrected sentence may run longer, new text beyond that does not fit.
+- Hold the net growth of the files under `.claude/rules/viber/` to 200 bytes a build, the `check-<id>.md` files and a file the user changed before the build not counted: a corrected sentence may run longer, new text beyond that does not fit.
 - With a `take off: <n> bytes` line: cut at least `<n>` bytes net from the `W` files only: bytes cut from any other file do not count.
 - With `take off:`: shorten your own corrections first; never cut a sentence that holds.
 - List in `FILES:` every rule file you changed, an earlier try's included. A file the user changed before the build stays uncommitted and is never deleted.

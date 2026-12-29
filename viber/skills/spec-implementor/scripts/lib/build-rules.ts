@@ -1,15 +1,20 @@
 /*
  * build-rules.ts - which project rules a build touched: a file under
- * .claude/rules/ whose `paths:` globs match a path the build changed. The
- * rules step asks only that; the rules writer judges whether the rule is false.
+ * .claude/rules/ whose `paths:` globs match a path the build changed, the rule
+ * files of checks left out. The rules step asks only that; the rules writer
+ * judges whether the rule is false.
  */
 
+import { isCheckRule } from "../../../../scripts/lib/checks.ts";
 import { globRegex } from "../../../planner/scripts/lib/plan-order.ts";
 import type { Ctx } from "./build-state.ts";
 
 // The project's rules. The plugin's own zone is its `viber` directory; every other file here is the user's.
 export const RULES_DIR = ".claude/rules/";
 export const VIBER_DIR = `${RULES_DIR}viber/`;
+
+/** True for a path the rules step answers for: one under VIBER_DIR but the rule file of a check, which stands and falls with its check. */
+export const isStepRule = (path: string): boolean => path.startsWith(VIBER_DIR) && !isCheckRule(path);
 
 const unquote = (text: string): string => text.trim().replace(/^(["'])(.*)\1$/, "$2");
 
@@ -58,12 +63,12 @@ export function pathsOf(text: string): string[] {
   return written.map(unquote).filter((glob) => glob !== "").flatMap(expand);
 }
 
-/** The rule files under .claude/rules/ whose `paths:` globs match a path of `changes`, the list `changes.md` holds: one `<status>\t<path>` line a file, both paths of a rename. */
+/** The rule files under .claude/rules/, none of a check, whose `paths:` globs match a path of `changes`, the list `changes.md` holds: one `<status>\t<path>` line a file, both paths of a rename. */
 export function matchingRules(ctx: Ctx, changes: string): string[] {
   const changed = changes.split("\n").flatMap((line) => line.split("\t").slice(1)).filter((path) => path !== "");
   if (changed.length === 0) return [];
   return ctx.files()
-    .filter((path) => path.startsWith(RULES_DIR))
+    .filter((path) => path.startsWith(RULES_DIR) && !isCheckRule(path))
     .filter((path) => {
       const text = ctx.fs.readText(`${ctx.root}/${path}`);
       if (text === null) return false;

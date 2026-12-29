@@ -730,7 +730,11 @@
  *                       (its `paths:` globs, lib/build-rules.ts) sends the
  *                       rules writer: a DISPATCH whose body has the line
  *                       `rules notes: <path>`, the file its notes go to. None
- *                       matches: no dispatch. The net growth in bytes of
+ *                       matches: no dispatch. The rule file of a check,
+ *                       .claude/rules/viber/check-<id>.md, is none of this
+ *                       step's: it matches no path, counts toward no growth and
+ *                       is never listed as `W`, restored, removed or committed;
+ *                       a reported one is noted as not committed. The net growth in bytes of
  *                       .claude/rules/viber/ against HEAD (lib/build-growth.ts)
  *                       is held to 200 bytes a build.
  *                       Over it, the first return is sent back once, on a
