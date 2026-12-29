@@ -2,13 +2,16 @@
 
 `header` is that of `plan.ts`, `lib` is `skills/planner/scripts/lib/`, `skill` the planner's, `template` is `plan-template.md`.
 
-## Spec and phases
+## Intent file, phases, sections
 
-- `### P<n> - <title>`, ` (built)`, `Phases:`, `Gaps of:`: `spec-template.md`, `spec-check.sh`, `spec-writer`, `spec-reviewer`, `memory-writer`, `rules-writer`, `memory-editor`, spec, simple-plan and intent skills, `phase-dir.ts`, `plan-split.ts`, headers and `lib/` of `build.ts` and `simple.ts`.
-- `intent.md`, line `Understanding: <path>`, `intent:` and `--at` of `spec-paths.sh`: intent, spec, planner, simple-plan and implementor skills, `simple-reviewer`, `simple-phases.ts`, `direct-run.ts`, headers of `simple.ts`, `direct.ts` and `understanding.ts`.
-- `understanding.sh add` call and its triggers: spec, planner and simple-plan skills. A script appends, not `Edit`: answers fall in plan mode too.
+- `### P<n> - <title>`, ` (built)`, `Phases:`, `Gaps of:`: `plan-writer`, `plan-reviewer`, `simple-reviewer`, `memory-writer`, `rules-writer`, `memory-editor`, `finalizer`, intent and simple-plan skills, `phase-dir.ts`, `plan-run.ts`, `plan-split.ts`, headers and `lib/` of `build.ts` and `simple.ts`.
+- `phases.md` has two writers: the intent skill in the Full flow, `simple.sh` in the Simple flow.
+- `intent.md`, line `Understanding: <path>`, `intent:` of `spec-paths.sh`: intent, planner, simple-plan and implementor skills, `simple-reviewer`, `memory-editor`, `qa-writer`, `finalizer`, `plan-run.ts`, `build-run.ts`, `simple-phases.ts`, `direct-run.ts`, `understanding-run.ts`, headers of `plan.ts`, `build.ts`, `simple.ts`, `direct.ts` and `understanding.ts`.
+- `intent.md` is for a person: plain text, no enforced numbering (rejected: less readable in the issue). The plan holds the numbered, English record for the agents.
+- Requirements are written before the mapping, tasks after it: in one step no script could check that the map covers each `R`.
+- `understanding.sh add` call and its triggers: planner and simple-plan skills. A script appends, not `Edit`: answers fall in plan mode too.
 - Marker `<!-- viber:understanding <path> -->`: `understanding-run.ts`, header of `understanding.ts`. Changing it orphans every posted comment.
-- `## Code` lines, sub-items `R<n>.<k>`: `spec-template.md`, `spec-check.sh`, `spec-writer`, `spec-reviewer`, `lens-code.md`; the sub-items also `plan-mapper`, `plan-writer`, `plan-reviewer`, `plan-parse.ts`, `plan-check.ts`, header.
+- `## Code` lines, sub-items `R<n>.<k>`: template, `plan-head.ts`, `plan-split.ts`, `plan-writer`, `plan-reviewer`, `lens-code.md`, header; the sub-items also `plan-mapper`, `plan-parse.ts`, `plan-check.ts`.
 - Sections of a plan: `SECTIONS`, `MANDATORY` (`plan-head.ts`), `WHOLE` (`build-cut.ts`), headers of `plan.ts` and `build.ts`, template, `plan-writer`, `plan-reviewer`. What one contract is and which tasks get it: `contractsOf` (`build-cut.ts`), header of `build.ts`, template, `plan-writer`, `plan-reviewer`.
 - The phases file is no work of a plan: `lens-code.md`, `plan-writer`, `plan-reviewer`, `phaseOnly` (`plan-check.ts`).
 

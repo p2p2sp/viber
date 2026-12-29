@@ -34,7 +34,7 @@
 
 ## Final test run
 
-- Its scope sentence ("the full suite is left to CI"): `scripts/lib/final-test-run.ts`, `plan-writer`, `plan-reviewer`, `spec-writer`, `task-coder`, `task-reviewer`, `intent/references/parts.md`.
+- Its scope sentence ("the full suite is left to CI"): `scripts/lib/final-test-run.ts`, `plan-writer`, `plan-reviewer`, `task-coder`, `task-reviewer`, `intent/references/parts.md`.
 - `TEST_RUN_GOAL`: copied literally in the implementor skill and the header of `simple.ts`.
 - With the runner installed it also runs all checks, on the whole repository, whatever `build.checks` says: `CHECKS_COMMAND` (`final-test-run.ts`), `build-close.ts`, `final-tester`, `simple-coder`, `viber-checks.yml`.
 - The test name of a violation, `check <id> in <path>`: `final-tester`, `simple-coder`, `isOutdated` (`scripts/lib/checks.ts`), header. Per file, so judging one old does not hide a new one elsewhere.
@@ -52,6 +52,6 @@
 
 ## Mockup
 
-- `prototype.html`: `spec-paths.sh`, spec skill, `spec-writer`, `lens-code.md`, template, `plan-reviewer`, `build-cut.ts`, `simple-run.ts`, `intent/references/next-phase.md`.
-- What binds (`structure, order, texts, states, interactions, layout, proportions and visual hierarchy`), `viber:notes` with `Keep:` and `Free:`: `prototype-writer`, `task-coder`, `simple-coder`, `task-reviewer`, `simple-run.ts`, header of `simple.ts`; the list also the spec skill.
+- `prototype.html`: `spec-paths.sh`, intent skill, `plan-writer`, `lens-code.md`, template, `plan-reviewer`, `build-cut.ts`, `simple-run.ts`, `intent/references/next-phase.md`.
+- What binds (`structure, order, texts, states, interactions, layout, proportions and visual hierarchy`), `viber:notes` with `Keep:` and `Free:`: `prototype-writer`, `task-coder`, `simple-coder`, `task-reviewer`, `simple-run.ts`, header of `simple.ts`; the list also `plan-writer`.
 - Label `notes:` on `settle`, its labels `Goal:`, `Decided:`, `Keep:`, `Free:`: `ui-prototype` skill, `prototype-writer`.

@@ -2,7 +2,7 @@
 
 - `claude --plugin-dir ./viber`: a session on the working copy.
 - Tests pin the scripts only: no test fails when an agent, a skill or a header drifts from them. Before changing a label, a line format, a file name or a rule text, read the section of its flow and change every place it lists:
-  - `CLAUDE.planner.md`: spec, phases, code map, plan, ADR records.
+  - `CLAUDE.planner.md`: intent file, phases, code map, plan, ADR records.
   - `CLAUDE.build.md`: Full flow, tests, reviews, QA, e2e, mockup.
   - `CLAUDE.simple.md`: Simple and Direct flows.
   - `CLAUDE.memory.md`: memory, rules, `references/claude-md-*.md`.
