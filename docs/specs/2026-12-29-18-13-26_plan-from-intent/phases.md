@@ -24,7 +24,7 @@ Shared facts:
 - Rejected: deleting the plan after the build; refusing builds of an older version.
 - Left out: removing or simplifying Simple; shortening the plan review loop.
 
-### P2 - Supplementary phase from unresolved problems
+### P2 - Supplementary phase from unresolved problems (built)
 - A build fixes only the `Critical` findings of `final-reviewer` and the `important` ones of `code-review`, in Full and in Simple; Simple has only `code-review`.
 - `Minor`, `pre_existing` and `nit` findings are not fixed and create no phase; they stay in `outcome.md` only.
 - When problems are left after a build, the script itself appends a supplementary phase at the end of `phases.md` and commits it at the close, creating the file when there is none.
