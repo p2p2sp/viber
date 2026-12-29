@@ -2,7 +2,8 @@
  * runSimple at its close: the gates of the memory and rules writers, the change
  * list they are handed, their returns in either order, the limits with their
  * send-back and restore, the protected files, the commit of the writers' files,
- * the check-writer on the checks reported as outdated and the END lines.
+ * the check-writer on the checks reported as outdated and on the findings of the
+ * review, with the register of recurring problems, and the END lines.
  */
 
 import assert from "node:assert/strict";
@@ -342,8 +343,8 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
   const LEFT = "The check no-foo is outdated and was left as it is";
   const at = (path: string): string => `${ROOT}/${path}`;
 
-  /** A one-stage run whose stage reported no-foo, which the code violates; `review` awaited. */
-  function atReview(files: Record<string, string> = {}, before: string[] = []) {
+  /** A one-stage run whose stage wrote `report`, that no-foo is outdated by default, which the code violates; `review` awaited. */
+  function atReview(files: Record<string, string> = {}, before: string[] = [], report = "OUTDATED | no-foo | the plan orders foo\n") {
     const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n", [at(RUNNER)]: "runner", [at(FOO)]: "violated", ...files });
     const git = fakeGit([], { [RUNNER]: 1, [FOO]: 1, [BAR]: 1 });
     // Every check that differs from its text of now counts as dirty, as git has it.
@@ -354,7 +355,7 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
       );
     const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
     call("start", "r1");
-    fs.writeText(`${DIR}/report/stage1.1.md`, "OUTDATED | no-foo | the plan orders foo\n");
+    fs.writeText(`${DIR}/report/stage1.1.md`, report);
     const outs = [call("stage1.1", "DONE"), call("tests.2", "DONE")];
     return { fs, git, call, outs };
   }
@@ -519,5 +520,137 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     assert.deepEqual(commit, [OUTCOME]);
     assert.ok(end.includes("- checks | stopped by the user") && end.some((line) => line.startsWith(LEFT)));
     assert.equal(end.at(-1), `/viber:intent ${OUTCOME}`);
+  });
+
+  describe("on the findings of the review", () => {
+    const REGISTER = ".claude/checks/findings.md";
+    const THIS = "2026-11-28-15-04-05_only-P1";
+    const WRONG = "- important | src/a.ts:3 | no await\n  Fix: await it.\n";
+    const lineOf = (name: string): string => `- ${name} | a.ts | 2026-01-01 | old-P1`;
+    const checkOf = (id: string): string => `.claude/checks/${id}.mts`;
+    const HELD = ["a", "b", "c"].map((name) => `${lineOf(name)}\n`).join("");
+
+    /** A run with no check reported as outdated whose review wrote `review`; `review` awaited. */
+    function reviewed(files: Record<string, string> = {}, review = WRONG) {
+      const run = atReview(files, [], "");
+      run.fs.writeText(`${ROOT}/.temp/viber/s1/code-review/review.md`, review);
+      return run;
+    }
+
+    /** The same run past the fix, the check-writer awaited as `checks.5`. */
+    function found(files: Record<string, string> = {}, review = WRONG) {
+      const run = reviewed(files, review);
+      run.call("review.3", "FOUND", "1 1");
+      const out = run.call("fix.4", "DONE");
+      assert.match(out, /DISPATCH: viber:check-writer \| id: checks\.5\n/);
+      return { ...run, out };
+    }
+
+    /** One return of the writer with the checks `made` (id to text) in the tree; no-foo is left alone. */
+    function wrote(run: ReturnType<typeof found>, made: Record<string, string>, note: string, id = "checks.5"): string {
+      for (const [check, text] of Object.entries(made)) run.fs.writeText(at(checkOf(check)), text);
+      return back(run, id, "violated", note, "DONE", Object.keys(made).map(checkOf).join(","));
+    }
+
+    it("is sent with no report, each finding but the nits in its brief once, the register and the name of the build", () => {
+      const run = found({}, `${WRONG}- nit | src/b.ts:1 | a name\n- pre_existing | - | no timeout\n${WRONG}`);
+      assert.match(run.out, /\nin_progress \| Settle outdated checks\n/);
+      const brief = (run.fs.readText(`${DIR}/checks-brief.md`) ?? "").split("\n");
+      assert.deepEqual(brief.slice(4), [`findings: ${DIR}/checks-findings.md`, `register: ${at(REGISTER)}`, `build: ${THIS}`, `note: ${DIR}/checks.md`, ""]);
+      assert.equal(run.fs.readText(`${DIR}/checks-findings.md`), `${WRONG}- pre_existing | - | no timeout\n`);
+    });
+
+    it("a review that gave no numbers: the findings of its file count all the same", () => {
+      assert.match(reviewed().call("review.3", "LOST"), /DISPATCH: viber:check-writer/);
+    });
+
+    it("nits alone: not sent", () => {
+      assert.match(reviewed({}, "- nit | src/b.ts:1 | a name\n").call("review.3", "FOUND", "1 0"), /DISPATCH: viber:finalizer/);
+    });
+
+    it("a class named: its line in the register, in the one commit after the finalizer; a check for a class of no other build goes back", () => {
+      const run = found();
+      const out = wrote(run, { "no-a": "fine" }, "class: a | src/a.ts:3\nrecurring: a | written | no-a | known: 0\n");
+      assert.match(run.fs.readText(at(REGISTER)) ?? "", new RegExp(`\n- a \\| src/a\\.ts \\| 2026-11-2\\d \\| ${THIS}\n$`));
+      assert.equal(run.fs.readText(at(checkOf("no-a"))), null);
+      assert.deepEqual(closed(run, out).commit, [REGISTER, OUTCOME]);
+    });
+
+    it("a class that recurs: its proven check is committed with the register its line left, and named in the outcome with its old violations", () => {
+      const run = found({ [at(REGISTER)]: HELD });
+      const out = wrote(run, { "no-a": "fine" }, "class: a | src/a.ts\nrecurring: a | written | no-a | known: 4\n");
+      assert.equal(run.fs.readText(at(REGISTER)), `${lineOf("b")}\n${lineOf("c")}\n`);
+      assert.ok(outcome(run).includes("- checks | written for a recurring problem | no-a | a | old violations: 4\n"));
+      assert.deepEqual(closed(run, out).commit, [checkOf("no-a"), REGISTER, OUTCOME]);
+    });
+
+    it("a line the writer put into the register itself makes no recurrence", () => {
+      const run = found();
+      run.fs.writeText(at(REGISTER), `${lineOf("a")}\n`);
+      run.fs.writeText(at(checkOf("no-a")), "fine");
+      back(run, "checks.5", "violated", "class: a | src/a.ts\nrecurring: a | written | no-a | known: 0\n", "DONE", `${REGISTER},${checkOf("no-a")}`);
+      assert.equal(run.fs.readText(at(checkOf("no-a"))), null);
+    });
+
+    it("refused: the line stays, the outcome gives the reason", () => {
+      const run = found({ [at(REGISTER)]: HELD });
+      const out = wrote(run, {}, "class: a | src/a.ts\nrecurring: a | refused | a type already catches it\n");
+      assert.equal(run.fs.readText(at(REGISTER)), HELD);
+      assert.ok(outcome(run).includes("- checks | no check for a recurring problem | a | a type already catches it\n"));
+      assert.deepEqual(closed(run, out).commit, [OUTCOME]);
+    });
+
+    it("a third new check goes back and its class keeps its line", () => {
+      const run = found({ [at(REGISTER)]: HELD });
+      wrote(run, { "no-a": "fine", "no-b": "fine", "no-c": "fine" }, ["a", "b", "c"].map((name) => `class: ${name} | src/a.ts\nrecurring: ${name} | written | no-${name} | known: 0\n`).join(""));
+      assert.deepEqual(["no-a", "no-b", "no-c"].map((id) => run.fs.readText(at(checkOf(id)))), ["fine", "fine", null]);
+      assert.equal(run.fs.readText(at(REGISTER)), `${lineOf("c")}\n`);
+      assert.ok(outcome(run).includes("- checks | no check for a recurring problem | c | no-c taken back"));
+    });
+
+    it("red: sent back once; red again: the check goes back and the line stays", () => {
+      const run = found({ [at(REGISTER)]: HELD });
+      const note = "class: a | src/a.ts\nrecurring: a | written | no-a | known: 0\n";
+      assert.match(wrote(run, { "no-a": "violated" }, note), /id: checks\.6\n.*\nred: /);
+      wrote(run, { "no-a": "violated" }, note, "checks.6");
+      assert.equal(run.fs.readText(at(checkOf("no-a"))), null);
+      assert.equal(run.fs.readText(at(REGISTER)), HELD);
+      assert.doesNotMatch(outcome(run), /written for a recurring problem/);
+    });
+
+    it("a check that was there and catches it, untouched: the line leaves", () => {
+      const run = found({ [at(REGISTER)]: HELD, [at(BAR)]: "fine" });
+      wrote(run, {}, "class: a | src/a.ts\nrecurring: a | covered | no-bar\n");
+      assert.equal(run.fs.readText(at(REGISTER)), `${lineOf("b")}\n${lineOf("c")}\n`);
+      assert.ok(outcome(run).includes("- checks | a recurring problem is already caught | no-bar | a\n"));
+    });
+
+    it("a check that was there, widened before a red run: it goes back and the line stays after the second return too", () => {
+      const run = found({ [at(REGISTER)]: HELD, [at(BAR)]: "fine" });
+      const note = "class: a | src/a.ts\nrecurring: a | covered | no-bar\nclass: b | src/a.ts\nrecurring: b | written | no-b | known: 0\n";
+      wrote(run, { "no-bar": "wider", "no-b": "violated" }, note);
+      wrote(run, { "no-b": "fine" }, note, "checks.6");
+      assert.equal(run.fs.readText(at(BAR)), "fine");
+      assert.equal(run.fs.readText(at(REGISTER)), `${lineOf("a")}\n${lineOf("c")}\n`);
+      assert.ok(outcome(run).includes("- checks | no check for a recurring problem | a | the change to no-bar taken back"));
+    });
+
+    for (const [name, change] of unsent.slice(0, 2)) {
+      it(`${name}: no writer, no register`, () => {
+        const run = reviewed();
+        change(run);
+        run.call("review.3", "FOUND", "1 1");
+        assert.match(run.call("fix.4", "DONE"), /DISPATCH: viber:finalizer/);
+        assert.equal(run.fs.readText(at(REGISTER)), null);
+      });
+    }
+
+    it("a fix that did not finish: no writer, no register", () => {
+      const run = reviewed();
+      run.call("review.3", "FOUND", "1 1");
+      run.call("fix.4", "BLOCKED");
+      assert.match(run.call("fix.5", "BLOCKED"), /DISPATCH: viber:finalizer/);
+      assert.equal(run.fs.readText(at(REGISTER)), null);
+    });
   });
 });

@@ -19,9 +19,9 @@
 - T15 - Let the check-writer settle outdated checks in Full builds: done 492852d
 - T16 - Let the check-writer settle outdated checks in Simple builds: done 7737d43
 - T17 - Record recurring problems of Full builds in a register: done 17f3849
-- T18 - Write a check when a problem recurs in a Full build: done
+- T18 - Write a check when a problem recurs in a Full build: done 28a408b
 - T19 - Give the Simple review result a fixed format: done db110d8
-- T20 - Feed the register from Simple builds: todo
+- T20 - Feed the register from Simple builds: done
 
 ## Notes
 
@@ -143,3 +143,9 @@
 ### T19
 
 - decision | where END and the fix step take their numbers from | still the `FOUND <n> <m>` return, so a result off the format neither hides a fix nor stops the run
+
+### T20
+
+- decision | how the check-writer learns the name of a Simple build, whose `spec:` is a plan file outside the repository | one more brief line `build: <change>-<P dir>`, sent by Simple only; `check-writer.md` (outside Files, two phrases) reads it, and no longer calls the findings critical only
+- decision | a review that returned no numbers but left a result file | its findings count: the file is the source, whatever the return's word
+- decision | share `register` and `checksEvent` with the Full flow or hold them twice | held twice, as T16 chose; `viber/CLAUDE.simple.md` says to change both

@@ -1,0 +1,610 @@
+diff --git a/README.md b/README.md
+index c448db43..ea728ff0 100644
+--- a/README.md
++++ b/README.md
+@@ -117,7 +117,7 @@ Every step from an idea to a closed build, the short and the direct path include
+ 
+ - viber runs in Claude Code only, and its issue and pull request steps work with GitHub through the `gh` CLI.
+ - It takes your build and test commands from your own `CLAUDE.md`, whatever language you work in.
+-- A build runs only the tests it touches and builds only the packages it changed: no agent of the three paths runs the full test suite, which is left to CI. With the runner of the checks installed, the final test run of each path also runs all checks on the whole repository, and a violation the build introduced is repaired like a failing test. A check your change breaks on purpose is reported instead: at the end of a Full build, with that runner installed and `build.checks` on, a check-writer corrects, removes or keeps it. The script then runs all checks itself; when they still fail after one correction, it undoes the writer's changes and the summary says so. The reason stands in `outcome.md`, and a check kept although violated is named in the summary. Where no check-writer rules, the summary gives you the `/viber:rules check` command to settle it. The same step of a Full build keeps a register of the problems its reviews found, `.claude/checks/findings.md`: one committed line (class, file, date, build) per class of critical finding a check could catch, at most 50, the oldest dropping out. A problem of the same class found by a second, different build becomes a check at the end of that build, at most 2 new checks a build, and its line leaves the register once all checks pass with it; `outcome.md` names each check written with the number of old violations it records, or the reason there is none. With `build.checks: false`, without the runner, or when a task was held or skipped, neither the register nor a check is written. When your root `CLAUDE.md` names a lint command, with or without that runner, the final test run also lints the files the build changed: only errors the build introduced are fixed, warnings and old errors are left. No lint command there means no lint.
++- A build runs only the tests it touches and builds only the packages it changed: no agent of the three paths runs the full test suite, which is left to CI. With the runner of the checks installed, the final test run of each path also runs all checks on the whole repository, and a violation the build introduced is repaired like a failing test. A check your change breaks on purpose is reported instead: at the end of a full or short path build, with that runner installed and `build.checks` on, a check-writer corrects, removes or keeps it. The script then runs all checks itself; when they still fail after one correction, it undoes the writer's changes and the summary says so. The reason stands in `outcome.md`, and a check kept although violated is named in the summary. Where no check-writer rules, the summary gives you the `/viber:rules check` command to settle it. The same step keeps a register of the problems its reviews found, `.claude/checks/findings.md`: one committed line (class, file, date, build) per class of finding a check could catch (the critical findings on the full path, all but the nits of the code review on the short one), at most 50, the oldest dropping out. A problem of the same class found by a second, different build becomes a check at the end of that build, at most 2 new checks a build, and its line leaves the register once all checks pass with it; `outcome.md` names each check written with the number of old violations it records, or the reason there is none. With `build.checks: false`, without the runner, or when a task was held or skipped or a step of the short path did not finish, neither the register nor a check is written. When your root `CLAUDE.md` names a lint command, with or without that runner, the final test run also lints the files the build changed: only errors the build introduced are fixed, warnings and old errors are left. No lint command there means no lint.
+ - It builds on the branch you are on. Where `.claude/viber.yml` has a `branching:` group, `intent` and `fixer` ask, once you have picked how to go on, whether to create a new branch for it, and `/viber:branch` creates one on your request.
+ - The full path commits each task and the short path each stage as it goes. The direct path commits once the tests pass. The full, short and direct paths commit only the files their agents wrote or reported, the short path the files its plan names too, and the full path the literal `Files` paths of its tasks: a file you change in another session while it runs stays in your work tree, and the memory and rules files you edit meanwhile are never measured or restored. All three name every file they left uncommitted: one you had changed before the build, or one no agent of the run wrote. `/viber:memory`, `/viber:rules`, `/viber:extension` and `/viber:e2e` leave their result in your work tree.
+ - Its few switches live in `.claude/viber.yml`: `build.qa` (QA scenarios at the close of a build), `build.rules` (the rules step), `build.checks` (whether builds and `/viber:rules` `update` and `rewrite` write checks into `.claude/checks/`, on unless it says `false`; it does not govern running them: the checks already there run either way, and `/viber:rules check` works with both values), `build.extensions` (your own agents), `directories` (the directory under `docs/` that holds every change) and `branching` (the branch types: what each is cut from, how it is named, where its pull request goes; setup detects them from merged pull requests and writes them on your choice).
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
+index d9087f2f..da46367d 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
+@@ -2,7 +2,8 @@
+  * runSimple at its close: the gates of the memory and rules writers, the change
+  * list they are handed, their returns in either order, the limits with their
+  * send-back and restore, the protected files, the commit of the writers' files,
+- * the check-writer on the checks reported as outdated and the END lines.
++ * the check-writer on the checks reported as outdated and on the findings of the
++ * review, with the register of recurring problems, and the END lines.
+  */
+ 
+ import assert from "node:assert/strict";
+@@ -342,8 +343,8 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
+   const LEFT = "The check no-foo is outdated and was left as it is";
+   const at = (path: string): string => `${ROOT}/${path}`;
+ 
+-  /** A one-stage run whose stage reported no-foo, which the code violates; `review` awaited. */
+-  function atReview(files: Record<string, string> = {}, before: string[] = []) {
++  /** A one-stage run whose stage wrote `report`, that no-foo is outdated by default, which the code violates; `review` awaited. */
++  function atReview(files: Record<string, string> = {}, before: string[] = [], report = "OUTDATED | no-foo | the plan orders foo\n") {
+     const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n", [at(RUNNER)]: "runner", [at(FOO)]: "violated", ...files });
+     const git = fakeGit([], { [RUNNER]: 1, [FOO]: 1, [BAR]: 1 });
+     // Every check that differs from its text of now counts as dirty, as git has it.
+@@ -354,7 +355,7 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
+       );
+     const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
+     call("start", "r1");
+-    fs.writeText(`${DIR}/report/stage1.1.md`, "OUTDATED | no-foo | the plan orders foo\n");
++    fs.writeText(`${DIR}/report/stage1.1.md`, report);
+     const outs = [call("stage1.1", "DONE"), call("tests.2", "DONE")];
+     return { fs, git, call, outs };
+   }
+@@ -520,4 +521,136 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
+     assert.ok(end.includes("- checks | stopped by the user") && end.some((line) => line.startsWith(LEFT)));
+     assert.equal(end.at(-1), `/viber:intent ${OUTCOME}`);
+   });
++
++  describe("on the findings of the review", () => {
++    const REGISTER = ".claude/checks/findings.md";
++    const THIS = "2026-11-28-15-04-05_only-P1";
++    const WRONG = "- important | src/a.ts:3 | no await\n  Fix: await it.\n";
++    const lineOf = (name: string): string => `- ${name} | a.ts | 2026-01-01 | old-P1`;
++    const checkOf = (id: string): string => `.claude/checks/${id}.mts`;
++    const HELD = ["a", "b", "c"].map((name) => `${lineOf(name)}\n`).join("");
++
++    /** A run with no check reported as outdated whose review wrote `review`; `review` awaited. */
++    function reviewed(files: Record<string, string> = {}, review = WRONG) {
++      const run = atReview(files, [], "");
++      run.fs.writeText(`${ROOT}/.temp/viber/s1/code-review/review.md`, review);
++      return run;
++    }
++
++    /** The same run past the fix, the check-writer awaited as `checks.5`. */
++    function found(files: Record<string, string> = {}, review = WRONG) {
++      const run = reviewed(files, review);
++      run.call("review.3", "FOUND", "1 1");
++      const out = run.call("fix.4", "DONE");
++      assert.match(out, /DISPATCH: viber:check-writer \| id: checks\.5\n/);
++      return { ...run, out };
++    }
++
++    /** One return of the writer with the checks `made` (id to text) in the tree; no-foo is left alone. */
++    function wrote(run: ReturnType<typeof found>, made: Record<string, string>, note: string, id = "checks.5"): string {
++      for (const [check, text] of Object.entries(made)) run.fs.writeText(at(checkOf(check)), text);
++      return back(run, id, "violated", note, "DONE", Object.keys(made).map(checkOf).join(","));
++    }
++
++    it("is sent with no report, each finding but the nits in its brief once, the register and the name of the build", () => {
++      const run = found({}, `${WRONG}- nit | src/b.ts:1 | a name\n- pre_existing | - | no timeout\n${WRONG}`);
++      assert.match(run.out, /\nin_progress \| Settle outdated checks\n/);
++      const brief = (run.fs.readText(`${DIR}/checks-brief.md`) ?? "").split("\n");
++      assert.deepEqual(brief.slice(4), [`findings: ${DIR}/checks-findings.md`, `register: ${at(REGISTER)}`, `build: ${THIS}`, `note: ${DIR}/checks.md`, ""]);
++      assert.equal(run.fs.readText(`${DIR}/checks-findings.md`), `${WRONG}- pre_existing | - | no timeout\n`);
++    });
++
++    it("a review that gave no numbers: the findings of its file count all the same", () => {
++      assert.match(reviewed().call("review.3", "LOST"), /DISPATCH: viber:check-writer/);
++    });
++
++    it("nits alone: not sent", () => {
++      assert.match(reviewed({}, "- nit | src/b.ts:1 | a name\n").call("review.3", "FOUND", "1 0"), /DISPATCH: viber:finalizer/);
++    });
++
++    it("a class named: its line in the register, in the one commit after the finalizer; a check for a class of no other build goes back", () => {
++      const run = found();
++      const out = wrote(run, { "no-a": "fine" }, "class: a | src/a.ts:3\nrecurring: a | written | no-a | known: 0\n");
++      assert.match(run.fs.readText(at(REGISTER)) ?? "", new RegExp(`\n- a \\| src/a\\.ts \\| 2026-11-2\\d \\| ${THIS}\n$`));
++      assert.equal(run.fs.readText(at(checkOf("no-a"))), null);
++      assert.deepEqual(closed(run, out).commit, [REGISTER, OUTCOME]);
++    });
++
++    it("a class that recurs: its proven check is committed with the register its line left, and named in the outcome with its old violations", () => {
++      const run = found({ [at(REGISTER)]: HELD });
++      const out = wrote(run, { "no-a": "fine" }, "class: a | src/a.ts\nrecurring: a | written | no-a | known: 4\n");
++      assert.equal(run.fs.readText(at(REGISTER)), `${lineOf("b")}\n${lineOf("c")}\n`);
++      assert.ok(outcome(run).includes("- checks | written for a recurring problem | no-a | a | old violations: 4\n"));
++      assert.deepEqual(closed(run, out).commit, [checkOf("no-a"), REGISTER, OUTCOME]);
++    });
++
++    it("a line the writer put into the register itself makes no recurrence", () => {
++      const run = found();
++      run.fs.writeText(at(REGISTER), `${lineOf("a")}\n`);
++      run.fs.writeText(at(checkOf("no-a")), "fine");
++      back(run, "checks.5", "violated", "class: a | src/a.ts\nrecurring: a | written | no-a | known: 0\n", "DONE", `${REGISTER},${checkOf("no-a")}`);
++      assert.equal(run.fs.readText(at(checkOf("no-a"))), null);
++    });
++
++    it("refused: the line stays, the outcome gives the reason", () => {
++      const run = found({ [at(REGISTER)]: HELD });
++      const out = wrote(run, {}, "class: a | src/a.ts\nrecurring: a | refused | a type already catches it\n");
++      assert.equal(run.fs.readText(at(REGISTER)), HELD);
++      assert.ok(outcome(run).includes("- checks | no check for a recurring problem | a | a type already catches it\n"));
++      assert.deepEqual(closed(run, out).commit, [OUTCOME]);
++    });
++
++    it("a third new check goes back and its class keeps its line", () => {
++      const run = found({ [at(REGISTER)]: HELD });
++      wrote(run, { "no-a": "fine", "no-b": "fine", "no-c": "fine" }, ["a", "b", "c"].map((name) => `class: ${name} | src/a.ts\nrecurring: ${name} | written | no-${name} | known: 0\n`).join(""));
++      assert.deepEqual(["no-a", "no-b", "no-c"].map((id) => run.fs.readText(at(checkOf(id)))), ["fine", "fine", null]);
++      assert.equal(run.fs.readText(at(REGISTER)), `${lineOf("c")}\n`);
++      assert.ok(outcome(run).includes("- checks | no check for a recurring problem | c | no-c taken back"));
++    });
++
++    it("red: sent back once; red again: the check goes back and the line stays", () => {
++      const run = found({ [at(REGISTER)]: HELD });
++      const note = "class: a | src/a.ts\nrecurring: a | written | no-a | known: 0\n";
++      assert.match(wrote(run, { "no-a": "violated" }, note), /id: checks\.6\n.*\nred: /);
++      wrote(run, { "no-a": "violated" }, note, "checks.6");
++      assert.equal(run.fs.readText(at(checkOf("no-a"))), null);
++      assert.equal(run.fs.readText(at(REGISTER)), HELD);
++      assert.doesNotMatch(outcome(run), /written for a recurring problem/);
++    });
++
++    it("a check that was there and catches it, untouched: the line leaves", () => {
++      const run = found({ [at(REGISTER)]: HELD, [at(BAR)]: "fine" });
++      wrote(run, {}, "class: a | src/a.ts\nrecurring: a | covered | no-bar\n");
++      assert.equal(run.fs.readText(at(REGISTER)), `${lineOf("b")}\n${lineOf("c")}\n`);
++      assert.ok(outcome(run).includes("- checks | a recurring problem is already caught | no-bar | a\n"));
++    });
++
++    it("a check that was there, widened before a red run: it goes back and the line stays after the second return too", () => {
++      const run = found({ [at(REGISTER)]: HELD, [at(BAR)]: "fine" });
++      const note = "class: a | src/a.ts\nrecurring: a | covered | no-bar\nclass: b | src/a.ts\nrecurring: b | written | no-b | known: 0\n";
++      wrote(run, { "no-bar": "wider", "no-b": "violated" }, note);
++      wrote(run, { "no-b": "fine" }, note, "checks.6");
++      assert.equal(run.fs.readText(at(BAR)), "fine");
++      assert.equal(run.fs.readText(at(REGISTER)), `${lineOf("a")}\n${lineOf("c")}\n`);
++      assert.ok(outcome(run).includes("- checks | no check for a recurring problem | a | the change to no-bar taken back"));
++    });
++
++    for (const [name, change] of unsent.slice(0, 2)) {
++      it(`${name}: no writer, no register`, () => {
++        const run = reviewed();
++        change(run);
++        run.call("review.3", "FOUND", "1 1");
++        assert.match(run.call("fix.4", "DONE"), /DISPATCH: viber:finalizer/);
++        assert.equal(run.fs.readText(at(REGISTER)), null);
++      });
++    }
++
++    it("a fix that did not finish: no writer, no register", () => {
++      const run = reviewed();
++      run.call("review.3", "FOUND", "1 1");
++      run.call("fix.4", "BLOCKED");
++      assert.match(run.call("fix.5", "BLOCKED"), /DISPATCH: viber:finalizer/);
++      assert.equal(run.fs.readText(at(REGISTER)), null);
++    });
++  });
+ });
+diff --git a/viber/CLAUDE.simple.md b/viber/CLAUDE.simple.md
+index 16076d10..3292a2fa 100644
+--- a/viber/CLAUDE.simple.md
++++ b/viber/CLAUDE.simple.md
+@@ -9,7 +9,8 @@
+ - The final test run also runs all checks when their runner is installed: asked for by `TEST_RUN_GOAL`, which names the condition, so no script looks for the runner. The lint of the changed files likewise: it depends only on the lint command of the root `CLAUDE.md`.
+ - A coder's changes under `.claude/checks/` go back to HEAD (Simple: on its return, Direct: on `done`), bar a file of `before` or one the plan names by its full path (Direct: the `checks=` argument the implementor skill hands over), and END names each: `scripts/lib/checks.ts` (exempt test, notes, END sentences), `simple-run.ts`, header of `simple.ts`, `direct-run.ts`, header of `direct.ts`, implementor skill.
+ - `OUTDATED | <check id> | <reason>`, a check the ordered change breaks on purpose: written by `simple-coder` to its `report:` file (every coder dispatch of Simple has one); later dispatches name it on `outdated:`; read by `simple-report.ts`, parsed and worded for END and the outcome by `scripts/lib/checks.ts`, kept by `simple-run.ts` in `outdated` (`simple-state.ts`); header of `simple.ts`. `task-coder` holds the same rule. Direct has no `report:` file: the line comes in the coder's return, the implementor skill hands each to `done` as one argument, unjudged, and names the ids on `outdated:`; kept by `direct-run.ts` in `outdated`, worded for END by `checks.ts`; header of `direct.ts`.
+-- The step `checks` (check-writer on the `outdated` reports) runs after the memory and rules writers, alone: the script runs the runner on every return. `checks`, `checksEvent` (`simple-run.ts`), `ChecksStep` (`simple-state.ts`), `simple-list.ts`, header of `simple.ts`; brief labels, `ruled:` lines and `FILES:`: `check-writer`, `scripts/lib/checks.ts`. `checksEvent` of `build-close.ts` holds the same rules: change both. Its files go into the one commit after the finalizer.
++- The step `checks` (check-writer on the `outdated` reports and the findings of the review) runs after the memory and rules writers, alone: the script runs the runner on every return. `checks`, `checksEvent` (`simple-run.ts`), `ChecksStep` (`simple-state.ts`), `simple-list.ts`, header of `simple.ts`; brief labels, `ruled:` lines and `FILES:`: `check-writer`, `scripts/lib/checks.ts`. `checksEvent` of `build-close.ts` holds the same rules: change both. Its files go into the one commit after the finalizer.
++- The register `.claude/checks/findings.md` is fed by the findings of the review file other than `nit`, kept in `findings` (`simple-state.ts`) on the review's return; brief labels `findings:`, `register:`, `build:` (the plan's path names no build), note lines `class:` and `recurring:`, at most 2 new checks a build: `checks`, `register`, `checksEvent` (`simple-run.ts`), `scripts/lib/findings-register.ts`, `check-writer`, header of `simple.ts`, README. `register` and `checksEvent` of `build-close.ts` hold the same rules: change both.
+ - The review file, `- <severity> | <path>:<line> or - | <problem>` (`important`, `pre_existing`, `nit`): asked for and parsed by `simple-review.ts` (`REVIEW_FORMAT`, `reviewFindings`), sent by `simple-run.ts`, written by the `code-review` skill, read by `simple-coder` (`findings:`) and by scripts through `reviewFindings`; header of `simple.ts`. END takes its numbers from the review's return.
+ - A rule of the final test run or a judged failure kind holds in `simple-coder` as in `final-tester` and `task-coder`.
+ - In the Direct flow no script reads the coder's `JUDGED` lines: the implementor skill words them as `resultSentences` (`final-test-run.ts`) does.
+diff --git a/viber/agents/check-writer.md b/viber/agents/check-writer.md
+index afb80875..617fa34c 100644
+--- a/viber/agents/check-writer.md
++++ b/viber/agents/check-writer.md
+@@ -16,7 +16,7 @@ Add, correct or remove the check `request:` in the prompt describes, or, with no
+ - `runner:` runs every check. Read it before writing: its `Check` interface is the contract. Never change it.
+ - `candidate: <n> | <rule file> | <the rule line>`: a rule to turn into a check. Its text is cut later, by another agent, only as far as you say the check covers it.
+ - `outdated: <id> | <reason>`: at the end of a build, a check its coder says the ordered change breaks on purpose. `spec:` is what was ordered, `changes:` lists the files the build changed.
+-- `findings:` at the end of a build, the file of the critical findings its reviews reported. `register:` the problems of earlier builds, one line per class `- <class> | <file> | <date> | <build>`; it may not exist yet. The script alone writes it, from your `class:` and `recurring:` lines.
++- `findings:` at the end of a build, the file of the findings its reviews reported, bar the minor ones. `register:` the problems of earlier builds, one line per class `- <class> | <file> | <date> | <build>`; it may not exist yet. The script alone writes it, from your `class:` and `recurring:` lines.
+ - `note:` the note file you write.
+ 
+ ## Limits
+@@ -56,7 +56,7 @@ Name the class of each finding of `findings:` that a check could catch: the viol
+ 
+ - The class is the problem, not the place, in kebab-case: `missing-await`, `sql-built-from-input`. Findings of the same problem share one class.
+ - Compare each finding with every line of `register:`. One names the same problem, the same rule broken in the same way whatever the file: use its class, letter for letter. In doubt it is another class.
+-- A class with a line of `register:` from another build than this one recurs. This build is `<change>-P<n>[-<k>]`, from the `spec:` path `<change>/P<n>[-<k>]/spec.md`. Several findings of a class in this build alone are no recurrence: write no check.
++- A class with a line of `register:` from another build than this one recurs. This build is the `build:` line of the brief, without one `<change>-P<n>[-<k>]`, from the `spec:` path `<change>/P<n>[-<k>]/spec.md`. Several findings of a class in this build alone are no recurrence: write no check.
+ 
+ ## Recurring classes
+ 
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-run.ts b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+index e8240089..9b330da4 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-run.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+@@ -5,6 +5,7 @@
+  */
+ 
+ import { checkFile, CHECKS_DIR, failingChecks, isGuarded, isProven, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
++import { classesIn, MAX_NEW_CHECKS, recurrencesIn, REGISTER, withClasses, withFindings, withoutClasses, type Finding } from "../../../../scripts/lib/findings-register.ts";
+ import { phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
+ import { closeRecord, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
+ import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
+@@ -13,6 +14,7 @@ import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close
+ import { checksOn, configPath, directoriesOf, extensionSteps, rulesOn } from "../../../spec-implementor/scripts/lib/build-config.ts";
+ import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
+ import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
++import { fixText } from "../../../spec-implementor/scripts/lib/build-findings.ts";
+ import { VIBER_DIR, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
+ import { buildTimeLine, GAPS_LINE, markBuilt, nextPhase, phaseCount, phaseLeftLine, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
+ import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
+@@ -22,7 +24,7 @@ import { FIXED_AND_RAN, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED,
+ import { applyOutdated, applyReport, outcomeLines, type Lists } from "./simple-report.ts";
+ import { listOf, TESTS_STOP } from "./simple-list.ts";
+ import { changeName, phasePlace } from "./simple-phases.ts";
+-import { REVIEW_FORMAT } from "./simple-review.ts";
++import { REVIEW_FORMAT, reviewFindings } from "./simple-review.ts";
+ import { parseStages, type Stage } from "./simple-stages.ts";
+ import { freshState, type ChecksStep, type State } from "./simple-state.ts";
+ 
+@@ -634,33 +636,43 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
+ 
+ /** The copy of the checks as they were before the check-writer. */
+ const checksCopy = (ctx: Ctx): string => `${ctx.dir}/checks-before`;
+-/** The check-writer's note: its rulings. */
++/** The check-writer's note: its rulings, the classes it names and what it did about those that recur. */
+ const checksNote = (ctx: Ctx): string => `${ctx.dir}/checks.md`;
+ 
+-/** True when the check-writer rules on this run's reports of outdated checks: there is one, the runner is installed and `build.checks` is on. */
+-const settlesChecks = (ctx: Ctx): boolean => (ctx.state.outdated ?? []).length > 0 && ctx.fs.exists(`${ctx.root}/${RUNNER}`) && checksOn(ctx.fs.readText(configPath(ctx.root)));
++const findingsOf = (ctx: Ctx): Finding[] => ctx.state.findings ?? [];
++
++/** The run as the register names it: `<change>-<P dir>`, as a Full build. */
++const buildName = (ctx: Ctx): string => phaseDirOfRun(ctx).split("/").slice(-2).join("-");
++
++/** True when the check-writer has work in this run: a report of an outdated check or a finding of the review, the runner installed and `build.checks` on. */
++const settlesChecks = (ctx: Ctx): boolean => ((ctx.state.outdated ?? []).length > 0 || findingsOf(ctx).length > 0) && ctx.fs.exists(`${ctx.root}/${RUNNER}`) && checksOn(ctx.fs.readText(configPath(ctx.root)));
+ 
+ /** The reports whose check existed before the check-writer: an id naming no check, or the runner, is nobody's to settle. Read from the copy, which its removals leave whole. */
+ const reportsToSettle = (ctx: Ctx): Outdated[] => (ctx.state.outdated ?? []).filter(({ check }) => checkFile(check) !== RUNNER && ctx.fs.exists(`${checksCopy(ctx)}/${check}.mts`));
+ 
+ /**
+  * The place after the memory and rules writers, alone: the script runs the runner on each return, which must see no other
+- * writer at work. The check-writer is sent with the reports of outdated checks; none it may rule on: the extensions.
++ * writer at work. The check-writer is sent with the reports of outdated checks and the findings of the review; no report
++ * it may rule on and no finding: the extensions.
+  */
+ function checks(ctx: Ctx): void {
+   const { state, runner, root } = ctx;
+   if (!settlesChecks(ctx)) return extensions(ctx);
+   runner.save(root, checksCopy(ctx));
+-  if (reportsToSettle(ctx).length === 0) return extensions(ctx);
++  const findings = findingsOf(ctx);
++  if (reportsToSettle(ctx).length === 0 && findings.length === 0) return extensions(ctx);
+   state.step = "checks";
+   state.checks = { red: false, failing: failingChecks(runner.run(root).output), files: [], record: state.record === undefined ? 0 : recordLength(ctx.fs, root, state.record) };
+   ctx.fs.writeText(`${ctx.dir}/checks-changes.md`, changeList(ctx).map((line) => `${line}\n`).join(""));
++  if (findings.length > 0) ctx.fs.writeText(`${ctx.dir}/checks-findings.md`, fixText(findings.map(({ text }) => text)));
+   const brief = [
+     `root: ${root}`,
+     `runner: ${root}/${RUNNER}`,
+     `spec: ${ctx.plan}`,
+     `changes: ${ctx.dir}/checks-changes.md`,
+     ...reportsToSettle(ctx).map(({ check, reason }) => `outdated: ${check} | ${reason}`),
++    // The plan's path names no build: the writer is told which lines of the register are of another one.
++    ...(findings.length > 0 ? [`findings: ${ctx.dir}/checks-findings.md`, `register: ${root}/${REGISTER}`, `build: ${buildName(ctx)}`] : []),
+     `note: ${checksNote(ctx)}`,
+   ];
+   ctx.fs.writeText(`${ctx.dir}/checks-brief.md`, `${brief.join("\n")}\n`);
+@@ -675,11 +687,28 @@ function sendCheckWriter(ctx: Ctx, red?: string): void {
+   ctx.out.push({ head: `DISPATCH: viber:check-writer | id: ${state.open}`, lines: [`brief: ${ctx.dir}/checks-brief.md`, ...(red === undefined ? [] : [`red: ${red}`])] });
+ }
+ 
++/**
++ * Takes the lines of `caught`, the classes a check now catches, out of the register and writes one for each other class
++ * the check-writer's note names, dated by `start`; its path when the text changed.
++ */
++function register(ctx: Ctx, caught: string[]): string[] {
++  const path = `${ctx.root}/${REGISTER}`;
++  const old = ctx.fs.readText(path);
++  const named = findingsOf(ctx).length === 0 ? [] : classesIn(ctx.fs.readText(checksNote(ctx)) ?? "", ctx.root);
++  const rest = old === null ? null : withoutClasses(old, caught);
++  const text = withClasses(rest, named.filter(({ name }) => !caught.includes(name)), (ctx.state.started ?? ctx.now().toISOString()).slice(0, 10), buildName(ctx));
++  if (text === (old ?? "")) return [];
++  ctx.fs.writeText(path, text);
++  return [REGISTER];
++}
++
+ /**
+  * The return of the check-writer, by the rules of the Full flow (`checksEvent`, build-close.ts). Whatever its word but
+  * `STOPPED`, the script runs the checks itself: proven, the rulings stand and its files wait for the commit after the
+  * finalizer; red, it is sent back once; red again, its files go back to the copy and only a ruling that changed nothing
+- * (`kept`) stands.
++ * (`kept`) stands. A new check stands only for a class the register holds from another build, at most MAX_NEW_CHECKS of
++ * them; with neither a report nor such a check no file of it stands and nothing is to prove. The register, the script's
++ * alone, is written last, red or not: a line of a class found needs no proof, one leaves it only with the proven check.
+  */
+ function checksEvent(ctx: Ctx, word: string, value: string): void {
+   const { root, runner, state } = ctx;
+@@ -692,6 +721,7 @@ function checksEvent(ctx: Ctx, word: string, value: string): void {
+   step.files = [...new Set([...step.files, ...named.filter(inChecks)])];
+ 
+   const reports = reportsToSettle(ctx);
++  const note = ctx.fs.readText(checksNote(ctx)) ?? "";
+   // Its files: recorded since the step was entered, named by a return, or a check it rules on, which it may remove through Bash. A parallel edit of the user is none.
+   const recorded = state.record === undefined ? [] : recordedPaths(ctx.fs, root, state.record, step.record);
+   const claimed = new Set([...recorded, ...step.files, ...reports.map(({ check }) => checkFile(check))]);
+@@ -705,18 +735,35 @@ function checksEvent(ctx: Ctx, word: string, value: string): void {
+   }
+   if (word !== "DONE") state.notes.push(`${CHECKS_NOTE}the writer returned ${word}`);
+ 
++  // The register goes back first: what recurs is read from the script's own lines, never from one the writer wrote.
++  putBack(mine().filter((path) => path === REGISTER));
++  const recurring = findingsOf(ctx).length === 0 ? [] : recurrencesIn(note, ctx.fs.readText(`${root}/${REGISTER}`) ?? "", buildName(ctx));
++  const standing = recurring.flatMap((each) => ("check" in each && checkFile(each.check) !== RUNNER && ctx.fs.exists(`${root}/${checkFile(each.check)}`) ? [each] : []));
++  // The copy tells a new check, not the word of the note.
++  const created = [...new Set(standing.map(({ check }) => check).filter((id) => !ctx.fs.exists(`${checksCopy(ctx)}/${id}.mts`)))];
++  for (const id of created) claimed.add(checkFile(id));
++  const added = created.slice(0, MAX_NEW_CHECKS);
++  const over = created.slice(MAX_NEW_CHECKS);
++  const uncaught = (name: string, reason: string): void => void state.notes.push(`${CHECKS_NOTE}no check for a recurring problem | ${name} | ${reason}`);
++  // Noted now: after a red run the second return finds the file gone.
++  for (const { name, check } of standing.filter((each) => over.includes(each.check))) uncaught(name, `${check} taken back, a build adds at most ${MAX_NEW_CHECKS}`);
++
+   // A ruling the tree contradicts is none.
+-  const rulings = new Map([...rulingsIn(ctx.fs.readText(checksNote(ctx)) ?? "")].filter(([id, { kind }]) => ctx.fs.exists(`${root}/${checkFile(id)}`) === (kind !== "removed")));
++  const rulings = new Map([...rulingsIn(note)].filter(([id, { kind }]) => ctx.fs.exists(`${root}/${checkFile(id)}`) === (kind !== "removed")));
+   const kindOf = (id: string): string | undefined => rulings.get(id)?.kind;
+-  // A check it changed without ruling so, one it says it kept included, goes back before the run; so does the runner, which proves nothing once changed.
+-  const settled = reports.filter(({ check }) => kindOf(check) === "corrected" || kindOf(check) === "removed").map(({ check }) => checkFile(check));
+-  putBack([RUNNER, ...mine().filter((path) => path !== RUNNER && path.endsWith(".mts") && !settled.includes(path))]);
++  // A check it changed without ruling so, one it says it kept included, or added for no class that recurs goes back before the run; so does the runner, which proves nothing once changed.
++  const settled = [...reports.map(({ check }) => check).filter((id) => kindOf(id) === "corrected" || kindOf(id) === "removed"), ...added].map(checkFile);
++  const idle = reports.length === 0 && added.length === 0;
++  const unasked = mine().filter((path) => path !== RUNNER && (idle || (path.endsWith(".mts") && !settled.includes(path))));
++  // The note was written for the changed text: what is back proves nothing about a class, after a red run neither.
++  step.reverted = [...new Set([...(step.reverted ?? []), ...unasked.filter((path) => path.endsWith(".mts") && ctx.fs.exists(`${checksCopy(ctx)}/${path.slice(CHECKS_DIR.length + 1)}`))])];
++  putBack([RUNNER, ...unasked]);
+ 
+   const run = runner.run(root);
+   const failing = failingChecks(run.output);
+   // A check kept although violated is no red result, nor is one that failed before the writer and is not its to rule on.
+   const excused = [...reports.filter(({ check }) => kindOf(check) === "kept").map(({ check }) => check), ...step.failing.filter((id) => !reports.some(({ check }) => check === id))];
+-  const proven = isProven(run, excused);
++  const proven = idle || isProven(run, excused);
+   if (!proven && !step.red) {
+     step.red = true;
+     const log = `${ctx.dir}/checks-red.log`;
+@@ -733,8 +780,17 @@ function checksEvent(ctx: Ctx, word: string, value: string): void {
+     if (ruling === undefined || (!proven && ruling.kind !== "kept")) continue;
+     report.ruling = ruling.kind === "kept" && failing.includes(report.check) ? { ...ruling, violated: true } : ruling;
+   }
+-  if (proven) {
+-    const files = mine();
++  // A check that stands takes its class off the register: a new one kept, or one that was there, not put back, and catches it.
++  const reverted = (step.reverted ?? []).filter((path) => !settled.includes(path));
++  const takenBack = standing.filter(({ check }) => reverted.includes(checkFile(check)));
++  for (const { name, check } of takenBack) uncaught(name, `the change to ${check} taken back, a check that was there changes only when reported as outdated`);
++  const caught = proven ? standing.filter((each) => !over.includes(each.check) && !takenBack.includes(each)) : [];
++  for (const { name, check, known } of caught) {
++    state.notes.push(added.includes(check) ? `${CHECKS_NOTE}written for a recurring problem | ${check} | ${name} | old violations: ${known ?? "not stated"}` : `${CHECKS_NOTE}a recurring problem is already caught | ${check} | ${name}`);
++  }
++  for (const each of recurring) if ("refused" in each) uncaught(each.name, each.refused);
++  const files = [...new Set([...(proven ? mine() : []), ...register(ctx, caught.map(({ name }) => name))])];
++  if (files.length > 0) {
+     const user = files.filter((path) => state.before.includes(path));
+     if (user.length > 0) state.notes.push(`${CHECKS_NOTE}not committed, the user's file before the run | ${user.join(", ")}`);
+     step.accepted = files.filter((path) => !state.before.includes(path));
+@@ -771,7 +827,7 @@ function commitStep(ctx: Ctx): void {
+   else sendCommit(ctx, paths);
+ }
+ 
+-/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work, and of the outcome with its prototype.html. No such file: the end. */
++/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work and the register, and of the outcome with its prototype.html. No such file: the end. */
+ function commitWriters(ctx: Ctx): void {
+   ctx.state.step = "commit";
+   const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
+@@ -851,6 +907,9 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
+   if (state.step === "finalize") return finalizeEvent(ctx);
+   if (state.step === "review") {
+     const numbers = word === "FOUND" ? /^(\d+)\s+(\d+)$/.exec(value.trim()) : null;
++    // Kept now: the coder of the fix works on the file next.
++    const findings = reviewFindings(ctx.fs.readText(ctx.review)).filter(({ severity }) => severity !== "nit");
++    if (findings.length > 0) state.findings = withFindings(findingsOf(ctx), "review", findings.map(({ severity, file, problem }) => `- ${severity} | ${file} | ${problem}`));
+     state.review = numbers === null ? "lost" : { count: Number(numbers[1]), notNit: Number(numbers[2]) };
+     if (state.review !== "lost" && state.review.notNit > 0) {
+       state.step = "fix";
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-state.ts b/viber/skills/simple-implementor/scripts/lib/simple-state.ts
+index f6557f58..0299a049 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-state.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-state.ts
+@@ -4,8 +4,9 @@
+  */
+ 
+ import type { Outdated } from "../../../../scripts/lib/checks.ts";
++import type { Finding } from "../../../../scripts/lib/findings-register.ts";
+ 
+-/** The step in flight; `checks` the check-writer on the checks reported as outdated, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
++/** The step in flight; `checks` the check-writer on the checks reported as outdated and the findings of the review, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
+ export type Step = "stage" | "tests" | "review" | "fix" | "writers" | "checks" | "extensions" | "finalize" | "commit" | "end";
+ 
+ /** The step `checks`, from its entry on. */
+@@ -18,7 +19,9 @@ export interface ChecksStep {
+   files: string[];
+   /** The entries of the session record on entering the step: a later one is the check-writer's. */
+   record: number;
+-  /** The files of its proven work, none of `before`: the commit after the finalizer takes those that differ from HEAD. */
++  /** The checks that were there, changed by the writer with no ruling to do so and put back, repo-relative: over the red round too, none counts as catching a class that recurs. */
++  reverted?: string[];
++  /** The files of its proven work and the register once the script changed it, none of `before`: the commit after the finalizer takes those that differ from HEAD. */
+   accepted?: string[];
+   /** The files put back after the second red run. */
+   undone?: string[];
+@@ -101,6 +104,8 @@ export interface State {
+   judged?: string[];
+   /** The checks a coder reported as outdated, each once. Absent: none, or a state saved by an earlier version. */
+   outdated?: Outdated[];
++  /** The findings of the review other than `nit`, each once, for the register of recurring problems. Absent: none, or a state saved by an earlier version. */
++  findings?: Finding[];
+   /** Absent: the check-writer was not sent, or a state saved by an earlier version. */
+   checks?: ChecksStep;
+   /** The lines under END. */
+diff --git a/viber/skills/simple-implementor/scripts/simple.ts b/viber/skills/simple-implementor/scripts/simple.ts
+index 09c1423e..deaf859c 100644
+--- a/viber/skills/simple-implementor/scripts/simple.ts
++++ b/viber/skills/simple-implementor/scripts/simple.ts
+@@ -147,6 +147,7 @@
+  *                      and `phases` (the run's phase directory and the
+  *                      change's phases file, repo-relative, see phase), the
+  *                      optional `outdated` (see outdated), the optional
++ *                      `findings` (see register), the optional
+  *                      `checks` and the `ruling` of an `outdated` entry (see
+  *                      settle).
+  *            <dir>/prototype.html : the copy of the plan's mockup, written on
+@@ -181,6 +182,8 @@
+  *                      Never a file of `before`. A coder's changes to checks
+  *                      are restored to HEAD (see checks), the check-writer's
+  *                      to the copy made before it (see settle).
++ *            <root>/.claude/checks/findings.md : the register of recurring
++ *                      problems (see register).
+  *            <root>/<change>/phases.md : the phases file (see phase),
+  *                      written on `start` from the plan's `## Phases`
+  *                      section or with the phase of gaps; on the
+@@ -205,8 +208,9 @@
+  *                      took place: `- tests | not repaired | <test> | <kind> |
+  *                      <reason>` (the lines of the Full flow's outcome), and
+  *                      the restored checks (see checks), the outdated
+- *                      ones (see outdated) and the rulings on them (see
+- *                      settle).
++ *                      ones (see outdated), the rulings on them (see
++ *                      settle) and the checks of problems that recur (see
++ *                      recur).
+  *                      With a mockup copy,
+  *                      <dir>/prototype.html is copied beside it as
+  *                      prototype.html, a run with a step that did not
+@@ -214,11 +218,12 @@
+  *                      `## Summary`.
+  *            <dir>/outcome-changes.md : the writers' change list, written
+  *                      for the finalizer on entering the finalize step.
+- *            <dir>/checks-brief.md, <dir>/checks-changes.md : the inputs of the
++ *            <dir>/checks-brief.md, <dir>/checks-changes.md,
++ *                      <dir>/checks-findings.md : the inputs of the
+  *                      check-writer, <dir>/checks-before/ the copy of
+  *                      .claude/checks/ made before it, <dir>/checks-red.log the
+  *                      output of its red run, <dir>/checks.md, not written by the
+- *                      script, its note (see settle).
++ *                      script, its note (see settle, register, recur).
+  *            <dir>/ext-changes.md : the extensions' change list, rewritten
+  *                      before each extension step by the rule of the writers'
+  *                      lists, read then: what the writers and the steps
+@@ -264,7 +269,8 @@
+  *                        - <severity> | <path>:<line> or - | <problem>
+  *                      <severity> is important, pre_existing or nit, further
+  *                      lines of a finding are indented under it. Read by the
+- *                      coder of the fix, and by a script through
++ *                      coder of the fix, and by the script on the review's
++ *                      return (see register) through
+  *                      `reviewFindings` of lib/simple-review.ts: a line off the
+  *                      format is no finding, a missing file holds none. The
+  *                      numbers in END come from the review's return, not from
+@@ -282,9 +288,9 @@
+  *            review`, `in_progress` through the fix of its findings too;
+  *            `Update project memory`; `Update project rules`, unless
+  *            `build.rules` of .claude/viber.yml is `false`; `Settle outdated
+- *            checks`, only with a report, the runner installed and
+- *            `build.checks` on, first printed by the call that read the first
+- *            report; `Run extensions`,
++ *            checks`, only with a report or a finding other than `nit`, the
++ *            runner installed and `build.checks` on, first printed by the call
++ *            that read the first of them; `Run extensions`,
+  *            only with a `build.extensions` step, `in_progress` while an
+  *            extension is awaited; `Finalize`,
+  *            `in_progress` while the finalizer or the commit after it is
+@@ -613,15 +619,16 @@
+  *                       finish, and after the writer was stopped or its change
+  *                       undone. The report is no gap.
+  *              settle : once the last of the memory and rules writers returned:
+- *                       with a report of a check that exists,
++ *                       with a report of a check that exists or a finding of the
++ *                       review (see register),
+  *                       .claude/checks/run.test.mts installed and
+  *                       `build.checks` not `false`, the script copies
+  *                       .claude/checks/, runs the checks once to know those red
+  *                       already and sends one `viber:check-writer`, never while
+  *                       a stage, the final test run or the fix runs. Its brief
+  *                       holds the lines `root:`, `runner:`, `spec: <plan>`,
+- *                       `changes:`, one `outdated: <id> | <reason>` a report and
+- *                       `note:`. It writes to `note:` one line a report: `ruled:
++ *                       `changes:`, one `outdated: <id> | <reason>` a report,
++ *                       with a finding those of register, and `note:`. It writes to `note:` one line a report: `ruled:
+  *                       <id> | corrected | known: <n> | <reason>`, `ruled: <id> |
+  *                       removed | <reason>` or `ruled: <id> | kept | <reason>`; one
+  *                       the tree contradicts counts as none. Its files are those
+@@ -630,7 +637,8 @@
+  *                       FILES names or a report is about. On each return but
+  *                       `STOPPED`, whatever the word, the script puts back the
+  *                       runner and each check of its files not ruled corrected
+- *                       or removed, then runs the checks itself. The result is
++ *                       or removed nor written for a problem that recurs (see
++ *                       recur), then runs the checks itself. The result is
+  *                       red unless every failing check is one it kept or one red
+  *                       before it that no report is about; a red run naming no
+  *                       check is red. Red first: it is sent once more with
+@@ -646,6 +654,46 @@
+  *                       `STOPPED` puts its files back and, as for the other
+  *                       writers, is a gap: `- checks | stopped by the user`
+  *                       under END and `## Notes`.
++ *              register : on the review's return, whatever its word, the
++ *                       findings of its file other than `nit` are kept in the
++ *                       optional `findings` of state.json (`{ review, text }`,
++ *                       `review` being `review`), each once. With one, the
++ *                       runner installed and `build.checks` not `false`, the
++ *                       check-writer is sent also with no report, its brief with
++ *                       the lines `findings: <dir>/checks-findings.md`,
++ *                       `register: <root>/.claude/checks/findings.md` and
++ *                       `build: <change name>-<P dir>` before `note:`. It notes
++ *                       one line `class: <class> | <file>` per class of problem
++ *                       a check could catch; a finding of no class gets no line.
++ *                       On its last return but `STOPPED`, red or not, the script
++ *                       (scripts/lib/findings-register.ts) adds to the register,
++ *                       which it alone writes, one line `- <class> | <file> |
++ *                       <YYYY-MM-DD> | <build>` for each class it lacks, the day
++ *                       that of `start`; past 50 lines the oldest drops out. The
++ *                       register rides in the commit after the finalizer, not
++ *                       when it is of `before`. With no report and no check of
++ *                       recur every file the writer changed is put back and no
++ *                       run of the checks sends it again. A run with a step that
++ *                       did not finish writes no line.
++ *              recur  : a class the register holds a line of from another build
++ *                       recurs; several findings of it in one build count once.
++ *                       The check-writer notes, besides `class:`, one line a
++ *                       class that recurs: `recurring: <class> | written | <id> |
++ *                       known: <n>`, `recurring: <class> | covered | <id>` (a
++ *                       check that was there catches it as it is; one the writer
++ *                       changed for it is put back and does not count) or
++ *                       `recurring: <class> | refused | <reason>`. A line of a
++ *                       class that does not recur or naming no check of the tree
++ *                       counts as none. Of the new checks the first 2 stay, each
++ *                       further one is taken back. They are proven, sent back
++ *                       once, undone and committed as in settle. Once the checks
++ *                       are proven, every line of a class written or covered
++ *                       leaves the register; refused, taken back or undone, it
++ *                       stays. The outcome notes `- checks | written for a
++ *                       recurring problem | <id> | <class> | old violations:
++ *                       <n>`, `- checks | a recurring problem is already caught |
++ *                       <id> | <class>` and `- checks | no check for a recurring
++ *                       problem | <class> | <reason>`. None of these is a gap.
+  *              review : `FOUND` with two numbers records them; `LOST`, any
+  *                       other word or a value that is not two numbers is a
+  *                       review that gave no numbers: no fix, the writers.
+@@ -714,8 +762,8 @@
+  *                       once when it holds no path. After the finalizer: the
+  *                       files a writer changed since entering the writers
+  *                       step and may write, none of `before`, an agent of the
+- *                       run wrote (see protect), then the check-writer's (see
+- *                       settle), then the paths
++ *                       run wrote (see protect), then the check-writer's and the
++ *                       register (see settle, register), then the paths
+  *                       the extensions reported that differ from HEAD, then
+  *                       the outcome and its prototype.html, then the phases
+  *                       file when it differs from HEAD. A path holding

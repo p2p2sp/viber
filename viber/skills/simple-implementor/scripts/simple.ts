@@ -147,6 +147,7 @@
  *                      and `phases` (the run's phase directory and the
  *                      change's phases file, repo-relative, see phase), the
  *                      optional `outdated` (see outdated), the optional
+ *                      `findings` (see register), the optional
  *                      `checks` and the `ruling` of an `outdated` entry (see
  *                      settle).
  *            <dir>/prototype.html : the copy of the plan's mockup, written on
@@ -181,6 +182,8 @@
  *                      Never a file of `before`. A coder's changes to checks
  *                      are restored to HEAD (see checks), the check-writer's
  *                      to the copy made before it (see settle).
+ *            <root>/.claude/checks/findings.md : the register of recurring
+ *                      problems (see register).
  *            <root>/<change>/phases.md : the phases file (see phase),
  *                      written on `start` from the plan's `## Phases`
  *                      section or with the phase of gaps; on the
@@ -205,8 +208,9 @@
  *                      took place: `- tests | not repaired | <test> | <kind> |
  *                      <reason>` (the lines of the Full flow's outcome), and
  *                      the restored checks (see checks), the outdated
- *                      ones (see outdated) and the rulings on them (see
- *                      settle).
+ *                      ones (see outdated), the rulings on them (see
+ *                      settle) and the checks of problems that recur (see
+ *                      recur).
  *                      With a mockup copy,
  *                      <dir>/prototype.html is copied beside it as
  *                      prototype.html, a run with a step that did not
@@ -214,11 +218,12 @@
  *                      `## Summary`.
  *            <dir>/outcome-changes.md : the writers' change list, written
  *                      for the finalizer on entering the finalize step.
- *            <dir>/checks-brief.md, <dir>/checks-changes.md : the inputs of the
+ *            <dir>/checks-brief.md, <dir>/checks-changes.md,
+ *                      <dir>/checks-findings.md : the inputs of the
  *                      check-writer, <dir>/checks-before/ the copy of
  *                      .claude/checks/ made before it, <dir>/checks-red.log the
  *                      output of its red run, <dir>/checks.md, not written by the
- *                      script, its note (see settle).
+ *                      script, its note (see settle, register, recur).
  *            <dir>/ext-changes.md : the extensions' change list, rewritten
  *                      before each extension step by the rule of the writers'
  *                      lists, read then: what the writers and the steps
@@ -264,7 +269,8 @@
  *                        - <severity> | <path>:<line> or - | <problem>
  *                      <severity> is important, pre_existing or nit, further
  *                      lines of a finding are indented under it. Read by the
- *                      coder of the fix, and by a script through
+ *                      coder of the fix, and by the script on the review's
+ *                      return (see register) through
  *                      `reviewFindings` of lib/simple-review.ts: a line off the
  *                      format is no finding, a missing file holds none. The
  *                      numbers in END come from the review's return, not from
@@ -282,9 +288,9 @@
  *            review`, `in_progress` through the fix of its findings too;
  *            `Update project memory`; `Update project rules`, unless
  *            `build.rules` of .claude/viber.yml is `false`; `Settle outdated
- *            checks`, only with a report, the runner installed and
- *            `build.checks` on, first printed by the call that read the first
- *            report; `Run extensions`,
+ *            checks`, only with a report or a finding other than `nit`, the
+ *            runner installed and `build.checks` on, first printed by the call
+ *            that read the first of them; `Run extensions`,
  *            only with a `build.extensions` step, `in_progress` while an
  *            extension is awaited; `Finalize`,
  *            `in_progress` while the finalizer or the commit after it is
@@ -613,15 +619,16 @@
  *                       finish, and after the writer was stopped or its change
  *                       undone. The report is no gap.
  *              settle : once the last of the memory and rules writers returned:
- *                       with a report of a check that exists,
+ *                       with a report of a check that exists or a finding of the
+ *                       review (see register),
  *                       .claude/checks/run.test.mts installed and
  *                       `build.checks` not `false`, the script copies
  *                       .claude/checks/, runs the checks once to know those red
  *                       already and sends one `viber:check-writer`, never while
  *                       a stage, the final test run or the fix runs. Its brief
  *                       holds the lines `root:`, `runner:`, `spec: <plan>`,
- *                       `changes:`, one `outdated: <id> | <reason>` a report and
- *                       `note:`. It writes to `note:` one line a report: `ruled:
+ *                       `changes:`, one `outdated: <id> | <reason>` a report,
+ *                       with a finding those of register, and `note:`. It writes to `note:` one line a report: `ruled:
  *                       <id> | corrected | known: <n> | <reason>`, `ruled: <id> |
  *                       removed | <reason>` or `ruled: <id> | kept | <reason>`; one
  *                       the tree contradicts counts as none. Its files are those
@@ -630,7 +637,8 @@
  *                       FILES names or a report is about. On each return but
  *                       `STOPPED`, whatever the word, the script puts back the
  *                       runner and each check of its files not ruled corrected
- *                       or removed, then runs the checks itself. The result is
+ *                       or removed nor written for a problem that recurs (see
+ *                       recur), then runs the checks itself. The result is
  *                       red unless every failing check is one it kept or one red
  *                       before it that no report is about; a red run naming no
  *                       check is red. Red first: it is sent once more with
@@ -646,6 +654,46 @@
  *                       `STOPPED` puts its files back and, as for the other
  *                       writers, is a gap: `- checks | stopped by the user`
  *                       under END and `## Notes`.
+ *              register : on the review's return, whatever its word, the
+ *                       findings of its file other than `nit` are kept in the
+ *                       optional `findings` of state.json (`{ review, text }`,
+ *                       `review` being `review`), each once. With one, the
+ *                       runner installed and `build.checks` not `false`, the
+ *                       check-writer is sent also with no report, its brief with
+ *                       the lines `findings: <dir>/checks-findings.md`,
+ *                       `register: <root>/.claude/checks/findings.md` and
+ *                       `build: <change name>-<P dir>` before `note:`. It notes
+ *                       one line `class: <class> | <file>` per class of problem
+ *                       a check could catch; a finding of no class gets no line.
+ *                       On its last return but `STOPPED`, red or not, the script
+ *                       (scripts/lib/findings-register.ts) adds to the register,
+ *                       which it alone writes, one line `- <class> | <file> |
+ *                       <YYYY-MM-DD> | <build>` for each class it lacks, the day
+ *                       that of `start`; past 50 lines the oldest drops out. The
+ *                       register rides in the commit after the finalizer, not
+ *                       when it is of `before`. With no report and no check of
+ *                       recur every file the writer changed is put back and no
+ *                       run of the checks sends it again. A run with a step that
+ *                       did not finish writes no line.
+ *              recur  : a class the register holds a line of from another build
+ *                       recurs; several findings of it in one build count once.
+ *                       The check-writer notes, besides `class:`, one line a
+ *                       class that recurs: `recurring: <class> | written | <id> |
+ *                       known: <n>`, `recurring: <class> | covered | <id>` (a
+ *                       check that was there catches it as it is; one the writer
+ *                       changed for it is put back and does not count) or
+ *                       `recurring: <class> | refused | <reason>`. A line of a
+ *                       class that does not recur or naming no check of the tree
+ *                       counts as none. Of the new checks the first 2 stay, each
+ *                       further one is taken back. They are proven, sent back
+ *                       once, undone and committed as in settle. Once the checks
+ *                       are proven, every line of a class written or covered
+ *                       leaves the register; refused, taken back or undone, it
+ *                       stays. The outcome notes `- checks | written for a
+ *                       recurring problem | <id> | <class> | old violations:
+ *                       <n>`, `- checks | a recurring problem is already caught |
+ *                       <id> | <class>` and `- checks | no check for a recurring
+ *                       problem | <class> | <reason>`. None of these is a gap.
  *              review : `FOUND` with two numbers records them; `LOST`, any
  *                       other word or a value that is not two numbers is a
  *                       review that gave no numbers: no fix, the writers.
@@ -714,8 +762,8 @@
  *                       once when it holds no path. After the finalizer: the
  *                       files a writer changed since entering the writers
  *                       step and may write, none of `before`, an agent of the
- *                       run wrote (see protect), then the check-writer's (see
- *                       settle), then the paths
+ *                       run wrote (see protect), then the check-writer's and the
+ *                       register (see settle, register), then the paths
  *                       the extensions reported that differ from HEAD, then
  *                       the outcome and its prototype.html, then the phases
  *                       file when it differs from HEAD. A path holding

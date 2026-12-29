@@ -455,7 +455,7 @@
       "extra": [
         "viber/skills/spec-implementor/scripts/lib/build-state.ts"
       ],
-      "sha": null,
+      "sha": "28a408bfc3caab71583602354ff0d8ea15e2bfcc",
       "fix": "fix/T18-1.md",
       "previous": "fix/T18-1.md",
       "report": "review/T18-4.md",
@@ -496,11 +496,11 @@
       ]
     },
     "20": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         2,
@@ -519,13 +519,19 @@
         18,
         19
       ],
-      "extra": [],
+      "extra": [
+        "viber/agents/check-writer.md"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T20-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | how the check-writer learns the name of a Simple build, whose `spec:` is a plan file outside the repository | one more brief line `build: <change>-<P dir>`, sent by Simple only; `check-writer.md` (outside Files, two phrases) reads it, and no longer calls the findings critical only",
+        "- decision | a review that returned no numbers but left a result file | its findings count: the file is the source, whatever the return's word",
+        "- decision | share `register` and `checksEvent` with the Full flow or hold them twice | held twice, as T16 chose; `viber/CLAUDE.simple.md` says to change both"
+      ]
     }
   },
   "close": {

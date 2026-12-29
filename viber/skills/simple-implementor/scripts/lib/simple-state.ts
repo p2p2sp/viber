@@ -4,8 +4,9 @@
  */
 
 import type { Outdated } from "../../../../scripts/lib/checks.ts";
+import type { Finding } from "../../../../scripts/lib/findings-register.ts";
 
-/** The step in flight; `checks` the check-writer on the checks reported as outdated, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
+/** The step in flight; `checks` the check-writer on the checks reported as outdated and the findings of the review, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
 export type Step = "stage" | "tests" | "review" | "fix" | "writers" | "checks" | "extensions" | "finalize" | "commit" | "end";
 
 /** The step `checks`, from its entry on. */
@@ -18,7 +19,9 @@ export interface ChecksStep {
   files: string[];
   /** The entries of the session record on entering the step: a later one is the check-writer's. */
   record: number;
-  /** The files of its proven work, none of `before`: the commit after the finalizer takes those that differ from HEAD. */
+  /** The checks that were there, changed by the writer with no ruling to do so and put back, repo-relative: over the red round too, none counts as catching a class that recurs. */
+  reverted?: string[];
+  /** The files of its proven work and the register once the script changed it, none of `before`: the commit after the finalizer takes those that differ from HEAD. */
   accepted?: string[];
   /** The files put back after the second red run. */
   undone?: string[];
@@ -101,6 +104,8 @@ export interface State {
   judged?: string[];
   /** The checks a coder reported as outdated, each once. Absent: none, or a state saved by an earlier version. */
   outdated?: Outdated[];
+  /** The findings of the review other than `nit`, each once, for the register of recurring problems. Absent: none, or a state saved by an earlier version. */
+  findings?: Finding[];
   /** Absent: the check-writer was not sent, or a state saved by an earlier version. */
   checks?: ChecksStep;
   /** The lines under END. */

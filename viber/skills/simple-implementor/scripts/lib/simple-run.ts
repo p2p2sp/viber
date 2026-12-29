@@ -5,6 +5,7 @@
  */
 
 import { checkFile, CHECKS_DIR, failingChecks, isGuarded, isProven, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
+import { classesIn, MAX_NEW_CHECKS, recurrencesIn, REGISTER, withClasses, withFindings, withoutClasses, type Finding } from "../../../../scripts/lib/findings-register.ts";
 import { phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
@@ -13,6 +14,7 @@ import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close
 import { checksOn, configPath, directoriesOf, extensionSteps, rulesOn } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
+import { fixText } from "../../../spec-implementor/scripts/lib/build-findings.ts";
 import { VIBER_DIR, matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
 import { buildTimeLine, GAPS_LINE, markBuilt, nextPhase, phaseCount, phaseLeftLine, under, UNFINISHED_LINE, type Ctx as BuildCtx } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
@@ -22,7 +24,7 @@ import { FIXED_AND_RAN, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED,
 import { applyOutdated, applyReport, outcomeLines, type Lists } from "./simple-report.ts";
 import { listOf, TESTS_STOP } from "./simple-list.ts";
 import { changeName, phasePlace } from "./simple-phases.ts";
-import { REVIEW_FORMAT } from "./simple-review.ts";
+import { REVIEW_FORMAT, reviewFindings } from "./simple-review.ts";
 import { parseStages, type Stage } from "./simple-stages.ts";
 import { freshState, type ChecksStep, type State } from "./simple-state.ts";
 
@@ -634,33 +636,43 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
 
 /** The copy of the checks as they were before the check-writer. */
 const checksCopy = (ctx: Ctx): string => `${ctx.dir}/checks-before`;
-/** The check-writer's note: its rulings. */
+/** The check-writer's note: its rulings, the classes it names and what it did about those that recur. */
 const checksNote = (ctx: Ctx): string => `${ctx.dir}/checks.md`;
 
-/** True when the check-writer rules on this run's reports of outdated checks: there is one, the runner is installed and `build.checks` is on. */
-const settlesChecks = (ctx: Ctx): boolean => (ctx.state.outdated ?? []).length > 0 && ctx.fs.exists(`${ctx.root}/${RUNNER}`) && checksOn(ctx.fs.readText(configPath(ctx.root)));
+const findingsOf = (ctx: Ctx): Finding[] => ctx.state.findings ?? [];
+
+/** The run as the register names it: `<change>-<P dir>`, as a Full build. */
+const buildName = (ctx: Ctx): string => phaseDirOfRun(ctx).split("/").slice(-2).join("-");
+
+/** True when the check-writer has work in this run: a report of an outdated check or a finding of the review, the runner installed and `build.checks` on. */
+const settlesChecks = (ctx: Ctx): boolean => ((ctx.state.outdated ?? []).length > 0 || findingsOf(ctx).length > 0) && ctx.fs.exists(`${ctx.root}/${RUNNER}`) && checksOn(ctx.fs.readText(configPath(ctx.root)));
 
 /** The reports whose check existed before the check-writer: an id naming no check, or the runner, is nobody's to settle. Read from the copy, which its removals leave whole. */
 const reportsToSettle = (ctx: Ctx): Outdated[] => (ctx.state.outdated ?? []).filter(({ check }) => checkFile(check) !== RUNNER && ctx.fs.exists(`${checksCopy(ctx)}/${check}.mts`));
 
 /**
  * The place after the memory and rules writers, alone: the script runs the runner on each return, which must see no other
- * writer at work. The check-writer is sent with the reports of outdated checks; none it may rule on: the extensions.
+ * writer at work. The check-writer is sent with the reports of outdated checks and the findings of the review; no report
+ * it may rule on and no finding: the extensions.
  */
 function checks(ctx: Ctx): void {
   const { state, runner, root } = ctx;
   if (!settlesChecks(ctx)) return extensions(ctx);
   runner.save(root, checksCopy(ctx));
-  if (reportsToSettle(ctx).length === 0) return extensions(ctx);
+  const findings = findingsOf(ctx);
+  if (reportsToSettle(ctx).length === 0 && findings.length === 0) return extensions(ctx);
   state.step = "checks";
   state.checks = { red: false, failing: failingChecks(runner.run(root).output), files: [], record: state.record === undefined ? 0 : recordLength(ctx.fs, root, state.record) };
   ctx.fs.writeText(`${ctx.dir}/checks-changes.md`, changeList(ctx).map((line) => `${line}\n`).join(""));
+  if (findings.length > 0) ctx.fs.writeText(`${ctx.dir}/checks-findings.md`, fixText(findings.map(({ text }) => text)));
   const brief = [
     `root: ${root}`,
     `runner: ${root}/${RUNNER}`,
     `spec: ${ctx.plan}`,
     `changes: ${ctx.dir}/checks-changes.md`,
     ...reportsToSettle(ctx).map(({ check, reason }) => `outdated: ${check} | ${reason}`),
+    // The plan's path names no build: the writer is told which lines of the register are of another one.
+    ...(findings.length > 0 ? [`findings: ${ctx.dir}/checks-findings.md`, `register: ${root}/${REGISTER}`, `build: ${buildName(ctx)}`] : []),
     `note: ${checksNote(ctx)}`,
   ];
   ctx.fs.writeText(`${ctx.dir}/checks-brief.md`, `${brief.join("\n")}\n`);
@@ -676,10 +688,27 @@ function sendCheckWriter(ctx: Ctx, red?: string): void {
 }
 
 /**
+ * Takes the lines of `caught`, the classes a check now catches, out of the register and writes one for each other class
+ * the check-writer's note names, dated by `start`; its path when the text changed.
+ */
+function register(ctx: Ctx, caught: string[]): string[] {
+  const path = `${ctx.root}/${REGISTER}`;
+  const old = ctx.fs.readText(path);
+  const named = findingsOf(ctx).length === 0 ? [] : classesIn(ctx.fs.readText(checksNote(ctx)) ?? "", ctx.root);
+  const rest = old === null ? null : withoutClasses(old, caught);
+  const text = withClasses(rest, named.filter(({ name }) => !caught.includes(name)), (ctx.state.started ?? ctx.now().toISOString()).slice(0, 10), buildName(ctx));
+  if (text === (old ?? "")) return [];
+  ctx.fs.writeText(path, text);
+  return [REGISTER];
+}
+
+/**
  * The return of the check-writer, by the rules of the Full flow (`checksEvent`, build-close.ts). Whatever its word but
  * `STOPPED`, the script runs the checks itself: proven, the rulings stand and its files wait for the commit after the
  * finalizer; red, it is sent back once; red again, its files go back to the copy and only a ruling that changed nothing
- * (`kept`) stands.
+ * (`kept`) stands. A new check stands only for a class the register holds from another build, at most MAX_NEW_CHECKS of
+ * them; with neither a report nor such a check no file of it stands and nothing is to prove. The register, the script's
+ * alone, is written last, red or not: a line of a class found needs no proof, one leaves it only with the proven check.
  */
 function checksEvent(ctx: Ctx, word: string, value: string): void {
   const { root, runner, state } = ctx;
@@ -692,6 +721,7 @@ function checksEvent(ctx: Ctx, word: string, value: string): void {
   step.files = [...new Set([...step.files, ...named.filter(inChecks)])];
 
   const reports = reportsToSettle(ctx);
+  const note = ctx.fs.readText(checksNote(ctx)) ?? "";
   // Its files: recorded since the step was entered, named by a return, or a check it rules on, which it may remove through Bash. A parallel edit of the user is none.
   const recorded = state.record === undefined ? [] : recordedPaths(ctx.fs, root, state.record, step.record);
   const claimed = new Set([...recorded, ...step.files, ...reports.map(({ check }) => checkFile(check))]);
@@ -705,18 +735,35 @@ function checksEvent(ctx: Ctx, word: string, value: string): void {
   }
   if (word !== "DONE") state.notes.push(`${CHECKS_NOTE}the writer returned ${word}`);
 
+  // The register goes back first: what recurs is read from the script's own lines, never from one the writer wrote.
+  putBack(mine().filter((path) => path === REGISTER));
+  const recurring = findingsOf(ctx).length === 0 ? [] : recurrencesIn(note, ctx.fs.readText(`${root}/${REGISTER}`) ?? "", buildName(ctx));
+  const standing = recurring.flatMap((each) => ("check" in each && checkFile(each.check) !== RUNNER && ctx.fs.exists(`${root}/${checkFile(each.check)}`) ? [each] : []));
+  // The copy tells a new check, not the word of the note.
+  const created = [...new Set(standing.map(({ check }) => check).filter((id) => !ctx.fs.exists(`${checksCopy(ctx)}/${id}.mts`)))];
+  for (const id of created) claimed.add(checkFile(id));
+  const added = created.slice(0, MAX_NEW_CHECKS);
+  const over = created.slice(MAX_NEW_CHECKS);
+  const uncaught = (name: string, reason: string): void => void state.notes.push(`${CHECKS_NOTE}no check for a recurring problem | ${name} | ${reason}`);
+  // Noted now: after a red run the second return finds the file gone.
+  for (const { name, check } of standing.filter((each) => over.includes(each.check))) uncaught(name, `${check} taken back, a build adds at most ${MAX_NEW_CHECKS}`);
+
   // A ruling the tree contradicts is none.
-  const rulings = new Map([...rulingsIn(ctx.fs.readText(checksNote(ctx)) ?? "")].filter(([id, { kind }]) => ctx.fs.exists(`${root}/${checkFile(id)}`) === (kind !== "removed")));
+  const rulings = new Map([...rulingsIn(note)].filter(([id, { kind }]) => ctx.fs.exists(`${root}/${checkFile(id)}`) === (kind !== "removed")));
   const kindOf = (id: string): string | undefined => rulings.get(id)?.kind;
-  // A check it changed without ruling so, one it says it kept included, goes back before the run; so does the runner, which proves nothing once changed.
-  const settled = reports.filter(({ check }) => kindOf(check) === "corrected" || kindOf(check) === "removed").map(({ check }) => checkFile(check));
-  putBack([RUNNER, ...mine().filter((path) => path !== RUNNER && path.endsWith(".mts") && !settled.includes(path))]);
+  // A check it changed without ruling so, one it says it kept included, or added for no class that recurs goes back before the run; so does the runner, which proves nothing once changed.
+  const settled = [...reports.map(({ check }) => check).filter((id) => kindOf(id) === "corrected" || kindOf(id) === "removed"), ...added].map(checkFile);
+  const idle = reports.length === 0 && added.length === 0;
+  const unasked = mine().filter((path) => path !== RUNNER && (idle || (path.endsWith(".mts") && !settled.includes(path))));
+  // The note was written for the changed text: what is back proves nothing about a class, after a red run neither.
+  step.reverted = [...new Set([...(step.reverted ?? []), ...unasked.filter((path) => path.endsWith(".mts") && ctx.fs.exists(`${checksCopy(ctx)}/${path.slice(CHECKS_DIR.length + 1)}`))])];
+  putBack([RUNNER, ...unasked]);
 
   const run = runner.run(root);
   const failing = failingChecks(run.output);
   // A check kept although violated is no red result, nor is one that failed before the writer and is not its to rule on.
   const excused = [...reports.filter(({ check }) => kindOf(check) === "kept").map(({ check }) => check), ...step.failing.filter((id) => !reports.some(({ check }) => check === id))];
-  const proven = isProven(run, excused);
+  const proven = idle || isProven(run, excused);
   if (!proven && !step.red) {
     step.red = true;
     const log = `${ctx.dir}/checks-red.log`;
@@ -733,8 +780,17 @@ function checksEvent(ctx: Ctx, word: string, value: string): void {
     if (ruling === undefined || (!proven && ruling.kind !== "kept")) continue;
     report.ruling = ruling.kind === "kept" && failing.includes(report.check) ? { ...ruling, violated: true } : ruling;
   }
-  if (proven) {
-    const files = mine();
+  // A check that stands takes its class off the register: a new one kept, or one that was there, not put back, and catches it.
+  const reverted = (step.reverted ?? []).filter((path) => !settled.includes(path));
+  const takenBack = standing.filter(({ check }) => reverted.includes(checkFile(check)));
+  for (const { name, check } of takenBack) uncaught(name, `the change to ${check} taken back, a check that was there changes only when reported as outdated`);
+  const caught = proven ? standing.filter((each) => !over.includes(each.check) && !takenBack.includes(each)) : [];
+  for (const { name, check, known } of caught) {
+    state.notes.push(added.includes(check) ? `${CHECKS_NOTE}written for a recurring problem | ${check} | ${name} | old violations: ${known ?? "not stated"}` : `${CHECKS_NOTE}a recurring problem is already caught | ${check} | ${name}`);
+  }
+  for (const each of recurring) if ("refused" in each) uncaught(each.name, each.refused);
+  const files = [...new Set([...(proven ? mine() : []), ...register(ctx, caught.map(({ name }) => name))])];
+  if (files.length > 0) {
     const user = files.filter((path) => state.before.includes(path));
     if (user.length > 0) state.notes.push(`${CHECKS_NOTE}not committed, the user's file before the run | ${user.join(", ")}`);
     step.accepted = files.filter((path) => !state.before.includes(path));
@@ -771,7 +827,7 @@ function commitStep(ctx: Ctx): void {
   else sendCommit(ctx, paths);
 }
 
-/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work, and of the outcome with its prototype.html. No such file: the end. */
+/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work and the register, and of the outcome with its prototype.html. No such file: the end. */
 function commitWriters(ctx: Ctx): void {
   ctx.state.step = "commit";
   const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
@@ -851,6 +907,9 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
   if (state.step === "finalize") return finalizeEvent(ctx);
   if (state.step === "review") {
     const numbers = word === "FOUND" ? /^(\d+)\s+(\d+)$/.exec(value.trim()) : null;
+    // Kept now: the coder of the fix works on the file next.
+    const findings = reviewFindings(ctx.fs.readText(ctx.review)).filter(({ severity }) => severity !== "nit");
+    if (findings.length > 0) state.findings = withFindings(findingsOf(ctx), "review", findings.map(({ severity, file, problem }) => `- ${severity} | ${file} | ${problem}`));
     state.review = numbers === null ? "lost" : { count: Number(numbers[1]), notNit: Number(numbers[2]) };
     if (state.review !== "lost" && state.review.notNit > 0) {
       state.step = "fix";
