@@ -4,8 +4,8 @@
 
 ## Intent file, phases, sections
 
-- `### P<n> - <title>`, ` (built)`, `Phases:`, `Gaps of:`: `plan-writer`, `plan-reviewer`, `simple-reviewer`, `memory-writer`, `rules-writer`, `memory-editor`, `finalizer`, intent and simple-plan skills, `phase-dir.ts`, `plan-run.ts`, `plan-split.ts`, headers and `lib/` of `build.ts` and `simple.ts`.
-- `phases.md` has two writers: the intent skill in the Full flow, `simple.sh` in the Simple flow.
+- `### P<n> - <title>`, ` (built)`, `Phases:`: `plan-writer`, `plan-reviewer`, `simple-reviewer`, `memory-writer`, `rules-writer`, `memory-editor`, `finalizer`, intent and simple-plan skills, `phase-dir.ts`, `plan-run.ts`, `plan-split.ts`, headers and `lib/` of `build.ts` and `simple.ts`.
+- `phases.md` is made by the intent skill in the Full flow, by `simple.sh` in the Simple flow, and by the end of either build when there is none; that end also marks the phase and appends the supplementary one (`CLAUDE.build.md`).
 - `intent.md`, line `Understanding: <path>`, `intent:` of `spec-paths.sh`: intent, planner, simple-plan and implementor skills, `simple-reviewer`, `memory-editor`, `qa-writer`, `finalizer`, `plan-run.ts`, `build-run.ts`, `simple-phases.ts`, `direct-run.ts`, `understanding-run.ts`, headers of `plan.ts`, `build.ts`, `simple.ts`, `direct.ts` and `understanding.ts`.
 - `intent.md` is for a person: plain text, no enforced numbering (rejected: less readable in the issue). The plan holds the numbered, English record for the agents.
 - Requirements are written before the mapping, tasks after it: in one step no script could check that the map covers each `R`.

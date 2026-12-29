@@ -8,9 +8,10 @@
 - Review line `- Critical | <place> | <kind> | <what> | <fix>`, `- Minor |`: `task-reviewer`, `final-reviewer`, `final-tester`, `task-coder`, `build-findings.ts`, header.
 - Final review step: `final-reviewer` and `code-review` start in one printout, the step goes on after the last return, one `final-fix` coder gets the findings of both: `build-close.ts`, header, skill.
 - `proven: T<n>, T<m>` in the brief of `final-reviewer`, the tasks the proof skipped, and `notes: <work>/notes`, neither line without one; for them alone it checks that each paired test proves its `DoD` clause, leftovers, `Out of scope`, `Must not change`, `Decisions` and test quality: `provenLines` (`build-close.ts`), `final-reviewer`, header.
-- Outcome lines of that step, the findings indented under each: `- final review | <result>:` and `- code review | <result>:` once the `final-fix` coder returned (`fixed, not reviewed again`, `not fixed, stopped by the user`, `not fixed, the coder returned <word>`, `not fixed, disputed by the coder` with a `- dispute | <place> | <proof>` line for each `DISPUTE |` line of `task-coder`), `- code review | not fixed, nit:` for each `nit`: `build-close.ts`, header.
-- `SKILL: code-review | id: <id>` with one line of arguments, level first, then `REVIEW_KINDS` (`simple-review.ts`), never the plan, the spec or the mockup; returns `FOUND "<findings> <not nit>"` or `LOST`: `build-close.ts`, `printed` (`build-run.ts`), header, skill (words as in the Simple skill).
-- Review file of `code-review`, `- <severity> | <path>:<line> or - | <problem>`, shared with the Simple flow: `simple-review.ts` (`REVIEW_FORMAT`, `reviewFindings`), `build-close.ts`, `task-coder` (all but `nit` in `fix:`), header.
+- Outcome lines of that step, the findings indented under each: `- final review | <result>:` and `- code review | <result>:` once the `final-fix` coder returned (`fixed, not reviewed again`, `not fixed, stopped by the user`, `not fixed, the coder returned <word>`, `not fixed, disputed by the coder`, `not fixed, left by the coder`, with a `- dispute |` or `- unfixed |` line for each `DISPUTE |` or `UNFIXED |` line of the coder), `- code review | not fixed, pre_existing:` and `not fixed, nit:`: `build-close.ts`, `simple-run.ts`, `reviewNotes` (`simple-review.ts`), headers of `build.ts` and `simple.ts`.
+- `UNFIXED | <place> | <reason>`, `DISPUTE | <place> | <proof>`, matched to findings by place: `task-coder` (`notes:`), `simple-coder` (`report:`), `fixResults` (`simple-report.ts`), `build-close.ts`, `simple-run.ts`, both headers. A finding neither names counts as fixed.
+- `SKILL: code-review | id: <id>` with one line of arguments, level first, then `REVIEW_KINDS` (`simple-review.ts`), never the plan, the spec or the mockup; returns `FOUND "<findings> <important>"` or `LOST`: `build-close.ts`, `printed` (`build-run.ts`), header, skill (words as in the Simple skill).
+- Review file of `code-review`, `- <severity> | <path>:<line> or - | <problem>`, shared with the Simple flow: `simple-review.ts` (`REVIEW_FORMAT`, `reviewFindings`), `build-close.ts`, `task-coder` (only `important` in `fix:`), header.
 - `spec:` in the bodies and briefs of the close: `<work>/plan.md`, the same file as `plan:`; for a plan with a `Spec:` line its `spec.md` (`ctx.spec`, `build-run.ts`). Kept as a label because extensions in users' repositories read it. `end` leaves the plan as `plan.md` beside `intent.md`: `build-close.ts`, header, the close agents, `memory-editor`, extension template.
 - A false `Assumed` fact, `DECISION | assumed: <fact> | <what was built>`: `task-coder`, `task-reviewer`, `final-reviewer`.
 - `DECISION |`: `task-coder`, `memory-writer`, `decisionsOf` (`build-state.ts`), header.
@@ -31,6 +32,13 @@
 - Its changes are undone from a copy under `.temp/viber/<name>/`, not from HEAD: HEAD lacks the user's uncommitted checks.
 - The rule file of a check it settles, `.claude/rules/viber/check-<id>.md`, is claimed, put back, undone and committed with the check, and a mismatch `check <id> fails: <what>` is red like a failing check: `check-writer`, `mismatches`, `checkIdOf`, `saveChecks` (`scripts/lib/checks.ts`), `Runner` (`ports.ts`), its adapter and `fakeRunner`, `checksEvent` (`build-close.ts`), header, README. Its shape is listed in `CLAUDE.memory.md`.
 - Whether a failure is old is the coder's judgement, not a proof: "in doubt it is new" is the only guard, keep it.
+
+## Supplementary phase
+
+- `### P<n> - Fix what the builds left unresolved`, line `- <kind> | <detail> | from <P dir>`, its kinds: `scripts/lib/unresolved-phase.ts`, `unresolved` of `build-close.ts` and of `simple-run.ts`, headers of `build.ts` and `simple.ts`, `intent/references/next-phase.md`, README.
+- Found by title, never by number: the planner's split renumbers phases.
+- The run's phase is marked built first, then the problems are appended: else the build of a supplementary phase would add to the phase it just built.
+- Never in it: `Minor`, `pre_existing`, `nit`, disputed findings, judged failures. A review always finds something, the change would never end.
 
 ## Final test run
 
