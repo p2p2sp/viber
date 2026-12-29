@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 2850" width="1640" height="2850" role="img" aria-labelledby="svgTitle svgDesc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 2962" width="1640" height="2962" role="img" aria-labelledby="svgTitle svgDesc">
   <title id="svgTitle">viber - from an idea to committed code</title>
-  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis. The interview ends in one of three paths. The full path writes a spec with the spec-writer and spec-reviewer agents, then a plan with two plan-mapper agents, the plan-writer and the plan-reviewer, and stops at the gate where you approve the plan. The short path writes a short plan, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the memory and rules writers. The direct path builds in the same session through implementor. The short and the direct path leave the change uncommitted. After the full path's gate, spec-implementor relays between a script and the agents: task-coder, task-reviewer and one commit per task, tasks in parallel where they share no file, a task past its fix rounds held while the rest goes on. The build closes with the final review, the final test run, the memory, rules and QA writers together, the project's own extension agents, the finalizer and the close of the run in its phase directory, followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
+  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis. The interview ends in one of three paths. The full path writes a spec with the spec-writer and spec-reviewer agents, then a plan with two plan-mapper agents, the plan-writer and the plan-reviewer, and stops at the gate where you approve the plan. The short path writes a short plan, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the memory and rules writers and the check-writer. The direct path builds in the same session through implementor. The short and the direct path leave the change uncommitted. After the full path's gate, spec-implementor relays between a script and the agents: task-coder, task-reviewer and one commit per task, tasks in parallel where they share no file, a task past its fix rounds held while the rest goes on. The build closes with the final review, the final test run with all checks and the lint of the changed files, the memory, rules and QA writers together, the check-writer, the project's own extension agents, the finalizer and the close of the run in its phase directory, followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
 
   <style>
     :root {
@@ -75,7 +75,7 @@
     <marker id="ar-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a"/></marker>
   </defs>
 
-  <rect x="0" y="0" width="1640" height="2850" fill="var(--bg)"/>
+  <rect x="0" y="0" width="1640" height="2962" fill="var(--bg)"/>
 
   <!-- ============ HEADER + LEGEND ============ -->
   <text x="40" y="42" class="kicker">VIBER</text>
@@ -270,7 +270,7 @@
   <text x="1194" y="986" class="desc">agent each, then one final test run.</text>
   <text x="1194" y="1004" class="desc">A code review follows, its findings fixed once.</text>
   <text x="1194" y="1028" class="desc-s">a failed stage is tried once more, then the run stops</text>
-  <text x="1194" y="1046" class="desc-s">then the memory and rules writers update the project</text>
+  <text x="1194" y="1046" class="desc-s">then the memory, rules and check writers update the project</text>
 
   <path d="M1385 1062 L1385 1106" class="link l-b" marker-end="url(#ar-b)"/>
   <path d="M1385 1062 L1385 1106" class="flow l-b"/>
@@ -378,7 +378,7 @@
   <rect x="1002" y="2178" width="58" height="16" rx="8" class="badge"/>
   <text x="1031" y="2190" class="badge-t" text-anchor="middle">agent</text>
   <text x="584" y="2198" class="mono-t">final-tester</text>
-  <text x="584" y="2220" class="desc">Runs your build, then each Verify command of the plan, once.</text>
+  <text x="584" y="2220" class="desc">Runs your build, each Verify command, all checks, then the lint.</text>
   <text x="584" y="2240" class="desc-s">a failure goes to a repair coder, at most 2 rounds</text>
 
   <path d="M820 2254 L820 2280" class="link l-n"/>
@@ -420,45 +420,57 @@
   <path d="M820 2424 L820 2474" class="link l-n" marker-end="url(#ar-n)"/>
   <path d="M820 2424 L820 2474" class="flow l-n"/>
 
-  <rect x="560" y="2478" width="520" height="106" rx="10" class="node agent"/>
+  <rect x="560" y="2478" width="520" height="86" rx="10" class="node agent"/>
   <rect x="936" y="2488" width="58" height="16" rx="8" class="badge-opt"/>
   <text x="965" y="2500" class="badge-o" text-anchor="middle">optional</text>
   <rect x="1002" y="2488" width="58" height="16" rx="8" class="badge"/>
   <text x="1031" y="2500" class="badge-t" text-anchor="middle">agent</text>
-  <text x="584" y="2508" class="mono-t">your extensions</text>
-  <text x="584" y="2532" class="desc">Your own agents from .claude/agents/, run in the listed order.</text>
-  <text x="584" y="2552" class="desc-s">one commit per agent · /extension writes one and registers it</text>
-  <text x="584" y="2572" class="desc-s"><tspan class="sw">build.extensions</tspan> not empty</text>
+  <text x="584" y="2508" class="mono-t">check-writer</text>
+  <text x="584" y="2532" class="desc">Settles outdated checks, writes one for a recurring problem.</text>
+  <text x="584" y="2552" class="desc-s">only with the runner installed · <tspan class="sw">build.checks</tspan> false: skipped</text>
 
-  <path d="M820 2584 L820 2610" class="link l-n" marker-end="url(#ar-n)"/>
-  <path d="M820 2584 L820 2610" class="flow l-n"/>
+  <path d="M820 2564 L820 2586" class="link l-n" marker-end="url(#ar-n)"/>
+  <path d="M820 2564 L820 2586" class="flow l-n"/>
 
-  <rect x="560" y="2614" width="520" height="86" rx="10" class="node agent"/>
-  <rect x="1002" y="2624" width="58" height="16" rx="8" class="badge"/>
-  <text x="1031" y="2636" class="badge-t" text-anchor="middle">agent</text>
-  <text x="584" y="2644" class="mono-t">finalizer</text>
-  <text x="584" y="2666" class="desc">Writes the summary on top of the run's outcome:</text>
-  <text x="584" y="2686" class="desc-s">delivered, not delivered, spec drift, what is next for you</text>
+  <rect x="560" y="2590" width="520" height="106" rx="10" class="node agent"/>
+  <rect x="936" y="2600" width="58" height="16" rx="8" class="badge-opt"/>
+  <text x="965" y="2612" class="badge-o" text-anchor="middle">optional</text>
+  <rect x="1002" y="2600" width="58" height="16" rx="8" class="badge"/>
+  <text x="1031" y="2612" class="badge-t" text-anchor="middle">agent</text>
+  <text x="584" y="2620" class="mono-t">your extensions</text>
+  <text x="584" y="2644" class="desc">Your own agents from .claude/agents/, run in the listed order.</text>
+  <text x="584" y="2664" class="desc-s">one commit per agent · /extension writes one and registers it</text>
+  <text x="584" y="2684" class="desc-s"><tspan class="sw">build.extensions</tspan> not empty</text>
 
-  <path d="M820 2700 L820 2726" class="link l-o" marker-end="url(#ar-o)"/>
-  <path d="M820 2700 L820 2726" class="flow l-o"/>
+  <path d="M820 2696 L820 2722" class="link l-n" marker-end="url(#ar-n)"/>
+  <path d="M820 2696 L820 2722" class="flow l-n"/>
 
-  <rect x="560" y="2730" width="520" height="80" rx="10" class="done"/>
-  <text x="820" y="2754" class="ok-t" text-anchor="middle">close - the finished run, in one commit</text>
-  <text x="820" y="2774" class="desc-s" text-anchor="middle">keeps the spec, the outcome, the mockup and the QA documents</text>
-  <text x="820" y="2796" class="mono" text-anchor="middle">work/ removed · docs/specs/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/ stays</text>
+  <rect x="560" y="2726" width="520" height="86" rx="10" class="node agent"/>
+  <rect x="1002" y="2736" width="58" height="16" rx="8" class="badge"/>
+  <text x="1031" y="2748" class="badge-t" text-anchor="middle">agent</text>
+  <text x="584" y="2756" class="mono-t">finalizer</text>
+  <text x="584" y="2778" class="desc">Writes the summary on top of the run's outcome:</text>
+  <text x="584" y="2798" class="desc-s">delivered, not delivered, spec drift, what is next for you</text>
+
+  <path d="M820 2812 L820 2838" class="link l-o" marker-end="url(#ar-o)"/>
+  <path d="M820 2812 L820 2838" class="flow l-o"/>
+
+  <rect x="560" y="2842" width="520" height="80" rx="10" class="done"/>
+  <text x="820" y="2866" class="ok-t" text-anchor="middle">close - the finished run, in one commit</text>
+  <text x="820" y="2886" class="desc-s" text-anchor="middle">keeps the spec, the outcome, the mockup and the QA documents</text>
+  <text x="820" y="2908" class="mono" text-anchor="middle">work/ removed · docs/specs/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/ stays</text>
 
   <!-- ============ E2E ============ -->
-  <path d="M1560 2367 L1566 2367 Q1584 2367 1584 2385 L1584 2610" class="link l-n" marker-end="url(#ar-n)"/>
-  <path d="M1560 2367 L1566 2367 Q1584 2367 1584 2385 L1584 2610" class="flow l-n"/>
-  <text x="1572" y="2600" class="lbl" text-anchor="end">later, when you want them automated</text>
+  <path d="M1560 2367 L1566 2367 Q1584 2367 1584 2385 L1584 2722" class="link l-n" marker-end="url(#ar-n)"/>
+  <path d="M1560 2367 L1566 2367 Q1584 2367 1584 2385 L1584 2722" class="flow l-n"/>
+  <text x="1572" y="2712" class="lbl" text-anchor="end">later, when you want them automated</text>
 
-  <rect x="1160" y="2614" width="440" height="106" rx="10" class="node"/>
-  <rect x="1160" y="2614" width="4" height="106" rx="2" fill="var(--ok)"/>
-  <rect x="1522" y="2624" width="58" height="16" rx="8" class="badge"/>
-  <text x="1551" y="2636" class="badge-t" text-anchor="middle">skill</text>
-  <text x="1184" y="2644" class="mono-t">/e2e</text>
-  <text x="1184" y="2668" class="desc">Turns the QA scenarios into Playwright tests,</text>
-  <text x="1184" y="2686" class="desc">one scenario at a time.</text>
-  <text x="1184" y="2708" class="desc-s">a test counts only once it runs green · left uncommitted</text>
+  <rect x="1160" y="2726" width="440" height="106" rx="10" class="node"/>
+  <rect x="1160" y="2726" width="4" height="106" rx="2" fill="var(--ok)"/>
+  <rect x="1522" y="2736" width="58" height="16" rx="8" class="badge"/>
+  <text x="1551" y="2748" class="badge-t" text-anchor="middle">skill</text>
+  <text x="1184" y="2756" class="mono-t">/e2e</text>
+  <text x="1184" y="2780" class="desc">Turns the QA scenarios into Playwright tests,</text>
+  <text x="1184" y="2798" class="desc">one scenario at a time.</text>
+  <text x="1184" y="2820" class="desc-s">a test counts only once it runs green · left uncommitted</text>
 </svg>
