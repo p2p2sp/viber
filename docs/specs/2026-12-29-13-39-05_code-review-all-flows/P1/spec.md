@@ -26,9 +26,10 @@ The maintainer and users of the viber plugin get an uneven search for bugs from 
 - R12: In the Full flow the coder records in the task's notes file a pair `DoD.<k> -> <test name>` for each `DoD` clause proven by a test.
 - R13: The script skips `task-reviewer` for a task when all of these proofs hold and R15 does not apply. [CHANGED - was: every task but `TDD: none (no-runtime)` is reviewed]
   - R13.1: every `DoD` clause not ending in ` (no test)` has a pair of R12
-  - R13.2: the test name of each pair stands in a test file of the task's diff and in the task's red log
+  - R13.2: the test name of each pair stands whole in a test file of the task's diff, and the task's red log reports that test as failed and never as passed; a log the script cannot read so is no proof [CHANGED after the build's code review - was: the name stands in the red log]
   - R13.3: that red log ends with an `exit=` code other than 0
   - R13.4: the last `Verify` log of the coder ends with `exit=0`
+  - R13.5: the task's `Verify` declares the result `all tests pass` [ADDED after the build's code review]
 - R14: A task with any proof of R13 missing is reviewed as today, a `TDD: optional` task with no red log included.
 - R15: A task is reviewed despite full proof when it has at least one of these.
   - R15.1: a `UI:` line

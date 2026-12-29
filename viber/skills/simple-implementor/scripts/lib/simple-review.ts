@@ -13,6 +13,9 @@
 export const REVIEW_FORMAT =
   "one line for each finding as `- <severity> | <path>:<line> | <problem>`, <severity> one of important, pre_existing or nit, <path> repo-relative, `-` in place of <path>:<line> when no one file holds it, <problem> what is wrong and the fix, any further line of the finding indented under it";
 
+/** The flags after the level: without them the review leaves out the findings of these two severities on newer models. */
+export const REVIEW_KINDS = "--include-pre-existing --include-nits";
+
 export interface ReviewFinding {
   /** `nit`: not fixed. */
   severity: "important" | "pre_existing" | "nit";
@@ -36,3 +39,7 @@ export function reviewFindings(text: string | null): ReviewFinding[] {
   }
   return out;
 }
+
+/** The top-level list lines off the format, which `reviewFindings` drops. */
+export const malformedLines = (text: string | null): string[] =>
+  (text ?? "").split(/\r?\n/).filter((line) => /^(?:[-*]|\d+[.)])\s+\S/.test(line) && reviewFindings(line).length === 0);

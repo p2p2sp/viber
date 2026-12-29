@@ -373,12 +373,13 @@ describe("a task its tests may prove", () => {
     clause?: string;
     /** Added to the task file: a section of the cut. */
     section?: string;
+    verifies?: string;
   }
 
   /** T1 with two clauses, its first coder in flight. */
-  function sent({ tdd = "required", tests = "unit", lines = "", clause = "it rejects a blank (R2)", section = "" }: Setup = {}) {
+  function sent({ tdd = "required", tests = "unit", lines = "", clause = "it rejects a blank (R2)", section = "", verifies = "true => all tests pass" }: Setup = {}) {
     const plan = parsePlan(
-      `# T\n\n## Tasks\n\n### T1 - task 1\nDelivers: x\nCovers: R1\nFiles: src/a.ts, ${TEST}\nBlocked-by: none\nTDD: ${tdd}\nTests: ${tests}\nSeam: add | ${TEST}\n${lines}DoD:\n- it adds (R1)\n- ${clause}\nVerify: true\n`,
+      `# T\n\n## Tasks\n\n### T1 - task 1\nDelivers: x\nCovers: R1\nFiles: src/a.ts, ${TEST}\nBlocked-by: none\nTDD: ${tdd}\nTests: ${tests}\nSeam: add | ${TEST}\n${lines}DoD:\n- it adds (R1)\n- ${clause}\nVerify: ${verifies}\n`,
     );
     const ctx = fakeCtx({ fs: fakeFs({ "/r/src/a.ts": "a", [`/r/${TEST}`]: 'it("adds two numbers")\nit("rejects a blank")\n' }), git: fakeGit(["src/a.ts", TEST]) });
     ctx.tasks = plan.tasks;
@@ -430,12 +431,13 @@ describe("a task its tests may prove", () => {
 
   const missing: Array<[string, string, (ctx: Run) => void]> = [
     ["a clause has no pair", "no test named for DoD.2", (ctx) => ctx.fs.writeText(file(ctx, "notes/T1.md"), "DoD.1 -> adds two numbers\n")],
-    ["a test name is only part of a longer one in the test file", "the test of DoD.2 is in no test file of the diff", (ctx) => ctx.fs.writeText(`/r/${TEST}`, "adds two numbers, rejects a blanket")],
+    ["a test name is only part of a longer one in the test file", "the test of DoD.2 is in no test file of the diff", (ctx) => ctx.fs.writeText(`/r/${TEST}`, 'it("adds two numbers")\nit("rejects a blanket")')],
     ["the test file does not differ from HEAD", "the test of DoD.1 is in no test file of the diff", (ctx) => void (ctx.git.dirtyPaths = ["src/a.ts"])],
-    ["a second test of a clause is not in the red log", "the test of DoD.2 is not in the red log", (ctx) => {
-      ctx.fs.writeText(`/r/${TEST}`, "adds two numbers, rejects a blank, rejects a tab");
+    ["a second test of a clause is not in the red log", "the red log does not show the test of DoD.2 failing", (ctx) => {
+      ctx.fs.writeText(`/r/${TEST}`, 'it("adds two numbers")\nit("rejects a blank")\nit("rejects a tab")');
       ctx.fs.writeText(file(ctx, "notes/T1.md"), "DoD.1 -> adds two numbers\nDoD.2 -> rejects a blank\nDoD.2 -> rejects a tab\n");
     }],
+    ["a test passed in the red run", "the red log does not show the test of DoD.2 failing", (ctx) => ctx.fs.writeText(file(ctx, "blocked/T1.md.red.log"), RED.replace("✖ rejects", "✔ rejects"))],
     ["there is no red log", "no red log", (ctx) => ctx.fs.remove(file(ctx, "blocked/T1.md.red.log"))],
     ["the red run passed", "the red run did not fail", (ctx) => ctx.fs.writeText(file(ctx, "blocked/T1.md.red.log"), RED.replace("exit=1", "exit=0"))],
     ["the red log has no exit line", "the red log has no exit code", (ctx) => ctx.fs.writeText(file(ctx, "blocked/T1.md.red.log"), RED.replace("exit=1\n", ""))],
@@ -469,6 +471,15 @@ describe("a task its tests may prove", () => {
       prove(ctx);
       done(ctx);
       assertSent(ctx, why);
+    });
+  }
+
+  for (const verifies of ["grep -c old src/a.ts => 0", "true"]) {
+    it(`is reviewed when its Verify is ${verifies}, a result no exit code proves`, () => {
+      const ctx = sent({ verifies });
+      prove(ctx);
+      done(ctx);
+      assertSent(ctx, "the Verify result is not `all tests pass`");
     });
   }
 

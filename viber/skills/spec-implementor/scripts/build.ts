@@ -460,13 +460,18 @@
  *                       review, `proven: true` in its state, when all hold:
  *                       every `DoD` clause has a line `DoD.<k> -> <test name>`
  *                       in <work>/notes/T<n>.md; the name of each such line
- *                       stands in a test file of `Seam` that differs from HEAD
- *                       and in the red log <work>/blocked/T<n>.md.red.log;
+ *                       stands, as a whole string or as a function, in a test
+ *                       file of `Seam` that differs from HEAD; the red log
+ *                       <work>/blocked/T<n>.md.red.log reports that test, by
+ *                       its whole title, as failed and never as passed (the
+ *                       result lines of the runners build-proof.ts knows, any
+ *                       other form is no proof);
  *                       that log ends with an `exit=` code other than 0; the
  *                       last `Verify` log, the highest <k> of
  *                       <work>/blocked/T<n>.md.<k>.log, ends with `exit=0`
  *                       (these logs are removed on each dispatch of the coder,
- *                       the red log never). Reviewed despite the proof: a
+ *                       the red log never); `Verify` declares `=> all tests
+ *                       pass`, any other result needing a reader. Reviewed despite the proof: a
  *                       `UI:` or `Hard:` line, a `## Mockup` or `## Contracts`
  *                       section in its task file, `Tests: integration`, a
  *                       clause ending in ` (no test)`, `TDD: none (refactor |
@@ -506,7 +511,9 @@
  *                       `Must not change`, `Decisions` and the quality of the
  *                       tests. Plain bugs are left to `code-review`.
  *                       The line of `code-review` is the level
- *                       `high`, the whole diff from `base` to HEAD without
+ *                       `high`, `--include-pre-existing --include-nits`
+ *                       (`REVIEW_KINDS`: newer models leave both kinds out
+ *                       without them), the whole diff from `base` to HEAD without
  *                       <spec dir> and the phases file, the result file
  *                       <work>/review/code-review.md and its format, shared
  *                       with the Simple flow (`REVIEW_FORMAT` of
@@ -519,7 +526,12 @@
  *                       review with no result is not sent again and leaves the
  *                       findings of the other: `- final review | returned no
  *                       report`, `- code review | returned no result` (no
- *                       finding to read and no `FOUND` with 0 not nit). A run
+ *                       finding to read and no `FOUND` with 0 not nit).
+ *                       Numbers of `FOUND` that differ from the findings read
+ *                       leave `- code review | returned <n> findings, <m> not
+ *                       nit; its file holds <n> readable, <m> not nit`, each
+ *                       list line off the format `- code review | malformed |
+ *                       <line>`. A run
  *                       resumed in the step or its fix starts both afresh, the
  *                       notes of the earlier try dropped. (The
  *                       findings are fixed once, not reviewed again; a
@@ -528,7 +540,12 @@
  *                       <result>:` and `- code review | <result>:`, <result>
  *                       `fixed, not reviewed again` on `DONE`, `not fixed,
  *                       stopped by the user` on `STOPPED`, else `not fixed, the
- *                       coder returned <word>`; any word but `DONE` commits
+ *                       coder returned <word>`; on `DONE` a finding whose
+ *                       place a `DISPUTE | <place> | <proof>` line of
+ *                       notes/final-fix.md names stands under `not fixed,
+ *                       disputed by the coder` and leaves the register, and
+ *                       each such line is noted as `- dispute | <place> |
+ *                       <proof>`; any word but `DONE` commits
  *                       nothing, and the tests follow; each `nit` stands under
  *                       `- code review | not fixed, nit:`, with no fix coder
  *                       too; the

@@ -8,6 +8,7 @@ import { fileEntries, globRegex, isIntegration, modelOf, ownedFiles } from "../.
 import { specSections, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
+import { failedIn, standsIn } from "./build-proof.ts";
 import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, runOf, under, type Ctx } from "./build-state.ts";
 
 // Agents at once: past it their returns pile up in the one context that routes them.
@@ -40,12 +41,8 @@ function exitOf(log: string): number | null {
   return code === undefined ? null : Number(code);
 }
 
-/** True when the text holds the test name as a whole: `adds` does not stand in `address`. */
-function holdsName(text: string, name: string): boolean {
-  const word = "[\\p{L}\\p{N}_]";
-  const literal = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<!${word})${literal}(?!${word})`, "u").test(text);
-}
+/** True when a passing exit code is all the task's `Verify` declares: any other result needs a reader. */
+const provenByExit = (task: Task): boolean => /=> all tests pass\.?$/i.test(task.fields.get("Verify")?.value.trim() ?? "");
 
 /** The `DoD.<k> -> <test name>` pairs of a notes text. */
 const pairsIn = (text: string): Array<{ clause: number; test: string }> =>
@@ -81,15 +78,16 @@ function missingProof(ctx: Ctx, task: Task): string | null {
   const seam = new Set((task.fields.get("Seam")?.value.split("|")[1] ?? "").replace(/\s+\([^()]*\)(?=\s*(,|$))/g, "").split(",").map((path) => path.trim().replace(/^\.\//, "")));
   const tests = ctx.git.dirty(ctx.root, taskPaths(ctx, task)).filter((path) => seam.has(path)).map((path) => ctx.fs.readText(`${ctx.root}/${path}`) ?? "");
   for (const { clause, test } of pairs) {
-    if (!tests.some((text) => holdsName(text, test))) return `the test of DoD.${clause} is in no test file of the diff`;
-    if (!holdsName(red, test)) return `the test of DoD.${clause} is not in the red log`;
+    if (!tests.some((text) => standsIn(text, test))) return `the test of DoD.${clause} is in no test file of the diff`;
+    if (!failedIn(red, test)) return `the red log does not show the test of DoD.${clause} failing`;
   }
   const failed = exitOf(red);
   if (failed === null) return "the red log has no exit code";
   if (failed === 0) return "the red run did not fail";
   const last = LOG_NUMBERS.map((n) => ctx.fs.readText(verifyLog(ctx, task, n))).findLast((log) => log !== null) ?? null;
   if (last === null) return "no Verify log";
-  return exitOf(last) === 0 ? null : "the last Verify run did not pass";
+  if (exitOf(last) !== 0) return "the last Verify run did not pass";
+  return provenByExit(task) ? null : "the Verify result is not `all tests pass`";
 }
 
 /** The `red:` line of a `TDD: required` task: the log of its coder's red run (`references/tdd.md`), which its reviewer reads. None on `optional`: the coder may write its tests after the code. */

@@ -19,7 +19,7 @@ import { readFiles, restoreCoderChecks, withoutChecks } from "./build-tasks.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { MEMORY_LIMIT, RULES_LIMIT, growthOf, writerPaths } from "./build-growth.ts";
 import { VIBER_DIR, matchingRules } from "./build-rules.ts";
-import { REVIEW_FORMAT, reviewFindings } from "../../../simple-implementor/scripts/lib/simple-review.ts";
+import { malformedLines, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings } from "../../../simple-implementor/scripts/lib/simple-review.ts";
 import { buildOwn, commitRun, decisionsOf, endLeftLines, GAPS_LINE, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, testLines, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
@@ -53,6 +53,13 @@ const isSettled = (ctx: Ctx, finding: string): boolean => isJudged(finding, ctx.
 /** True for a finding of the code review in `close.found`: its severity tells it from a Critical one of the final reviewer. */
 const isCodeReview = (finding: string): boolean => /^- (?:important|pre_existing) \|/.test(finding);
 
+/** The place a finding or a `DISPUTE` line names: its second field, without backticks. */
+const placeOf = (line: string): string => (line.split("|")[1] ?? "").replace(/`/g, "").trim();
+
+/** The `DISPUTE | <place> | <proof>` lines of the final fix coder: findings it proved wrong and left alone. */
+const disputesOf = (ctx: Ctx): string[] =>
+  (ctx.fs.readText(`${ctx.work}/notes/final-fix.md`) ?? "").split(/\r?\n/).flatMap((line) => /^\s*(?:-\s*)?(DISPUTE\s*\|.*\S)/.exec(line)?.[1] ?? []);
+
 const note = (ctx: Ctx, ...lines: string[]): void => void ctx.state.close.notes.push(...lines);
 
 /** Thrown when git cannot read the changes from base, its message the base: build-run.ts refuses the call, which writes no state. */
@@ -83,7 +90,7 @@ function send(ctx: Ctx, agent: string, name: string, lines: string[], model = ""
 function sendCodeReview(ctx: Ctx): void {
   const own = [inRepo(ctx) ? `${rel(ctx, ctx.specDir)}/` : null, phasesRel(ctx)].filter((path) => path !== null);
   const except = own.length === 0 ? "" : `, leaving out ${own.join(" and ")}`;
-  const line = `${REVIEW_LEVEL} review the whole diff that git diff ${ctx.state.base} HEAD prints${except}, write the result to one markdown file at ${ctx.work}/${CODE_REVIEW}, ${REVIEW_FORMAT}, and return only the number of findings and the number of them that are not nit`;
+  const line = `${REVIEW_LEVEL} ${REVIEW_KINDS} review the whole diff that git diff ${ctx.state.base} HEAD prints${except}, write the result to one markdown file at ${ctx.work}/${CODE_REVIEW}, ${REVIEW_FORMAT}, and return only the number of findings and the number of them that are not nit`;
   ctx.out.push({ kind: "skill", agent: "code-review", id: awaited(ctx, "code-review"), model: "", lines: [line] });
 }
 
@@ -447,8 +454,15 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
     // One fix and no second review: the findings stay in the outcome either way.
     // `STOPPED` (the user stopped the coder) is worded on its own and, like any word but `DONE`, commits nothing.
     const outcome = word === "DONE" ? "fixed, not reviewed again" : word === "STOPPED" ? "not fixed, stopped by the user" : `not fixed, the coder returned ${word}`;
-    for (const [review, findings] of [["final", close.found.filter((each) => !isCodeReview(each))], ["code", close.found.filter(isCodeReview)]] as const)
-      if (findings.length > 0) note(ctx, `- ${review} review | ${outcome}:`, ...findings.flatMap((finding) => under(finding)));
+    // A finding the coder proved wrong is not fixed, and no problem for the register either.
+    const disputes = word === "DONE" ? disputesOf(ctx) : [];
+    const disputed = close.found.filter((each) => disputes.some((line) => placeOf(line) === placeOf(each)));
+    const left = close.found.filter((each) => !disputed.includes(each));
+    for (const [result, all] of [[outcome, left], ["not fixed, disputed by the coder", disputed]] as const)
+      for (const [review, findings] of [["final", all.filter((each) => !isCodeReview(each))], ["code", all.filter(isCodeReview)]] as const)
+        if (findings.length > 0) note(ctx, `- ${review} review | ${result}:`, ...findings.flatMap((finding) => under(finding)));
+    note(ctx, ...disputes.map((line) => `- dispute | ${line.slice(line.indexOf("|") + 1).trim()}`));
+    if (disputed.length > 0) ctx.state.findings = (ctx.state.findings ?? []).filter((each) => each.review !== "final" || !disputed.includes(each.text));
     close.found = [];
     note(ctx, ...decisionsOf(ctx, "notes/final-fix.md", close.notes));
     if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", CODE_REVIEW, "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, fresh(ctx, "final-fix"));
@@ -565,13 +579,19 @@ function finalReviewEvent(ctx: Ctx, word: string): void {
 
 /** The return of the code review, `FOUND` with `<findings> <not nit>` or `LOST`: its findings but `nit` go to the fix and the register, each `nit` to the outcome as not fixed. The file decides, the word only helps. */
 function codeReviewEvent(ctx: Ctx, word: string, value: string): void {
-  const found = reviewFindings(ctx.fs.readText(`${ctx.work}/${CODE_REVIEW}`));
+  const report = ctx.fs.readText(`${ctx.work}/${CODE_REVIEW}`);
+  const found = reviewFindings(report);
   // No readable finding is a result only when the review itself says there is nothing to fix.
   if (found.length === 0 && !(word === "FOUND" && /^\d+\s+0$/.test(value.trim()))) note(ctx, "- code review | returned no result");
   const texts = (nit: boolean): string[] => found.filter(({ severity }) => (severity === "nit") === nit).map(({ severity, file, problem }) => `- ${severity} | ${file} | ${problem}`);
   const nits = texts(true);
   if (nits.length > 0) note(ctx, "- code review | not fixed, nit:", ...nits.flatMap((finding) => under(finding)));
   const toFix = texts(false);
+  // What the file holds off the format, or not at all, reaches no fix: the outcome says so.
+  const told = /^(\d+)\s+(\d+)$/.exec(value.trim());
+  if (told !== null && (Number(told[1]) !== found.length || Number(told[2]) !== toFix.length) && (found.length > 0 || told[2] === "0"))
+    note(ctx, `- code review | returned ${told[1]} findings, ${told[2]} not nit; its file holds ${found.length} readable, ${toFix.length} not nit`);
+  note(ctx, ...malformedLines(report).map((line) => `- code review | malformed | ${line.replace(/^(?:[-*]|\d+[.)])\s+/, "")}`));
   ctx.state.close.found.push(...toFix);
   keepFindings(ctx, "final", toFix);
 }

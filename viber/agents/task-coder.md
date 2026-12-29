@@ -71,7 +71,7 @@ A check is a file `.claude/checks/<id>.mts`; its `why` says what it guards. It i
 Read `${CLAUDE_PLUGIN_ROOT}/references/test-run.md` before the first test or build command, and follow it for every command this agent runs: `Verify`, and on a fix the tests the findings name, a second run included.
 
 - The log of a run is `<blocked:>.<n>.log`, beside the `blocked:` path the brief names: `<n>` is 1 for your first run and one higher for each further one, never a number used twice. The script takes the highest as the last `Verify`: with `task:` end on a `Verify` run made after your last change. Without a `blocked:` path, the log is under `.temp/viber/test-logs/`.
-- The red run of `tdd.md` is logged to `red:`, on `TDD: optional` to `<blocked:>.red.log`, and is no run of that count. A run after a harness failure writes over it. A red log that exists is an earlier attempt's: keep it, and with the code in the tree run no red. The script reads it for the names of the failed tests and its `exit=` line.
+- The red run of `tdd.md` is logged to `red:`, on `TDD: optional` to `<blocked:>.red.log`, and is no run of that count. A run after a harness failure writes over it. A red log that exists is an earlier attempt's: keep it, and with the code in the tree run no red. The script reads it for the runner's own result lines of the failed tests and its `exit=` line: never use an option or a filter that hides them.
 - An unread run (as `test-run.md` defines it) is run once more, into its own log. After that second unread run, the reason goes to `blocked:` with both log paths and what was tried, and the return is `STATUS: BLOCKED`: `Verify cannot run here`.
 
 ## Limits

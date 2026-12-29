@@ -11,7 +11,7 @@ color: purple
 
 Gate the work of one task. Read the `task:` file whole, then the `diff:` file: the task's work against the last commit. The task file is the definition you gate against. A file changed outside that diff is another coder's work in progress: never judge it.
 
-Not every task reaches you. The script commits without a review a `TDD: none (no-runtime)` task and one its tests prove: every clause paired with a test, that test in the red log, the last `Verify` green. You get the tasks missing a proof, and whatever the proof those with a `UI:` or `Hard:` line, a `## Mockup` or `## Contracts` section, `Tests: integration`, a ` (no test)` clause or another `TDD: none (...)`, and each task again after a fix of your `Critical` findings.
+Not every task reaches you. The script commits without a review a `TDD: none (no-runtime)` task and one its tests prove: every clause paired with a test, that test failed in the red log, the last `Verify` green. You get the tasks missing a proof, and whatever the proof those with a `UI:` or `Hard:` line, a `## Mockup` or `## Contracts` section, `Tests: integration`, a ` (no test)` clause or another `TDD: none (...)`, and each task again after a fix of your `Critical` findings.
 
 The only file you write is `report:`. Never edit the code. Git is read-only: `status`, `diff`, `log`, `show`.
 

@@ -770,7 +770,7 @@ describe("final review and code review together", () => {
     assert.deepEqual(sent.map((block) => [block.kind, block.agent]), [[undefined, "viber:final-reviewer"], ["skill", "code-review"]]);
     assert.equal(sent[1].lines.length, 1);
     const [line] = sent[1].lines;
-    assert.match(line, /^high .*git diff base000 HEAD /);
+    assert.match(line, /^high --include-pre-existing --include-nits review .*git diff base000 HEAD /);
     assert.ok(line.includes(CODE) && line.includes("`- <severity> | <path>:<line> | <problem>`"));
     // The run directory holds the spec and the mockup, committed since base.
     assert.match(line, /leaving out docs\/specs\/run1\/P1\//);
@@ -861,6 +861,37 @@ describe("final review and code review together", () => {
       ]);
     });
   }
+
+  it("a finding the fix coder disputes is noted as not fixed with the proof, and leaves the register", () => {
+    const { ctx } = run([["final-review", "FAIL"], ["code-review", "FOUND", "3 2"]], BOTH);
+    ctx.fs.writeText(`${WORK}/notes/final-fix.md`, "- DISPUTE | `src/a.ts:3` | the loop ends at 5\n");
+    closeEvent(ctx, ctx.out[0].id, "DONE", "");
+    assert.deepEqual(ctx.state.close.notes, [
+      ...NIT_NOTE,
+      "- final review | fixed, not reviewed again:",
+      `  ${CRITICAL}`,
+      "- code review | fixed, not reviewed again:",
+      `  ${OLD}`,
+      "- code review | not fixed, disputed by the coder:",
+      "  - important | src/a.ts:3 | broken loop",
+      "    the quoted line",
+      "- dispute | `src/a.ts:3` | the loop ends at 5",
+    ]);
+    assert.deepEqual(ctx.state.findings?.map(({ text }) => text), [CRITICAL, OLD]);
+  });
+
+  it("findings off the format are noted, with the numbers that do not match", () => {
+    const { ctx } = run([["code-review", "FOUND", "2 2"]], { [CODE]: `${OLD}\n- **important** | src/a.ts:4 | lost\n` });
+    assert.deepEqual(ctx.state.close.notes, [
+      "- code review | returned 2 findings, 2 not nit; its file holds 1 readable, 1 not nit",
+      "- code review | malformed | **important** | src/a.ts:4 | lost",
+    ]);
+  });
+
+  it("only nits told and none readable: noted", () => {
+    const { ctx } = run([["code-review", "FOUND", "5 0"]], { [CODE]: "" });
+    assert.deepEqual(ctx.state.close.notes, ["- code review | returned 5 findings, 0 not nit; its file holds 0 readable, 0 not nit"]);
+  });
 
   it("the register keeps the code review's findings but nit beside the Critical ones", () => {
     const { ctx } = run([["final-review", "FAIL"], ["code-review", "FOUND", "3 2"]], BOTH);
