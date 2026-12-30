@@ -52,7 +52,7 @@
  *                                           repo-relative
  *                specs: <absolute path>     docs/<specifications>, the
  *                                           specifications directory (the
- *                                           `directories:` group of
+ *                                           `build.specifications` of
  *                                           .claude/viber.yml, default
  *                                           `specs`), forward slashes; only
  *                                           when that directory exists

@@ -29,8 +29,8 @@ test("several types come back in file order, whatever groups stand around the gr
     "      base: develop",
     "      name: feature/{issue}-{slug}",
     "      target: develop",
-    "directories:",
-    "  specifications: specs",
+    "other:",
+    "  key: value",
     "",
   ].join("\n");
   const result = branchingRules(yaml);

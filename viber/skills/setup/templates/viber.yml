@@ -1,4 +1,4 @@
-schema: 3
+schema: 4
 
 build:
   # false: spec-implementor's close never runs the rules writer. true, or any
@@ -15,6 +15,11 @@ build:
   # plan names. false, or any other value: no QA scenarios.
   qa: false
 
+  # The directory under docs/ holding the changes, one directory each, a phase
+  # directory P<n> in it. A directory NAME, not a path - a value with a slash in
+  # it is ignored and the default stands.
+  specifications: specs
+
   # The agents of this project's own .claude/agents/ that spec-implementor and
   # simple-implementor run at the close of a build, just before its outcome is
   # summed up: a list under `extensions:`, each agent named after its file.
@@ -25,9 +30,3 @@ build:
   #   - changelog
   #   - docs-index!
   extensions:
-
-# The directory under docs/ holding the changes, one directory each, a phase
-# directory P<n> in it. A directory NAME, not a path - a value with a slash in
-# it is ignored and the default stands. Read only from inside this group.
-directories:
-  specifications: specs

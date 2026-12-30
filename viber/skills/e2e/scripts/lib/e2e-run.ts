@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { delimiter, dirname, relative, resolve } from "node:path";
 import { comparePhaseDirs, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
-import { configPath, directoriesOf } from "../../../spec-implementor/scripts/lib/build-config.ts";
+import { configPath, specificationsOf } from "../../../spec-implementor/scripts/lib/build-config.ts";
 
 class Usage extends Error {}
 
@@ -112,7 +112,7 @@ function find(args: string, cwd: string): string[] {
     const path = slash(resolve(cwd, named));
     handoff = fs.statSync(path, { throwIfNoEntry: false })?.isDirectory() ? `${path}/qa.e2e.md` : path;
   } else {
-    const docs = `${root}/docs/${directoriesOf(read(configPath(root))).specifications}`;
+    const docs = `${root}/docs/${specificationsOf(read(configPath(root)))}`;
     const names = (dir: string): string[] => (fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() ? fs.readdirSync(dir) : []);
     // A change directory opens with its timestamp: the newest change first, then its highest phase, then its last attempt.
     // It lies in the directory of its year, one of an older layout in `docs` itself.

@@ -1,9 +1,7 @@
-schema: 3
+schema: 4
 
 build:
   rules: true
   qa: false
-  extensions:
-
-directories:
   specifications: specs
+  extensions:

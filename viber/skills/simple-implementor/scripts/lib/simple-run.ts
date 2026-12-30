@@ -13,7 +13,7 @@ import { applyTidy, changeDir, planTidy, tidyLines } from "../../../../scripts/l
 import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close.ts";
-import { checksOn, configPath, directoriesOf, extensionSteps, rulesOn } from "../../../spec-implementor/scripts/lib/build-config.ts";
+import { checksOn, configPath, extensionSteps, rulesOn, specificationsOf } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { hintLines } from "../../../spec-implementor/scripts/lib/build-hint.ts";
 import { growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scripts/lib/build-growth.ts";
 import { fixText } from "../../../spec-implementor/scripts/lib/build-findings.ts";
@@ -286,7 +286,7 @@ export function renderOutcome(name: string, text: string, stages: Stage[], done:
 }
 
 /** The name of the directory under docs/ holding the changes. */
-const specsOf = (ctx: Ctx): string => directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications;
+const specsOf = (ctx: Ctx): string => specificationsOf(ctx.fs.readText(configPath(ctx.root)));
 
 /** The run's phase directory, repo-relative, chosen on `start`; for a state saved without it, `P1` of a change named now. */
 const phaseDirOfRun = (ctx: Ctx): string =>
@@ -1121,7 +1121,7 @@ function begin({ root, dir, review }: Place, text: string, stages: Stage[], reco
       return [...new Set(names)];
     },
   };
-  const specifications = directoriesOf(fs.readText(configPath(root))).specifications;
+  const specifications = specificationsOf(fs.readText(configPath(root)));
   const place = phasePlace({ phases: phasesLineOf(text), gapsOf: gapsOf(text), understanding: understandingOf(text), text, goals: stages.map((stage) => stage.goal) }, root, specifications, changeName(stages[0].goal, at), phaseFs);
   if (place.kind === "refused") return refuse(place.message);
   // No resume: a start clears what an earlier run of this session left.

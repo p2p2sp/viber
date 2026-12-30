@@ -1,6 +1,6 @@
 /*
  * Characterization of the config read of e2e-run.ts: `find` with no argument
- * looks for the newest qa.e2e.md under the `directories` of
+ * looks for the newest qa.e2e.md under the `build.specifications` of
  * <root>/.claude/viber.yml.
  */
 
@@ -16,10 +16,10 @@ const slashed = (path: string) => path.replaceAll("\\", "/");
 
 describe("e2e find", () => {
   // Changed on purpose: a handoff lies in a phase directory of a change under docs/<specifications>/, `runs` is no setting.
-  it("reads directories from <root>/.claude/viber.yml", () => {
+  it("reads build.specifications from <root>/.claude/viber.yml", () => {
     dir = tempDir(true);
     writeFiles(dir, {
-      ".claude/viber.yml": "directories:\n  specifications: done\n",
+      ".claude/viber.yml": "build:\n  specifications: done\n",
       "docs/done/20260101-a/P1/qa.e2e.md": "# QA\n",
       "docs/specs/20260202-b/P1/qa.e2e.md": "# QA\n",
     });

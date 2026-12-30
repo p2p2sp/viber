@@ -78,7 +78,7 @@ describe("memory-run: the specs: and adr: lines of the briefs", () => {
   });
 
   it("specs: follows the specifications directory of .claude/viber.yml", () => {
-    fresh({ "CLAUDE.md": "x\n", ".claude/viber.yml": "directories:\n  specifications: archive\n", "docs/archive/s/spec.md": "x\n", "docs/specs/s/spec.md": "x\n" });
+    fresh({ "CLAUDE.md": "x\n", ".claude/viber.yml": "build:\n  specifications: archive\n", "docs/archive/s/spec.md": "x\n", "docs/specs/s/spec.md": "x\n" });
     runEntry(ENTRY, ["prepare", "r1", "update"], dir);
     assert.deepEqual(labelled("brief-1.md", "specs"), [`specs: ${dir}/docs/archive`]);
   });

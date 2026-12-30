@@ -15,11 +15,11 @@
 #              outcome of the old layout (`<stamp>_<slug>/outcome.md`): that
 #              directory is the change, its `## Phases` section written to
 #              its missing phases.md.
-#   reads  : <root>/.claude/viber.yml, `specifications` of its `directories:`
-#            group alone: the directory under docs/ holding the changes. No
-#            file, no group, or a value that is empty, `.`, `..` or holds a
+#   reads  : <root>/.claude/viber.yml, `build.specifications`, a direct
+#            child of `build:`: the directory under docs/ holding the changes.
+#            No file, no key, or a value that is empty, `.`, `..` or holds a
 #            slash: `specs`. lib/build-config.ts of the spec-implementor skill
-#            reads the group by the same rules.
+#            reads the key by the same rules.
 #   stdout : phases: <change dir>/phases.md, relative to <root>. With --split
 #              or --next only.
 #            intent: <phase dir>/intent.md
@@ -79,13 +79,15 @@ else
     specifications="$(awk -v dir="$specifications" '
       { sub(/\r$/, ""); sub(/[ \t]+#.*$/, "") }
       /^[ \t]*(#|$)/ { next }
-      /^[^ \t]/ { inside = ($0 ~ /^directories[ \t]*:/); next }
-      inside && /^[ \t]+specifications[ \t]*:/ {
+      /^[^ \t]/ { inside = ($0 ~ /^build[ \t]*:/); child = 0; next }
+      !inside { next }
+      { match($0, /^[ \t]+/); if (!child) child = RLENGTH }
+      RLENGTH == child && /^[ \t]+specifications[ \t]*:/ {
         sub(/^[ \t]+specifications[ \t]*:[ \t]*/, ""); sub(/[ \t]+$/, "")
         if ($0 ~ /^".*"$/ || $0 ~ /^\047.*\047$/) $0 = substr($0, 2, length($0) - 2)
-        if ($0 != "" && $0 != "." && $0 != ".." && $0 !~ /[\/\\]/) dir = $0
+        value = $0
       }
-      END { print dir }
+      END { print (value != "" && value != "." && value != ".." && value !~ /[\/\\]/) ? value : dir }
     ' "$root/.claude/viber.yml")"
   fi
   # Stamp down to the second: two changes on one topic never share a directory.

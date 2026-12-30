@@ -3,7 +3,7 @@
  * .claude/viber.yml: `build.rules`, whether its close runs the rules
  * writer, `build.checks`, whether checks are written, `build.qa`, whether it
  * runs the QA writer, `build.extensions`, the host agents it runs at its
- * close, and `directories`, where a change lives under docs/.
+ * close, and `build.specifications`, where a change lives under docs/.
  */
 
 /** The path of the config file in the project at `root`. */
@@ -151,24 +151,13 @@ export function extensionSteps(yaml: string | null): Extensions {
   return { steps, bad };
 }
 
-export interface Directories {
-  /** The directory under docs/ holding the changes. */
-  specifications: string;
-}
-
 /**
- * The names of the `directories:` group, read from inside it only. A value
- * that is empty, `.`, `..` or holds a slash is no directory name: the default
- * stands. spec-paths.sh of the intent skill reads `specifications` by the same rules.
+ * `build.specifications`: the directory under docs/ holding the changes. No
+ * file, no `build:`, no key, or a value that is empty, `.`, `..` or holds a
+ * slash, so no directory name: `specs`. spec-paths.sh of the intent skill
+ * reads the key by the same rules.
  */
-export function directoriesOf(yaml: string | null): Directories {
-  const dirs: Directories = { specifications: "specs" };
-  let inside = false;
-  for (const { indent, key, value } of linesOf(yaml)) {
-    if (indent === 0) inside = key === "directories";
-    else if (inside && key === "specifications") {
-      if (value !== "" && value !== "." && value !== ".." && !/[\\/]/.test(value)) dirs[key] = value;
-    }
-  }
-  return dirs;
+export function specificationsOf(yaml: string | null): string {
+  const value = buildValue(yaml, "specifications") ?? "";
+  return value === "" || value === "." || value === ".." || /[\\/]/.test(value) ? "specs" : value;
 }

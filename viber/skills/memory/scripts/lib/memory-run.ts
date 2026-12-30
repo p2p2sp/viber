@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { relative, resolve } from "node:path";
 import { isAbsolutePath } from "../../../../scripts/lib/session-record.ts";
-import { configPath, directoriesOf } from "../../../spec-implementor/scripts/lib/build-config.ts";
+import { configPath, specificationsOf } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { isMemoryFile } from "./memory-file.ts";
 
 class Usage extends Error {}
@@ -207,7 +207,7 @@ function prepare(root: string, cwd: string, args: string[]): string[] {
   fs.writeFileSync(`${root}/${work}/orphans.txt`, orphans(root, status).map((line) => `${line}\n`).join(""));
   if (mode === "rewrite") for (const path of committedBelow(root, dirs)) fs.rmSync(`${root}/${path}`, { force: true });
   // The specifications directory (finished and open runs) and the ADR records, each named only when it exists.
-  const specsLine = dirLine("specs", `${root}/docs/${directoriesOf(readOrNull(configPath(root))).specifications}`);
+  const specsLine = dirLine("specs", `${root}/docs/${specificationsOf(readOrNull(configPath(root)))}`);
   const adrLine = dirLine("adr", `${root}/docs/adr`);
   const rootStep = rootNew || rootRewrite;
   const targets = split(dirs, workload(root));

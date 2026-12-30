@@ -1,5 +1,5 @@
 /*
- * Characterization of runBuild: the `directories` names in the refusal of a run
+ * Characterization of runBuild: the directory names in the refusal of a run
  * archived by a call that died in the archive commit, the plan argument, and the
  * record id `start` takes and the session record it opens.
  */

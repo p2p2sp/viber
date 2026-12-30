@@ -15,7 +15,7 @@ import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, MEMORY as M
 import { firstUnbuilt, headingsOf, phaseDirOf, phasesFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { isReportedOnly, problemLine, supplementaryPhase, withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { applyTidy, planTidy, tidyLines, tidyPaths, type Tidy } from "../../../../scripts/lib/spec-years.ts";
-import { configPath, directoriesOf, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
+import { configPath, extensionSteps, qaOn, rulesOn, specificationsOf } from "./build-config.ts";
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
@@ -320,7 +320,7 @@ function leftLines(left: Problem[], phases: string | null): string[] {
  */
 function tidy(ctx: Ctx): Tidy {
   const close = ctx.state.close;
-  const specs = directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications;
+  const specs = specificationsOf(ctx.fs.readText(configPath(ctx.root)));
   const plan = close.tidy ?? planTidy(ctx.root, specs, rel(ctx, ctx.specDir), ctx.files(), ctx);
   if (plan.moves.length === 0) return plan;
   close.tidy = plan;

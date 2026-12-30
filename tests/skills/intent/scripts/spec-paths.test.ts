@@ -20,7 +20,7 @@ function run(args: string[]): { lines: string[]; stderr: string; status: number 
 describe("spec-paths.sh, a new change", () => {
   it("names the P1 directory under the configured specifications, phases with --split", () => {
     dir = tempDir(true);
-    writeFiles(dir, { ".claude/viber.yml": "other:\n  specifications: no\ndirectories:\n  runs: x\n  specifications: 'done'\n", "m.html": "<p>" });
+    writeFiles(dir, { ".claude/viber.yml": "directories:\n  specifications: no\nbuild:\n  specifications: 'done'  # why\n  extensions:\n    specifications: deeper\n", "m.html": "<p>" });
     const { lines, status } = run(["my-change", "--split", "m.html"]);
     assert.equal(status, 0);
     const name = /\/docs\/done\/(\d{4}\/\d{4}(?:-\d\d){5}_my-change)\/P1\/intent\.md$/.exec(lines[1])?.[1];
@@ -39,7 +39,7 @@ describe("spec-paths.sh, a new change", () => {
 
   it("a value holding a slash keeps the default, no phases line without --split", () => {
     dir = tempDir(true);
-    writeFiles(dir, { ".claude/viber.yml": "directories:\n  specifications: a/b\n" });
+    writeFiles(dir, { ".claude/viber.yml": "build:\n  specifications: a/b\n" });
     const { lines } = run(["my-change"]);
     assert.match(lines[0], /\/docs\/specs\/\d{4}\/[^/]+_my-change\/P1\/intent\.md$/);
     assert.equal(lines.length, 1);

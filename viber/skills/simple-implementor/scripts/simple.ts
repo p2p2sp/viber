@@ -170,7 +170,7 @@
  *            the phases file at the close, the session record, git status, HEAD and HEAD sizes, the names `git diff`
  *            gives from <base> to HEAD, the files below <dir>,
  *            .claude/viber.yml (`build.rules`, `build.checks`, `build.extensions`,
- *            `specifications` of `directories:`, as lib/build-config.ts of
+ *            `build.specifications`, as lib/build-config.ts of
  *            spec-implementor reads it), whether .claude/agents/<name>.md
  *            exists for each extension, the rule files under
  *            .claude/rules/ and the memory files and rule files the writers

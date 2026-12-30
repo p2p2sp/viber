@@ -199,7 +199,7 @@ test("writeBranching creates viber.yml when it is absent, and writes nothing for
 });
 
 // The comparison of viber.yml with the template, over a file system holding these two files.
-const TEMPLATE = "schema: 1\n\nbuild:\n  qa: false\n\ndirectories:\n  specifications: specs\n";
+const TEMPLATE = "schema: 1\n\nbuild:\n  qa: false\n\nother:\n  key: value\n";
 const GROUP_TEXT = "branching:\n  types:\n    feature:\n      base: develop\n      name: feature/{issue}-{slug}\n      target: develop\n";
 function compared(file: string | null, template: string | null = TEMPLATE): string[] {
   const files: Record<string, string | null> = { "/r/.claude/viber.yml": file, "/t/viber.yml": template };
@@ -209,7 +209,7 @@ function compared(file: string | null, template: string | null = TEMPLATE): stri
 
 test("a file that is the template plus the group matches, wherever the group stands", () => {
   assert.deepEqual(compared(TEMPLATE + GROUP_TEXT), ["viber.yml: matches"]);
-  assert.deepEqual(compared(TEMPLATE.replace("directories:", `${GROUP_TEXT}directories:`)), ["viber.yml: matches"]);
+  assert.deepEqual(compared(TEMPLATE.replace("other:", `${GROUP_TEXT}other:`)), ["viber.yml: matches"]);
 });
 
 test("a file that differs from the template elsewhere differs, with the group or without it", () => {

@@ -5,16 +5,14 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { checksOn, directoriesOf, extensionMap, extensionSteps, qaOn, rulesOn } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-config.ts";
+import { checksOn, extensionMap, extensionSteps, qaOn, rulesOn, specificationsOf } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-config.ts";
 
 const SAMPLE = [
   "# viber config",
-  "directories:",
-  "  runs: open-runs",
-  '  specifications: "done"   # quoted',
   "build:",
   "  rules: FALSE",
   "  qa: True  # on",
+  '  specifications: "done"   # quoted',
   "  extensions:",
   "    first-agent:",
   "    second-agent!:",
@@ -64,7 +62,7 @@ describe("checksOn", () => {
     ["true: on", "build:\n  checks: true\n", true],
     ["any other value: on", "build:\n  checks: no\n", true],
     ["no key: on", "build:\n  rules: false\n", true],
-    ["no group: on", "directories:\n  specifications: specs\n", true],
+    ["no group: on", "branching:\n  types:\n", true],
     ["no file: on", null, true],
   ];
   for (const [name, yaml, expected] of cases) {
@@ -80,8 +78,8 @@ describe("extensionMap", () => {
         { name: "second-agent", alone: true },
         { name: '"my-agent"', alone: false },
       ],
-      key: 7,
-      last: 10,
+      key: 5,
+      last: 8,
       indent: 4,
       list: false,
     });
@@ -123,29 +121,29 @@ describe("extensionMap of a list", () => {
   });
 });
 
-describe("directoriesOf", () => {
-  // Changed on purpose: `runs` is no setting any more, only `specifications` is read.
-  it("reads the sample, surrounding quotes stripped", () => {
-    assert.deepEqual(directoriesOf(SAMPLE), { specifications: "done" });
-  });
-
-  it("no file: the defaults", () => {
-    assert.deepEqual(directoriesOf(null), { specifications: "specs" });
-  });
-
-  it("a value with a slash, `.` or `..` keeps the default", () => {
-    assert.deepEqual(directoriesOf("directories:\n  specifications: a/b\n"), { specifications: "specs" });
-    assert.deepEqual(directoriesOf("directories:\n  specifications: ..\n"), { specifications: "specs" });
-  });
+// Changed on purpose: `specifications` is a key of `build:`, the `directories:` group is no setting any more.
+describe("specificationsOf", () => {
+  const cases: Array<[string, string | null, string]> = [
+    ["the sample, surrounding quotes stripped", SAMPLE, "done"],
+    ["no file: the default", null, "specs"],
+    ["no key: the default", "build:\n  qa: true\n", "specs"],
+    ["a value with a slash: the default", "build:\n  specifications: a/b\n", "specs"],
+    ["`..`: the default", "build:\n  specifications: ..\n", "specs"],
+    ["the former group is not read", "directories:\n  specifications: done\n", "specs"],
+    ["a deeper key under build: is not read", "build:\n  extensions:\n    specifications: done\n", "specs"],
+  ];
+  for (const [name, yaml, expected] of cases) {
+    it(name, () => assert.equal(specificationsOf(yaml), expected));
+  }
 });
 
 describe("the shared line rules", () => {
-  const TEXT = ["# head", "", "build:   # c", "  qa: 'true'   # c", "  # rules: false", "  rules: 'false", "directories:", "", "  specifications: \"r\" # c"].join("\n");
+  const TEXT = ["# head", "", "build:   # c", "  qa: 'true'   # c", "  # rules: false", "  rules: 'false", "", "  specifications: \"r\" # c"].join("\n");
 
   it("cut the trailing comment, skip empty and comment lines, strip only matching quotes", () => {
     assert.equal(qaOn(TEXT), true);
     assert.equal(rulesOn(TEXT), true);
-    assert.deepEqual(directoriesOf(TEXT), { specifications: "r" });
+    assert.equal(specificationsOf(TEXT), "r");
   });
 
   it("read a key by its indent: a deeper key under build: is no child", () => {
