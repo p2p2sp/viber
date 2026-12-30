@@ -10,7 +10,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "25ac65ebdca79ac506ef6fe1855ac044ae7729a9",
       "fix": null,
       "previous": null,
       "report": null,
@@ -20,12 +20,12 @@
       "ended": "2026-12-30T20:19:16.620Z"
     },
     "2": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T2.coder.1",
       "after": [
         1
       ],
@@ -35,7 +35,8 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [],
+      "started": "2026-12-30T20:19:17.291Z"
     },
     "3": {
       "state": "todo",
@@ -94,21 +95,32 @@
       "started": "2026-12-30T20:18:19.603Z"
     },
     "6": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T6.coder.1",
+      "open": null,
       "after": [],
-      "extra": [],
+      "extra": [
+        "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/blocked/T6.md.1.log",
+        "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/blocked/T6.md.2.log",
+        "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T6.md"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
       "report": null,
       "why": "",
-      "notes": [],
-      "started": "2026-12-30T20:18:19.603Z"
+      "notes": [
+        "- decision | strength criteria for R23 not given | Strong: quoted code proves the R20 case and the future change is named concretely; Worth exploring: proven, change only plausible; Speculative: case real, change hypothetical; history no caps at Worth exploring",
+        "- decision | report layout and return fixed by neither the contract nor the Produces beyond the lines | report as a markdown block per candidate (Files, Strength, Code, Commits or no history, Change), brak alone when empty; return only the candidate lines, no STATUS line, per Produces",
+        "- decision | R22 future change missing for a candidate | drop the candidate, since R22 requires one named from the code",
+        "- decision | history yes with path given | files.txt from scope.sh start is taken as already limited to path; the agent filters files under path: again as a guard",
+        "- decision | scope.sh is built by T5 and not in the tree | agent calls it only via the scope: path, never assumes its location"
+      ],
+      "started": "2026-12-30T20:18:19.603Z",
+      "ended": "2026-12-30T20:20:07.347Z"
     },
     "7": {
       "state": "todo",
