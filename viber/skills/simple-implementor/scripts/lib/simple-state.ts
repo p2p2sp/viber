@@ -7,18 +7,20 @@ import type { Outdated } from "../../../../scripts/lib/checks.ts";
 import type { Finding } from "../../../../scripts/lib/findings-register.ts";
 import type { Tidy } from "../../../../scripts/lib/spec-years.ts";
 
-/** The step in flight; `checks` the check-writer on the checks reported as outdated and the findings of the review, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
+/** The step in flight; `writers` the memory and rules writers and, once the rules writer returned, the check-writer on the checks reported as outdated and the findings of the review, `checks` that check-writer after the last of them, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
 export type Step = "stage" | "tests" | "review" | "fix" | "writers" | "checks" | "extensions" | "finalize" | "commit" | "end";
 
-/** The step `checks`, from its entry on. A check and its rule file, .claude/rules/viber/check-<id>.md, are one in it: claimed, put back, undone and committed together. */
+/** The check-writer, from its first dispatch on. A check and its rule file, .claude/rules/viber/check-<id>.md, are one in it: claimed, put back, undone and committed together. */
 export interface ChecksStep {
   /** True once the check-writer was sent back after a red run or a mismatch between a check it settled and its rule file: a second one undoes its changes. */
   red: boolean;
-  /** The ids of the checks that failed before its work: one no report is about is not its to mend. */
-  failing: string[];
+  /** Written by earlier versions only (the checks red before its work): no longer read or written, kept for a state saved then. */
+  failing?: string[];
+  /** Its return that came while another writer was at work, judged after the last of them. Absent: none waits, or a state saved by an earlier version. */
+  back?: { word: string; files: string };
   /** The files under .claude/checks/ and the rule files of checks its returns named. */
   files: string[];
-  /** The entries of the session record on entering the step: a later one is the check-writer's. */
+  /** The entries of the session record when it was first sent: a later one can be its own. */
   record: number;
   /** The checks that were there, changed by the writer with no ruling to do so and put back, repo-relative, their rule files left out: over the red round too, none counts as catching a class that recurs. */
   reverted?: string[];
@@ -48,7 +50,7 @@ export interface State {
   review: { count: number; important: number; notNit?: undefined } | { count: number; notNit: number; important?: undefined } | "lost" | null;
   /** True once the fix of the findings returned `DONE`. */
   fixed: boolean;
-  /** The ids of the memory and rules writers awaited, or of the extensions of the step in flight, in any order. */
+  /** The ids of the memory and rules writers awaited, of the check-writer beside them, or of the extensions of the step in flight, in any order. */
   waiting: string[];
   /** The index of the `build.extensions` step in flight, the step count once all ran. */
   ext: number;

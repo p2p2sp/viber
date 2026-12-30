@@ -1,14 +1,14 @@
 /*
  * build-close.ts - the close of a run, entered once no task is in flight and
  * none can start: the final review, the tests, the project memory, the project
- * rules and the QA scenarios together, the checks reported as outdated, the
- * register of recurring problems and the checks of those that recur, the host's
- * extensions, the summary, then the end, one step after the other. The close
+ * rules and the QA scenarios together, beside them, once the rules are done, the
+ * checks reported as outdated, the register of recurring problems and the checks
+ * of those that recur, the host's extensions, the summary, then the end, one step after the other. The close
  * first commits what the tasks left in the tree; the end strips every run of its work files and commits its phase directory where it lies, a run with a held or skipped task too,
  * with the finished changes of before the year directories, which it moves there (spec-years.ts).
  */
 
-import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isOutdated, isProven, keptCheckFile, keptSentences, outdatedSentences, restoreSentences, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
+import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, failingWithout, isCheckRule, isOutdated, isProven, keptCheckFile, keptSentences, outdatedSentences, restoreSentences, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { classesIn, MAX_NEW_CHECKS, namesBuild, recurrencesIn, REGISTER, withClasses, withoutClasses } from "../../../../scripts/lib/findings-register.ts";
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, MEMORY as MEMORY_SUBJECT, QA, RULES as RULES_SUBJECT } from "../../../../scripts/lib/step-subjects.ts";
@@ -421,10 +421,21 @@ export interface CloseStep {
 const specLine = (ctx: Ctx): string => `spec: ${ctx.spec}`;
 const planLine = (ctx: Ctx): string => `plan: ${ctx.work}/plan.md`;
 
-/** The writers return in any order, told apart by the id; the next step waits for the last. */
+const isAwaited = (ctx: Ctx, prefix: string): boolean => ctx.state.close.open.some((id) => id.startsWith(prefix));
+
+/** The writers return in any order, told apart by the id. The last return of the rules writer, which shares .claude/rules/viber/ with it, starts the check-writer. */
 function writersBack(ctx: Ctx, word: string, files: string, id: string): void {
-  trioEvent(ctx, id, word, files);
-  if (ctx.state.close.open.length === 0) enter(ctx, "checks");
+  if (id.startsWith("checks.")) (ctx.state.close.checks ??= { red: false, files: [] }).back = { word, files };
+  else {
+    trioEvent(ctx, id, word, files);
+    if (id.startsWith("rules.") && !isAwaited(ctx, "rules.")) startChecks(ctx);
+  }
+  writersOver(ctx);
+}
+
+/** The step `checks` once no writer but the check-writer is awaited: the runner, which judges its work, must see no other writer at work. */
+function writersOver(ctx: Ctx): void {
+  if (ctx.state.close.open.every((id) => id.startsWith("checks."))) enter(ctx, "checks");
 }
 
 /** The steps of the close in run order, which is that of their entries in the task list. */
@@ -649,6 +660,8 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       const work = ctx.work;
       // Entered afresh, a resume too: the writes of an earlier try stay in the tree and count toward the limits; the files of `before` never count.
       close.overruns = { memory: 0, rules: 0 };
+      // The check-writer is sent again too: a return an earlier try kept is not judged.
+      delete close.checks?.back;
       // The record length of this moment (D8): the writers take only the files recorded after it, a retry counting from here too.
       markRecord(ctx.fs, ctx.root, ctx.name, "writers");
       const yaml = ctx.fs.readText(configPath(ctx.root));
@@ -660,7 +673,8 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
         changes(ctx, LIST.qa);
         send(ctx, "viber:qa-writer", "qa", [specLine(ctx), `notes: ${work}/notes`, `changes: ${work}/${LIST.qa}`, `out: ${ctx.specDir}`]);
       }
-      if (close.open.length === 0) enter(ctx, "checks");
+      if (!isAwaited(ctx, "rules.")) startChecks(ctx);
+      writersOver(ctx);
     },
     back: writersBack,
   },
@@ -668,24 +682,21 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
     entries: [{ subject: CHECKS, on: settlesChecks }],
     enter(ctx) {
       const close = ctx.state.close;
-      const work = ctx.work;
       if (close.checks?.accepted !== undefined) {
         // A call died in the commit of the proven work: made now, none when it went through.
         commitChecks(ctx, close.checks.accepted);
         return enter(ctx, "extensions");
       }
-      if (!settlesChecks(ctx) || (unruled(ctx).length === 0 && (ctx.state.findings ?? []).length === 0)) return enter(ctx, "extensions");
-      if (close.checks === undefined || !ctx.fs.exists(checksCopy(ctx))) {
-        ctx.runner.save(ctx.root, checksCopy(ctx));
-        close.checks = { red: false, failing: failingChecks(ctx.runner.run(ctx.root).output), files: [] };
-        ctx.fs.remove(`${work}/${CHECKS_NOTE}`);
+      const back = close.checks?.back;
+      if (close.checks !== undefined && back !== undefined) {
+        delete close.checks.back;
+        return checksEvent(ctx, close.checks, back.word, back.files);
       }
-      // Resumed with the copy still here: the tree may hold an earlier try, so the copy, the only state before the writer, stays as it is.
-      markRecord(ctx.fs, ctx.root, ctx.name, "checks");
-      sendCheckWriter(ctx, close.checks.red);
+      // Sent beside the other writers and still at work, else sent now: a resume, or nothing to send.
+      if (!isAwaited(ctx, "checks.") && !startChecks(ctx)) enter(ctx, "extensions");
     },
     back(ctx, word, files) {
-      checksEvent(ctx, ctx.state.close.checks ?? { red: false, failing: [], files: [] }, word, files);
+      checksEvent(ctx, ctx.state.close.checks ?? { red: false, files: [] }, word, files);
     },
   },
   extensions: {
@@ -885,6 +896,21 @@ const unruled = (ctx: Ctx): Outdated[] =>
       ruling === undefined && (ctx.fs.exists(`${ctx.root}/${checkFile(check)}`) || (ctx.state.close.checks !== undefined && ctx.fs.exists(keptCheckFile(checksCopy(ctx), check)))),
   );
 
+/** Copies the checks and sends the check-writer; false when it has no work. */
+function startChecks(ctx: Ctx): boolean {
+  const close = ctx.state.close;
+  if (!settlesChecks(ctx) || (unruled(ctx).length === 0 && (ctx.state.findings ?? []).length === 0)) return false;
+  // Resumed with the copy still here: the tree may hold an earlier try, so the copy, the only state before the writer, stays as it is.
+  if (close.checks === undefined || !ctx.fs.exists(checksCopy(ctx))) {
+    ctx.runner.save(ctx.root, checksCopy(ctx));
+    close.checks = { red: false, files: [] };
+    ctx.fs.remove(`${ctx.work}/${CHECKS_NOTE}`);
+  }
+  markRecord(ctx.fs, ctx.root, ctx.name, "checks");
+  sendCheckWriter(ctx, close.checks.red);
+  return true;
+}
+
 /** Sends the check-writer; `red` hands it the log of the red run. */
 function sendCheckWriter(ctx: Ctx, red: boolean): void {
   const { root, work } = ctx;
@@ -993,8 +1019,10 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): v
   const wrong = runner.mismatches(root, settledIds);
   const output = `${run.output}${wrong.map((line) => `${line}\n`).join("")}`;
   const failing = failingChecks(output);
-  // A check kept although violated is no red result, nor is one that failed before the writer and is not its to rule on.
-  const excused = [...reports.filter(({ check }) => kindOf(check) === "kept").map(({ check }) => check), ...step.failing.filter((id) => !reports.some(({ check }) => check === id))];
+  // A check kept although violated is no red result, nor is one no report is about that is red without its work too: red before it, or by a writer beside it.
+  const ruledOn = reports.map(({ check }) => check);
+  const excused = ruledOn.filter((id) => kindOf(id) === "kept");
+  if (!idle && failing.some((id) => !ruledOn.includes(id))) excused.push(...failingWithout(runner, root, copy, mine()).filter((id) => !ruledOn.includes(id)));
   const proven = idle || (wrong.length === 0 && isProven(run, excused));
   if (!proven && !step.red) {
     step.red = true;

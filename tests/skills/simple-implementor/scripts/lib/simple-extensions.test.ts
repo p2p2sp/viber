@@ -1,7 +1,7 @@
 /*
  * runSimple at its close with `build.extensions`: the step between the writers
  * and the finalizer, its briefs and change list, the steps in order, the
- * parallel ones together, the entries not run, the returns, and the files the
+ * ones of a step together, the entries not run, the returns, and the files the
  * commit after the finalizer takes.
  */
 
@@ -54,8 +54,8 @@ describe("runSimple extensions", () => {
     assert.match(call("commit.6", "DONE"), /^END\n(.*\n)*- extension help-builder \| written \| docs\/help\.md\nThe writers' files are committed: 2222222\.\n$/);
   });
 
-  it("the steps run one after the other, the parallel ones of a step together; a later step lists what an earlier one wrote, never the outcome", () => {
-    const yaml = "build:\n  extensions:\n    first:\n    a-one:\n      parallel: true\n    a-two:\n      parallel: true\n";
+  it("the steps run one after the other, the agents of a step together; a later step lists what an earlier one wrote, never the outcome", () => {
+    const yaml = "build:\n  extensions:\n    first!:\n    a-one:\n    a-two:\n";
     const { fs, call, write, close } = run(yaml, { ...agent("first"), ...agent("a-one"), ...agent("a-two") });
     assert.match(close(), /\nDISPATCH: first \| id: ext\.first\.4\n/);
     assert.equal(fs.readText(`${DIR}/ext-changes.md`), "");
@@ -118,8 +118,8 @@ describe("runSimple extensions", () => {
     assert.doesNotMatch(end, /\| written \|/);
   });
 
-  it("a stopped extension of a parallel step: the other is handled as ever, the finalizer follows the last return", () => {
-    const yaml = "build:\n  extensions:\n    a-one:\n      parallel: true\n    a-two:\n      parallel: true\n";
+  it("a stopped extension of a step of two: the other is handled as ever, the finalizer follows the last return", () => {
+    const yaml = "build:\n  extensions:\n    a-one:\n    a-two:\n";
     const { fs, call, write, close } = run(yaml, { ...agent("a-one"), ...agent("a-two") });
     close();
     fs.writeText(`${DIR}/ext/a-one/x.md`, "1");
@@ -133,7 +133,7 @@ describe("runSimple extensions", () => {
   });
 
   it("a stopped extension after a stopped test run: its line follows the earlier note under the one ## Notes, the next step follows", () => {
-    const { fs, call } = run("build:\n  extensions:\n    first:\n    second:\n", { ...agent("first"), ...agent("second") });
+    const { fs, call } = run("build:\n  extensions:\n    first!:\n    second:\n", { ...agent("first"), ...agent("second") });
     call("start", "r1");
     call("stage1.1", "DONE");
     call("tests.2", "STOPPED");

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 2980" width="1640" height="2980" role="img" aria-labelledby="svgTitle svgDesc">
   <title id="svgTitle">viber - from an idea to committed code</title>
-  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis, which leads to the short path. The interview ends in one of three paths. The full path plans straight from the confirmed interview, intent.md: the plan-writer agent writes the requirements, two plan-mapper agents map the code and the tests, the plan-writer adds the tasks and the plan-reviewer compares the plan with intent.md. It stops at the gate where you approve the plan. The short path writes a short plan, which the simple-reviewer agent checks against the code, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the final test run, a code review, the memory and rules writers, the check-writer, the extension agents and the finalizer. The direct path builds in the same session through implementor, and code-review reviews its change before the final coder. The short path commits step by step, each stage on its own, the direct path once at the end. After the full path's gate, spec-implementor relays between a script and the agents: task-coder, task-reviewer (skipped for a task its tests prove) and one commit per task, tasks in parallel where they share no file or only add entries to it, a task past its fix rounds held while the rest goes on. The build closes with the final review, where final-reviewer and code-review run together, the final test run with all checks and the lint of the changed files, the memory, rules and QA writers together, the check-writer, the project's own extension agents, the finalizer and the close of the run in its phase directory, where the problems left unresolved become a phase of phases.md for the next intent run, as they do on the short path, followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
+  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis, which leads to the short path. The interview ends in one of three paths. The full path plans straight from the confirmed interview, intent.md: the plan-writer agent writes the requirements, two plan-mapper agents map the code and the tests, the plan-writer adds the tasks and the plan-reviewer compares the plan with intent.md. It stops at the gate where you approve the plan. The short path writes a short plan, which the simple-reviewer agent checks against the code, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the final test run, a code review, the memory and rules writers with the check-writer beside them once the rules are done, the extension agents and the finalizer. The direct path builds in the same session through implementor, and code-review reviews its change before the final coder. The short path commits step by step, each stage on its own, the direct path once at the end. After the full path's gate, spec-implementor relays between a script and the agents: task-coder, task-reviewer (skipped for a task its tests prove) and one commit per task, tasks in parallel where they share no file or only add entries to it, a task past its fix rounds held while the rest goes on. The build closes with the final review, where final-reviewer and code-review run together, the final test run with all checks and the lint of the changed files, the memory, rules and QA writers together, the check-writer beside them once the rules writer is done, the project's own extension agents, the finalizer and the close of the run in its phase directory, where the problems left unresolved become a phase of phases.md for the next intent run, as they do on the short path, followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
 
   <style>
     :root {
@@ -452,7 +452,8 @@
   <text x="1144" y="2384" class="desc-s">qa.md for a person, qa.e2e.md as the handoff for /e2e</text>
   <text x="1144" y="2406" class="desc-s"><tspan class="sw">build.qa</tspan> true · posted to the plan's issue as a comment</text>
 
-  <path d="M300 2424 L300 2448 L1340 2448 L1340 2424" class="link l-n"/>
+  <path d="M300 2424 L300 2574 L1340 2574 L1340 2424" class="link l-n"/>
+  <text x="836" y="2456" class="lbl">once the rules are done, the others still at work</text>
   <path d="M820 2424 L820 2474" class="link l-n" marker-end="url(#ar-n)"/>
   <path d="M820 2424 L820 2474" class="flow l-n"/>
 
@@ -474,9 +475,9 @@
   <rect x="1002" y="2600" width="58" height="16" rx="8" class="badge"/>
   <text x="1031" y="2612" class="badge-t" text-anchor="middle">agent</text>
   <text x="584" y="2620" class="mono-t">your extensions</text>
-  <text x="584" y="2644" class="desc">Your own agents from .claude/agents/, run in the listed order.</text>
+  <text x="584" y="2644" class="desc">Your own agents from .claude/agents/, run together.</text>
   <text x="584" y="2664" class="desc-s">one commit per agent · /extension writes one and registers it</text>
-  <text x="584" y="2684" class="desc-s"><tspan class="sw">build.extensions</tspan> not empty</text>
+  <text x="584" y="2684" class="desc-s"><tspan class="sw">build.extensions</tspan> not empty · a name ending in ! runs alone, in its place</text>
 
   <path d="M820 2696 L820 2722" class="link l-n" marker-end="url(#ar-n)"/>
   <path d="M820 2696 L820 2722" class="flow l-n"/>

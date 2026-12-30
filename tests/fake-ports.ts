@@ -122,7 +122,9 @@ export function fakeRunner(fs: FakeFs): Runner {
   return {
     run: (root) => {
       if (fs.files.get(`${dir(root)}run.test.mts`) === "broken") return { green: false, output: "SyntaxError\n" };
-      const failing = [...below(defs(root))].filter(([, text]) => text.includes("violated")).map(([path]) => `check ${path.replace(/\.mts$/, "")} fails\n`);
+      // `needs <id>`: a check that imports the file of another one.
+      const red = (text: string): boolean => text.includes("violated") || [...text.matchAll(/needs (\S+)/g)].some(([, id]) => !fs.files.has(`${defs(root)}${id}.mts`));
+      const failing = [...below(defs(root))].filter(([, text]) => red(text)).map(([path]) => `check ${path.replace(/\.mts$/, "")} fails\n`);
       return { green: failing.length === 0, output: failing.join("") };
     },
     mismatches: (root, ids) =>

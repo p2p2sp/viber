@@ -389,7 +389,7 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
       [...new Set([...before, ...[...head.keys(), ...fs.files.keys()].filter((path) => (path.startsWith(at(".claude/checks/")) || path.startsWith(at(".claude/rules/viber/"))) && head.get(path) !== fs.files.get(path)).map((path) => path.slice(ROOT.length + 1))])].filter((path) =>
         paths.some((each) => each === "." || path === each || path.startsWith(`${each}/`)),
       );
-    const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
+    const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [...fs.files.keys()].filter((path) => path.startsWith(at(".claude/rules/"))).map((path) => path.slice(ROOT.length + 1)) }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
     call("start", "r1");
     fs.writeText(`${DIR}/report/stage1.1.md`, report);
     const outs = [call("stage1.1", "DONE"), call("tests.2", "DONE")];
@@ -436,13 +436,44 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     assert.match(back(run, "checks.4", "allows foo", "ruled: no-foo | corrected | known: 0 | a\n"), /^TASKS\ncompleted \| Settle outdated checks\nin_progress \| Finalize\n\nDISPATCH: viber:finalizer/);
   });
 
-  it("waits for the memory writer and goes before the extensions", () => {
-    const run = atReview({ [YAML]: "build:\n  extensions:\n    ext-a:\n", [at(".claude/agents/ext-a.md")]: "agent" });
-    run.git.changesText = "M\tlib/x.ts\n";
-    assert.doesNotMatch(run.call("review.3", "FOUND", "0 0"), /check-writer/);
-    assert.match(run.call("memory.4", "NONE"), /DISPATCH: viber:check-writer \| id: checks\.5\n/);
-    run.fs.writeText(`${DIR}/checks.md`, "ruled: no-foo | kept | a\n");
-    assert.match(run.call("checks.5", "DONE"), /DISPATCH: ext-a /);
+  describe("beside the memory writer", () => {
+    /** The writers awaited, memory as `memory.4`; the extension `ext-a` follows them. */
+    function beside(files: Record<string, string> = {}) {
+      const run = atReview({ [YAML]: "build:\n  extensions:\n    ext-a:\n", [at(".claude/agents/ext-a.md")]: "agent", ...files });
+      run.git.changesText = "M\tlib/x.ts\n";
+      return { ...run, out: run.call("review.3", "FOUND", "0 0") };
+    }
+
+    it("without a rules writer is sent with it, awaited alone once memory is back, before the extensions", () => {
+      const run = beside();
+      assert.match(run.out, /\nin_progress \| Settle outdated checks\n(.*\n)*DISPATCH: viber:memory-writer \| id: memory\.4\n(.*\n)*DISPATCH: viber:check-writer \| id: checks\.5\n/);
+      const next = run.call("memory.4", "NONE");
+      assert.doesNotMatch(next, /DISPATCH/);
+      assert.match(back(run, "checks.5", "allows foo", "ruled: no-foo | corrected | known: 0 | a\n"), /DISPATCH: ext-a /);
+    });
+
+    it("with a rules writer is sent on its return, memory still at work", () => {
+      const run = beside({ [at(".claude/rules/viber/a.md")]: "---\npaths:\n  - lib/**\n---\nA rule.\n" });
+      assert.match(run.out, /DISPATCH: viber:rules-writer \| id: rules\.5\n/);
+      assert.doesNotMatch(run.out, /check-writer/);
+      assert.match(run.call("rules.5", "NONE"), /\nin_progress \| Settle outdated checks\n\nDISPATCH: viber:check-writer \| id: checks\.6\n/);
+    });
+
+    it("back before memory: kept, judged on its return", () => {
+      const run = beside();
+      assert.equal(back(run, "checks.5", "allows foo", "ruled: no-foo | corrected | known: 0 | a\n"), "WAIT\n");
+      assert.match(run.call("memory.4", "NONE"), /completed \| Settle outdated checks\n(.*\n)*DISPATCH: ext-a /);
+      assert.ok(outcome(run).includes("- checks | corrected | no-foo | old violations: 0 | a\n"));
+    });
+
+    it("stopped before memory is back: its files go back after it", () => {
+      const run = beside();
+      run.fs.writeText(at(FOO), "allows foo");
+      run.call("checks.5", "STOPPED");
+      assert.match(run.call("memory.4", "NONE"), /DISPATCH: ext-a /);
+      assert.equal(run.fs.readText(at(FOO)), "violated");
+      assert.ok(outcome(run).includes("- checks | stopped by the user\n"));
+    });
   });
 
   const unsent: Array<[string, (run: ReturnType<typeof atReview>) => void]> = [
@@ -522,12 +553,12 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     assert.ok(end.some((line) => line.startsWith(LEFT)));
   });
 
-  it("another check red since before the writer is not its fault; one it broke is", () => {
+  // Changed on purpose: what is red without its work is asked after it, so the check it breaks is one that needs its own.
+  it("another check red without its work is not its fault; one it broke is", () => {
     const old = sent({ [at(BAR)]: "violated" });
     assert.match(back(old, "checks.4", "allows foo", "ruled: no-foo | corrected | known: 0 | a\n"), /viber:finalizer/);
-    const broke = sent({ [at(BAR)]: "fine" });
-    broke.fs.writeText(at(BAR), "violated");
-    assert.match(back(broke, "checks.4", "allows foo", "ruled: no-foo | corrected | known: 0 | a\n"), /viber:check-writer/);
+    const broke = sent({ [at(BAR)]: "needs no-foo" });
+    assert.match(back(broke, "checks.4", null, "ruled: no-foo | removed | a\n"), /viber:check-writer/);
   });
 
   it("what it changed without ruling so goes back before the run, the runner too", () => {

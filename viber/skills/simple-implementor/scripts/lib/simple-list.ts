@@ -36,7 +36,9 @@ export function listOf(state: State, stages: Stage[], rules: boolean, checks: bo
   };
   out.push(writer("memory.", MEMORY));
   if (rules) out.push(writer("rules.", RULES));
-  if (checks) out.push(line(settled, state.step === "checks", CHECKS));
+  // The check-writer starts beside the other writers: in progress from its dispatch until its work is judged.
+  const checking = state.step === "checks" || (state.step === "writers" && (state.waiting.some((id) => id.startsWith("checks.")) || state.checks?.back !== undefined));
+  if (checks) out.push(line(settled, checking, CHECKS));
   if (extensions) out.push(line(closing, state.step === "extensions", EXTENSIONS));
   // Never completed: END, which follows the commit, prints no entry.
   out.push(line(false, closing, FINALIZE));

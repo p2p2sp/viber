@@ -31,7 +31,9 @@ export function listOf(ctx: Ctx): string[] {
     // A writer of the step in flight is done once no dispatch of its own is awaited.
     const now = entry.step === step;
     const done = now && entry.id !== undefined && !close.open.some((id) => id.startsWith(entry.id ?? ""));
-    out.push(`${!runs || (index > at && !now) ? "pending" : now && !done ? "in_progress" : "completed"} | ${entry.subject}`);
+    // The check-writer starts beside the other writers: in progress from its dispatch until its work is judged.
+    const early = entry.step === "checks" && step === "writers" && (close.open.some((id) => id.startsWith("checks.")) || close.checks?.back !== undefined);
+    out.push(`${early ? "in_progress" : !runs || (index > at && !now) ? "pending" : now && !done ? "in_progress" : "completed"} | ${entry.subject}`);
   });
   return out;
 }

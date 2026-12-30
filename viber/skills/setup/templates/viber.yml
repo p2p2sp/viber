@@ -17,14 +17,13 @@ build:
 
   # The agents of this project's own .claude/agents/ that spec-implementor and
   # simple-implementor run at the close of a build, just before its outcome is
-  # summed up: one entry per agent under `extensions:`, named after its file, in
-  # run order. Empty runs none. An entry
-  # runs alone, one step after the one before it, unless it says `parallel: true`:
-  # consecutive entries that do run together in one message, as one step. An
-  # entry with no `parallel` option, or any other value, is a step of its own.
-  # One entry, indented under `extensions:`:
-  #   help-builder:
-  #     parallel: true
+  # summed up: a list under `extensions:`, each agent named after its file.
+  # Empty runs none. They run together. A `!` at the end of a name runs
+  # that one alone: after every one above it, before every one below.
+  # Three agents, indented under `extensions:`, the last one alone:
+  #   - help-builder
+  #   - changelog
+  #   - docs-index!
   extensions:
 
 # The directory under docs/ holding the changes, one directory each, a phase

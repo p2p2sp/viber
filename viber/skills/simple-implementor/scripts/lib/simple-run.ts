@@ -4,7 +4,7 @@
  * lives in the header of ../simple.ts.
  */
 
-import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isGuarded, isProven, keptCheckFile, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
+import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, failingWithout, isCheckRule, isGuarded, isProven, keptCheckFile, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { classesIn, MAX_NEW_CHECKS, recurrencesIn, REGISTER, withClasses, withFindings, withoutClasses, type Finding } from "../../../../scripts/lib/findings-register.ts";
 import { blocksOf, headingsOf, MOCKUP, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { aside, givePrompts, printed, refuse, said, type Block, type Result } from "../../../../scripts/lib/build-call.ts";
@@ -556,7 +556,8 @@ function changeList(ctx: Ctx): string[] {
 
 /**
  * The place between the last code-changing step and the end: sends the memory writer when the change list is not
- * empty and the rules writer when `build.rules` is not `false` and a changed path matches a rule; neither, the check-writer.
+ * empty and the rules writer when `build.rules` is not `false` and a changed path matches a rule; without a rules writer
+ * the check-writer beside them.
  */
 function writers(ctx: Ctx): void {
   const { state } = ctx;
@@ -575,7 +576,27 @@ function writers(ctx: Ctx): void {
   state.mark = { record: state.record === undefined ? 0 : recordLength(ctx.fs, ctx.root, state.record), changed: lines(ctx.fs.readText(changedFile(ctx))).length };
   if (state.listed.length > 0) sendWriter(ctx, MEMORY);
   if (rulesOn(ctx.fs.readText(configPath(ctx.root))) && matchingRules(ctx, state.listed.join("\n")).length > 0) sendWriter(ctx, RULES);
-  if (state.waiting.length === 0) checks(ctx);
+  if (!isAwaited(ctx, "rules.")) startChecks(ctx);
+  writersOver(ctx);
+}
+
+const isAwaited = (ctx: Ctx, prefix: string): boolean => ctx.state.waiting.some((id) => id.startsWith(prefix));
+
+/** The step `checks` once no writer but the check-writer is awaited: the runner, which judges its work, must see no other writer at work. */
+function writersOver(ctx: Ctx): void {
+  if (ctx.state.waiting.every((id) => id.startsWith("checks."))) checks(ctx);
+}
+
+/** The return of a writer of the step, the check-writer's kept until the others are done. The last return of the rules writer, which shares .claude/rules/viber/ with it, starts the check-writer. */
+function writersEvent(ctx: Ctx, id: string, word: string, value: string): void {
+  const { state } = ctx;
+  state.waiting = state.waiting.filter((each) => each !== id);
+  if (id.startsWith("checks.")) (state.checks ??= { red: false, files: [], record: 0 }).back = { word, files: value };
+  else {
+    writerEvent(ctx, id, word, value);
+    if (id.startsWith("rules.") && !isAwaited(ctx, "rules.")) startChecks(ctx);
+  }
+  writersOver(ctx);
 }
 
 /** Puts the writer's files back: a `kept` one to its entry snapshot (removed when `gone`), any other to HEAD; a failure is noted. */
@@ -593,10 +614,9 @@ function restoreWriter(ctx: Ctx, writer: Writer, paths: string[]): void {
   if (failed) state.notes.push(`- ${writer.name} | restore to the state before the writers failed, the ${writer.what} are left in the tree`);
 }
 
-/** A writer's return. Over its limit, it is sent back once, on its own counter; a second overrun restores its files, a `kept` one to its entry snapshot, any other to HEAD. Once none is awaited, the check-writer. */
+/** The return of the memory or the rules writer. Over its limit, it is sent back once, on its own counter; a second overrun restores its files, a `kept` one to its entry snapshot, any other to HEAD. */
 function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
-  state.waiting = state.waiting.filter((each) => each !== id);
   const writer = id.startsWith("memory.") ? MEMORY : RULES;
   const name = writer.name;
   const note = (...noted: string[]): void => void state.notes.push(...noted);
@@ -606,7 +626,6 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
     state.stops = [...(state.stops ?? []), stop];
     note(stop);
     restoreWriter(ctx, writer, writtenBy(ctx, writer));
-    if (state.waiting.length === 0) checks(ctx);
     return;
   }
   const noted = under(ctx.fs.readText(`${ctx.dir}/${writer.notes}`) ?? "");
@@ -630,7 +649,6 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
     },
   });
   if (within) readWriter(ctx, writer, word, value);
-  if (state.waiting.length === 0) checks(ctx);
 }
 
 /** The word of a writer within its limit: what it wrote is noted for the commit after the finalizer. */
@@ -677,19 +695,28 @@ const settlesChecks = (ctx: Ctx): boolean => ((ctx.state.outdated ?? []).length 
 /** The reports whose check existed before the check-writer: an id naming no check, or the runner, is nobody's to settle. Read from the copy, which its removals leave whole. */
 const reportsToSettle = (ctx: Ctx): Outdated[] => (ctx.state.outdated ?? []).filter(({ check }) => ctx.fs.exists(keptCheckFile(checksCopy(ctx), check)));
 
-/**
- * The place after the memory and rules writers, alone: the script runs the runner on each return, which must see no other
- * writer at work. The check-writer is sent with the reports of outdated checks and the findings of the review; no report
- * it may rule on and no finding: the extensions.
- */
+/** The place after the memory and rules writers: the check-writer's return is judged, one still at work awaited alone, one not sent yet sent; without one, the extensions. */
 function checks(ctx: Ctx): void {
+  const { state } = ctx;
+  state.step = "checks";
+  state.open = state.waiting[0] ?? "";
+  state.waiting = [];
+  const back = state.checks?.back;
+  if (state.checks !== undefined && back !== undefined) {
+    delete state.checks.back;
+    return checksEvent(ctx, back.word, back.files);
+  }
+  if (state.open === "" && !startChecks(ctx)) extensions(ctx);
+}
+
+/** Copies the checks and sends the check-writer with the reports of outdated checks and the findings of the review; false with no report it may rule on and no finding. */
+function startChecks(ctx: Ctx): boolean {
   const { state, runner, root } = ctx;
-  if (!settlesChecks(ctx)) return extensions(ctx);
+  if (!settlesChecks(ctx)) return false;
   runner.save(root, checksCopy(ctx));
   const findings = findingsOf(ctx);
-  if (reportsToSettle(ctx).length === 0 && findings.length === 0) return extensions(ctx);
-  state.step = "checks";
-  state.checks = { red: false, failing: failingChecks(runner.run(root).output), files: [], record: state.record === undefined ? 0 : recordLength(ctx.fs, root, state.record) };
+  if (reportsToSettle(ctx).length === 0 && findings.length === 0) return false;
+  state.checks = { red: false, files: [], record: state.record === undefined ? 0 : recordLength(ctx.fs, root, state.record) };
   ctx.fs.writeText(`${ctx.dir}/checks-changes.md`, changeList(ctx).map((line) => `${line}\n`).join(""));
   if (findings.length > 0) ctx.fs.writeText(`${ctx.dir}/checks-findings.md`, fixText(findings.map(({ text }) => text)));
   const brief = [
@@ -704,14 +731,17 @@ function checks(ctx: Ctx): void {
   ];
   ctx.fs.writeText(`${ctx.dir}/checks-brief.md`, `${brief.join("\n")}\n`);
   sendCheckWriter(ctx);
+  return true;
 }
 
-/** Sends the check-writer; `red`, the log of its red run, makes it the one correction attempt. */
+/** Sends the check-writer, awaited in `waiting` beside the other writers; `red`, the log of its red run, makes it the one correction attempt. */
 function sendCheckWriter(ctx: Ctx, red?: string): void {
   const { state } = ctx;
   state.seq += 1;
-  state.open = `checks.${state.seq}`;
-  ctx.out.push({ agent: "viber:check-writer", id: state.open, model: "", lines: [`brief: ${ctx.dir}/checks-brief.md`, ...(red === undefined ? [] : [`red: ${red}`])] });
+  const id = `checks.${state.seq}`;
+  if (state.step === "writers") state.waiting.push(id);
+  else state.open = id;
+  ctx.out.push({ agent: "viber:check-writer", id, model: "", lines: [`brief: ${ctx.dir}/checks-brief.md`, ...(red === undefined ? [] : [`red: ${red}`])] });
 }
 
 /**
@@ -740,7 +770,7 @@ function register(ctx: Ctx, caught: string[]): string[] {
  */
 function checksEvent(ctx: Ctx, word: string, value: string): void {
   const { root, runner, state } = ctx;
-  const step: ChecksStep = state.checks ?? { red: false, failing: [], files: [], record: 0 };
+  const step: ChecksStep = state.checks ?? { red: false, files: [], record: 0 };
   state.checks = step;
   const named = pathsOf(root, value).filter((path) => path !== "none");
   const inStep = (path: string): boolean => path.startsWith(`${CHECKS_DIR}/`) || isCheckRule(path);
@@ -793,8 +823,10 @@ function checksEvent(ctx: Ctx, word: string, value: string): void {
   const wrong = runner.mismatches(root, settledIds);
   const output = `${run.output}${wrong.map((line) => `${line}\n`).join("")}`;
   const failing = failingChecks(output);
-  // A check kept although violated is no red result, nor is one that failed before the writer and is not its to rule on.
-  const excused = [...reports.filter(({ check }) => kindOf(check) === "kept").map(({ check }) => check), ...step.failing.filter((id) => !reports.some(({ check }) => check === id))];
+  // A check kept although violated is no red result, nor is one no report is about that is red without its work too: red before it, or by a writer beside it.
+  const ruledOn = reports.map(({ check }) => check);
+  const excused = ruledOn.filter((id) => kindOf(id) === "kept");
+  if (!idle && failing.some((id) => !ruledOn.includes(id))) excused.push(...failingWithout(runner, root, checksCopy(ctx), mine()).filter((id) => !ruledOn.includes(id)));
   const proven = idle || (wrong.length === 0 && isProven(run, excused));
   if (!proven && !step.red) {
     step.red = true;
@@ -1016,7 +1048,7 @@ function stoppedAndGoOn(ctx: Ctx): void {
 function event(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
   if (state.commit !== undefined) return commitEvent(ctx);
-  if (state.step === "writers") return writerEvent(ctx, id, word, value);
+  if (state.step === "writers") return writersEvent(ctx, id, word, value);
   if (state.step === "checks") return checksEvent(ctx, word, value);
   if (state.step === "extensions") return extensionEvent(ctx, id, word, value);
   if (state.step === "finalize") return finalizeEvent(ctx);

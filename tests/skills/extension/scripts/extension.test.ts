@@ -23,7 +23,14 @@ describe("extension.ts", () => {
     assert.deepEqual(runEntry(ENTRY, [], project(null)), ["CONFIG=no-file", "AGENTS=a-agent, b-agent"]);
   });
 
-  it("reads <root>/.claude/viber.yml and adds an entry to its map", () => {
+  it("adds an item to a list", () => {
+    const root = project("build:\n  extensions:\n    - a-agent!\n  qa: true\n");
+    assert.deepEqual(runEntry(ENTRY, ["add", "a-agent"], root), ["STATUS=present"]);
+    assert.deepEqual(runEntry(ENTRY, ["add", "b-agent"], root), ["STATUS=added"]);
+    assert.equal(fs.readFileSync(`${root}/.claude/viber.yml`, "utf-8"), "build:\n  extensions:\n    - a-agent!\n    - b-agent\n  qa: true\n");
+  });
+
+  it("adds to a file of keys another key", () => {
     const root = project("build:\n  extensions:\n    a-agent:\n");
     assert.deepEqual(runEntry(ENTRY, [], root), ["CONFIG=ok", "AGENTS=a-agent, b-agent"]);
     assert.deepEqual(runEntry(ENTRY, ["add", "a-agent"], root), ["STATUS=present"]);
@@ -31,14 +38,19 @@ describe("extension.ts", () => {
     assert.equal(fs.readFileSync(`${root}/.claude/viber.yml`, "utf-8"), "build:\n  extensions:\n    a-agent:\n    b-agent:\n");
   });
 
+  it("an entry marked `!` is present under its agent's name", () => {
+    const root = project("build:\n  extensions:\n    a-agent!:\n");
+    assert.deepEqual(runEntry(ENTRY, ["add", "a-agent"], root), ["STATUS=present"]);
+  });
+
   // Changed on purpose: `extensions: ""` is an empty map.
   it('extensions: "" is an empty map', () => {
     assert.deepEqual(runEntry(ENTRY, [], project('build:\n  extensions: ""\n')), ["CONFIG=ok", "AGENTS=a-agent, b-agent"]);
   });
 
-  it("add on an empty quoted value drops the quotes, so the map stays valid YAML", () => {
+  it("add on an empty quoted value drops the quotes, so the list is valid YAML", () => {
     const root = project("build:\n  extensions: '' # none\n  qa: true\n");
     assert.deepEqual(runEntry(ENTRY, ["add", "a-agent"], root), ["STATUS=added"]);
-    assert.equal(fs.readFileSync(`${root}/.claude/viber.yml`, "utf-8"), "build:\n  extensions: # none\n    a-agent:\n  qa: true\n");
+    assert.equal(fs.readFileSync(`${root}/.claude/viber.yml`, "utf-8"), "build:\n  extensions: # none\n    - a-agent\n  qa: true\n");
   });
 });

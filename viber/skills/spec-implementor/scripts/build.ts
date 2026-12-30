@@ -291,7 +291,9 @@
  *            or a finding of a review, the runner installed and `build.checks` on), `Run extensions` (only with a
  *            `build.extensions` step), `Finalize`. The three writers' entries
  *            turn `in_progress` together, each `completed` on the last return
- *            of its own writer.
+ *            of its own writer; `Settle outdated checks` turns `in_progress` as
+ *            the check-writer is sent, beside them, `completed` once its work
+ *            is judged.
  *            Then
  *              DISPATCH: <agent type> | id: <id> [| model: <model>]
  *              <body lines: the agent's prompt, verbatim>
@@ -438,13 +440,13 @@
  *                       <id> | <reason> | <command>`: with `build.checks:
  *                       false`, without the runner, with a held or skipped task,
  *                       and after the writer was stopped or its change undone.
- *              settle : the step `checks`, once the last of the memory, rules
- *                       and QA writers returned: with a report of a check that
+ *              settle : once the rules writer returned for the last time (it
+ *                       shares .claude/rules/viber/), together with the memory
+ *                       and QA writers when none is sent: with a report of a check that
  *                       exists, .claude/checks/run.test.mts installed and
  *                       `build.checks` not `false`, the script copies
  *                       .claude/checks/ and the rule file of each check,
- *                       .claude/rules/viber/check-<id>.md, runs the checks once to know those red
- *                       already and sends one `viber:check-writer` (id
+ *                       .claude/rules/viber/check-<id>.md, and sends one `viber:check-writer` (id
  *                       `checks.<n>`). Its body is `brief: <work>/checks-brief.md`,
  *                       a file of the lines `root:`, `runner:`, `spec:`,
  *                       `changes:`, one `outdated: <id> | <reason>` a report and
@@ -454,9 +456,13 @@
  *                       the tree contradicts counts as none. Its files are those
  *                       under .claude/checks/ and the rule files of checks that
  *                       differ from the copy and the
- *                       session record holds since the entry of the step, its
+ *                       session record holds since it was sent, its
  *                       `FILES:` line names or a report is about, with either
- *                       file of a pair the other. On each return
+ *                       file of a pair the other. A return that comes while the
+ *                       memory or the QA writer is at work is kept in the
+ *                       optional `close.checks.back` and handled after the last
+ *                       of them, in the step `checks`: the runner must see no
+ *                       other writer at work. On each return
  *                       but `STOPPED`, whatever the word, the script puts back
  *                       the runner and both files of each check of its files not
  *                       ruled corrected or removed nor written for a problem that
@@ -466,7 +472,9 @@
  *                       check's `files`, its text is one line of at most 150
  *                       bytes. The
  *                       result is red unless every failing check is one it kept
- *                       or one red before it that no report is about; a red run
+ *                       or one no report is about that is red without its files
+ *                       too (they go back to the copy for one more run, then
+ *                       return); a red run
  *                       naming no check is red, and so is a mismatch, on a green
  *                       runner too, its line `check <id> fails: <what>` in the
  *                       log. A mismatch on any other check is not looked at. Red first: it is sent once more,
@@ -484,8 +492,9 @@
  *                       stopped by the user` and puts its files back. None of
  *                       these leaves the phase unbuilt. State: the optional
  *                       `ruling` of an entry of `outdated` and the optional
- *                       `close.checks`. A run resumed in the step sends the
- *                       writer again, on the same copy when it is still there,
+ *                       `close.checks`. A run resumed in the step, or in that of
+ *                       the other writers, sends the
+ *                       writer again, a kept return dropped, on the same copy when it is still there,
  *                       and one that died in the commit makes that commit alone.
  *              register : the Critical findings of every task review and of the
  *                       final review, and the `important` and `pre_existing`
@@ -655,8 +664,11 @@
  *                       and QA writers together (one printout, their returns in
  *                       any order, told by the id prefix `memory.`, `rules.`,
  *                       `qa.`; the next step waits for the last of them, a
- *                       send-back included), the check-writer (see `settle`),
- *                       each extension step, the finalizer, the end. A run resumed in that step, or
+ *                       send-back included), the check-writer beside them once the
+ *                       rules writer is done (see `settle`),
+ *                       each extension step (the entries of `build.extensions`
+ *                       together, one named `<name>!` alone, after those above it
+ *                       and before those below), the finalizer, the end. A run resumed in that step, or
  *                       from a state whose close step is `memory` or `rules`,
  *                       sends the trio again. The commit of a fix coder (final
  *                       review, post-test repair) takes the files it reported

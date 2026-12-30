@@ -17,8 +17,7 @@ const SAMPLE = [
   "  qa: True  # on",
   "  extensions:",
   "    first-agent:",
-  "    second-agent:",
-  "      parallel: true",
+  "    second-agent!:",
   '    "my-agent":',
   "  other: x",
 ].join("\n");
@@ -77,13 +76,14 @@ describe("extensionMap", () => {
   it("reads the sample map", () => {
     assert.deepEqual(extensionMap(SAMPLE), {
       entries: [
-        { name: "first-agent", parallel: false },
-        { name: "second-agent", parallel: true },
-        { name: '"my-agent"', parallel: false },
+        { name: "first-agent", alone: false },
+        { name: "second-agent", alone: true },
+        { name: '"my-agent"', alone: false },
       ],
       key: 7,
-      last: 11,
+      last: 10,
       indent: 4,
+      list: false,
     });
   });
 
@@ -92,17 +92,34 @@ describe("extensionMap", () => {
   });
 
   it("no file: no key", () => {
-    assert.deepEqual(extensionMap(null), { entries: [], key: -1, last: -1, indent: -1 });
+    assert.deepEqual(extensionMap(null), { entries: [], key: -1, last: -1, indent: -1, list: true });
   });
 
-  // Changed on purpose: `parallel: "true"` is parallel.
-  it('parallel: "true" is parallel', () => {
-    assert.equal(extensionMap(swap("      parallel:", "      parallel: \"true\"")).entries[1].parallel, true);
-  });
+  // Changed on purpose: the entries run together, `!` alone sets one apart; the former `parallel` option says nothing.
+  const steps: Array<[string, string[], string[][]]> = [
+    ["the entries run together", ["a:", "b:", "c:"], [["a", "b", "c"]]],
+    ["one marked `!` runs after those above it and before those below", ["a:", "b:", "c!:", "d:", "e:"], [["a", "b"], ["c"], ["d", "e"]]],
+    ["two marked `!` in a row run one after the other", ["a!:", "b!:"], [["a"], ["b"]]],
+    ["an entry that is no agent name splits no step", ["a:", '"x":', "b:"], [["a", "b"]]],
+    ["a list, quoted or commented", ["- a", "- 'b'  # why", '- "c!"', "- d"], [["a", "b"], ["c"], ["d"]]],
+    ["a list and the older keys mixed", ["a:", "- b", "c!:"], [["a", "b"], ["c"]]],
+    ["`parallel` under an entry is ignored", ["a:", "  parallel: false", "b:", "  parallel: true"], [["a", "b"]]],
+  ];
+  for (const [name, entries, expected] of steps) {
+    it(name, () => assert.deepEqual(extensionSteps(["build:", "  extensions:", ...entries.map((entry) => `    ${entry}`)].join("\n")).steps, expected));
+  }
 
   // Changed on purpose: `extensions: ""` is an empty map.
   it('extensions: "" is an empty map', () => {
-    assert.deepEqual(extensionMap('build:\n  extensions: ""\n'), { entries: [], key: 1, last: 1, indent: 4 });
+    assert.deepEqual(extensionMap('build:\n  extensions: ""\n'), { entries: [], key: 1, last: 1, indent: 4, list: true });
+  });
+});
+
+describe("extensionMap of a list", () => {
+  it("ends at the next key, its items at the indent of `extensions:` too", () => {
+    const entries = [{ name: "a", alone: false }, { name: "b", alone: true }];
+    assert.deepEqual(extensionMap("build:\n  extensions:\n    - a\n    - b!\n  qa: true\n"), { entries, key: 1, last: 3, indent: 4, list: true });
+    assert.deepEqual(extensionMap("build:\n  extensions:\n  - a\n  - b!\n  qa: true\n"), { entries, key: 1, last: 3, indent: 2, list: true });
   });
 });
 

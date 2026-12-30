@@ -354,7 +354,8 @@
  *            `build.rules` of .claude/viber.yml is `false`; `Settle outdated
  *            checks`, only with a report or a finding other than `nit`, the
  *            runner installed and `build.checks` on, first printed by the call
- *            that read the first of them; `Run extensions`,
+ *            that read the first of them, `in_progress` from the dispatch of the
+ *            check-writer until its work is judged; `Run extensions`,
  *            only with a `build.extensions` step, `in_progress` while an
  *            extension is awaited; `Finalize`,
  *            `in_progress` while the finalizer or the commit after it is
@@ -419,7 +420,8 @@
  *              rules notes: <dir>/rules.md
  *              [take off: <n> bytes]
  *            `take off:` only on the retry after a first overrun;
- *            or the check-writer, `red:` only on its one correction attempt:
+ *            or the check-writer, in the printout of the memory writer when no
+ *            rules writer is sent, `red:` only on its one correction attempt:
  *              DISPATCH: viber:check-writer | id: checks.<seq>
  *              brief: <dir>/checks-brief.md
  *              [red: <dir>/checks-red.log]
@@ -464,7 +466,7 @@
  *              <one line: the arguments of the skill, verbatim>
  *            its line: the paths of one commit, separated by spaces;
  *            or the single line `WAIT` (nothing to send: a return not
- *            awaited, or one writer returned and the other is awaited, or an
+ *            awaited, or one writer returned and another is awaited, or an
  *            extension returned and another of its step is awaited);
  *            or `END` followed by plain lines the caller shows the user, each
  *            path as it is, in this order:
@@ -608,7 +610,8 @@
  *                       run; after it, `DONE` or not, the review; with
  *                       <important> above 0 or an `important` finding in its
  *                       file the fix, else the writers; after the fix, `DONE`
- *                       or not, the writers; after the writers the check-writer (see
+ *                       or not, the writers; beside them, once the rules writer
+ *                       is done, the check-writer (see
  *                       settle), then the extensions; after
  *                       them the finalizer, any
  *                       return of it taken as done; after it the commit of
@@ -729,14 +732,15 @@
  *                       false`, without the runner, after a stage that did not
  *                       finish, and after the writer was stopped or its change
  *                       undone. The report is no problem.
- *              settle : once the last of the memory and rules writers returned:
+ *              settle : once the rules writer returned for the last time (it
+ *                       shares .claude/rules/viber/), together with the memory
+ *                       writer when none is sent:
  *                       with a report of a check that exists or a finding of the
  *                       review (see register),
  *                       .claude/checks/run.test.mts installed and
  *                       `build.checks` not `false`, the script copies
  *                       .claude/checks/ and the rule file of each check,
- *                       .claude/rules/viber/check-<id>.md, runs the checks once to know those red
- *                       already and sends one `viber:check-writer`, never while
+ *                       .claude/rules/viber/check-<id>.md, and sends one `viber:check-writer`, never while
  *                       a stage, the final test run or the fix runs. Its brief
  *                       holds the lines `root:`, `runner:`, `spec: <plan>`,
  *                       `changes:`, one `outdated: <id> | <reason>` a report,
@@ -746,9 +750,12 @@
  *                       the tree contradicts counts as none. Its files are those
  *                       under .claude/checks/ and the rule files of checks that
  *                       differ from the copy and the
- *                       session record holds since the entry of the step, its
+ *                       session record holds since it was sent, its
  *                       FILES names or a report is about, with either file of a
- *                       pair the other. On each return but
+ *                       pair the other. A return that comes while the memory
+ *                       writer is at work is kept in the optional `checks.back`
+ *                       and handled after it: the runner must see no other
+ *                       writer at work. On each return but
  *                       `STOPPED`, whatever the word, the script puts back the
  *                       runner and both files of each check of its files not
  *                       ruled corrected
@@ -758,8 +765,9 @@
  *                       is gone with its check, its `paths:` equal the check's
  *                       `files`, its text is one line of at most 150 bytes. The
  *                       result is
- *                       red unless every failing check is one it kept or one red
- *                       before it that no report is about; a red run naming no
+ *                       red unless every failing check is one it kept or one no
+ *                       report is about that is red without its files too (they
+ *                       go back to the copy for one more run, then return); a red run naming no
  *                       check is red, and so is a mismatch, on a green runner too,
  *                       its line `check <id> fails: <what>` in the log. A
  *                       mismatch on any other check is not looked at. Red first:
@@ -831,14 +839,14 @@
  *                       a listed path matches a `paths:` glob of a rule under
  *                       .claude/rules/, the rule files of checks
  *                       (.claude/rules/viber/check-<id>.md) not asked.
- *                       Neither: the check-writer (see settle).
- *                       They return in any order; it follows the last.
+ *                       The check-writer follows the rules writer (see settle).
+ *                       They return in any order; the extensions follow the last.
  *              extensions: the entries of `build.extensions` of
  *                       .claude/viber.yml, as the build of spec-implementor
- *                       runs them: an entry is a step of its own, one with
- *                       `parallel: true` joins the parallel entry right
- *                       before it; the steps run in file order, the agents of
- *                       one step together, the next step after the last
+ *                       runs them: the entries run together, as one step, but
+ *                       one named `<name>!`, a step of its own after those above
+ *                       it and before those below; the steps run in file order,
+ *                       the next step after the last
  *                       return of the one before. An entry that is no agent
  *                       name, or has no .claude/agents/<name>.md, is noted
  *                       and not run. A return's word is the one after

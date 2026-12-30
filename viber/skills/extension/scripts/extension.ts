@@ -23,8 +23,10 @@
  *            add <name> ->
  *              STATUS=added | present | invalid-name | no-file | no-key | no-agent
  *            read in this order: invalid-name (<name> is no `[a-z0-9][a-z0-9-]*`),
- *            no-file and no-key (as CONFIG), present (the map holds the entry),
- *            no-agent (no .claude/agents/<name>.md). added: the line `<name>:`
+ *            no-file and no-key (as CONFIG), present (the map holds the entry,
+ *            as `<name>!`, the mark of one that runs alone, too),
+ *            no-agent (no .claude/agents/<name>.md). added: the line `- <name>`,
+ *            or `<name>:` in a file that writes its last entry so,
  *            goes in after the last line of the map, right after the key while
  *            the map is empty, at the indent of its entries (the key's plus two
  *            spaces for the first), with the line ending of the key line; a
@@ -60,7 +62,7 @@ function add(name: string): string {
   const lines = yaml.split("\n");
   const cr = lines[map.key].endsWith("\r") ? "\r" : "";
   lines[map.key] = lines[map.key].replace(/:\s*(""|'')/, ":");
-  lines.splice(map.last + 1, 0, `${" ".repeat(map.indent)}${name}:${cr}`);
+  lines.splice(map.last + 1, 0, `${" ".repeat(map.indent)}${map.list ? `- ${name}` : `${name}:`}${cr}`);
   writeFileSync(config, lines.join("\n"));
   return "added";
 }

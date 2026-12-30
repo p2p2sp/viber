@@ -16,7 +16,7 @@ import { dirname, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 // build-rules.ts imports this file too: neither may use the other while it loads.
 import { pathsOf } from "../../skills/spec-implementor/scripts/lib/build-rules.ts";
-import type { Git } from "../../skills/spec-implementor/scripts/lib/ports.ts";
+import type { Git, Runner } from "../../skills/spec-implementor/scripts/lib/ports.ts";
 
 /** Repo-relative, as every path here. */
 export const CHECKS_DIR = ".claude/checks";
@@ -365,6 +365,19 @@ export const failingChecks = (output: string): string[] => [...new Set([...outpu
 export function isProven(run: { green: boolean; output: string }, excused: string[]): boolean {
   const failing = failingChecks(run.output);
   return run.green || (failing.length > 0 && failing.every((id) => excused.includes(id)));
+}
+
+/**
+ * The checks red without the check-writer's work: its `files` go back to `copy` for one run, then return as they were. Asked
+ * after its work, not before: the memory and QA writers beside it may break a check meanwhile.
+ */
+export function failingWithout(runner: Runner, root: string, copy: string, files: string[]): string[] {
+  const work = `${copy}-work`;
+  runner.save(root, work);
+  for (const path of files) runner.restore(root, copy, path);
+  const { output } = runner.run(root);
+  for (const path of files) runner.restore(root, work, path);
+  return failingChecks(output);
 }
 
 const listed = (paths: string[]): string => (paths.length === 0 ? "none" : paths.join(", "));

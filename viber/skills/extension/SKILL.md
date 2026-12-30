@@ -44,7 +44,7 @@ Read `${CLAUDE_SKILL_DIR}/templates/agent.md` and `Write` it to `.claude/agents/
 "${CLAUDE_SKILL_DIR}/scripts/extension.sh" add "<name>"
 ```
 
-- `STATUS=added` -> the agent runs as a step of its own; `parallel: true` under its entry runs it together with the parallel entries next to it.
+- `STATUS=added` -> the agent runs together with the other entries; `!` at the end of its name in the config (`- <name>!`) runs it alone, after those above it and before those below.
 - `STATUS=present` -> it was registered already.
 - Any other `STATUS=` -> show the line and stop.
 

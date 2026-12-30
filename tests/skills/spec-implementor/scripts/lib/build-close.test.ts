@@ -11,6 +11,7 @@ import { resultSentences } from "../../../../../viber/scripts/lib/final-test-run
 import { closeEvent, closeStep, notStartedOf } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-close.ts";
 import { freshClose, freshTask, phaseCount, phaseLeftLine, renderOutcome } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
+import { listOf } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-list.ts";
 import { fakeCtx, fakeFs, fakeGit, OWNED, PHASES, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
 // Changed on purpose: the plan as started lies in the work directory of the phase directory P1 of the change.
@@ -295,7 +296,7 @@ describe("the record at END", () => {
 });
 
 describe("a stopped extension", () => {
-  const YAML = "build:\n  extensions:\n    alpha:\n      parallel: true\n    beta:\n      parallel: true\n    gamma:\n";
+  const YAML = "build:\n  extensions:\n    alpha:\n    beta:\n    gamma!:\n";
   const agents = Object.fromEntries(["alpha", "beta", "gamma"].map((name) => [`${ROOT}/.claude/agents/${name}.md`, "agent"]));
 
   /** A context at the first extension step, `a` and `b` sent together. */
@@ -2240,7 +2241,7 @@ describe("the check-writer on the checks reported as outdated", () => {
       [...new Set([...head.keys(), ...fs.files.keys()])]
         .filter((path) => (path.startsWith(at(".claude/checks/")) || path.startsWith(at(".claude/rules/viber/"))) && head.get(path) !== fs.files.get(path))
         .map((path) => path.slice(ROOT.length + 1))
-        .filter((path) => paths.some((each) => each === "." || path === each || path.startsWith(`${each}/`)));
+        .filter((path) => paths.some((each) => each === "." || path === each || path.startsWith(`${each.replace(/\/$/, "")}/`)));
     const ctx = fakeCtx({ fs, git, step: "tests", before, phases: "### P1 - One\n" });
     ctx.state.outdated = [{ check: "no-foo", reason: "R1 orders foo" }];
     ctx.state.close.open = ["tests.1"];
@@ -2271,14 +2272,12 @@ describe("the check-writer on the checks reported as outdated", () => {
     return ctx.state.close.end;
   };
 
-  it("is sent after the last of the other writers, with each report in its brief", () => {
+  it("without a rules writer is sent beside the other writers, with each report in its brief", () => {
     const ctx = atTests();
     ctx.git.changesText = "M\tlib/x.ts";
     closeEvent(ctx, "tests.1", "PASS", "");
-    assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:memory-writer"]);
-    ctx.out = [];
-    closeEvent(ctx, ctx.state.close.open[0], "NONE", "");
-    assert.deepEqual(ctx.out, [{ agent: "viber:check-writer", id: "checks.3", model: "", lines: [`brief: ${WORK}/checks-brief.md`] }]);
+    assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:memory-writer", "viber:check-writer"]);
+    assert.deepEqual(ctx.out.slice(1), [{ agent: "viber:check-writer", id: "checks.3", model: "", lines: [`brief: ${WORK}/checks-brief.md`] }]);
     assert.equal(
       ctx.fs.readText(`${WORK}/checks-brief.md`),
       [`root: ${ROOT}`, `runner: ${at(RUNNER)}`, `spec: ${SPEC_DIR}/spec.md`, `changes: ${WORK}/checks-changes.md`, "outdated: no-foo | R1 orders foo", `note: ${NOTE}`, ""].join("\n"),
@@ -2366,14 +2365,122 @@ describe("the check-writer on the checks reported as outdated", () => {
     assert.ok(end.some((line) => line.startsWith("The check no-foo is outdated and was left as it is")));
   });
 
-  it("another check red since before the writer is not its fault; one it broke is", () => {
+  describe("beside the other writers", () => {
+    const V = ".claude/rules/viber";
+    const CORRECTED = "ruled: no-foo | corrected | known: 0 | a\n";
+
+    /** The writers awaited: memory, QA and the rules writer, a rule matching the change. */
+    function beside() {
+      const ctx = atTests({ [YAML]: "build:\n  qa: true\n", [at(`${V}/a.md`)]: "---\npaths:\n  - lib/**\n---\nA rule.\n" });
+      ctx.files = () => [`${V}/a.md`];
+      ctx.git.changesText = "M\tlib/x.ts";
+      closeEvent(ctx, "tests.1", "PASS", "");
+      assert.deepEqual(ctx.out.map((block) => block.id), ["memory.2", "rules.3", "qa.4"]);
+      ctx.out = [];
+      return ctx;
+    }
+
+    const entry = (ctx: ReturnType<typeof beside>): string | undefined => listOf(ctx).find((line) => line.endsWith("| Settle outdated checks"));
+
+    it("is sent as the rules writer returns, the others still at work", () => {
+      const ctx = beside();
+      assert.equal(entry(ctx), "pending | Settle outdated checks");
+      closeEvent(ctx, "rules.3", "NONE", "");
+      assert.deepEqual(ctx.out.map((block) => block.id), ["checks.5"]);
+      assert.equal(ctx.state.close.step, "writers");
+      assert.equal(entry(ctx), "in_progress | Settle outdated checks");
+    });
+
+    it("waits for the rules writer sent back over its limit", () => {
+      const ctx = beside();
+      ctx.fs.writeText(at(`${V}/a.md`), "a".repeat(400));
+      closeEvent(ctx, "rules.3", "UPDATED", `${V}/a.md`);
+      assert.deepEqual(ctx.out.map((block) => block.id), ["rules.5"]);
+      ctx.out = [];
+      ctx.fs.writeText(at(`${V}/a.md`), "a");
+      closeEvent(ctx, "rules.5", "NONE", "");
+      assert.deepEqual(ctx.out.map((block) => block.id), ["checks.6"]);
+    });
+
+    it("back before the others: nothing runs the checks until the last of them, then its work is committed", () => {
+      const ctx = beside();
+      closeEvent(ctx, "rules.3", "NONE", "");
+      let runs = 0;
+      const { run } = ctx.runner;
+      ctx.runner.run = (root) => (runs++, run(root));
+      ctx.fs.writeText(at(FOO), "allows foo");
+      ctx.fs.writeText(NOTE, CORRECTED);
+      closeEvent(ctx, "checks.5", "DONE", "");
+      assert.equal(entry(ctx), "in_progress | Settle outdated checks");
+      closeEvent(ctx, "memory.2", "NONE", "");
+      assert.equal(runs, 0);
+      assert.deepEqual(checksCommits(ctx), []);
+      ctx.out = [];
+      closeEvent(ctx, "qa.4", "NONE", "");
+      assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
+      assert.equal(checksCommits(ctx).length, 1);
+      assert.equal(ctx.state.close.checks?.back, undefined);
+    });
+
+    it("back after the others: awaited alone, not sent twice", () => {
+      const ctx = beside();
+      for (const id of ["rules.3", "memory.2", "qa.4"]) closeEvent(ctx, id, "NONE", "");
+      assert.deepEqual(ctx.out.map((block) => block.id), ["checks.5"]);
+      assert.equal(ctx.state.close.step, "checks");
+      back(ctx, "allows foo", CORRECTED);
+      assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
+    });
+
+    it("stopped by the user before the others are back: its files go back after the last of them", () => {
+      const ctx = beside();
+      closeEvent(ctx, "rules.3", "NONE", "");
+      ctx.fs.writeText(at(FOO), "allows foo");
+      closeEvent(ctx, "checks.5", "STOPPED", "");
+      for (const id of ["memory.2", "qa.4"]) closeEvent(ctx, id, "NONE", "");
+      assert.equal(ctx.fs.readText(at(FOO)), "violated");
+      assert.ok(ctx.state.close.notes.includes("- checks | stopped by the user"));
+      assert.equal(ctx.state.close.step, "finalize");
+    });
+
+    it("resumed with its return kept: sent again on the same copy, the kept return not judged", () => {
+      const ctx = beside();
+      closeEvent(ctx, "rules.3", "NONE", "");
+      ctx.fs.writeText(at(FOO), "allows foo");
+      closeEvent(ctx, "checks.5", "DONE", "");
+      ctx.state.close.open = [];
+      ctx.out = [];
+      closeStep(ctx);
+      assert.deepEqual(ctx.out.map((block) => block.id), ["memory.6", "rules.7", "qa.8"]);
+      assert.equal(ctx.state.close.checks?.back, undefined);
+      closeEvent(ctx, "rules.7", "NONE", "");
+      closeEvent(ctx, "checks.9", "STOPPED", "");
+      for (const id of ["memory.6", "qa.8"]) closeEvent(ctx, id, "NONE", "");
+      assert.equal(ctx.fs.readText(at(FOO)), "violated");
+    });
+
+    it("a check another writer broke meanwhile is not its fault", () => {
+      const ctx = beside();
+      closeEvent(ctx, "rules.3", "NONE", "");
+      ctx.fs.writeText(at(FOO), "allows foo");
+      ctx.fs.writeText(NOTE, CORRECTED);
+      closeEvent(ctx, "checks.5", "DONE", "");
+      ctx.fs.writeText(at(BAR), "violated");
+      for (const id of ["memory.2", "qa.4"]) closeEvent(ctx, id, "NONE", "");
+      assert.equal(ctx.state.close.step, "finalize");
+      assert.equal(ctx.fs.readText(at(FOO)), "allows foo");
+    });
+  });
+
+  // Changed on purpose: what is red without its work is asked after it, so the check it breaks is one that needs its own.
+  it("another check red without its work is not its fault; one it broke is", () => {
     const old = sent({ [at(BAR)]: "violated" });
     back(old, "allows foo", "ruled: no-foo | corrected | known: 0 | a\n");
     assert.equal(old.state.close.step, "finalize");
-    const broke = sent({ [at(BAR)]: "fine" });
-    broke.fs.writeText(at(BAR), "violated");
-    back(broke, "allows foo", "ruled: no-foo | corrected | known: 0 | a\n");
+    assert.equal(old.fs.readText(at(FOO)), "allows foo");
+    const broke = sent({ [at(BAR)]: "needs no-foo" });
+    back(broke, null, "ruled: no-foo | removed | a\n");
     assert.equal(broke.state.close.step, "checks");
+    assert.equal(broke.fs.readText(at(FOO)), null);
   });
 
   it("a red run that names no check is red whatever was kept", () => {
@@ -2483,13 +2590,12 @@ describe("the check-writer on the checks reported as outdated", () => {
   });
 
   it("resumed after it removed the check: sent again, and a second red run still puts the check back", () => {
-    const ctx = sent();
+    const ctx = sent({ [at(BAR)]: "needs no-foo" });
     ctx.fs.files.delete(at(FOO));
     ctx.state.close.open = [];
     ctx.out = [];
     closeStep(ctx);
     assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:check-writer"]);
-    ctx.fs.writeText(at(BAR), "violated");
     back(ctx, null, "ruled: no-foo | removed | a\n");
     back(ctx, null, "ruled: no-foo | removed | a\n");
     assert.equal(ctx.fs.readText(at(FOO)), "violated");

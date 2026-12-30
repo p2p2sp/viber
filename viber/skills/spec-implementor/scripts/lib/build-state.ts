@@ -53,7 +53,7 @@ export interface TaskRun {
   notes: string[];
 }
 
-// `writers` sends the memory, rules and QA writers together, `checks` the check-writer after them. `memory` and `rules` are the steps of a state written before it: resumed as `writers`.
+// `writers` sends the memory, rules and QA writers together and the check-writer once the rules writer returned, `checks` judges its work after the last of them. `memory` and `rules` are the steps of a state written before it: resumed as `writers`.
 export type Step = "tasks" | "final-review" | "final-fix" | "tests" | "test-fix" | "test-judge" | "writers" | "memory" | "rules" | "checks" | "extensions" | "finalize" | "end";
 
 export interface Close {
@@ -79,7 +79,7 @@ export interface Close {
   seen?: string[];
   /** Kept while the judgement of the run after the last repair round is awaited (step `test-judge`): `unseen` the failures sent to judge, `failing` every unjudged Critical line of that run, so a resume, whose start removes the work files, still has them. Absent: none awaited, or a state saved before it. */
   judging?: { unseen: string[]; failing: string[] };
-  /** The step `checks`, from its entry on. Absent: never entered, or a state saved before it. */
+  /** The check-writer, from its first dispatch on. Absent: never sent, or a state saved before it. */
   checks?: ChecksStep;
   /** True when a task is held or skipped: the run is summed up and closed with its phase left unbuilt. */
   partial: boolean;
@@ -101,8 +101,10 @@ export interface Close {
 export interface ChecksStep {
   /** True once the writer was sent back after a red run: a second one undoes its changes. */
   red: boolean;
-  /** The ids of the checks that failed before the writer's work: one it did not rule on is not its to mend. */
-  failing: string[];
+  /** Written by earlier versions only (the checks red before the writer's work): no longer read or written, kept for a state saved then. */
+  failing?: string[];
+  /** Its return that came while another writer was at work, judged after the last of them. Absent: none waits, or a state saved before it. */
+  back?: { word: string; files: string };
   /** The files its returns named, repo-relative. */
   files: string[];
   /** The checks that were there, changed by the writer with no ruling to do so and put back, repo-relative: over the red round too, none counts as catching a class that recurs. */

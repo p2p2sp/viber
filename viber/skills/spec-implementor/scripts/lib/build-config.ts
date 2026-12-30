@@ -13,6 +13,8 @@ interface Line {
   /** The line, counted from 0. */
   at: number;
   indent: number;
+  /** The whole line, trimmed. */
+  text: string;
   /** The text up to the colon, trimmed: empty with no colon. */
   key: string;
   /** The text after the colon, trimmed and without the surrounding `"` or `'`: empty with no colon. */
@@ -29,7 +31,7 @@ export function* linesOf(yaml: string | null): Generator<Line> {
     const colon = line.indexOf(":");
     const key = colon < 0 ? "" : line.slice(indent, colon).trim();
     const value = colon < 0 ? "" : line.slice(colon + 1).trim().replace(/^(["'])(.*)\1$/, "$2");
-    yield { at, indent, key, value };
+    yield { at, indent, text: line.trim(), key, value };
   }
 }
 
@@ -74,36 +76,49 @@ export interface Extensions {
 export const AGENT_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 export interface ExtensionMap {
-  /** The entries in file order. */
-  entries: Array<{ name: string; parallel: boolean }>;
+  /** The entries in file order: `name` without the closing `!`, `alone` true for one that carries it. */
+  entries: Array<{ name: string; alone: boolean }>;
   /** The line of the `extensions:` key, counted from 0: -1 with none. */
   key: number;
   /** The last line of the map, the key's own while it holds no entry. */
   last: number;
   /** The indent of an entry. */
   indent: number;
+  /** How an entry is written: `- <name>`, or `<name>:` in a file that holds its last one so. */
+  list: boolean;
 }
 
+/** The name an entry's line carries, its `!` included: `- <name>`, quoted or not, or `<name>:`. */
+const entryName = (text: string): string => {
+  const item = /^-\s*(.*)$/.exec(text)?.[1];
+  return (item === undefined ? text : item.replace(/^(["'])(.*)\1$/, "$2")).replace(/\s*:.*$/, "");
+};
+
 /**
- * The `extensions:` map under `build:`, the one reader of it: an entry is a
- * key under `extensions:`, `parallel: true` its only option. A key carrying a
- * value on its own line other than `""` or `''` holds no map.
+ * The entries under `extensions:` of `build:`, the one reader of them: a list
+ * item `- <name>`, at the indent of the key too, or a key `<name>:`, as files
+ * of before the list hold them. A `!` at the end of the name is its only
+ * option; a line deeper than the entries says nothing. An `extensions:` with a
+ * value on its own line other than `""` or `''` holds none.
  */
 export function extensionMap(yaml: string | null): ExtensionMap {
-  const map: ExtensionMap = { entries: [], key: -1, last: -1, indent: -1 };
+  const map: ExtensionMap = { entries: [], key: -1, last: -1, indent: -1, list: true };
   let inBuild = false;
   // The indent of `extensions:` while inside it, of its entries once the first is read.
   let listIndent = -1;
   let entryIndent = -1;
-  for (const { at, indent, key, value } of linesOf(yaml)) {
+  for (const { at, indent, text, key, value } of linesOf(yaml)) {
     if (indent === 0) {
       inBuild = key === "build";
       listIndent = -1;
     } else if (!inBuild) continue;
-    else if (listIndent >= 0 && indent > listIndent) {
+    else if (listIndent >= 0 && (indent > listIndent || (indent === listIndent && text.startsWith("-")))) {
       if (entryIndent < 0) entryIndent = indent;
-      if (indent === entryIndent && key !== "") map.entries.push({ name: key, parallel: false });
-      else if (indent > entryIndent && key === "parallel" && map.entries.length > 0) map.entries[map.entries.length - 1].parallel = value.toLowerCase() === "true";
+      const name = indent === entryIndent ? entryName(text) : "";
+      if (name !== "") {
+        map.entries.push({ name: name.replace(/!$/, ""), alone: name.endsWith("!") });
+        map.list = text.startsWith("-");
+      }
       map.last = at;
       map.indent = entryIndent;
     } else {
@@ -116,19 +131,22 @@ export function extensionMap(yaml: string | null): ExtensionMap {
 }
 
 /**
- * An entry carrying `parallel: true` joins the step of the parallel entry
- * right before it, every other entry is a step of its own. No file, no
+ * The entries run together, in one step, but one marked `!`: a step of its
+ * own, after every entry above it and before every one below. No file, no
  * `build:` or no entry: no step.
  */
 export function extensionSteps(yaml: string | null): Extensions {
   const steps: string[][] = [];
   const bad: string[] = [];
   let joins = false;
-  for (const entry of extensionMap(yaml).entries) {
-    if (!AGENT_NAME.test(entry.name)) bad.push(entry.name);
-    else if (entry.parallel && joins) steps[steps.length - 1].push(entry.name);
-    else steps.push([entry.name]);
-    if (AGENT_NAME.test(entry.name)) joins = entry.parallel;
+  for (const { name, alone } of extensionMap(yaml).entries) {
+    if (!AGENT_NAME.test(name)) {
+      bad.push(name);
+      continue;
+    }
+    if (joins && !alone) steps[steps.length - 1].push(name);
+    else steps.push([name]);
+    joins = !alone;
   }
   return { steps, bad };
 }
