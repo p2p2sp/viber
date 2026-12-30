@@ -47,6 +47,17 @@ describe("the prompts of a task coder", () => {
     assert.deepEqual(has(["spec: /s", "fix: /f", "base: a", "judge: only"]), ["judge", "judgement"]);
   });
 
+  it("hold the mockup and the UI rules on the fix of the close by its own lines, without the way to the references", () => {
+    const look = (lines: string[]): string[] => parts("task-coder", ["spec: /s", "fix: /f", ...lines]).filter((name) => name.startsWith("shared/"));
+    assert.deepEqual(look(["mockup: m.html", "ui: yes"]), ["shared/mockup", "shared/ui", "shared/ui-when"]);
+    assert.deepEqual(look([]), []);
+  });
+
+  it("keep the testing rules beside the TDD rules, before those of the look and the checks", () => {
+    const found = parts("task-coder", ["task: /t.md"], task("TDD: optional\nTests: integration\nUI: yes"), true);
+    assert.deepEqual(found.slice(2, 7), ["task-coder/tdd", "references/tdd", "references/testing-strategy", "references/integration-tests", "shared/ui"]);
+  });
+
   it("hold the rules on checks only with their runner installed", () => {
     assert.ok(!parts("task-coder", ["task: /t.md"]).includes("task-coder/checks"));
     assert.ok(parts("task-coder", ["task: /t.md"], {}, true).includes("task-coder/checks"));
@@ -67,11 +78,11 @@ describe("the prompts of a simple coder", () => {
     assert.ok(!has("/integration/s.md", "# Stage 1 - Add the query\n\n## Built later, not by you\n\n- Stage 2 - Write the integration test\n"));
   });
 
-  it("hold the UI rules on a stage and a fix, not on the final test run", () => {
-    const has = (lines: string[]): boolean => ["simple-coder/ui", "shared/ui", "shared/ui-reference"].every((name) => parts("simple-coder", lines).includes(name));
-    assert.ok(has(STAGE));
-    assert.ok(has(["findings: /f", "report: /r"]));
-    assert.ok(!parts("simple-coder", ["before: /x", "report: /r"]).some((name) => name.endsWith("/ui") || name.endsWith("/ui-reference")));
+  it("hold the UI rules on a stage and a fix, the way to the references on a stage alone, none on the final test run", () => {
+    const look = (lines: string[]): string[] => parts("simple-coder", lines).filter((name) => name.startsWith("shared/ui"));
+    assert.deepEqual(look(STAGE), ["shared/ui", "shared/ui-when", "shared/ui-reference"]);
+    assert.deepEqual(look(["before: /x", "findings: /f", "report: /r"]), ["shared/ui", "shared/ui-when"]);
+    assert.deepEqual(look(["before: /x", "report: /r"]), []);
   });
 
   it("send what it judged and left to the report file, or to the return without one", () => {
@@ -138,6 +149,16 @@ it("an agent with no prompts keeps its lines, any other names the file first", (
   assert.deepEqual(withPrompts("viber:finalizer", ["plan: /p"], "/o.md", "/r", fs), ["plan: /p"]);
   assert.deepEqual(withPrompts("viber:task-coder", ["task: /t.md"], "/o.md", "/r", fs), ["prompts: /o.md", "task: /t.md"]);
   assert.match(fs.files.get("/o.md") ?? "", /^## Build\n/);
+});
+
+it("a reference among the parts has its headings one level down, the lines of a code block left", () => {
+  const fs = fakeFs({ "/t.md": "TDD: none (no-runtime)\n" });
+  withPrompts("viber:task-coder", ["task: /t.md"], "/o.md", "/r", fs);
+  const text = fs.files.get("/o.md") ?? "";
+  assert.doesNotMatch(text, /^# /m);
+  assert.match(text, /^## Running a test or build command\n/m);
+  assert.match(text, /^### Unread run\n/m);
+  assert.match(text, /^mkdir -p /m);
 });
 
 it("every part is there, is reached by the module and leaves no placeholder", () => {

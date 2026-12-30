@@ -38,7 +38,7 @@ A choice is yours, no user decides during a build: where the task leaves one ope
 
 A fact under `Assumed` was confirmed by nobody and binds nothing. One the code proves false gives way to the goal: reach what the task delivers, on a fix what the finding asks, another way, and append to `notes:` one line `DECISION | assumed: <the fact> | <what holds instead and what you built>`.
 
-Blocked means the job cannot be finished at all: a needed file is another task's, the tests cannot run here after a second unread run, a read-only git `DoD` clause is false. Never settle one of these with a `DECISION` line. Write the reason to `blocked:`, with what you tried, and return `STATUS: BLOCKED`.
+Blocked means the job cannot be finished at all: a needed file is another task's, the tests cannot run here after a second unread run, the integration tests of `Verify` cannot start, a read-only git `DoD` clause is false. Never settle one of these with a `DECISION` line. Write the reason to `blocked:`, with what you tried, and return `STATUS: BLOCKED`.
 
 ## Return
 

@@ -1087,6 +1087,25 @@ describe("final review and code review together", () => {
     });
   }
 
+  it("the fix coder of the close is handed the mockup of the change and, with a task carrying UI, the UI rules", () => {
+    const look = (drawn: boolean): string[] => {
+      const git = fakeGit();
+      git.changesText = "M\tlib/x.ts";
+      const ctx = fakeCtx({ fs: fakeFs(drawn ? { [`${ROOT}/docs/specs/run1/prototype.html`]: "<p>" } : {}), git });
+      ctx.tasks = [task(1, "true", "none")];
+      if (drawn) ctx.tasks[0].fields.set("UI", { value: "yes", line: 0 });
+      ctx.state.tasks = { "1": { ...freshTask([], 0), state: "done" as const } };
+      closeStep(ctx);
+      const sent = ctx.out.splice(0);
+      for (const [path, text] of Object.entries(BOTH)) ctx.fs.writeText(path, text);
+      closeEvent(ctx, sent.find((block) => block.id.startsWith("final-review."))?.id ?? "", "FAIL", "");
+      closeEvent(ctx, sent.find((block) => block.id.startsWith("code-review."))?.id ?? "", "FOUND", "3 1");
+      return ctx.out[0].lines.filter((line) => /^(mockup|ui):/.test(line));
+    };
+    assert.deepEqual(look(true), ["mockup: docs/specs/run1/prototype.html", "ui: yes"]);
+    assert.deepEqual(look(false), []);
+  });
+
   it("a final reviewer with no report is noted, not sent again, and the code review's findings are fixed", () => {
     const { ctx, agents } = run([["final-review", "LOST"], ["code-review", "FOUND", "3 1"]], { [CODE]: CODE_REPORT });
     assert.deepEqual(ctx.state.close.notes, ["- final review | returned no report", ...KEPT_NOTE]);

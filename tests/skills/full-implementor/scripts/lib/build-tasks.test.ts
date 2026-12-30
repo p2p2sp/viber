@@ -301,7 +301,7 @@ describe("the paths a glob of Files gives a task", () => {
 
 describe("a dirty glob match of Files that nothing names", () => {
   const ask = (path: string): string =>
-    `- Critical | ${path} | Files | a glob of Files matches it, it differs from HEAD and neither the session record nor FILES names it | name it in FILES when this task changed it, by a command too; leave it out when it did not`;
+    `- Critical | ${path} | Files | a glob of Files matches it, it differs from HEAD and neither the session record nor FILES names it | name it in FILES when this task changed it, by a command too; leave it out when it did not; in doubt name it`;
 
   it("sends the coder back once with one line a path, and commits nothing", () => {
     const { ctx } = globRun(["src/gen/a.ts"]);

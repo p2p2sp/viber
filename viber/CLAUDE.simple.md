@@ -5,7 +5,7 @@
 - Call `start`, blocks `TASKS`, `DISPATCH:`, `SKILL:`, `WAIT`, `END`, body labels, return words: header of `simple.ts`, `simple-run.ts`, simple-implementor skill, the agents.
 - A `simple-coder` label or return line: `simple-run.ts` and the direct-implementor skill.
 - `## Unfinished`: `simple-run.ts`, header of `simple.ts`, `finalizer`, `memory-editor`.
-- Plan lines `Assumed:`, `Mockup:`, `Understanding:`, `Phases:`, `Test:`, `## <n>. <goal>`, `Files:`, `Screen:`, the mark `[stages <n>, ...]` of a fact: simple-planner skill, header of `simple.ts`, `simple-run.ts`, `simple-stages.ts`; the ones they name also `simple-plan-reviewer`, `simple-coder`.
+- Plan lines `Assumed:`, `Mockup:`, `Understanding:`, `Phases:`, `Test:`, `## <n>. <goal>`, `Files:`, `Screen:`, the mark `[stages <n>, ...]` of a fact: simple-planner skill, header of `simple.ts`, `simple-run.ts`, `simple-stages.ts`; the ones they name also `simple-plan-reviewer`, `simple-coder`, `finalizer` (`Understanding:`).
 - The cut of a stage (`stage:`, its headings `Facts of this stage`, `Shared facts`, `Built before`, `Built later, not by you`, who gets `mockup:`): `simple-stages.ts`, `cut` in the header of `simple.ts`, `simple-coder`, simple-planner skill, kind (f) of `simple-plan-reviewer`. In doubt a line goes to every stage: a coder never misses a fact in silence.
 - `Gaps of:`, only in plans of earlier versions: `simple-phases.ts`, `simple-run.ts`, `phase-dir.ts`, header of `simple.ts`, `simple-plan-reviewer`.
 - `Understanding:` places the run in that file's phase directory and commits it with the outcome (Simple: `simple-phases.ts`, `outcomeFiles`); Direct takes the path as the last argument of `start` and commits it on `done`.

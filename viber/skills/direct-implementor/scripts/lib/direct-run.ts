@@ -123,6 +123,8 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   const stateFile = `${root}/.temp/viber/${session}/direct/state.json`;
   const reviewFile = `${root}/.temp/viber/${session}/direct/code-review.md`;
   const dirty = (): string[] => runDirty(git.dirty(root, ["."]));
+  // Each coder logs its runs to a directory of its own: stages built at once share no log number.
+  const logs = `${root}/.temp/viber/${session}/direct/logs`;
   const coder = (step: string, lines: string[]): string[] => withPrompts("viber:simple-coder", lines, `${root}/.temp/viber/${session}/direct/prompts/${step}.md`, root, fs);
   const save = (state: State): boolean => fs.writeText(stateFile, `${JSON.stringify(state, null, 2)}\n`);
   const unsaved = (): Result => refuse(`direct.sh: cannot write ${stateFile}`);
@@ -134,7 +136,7 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
     const state: State = { before, record, reported: [], paths: [], head: "", started: now().toISOString(), ...(understanding === null ? {} : { understanding }), ...(argv[3] === "MOCKUP" ? { mockup: true as const } : {}) };
     if (!save(state)) return unsaved();
     // Begun anew: a record a run left open with no END counts for nothing.
-    return openRecord(fs, root, record) ? print("STARTED", ...coder("stage", state.mockup === true ? [MOCKUP_LINE] : []).slice(0, 1)) : refuse(`direct.sh: cannot write ${recordFile(root, record)}`);
+    return openRecord(fs, root, record) ? print("STARTED", ...coder("stage", state.mockup === true ? [MOCKUP_LINE] : []).slice(0, 1), `logs: ${logs}`) : refuse(`direct.sh: cannot write ${recordFile(root, record)}`);
   }
 
   let state: State | null = null;
@@ -159,7 +161,7 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
     const skipped = state.review === "skipped";
     // The coder that fixes the findings of a build against a mockup reads it too: the caller adds its line.
     const mockup = !skipped && state.mockup === true ? [MOCKUP_LINE] : [];
-    const body = coder("final", [`goal: ${skipped ? TEST_RUN_GOAL : FIX_RUN_GOAL}`, ...(skipped ? [] : [`findings: ${reviewFile}`]), `before: ${stateFile}`, ...mockup]);
+    const body = coder("final", [`goal: ${skipped ? TEST_RUN_GOAL : FIX_RUN_GOAL}`, ...(skipped ? [] : [`findings: ${reviewFile}`]), `before: ${stateFile}`, `logs: ${logs}/final`, ...mockup]);
     const final = ["", "DISPATCH: viber:simple-coder", ...body.filter((line) => line !== MOCKUP_LINE)];
     if (skipped) return print("SKIPPED", ...final);
     return print("SKILL: code-review", reviewLine(changed, changed.filter((path) => before?.includes(path)), reviewFile, before !== null), ...final);

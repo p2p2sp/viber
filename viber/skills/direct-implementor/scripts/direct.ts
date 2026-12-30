@@ -109,7 +109,9 @@
  *                      cannot restore stays in the tree and is never handed to
  *                      the commit skill.
  *            git    : nothing: the commit skill commits.
- *   stdout : `start`: the line `STARTED`, then `prompts: <dir>/prompts/stage.md`.
+ *   stdout : `start`: the line `STARTED`, then `prompts: <dir>/prompts/stage.md`
+ *            and `logs: <dir>/logs`, under which each stage coder logs its test
+ *            runs to a directory of its own (`T<n>`, the caller's to name).
  *            `review`: the line `SKIPPED` when every changed file is
  *            documentation or data (`.md`, `.txt`, `.json`, `.yml`, `.yaml`,
  *            `.toml`, `.csv`, `.svg` or an image) or none changed, else:
@@ -117,8 +119,8 @@
  *              <one line: the arguments of the skill, verbatim>
  *            and after either, a blank line between, `DISPATCH:
  *            viber:simple-coder` with the first lines of the final coder's prompt:
- *            `prompts:`, `goal:`, `findings:` (not after `SKIPPED`) and `before:`
- *            (<dir>/state.json); the caller adds `changed:`, `decisions:`,
+ *            `prompts:`, `goal:`, `findings:` (not after `SKIPPED`), `before:`
+ *            (<dir>/state.json) and `logs:` (<dir>/logs/final); the caller adds `changed:`, `decisions:`,
  *            `outdated:` and, with `findings:` on a build started with MOCKUP
  *            (its prompts then hold the rules of the mockup), `mockup:`.
  *            The line of the review: the level `low`, the changed files, the path of the

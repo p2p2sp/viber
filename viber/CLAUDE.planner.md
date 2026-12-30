@@ -30,7 +30,7 @@
 - `Consumes`, `Produces`, `## Built beside`: template, `plan-writer`, `full-plan-reviewer`, `plan-check.ts`, `build-cut.ts`, `prompts.ts`, `task-coder`, `task-reviewer`, headers of `plan.ts` and `build.ts`.
 - Integration tests are tasks of their own, `TDD: none (integration)`, last in the plan: each run starts the whole stack, so one such task runs at a time (`dispatchReady`, `orderOf`). Before, most backend tasks were integration ones and waited for each other. `plan-check.ts`, `plan-writer`, template, `full-plan-reviewer`, `prompts.ts`, `exceptionOf` (`build-tasks.ts`), headers.
 - What `full-plan-reviewer` fails a plan for and what never fails it alone: the form of a task (`Files`, cut, `TDD`, `Tests`, `Hard`, `UI`) costs a round and the coder settles it, a lost behaviour nobody does.
-- `UI: yes`: template, `full-plan-reviewer`, `plan-check.ts`, `modelOf` (`plan-order.ts`), `build-tasks.ts`, `build-cut.ts`, `prompts.ts`, header.
+- `UI: yes`: template, `full-plan-reviewer`, `plan-check.ts`, `modelOf` (`plan-order.ts`), `build-tasks.ts`, `build-cut.ts`, `build-close.ts` (the `ui:` line of the final fix), `prompts.ts`, header.
 - Blocks, ids, questions and the order of the steps: `plan-drive.ts`, header, skill; option labels are compared in English.
 - Writer rounds through `SendMessage`: `plan-drive.ts`, skill, `plan-writer`. A dispatch without `code-map:` writes the requirements and cuts the tasks, one with it writes the tasks.
 - `globRegex` (`plan-order.ts`) also matches rule `paths:` (`build-rules.ts`, `rules-run.ts`).

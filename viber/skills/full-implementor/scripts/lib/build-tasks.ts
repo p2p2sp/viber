@@ -277,7 +277,7 @@ function treeCheck(ctx: Ctx, task: Task, value: string): { wrong: string[]; asks
     if (!globs.some((glob) => glob.test(path)) || literal.has(path) || recorded.has(path) || run.extra.includes(path) || asked.includes(path)) continue;
     if (run.notes.some((note) => note.startsWith(`- conflict | ${path} |`))) continue;
     asked.push(path);
-    item(path, "a glob of Files matches it, it differs from HEAD and neither the session record nor FILES names it", "name it in FILES when this task changed it, by a command too; leave it out when it did not", asks);
+    item(path, "a glob of Files matches it, it differs from HEAD and neither the session record nor FILES names it", "name it in FILES when this task changed it, by a command too; leave it out when it did not; in doubt name it", asks);
   }
   if (asked.length > 0) run.asked = asked;
   return { wrong, asks };

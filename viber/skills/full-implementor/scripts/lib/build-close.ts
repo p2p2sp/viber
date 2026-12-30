@@ -479,7 +479,10 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       const work = ctx.work;
       close.left = leftOf(ctx);
       markRecord(ctx.fs, ctx.root, ctx.name, "final-fix");
-      send(ctx, "viber:task-coder", "final-fix", [specLine(ctx), `fix: ${work}/fix/final-review.md`, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus");
+      // No task file tells this coder of a screen: the mockup of the change and a task with `UI` do.
+      const drawn = mockupRel(ctx);
+      const look = [...(drawn === null ? [] : [`mockup: ${drawn}`]), ...(ctx.tasks.some((task) => task.fields.has("UI")) ? ["ui: yes"] : [])];
+      send(ctx, "viber:task-coder", "final-fix", [specLine(ctx), `fix: ${work}/fix/final-review.md`, ...look, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus");
     },
     back(ctx, word, files) {
       const close = ctx.state.close;

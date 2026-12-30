@@ -19,6 +19,7 @@ Build what the conversation settled, in this session, through sub-agents: you sp
 It is all the sub-agent will know. Carry these lines:
 
 - `prompts:` the path `start` printed on its `prompts:` line.
+- `logs:` the path `start` printed on its `logs:` line, then `/T<n>`, `<n>` the number of the stage.
 - `goal:` the goal of the stage, with the files the conversation named for it, a check under `.claude/checks/` by its full path.
 - `decisions:` every settled decision that binds it.
 - `assumed:` every fact the understanding lists as assumed that touches it, never among `decisions:`.

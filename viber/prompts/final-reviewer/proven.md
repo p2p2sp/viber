@@ -7,6 +7,6 @@
 - `Out of scope`: nothing it lists is built.
 - `Must not change`: nothing it lists is broken.
 - `Decisions`: no choice is contradicted.
-- Tests: a test asserting what `## Earned` below says never to test, or repeating a case a lower-layer test proves (`## Layer choice`), is a finding. So is an integration test in the framework's parameterised form over its input, one asserting a decision in the logic, or one breaking the environment rules below. Of the two files below nothing else is a check.
+- Tests: a test asserting what `Earned` below says never to test, or repeating a case a lower-layer test proves (`Layer choice`), is a finding. So is an integration test in the framework's parameterised form over its input, one asserting a decision in the logic, or one breaking the environment rules below. Of `Testing strategy` and `Integration tests` below nothing else is a check.
 
 `Critical` for them too: a `Must not change` item broken, a `Decisions` choice contradicted, an `Out of scope` item built, a finding of the Proof or Tests point (kind `Test`, its fourth field opening with `T<n> DoD.<k>`), a leftover that changes behaviour. Whether their `DoD` clauses are met only the Proof point looks at.

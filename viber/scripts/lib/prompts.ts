@@ -68,13 +68,15 @@ function taskCoder(labels: Labels, port: PromptsPort, checks: boolean): string[]
     ...when(judging, ...mine("judge", "judgement")),
     ...when(labels.has("task") && proving, ...mine("pairs")),
     ...when(!fixing && proving, ...mine("tdd"), "references/tdd.md"),
-    ...when(interfaces, ...mine("interfaces")),
-    ...when(labels.has("shared"), ...mine("shared-files")),
-    ...when(mockup, ...shared("mockup")),
-    ...when(ui, ...shared("ui", "ui-reference")),
-    ...when(checks, ...mine("checks"), ...shared("check-pair")),
     ...when(testing, TESTING),
     ...when(integration || (testing && !labels.has("task")), INTEGRATION),
+    ...when(interfaces, ...mine("interfaces")),
+    ...when(labels.has("shared"), ...mine("shared-files")),
+    ...when(mockup || labels.has("mockup"), ...shared("mockup")),
+    ...when(ui, ...shared("ui", "ui-reference")),
+    // The fix of the close has no task to tell a screen by: its `ui:` line does, and the part itself says when it holds.
+    ...when(labels.has("ui"), ...shared("ui", "ui-when")),
+    ...when(checks, ...mine("checks"), ...shared("check-pair")),
     ...mine(labels.has("task") ? "runs-task" : "runs-spec"),
     TEST_RUN,
   ];
@@ -91,8 +93,9 @@ function simpleCoder(labels: Labels, port: PromptsPort, checks: boolean): string
     ...when(labels.has("findings"), ...mine("findings", reported ? "findings-report" : "findings-return")),
     ...when(final, ...mine("judgement", reported ? "judged-report" : "judged-return")),
     ...when(labels.has("mockup"), ...shared("mockup")),
-    // No label tells a stage with a screen from one without: the part itself says when it holds.
-    ...when(!final, ...mine("ui"), ...shared("ui", "ui-reference")),
+    // No label tells a stage or a fix with a screen from one without: the part itself says when it holds.
+    ...when(!final || labels.has("findings"), ...shared("ui", "ui-when")),
+    ...when(!final, ...shared("ui-reference")),
     ...when(final && checks, ...mine("run-checks")),
     ...when(checks, ...mine("checks", reported ? "outdated-report" : "outdated-return"), ...shared("check-pair")),
     ...mine("tests"),
@@ -184,7 +187,20 @@ export function partsOf(agent: string, lines: string[], port: PromptsPort, check
   }
 }
 
-const partText = (part: string): string => readFileSync(`${PLUGIN}/${part}`, "utf8").replaceAll("{{plugin}}", PLUGIN).trim();
+/** A reference opens on a `# ` title: put among the `## ` parts, its headings go one level down, a line of a code block left as it is. */
+function lowered(text: string): string {
+  if (!text.startsWith("# ")) return text;
+  let fenced = false;
+  return text
+    .split("\n")
+    .map((line) => {
+      if (line.startsWith("```")) fenced = !fenced;
+      return !fenced && /^#+ /.test(line) ? `#${line}` : line;
+    })
+    .join("\n");
+}
+
+const partText = (part: string): string => lowered(readFileSync(`${PLUGIN}/${part}`, "utf8").replaceAll("{{plugin}}", PLUGIN).trim());
 
 /**
  * The body lines of a dispatch with its `prompts:` line first, the file written to `file`; the lines as they are for an

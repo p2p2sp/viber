@@ -27,7 +27,7 @@ function run(config: string | null = null, branch: string | null = null) {
 describe("runDirect", () => {
   it("start keeps what differs from HEAD as the user's files, .temp/ dropped", () => {
     const { fs, call } = run();
-    assert.deepEqual(call("start", "rec"), { stdout: `STARTED\nprompts: ${ROOT}/.temp/viber/s1/direct/prompts/stage.md\n`, stderr: "", exit: 0 });
+    assert.deepEqual(call("start", "rec"), { stdout: `STARTED\nprompts: ${ROOT}/.temp/viber/s1/direct/prompts/stage.md\nlogs: ${ROOT}/.temp/viber/s1/direct/logs\n`, stderr: "", exit: 0 });
     assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "null").before, ["mine.ts"]);
   });
 
@@ -107,7 +107,7 @@ describe("runDirect", () => {
   it("no git repository with a commit: start succeeds, done ends with no commit", () => {
     const { git, call } = run();
     git.head = () => null;
-    assert.equal(call("start", "rec").stdout, `STARTED\nprompts: ${ROOT}/.temp/viber/s1/direct/prompts/stage.md\n`);
+    assert.equal(call("start", "rec").stdout, `STARTED\nprompts: ${ROOT}/.temp/viber/s1/direct/prompts/stage.md\nlogs: ${ROOT}/.temp/viber/s1/direct/logs\n`);
     assert.equal(call("done", "src/a.ts").stdout, "END\nBuild time: 0 s.\nNo git repository with a commit: nothing is committed.\n");
   });
 
@@ -150,6 +150,7 @@ describe("runDirect", () => {
         "goal: fix every important finding, then do the final test run your prompt file sets and repair what the change broke",
         `findings: ${REVIEW}`,
         `before: ${ROOT}/.temp/viber/s1/direct/state.json`,
+        `logs: ${ROOT}/.temp/viber/s1/direct/logs/final`,
         "",
       ]);
       assert.match(line, /^low /);

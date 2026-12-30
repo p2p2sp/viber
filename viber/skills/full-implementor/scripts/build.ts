@@ -629,7 +629,9 @@
  *                       Critical and Minor findings of the first, the
  *                       `important` of the second and the Minor ones the task
  *                       reviews left go into one file, fix/final-review.md, to
- *                       one `final-fix` coder; with none the tests follow. A
+ *                       one `final-fix` coder, handed the mockup of the change
+ *                       (`mockup:`) and, with a task carrying `UI`, the UI
+ *                       rules (`ui: yes`); with none the tests follow. A
  *                       review with no result is not sent again and leaves the
  *                       findings of the other: `- final review | returned no
  *                       report`, `- code review | returned no result` (no

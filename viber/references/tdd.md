@@ -1,6 +1,6 @@
 # TDD
 
-Build the behaviour test-first: the unit and composite tests, one red run, the code, green. The layers are those under `# Testing strategy` in these prompts.
+Build the behaviour test-first: the unit and composite tests, one red run, the code, green. The layers are those under `Testing strategy` in these prompts.
 
 ## Order
 
