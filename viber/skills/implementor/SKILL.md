@@ -21,7 +21,7 @@ It is all the sub-agent will know. Carry these lines:
 - `prompts:` the path `start` printed on its `prompts:` line.
 - `goal:` the goal of the stage, with the files the conversation named for it.
 - `decisions:` every settled decision that binds it.
-- `assumed:` every fact the understanding lists under `Assumed` that touches it, never among `decisions:`.
+- `assumed:` every fact the understanding lists as assumed that touches it, never among `decisions:`.
 - `changed:` the files the earlier stages changed.
 - `outdated:` the check ids of the `OUTDATED` lines the returns so far gave, joined with commas; no `outdated:` line with none.
 - `mockup:` the path of the last `Mockup: <path>` line of the conversation, as it is, in every stage prompt; no `mockup:` line when the conversation has none.

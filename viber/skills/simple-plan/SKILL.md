@@ -18,7 +18,7 @@ Hand the confirmed understanding to a fresh context as a plan. Plan mode's own w
      - it binds some stages, not all: above the first heading, opened by their numbers in brackets, `- [stages 2, 4] <the fact>`, a list or code block of it indented or right below the line;
      - it binds every stage, or you are in doubt which: above the first heading, unmarked.
      A shape one stage produces and another uses binds both. The lines below with a name of their own (`Root cause:`, `Test:`, `Issue:`, `Mockup:`, `Understanding:`, `Phases:`) always stand above the first heading.
-   - A fact the understanding lists under `Assumed`: one line `Assumed: <the fact>`. Never write one as a plain fact: a plain fact binds the build, an assumed one yields to a stage's goal.
+   - A fact the understanding lists as assumed: one line `Assumed: <the fact>`. Never write one as a plain fact: a plain fact binds the build, an assumed one yields to a stage's goal.
    - The root cause of a bug: one line `Root cause: <the cause>`.
    - The failing test that proves a bug: one line `Test: <its repo-relative path>`, and that path in the `Files:` line of the stage that turns it green.
    - An issue the conversation named: one line `Issue: <#n or issue link>`.
