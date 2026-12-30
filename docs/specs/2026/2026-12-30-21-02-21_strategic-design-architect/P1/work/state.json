@@ -2,11 +2,11 @@
   "base": "bf75fc7eb5e179c5517e9a5dbf230ef9a306d130",
   "tasks": {
     "1": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [],
       "extra": [],
@@ -15,7 +15,9 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [],
+      "started": "2026-12-30T20:18:19.603Z",
+      "ended": "2026-12-30T20:19:16.620Z"
     },
     "2": {
       "state": "todo",
@@ -75,12 +77,12 @@
       "notes": []
     },
     "5": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T5.coder.1",
       "after": [],
       "extra": [],
       "sha": null,
@@ -88,15 +90,16 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [],
+      "started": "2026-12-30T20:18:19.603Z"
     },
     "6": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T6.coder.1",
       "after": [],
       "extra": [],
       "sha": null,
@@ -104,7 +107,8 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [],
+      "started": "2026-12-30T20:18:19.603Z"
     },
     "7": {
       "state": "todo",
