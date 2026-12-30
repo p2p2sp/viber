@@ -108,7 +108,8 @@ function taskReviewer(labels: Labels, port: PromptsPort): string[] {
   const { proving, tested, integration, writesIntegration, interfaces, mockup, ui } = traits(port.readText(labels.get("task") ?? "") ?? "");
   const [judged, how] = labels.has("ran") ? [mine("verify-log"), []] : [mine("verify"), [TEST_RUN]];
   const others = when(labels.has("shared"), ...mine("shared-files"));
-  if (labels.has("previous")) return [...mine("again"), ...judged, ...others, ...how];
+  // The findings of the look are judged again by what defined them.
+  if (labels.has("previous")) return [...mine("again"), ...judged, ...others, ...when(mockup, ...shared("mockup-binds")), ...when(ui, ...shared("ui")), ...how];
   return [
     ...mine("first"),
     ...judged,

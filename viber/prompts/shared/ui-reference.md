@@ -1,1 +1,1 @@
-Where neither the project nor the mockup settles a point of the UI: read `{{plugin}}/skills/ui-designer/references/index.md` and open the one reference under `Build` that decides it. Otherwise open none.
+Where neither the project nor a mockup handed to you settles a point of the UI: read `{{plugin}}/skills/ui-designer/references/index.md` and open the one reference under `Build` that decides it. Otherwise open none.

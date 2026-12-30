@@ -1,6 +1,6 @@
 ## UI
 
-The project's look sets the values: its components, tokens and design system, then its nearest similar screen, and what the mockup shows, override those below.
+The project's look sets the values: its components, tokens and design system, then its nearest similar screen, and what binds of a mockup handed to you, override those below.
 
 - Every control has a visible hover, focus and disabled state; every async view has a loading, an empty and an error state.
 - Contrast: text 4.5:1, large text and the borders of controls 3:1, in every theme.

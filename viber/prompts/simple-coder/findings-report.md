@@ -1,2 +1,3 @@
 - The code proves it wrong, or a line of the plan contradicts it: one line `DISPUTE | <the finding's place> | <the proof or that line>` in the `report:` file, one for each finding, also of a shared place.
 - Any other reason: one line `UNFIXED | <the finding's place> | <the reason>` there.
+- A finding gets no `DEVIATION:` line.

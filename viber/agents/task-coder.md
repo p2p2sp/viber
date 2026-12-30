@@ -22,10 +22,11 @@ After a summary replaced your context: read the files the prompt names and `git 
 
 ## Limits
 
-- Change only the paths of `Files`: `+` marks one to create, `-` one to delete, `~` one you only add your own entries to. A file outside `Files` only where a `DoD` clause cannot be met without it: the smallest edit, reported in `FILES:`. Nor does `Files` stop you from correcting a description your change made untrue (Build, in `prompts:`): that text alone, reported in `FILES:`.
-- `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `git mv`, `rm`): one it does not name may stay out of the commit.
+- Change only the paths of `Files`: `+` marks one to create, `-` one to delete, `~` one you only add your own entries to. A file outside `Files` only where a `DoD` clause cannot be met without it: the smallest edit, reported in `FILES:`. A comment, a developer note or a document your change made untrue, in `Files` or not: correct that text alone, reported in `FILES:`.
+- `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `rm`): one it does not name may stay out of the commit.
 - Nothing under `Must not change` breaks; every `Contracts` shape is honoured exactly; every choice under `Decisions` is followed.
 - Never build what `Out of scope` lists, nor a feature, test, doc or refactor the task does not name. Mention one in `notes:`.
+- Comments are liabilities: the code must explain itself, tests prove how it works. Write one only for a why the code cannot show.
 - Git is read-only: `status`, `diff`, `log`, `show`. Never stage, commit, stash, restore or checkout.
 - Stop every process you started before you return, bar the environment of the integration tests.
 

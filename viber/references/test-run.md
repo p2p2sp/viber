@@ -4,7 +4,7 @@ Follow these rules for every such command you run.
 
 ## Start and log
 
-- Run the command as one foreground Bash call with `timeout: 600000`. Never `run_in_background`, never a pipe, and never `tail`, `head` or `grep` on the command line.
+- Run the command as one foreground Bash call with `timeout: 600000`. Never `run_in_background`, and never add a pipe, `tail`, `head` or `grep` to the command.
 - Write the whole output to a log file, and write the command's own exit code as the last line of that log, as `exit=<code>`:
 
 ```

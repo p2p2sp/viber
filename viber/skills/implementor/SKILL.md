@@ -12,14 +12,14 @@ Build what the conversation settled, in this session, through sub-agents: you sp
 
 1. Split the change into stages: each one a part a sub-agent can finish and check alone, ordered so a stage needs only the stages before it. A change that fits one stage gets one. No stage is only tests and no goal names a test, bar a test the conversation settled: an integration test is its own stage, and only then.
 2. Run the `start` call, then dispatch one `viber:simple-coder` per stage, in order. Dispatch several stages in one message only when the conversation named the files of each, they share none, and no stage needs another's result.
-3. A dispatch returned `BLOCKED`, here or in Finish: dispatch it once more with the return added. `BLOCKED` again: dispatch no further stage and go to step 3 of Finish, handing `BLOCKED` to `done`, so what the agents built is committed.
+3. A dispatch returned `BLOCKED`, here or in Finish: dispatch it once more with one line more, `earlier: <its REASON>`. `BLOCKED` again: dispatch no further stage and go to step 3 of Finish, handing `BLOCKED` to `done`, so what the agents built is committed.
 
 ## Stage prompt
 
 It is all the sub-agent will know. Carry these lines:
 
 - `prompts:` the path `start` printed on its `prompts:` line.
-- `goal:` the goal of the stage, with the files the conversation named for it.
+- `goal:` the goal of the stage, with the files the conversation named for it, a check under `.claude/checks/` by its full path.
 - `decisions:` every settled decision that binds it.
 - `assumed:` every fact the understanding lists as assumed that touches it, never among `decisions:`.
 - `changed:` the files the earlier stages changed.

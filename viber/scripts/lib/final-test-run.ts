@@ -25,6 +25,9 @@ export const CHECKS_COMMAND = `node --test ${RUNNER}`;
 /** The goal of the Simple and Direct flows' test run, after `goal: `. What it runs stands in the coder's prompts (prompts/simple-coder/final.md, run-checks.md). */
 export const TEST_RUN_GOAL = "do the final test run your prompt file sets and repair what the change broke";
 
+/** That goal for a coder that also holds `findings:`. */
+export const FIX_RUN_GOAL = `fix every important finding, then ${TEST_RUN_GOAL}`;
+
 /** The END sentence once the step `tests` closed, the same whether or not `changed:` names a test file. */
 export const TESTS_DONE = "The final test run is done: the test files the change touched ran and what the change broke was fixed.";
 

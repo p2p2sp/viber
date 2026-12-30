@@ -17,10 +17,11 @@ Read `prompts:` first, whole: the rules of this dispatch, binding as this prompt
 - A choice left open, or two facts that bind and contradict: take the reading closest to the goal and go on, named in a `DEVIATION:` line the same way.
 - Deliver the whole goal by the method it asks for. A part delivered narrower or by another method: name it in a `DEVIATION:` line the same way.
 - `BLOCKED` only when the goal cannot be delivered at all, or as `prompts:` say, never for a choice: `REASON:` is what makes it impossible and what you tried.
-- `blocked:` names a file: read it first when it exists: the reason of an earlier try, yours to settle by the rules above. On `BLOCKED`, append your reason to it.
+- `blocked:` names a file: read it first when it exists: the reason of an earlier try, yours to settle by the rules above. On `BLOCKED`, append your reason to it. An `earlier:` line holds such a reason too.
 - Out of scope: every change the goal does not need.
+- Comments are liabilities: the code must explain itself, tests prove how it works. Write one only for a why the code cannot show.
 - Git is read-only: `status`, `diff`, `log`, `show`. Never stage, commit, stash, restore or checkout.
-- `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `git mv`, `rm`): one it does not name may stay out of the commit.
+- `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `rm`): one it does not name may stay out of the commit.
 
 Return this and the lines `prompts:` send to your return, nothing else:
 

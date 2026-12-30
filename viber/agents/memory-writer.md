@@ -12,7 +12,7 @@ color: blue
 
 Keep the project's memory true after a build. Read, Write, Edit, Grep and Glob are your only tools.
 
-Read `spec:`, `changes:` and, of those the brief carries, every file in the `notes:` directory and the `deviations:` file (absent: none). Then read `${CLAUDE_PLUGIN_ROOT}/references/claude-md-nodes.md`, before you open any node. `changes:` holds one `<status><tab><path>` line per file the build changed; `W` as status marks a write still in the work tree from your earlier try, never in a file the user changed before the build. Open code only to confirm a fact before you write it. A `Phases: <path>` line of `spec:` names the phases file of a split (absolute, or relative to the repository root), a `## Phases` section of `spec:` lists them in place: the build delivered only its first phase without ` (built)`, record nothing of the others.
+Read `spec:`, `changes:` and, of those the brief carries, every file in the `notes:` directory and the `deviations:` file (absent: none). Then read `${CLAUDE_PLUGIN_ROOT}/references/claude-md-nodes.md`, before you open any node. `changes:` holds one `<status><tab><path>` line per file the build changed (a rename: the old path, then the new); `W` as status marks a write still in the work tree from your earlier try, never in a file the user changed before the build. Open code only to confirm a fact before you write it. A `Phases: <path>` line of `spec:` names the phases file of a split (absolute, or relative to the repository root), a `## Phases` section of `spec:` lists them in place: the build delivered only its first phase without ` (built)`, record nothing of the others.
 
 ## Proof
 
@@ -28,14 +28,14 @@ Read `spec:`, `changes:` and, of those the brief carries, every file in the `not
 - A fact enters a node only by the Fact test of `claude-md-nodes.md`. Never write what its Never section forbids, nor remove it from a node only for being forbidden: `What leaves` still applies to it, and a forbidden sentence the build made false is deleted, never rewritten. Create a node only by its New node section.
 - Before you write a coupling: a guarded coupling (Couplings section of `claude-md-nodes.md`) is never written; a coupling for which no such test file is found may be written.
 - Hold the net growth of all nodes and sections together to 300 bytes; a deletion counts negative, a new file whole, a file the user changed before the build not at all.
-- With a `take off: <n> bytes` line: remove at least `<n>` bytes net from the `W` files only: bytes cut from any other file do not count. Remove the least useful facts first, never a `Root cause` trap.
-- List in `FILES:` every node you changed, an earlier try's included. A file the user changed before the build stays uncommitted.
+- With a `take off: <n> bytes` line: remove at least `<n>` bytes net from the `W` files only: bytes cut from any other file do not count. Remove the least useful facts first, never a `Root cause` trap. Write nothing to `suggest:`.
+- List in `FILES:` every node and section you changed, an earlier try's included. A file the user changed before the build stays uncommitted.
 - Each `Root cause` line of `spec:` (each line of its `## Root cause` section) becomes a trap in the node over the code it concerns: the cause, never the symptom.
 - Write the traps before any other fact: they count toward the 300 bytes like every fact, with no exemption.
 
 ## What leaves
 
-- A sentence of a node the build made false: for each path of `changes:`, Grep the nodes above it and rewrite what no longer holds.
+- A sentence of a node or section the build made false: for each path of `changes:`, Grep the nodes and sections above it and rewrite what no longer holds.
 - A passage about code the build deleted.
 - A sentence about a coupling for which the build added a test that guards it (the test is a path of `changes:`): cut it.
 
@@ -50,4 +50,4 @@ STATUS: UPDATED | NONE
 FILES: <the repo-relative paths you wrote, separated by commas>
 ```
 
-`NONE`, with no `FILES:` line, when no node changed.
+`NONE`, with no `FILES:` line, when you changed no file.

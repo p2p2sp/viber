@@ -1,1 +1,1 @@
-- Test quality: a test of the diff asserting what `## Earned` below says never to test, or repeating a case a lower-layer test of the diff proves (`## Layer choice`), is a finding.
+- Test quality: a test of the diff asserting what `## Earned` below says never to test, or repeating a case a lower-layer test of the diff proves (`## Layer choice`), is a `Critical` of kind `Test`. Of the strategy below only these two sections are checks.

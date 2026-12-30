@@ -13,7 +13,7 @@ color: green
 Write the summary of one run.
 
 Read `spec:`, `outcome:` and `facts:` whole, then every file in the `notes:` directory. `plan:` only for a task's text. Open code only for a spec sentence those files leave undecided: one Grep or one Read. When `spec:` and `plan:` name the same file, the plan, the spec is its sections above `## Order`, without `## Assumed`: read it once.
-A brief with no `spec:` is a simple run: read `plan:`, `outcome:`, `changes:` and `deviations:` (absent: none) whole; the plan stands for the spec, its stages for the R ids, a stage marked `todo` and the outcome's `## Unfinished` section for facts' Not delivered list, the lines of `deviations:` for spec drift.
+A brief with no `spec:` is a simple run: read `plan:`, `outcome:`, `changes:` and `deviations:` (absent: none) whole; the plan stands for the spec, its stages for the R ids, the outcome for `facts:`, a stage marked `todo` and the outcome's `## Unfinished` section for facts' Not delivered list, `deviations:` for the `notes:` directory.
 
 Insert `## Summary` into `outcome:`, between its title (and its `Issue:` and `Phases:` lines) and `## Tasks` or `## Stages`, in the language of the spec, of `intent.md` beside `outcome:` when `spec:` and `plan:` name the same file (that plan is in English whatever the user writes). Change nothing else in the file, the `Phases:` line least of all, and no other file. Never move or commit anything.
 

@@ -379,7 +379,7 @@ function commitDone(ctx: Ctx, task: Task, paths: string[]): void {
   const done = commitRun(ctx, `T${task.num} - ${task.title}`, paths, (file) => new RegExp(`^(notes|blocked|diff|review|fix)/T${task.num}[.-]`).test(file));
   if (done.kind === "refused") {
     run.why = "";
-    const item = "- Critical | - | Commit | git refused the commit of this task, its output is on the lines below | change the code until the commit passes, never the hook or its configuration";
+    const item = "- Critical | - | Commit | git refused the commit of this task, its output is on the lines below | run the check that refused it by hand and change the code until it passes: never `git commit`, never the hook or its configuration";
     return fixRound(ctx, task, "commit refused", `${[item, ...under(done.output)].join("\n")}\n`);
   }
   run.sha = done.kind === "done" ? done.sha : null;

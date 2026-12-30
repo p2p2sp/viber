@@ -1,6 +1,6 @@
 ## Findings
 
-`findings:` is the file of the findings the reviews of the build reported. `register:` holds the problems of earlier builds, one line per class `- <class> | <file> | <date> | <build>`; it may not exist yet. Never write it.
+`findings:` is the file of the findings the reviews of the build reported. `register:` holds the problems of earlier builds, one line per class `- <class> | <file> | <date> | <build>`; it may not exist yet. Never write it. `changes:` lists the files the build changed.
 
 Name the class of each finding of `findings:` that a check could catch: the violation is visible in the text of the files alone, without running code or guessing intent, and is never only style or naming. The others get no line: a missing requirement, wrong logic, a failing test.
 
@@ -21,7 +21,7 @@ Note one line per class, `<file>` the repo-relative file of its first finding, n
 
 - `class: <class> | <file>`
 
-For each class that recurs, besides its `class:` line, exactly one line in place of an `added:`, `refused:` or `linter:` line:
+For each class that recurs, besides its `class:` line, exactly one line:
 
 - `recurring: <class> | written | <id> | known: <the sum of its known>`
 - `recurring: <class> | covered | <id>`

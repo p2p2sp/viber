@@ -88,6 +88,10 @@ it("a second review of a task holds the recheck alone", () => {
   assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: optional\nTests: unit")), ["task-reviewer/again", "task-reviewer/verify", "references/test-run"]);
 });
 
+it("a second review of a task with a mockup and a screen holds what binds of them", () => {
+  assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: optional\nTests: unit\nUI: screen\n\n## Mockup")), ["task-reviewer/again", "task-reviewer/verify", "shared/mockup-binds", "shared/ui", "references/test-run"]);
+});
+
 describe("the first review of a task", () => {
   const review = (fields: string, ...more: string[]): string[] => parts("task-reviewer", ["task: /t.md", ...more], task(fields)).filter((name) => name.startsWith("task-reviewer/")).map((name) => name.slice("task-reviewer/".length));
   it("names a test for each clause on TDD optional", () => {

@@ -1,3 +1,4 @@
-- `spec:` holds the `R` and `D` items and the technical sections. `Files` is the files the findings name; report every file you changed in `FILES:`.
-- Run the tests the findings name after the fixes.
-- A finding you leave standing for any reason but a proof: append to `notes:` one line `UNFIXED | <the finding's place> | <the reason>`, and remove it once you fixed the finding. A finding no line names counts as fixed.
+- `spec:` holds the `R` and `D` items and the technical sections. `fix:` also holds `- important | <path>:<line> or - | <problem and fix>` lines.
+- `Files` is the files the findings name, and any other file a finding cannot be fixed without: the smallest edit. Never a file under `.claude/checks/` nor a rule file of a check. `FILES:` names every file you changed, those of the findings too.
+- A test the strategy below earns is part of its fix. Run after the fixes the tests the findings name, else the test files of the code you changed.
+- A finding you leave standing for any reason but a proof, one you cannot fix too: append to `notes:` one line `UNFIXED | <the finding's place> | <the reason>`, and remove it once you fixed the finding. Never `STATUS: BLOCKED` for a finding. A finding no line names counts as fixed.

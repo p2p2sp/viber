@@ -4,4 +4,5 @@
 
 - Check only the findings of `previous:` and `Verify`. Report each finding still standing, its line copied as it is.
 - A `DISPUTE` line of `notes:` whose proof holds in the code drops its finding.
-- A new `Critical` only in lines the fix changed.
+- A `Commit` or `Files` finding: never checked, never reported.
+- A new `Critical` only at the place of a `previous:` finding, or one `Verify` shows.

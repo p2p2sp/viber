@@ -26,7 +26,7 @@ Read `prompts:` first, whole: what this dispatch asks, binding as this prompt. T
 
 ## Gate
 
-Write or correct a check only when all of these hold, each on code you read. One fails: change no check, note it refused.
+Write or correct a check only when all of these hold, each on code you read. One fails: change no check, note it refused, bar what `prompts:` say.
 
 - The violation is visible in the text of the files alone, without running code or guessing intent.
 - Breaking the rule breaks something outside the file being changed. Never only style or naming.

@@ -1,1 +1,1 @@
-- Verify: never run it, each run starts the whole stack. Read the log `ran:`, the coder's last run of it, and compare with the result it declares. A new or changed integration test of the diff the log does not show as run is a finding.
+- Verify: never run it nor any other test command, each run starts the whole stack. Read the log `ran:`, the coder's last run of it, and compare with the result it declares. A new or changed integration test of the diff the log does not show as run is a finding.

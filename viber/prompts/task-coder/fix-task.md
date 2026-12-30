@@ -1,1 +1,2 @@
-Run `Verify` after the fixes, and only it, until it gives the result it declares.
+- Run `Verify` after the fixes, and the command a finding names, no other, until each gives the result it declares.
+- A `Files` or `Commit` finding is never disputed.

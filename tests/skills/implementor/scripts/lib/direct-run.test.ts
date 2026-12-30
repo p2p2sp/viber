@@ -147,7 +147,7 @@ describe("runDirect", () => {
         "",
         "DISPATCH: viber:simple-coder",
         `prompts: ${ROOT}/.temp/viber/s1/direct/prompts/final.md`,
-        "goal: do the final test run your prompt file sets and repair what the change broke",
+        "goal: fix every important finding, then do the final test run your prompt file sets and repair what the change broke",
         `findings: ${REVIEW}`,
         `before: ${ROOT}/.temp/viber/s1/direct/state.json`,
         "",

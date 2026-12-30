@@ -23,7 +23,7 @@ import { markBuilt, nextPhase, phaseCount, phaseLeftLine, timeLines, under, UNFI
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git, Runner } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
-import { FIXED_AND_RAN, FIXED_IN_PART, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
+import { FIXED_AND_RAN, FIXED_IN_PART, FIX_RUN_GOAL, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import { applyOutdated, applyReport, fixResults, outcomeLines, type Lists } from "./simple-report.ts";
 import { listOf, TESTS_STOP } from "./simple-list.ts";
 import { changeName, phasePlace } from "./simple-phases.ts";
@@ -33,7 +33,7 @@ import { freshState, type ChecksStep, type State } from "./simple-state.ts";
 
 const CODER = "viber:simple-coder";
 const TESTS_GOAL = `goal: ${TEST_RUN_GOAL}`;
-const FIX_GOAL = `goal: fix every important finding, then ${TEST_RUN_GOAL}`;
+const FIX_GOAL = `goal: ${FIX_RUN_GOAL}`;
 // Returns of one coder step that may be no `DONE` in a row: the second try reads the first one's reason and settles it.
 const MAX_TRIES = 2;
 

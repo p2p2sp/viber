@@ -10,7 +10,7 @@
 import { CHECKS_DIR, isGuarded, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
 import { withPrompts } from "../../../../scripts/lib/prompts.ts";
-import { TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
+import { FIX_RUN_GOAL, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, leftLines, pathsOf, repoPath, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { REVIEW_FORMAT, reviewFindings } from "../../../simple-implementor/scripts/lib/simple-review.ts";
@@ -159,7 +159,7 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
     const skipped = state.review === "skipped";
     // The coder that fixes the findings of a build against a mockup reads it too: the caller adds its line.
     const mockup = !skipped && state.mockup === true ? [MOCKUP_LINE] : [];
-    const body = coder("final", [`goal: ${TEST_RUN_GOAL}`, ...(skipped ? [] : [`findings: ${reviewFile}`]), `before: ${stateFile}`, ...mockup]);
+    const body = coder("final", [`goal: ${skipped ? TEST_RUN_GOAL : FIX_RUN_GOAL}`, ...(skipped ? [] : [`findings: ${reviewFile}`]), `before: ${stateFile}`, ...mockup]);
     const final = ["", "DISPATCH: viber:simple-coder", ...body.filter((line) => line !== MOCKUP_LINE)];
     if (skipped) return print("SKIPPED", ...final);
     return print("SKILL: code-review", reviewLine(changed, changed.filter((path) => before?.includes(path)), reviewFile, before !== null), ...final);
