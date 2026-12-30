@@ -483,15 +483,18 @@ function reviewBack(ctx: Ctx, task: Task, word: string): void {
     return;
   }
   keepFindings(ctx, `T${task.num}`, found.critical);
-  run.notes.push(...found.minor, ...found.malformed.map((line) => `- malformed | ${line.replace(/^- /, "")}`));
+  run.notes.push(...found.nit, ...found.malformed.map((line) => `- malformed | ${line.replace(/^- /, "")}`));
   if (found.critical.length > 0) {
     // What the review caught reaches the outcome by kind: the fix files are removed at the end. A finding standing from the last round was counted then.
     const standing = run.previous === null ? "" : (ctx.fs.readText(`${ctx.work}/${run.previous}`) ?? "");
     const kinds = kindsOf(found.critical.filter((finding) => !standing.includes(finding.split("\n")[0])));
     if (kinds !== "") run.notes.push(`- review | Critical by kind | ${kinds}`);
-    return fixRound(ctx, task, "review", fixText(found.critical));
+    // The coder is sent anyway: it fixes the Minor findings too. One it leaves, the next review reports again.
+    return fixRound(ctx, task, "review", fixText([...found.critical, ...found.minor]));
   }
-  if (word === "FAIL") run.notes.push("- review | returned FAIL with no finding a coder can act on");
+  // A Minor finding alone costs the task no round: the final fix coder gets it.
+  if (found.minor.length > 0) ctx.state.minor = [...new Set([...(ctx.state.minor ?? []), ...found.minor])];
+  if (word === "FAIL" && found.minor.length === 0) run.notes.push("- review | returned FAIL with no finding a coder can act on");
   commitTask(ctx, task, "");
 }
 

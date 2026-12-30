@@ -320,7 +320,12 @@
  *            named, never committed or restored) and `Left uncommitted,
  *            written by no agent of this run: <paths>` (every other file,
  *            none of `before`; the phase is still
- *            marked built and the pull request hint stays), `Outcome: <spec dir>/outcome.md`, and last `/viber:intent <spec
+ *            marked built and the pull request hint stays), when the run
+ *            leaves something (see `phase` below) `Left unresolved: <count>
+ *            <kind>, ...`, a line `- <kind> | <detail>` each and `Recommended:
+ *            build the supplementary phase P<n> - <title>, which fixes these.`,
+ *            or `None of these needs a phase of its own.` with only `Nit` and
+ *            `pre_existing` ones, `Outcome: <spec dir>/outcome.md`, and last `/viber:intent <spec
  *            dir>/outcome.md`, when a phase heading without ` (built)` is left,
  *            the supplementary phase included, or a task is held or skipped:
  *            the next intent run goes on from the outcome,
@@ -545,7 +550,12 @@
  *              review : a task the proof does not skip is reviewed.
  *                       The report decides, the word only helps: its Critical
  *                       lines holding all five fields become the fix file, and
- *                       the task passes when that file is empty. Minor and
+ *                       the task passes when that file is empty. Its `Minor`
+ *                       lines, a flaw with no effect on behaviour, join
+ *                       that file beside a Critical one; alone they fail no
+ *                       task and go to the final fix coder (`minor` in the
+ *                       state; the outcome lists them when the run ends
+ *                       before it). Nit and
  *                       malformed lines go to the outcome, and for each review
  *                       the note `- review | Critical by kind | <kind> <count>,
  *                       ...` of its Critical findings the round before did not
@@ -587,8 +597,9 @@
  *                       | <problem>`, <severity> important, pre_existing or
  *                       nit. It gets neither the plan (or spec) nor the
  *                       mockup. The
- *                       Critical findings of the first and the `important` of
- *                       the second go into one file, fix/final-review.md, to
+ *                       Critical and Minor findings of the first, the
+ *                       `important` of the second and the Minor ones the task
+ *                       reviews left go into one file, fix/final-review.md, to
  *                       one `final-fix` coder; with none the tests follow. A
  *                       review with no result is not sent again and leaves the
  *                       findings of the other: `- final review | returned no
@@ -766,9 +777,11 @@
  *                       found by its title, else to a new one after the last phase
  *                       (scripts/lib/unresolved-phase.ts), a line `- <kind> |
  *                       <detail> | from <P dir>` each, folded into one, none twice:
- *                       `Critical` and `important`, a finding an `UNFIXED` line
+ *                       `Critical`, `important` and `Minor`, a finding an `UNFIXED` line
  *                       names, every one when the fix coder returned another word
- *                       than `DONE`; `test`, a failure left and not judged, or a
+ *                       than `DONE`, and a `Minor` no fix coder was sent; `Nit`
+ *                       (the `nit` of `code-review` too) and `pre_existing`,
+ *                       which join the phase and never open one; `test`, a failure left and not judged, or a
  *                       final test run with no readable result or no verdict;
  *                       `stopped`, a step the user stopped (tests, final review,
  *                       memory, rules, qa, checks, an extension); `unreviewed`, a

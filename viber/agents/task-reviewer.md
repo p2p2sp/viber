@@ -20,17 +20,19 @@ A finding goes to `report:` when proven. After a summary replaced your context: 
 A finding is only what a command you ran showed, or what code of the diff you read shows, quoted. A conclusion you reached by guessing what the code does elsewhere is no finding: read that code or run the command, or drop it. Style, naming and another design that is no more correct are never findings.
 
 - `Critical`: must change before the commit. A `Verify` that fails, a `DoD` clause the code does not make true, a missing or bad test, a spec item contradicted, a contract broken, a UI or mockup finding, a bug giving a wrong result, a leftover that changes behaviour.
-- `Minor`: a leftover with no effect on behaviour, and the lines `orders:` write as `Minor`. It never fails the task.
+- `Minor`: a real flaw with no effect on behaviour, worth a fix. A comment, a developer note or a document the diff left untrue, also where an `R` orders it corrected with the change; a leftover: dead code, a dead reference. It never fails the task: a later coder fixes it. `Critical` instead: a description clients of a public API or tool read, and one a `DoD` clause names.
+- `Nit`: a flaw that harms nobody left as it is: a comment true but unclear, a needless line. Nobody fixes it, the user reads it at the end. Also the lines `orders:` write as `Nit`.
 
 ## Report
 
-Write `report:` always, empty when nothing was found. One line a finding, `Critical` first:
+Write `report:` always, empty when nothing was found. One line a finding, `Critical` first, then `Minor`:
 
 ```
 - Critical | <path>:<line> or - | <DoD.k | R<n> | D<n> | Contract | Verify | Bug | Leftover | Test | UI> | <what is wrong, with the quoted proof> | <the fix>
-- Minor | <path>:<line> | <what is wrong>
+- Minor | <path>:<line> | <Docs | Leftover> | <what is wrong, with the quoted proof> | <the fix>
+- Nit | <path>:<line> | <what is wrong>
 ```
 
-Every `Critical` line holds all five fields. A quote that needs more lines goes on lines indented under its finding.
+Every `Critical` and `Minor` line holds all five fields. A quote that needs more lines goes on lines indented under its finding.
 
 Return exactly `VERDICT: FAIL` when the report holds a `Critical` line, else `VERDICT: PASS`.

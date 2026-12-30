@@ -12,7 +12,7 @@ import { classesIn, MAX_NEW_CHECKS, namesBuild, recurrencesIn, REGISTER, withCla
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, MEMORY as MEMORY_SUBJECT, QA, RULES as RULES_SUBJECT } from "../../../../scripts/lib/step-subjects.ts";
 import { firstUnbuilt, headingsOf, phaseDirOf, phasesFileOf } from "../../../../scripts/lib/phase-dir.ts";
-import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
+import { isReportedOnly, problemLine, supplementaryPhase, withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { configPath, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
@@ -55,7 +55,7 @@ const testOf = (finding: string): string => (finding.split("|")[3] ?? "").split(
 /** True for a failure nobody has to repair: a judged one, or a violation of a check a coder reported as outdated. */
 const isSettled = (ctx: Ctx, finding: string): boolean => isJudged(finding, ctx.state.close.judged ?? []) || isOutdated(testOf(finding), ctx.state.outdated ?? []);
 
-/** True for a finding of the code review in `close.found`: its severity tells it from a Critical one of the final reviewer. */
+/** True for a finding of the code review in `close.found`: its severity tells it from a Critical or Minor one of the other reviewers. */
 const isCodeReview = (finding: string): boolean => /^- (?:important|pre_existing) \|/.test(finding);
 
 const note = (ctx: Ctx, ...lines: string[]): void => void ctx.state.close.notes.push(...lines);
@@ -241,7 +241,16 @@ function phaseNumber(ctx: Ctx): number | null {
   return phaseDirOf(ctx.specDir.slice(ctx.specDir.lastIndexOf("/") + 1))?.phase ?? firstUnbuilt(text);
 }
 
-/** What the build leaves unresolved: the tasks committed unreviewed, each path in conflict once, what the steps of the close recorded, and a test run with no result it could record. */
+/** The findings no coder is sent, read from the notes the outcome holds: the Nit ones of every review, the `pre_existing` ones of the code review. */
+function reportedOnly(ctx: Ctx): Problem[] {
+  const notes = [...ctx.tasks.flatMap((task) => runOf(ctx, task.num).notes), ...ctx.state.close.notes];
+  return notes.flatMap((line): Problem[] => {
+    const [, kind, detail] = /^(?:- final review \| | *- )(Nit|nit|pre_existing) \| ([\s\S]*)$/.exec(line) ?? [];
+    return kind === undefined ? [] : [{ kind: kind === "pre_existing" ? kind : "Nit", detail }];
+  });
+}
+
+/** What the build leaves unresolved: the tasks committed unreviewed, each path in conflict once, the Minor findings no coder got, what the steps of the close recorded, and a test run with no result it could record. */
 function unresolved(ctx: Ctx): Problem[] {
   const close = ctx.state.close;
   const out: Problem[] = [];
@@ -255,6 +264,8 @@ function unresolved(ctx: Ctx): Problem[] {
     }
   }
   for (const detail of conflicts.values()) out.push({ kind: "conflict", detail });
+  // Still there only when no final fix coder got them: a run that ends with a held task.
+  out.push(...findingProblems(ctx.state.minor ?? []));
   const kept = close.problems ?? [];
   out.push(...kept);
   // A run with a held or skipped task runs no tests.
@@ -267,10 +278,10 @@ function unresolved(ctx: Ctx): Problem[] {
 /**
  * Marks the phase of a run closed in full built, then records what the run leaves in the supplementary phase
  * (unresolved-phase.ts), a phases file created where there is none, the outcome then naming it. Returns the file's text,
- * null with none, and the run's phase. Twice in a row it changes nothing more: the phase is that of the entry of
+ * null with none, the run's phase and all the run leaves, the findings only reported last. Twice in a row it changes nothing more: the phase is that of the entry of
  * `finalize`, kept in the state.
  */
-function recordPhases(ctx: Ctx): { text: string | null; number: number | null } {
+function recordPhases(ctx: Ctx): { text: string | null; number: number | null; left: Problem[] } {
   const close = ctx.state.close;
   const number = close.phase === undefined ? phaseNumber(ctx) : close.phase;
   // From here on a file the end creates is the build's own, as one the plan names is.
@@ -278,13 +289,27 @@ function recordPhases(ctx: Ctx): { text: string | null; number: number | null } 
   const old = ctx.fs.readText(path);
   const outcome = ctx.fs.readText(`${ctx.specDir}/outcome.md`);
   const marked = old === null || close.partial || number === null ? old : (markBuilt(old, number)?.text ?? old);
-  const text = withUnresolved(marked, unresolved(ctx), { from: ctx.specDir.slice(ctx.specDir.lastIndexOf("/") + 1), outcome: outcome ?? "", finished: !close.partial }) ?? marked;
+  const left = [...unresolved(ctx), ...reportedOnly(ctx)];
+  const text = withUnresolved(marked, left, { from: ctx.specDir.slice(ctx.specDir.lastIndexOf("/") + 1), outcome: outcome ?? "", finished: !close.partial }) ?? marked;
   if (text !== null && text !== old) ctx.fs.writeText(path, text);
   if (text !== null && outcome !== null) {
     const named = withPhasesLine(outcome, phasesRel(ctx) ?? path);
     if (named !== outcome) ctx.fs.writeText(`${ctx.specDir}/outcome.md`, named);
   }
-  return { text, number };
+  return { text, number, left };
+}
+
+/** The lines of END on what the run leaves: the counts by kind, each problem on a line, then the phase that holds them, recommended, or that none is made. */
+function leftLines(left: Problem[], phases: string | null): string[] {
+  if (left.length === 0) return [];
+  const counts = new Map<string, number>();
+  for (const { kind } of left) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  const phase = left.every(isReportedOnly) ? null : supplementaryPhase(phases ?? "");
+  return [
+    `Left unresolved: ${[...counts].map(([kind, count]) => `${count} ${kind}`).join(", ")}.`,
+    ...left.map(problemLine),
+    phase === null ? "None of these needs a phase of its own." : `Recommended: build the supplementary phase ${phase}, which fixes these.`,
+  ];
 }
 
 /**
@@ -329,7 +354,7 @@ function end(ctx: Ctx): void {
     const paths = [dir, ...shared.filter((path) => ctx.git.dirty(ctx.root, [path]).length > 0)];
     if (ctx.git.commit(ctx.root, `chore(viber): close ${runLabel(ctx.specDir)}`, paths).kind === "refused") close.end.push(`Git refused the commit: ${dir} is left uncommitted.`);
   }
-  close.end.push(`Outcome: ${dir}/outcome.md`);
+  close.end.push(...leftLines(phases.left, phases.text), `Outcome: ${dir}/outcome.md`);
   const next = phases.text === null ? "" : nextPhase(phases.text);
   const built = headingsOf(phases.text ?? "").some((heading) => heading.built && heading.phase === phases.number);
   const lead = close.partial ? UNFINISHED_LINE : next === "" ? null : phaseLeftLine(built ? `P${phases.number}` : "", next, phaseCount(phases.text ?? ""));
@@ -394,7 +419,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       // A resumed step starts both reviews afresh: what an earlier try found or noted is gone.
       close.found = [];
       close.notes = withoutReviews(close.notes);
-      forget(ctx, ({ kind }) => kind === "Critical" || kind === "important");
+      forget(ctx, ({ kind }) => kind === "Critical" || kind === "important" || kind === "Minor");
       if (changes(ctx) === "") return enter(ctx, "tests");
       for (const file of ["review/final.md", CODE_REVIEW]) ctx.fs.remove(`${work}/${file}`);
       send(ctx, "viber:final-reviewer", "final-review", [specLine(ctx), planLine(ctx), `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, ...provenLines(ctx), `report: ${work}/review/final.md`]);
@@ -407,6 +432,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       if (id.startsWith("code-review.")) codeReviewEvent(ctx, word, files);
       else finalReviewEvent(ctx, word);
       if (close.open.length > 0) return;
+      close.found.push(...(ctx.state.minor ?? []).filter((each) => !close.found.includes(each)));
       if (close.found.length === 0) return enter(ctx, "tests");
       ctx.fs.writeText(`${work}/fix/final-review.md`, fixText(close.found));
       enter(ctx, "final-fix");
@@ -437,6 +463,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       note(ctx, ...notes);
       if (disputed.length > 0) ctx.state.findings = (ctx.state.findings ?? []).filter((each) => each.review !== "final" || !disputed.includes(each.text));
       close.found = [];
+      delete ctx.state.minor;
       note(ctx, ...decisionsOf(ctx, "notes/final-fix.md", close.notes));
       if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", CODE_REVIEW, "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, fresh(ctx, "final-fix"));
       enter(ctx, "tests");
@@ -730,7 +757,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
   step.back?.(ctx, word, files, id);
 }
 
-/** The return of the final reviewer: its Critical findings go to the fix, ahead of those of the code review. */
+/** The return of the final reviewer: its Critical and Minor findings go to the fix, ahead of those of the code review. */
 function finalReviewEvent(ctx: Ctx, word: string): void {
   if (word === "STOPPED") {
     // The user stopped the reviewer: whatever its report file holds is ignored.
@@ -740,8 +767,8 @@ function finalReviewEvent(ctx: Ctx, word: string): void {
   const report = ctx.fs.readText(`${ctx.work}/review/final.md`);
   const found = readFindings(report ?? "");
   if (report === null && word !== "PASS") note(ctx, "- final review | returned no report");
-  note(ctx, ...found.minor.map((line) => line.replace(/^- /, "- final review | ")), ...found.malformed.map((line) => `- final review | malformed | ${line.replace(/^- /, "")}`));
-  ctx.state.close.found.unshift(...found.critical);
+  note(ctx, ...found.nit.map((line) => line.replace(/^- /, "- final review | ")), ...found.malformed.map((line) => `- final review | malformed | ${line.replace(/^- /, "")}`));
+  ctx.state.close.found.unshift(...found.critical, ...found.minor);
   keepFindings(ctx, "final", found.critical);
 }
 

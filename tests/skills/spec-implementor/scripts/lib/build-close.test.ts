@@ -19,6 +19,8 @@ const V = ".claude/rules/viber";
 
 /** The supplementary phase `P<n>` holding these lines, as the end appends it. */
 const left = (n: number, ...lines: string[]): string => `\n### P${n} - Fix what the builds left unresolved\n\n${lines.map((line) => `- ${line}\n`).join("")}`;
+/** The lines of END on one step the user stopped. */
+const stoppedLines = (name: string): string[] => ["Left unresolved: 1 stopped.", `- stopped | ${name}`, "Recommended: build the supplementary phase P2 - Fix what the builds left unresolved, which fixes these."];
 const LEFT_LINE = "Phase P1/P2 is built. Left to build: P2/P2 - Fix what the builds left unresolved. Run:";
 
 /** A plan task with a `Tests` and a `Verify` field. */
@@ -272,7 +274,7 @@ describe("a stopped writer of the trio", () => {
     ctx.state.close.open = ["finalize.1"];
     closeEvent(ctx, "finalize.1", "DONE", "");
     assert.equal(fs.files.get(PHASES), `### P1 - One (built)\n${left(2, "stopped | memory | from P1")}`);
-    assert.deepEqual(ctx.state.close.end, ["Tasks: 0. With problems: 0.", "Outcome: docs/specs/run1/P1/outcome.md", LEFT_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
+    assert.deepEqual(ctx.state.close.end, ["Tasks: 0. With problems: 0.", ...stoppedLines("memory"), "Outcome: docs/specs/run1/P1/outcome.md", LEFT_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
   });
 });
 
@@ -364,7 +366,7 @@ describe("a stopped extension", () => {
     ctx.state.close.open = ["finalize.2"];
     closeEvent(ctx, "finalize.2", "DONE", "");
     assert.equal(fs.files.get(PHASES), `### P1 - One (built)\n${left(2, "stopped | extension alpha | from P1")}`);
-    assert.deepEqual(ctx.state.close.end, ["Tasks: 0. With problems: 0.", "Outcome: docs/specs/run1/P1/outcome.md", LEFT_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
+    assert.deepEqual(ctx.state.close.end, ["Tasks: 0. With problems: 0.", ...stoppedLines("extension alpha"), "Outcome: docs/specs/run1/P1/outcome.md", LEFT_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
   });
 });
 
@@ -509,7 +511,7 @@ describe("phases at the end", () => {
   it("tests STOPPED: the phase is marked built, one sentence saying the user stopped the tests, the supplementary phase left", () => {
     const { end, outcome } = ending("STOPPED", "### P1 - One\n");
     assert.equal(outcome, `### P1 - One (built)\n${left(2, "stopped | tests | from P1")}`);
-    assert.deepEqual(end, ["Tasks: 0. With problems: 0.", "The user stopped the tests.", "Outcome: docs/specs/run1/P1/outcome.md", LEFT_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
+    assert.deepEqual(end, ["Tasks: 0. With problems: 0.", "The user stopped the tests.", ...stoppedLines("tests"), "Outcome: docs/specs/run1/P1/outcome.md", LEFT_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
   });
 
   it("tests STOPPED with a branching group in the configuration: the same sentence", () => {
@@ -612,6 +614,50 @@ describe("what the build leaves unresolved at the end", () => {
       assert.deepEqual(again.state.close.end, end);
     });
   }
+
+  const NITS = { task: "- Nit | a.ts:1 | unclear", close: ["- final review | Nit | b.ts:2 | needless line", "- code review | not fixed, pre_existing:", "  - pre_existing | c.ts:3 | old bug", "- code review | not fixed, nit:", "  - nit | d.ts:4 | typo", "    more"] };
+  const NIT_LINES = ["- Nit | a.ts:1 | unclear", "- Nit | b.ts:2 | needless line", "- pre_existing | c.ts:3 | old bug", "- Nit | d.ts:4 | typo"];
+
+  /** A run whose reviews left findings nobody fixes. */
+  function withNits() {
+    const ctx = finalizing("### P1 - One\n");
+    ctx.tasks = [task(1, "", "")];
+    ctx.state.tasks = { "1": { ...freshTask([], 0), state: "done", notes: [NITS.task] } };
+    ctx.state.close.notes = [...NITS.close];
+    return ctx;
+  }
+
+  it("only nits and pre_existing findings: END lists them, no phase is opened", () => {
+    const ctx = withNits();
+    finish(ctx);
+    assert.equal(ctx.fs.readText(PHASES), "### P1 - One (built)\n");
+    assert.deepEqual(ctx.state.close.end.slice(1, 7), ["Left unresolved: 3 Nit, 1 pre_existing.", ...NIT_LINES, "None of these needs a phase of its own."]);
+    assert.ok(!ctx.state.close.end.some((line) => line.startsWith("/viber:intent")));
+  });
+
+  it("beside a Minor finding left they join the phase it opens, which END recommends", () => {
+    const ctx = withNits();
+    ctx.state.close.problems = [{ kind: "Minor", detail: "e.ts:5 | Docs | untrue | fix" }];
+    finish(ctx);
+    const lines = ["- Minor | e.ts:5 | Docs | untrue | fix", ...NIT_LINES];
+    assert.equal(ctx.fs.readText(PHASES), `### P1 - One (built)\n${left(2, ...lines.map((line) => `${line.slice(2)} | from P1`))}`);
+    assert.deepEqual(ctx.state.close.end.slice(1), [
+      "Left unresolved: 1 Minor, 3 Nit, 1 pre_existing.",
+      ...lines,
+      "Recommended: build the supplementary phase P2 - Fix what the builds left unresolved, which fixes these.",
+      "Outcome: docs/specs/run1/P1/outcome.md",
+      LEFT_LINE,
+      "/viber:intent docs/specs/run1/P1/outcome.md",
+    ]);
+  });
+
+  it("a held task: the Minor findings no fix coder got are recorded", () => {
+    const ctx = finalizing("### P1 - One\n");
+    ctx.state.close.partial = true;
+    ctx.state.minor = ["- Minor | e.ts:5 | Docs | untrue | fix"];
+    finish(ctx);
+    assert.equal(ctx.fs.readText(PHASES), `### P1 - One\n${left(2, "Minor | e.ts:5 | Docs | untrue | fix | from P1")}`);
+  });
 
   it("a step the user stopped that runs again after a resume leaves no entry", () => {
     const ctx = fakeCtx({ step: "writers" });
@@ -1047,6 +1093,23 @@ describe("final review and code review together", () => {
   it("findings but no important one told and none readable: noted", () => {
     const { ctx } = run([["code-review", "FOUND", "5 0"]], { [CODE]: "" });
     assert.deepEqual(ctx.state.close.notes, ["- code review | returned 5 findings, 0 important; its file holds 0 readable, 0 important"]);
+  });
+
+  it("Minor findings of the task reviews and the final reviewer alone send the fix coder; unfixed they stay out of the register and go to the supplementary phase", () => {
+    const [ofTask, ofFinal] = ["- Minor | src/a.ts:1 | Docs | says 200 | say 256", "- Minor | src/b.ts:2 | Docs | lists 3 codes | add the fourth"];
+    const { ctx, sent } = run([]);
+    ctx.state.minor = [ofTask];
+    ctx.fs.writeText(FINAL, `${ofFinal}\n`);
+    ctx.fs.writeText(CODE, "");
+    closeEvent(ctx, sent[0].id, "PASS", "");
+    closeEvent(ctx, sent[1].id, "FOUND", "0 0");
+    assert.equal(ctx.state.close.step, "final-fix");
+    assert.equal(ctx.fs.readText(FIX), `${ofFinal}\n${ofTask}\n`);
+    closeEvent(ctx, ctx.out[0].id, "BLOCKED", "");
+    assert.deepEqual(ctx.state.close.notes, ["- final review | not fixed, the coder returned BLOCKED:", `  ${ofFinal}`, `  ${ofTask}`]);
+    assert.equal(ctx.state.minor, undefined);
+    assert.equal(ctx.state.findings, undefined);
+    assert.deepEqual(ctx.state.close.problems, [{ kind: "Minor", detail: "src/b.ts:2 | Docs | lists 3 codes | add the fourth" }, { kind: "Minor", detail: "src/a.ts:1 | Docs | says 200 | say 256" }]);
   });
 
   it("the register keeps the code review's findings but nit beside the Critical ones", () => {

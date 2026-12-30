@@ -7,8 +7,10 @@ A rule named below as standing in `task-coder`, `simple-coder`, `task-reviewer`,
 ## Build lines
 
 - Block format, body labels, return words: header, skill, the agents.
-- Review line `- Critical | <place> | <kind> | <what> | <fix>`, `- Minor |`: `task-reviewer`, `final-reviewer`, `final-tester`, `task-coder`, `build-findings.ts`, header.
+- Review line `- Critical | <place> | <kind> | <what> | <fix>`, `- Minor | <place> | <Docs or Leftover> | <what> | <fix>`, `- Nit | <place> | <what>`: `task-reviewer`, `final-reviewer`, `final-tester`, `task-coder`, `build-findings.ts`, header.
 - Final review step: `final-reviewer` and `code-review` start in one printout, the step goes on after the last return, one `final-fix` coder gets the findings of both: `build-close.ts`, header, skill.
+- Three levels. `Critical` goes back to the task's coder at once. `Minor`, a flaw with no effect on behaviour: beside a `Critical` in the task's fix round, alone it waits in `state.minor` for the `final-fix` coder, never in the register; a round of fix, review and tests for one comment line costs more than it proves. `Nit` is fixed by nobody, only reported. `task-reviewer`, `final-reviewer`, `verify.md` of `task-reviewer`, `fix.md` of `task-coder`, `finalizer`, `reviewBack` (`build-tasks.ts`), `build-close.ts`, `closing` lines (`build-state.ts`), header, README.
+- END lists all a run leaves (`leftLines`), the nits and `pre_existing` ones read back from the outcome notes by their form (`reportedOnly`, `build-close.ts`): header, README.
 - `proven: T<n>, T<m>` in the brief of `final-reviewer`, the tasks the proof skipped, and `notes: <work>/notes`, neither line without one; for them alone it checks that each paired test proves its `DoD` clause, leftovers, `Out of scope`, `Must not change`, `Decisions` and test quality: `provenLines` (`build-close.ts`), `final-reviewer`, header.
 - Outcome lines of that step, the findings indented under each: `- final review | <result>:` and `- code review | <result>:` once the `final-fix` coder returned (`fixed, not reviewed again`, `not fixed, stopped by the user`, `not fixed, the coder returned <word>`, `not fixed, disputed by the coder`, `not fixed, left by the coder`, with a `- dispute |` or `- unfixed |` line for each `DISPUTE |` or `UNFIXED |` line of the coder), `- code review | not fixed, pre_existing:` and `not fixed, nit:`: `build-close.ts`, `simple-run.ts`, `reviewNotes` (`simple-review.ts`), headers of `build.ts` and `simple.ts`.
 - `UNFIXED | <place> | <reason>`, `DISPUTE | <place> | <proof>`, matched to findings by place: `task-coder` (`notes:`), `simple-coder` (`report:`), `fixResults` (`simple-report.ts`), `build-close.ts`, `simple-run.ts`, both headers. A finding neither names counts as fixed, as do all of one place with fewer `DISPUTE` lines than findings.
@@ -42,7 +44,7 @@ A rule named below as standing in `task-coder`, `simple-coder`, `task-reviewer`,
 - `### P<n> - Fix what the builds left unresolved`, line `- <kind> | <detail> | from <P dir>`, its kinds: `scripts/lib/unresolved-phase.ts`, `unresolved` of `build-close.ts` and of `simple-run.ts`, headers of `build.ts` and `simple.ts`, `intent/references/next-phase.md`, README.
 - Found by title, never by number: the planner's split renumbers phases.
 - The run's phase is marked built first, then the problems are appended: else the build of a supplementary phase would add to the phase it just built.
-- Never in it: `Minor`, `pre_existing`, `nit`, disputed findings, judged failures. A review always finds something, the change would never end.
+- `Nit` and `pre_existing` never open it, they only join one that is there or opened by another problem (`isReportedOnly`; Full flow only): a review always finds something, the change would never end. Never in it: disputed findings, judged failures.
 
 ## Final test run
 

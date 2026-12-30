@@ -15,7 +15,7 @@ export const UNRESOLVED_TITLE = "Fix what the builds left unresolved";
 
 /** A problem a build left; `detail` may hold several lines. */
 export interface Problem {
-  kind: "Critical" | "important" | "test" | "stopped" | "unreviewed" | "conflict";
+  kind: "Critical" | "important" | "Minor" | "Nit" | "pre_existing" | "test" | "stopped" | "unreviewed" | "conflict";
   detail: string;
 }
 
@@ -32,18 +32,27 @@ export interface UnresolvedRun {
 /** The index of the first `# ` line; -1 with none. */
 const titleAt = (lines: string[]): number => lines.findIndex((line) => /^# +\S/.test(line));
 
-/** The line of a problem, folded into one: no line of a detail can open a code block or a heading. */
-const lineOf = (problem: Problem, from: string): string => `- ${problem.kind} | ${problem.detail.replace(/\s+/g, " ").trim()} | from ${from}`;
+/** True for a finding that opens no supplementary phase, only joins one: a review always finds some, the change would never end. */
+export const isReportedOnly = ({ kind }: Problem): boolean => kind === "Nit" || kind === "pre_existing";
+
+/** A problem folded into one line: no line of a detail can open a code block or a heading. */
+export const problemLine = (problem: Problem): string => `- ${problem.kind} | ${problem.detail.replace(/\s+/g, " ").trim()}`;
+
+/** The unbuilt supplementary phase of a phases file as `P<n> - <title>`; null with none. */
+export function supplementaryPhase(text: string): string | null {
+  const open = headingsOf(text).find((heading) => !heading.built && heading.title === UNRESOLVED_TITLE);
+  return open === undefined ? null : `P${open.phase} - ${UNRESOLVED_TITLE}`;
+}
 
 /**
  * The phases file's new text with the problems of a run recorded, null when nothing is to be written. `text` is null for a
  * change with no phases file: one is made, the run's phase its P1, for a run with a problem or not finished. The caller
  * marks the run's phase built first, so that a built supplementary phase is followed by a new one. The problems go to the
- * end of the unbuilt phase titled UNRESOLVED_TITLE, a line already there left out, else to a new one at the end of the file.
+ * end of the unbuilt phase titled UNRESOLVED_TITLE, a line already there left out, else to a new one at the end of the file, which findings only reported never open.
  */
 export function withUnresolved(text: string | null, problems: Problem[], run: UnresolvedRun): string | null {
   if (text === null) {
-    if (problems.length === 0 && run.finished) return null;
+    if (problems.every(isReportedOnly) && run.finished) return null;
     const lines = run.outcome.split(/\r?\n/);
     const title = lines[titleAt(lines)]?.slice(1).trim() ?? "Outcome";
     const made = `### P1 - ${title}${run.finished ? BUILT : ""}\n`;
@@ -58,12 +67,13 @@ export function withUnresolved(text: string | null, problems: Problem[], run: Un
   const headings = headingsOf(lines.join("\n"));
   const open = headings.find((heading) => !heading.built && heading.title === UNRESOLVED_TITLE);
   const { inside } = blocksOf(lines);
+  if (open === undefined && problems.every(isReportedOnly)) return null;
   const next = open === undefined ? -1 : lines.findIndex((line, index) => index > open.line && !inside[index] && /^#{1,3} /.test(line));
   let end = next < 0 ? lines.length : next;
   while (end > 0 && lines[end - 1].trim() === "") end--;
 
   const there = open === undefined ? [] : lines.slice(open.line + 1, end).map((line) => line.trimEnd());
-  const added = [...new Set(problems.map((problem) => lineOf(problem, run.from)))].filter((line) => !there.includes(line));
+  const added = [...new Set(problems.map((problem) => `${problemLine(problem)} | from ${run.from}`))].filter((line) => !there.includes(line));
   if (added.length === 0) return null;
   if (open === undefined) {
     const number = Math.max(0, ...headings.map((heading) => heading.phase)) + 1;

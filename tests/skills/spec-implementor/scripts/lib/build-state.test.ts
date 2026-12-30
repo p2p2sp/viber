@@ -123,6 +123,12 @@ describe("renderOutcome", () => {
     assert.match(renderOutcome({ ...fakeCtx(), issue: "https://github.com/o/r/issues/4" }), /^Issue: https:\/\/github\.com\/o\/r\/issues\/4$/m);
   });
 
+  it("Minor findings no fix coder got: listed as not fixed", () => {
+    const ctx = fakeCtx();
+    ctx.state.minor = ["- Minor | a.ts:1 | Docs | says 200 | say 256"];
+    assert.match(renderOutcome(ctx), /### Close\n\n- task reviews \| not fixed:\n  - Minor \| a\.ts:1 \|/);
+  });
+
   it("no issue: no Issue line", () => {
     assert.equal(renderOutcome(fakeCtx()), "# Outcome: Run\n\n## Tasks\n\n");
   });

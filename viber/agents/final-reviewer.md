@@ -33,18 +33,20 @@ A finding goes to `report:` when proven. After a summary replaced your context: 
 A finding is only what code you read shows, quoted with its path and line: the changed line and the consumer it breaks, or the line that is the leftover, the contradiction or the bad test. An inference you did not confirm in the code is no finding.
 
 - `Critical`: a consumer, a test or the build is broken, or an `R` is not delivered.
-- `Minor`: a leftover with no effect on behaviour, a stale comment, a stale document, a dead reference with no effect on behaviour.
+- `Minor`: a real flaw with no effect on behaviour, worth a fix. A comment, a developer note or a document the build left untrue, also where an `R` orders it corrected with the change; a leftover; a dead reference. `Critical` instead: a description clients of a public API or tool read.
+- `Nit`: a flaw that harms nobody left as it is: a comment true but unclear, a needless line. Nobody fixes it, the user reads it at the end.
 
 ## Report
 
-Write `report:` always, empty when nothing was found. One line a finding, `Critical` first:
+Write `report:` always, empty when nothing was found. One line a finding, `Critical` first, then `Minor`:
 
 ```
 - Critical | <path>:<line> or - | <R<n> | D<n> | Contract | Leftover | Test> | <what is wrong, with the quoted proof> | <the fix>
-- Minor | <path>:<line> | <what is wrong>
+- Minor | <path>:<line> | <Docs | Leftover> | <what is wrong, with the quoted proof> | <the fix>
+- Nit | <path>:<line> | <what is wrong>
 ```
 
-- Every `Critical` line holds all five fields.
+- Every `Critical` and `Minor` line holds all five fields.
 - A quote that needs more lines goes on lines indented under its finding.
 
 Return exactly `VERDICT: FAIL` when the report holds a `Critical` line, else `VERDICT: PASS`.

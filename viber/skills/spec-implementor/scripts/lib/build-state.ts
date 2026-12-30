@@ -82,7 +82,7 @@ export interface Close {
   checks?: ChecksStep;
   /** True when a task is held or skipped: the run is summed up and closed with its phase left unbuilt. */
   partial: boolean;
-  /** What the final review step hands its fix coder, kept until that returns: the Critical findings of final-reviewer, then the `important` ones of code-review, each gathered as its review returns. */
+  /** What the final review step hands its fix coder, kept until that returns: the Critical and Minor findings of final-reviewer, then the `important` ones of code-review, each gathered as its review returns, then the Minor ones the task reviews left. */
   found: string[];
   /** What leftOf gave when a fix coder was sent: a file it gives after the return and did not then is that coder's change only when the record holds an entry of it since that dispatch (R13). */
   left: string[];
@@ -121,6 +121,8 @@ export interface State {
   outdated?: Outdated[];
   /** The Critical findings of the task reviews and the final review and the `important` and `pre_existing` ones of code-review, for the register of recurring problems. Kept over a resumed `start` as `outdated` is, which removes the reports. Absent: none, or a state saved before it. */
   findings?: Finding[];
+  /** The Minor findings of the task reviews no coder was sent, until the final fix coder returns. Kept over a resumed `start` as `outdated` is. Absent: none, or a state saved before it. */
+  minor?: string[];
   /** The time of the last `start`, ISO 8601: a resumed run is timed from its resume. A state written before this field has none. */
   started?: string;
 }
@@ -324,7 +326,9 @@ export function renderOutcome(ctx: Ctx): string {
   const out = [`# Outcome: ${ctx.title}`, ...(head.length === 0 ? [] : ["", ...head]), "", "## Tasks", ""];
   for (const task of ctx.tasks) out.push(`- T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
   const noted = ctx.tasks.filter((task) => runOf(ctx, task.num).notes.length > 0);
-  const closing = [...ctx.state.close.notes, ...testLines(ctx.state.close), ...outdatedNotes(ctx.state.outdated ?? [])];
+  // Still there only when no final fix coder got them: a run that ends with a held task.
+  const minor = (ctx.state.minor ?? []).flatMap(under);
+  const closing = [...ctx.state.close.notes, ...testLines(ctx.state.close), ...outdatedNotes(ctx.state.outdated ?? []), ...(minor.length > 0 ? ["- task reviews | not fixed:", ...minor] : [])];
   if (noted.length > 0 || closing.length > 0) out.push("", "## Notes");
   for (const task of noted) out.push("", `### T${task.num}`, "", ...runOf(ctx, task.num).notes);
   if (closing.length > 0) out.push("", "### Close", "", ...closing);

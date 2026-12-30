@@ -104,7 +104,7 @@ describe("a task review with Critical findings", () => {
   it("keeps them for the close, one a later round repeats once", () => {
     const ctx = inReview();
     const bug = "- Critical | src/a.ts:3 | Bug | c | fix\n  the quote";
-    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, `${bug}\n- Minor | src/a.ts:4 | m\n`);
+    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, `${bug}\n- Nit | src/a.ts:4 | m\n`);
     taskEvent(ctx, 1, "T1.review.2", "FAIL", "");
     taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
     ctx.fs.writeText(`${ctx.work}/review/T1-4.md`, `${bug}\n- Critical | src/a.ts:9 | Contract | e | fix\n`);
@@ -113,6 +113,36 @@ describe("a task review with Critical findings", () => {
       { review: "T1", text: bug },
       { review: "T1", text: "- Critical | src/a.ts:9 | Contract | e | fix" },
     ]);
+  });
+});
+
+describe("a task review with Minor findings", () => {
+  const MINOR = "- Minor | src/a.ts:1 | Docs | says 200 | say 256";
+
+  it("alone they fail no task: it is done, they are kept for the final fix, not for the register", () => {
+    const ctx = inReview();
+    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, `${MINOR}\n`);
+    taskEvent(ctx, 1, "T1.review.2", "PASS", "");
+    assert.equal(runOf(ctx, 1).state, "done");
+    assert.deepEqual(ctx.state.minor, [MINOR]);
+    assert.equal(ctx.state.findings, undefined);
+  });
+
+  it("beside a Critical one they go to the task's own fix round", () => {
+    const ctx = inReview();
+    const bug = "- Critical | src/a.ts:3 | Bug | c | fix";
+    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, `${bug}\n${MINOR}\n`);
+    taskEvent(ctx, 1, "T1.review.2", "FAIL", "");
+    assert.equal(ctx.fs.readText(`${ctx.work}/fix/T1-1.md`), `${bug}\n${MINOR}\n`);
+    assert.equal(ctx.state.minor, undefined);
+  });
+
+  it("one missing a field is noted as malformed", () => {
+    const ctx = inReview();
+    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, "- Minor | src/a.ts:1 | says 200\n");
+    taskEvent(ctx, 1, "T1.review.2", "PASS", "");
+    assert.ok(runOf(ctx, 1).notes.includes("- malformed | Minor | src/a.ts:1 | says 200"));
+    assert.equal(ctx.state.minor, undefined);
   });
 });
 

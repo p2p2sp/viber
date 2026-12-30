@@ -44,18 +44,18 @@ Approve the plan and walk away. A script decides every step of the build: which 
 
 A full or short path build records what it could not settle as one more part at the end of `phases.md`, `Fix what the builds left unresolved`, one line a problem naming the part it comes from:
 
-- a `Critical` or `important` review finding left unfixed,
+- a `Critical`, `important` or `Minor` review finding left unfixed,
 - a test still failing after the repairs, unless it was judged old, unstable or another session's, and a final test run with no readable result,
 - a step you stopped,
 - on the full path, a task committed without its review and a file two tasks were in conflict over.
 
-An unbuilt part of that title is filled further, and a change with no `phases.md` gets one. Nothing builds that part by itself: the build ends on the `/viber:intent` command, whose interview takes it up like any other part. Findings the coder proved wrong, failures judged as above and minor findings never enter it, they stay in `outcome.md`.
+An unbuilt part of that title is filled further, and a change with no `phases.md` gets one. Nothing builds that part by itself: the build ends on the `/viber:intent` command, whose interview takes it up like any other part. Findings the coder proved wrong and failures judged as above never enter it, they stay in `outcome.md`. On the full path `Nit` and `pre_existing` findings join the part when something else opens it, but never open it themselves, and the build ends by listing everything it left, by level, and recommending that part when there is one.
 
 ### Every flow looks for bugs
 
 Each build path has its bugs looked for by the built-in `code-review` skill, while viber's own reviewers check the build against the plan:
 
-- Plan > Build: `code-review` runs at level `high` over the whole diff since the build's base commit, at the same time as `final-reviewer`. One coder fixes the `Critical` findings of `final-reviewer` and the `important` ones of `code-review`, before the final test run; `Minor`, `pre_existing` and `nit` are not fixed. Every `code-review` finding reaches the outcome, with whether it was fixed, left or disputed by the coder, and every one but the nits and the disputed ones reaches the findings register, as the critical findings of `final-reviewer` do.
+- Plan > Build: `code-review` runs at level `high` over the whole diff since the build's base commit, at the same time as `final-reviewer`. viber's reviewers rate a finding `Critical`, `Minor` or `Nit`. A `Critical` one of a task review goes back to the task's coder at once, with the `Minor` ones beside it; `Minor` alone (an untrue comment or document, a leftover) fails no task. One coder then fixes the `Critical` findings of `final-reviewer`, the `important` ones of `code-review` and the `Minor` ones still open, before the final test run; `Nit`, `pre_existing` and `nit` are not fixed, only reported. Every `code-review` finding reaches the outcome, with whether it was fixed, left or disputed by the coder, and every one but the nits and the disputed ones reaches the findings register, as the critical findings of `final-reviewer` do.
 - Short plan > Build: `code-review` runs at level `high` after the stages, and its `important` findings are fixed once. Every finding reaches the outcome, as on the full path. A final test run or a fix that fails twice does not end the run: what is left is recorded and the next steps follow.
 - Build now: after the last stage `code-review` runs at level `low` over the change, before the final coder. That coder fixes the `important` findings, then runs the tests and the lint. The review is skipped when the change is only documentation or data (`.md`, `.txt`, `.json`, `.yml`, `.yaml`, `.toml`, `.csv`, `.svg` or images), and it does not run when a stage was blocked twice. The final message gives the number of findings, how many are `important`, and the path of the review file. Build now writes nothing to the findings register.
 
