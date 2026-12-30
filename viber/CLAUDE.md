@@ -61,7 +61,7 @@
 - It runs at the end, not per `Edit`: mid-change or in TDD's red phase a file breaks checks for a moment.
 - It must fail open and hold once (`stop_hook_active`): a coder that cannot satisfy a check would never end its build. The final test run still runs every check.
 - It holds only for more violations than the file held at HEAD: the instruction offers no way out for an old one.
-- It reads the ending agent's own record: a change made through Bash, or by an agent the coder started, holds nobody.
+- Whose a file is, `ownFiles` reads from the plan and the return (`Files` of the `task:` file, `FILES:`, bar `shared:`) beside the record: coders edit mostly through Bash, which the record misses. A file none of them names holds nobody. Rejected: `tool_response.bashEditDiff` (it mixes in the changes of commands running at the same time, may be missing, and its docs forbid it for a policy), a snapshot of git around each command (it does not tell which coder), a worktree per coder (ignored files are missing there, and each task needs a merge).
 - Its `matcher` in `hooks.json`, that of `SubagentStart` and `CODER` in `hooks/scripts/lib/write-record.ts` all name the coders: rename in all.
 
 ## Session record

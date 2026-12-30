@@ -8,6 +8,7 @@
 import type { Worker } from "node:worker_threads";
 import { hostCheck, matches, newViolations, withOutdated, type FileViolations, type HostCheck, type Outdated } from "../../../scripts/lib/checks.ts";
 import { agentRecordFile, isAbsolutePath, normalPath, relativeTo } from "../../../scripts/lib/session-record.ts";
+import { fileEntries, globRegex } from "../../../skills/full-planner/scripts/lib/plan-order.ts";
 import { CODER, rootAbove } from "./write-record.ts";
 
 /** The outside world the gate reads, and the one file it writes. */
@@ -40,7 +41,7 @@ export interface CheckViolations {
 
 /** The one instruction a held coder gets, whichever coder it is: where the `OUTDATED` line goes is a rule of its own prompt. */
 export const HOLD_INSTRUCTION =
-  "Files you wrote violate checks of this project. Fix the code, or, when what you were ordered to build requires the violation, report the check by your rule on outdated checks (`OUTDATED | <check id> | <reason>`). Then finish with your whole return again.";
+  "Files you wrote violate checks of this project. Leave alone a file you did not change. Fix the code, or, when what you were ordered to build requires the violation, report the check by your rule on outdated checks (`OUTDATED | <check id> | <reason>`). Then finish with your whole return again.";
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
@@ -125,12 +126,39 @@ function promptOf(transcript: string | null): string {
   return "";
 }
 
+/** The value of the `<label>:` line of a text; empty with none. */
+const lineOf = (source: string, label: string): string => new RegExp(`^${label}:[ \\t]*(.*\\S)`, "m").exec(source)?.[1] ?? "";
+
+/**
+ * Whether a repo-relative path is the ending coder's, whatever tool wrote it: `recorded` by the hook, named by the
+ * `FILES:` line of its return or held by the `Files` of its task. Never one of its `shared:` line: another task adds
+ * to it at the same time, and a violation there may be that one's. `Files` alone do not make it the coder's when it
+ * differed from HEAD before the build: the user's change then.
+ */
+function ownFiles(input: Record<string, unknown>, prompt: string, roots: string[], recorded: Set<string>, io: GateIo): (path: string) => boolean {
+  const listed = (value: string): string[] =>
+    value.split(",").map((raw) => {
+      const path = raw.trim().replace(/^[`'"]+|[`'"]+$/g, "").replaceAll("\\", "/").replace(/^\.\//, "");
+      return roots.reduce<string | null>((found, root) => found ?? relativeTo(root, path), null) ?? path;
+    });
+  const returned = [...text(input.last_assistant_message).matchAll(/^[\s*`]*FILES:[\s*`]*(.*)$/gm)].at(-1)?.[1] ?? "";
+  const file = lineOf(prompt, "task");
+  // The task's own block: below it stand the `Files` of others.
+  const block = (isAbsolutePath(file) ? (io.text(file) ?? "") : "").split(/^## /m, 1)[0];
+  const { entries } = fileEntries(lineOf(block, "Files"));
+  const globs = entries.filter((entry) => entry.kind === "glob").map((entry) => globRegex(entry.path));
+  const planned = new Set(entries.map((entry) => entry.path));
+  const named = new Set([...recorded, ...listed(returned)]);
+  // <work>/tasks/T<n>.md: the state of the run lies one directory up.
+  const kept = parsed(file === "" ? null : io.text(normalPath(file).replace(/\/[^/]+\/[^/]+$/, "/state.json")))?.before;
+  const before = new Set(Array.isArray(kept) ? kept.map(text) : []);
+  const shared = new Set(listed(lineOf(prompt, "shared")));
+  return (path) => !shared.has(path) && (named.has(path) || (!before.has(path) && (planned.has(path) || globs.some((glob) => glob.test(path)))));
+}
+
 /** The ids of the checks this build has a report of. The prompt of the ending coder names the build: only its own files are read. */
-function reportedChecks(input: Record<string, unknown>, io: GateIo): Set<string> {
-  const transcript = text(input.agent_transcript_path);
-  const prompt = promptOf(transcript === "" ? null : io.text(transcript));
-  const label = text(input.agent_type).endsWith("task-coder") ? "notes" : "report";
-  const value = new RegExp(`^${label}:[ \\t]*(.*\\S)`, "m").exec(prompt)?.[1] ?? "";
+function reportedChecks(input: Record<string, unknown>, prompt: string, io: GateIo): Set<string> {
+  const value = lineOf(prompt, text(input.agent_type).endsWith("task-coder") ? "notes" : "report");
   if (isAbsolutePath(value)) {
     // Full: <work>/notes/<name>.md, Simple: <dir>/report/<id>.md, the state of the run one directory up.
     const file = normalPath(value);
@@ -161,13 +189,9 @@ async function soundChecks(root: string, reported: Set<string>, io: GateIo, load
   return loaded.filter((check) => check !== null);
 }
 
-/** The violations of the checks in the files the agent's record names, the `reported` checks and the faulty ones skipped. */
-async function violatedChecks(root: string, record: string, reported: Set<string>, io: GateIo, loadLimitMs: number): Promise<CheckViolations[]> {
-  // The record holds real paths, while the cwd may lead through a link.
-  const top = io.real(root) ?? root;
-  const written = new Set((io.text(record) ?? "").split(/\r?\n/).flatMap((line) => relativeTo(top, line) ?? []));
-  if (written.size === 0) return [];
-  const paths = io.checkedFiles(root).filter((path) => written.has(path));
+/** The violations of the checks in the files that are the agent's by `isOwn`, the `reported` checks and the faulty ones skipped. */
+async function violatedChecks(root: string, isOwn: (path: string) => boolean, reported: Set<string>, io: GateIo, loadLimitMs: number): Promise<CheckViolations[]> {
+  const paths = io.checkedFiles(root).filter(isOwn);
   if (paths.length === 0) return [];
   const texts = new Map<string, string | null>();
   const violated: CheckViolations[] = [];
@@ -207,7 +231,12 @@ export async function gateAnswer(raw: string, projectDir: string, io: GateIo, lo
     if (root === null || !io.hasRunner(root)) return null;
     const record = agentRecordFile(root, text(input.session_id), text(input.agent_id));
     if (record === null) return null;
-    const violated = await violatedChecks(root, record, reportedChecks(input, io), io, loadLimitMs);
+    // The record holds real paths, while the cwd may lead through a link.
+    const top = io.real(root) ?? root;
+    const recorded = new Set((io.text(record) ?? "").split(/\r?\n/).flatMap((line) => relativeTo(top, line) ?? []));
+    const transcript = text(input.agent_transcript_path);
+    const prompt = promptOf(transcript === "" ? null : io.text(transcript));
+    const violated = await violatedChecks(root, ownFiles(input, prompt, [root, top], recorded, io), reportedChecks(input, prompt, io), io, loadLimitMs);
     if (violated.length === 0) return null;
     return holdAnswer(violated, (list) => {
       const file = listFile(root, text(input.session_id), text(input.agent_id));

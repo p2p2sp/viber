@@ -81,6 +81,8 @@ function taskCoder(labels: Labels, port: PromptsPort, checks: boolean): string[]
   return [
     ...when(!fixing, ...mine("build")),
     ...when(fixing && !judging, ...mine("fix", labels.has("task") ? "fix-task" : "fix-spec")),
+    // A failure of the final test run is a test already seen failing.
+    ...when(fixing && testing && !judging && !labels.has("base"), ...mine("fix-test")),
     ...when(labels.has("base") && !judging, ...mine("repair", "judgement")),
     ...when(judging, ...mine("judge", "judgement")),
     ...when(labels.has("task") && proving, ...mine("pairs")),
@@ -134,7 +136,7 @@ function taskReviewer(labels: Labels, port: PromptsPort): string[] {
   const others = when(labels.has("shared"), ...mine("shared-files"));
   const verification = when(verified !== null, ...mine("verification"), ...shared("verification-test"), ...kindParts(verified ?? [], 1));
   // The findings of the look and of a verification test are judged again by what defined them.
-  if (labels.has("previous")) return [...mine("again"), ...judged, ...others, ...verification, ...when(mockup, ...shared("mockup-binds")), ...when(ui, ...shared("ui")), ...how];
+  if (labels.has("previous")) return [...mine("again"), ...when(proving || tested, ...mine("again-tests"), TESTING), ...judged, ...others, ...verification, ...when(mockup, ...shared("mockup-binds")), ...when(ui, ...shared("ui")), ...how];
   return [
     ...mine("first"),
     ...judged,

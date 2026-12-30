@@ -38,6 +38,10 @@ export interface TaskRun {
   extra: string[];
   /** The paths the tree check sent back once each: glob matches of its `Files` named by nothing, `shared:` files that lost lines. Absent: none, or a state saved before it. */
   asked?: string[];
+  /** The paths a coder of the task that did not return DONE named in `FILES`: the task's half-done work, never committed for it, and nobody else's. Absent: none. */
+  claimed?: string[];
+  /** True once the task's coder was asked for files no task's `Files` hold: a run that leaves a new one each time would else be asked without end. */
+  askedStray?: true;
   sha: string | null;
   /** The fix file the coder is handed. This path and the two below are relative to the work directory: the state is committed and read on another machine. */
   fix: string | null;
@@ -272,7 +276,7 @@ export function leftOf(ctx: Ctx): string[] {
  * entering the close: `done` or `held`, never `skipped`) and the decision records the plan names, which `start` moves
  * with no agent (a refused records commit leaves them to the close). A glob match of `Files` is no literal path.
  */
-function namedOf(ctx: Ctx): { reported: string[]; own: string[] } {
+export function namedOf(ctx: Ctx): { reported: string[]; own: string[] } {
   const reported = new Set(ctx.recorded);
   const own = new Set<string>(ctx.adr);
   for (const task of ctx.tasks) {

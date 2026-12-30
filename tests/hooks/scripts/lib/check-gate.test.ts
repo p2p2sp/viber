@@ -88,11 +88,51 @@ describe("gateAnswer", () => {
     assert.deepEqual(ran, ["src/a.ts"]);
   });
 
+  describe("with nothing recorded, as after a change made through Bash", () => {
+    const TASK = "/r/docs/specs/x/work/tasks/T1.md";
+    /** The coder of `prompt` ends; every file holds a violation, the task's `Files` are `files`. */
+    async function heldFor(prompt: string, files: string, message: string, agent_type = "viber:task-coder", before: string[] = []): Promise<string[]> {
+      const io = world({ "src/a.ts": "// TODO", "src/b.ts": "// TODO", "src/gen/c.ts": "// TODO" }, [todo()]);
+      const text = io.text;
+      const start = JSON.stringify({ type: "user", message: { role: "user", content: prompt } });
+      const task = `# T1 - a\nFiles: ${files}\nTDD: optional\n\n## Built before\n\n### T2 - b\nFiles: src/b.ts\n`;
+      io.text = (path) => (path === `${RECORDS}/a1` ? null : path === "/t.jsonl" ? start : path === TASK ? task : path === "/r/docs/specs/x/work/state.json" ? JSON.stringify({ before }) : text(path));
+      const reason = await reasonOf(io, { agent_type, agent_transcript_path: "/t.jsonl", last_assistant_message: message });
+      return [...new Set([...(reason ?? "").matchAll(/^ {2}(\S+):\d+ /gm)].map((found) => found[1]))].sort();
+    }
+
+    it("holds a task coder for the files of its own task, a glob and a mark read, and those its return names", async () => {
+      assert.deepEqual(await heldFor(`task: ${TASK}`, "+src/a.ts, src/gen/*.ts", "STATUS: DONE"), ["src/a.ts", "src/gen/c.ts"]);
+      assert.deepEqual(await heldFor(`task: ${TASK}`, "+src/a.ts", "STATUS: DONE\nFILES: `src/b.ts`, /r/src/gen/c.ts"), ["src/a.ts", "src/b.ts", "src/gen/c.ts"]);
+    });
+
+    it("holds for no file another task adds to at once", async () => {
+      assert.deepEqual(await heldFor(`task: ${TASK}\nshared: src/a.ts, src/b.ts`, "~src/a.ts, src/gen/c.ts", "STATUS: DONE\nFILES: src/b.ts"), ["src/gen/c.ts"]);
+    });
+
+    it("holds for a file changed before the build only when the return names it", async () => {
+      const held = (message: string) => heldFor(`task: ${TASK}`, "src/a.ts, src/gen/*.ts", message, "viber:task-coder", ["src/a.ts", "src/gen/c.ts"]);
+      assert.deepEqual(await held("STATUS: DONE"), []);
+      assert.deepEqual(await held("STATUS: DONE\nFILES: src/a.ts"), ["src/a.ts"]);
+    });
+
+    it("holds a coder without a task for the files its return names alone", async () => {
+      for (const agent of ["viber:task-coder", "viber:simple-coder"]) assert.deepEqual(await heldFor("goal: x", "src/a.ts", "STATUS: DONE\nFILES: src/b.ts\nCHECK: ok", agent), ["src/b.ts"]);
+    });
+  });
+
   it("finds the recorded files when the cwd leads through a link to the repository", async () => {
     const io = world(BAD, [todo()], { exists: (path) => path === "/link/.git", real: (path) => path.replace(/^\/link/, "/r") });
     const text = io.text;
     io.text = (path) => text(path.replace(/^\/link/, "/r"));
     assert.match((await reasonOf(io, { cwd: "/link" })) ?? "", /src\/a\.ts:1/);
+  });
+
+  it("finds a file the return names by its real path when the cwd leads through a link", async () => {
+    const io = world(BAD, [todo()], { exists: (path) => path === "/link/.git", real: (path) => path.replace(/^\/link/, "/r") });
+    const text = io.text;
+    io.text = (path) => (path.includes("agent-records") ? null : text(path.replace(/^\/link/, "/r")));
+    for (const file of ["/r/src/a.ts", "/link/src/a.ts"]) assert.match((await reasonOf(io, { cwd: "/link", last_assistant_message: `STATUS: DONE\nFILES: ${file}` })) ?? "", /src\/a\.ts:1/);
   });
 
   for (const { glob, path, held } of [

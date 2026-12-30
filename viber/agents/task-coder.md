@@ -28,6 +28,7 @@ After a summary replaced your context: read the files the prompt names and `git 
 - Never build what `Out of scope` lists, nor a feature, test, doc or refactor the task does not name. Mention one in `notes:`.
 - Write a comment only for a why the code cannot show.
 - Git is read-only: `status`, `diff`, `log`, `show`. Never stage, commit, stash, restore or checkout.
+- Temporary files go in `.temp/viber/` at the repository root, their names opening with your task or stage, never in `/tmp`.
 - Stop every process you started before you return, bar the environment of the integration tests.
 
 ## Settle

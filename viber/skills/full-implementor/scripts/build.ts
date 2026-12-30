@@ -406,7 +406,12 @@
  *                       while neither the session record nor `FILES` names it
  *                       (a command's change, or a parallel edit) fails the
  *                       check once a path (`asked` in the task's state): one
- *                       the coder leaves out again stays out of the commit. A
+ *                       the coder leaves out again stays out of the commit. So
+ *                       does a path that differs from HEAD, none of `before`,
+ *                       which no task's `Files` hold and neither the session
+ *                       record nor a coder names, a blocked one too: asked of one
+ *                       task alone, once a task, and only on a return with no other coder at work, who may
+ *                       still name it. A
  *                       file of `shared:`, none of `before` that no task of
  *                       the run committed yet, whose diff against HEAD takes
  *                       out a line and does not put it back in the same place,
@@ -566,14 +571,13 @@
  *                       no line. A task its tests prove is committed with no
  *                       review, `proven: true` in its state, when all hold:
  *                       every `DoD` clause has a line `DoD.<k> -> <test name>`
- *                       in <work>/notes/T<n>.md, `DoD.<k> after -> <test
- *                       name>` for a test nobody saw fail, or `DoD.<k> -> no
+ *                       in <work>/notes/T<n>.md or `DoD.<k> -> no
  *                       test | <path> | <reason>` for a clause no test can
  *                       prove, that path one the task changed, and one clause
- *                       at least names a test; the name of each test
+ *                       at least names a test; no line is `DoD.<k> after ->
+ *                       <test name>`, a test nobody saw fail; the name of each test
  *                       stands, as a whole string or as a function, in a
- *                       file of the task that differs from HEAD; for each
- *                       test without `after` the red log
+ *                       file of the task that differs from HEAD; the red log
  *                       <work>/blocked/T<n>.md.red.log reports that test, by
  *                       its whole title, as failed and never as passed (the
  *                       result lines of the runners build-proof.ts knows, any

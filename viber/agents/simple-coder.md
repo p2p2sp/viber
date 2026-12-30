@@ -21,6 +21,7 @@ Read `prompts:` first, whole: the rules of this dispatch, binding as this prompt
 - Out of scope: every change the goal does not need.
 - Write a comment only for a why the code cannot show.
 - Git is read-only: `status`, `diff`, `log`, `show`. Never stage, commit, stash, restore or checkout.
+- Temporary files go in `.temp/viber/` at the repository root, their names opening with your task or stage, never in `/tmp`.
 - `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `rm`): one it does not name may stay out of the commit.
 
 Return this and the lines `prompts:` send to your return, nothing else:

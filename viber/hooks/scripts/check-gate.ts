@@ -1,6 +1,6 @@
 /*
  * check-gate.ts - viber / SubagentStop hook: a coder of a build that ends
- * with DONE while a file it wrote violates a check of the host project
+ * with DONE while a file of its work violates a check of the host project
  * (.claude/checks/) is held once and told what to fix. The entry holds no
  * logic: lib/check-gate.ts decides, scripts/lib/checks.ts loads and runs the
  * checks. It starts itself again as a worker thread, which does the work,
@@ -13,10 +13,10 @@
  *   env    : CLAUDE_PROJECT_DIR, used when the payload has no "cwd".
  *   reads  : the record of the files that agent wrote
  *            (scripts/lib/session-record.ts), the checks of the repository
- *            above "cwd" and, of the recorded files, those a check matches,
- *            at HEAD too when they violate it;
+ *            above "cwd" and, of the agent's files (see `own` below), those a
+ *            check matches, at HEAD too when they violate it;
  *            the agent's prompt (the first user message of its transcript)
- *            and the files that prompt leads to, see `reported` below.
+ *            and the files that prompt leads to, see `own` and `reported` below.
  *   stdout : nothing when the agent may finish. To hold it:
  *            {"decision":"block","reason":"..."}, the reason being the one
  *            instruction and, per check, its id, its `why` and each file with
@@ -37,10 +37,16 @@
  *   2. "stop_hook_active" is not true: it was not held at this ending yet;
  *   3. the last `STATUS:` line of its return says DONE;
  *   4. the runner .claude/checks/run.test.mts is installed;
- *   5. a file of its own record, which git does not ignore and which is a
+ *   5. a file of its own, which git does not ignore and which is a
  *      regular file, holds more violations of a matching check than the
  *      check's `known` counts for it and than its text at HEAD held, and
  *      this build has no report of that check as outdated.
+ *
+ * own      : whatever tool wrote it, a command too: a file its record holds,
+ *            the `FILES:` line of its return names, or the `Files` of its task
+ *            hold (the `task:` file of the prompt, a glob matched), these last
+ *            none of the `before` of <work>/state.json. None of the
+ *            prompt's `shared:` line: another task adds to it at the same time.
  *
  * faulty   : a check that does not load in 5 s, misses a field of its
  *            contract or has a wrong one, throws, calls process.exit or

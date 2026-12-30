@@ -349,6 +349,88 @@ describe("a dirty glob match of Files that nothing names", () => {
   });
 });
 
+describe("a changed file no task's Files hold and nothing names", () => {
+  const STRAY = "lib/stray.ts";
+  const ask = `- Critical | ${STRAY} | Files | no task's Files hold it, it differs from HEAD and neither the session record nor FILES names it | name it in FILES only when this task changed it, by a command too; in doubt leave it out`;
+
+  /** T1 and T2 own a file each and are both in flight; `lib/stray.ts` differs from HEAD. */
+  function strayRun() {
+    const plan = parsePlan(`# T\n\n## Tasks\n\n${globTask(1, "src/lit.ts")}\n${globTask(2, "src/other.ts")}`);
+    const tree = ["src/lit.ts", "src/other.ts", STRAY];
+    const ctx = fakeCtx({ fs: fakeFs(Object.fromEntries(tree.map((file) => [`/r/${file}`, file]))), git: fakeGit([...tree]), files: tree, record: "rec1", entries: [] });
+    ctx.tasks = plan.tasks;
+    for (const each of plan.tasks) ctx.state.tasks[String(each.num)] = freshTask([], 0);
+    dispatchReady(ctx);
+    ctx.out.length = 0;
+    return ctx;
+  }
+
+  it("is asked for once, only when no other coder is at work, and committed by the coder that names it", () => {
+    const ctx = strayRun();
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    assert.equal(runOf(ctx, 1).state, "done");
+    taskEvent(ctx, 2, "T2.coder.1", "DONE", "");
+    assert.equal(runOf(ctx, 2).open, "T2.coder.2");
+    assert.equal(ctx.fs.readText(`${ctx.work}/fix/T2-check.md`), `${ask}\n`);
+    taskEvent(ctx, 2, "T2.coder.2", "DONE", STRAY);
+    assert.ok(ctx.git.commits.find((commit) => commit.message === "T2 - task 2")?.paths.includes(STRAY));
+  });
+
+  it("stays out of every commit when the asked coder leaves it out, and no later task is asked for it", () => {
+    const ctx = strayRun();
+    runOf(ctx, 2).state = "todo";
+    runOf(ctx, 2).after = [1];
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    taskEvent(ctx, 1, "T1.coder.2", "DONE", "");
+    assert.equal(runOf(ctx, 1).state, "done");
+    dispatchReady(ctx);
+    taskEvent(ctx, 2, runOf(ctx, 2).open ?? "", "DONE", "");
+    assert.equal(runOf(ctx, 2).state, "done");
+    assert.ok(ctx.git.commits.every((commit) => !commit.paths.includes(STRAY)));
+  });
+
+  it("is not asked for when a blocked coder reported it", () => {
+    const ctx = strayRun();
+    for (const n of [1, 2]) taskEvent(ctx, 2, `T2.coder.${n}`, "BLOCKED", STRAY);
+    assert.equal(runOf(ctx, 2).state, "held");
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    assert.equal(runOf(ctx, 1).state, "done");
+    assert.ok(ctx.git.commits.every((commit) => !commit.paths.includes(STRAY)));
+  });
+
+  it("costs a task one ask, however many new ones each run of its coder leaves", () => {
+    const ctx = strayRun();
+    runOf(ctx, 2).state = "done";
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    ctx.fs.writeText("/r/lib/next.ts", "x");
+    ctx.git.dirtyPaths.push("lib/next.ts");
+    taskEvent(ctx, 1, "T1.coder.2", "DONE", "");
+    assert.equal(runOf(ctx, 1).state, "done");
+  });
+
+  it("is not asked for when FILES could not name it, as a changed submodule", () => {
+    const ctx = strayRun();
+    runOf(ctx, 2).state = "done";
+    ctx.git.dirtyPaths = ["src/lit.ts", "vendor/lib"];
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    assert.equal(runOf(ctx, 1).state, "done");
+  });
+
+  for (const [name, spare] of [
+    ["changed before the build", (ctx) => void (ctx.state.before = [STRAY])],
+    ["the session record holds", (ctx) => void ctx.recorded.push(STRAY)],
+    ["another task's coder reported", (ctx) => void runOf(ctx, 2).extra.push(STRAY)],
+  ] as Array<[string, (ctx: ReturnType<typeof strayRun>) => void]>) {
+    it(`is not asked for when it is one ${name}`, () => {
+      const ctx = strayRun();
+      runOf(ctx, 2).state = "done";
+      spare(ctx);
+      taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+      assert.equal(runOf(ctx, 1).state, "done");
+    });
+  }
+});
+
 describe("a task coder's changes to checks", () => {
   const C = ".claude/checks";
   const CHANGED = ["src/lit.ts", `${C}/defs/edited.mts`, `${C}/defs/new.mts`, `${C}/defs/theirs.mts`, `${C}/defs/user.mts`];
@@ -518,15 +600,6 @@ describe("a task its tests may prove", () => {
     assertSkipped(ctx);
   });
 
-  it("is skipped with no red log when every test is marked as written after the code", () => {
-    const ctx = sent();
-    prove(ctx);
-    ctx.fs.remove(file(ctx, "blocked/T1.md.red.log"));
-    note(ctx, "DoD.1 after -> adds two numbers", "DoD.2 after -> rejects a blank");
-    done(ctx);
-    assertSkipped(ctx);
-  });
-
   for (const result of ["all tests pass", "the build passes"]) {
     it(`a shape is skipped on a passed Verify declaring ${result}`, () => {
       const ctx = sent({ tdd: "none (shape)", tests: "none", verifies: `true => ${result}` });
@@ -559,11 +632,7 @@ describe("a task its tests may prove", () => {
     ["a clause has no pair", "no test named for DoD.2", (ctx) => ctx.fs.writeText(file(ctx, "notes/T1.md"), "DoD.1 -> adds two numbers\n")],
     ["no clause has a test", "no clause names a test", (ctx) => note(ctx, "DoD.1 -> no test | src/a.ts | x", NO_TEST)],
     ["the file of a clause without a test did not change", "the file named for DoD.2 is not in the diff", (ctx) => note(ctx, "DoD.1 -> adds two numbers", "DoD.2 -> no test | src/b.ts | x")],
-    ["a test marked as written after the code is in no changed file", "the test of DoD.2 is in no file of the diff", (ctx) => note(ctx, "DoD.1 -> adds two numbers", "DoD.2 after -> rejects a tab")],
-    ["only some tests are marked and there is no red log", "no red log", (ctx) => {
-      note(ctx, "DoD.1 -> adds two numbers", "DoD.2 after -> rejects a blank");
-      ctx.fs.remove(file(ctx, "blocked/T1.md.red.log"));
-    }],
+    ["one test of several is marked as written after the code", "nobody saw the test of DoD.2 fail", (ctx) => note(ctx, "DoD.1 -> adds two numbers", "DoD.2 -> rejects a blank", "DoD.2 after -> rejects a blank")],
     ["a test name is only part of a longer one in the test file", "the test of DoD.2 is in no file of the diff", (ctx) => ctx.fs.writeText(`/r/${TEST}`, 'it("adds two numbers")\nit("rejects a blanket")')],
     ["the test file does not differ from HEAD", "the test of DoD.1 is in no file of the diff", (ctx) => void (ctx.git.dirtyPaths = ["src/a.ts"])],
     ["a second test of a clause is not in the red log", "the red log does not show the test of DoD.2 failing", (ctx) => {

@@ -10,7 +10,7 @@ import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { failedIn, standsIn } from "./build-proof.ts";
-import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, runOf, under, type Ctx, type OwnTree } from "./build-state.ts";
+import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, namedOf, runOf, under, type Ctx, type OwnTree } from "./build-state.ts";
 
 // Agents at once: past it their returns pile up in the one context that routes them.
 const MAX_FLIGHT = 5;
@@ -87,8 +87,8 @@ function exceptionOf(ctx: Ctx, task: Task): string | null {
 
 /**
  * The first proof missing of a task that may go without a review; null when all hold. Every clause names a test or, where none can
- * prove it, its file, and one at least a test. A test written first failed without the code; whether one written after would, and
- * whether a clause really needs no test, the final reviewer reads. A shape has its `Verify` run alone.
+ * prove it, its file, and one at least a test. Each test was seen failing without the code: one written after it is judged by a
+ * reviewer. Whether a clause really needs no test the final reviewer reads. A shape has its `Verify` run alone.
  */
 function missingProof(ctx: Ctx, task: Task): string | null {
   if (isShape(task)) return missingRun(ctx, task);
@@ -96,20 +96,20 @@ function missingProof(ctx: Ctx, task: Task): string | null {
   const unpaired = task.dod.findIndex((_, i) => ![...tests, ...files].some((pair) => pair.clause === i + 1));
   if (unpaired >= 0) return `no test named for DoD.${unpaired + 1}`;
   if (tests.length === 0) return "no clause names a test";
-  const red = tests.every((pair) => pair.after) ? null : ctx.fs.readText(redLog(ctx, task));
-  if (red === null && tests.some((pair) => !pair.after)) return "no red log";
+  const unseen = tests.find((pair) => pair.after);
+  if (unseen !== undefined) return `nobody saw the test of DoD.${unseen.clause} fail`;
+  const red = ctx.fs.readText(redLog(ctx, task));
+  if (red === null) return "no red log";
   const changed = ctx.git.dirty(ctx.root, taskPaths(ctx, task));
   for (const { clause, path } of files) if (!changed.includes(path)) return `the file named for DoD.${clause} is not in the diff`;
   const texts = changed.map((path) => ctx.fs.readText(`${ctx.root}/${path}`) ?? "");
-  for (const { clause, test, after } of tests) {
+  for (const { clause, test } of tests) {
     if (!texts.some((text) => standsIn(text, test))) return `the test of DoD.${clause} is in no file of the diff`;
-    if (!after && !failedIn(red ?? "", test)) return `the red log does not show the test of DoD.${clause} failing`;
+    if (!failedIn(red, test)) return `the red log does not show the test of DoD.${clause} failing`;
   }
-  if (red !== null) {
-    const failed = exitOf(red);
-    if (failed === null) return "the red log has no exit code";
-    if (failed === 0) return "the red run did not fail";
-  }
+  const failed = exitOf(red);
+  if (failed === null) return "the red log has no exit code";
+  if (failed === 0) return "the red run did not fail";
   return missingRun(ctx, task);
 }
 
@@ -234,6 +234,18 @@ export function lostLines(patch: string): string[] {
 /** Whether a task of this run committed the path: HEAD then holds what the user had changed there before the build. */
 export const committedHere = (ctx: Ctx, path: string): boolean => ctx.tasks.some((each) => runOf(ctx, each.num).sha !== null && taskPaths(ctx, each).includes(path));
 
+const globsOf = (task: Task): RegExp[] => fileEntries(task.fields.get("Files")?.value ?? "").entries.filter((entry) => entry.kind === "glob").map((entry) => globRegex(entry.path));
+
+/** The files that differ from HEAD, that `FILES` could name (no submodule, no directory), that lead to no task, by its `Files`, the session record or a return, and that no task was asked for yet. None while another coder is at work, nor for a task asked before. */
+function unclaimed(ctx: Ctx, task: Task): string[] {
+  if (runOf(ctx, task.num).askedStray || ctx.tasks.some((each) => each.num !== task.num && runOf(ctx, each.num).state === "coder")) return [];
+  const { reported, own } = namedOf(ctx);
+  // `own` leaves out the Files of a skipped task: they still tell whose the file is.
+  const known = new Set([...reported, ...own, ...ctx.tasks.flatMap((each) => [...literalFiles(each), ...(runOf(ctx, each.num).asked ?? []), ...(runOf(ctx, each.num).claimed ?? [])])]);
+  const globs = ctx.tasks.flatMap(globsOf);
+  return withoutChecks(ctx, leftOf(ctx)).filter((path) => !known.has(path) && !globs.some((glob) => glob.test(path)) && readFiles(ctx, path).paths.includes(path));
+}
+
 /**
  * Holds the tree to the task's `Files` and reads the coder's `FILES:`. Returns
  * the fix lines of what is wrong and, apart, of what is asked once a path, which
@@ -244,7 +256,9 @@ export const committedHere = (ctx: Ctx, path: string): boolean => ctx.tasks.some
  * A glob match of `Files` that differs from HEAD, none of `before`, which neither
  * the session record nor `FILES` names is a change the hook did not see (a
  * command's) or a parallel edit: it is sent back once, and one the coder leaves
- * out again stays out of the commit. A `shared:` file that lost lines of HEAD is
+ * out again stays out of the commit. So is a file that differs from HEAD, none of
+ * `before`, which no task's `Files` hold and nothing names, asked of one task
+ * alone, once a task, and only when no other coder is at work, who may still name it. A `shared:` file that lost lines of HEAD is
  * sent back once too, whatever tool changed it: its tasks only add to it. One of
  * `before` is not, until a task of the run committed it. Lines still gone after
  * that are noted.
@@ -294,8 +308,7 @@ function treeCheck(ctx: Ctx, task: Task, value: string): { wrong: string[]; asks
     item(path, "tasks only add to this file, and these lines of the last commit are gone from it", "put back each one the file still lacks, keeping every other line of it; leave out only a line that still stands there with an entry of this task added in it", asks);
     asks.push(...under(lost.join("\n")));
   }
-  const globs = fileEntries(task.fields.get("Files")?.value ?? "").entries.filter((entry) => entry.kind === "glob").map((entry) => globRegex(entry.path));
-  if (globs.length === 0) return { wrong, asks };
+  const globs = globsOf(task);
   const recorded = new Set(ctx.recorded);
   const asked = run.asked ?? [];
   // The dirty paths, not the tree: a file a command deleted or moved away is a match too.
@@ -304,6 +317,12 @@ function treeCheck(ctx: Ctx, task: Task, value: string): { wrong: string[]; asks
     if (run.notes.some((note) => note.startsWith(`- conflict | ${path} |`))) continue;
     asked.push(path);
     item(path, "a glob of Files matches it, it differs from HEAD and neither the session record nor FILES names it", "name it in FILES when this task changed it, by a command too; leave it out when it did not; in doubt name it", asks);
+  }
+  for (const path of unclaimed(ctx, task)) {
+    asked.push(path);
+    run.askedStray = true;
+    // Nothing ties it to this task, and the user may be at work in the tree: a wrong claim would commit another's change.
+    item(path, "no task's Files hold it, it differs from HEAD and neither the session record nor FILES names it", "name it in FILES only when this task changed it, by a command too; in doubt leave it out", asks);
   }
   if (asked.length > 0) run.asked = asked;
   return { wrong, asks };
@@ -478,6 +497,7 @@ function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
   const files = restoreCoderChecks(ctx, run.notes, value);
   // Whatever the word too: the summary of a run with a held task names the report.
   keepOutdated(ctx, `notes/T${task.num}.md`);
+  if (word !== "DONE") run.claimed = [...new Set([...(run.claimed ?? []), ...readFiles(ctx, files).paths])];
   // The user stopped the coder: its task is held at once, with no second try.
   if (word === "STOPPED") return hold(ctx, task, STOPPED_WHY, "");
   if (word !== "DONE") return retry(ctx, task, word === "BLOCKED" ? "coder blocked" : "coder lost");

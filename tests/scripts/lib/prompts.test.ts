@@ -42,9 +42,15 @@ describe("the prompts of a task coder", () => {
   it("tell a fix, a repair and a judgement of the final test run apart", () => {
     const has = (lines: string[]): string[] => parts("task-coder", lines).filter((name) => /fix|repair|judge/.test(name)).map((name) => name.replace("task-coder/", ""));
     assert.deepEqual(has(["task: /t.md", "fix: /f"]), ["fix", "fix-task"]);
-    assert.deepEqual(has(["spec: /s", "fix: /f"]), ["fix", "fix-spec"]);
+    assert.deepEqual(has(["spec: /s", "fix: /f"]), ["fix", "fix-spec", "fix-test"]);
     assert.deepEqual(has(["spec: /s", "fix: /f", "base: a"]), ["fix", "fix-spec", "repair", "judgement"]);
     assert.deepEqual(has(["spec: /s", "fix: /f", "base: a", "judge: only"]), ["judge", "judgement"]);
+  });
+
+  it("order the test of a bug before its fix on a task with tests, beside the testing strategy", () => {
+    const found = parts("task-coder", ["task: /t.md", "fix: /f"], task("TDD: optional\nTests: unit"));
+    assert.deepEqual(found.slice(0, 5), ["task-coder/fix", "task-coder/fix-task", "task-coder/fix-test", "task-coder/pairs", "references/testing-strategy"]);
+    assert.ok(!parts("task-coder", ["task: /t.md", "fix: /f"], task("TDD: none (no-runtime)\nTests: none")).includes("task-coder/fix-test"));
   });
 
   it("hold the mockup and the UI rules on the fix of the close by its own lines, without the way to the references", () => {
@@ -104,12 +110,13 @@ describe("the prompts of a simple coder", () => {
   });
 });
 
-it("a second review of a task holds the recheck alone", () => {
-  assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: optional\nTests: unit")), ["task-reviewer/again", "task-reviewer/verify", "references/test-run"]);
+it("a second review of a task holds the recheck alone, with the look at the test of each fix where the task has tests", () => {
+  assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: optional\nTests: unit")), ["task-reviewer/again", "task-reviewer/again-tests", "references/testing-strategy", "task-reviewer/verify", "references/test-run"]);
+  assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: none (no-runtime)\nTests: none")), ["task-reviewer/again", "task-reviewer/verify", "references/test-run"]);
 });
 
 it("a second review of a task with a mockup and a screen holds what binds of them", () => {
-  assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: optional\nTests: unit\nUI: screen\n\n## Mockup")), ["task-reviewer/again", "task-reviewer/verify", "shared/mockup-binds", "shared/ui", "references/test-run"]);
+  assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: optional\nTests: unit\nUI: screen\n\n## Mockup")), ["task-reviewer/again", "task-reviewer/again-tests", "references/testing-strategy", "task-reviewer/verify", "shared/mockup-binds", "shared/ui", "references/test-run"]);
 });
 
 describe("the first review of a task", () => {
