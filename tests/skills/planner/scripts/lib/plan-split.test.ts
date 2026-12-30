@@ -36,7 +36,7 @@ const SPLIT_DRAFT = [
   "",
 ].join("\n");
 const SPLIT_PHASES = "Shared: R9 stays as written.\n\n### P1 - one (built)\n\n### P2 - two\n\n- a\n\n### P3 - three\n\n- b\n";
-const MAP = "src/a.ts | x | R1 | read\nsrc/b.ts | y | R2\nsrc/c.ts | z | R2 R3\n# src/d.ts | no entry\nmet | src/e.ts | does it | R3\n";
+const MAP = "src/a.ts | x | R1 | read\nsrc/b.ts | y | R2\nsrc/c.ts | z | R2 R3\n# src/d.ts | no entry\nconflict | src/e.ts | does it | R3\n";
 
 // The draft `sizes` saved before the writer split it; with no phases file saved beside it, the split is held to nothing.
 const BEFORE = `${ROOT}/.temp/viber/chg-P2/split-before.md`;
@@ -100,7 +100,7 @@ describe("plan.sh split", () => {
     assert.match(draft, /\n- D1: for R2\n/);
     // The phases file is never written: no id of it follows.
     assert.equal(split.files.get(PHASES), SPLIT_PHASES);
-    assert.equal(split.files.get(CODE), "src/a.ts | x | R1 | read\nsrc/c.ts | z | R2\n# src/d.ts | no entry\nmet | src/e.ts | does it | R2\n");
+    assert.equal(split.files.get(CODE), "src/a.ts | x | R1 | read\nsrc/c.ts | z | R2\n# src/d.ts | no entry\nconflict | src/e.ts | does it | R2\n");
   });
 
   it("asks to reword a bare number behind an id whose range changes, which may be a quantity, and leaves one no id bears", () => {
@@ -174,12 +174,11 @@ describe("plan.sh split", () => {
   });
 
   it("cuts what was drafted for the tasks before the split, a heading inside a contract left alone", () => {
-    const above = SPLIT_DRAFT.replace("## Requirements", "Dropped: src/b.ts | no change: R2 reads it\nUnmapped: src/x.ts | R2\n\n## Requirements");
-    const drafted = `${above}\n## Contracts\n\n\`\`\`\n## Tasks\n\`\`\`\n\n- R3 returns it\n\n## Tasks\n\n### T1 - x\n\nCovers: R2\n`;
+    const drafted = `${SPLIT_DRAFT}\n## Contracts\n\n\`\`\`\n## Tasks\n\`\`\`\n\n- R3 returns it\n\n## Tasks\n\n### T1 - x\n\nCovers: R2\n`;
     const split = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: drafted, [CODE]: MAP, [TESTS]: "" });
     assert.equal(split.exit, 0);
     const draft = split.files.get(DRAFT) ?? "";
-    assert.doesNotMatch(draft, /Dropped:|Unmapped:|T1/);
+    assert.doesNotMatch(draft, /T1/);
     assert.ok(draft.endsWith("\n## Contracts\n\n```\n## Tasks\n```\n\n- R2 returns it\n"));
   });
 
@@ -268,26 +267,16 @@ describe("plan.sh maps", () => {
     assert.equal(run(["maps", CODE, TESTS], { [CODE]: map, [TESTS]: "" }, tree(125)).stdout, "PASS\n");
   });
 
-  it("tells a met entry under PASS and holds the run on a conflict entry", () => {
-    const met = run(["maps", CODE, TESTS], { [CODE]: MAP, [TESTS]: "" });
-    assert.equal(met.exit, 0);
-    assert.equal(met.stdout, "PASS\nMET: src/e.ts | does it | R3\n");
-    const held = run(["maps", CODE, TESTS], { [CODE]: `${MAP}conflict | src/g.ts | breaks | R1\n`, [TESTS]: "" });
+  it("holds the run on a conflict entry", () => {
+    const held = run(["maps", CODE, TESTS], { [CODE]: MAP, [TESTS]: "" });
     assert.equal(held.exit, 1);
-    assert.equal(held.stdout, "CONFLICT: src/g.ts | breaks | R1\nMET: src/e.ts | does it | R3\n");
+    assert.equal(held.stdout, "CONFLICT: src/e.ts | does it | R3\n");
   });
 });
 
 describe("sub-items in the maps", () => {
   const PLACES_DRAFT = "# S\n\n## Requirements\n\n- R1: a\n- R3: every place:\n  - R3.1: the list\n  - R3.2: the feed\n\n## Out of scope\n\n- x\n";
-  const PLACES_MAP = "src/a.ts | x | R1\nsrc/b.ts | y | R2\nsrc/c.ts | z | R3.1, R3.2\nmet | src/d.ts | does it | R3.2\n";
-
-  it("holds the maps on a sub-item no line names", () => {
-    const held = run(["maps", CODE, TESTS, DRAFT, INTENT], { [CODE]: "src/a.ts | x | R1\nsrc/c.ts | z | R3.1\n", [TESTS]: "", [DRAFT]: PLACES_DRAFT });
-    assert.equal(held.exit, 1);
-    assert.equal(held.stdout, "FIX: R3.2 has no map line: add the entry it earns, or a 'met' or 'none' line naming it\n");
-    assert.equal(run(["maps", CODE, TESTS, DRAFT, INTENT], { [CODE]: PLACES_MAP, [TESTS]: "", [DRAFT]: PLACES_DRAFT }).stdout, "PASS\nMET: src/d.ts | does it | R3.2\n");
-  });
+  const PLACES_MAP = "src/a.ts | x | R1\nsrc/b.ts | y | R2\nsrc/c.ts | z | R3.1, R3.2\nconflict | src/d.ts | does it | R3.2\n";
 
   it("weighs a sub-item for its R", () => {
     // Changed on purpose: each line carries the files too.
@@ -298,6 +287,6 @@ describe("sub-items in the maps", () => {
     const split = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: PLACES_DRAFT, [PHASES]: "### P1 - one\n\n### P2 - two\n\n- b\n", [CODE]: PLACES_MAP, [TESTS]: "" });
     assert.equal(split.exit, 0);
     assert.match(split.files.get(DRAFT) ?? "", /- R2: every place:\n  - R2\.1: the list\n  - R2\.2: the feed/);
-    assert.equal(split.files.get(CODE), "src/a.ts | x | R1\nsrc/c.ts | z | R2.1, R2.2\nmet | src/d.ts | does it | R2.2\n");
+    assert.equal(split.files.get(CODE), "src/a.ts | x | R1\nsrc/c.ts | z | R2.1, R2.2\nconflict | src/d.ts | does it | R2.2\n");
   });
 });

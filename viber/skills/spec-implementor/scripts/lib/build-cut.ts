@@ -1,7 +1,8 @@
 /*
  * build-cut.ts - the cut of one task: the one file its coder and its reviewer
  * are handed, holding the task, the requirements it covers, the technical
- * sections that bind it and what the tasks it is blocked by built. The
+ * sections that bind it, what the tasks it is blocked by built and what those
+ * it consumes will offer. The
  * sections are the plan's own; for a plan with a `Spec:` line, those of its spec.
  */
 
@@ -97,7 +98,7 @@ export function readSpec(text: string, old = false): SpecCut {
   return { items, sections, contracts: old ? [{ lines: contracts, names: [] }] : contractsOf(contracts, [...items.keys()].map((id) => Number(id.slice(1)))) };
 }
 
-/** The file of one task. `Model` and `Blocked-by` are the script's, so they stay out; each DoD clause gets the number a finding cites. `mockup` is the path of the change's mockup, null when it has none: while an `R` names it, a task covering that `R` or carrying `UI` is handed the path. */
+/** The file of one task. `Model`, `Blocked-by` and `Consumes` are the script's, so they stay out; each DoD clause gets the number a finding cites. `mockup` is the path of the change's mockup, null when it has none: while an `R` names it, a task covering that `R` or carrying `UI` is handed the path. */
 export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string | null): string {
   const out = [`# T${task.num} - ${task.title}`];
   let inDod = false;
@@ -105,7 +106,7 @@ export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string
   for (const line of task.block.slice(1)) {
     const field = FIELD_RE.exec(line);
     if (field) inDod = field[1] === "DoD";
-    if (field && (field[1] === "Model" || field[1] === "Blocked-by")) continue;
+    if (field && ["Model", "Blocked-by", "Consumes"].includes(field[1])) continue;
     const written = inDod ? /^- +(.*?)\s*$/.exec(line) : null;
     out.push(written ? `- DoD.${++clause}: ${written[1]}` : line);
   }
@@ -113,9 +114,9 @@ export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string
   const ids = (task.fields.get("Covers")?.value ?? "").split(",").map((id) => id.trim()).filter((id) => spec.items.has(id));
   const covered = ids.flatMap((id) => spec.items.get(id) ?? []);
   if (covered.length > 0) out.push("", "## Spec", "", ...covered);
-  const named = (line: string): boolean => line.includes(MOCKUP);
-  const ui = task.fields.has("UI") && [...spec.items.values()].some((lines) => lines.some(named));
-  if (mockup !== null && (ui || covered.some(named))) out.push("", "## Mockup", "", mockup);
+  const drawn = (line: string): boolean => line.includes(MOCKUP);
+  const ui = task.fields.has("UI") && [...spec.items.values()].some((lines) => lines.some(drawn));
+  if (mockup !== null && (ui || covered.some(drawn))) out.push("", "## Mockup", "", mockup);
   const nums = ids.map((id) => Number(id.slice(1)));
   const contracts = spec.contracts.filter(({ names }) => names.length === 0 || names.some(([from, to]) => nums.some((num) => num >= from && num <= to)));
   for (const name of WHOLE) {
@@ -123,10 +124,13 @@ export function cutTask(task: Task, tasks: Task[], spec: SpecCut, mockup: string
     if (body.length > 0) out.push("", `## ${name}`, "", ...body);
   }
 
-  const before = blockers(task).flatMap((num) => tasks.find((each) => each.num === num) ?? []);
+  const named = (nums: number[]): Task[] => nums.flatMap((num) => tasks.find((each) => each.num === num) ?? []);
+  const fieldsOf = (each: Task, names: string[]): string[] => names.flatMap((name) => (each.fields.has(name) ? [`${name}: ${each.fields.get(name)?.value}`] : []));
+  const before = named(blockers(task));
   if (before.length > 0) out.push("", "## Built before");
-  for (const each of before) {
-    out.push("", `### T${each.num} - ${each.title}`, `Delivers: ${each.fields.get("Delivers")?.value ?? ""}`, `Files: ${each.fields.get("Files")?.value ?? ""}`);
-  }
+  for (const each of before) out.push("", `### T${each.num} - ${each.title}`, ...fieldsOf(each, ["Delivers", "Files", "Produces"]));
+  const beside = named([...(task.fields.get("Consumes")?.value ?? "").matchAll(/\bT(\d+)\b/g)].map((match) => Number(match[1])));
+  if (beside.length > 0) out.push("", "## Built beside");
+  for (const each of beside) out.push("", `### T${each.num} - ${each.title}`, ...fieldsOf(each, ["Produces"]));
   return `${out.join("\n")}\n`;
 }

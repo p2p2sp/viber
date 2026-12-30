@@ -1,7 +1,8 @@
 /*
  * build-config.ts - reads the settings a build takes from
  * .claude/viber.yml: `build.rules`, whether its close runs the rules
- * writer, `build.checks`, whether checks are written, `build.qa`, whether it
+ * writer, `build.checks`, whether checks are written, `build.shared`, the files
+ * tasks may change at once, `build.qa`, whether it
  * runs the QA writer, `build.extensions`, the host agents it runs at its
  * close, and `directories`, where a change lives under docs/.
  */
@@ -33,7 +34,7 @@ export function* linesOf(yaml: string | null): Generator<Line> {
   }
 }
 
-/** The value of the key `name`, a direct child of `build:`, lowercased: null with no file, no `build:` or no key. */
+/** The value of the key `name`, a direct child of `build:`, as written: null with no file, no `build:` or no key. */
 function buildValue(yaml: string | null, name: string): string | null {
   let inBuild = false;
   // The indent of the direct children of `build:`, set by the first one read.
@@ -45,23 +46,27 @@ function buildValue(yaml: string | null, name: string): string | null {
       childIndent = -1;
     } else if (inBuild) {
       if (childIndent < 0) childIndent = indent;
-      if (indent === childIndent && key === name) value = text.toLowerCase();
+      if (indent === childIndent && key === name) value = text;
     }
   }
   return value;
 }
 
 /** `build.rules`: off only when the key reads `false`. No file, no `build:`, no key or any other value: on. */
-export const rulesOn = (yaml: string | null): boolean => buildValue(yaml, "rules") !== "false";
+export const rulesOn = (yaml: string | null): boolean => buildValue(yaml, "rules")?.toLowerCase() !== "false";
 
 /**
  * `build.checks`: off only when the key reads `false`. No file, no `build:`, no key or any other value: on.
  * It governs the writing of checks by builds and by `/viber:rules` `update` and `rewrite`, never their running.
  */
-export const checksOn = (yaml: string | null): boolean => buildValue(yaml, "checks") !== "false";
+export const checksOn = (yaml: string | null): boolean => buildValue(yaml, "checks")?.toLowerCase() !== "false";
 
 /** `build.qa`: on only when the key reads `true`. No file, no `build:`, no key or any other value: off. */
-export const qaOn = (yaml: string | null): boolean => buildValue(yaml, "qa") === "true";
+export const qaOn = (yaml: string | null): boolean => buildValue(yaml, "qa")?.toLowerCase() === "true";
+
+/** `build.shared`: the globs of its one line, separated by commas, a leading `./` cut and `\` read as `/`. No file, no `build:`, no key or an empty one: none. */
+export const sharedGlobs = (yaml: string | null): string[] =>
+  (buildValue(yaml, "shared") ?? "").split(",").map((glob) => glob.trim().replace(/^(["'])(.*)\1$/, "$2").replaceAll("\\", "/").replace(/^\.\//, "")).filter((glob) => glob !== "");
 
 export interface Extensions {
   /** The steps in run order: the names of one step run together. */

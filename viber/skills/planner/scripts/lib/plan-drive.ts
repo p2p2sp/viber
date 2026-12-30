@@ -12,12 +12,9 @@ import { ISSUE_RE, runPlan, type Ports, type Result } from "./plan-run.ts";
 
 // Failed checks of one kind in a row before the run stops.
 const MAX_CHECKS = 5;
-const MAX_MAPS = 3;
 const MAX_SPLIT_FIXES = 3;
 // Failed reviews the writer answers with no question to the user.
-const MAX_REVIEWS = 5;
-// Times one R may be reworded to what the code does.
-const MAX_REWORDS = 2;
+const MAX_REVIEWS = 2;
 // Messages to one writer: past them its context holds more rounds than plan.
 const MAX_MESSAGES = 2;
 // Questions one AskUserQuestion call holds.
@@ -32,9 +29,6 @@ const KEEP = "Keep the requirement";
 const FOLLOW = "Follow the code";
 
 type Mode = "head" | "tasks";
-/** What the maps or the writer were sent for: where the run goes on once they are back and checked. */
-type After = "map" | "conflict" | "split" | "tasks" | "check" | "round";
-
 interface Question {
   header: string;
   question: string;
@@ -85,18 +79,11 @@ export interface Drive {
   fresh: boolean;
   messages: number;
   stage: "head" | "split" | "tasks";
-  after: After;
-  fails: { head: number; maps: number; check: number; split: number };
+  /** True once both maps are back: they are made once a run. */
+  mapped: boolean;
+  fails: { head: number; check: number; split: number };
   /** The lines of the next writer round. */
   round: { fix: string[]; answers: string[] };
-  /** The R's the maps are to follow, of the writer's `REWORDED:` lines and the conflicts. */
-  reworded: string[];
-  /** True while a split that carries answers of the user is awaited: an R it reworded is mapped anew. */
-  settling?: boolean;
-  /** The conflicts the user settled for the requirement, without their ids: a split renumbers those. */
-  kept: string[];
-  told: string[];
-  rewords: Record<string, number>;
   whole: boolean;
   /** The number of tasks is asked about once a run. */
   counted: boolean;
@@ -125,12 +112,6 @@ interface Ctx {
 
 const starting = (lines: string[], label: string): string[] => lines.filter((line) => line.startsWith(`${label}:`));
 const valueOf = (lines: string[], label: string): string | null => starting(lines, label)[0]?.slice(label.length + 1).trim() ?? null;
-const idsIn = (text: string): string[] => [...new Set(text.match(/\bR\d+\b/g) ?? [])];
-/** The ids field of a `CONFLICT:` line, its last. */
-const conflictIds = (line: string): string[] => idsIn(line.split("|").pop() ?? "");
-
-const sansIds = (line: string): string => line.slice(0, line.lastIndexOf("|")).trim();
-
 /** Ends the run: the lines are shown to the user as they are. */
 function stop(ctx: Ctx, ...lines: string[]): void {
   ctx.out.push(["END", ...lines]);
@@ -167,11 +148,9 @@ function writeRound(ctx: Ctx): void {
   write(ctx, ctx.state.stage === "tasks" ? "tasks" : "head", [...under("fix", fix), ...under("answers", answers)]);
 }
 
-/** Sends a mapper; its file is another writer's input, so the next round starts a new writer. */
-function map(ctx: Ctx, which: "code" | "tests", added: string[] = []): void {
+function map(ctx: Ctx, which: "code" | "tests"): void {
   const { state } = ctx;
-  state.fresh = true;
-  dispatch(ctx, `${which}-map`, "viber:plan-mapper", [`draft: ${state.draft}`, `lens: ${SKILL}/references/lens-${which}.md`, `map: ${which === "code" ? state.codeMap : state.testsMap}`, ...added]);
+  dispatch(ctx, `${which}-map`, "viber:plan-mapper", [`draft: ${state.draft}`, `lens: ${SKILL}/references/lens-${which}.md`, `map: ${which === "code" ? state.codeMap : state.testsMap}`]);
 }
 
 function records(ctx: Ctx): void {
@@ -244,57 +223,31 @@ function checkHead(ctx: Ctx): void {
   const dir = valueOf(lines, "adr");
   state.adr = dir === null ? null : { dir, stamp: valueOf(lines, "stamp") ?? "" };
   state.ruled = false;
-  const reworded = state.reworded;
-  state.reworded = [];
-  // A split cut the code map itself, which follows no R an answer reworded in it: mapped whole, the split renumbered the ids.
-  if (state.after === "split" && reworded.length > 0) state.after = "map";
-  if (state.after !== "split") map(ctx, "code", state.after === "conflict" && reworded.length > 0 ? [`reworded: ${reworded.join(", ")}`] : []);
-  map(ctx, "tests");
+  if (!state.mapped) {
+    map(ctx, "code");
+    map(ctx, "tests");
+  }
   records(ctx);
+  if (Object.keys(state.open).length === 0) weigh(ctx);
 }
 
-/** The lines of a failed check of the draft: to the user what is open, to the mapper what the map lacks, to the writer the rest. */
+/** The lines of a failed check of the draft: to the user what is open, to the writer the rest. */
 function failed(ctx: Ctx, kind: "head" | "check", lines: string[]): void {
   const { state } = ctx;
   if (++state.fails[kind] >= MAX_CHECKS) return stop(ctx, ...lines, `Draft: ${state.draft}`);
-  const mapped = lines.filter((line) => /^FIX: map line \d+: '.*' is not one repo-relative path/.test(line));
-  if (mapped.length > 0) {
-    state.after = "check";
-    return map(ctx, "code", under("fix", mapped));
-  }
   const open = starting(lines, "OPEN");
   state.round.fix = lines.filter((line) => !open.includes(line));
   if (open.length > 0) return ask(ctx, "open", open);
-  followUnmapped(ctx);
+  writeRound(ctx);
 }
 
-/** Files the map lacks go to the mapper before the writer's round. */
-function followUnmapped(ctx: Ctx): void {
-  const { state } = ctx;
-  const missing = starting(state.round.fix, "UNMAPPED");
-  if (missing.length === 0) return writeRound(ctx);
-  state.after = "round";
-  map(ctx, "code", under("missing", missing));
-}
-
-/** Both maps are in: what the mapper has to mend, what the user has to settle. */
+/** Both maps are in: what the user has to settle. */
 function checkMaps(ctx: Ctx): void {
   const { state } = ctx;
-  const { lines, error } = ctx.call("maps", state.codeMap, state.testsMap, state.draft, ctx.intent);
+  const { lines, error } = ctx.call("maps", state.codeMap, state.testsMap);
   if (error !== null) return stop(ctx, error);
-  const fix = starting(lines, "FIX");
-  if (fix.length > 0) {
-    if (++state.fails.maps >= MAX_MAPS) return stop(ctx, ...fix);
-    return map(ctx, "code", under("fix", fix));
-  }
-  state.fails.maps = 0;
-  const met = starting(lines, "MET").filter((line) => !state.told.includes(line));
-  state.told.push(...met);
-  if (met.length > 0) ctx.out.push(["SAY", "The code already does these requirements:", ...met]);
-  const conflicts = starting(lines, "CONFLICT").filter((line) => !state.kept.includes(sansIds(line)));
-  const spent = conflicts.filter((line) => conflictIds(line).some((id) => (state.rewords[id] ?? 0) >= MAX_REWORDS));
-  if (spent.length > 0) return stop(ctx, ...spent);
   state.over = starting(lines, "OVER");
+  const conflicts = starting(lines, "CONFLICT");
   if (conflicts.length > 0) return ask(ctx, "conflict", conflicts);
   weigh(ctx);
 }
@@ -322,14 +275,9 @@ function staged(ctx: Ctx): void {
   ask(ctx, "adr", groups);
 }
 
-/** The maps hold: the step they were made for. */
+/** The sections are settled: the tasks. */
 function goOn(ctx: Ctx): void {
-  const { state } = ctx;
-  const { after } = state;
-  state.after = "tasks";
-  if (after === "check") return check(ctx);
-  if (after === "round") return writeRound(ctx);
-  state.stage = "tasks";
+  ctx.state.stage = "tasks";
   write(ctx, "tasks", []);
 }
 
@@ -337,7 +285,7 @@ function goOn(ctx: Ctx): void {
 function check(ctx: Ctx): void {
   const { state } = ctx;
   state.stage = "tasks";
-  const args = [state.draft, ctx.intent, state.codeMap];
+  const args = [state.draft, ctx.intent];
   const { lines, error } = state.plan === null ? ctx.call("check", ...args) : ctx.call("land", ...args, state.plan, ...(state.issue === null ? [] : [state.issue]));
   if (error !== null) return stop(ctx, error);
   const landed = valueOf(lines, "LANDED");
@@ -403,14 +351,12 @@ function split(ctx: Ctx): void {
   const { lines, error } = ctx.call("sizes", state.codeMap, state.draft, ctx.intent);
   if (error !== null) return stop(ctx, error);
   state.stage = "split";
-  state.after = "split";
   state.fails.split = 0;
   state.splits++;
   state.fresh = true;
   // An answer the writer has not seen yet goes along: the split overtakes the round it waited for.
   const { answers } = state.round;
   state.round = { fix: [], answers: [] };
-  state.settling = answers.length > 0;
   write(ctx, "head", [...under("answers", answers), ...under("split", [...state.over, ...lines])]);
 }
 
@@ -431,6 +377,7 @@ function checkSplit(ctx: Ctx): void {
     return split(ctx);
   }
   state.splits = 0;
+  state.over = [];
   const later = starting(lines, "LATER").map((line) => line.replace("LATER: ", ""));
   ctx.out.push(["SAY", `Planned now: ${valueOf(lines, "NOW")}. Waiting in the phases file: ${later.join("; ")}.`, ...starting(lines, "WHOLE").map((line) => `No split brings this under its limit, it is planned whole: ${line.replace("WHOLE: ", "")}`)]);
   record(ctx, `The plan is split: phase "${later[0] ?? ""}" holds what was put off.`);
@@ -441,19 +388,9 @@ function checkSplit(ctx: Ctx): void {
 function writerBack(ctx: Ctx, lines: string[]): void {
   const { state } = ctx;
   state.draft = valueOf(lines, "DRAFT") ?? state.draft;
-  const reworded = idsIn(valueOf(lines, "REWORDED") ?? "");
-  if (state.stage === "split") {
-    if (state.settling === true) state.reworded = reworded;
-    state.settling = false;
-    return checkSplit(ctx);
-  }
-  if (state.stage === "head") {
-    if (state.after === "conflict") state.reworded = [...new Set([...state.reworded, ...reworded])];
-    return checkHead(ctx);
-  }
-  if (reworded.length === 0) return check(ctx);
-  state.after = "check";
-  map(ctx, "code", [`reworded: ${reworded.join(", ")}`]);
+  if (state.stage === "split") return checkSplit(ctx);
+  if (state.stage === "head") return checkHead(ctx);
+  check(ctx);
 }
 
 /** An answer of the user, or several: the rest of the questions, then what they settle. */
@@ -484,19 +421,14 @@ function answered(ctx: Ctx, given: string[]): void {
     state.answers.push(...settled);
     state.answered = true;
     state.round.answers = settled;
-    return followUnmapped(ctx);
+    return writeRound(ctx);
   }
   if (asking.kind === "conflict") {
     const changed = pairs.filter(([, answer]) => answer !== KEEP);
-    state.kept.push(...pairs.filter(([, answer]) => answer === KEEP).map(([item]) => sansIds(item)));
     if (changed.length === 0) return weigh(ctx);
     const lines = changed.map(([item, answer]) => `${item} -> ${answer}`);
     record(ctx, ...lines);
-    const ids = [...new Set(changed.flatMap(([item]) => conflictIds(item)))];
-    for (const id of ids) state.rewords[id] = (state.rewords[id] ?? 0) + 1;
-    state.reworded = ids;
     state.stage = "head";
-    state.after = "conflict";
     // An answer the writer has not seen yet goes along.
     state.round = { fix: lines, answers: state.round.answers };
     return writeRound(ctx);
@@ -539,8 +471,8 @@ function agentBack(ctx: Ctx, id: string, lines: string[]): void {
   if (name === "code-map") state.codeMap = valueOf(lines, "MAP") ?? state.codeMap;
   if (name === "tests-map") state.testsMap = valueOf(lines, "MAP") ?? state.testsMap;
   if (Object.keys(state.open).length > 0) return;
-  // After a split the code map was cut by the script, not mapped: only the records are left to settle.
-  if (state.after === "split") return staged(ctx);
+  if (state.mapped) return weigh(ctx);
+  state.mapped = true;
   checkMaps(ctx);
 }
 
@@ -610,13 +542,9 @@ function driven({ command, given, rest, issue, paths, intent, draft, dir }: Call
       fresh: true,
       messages: 0,
       stage: "head",
-      after: "map",
-      fails: { head: 0, maps: 0, check: 0, split: 0 },
+      mapped: false,
+      fails: { head: 0, check: 0, split: 0 },
       round: { fix: [], answers: [] },
-      reworded: [],
-      kept: [],
-      told: [],
-      rewords: {},
       whole: false,
       counted: false,
       splits: 0,

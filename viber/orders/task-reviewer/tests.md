@@ -1,1 +1,1 @@
-- Tests: for each `DoD` clause also name the test of the diff that fails without that code, bar a clause ending in ` (no test)`; judge it by reading it against the code. A missing one is `Critical`.
+- Tests: for each `DoD` clause holding a decision in the logic also name the test of the diff that fails without that code; judge it by reading it against the code. A missing one is `Critical`.

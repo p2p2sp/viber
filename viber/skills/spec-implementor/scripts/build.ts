@@ -133,7 +133,7 @@
  *                      optional `outdated` (see `outdated` below) and the
  *                      optional `findings` (see `register` below).
  *            <work>/tasks/T<n>.md  : the cut of a task: its block without
- *                      `Model:` and `Blocked-by:`, each DoD clause as
+ *                      `Model:`, `Blocked-by:` and `Consumes:`, each DoD clause as
  *                      `- DoD.<k>:`, the `R` items its `Covers`
  *                      names, whole, `## Mockup` with the path of <change>/prototype.html (the
  *                      directory above <spec dir>; <spec dir>/prototype.html
@@ -149,8 +149,10 @@
  *                      it, else a top-level list item with what is below it.
  *                      All of it is cut from the plan; for a plan with a
  *                      `Spec:` line from that spec, its Contracts whole into
- *                      every task. Last the title, `Delivers` and `Files`
- *                      of each `Blocked-by` task.
+ *                      every task. Last, under `## Built before`, the title,
+ *                      `Delivers`, `Files` and `Produces` of each `Blocked-by`
+ *                      task and, under `## Built beside`, the title and
+ *                      `Produces` of each `Consumes` task.
  *            <work>/diff/T<n>.diff : the task's work against HEAD, built on a
  *                      copy of the index.
  *            <work>/fix/           : what a coder is handed to fix.
@@ -270,8 +272,7 @@
  *            build-list.ts): one line for each entry whose status it changed,
  *            every entry on `start`, none with `END`. <status> is `pending`,
  *            `in_progress` or `completed`. An entry is a plan task, its
- *            subject that of its commit (`T<n> - <title>`, `T<n> [TDD] -
- *            <title>` on `TDD: required`; a held or skipped one reads
+ *            subject that of its commit (`T<n> - <title>`; a held or skipped one reads
  *            `pending`), or a close step: `Final review`, `Final
  *            test run`, `Update project memory`, `Update project rules` (not
  *            with `build.rules: false`), `Write QA scenarios` (only with
@@ -344,19 +345,25 @@
  *                       (its `Blocked-by`, each lower-numbered task sharing
  *                       a file, each whose glob matches a literal path of
  *                       the other and each whose glob matches a literal path
- *                       of an earlier task that a glob of it matches too),
+ *                       of an earlier task that a glob of it matches too; a
+ *                       file of `build.shared` holds none back, unless a task
+ *                       creates or deletes it),
  *                       at most 5 agents at once, one `Tests:
  *                       integration` task at a time. Its coder runs on its
  *                       `Model:`, every later coder of the task on opus.
- *                       A `TDD: required` task: both bodies have the line
- *                       `red: <work>/blocked/T<n>.md.red.log`, the log of the
- *                       coder's red run, which the reviewer and the script
- *                       (see `proof`) read.
+ *                       The bodies of a coder and a reviewer have the line
+ *                       `shared: <path>, <path>` with the files of the task
+ *                       `build.shared` matches, none without one. The body of
+ *                       the reviewer of a `Tests: integration` task has the
+ *                       line `ran: <log>`, the last `Verify` log of the coder,
+ *                       when it ends with `exit=0`: it is read, the tests are
+ *                       not run again.
  *              coder  : after `DONE` the tree is held to `Files` (a `+` path
  *                       exists, a `-` path is gone, any other exists) and
  *                       `FILES` to files of the repository outside .temp/ (a
  *                       directory fails); a `FILES` path in the `Files` of
- *                       another unfinished task, or that one reported, is
+ *                       another unfinished task, or that one reported, none
+ *                       of `build.shared`, is
  *                       noted as `conflict` and left out of the commit (the
  *                       close commits it, see git). A path a glob of `Files`
  *                       matches that differs from HEAD, none of `before`,
@@ -507,8 +514,8 @@
  *                       review, `proven: true` in its state, when all hold:
  *                       every `DoD` clause has a line `DoD.<k> -> <test name>`
  *                       in <work>/notes/T<n>.md; the name of each such line
- *                       stands, as a whole string or as a function, in a test
- *                       file of `Seam` that differs from HEAD; the red log
+ *                       stands, as a whole string or as a function, in a
+ *                       file of the task that differs from HEAD; the red log
  *                       <work>/blocked/T<n>.md.red.log reports that test, by
  *                       its whole title, as failed and never as passed (the
  *                       result lines of the runners build-proof.ts knows, any
@@ -520,9 +527,8 @@
  *                       the red log never); `Verify` declares `=> all tests
  *                       pass`, any other result needing a reader. Reviewed despite the proof: a
  *                       `UI:` or `Hard:` line, a `## Mockup` or `## Contracts`
- *                       section in its task file, `Tests: integration`, a
- *                       clause ending in ` (no test)`, `TDD: none (refactor |
- *                       shape | repro)`, and a task a review found a Critical
+ *                       section in its task file, `Tests: integration`,
+ *                       `TDD: none (refactor | shape | integration)`, and a task a review found a Critical
  *                       in. The outcome holds one line a task, of the last
  *                       decision: `- review | skipped, proven` or `- review |
  *                       sent | <the exception or the missing proof>`.

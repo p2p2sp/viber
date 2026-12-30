@@ -17,7 +17,7 @@ const TESTS = `${DIR}/map-tests.md`;
 const PLAN = "/plans/p.md";
 const HEAD = "# T\n\n## Requirements\n\n- R1: x\n\n## Out of scope\n\n- CSV export\n";
 const DECISIONS = "\n## Decisions\n\n- D1: a over b\n";
-const TASKS = "\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n";
+const TASKS = "\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: optional\nTests: unit\nDoD:\n- done\nVerify: true\n";
 const MAP = "src/a.ts | x | R1\n";
 
 function planning(issue?: string) {
@@ -56,10 +56,6 @@ function planning(issue?: string) {
     assert.equal(next(code, `MAP: ${CODE}`), "WAIT\n");
     return next(tests, `MAP: ${TESTS}`);
   };
-  const remap = (map = MAP): string => {
-    files.set(CODE, map);
-    return next(idOf("code-map"), `MAP: ${CODE}`);
-  };
   const review = (verdict: string): string => next(idOf("review"), `VERDICT: ${verdict}`, `REVIEW: ${DIR}/plan-review.md`);
   /** Up to the first review. */
   const landed = (): string => {
@@ -68,7 +64,7 @@ function planning(issue?: string) {
     writer(HEAD + TASKS);
     return next(idOf("plan-mode"), PLAN);
   };
-  return { files, held, ports, next, id, idOf, writer, maps, remap, review, landed, out: () => last.stdout };
+  return { files, held, ports, next, id, idOf, writer, maps, review, landed, out: () => last.stdout };
 }
 
 describe("a plan with nothing to ask", () => {
@@ -110,47 +106,46 @@ describe("a check that fails", () => {
     assert.match(run.writer(HEAD.replace("- R1: x", "- R1: x [?] which day?")), /^OPEN \| id: ask\.2\nOPEN: line 5: /);
     assert.match(run.next("ask.2", "Monday"), /^RECORD\n.*which day\? -> Monday\n\nMESSAGE: viber:plan-writer[^]*\nanswers:\n.* -> Monday\n$/);
   });
-
-  it("a file the map lacks goes to the mapper before the writer", () => {
-    const run = planning();
-    run.writer(HEAD);
-    run.maps();
-    assert.match(run.writer(`# T\n\nUnmapped: src/c.ts | R1\n${HEAD.slice(4)}${TASKS}`), /^DISPATCH: viber:plan-mapper \| id: code-map[^]*\nmissing:\nUNMAPPED: src\/c\.ts \| R1\n$/);
-    assert.match(run.remap(), /^DISPATCH: viber:plan-writer[^]*\nfix:\nUNMAPPED: src\/c\.ts \| R1\n$/);
-  });
-
-  it("a requirement the writer reworded is mapped again before the draft is checked", () => {
-    const run = planning();
-    run.writer(HEAD);
-    run.maps();
-    run.writer(HEAD);
-    assert.match(run.writer(HEAD + TASKS, "REWORDED: R1"), /^DISPATCH: viber:plan-mapper[^]*\nreworded: R1\n$/);
-    assert.match(run.remap(), /^PLAN MODE/);
-  });
 });
 
+// Changed on purpose: the maps are made once a run, no answer and no check sends a mapper again.
 describe("a conflict with the code", () => {
   const CONFLICT = `${MAP}conflict | src/a.ts | returns null | R1\n`;
-  it("kept as settled is never asked again", () => {
+  it("kept as settled goes on to the tasks", () => {
     const run = planning();
     run.writer(HEAD);
     assert.match(run.maps(CONFLICT), /^ASK \| id: ask\.\d+\nheader: Conflict\nquestion: .*src\/a\.ts \| returns null \| R1.*\noption: Follow the code \| .*\noption: Keep the requirement \| /);
-    assert.match(run.next(run.idOf("ask"), "Keep the requirement"), /^DISPATCH: viber:plan-writer/);
-    run.writer(HEAD + TASKS, "REWORDED: R1");
-    assert.match(run.remap(CONFLICT), /^PLAN MODE/);
+    assert.match(run.next(run.idOf("ask"), "Keep the requirement"), /^DISPATCH: viber:plan-writer[^]*code-map: /);
+    assert.match(run.writer(HEAD + TASKS), /^PLAN MODE/);
   });
 
-  it("settled for the code rewords the requirement and maps it anew, twice at most", () => {
+  it("settled for the code rewords the requirement, then the tasks follow with no second map", () => {
     const run = planning();
     run.writer(HEAD);
     run.maps(CONFLICT);
-    for (let i = 0; i < 2; i++) {
-      assert.match(run.next(run.idOf("ask"), "Follow the code"), /^RECORD\n[^]*viber:plan-writer[^]*\nfix:\nCONFLICT: .* -> Follow the code\n$/);
-      assert.match(run.writer(HEAD), /id: code-map\.\d+\n[^]*\nreworded: R1\n[^]*id: tests-map/);
-      run.maps(CONFLICT);
-    }
-    assert.match(run.out(), /^END\nCONFLICT: /);
+    assert.match(run.next(run.idOf("ask"), "Follow the code"), /^RECORD\n[^]*viber:plan-writer[^]*\nfix:\nCONFLICT: .* -> Follow the code\n$/);
+    assert.match(run.writer(HEAD), /^DISPATCH: viber:plan-writer[^]*code-map: [^]*tests-map: [^\n]*\n$/);
   });
+
+  it("settled for the code stages the decision records of the reworded draft before the tasks", () => {
+    const run = planning();
+    run.writer(HEAD + DECISIONS);
+    const adr = run.idOf("adr");
+    run.maps(CONFLICT);
+    run.next(adr, "ADR: 0");
+    run.next(run.idOf("ask"), "Follow the code");
+    assert.match(run.writer(HEAD + DECISIONS), /^DISPATCH: viber:adr [^]*stamp: \d{14}\n$/);
+    assert.match(run.next(run.idOf("adr"), "ADR: 0"), /^DISPATCH: viber:plan-writer[^]*code-map: /);
+  });
+});
+
+it("an answer that takes a requirement away leaves the numbers of the others, so the map still names them", () => {
+  const run = planning();
+  const three = HEAD.replace("- R1: x\n", "- R1: x\n- R2: y\n- R3: z\n");
+  run.writer(three);
+  run.maps(`${MAP}conflict | src/a.ts | returns null | R2\n`);
+  run.next(run.idOf("ask"), "drop it");
+  assert.match(run.writer(three.replace("- R2: y\n", "")), /^DISPATCH: viber:plan-writer[^]*code-map: /);
 });
 
 describe("staged decision records", () => {
@@ -183,10 +178,11 @@ describe("a failed review", () => {
     assert.match(run.next(run.idOf("ask"), "Stop"), /^END\nThe plan stays unapproved: \/plans\/p\.md\n$/);
   });
 
-  it("the sixth asks the user, and so does each one after a fix again", () => {
+  // Changed on purpose: two rounds of the writer, not five.
+  it("the third asks the user, and so does each one after a fix again", () => {
     const run = planning();
     run.landed();
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 2; i++) {
       run.review("FAIL");
       run.writer(HEAD + TASKS.replace("- done", `- done ${i}`));
     }
@@ -217,32 +213,23 @@ describe("a map past its limit", () => {
     assert.match(run.next(run.idOf("ask"), "Plan it whole"), /^DISPATCH: viber:plan-writer/);
   });
 
-  it("split before the writer got an answer hands it over", () => {
+  it("is asked about after the conflicts are settled", () => {
     const run = planning();
     run.writer(TWO);
-    run.maps();
-    assert.match(run.writer(`# T\n\nOPEN: which day?\nUnmapped: src/c.ts | R1\n${TWO.slice(4)}${TASKS.replace("Covers: R1", "Covers: R1, R2")}`), /^OPEN \|/);
-    assert.match(run.next(run.idOf("ask"), "Monday"), /\nmissing:\nUNMAPPED: /);
-    assert.match(run.remap(BIG), /^ASK [^]*header: Plan size/);
-    assert.match(run.next(run.idOf("ask"), "Split the plan"), /viber:plan-writer[^]*\nanswers:\n[^\n]*which day\? -> Monday\nsplit:\nOVER: /);
-    // An R the answer reworded in the split is mapped anew: the map the split cut follows its old text.
-    run.files.set(`${CHANGE}/phases.md`, "### P1 - a\n\n- x\n\n### P2 - b\n\n- y\n");
-    const out = run.writer(HEAD, "REWORDED: R1");
-    assert.match(out, /DISPATCH: viber:plan-mapper \| id: code-map[^]*id: tests-map/);
-    assert.doesNotMatch(out, /reworded:/);
-    assert.match(run.maps(), /^DISPATCH: viber:plan-writer[^]*code-map: /);
+    assert.match(run.maps(`${BIG}conflict | src/a.ts | returns null | R1\n`), /^ASK [^]*header: Conflict/);
+    run.next(run.idOf("ask"), "Follow the code");
+    assert.match(run.writer(TWO), /^ASK [^]*header: Plan size/);
   });
 
-  it("split leaves a later phase, maps the tests again and plans the tasks", () => {
+  it("split leaves a later phase and plans the tasks on the cut map", () => {
     const run = planning();
     run.writer(TWO);
     run.maps(BIG);
     assert.match(run.next(run.idOf("ask"), "Split the plan"), /viber:plan-writer[^]*\nsplit:\nOVER: [^]*\nBUDGET: [^]*\nSIZE: R1 /);
     run.files.set(`${CHANGE}/phases.md`, "### P1 - a\n\n- x\n\n### P2 - b\n\n- y\n");
     const out = run.writer(HEAD);
-    assert.match(out, /^SAY\nPlanned now: P1 - a\. Waiting in the phases file: P2 - b\.\n\nRECORD\nThe plan is split: phase "P2 - b" holds what was put off\.\n\nDISPATCH: viber:plan-mapper \| id: tests-map/);
-    assert.doesNotMatch(out, /id: code-map/);
-    assert.match(run.next(run.idOf("tests-map"), `MAP: ${TESTS}`), /^DISPATCH: viber:plan-writer[^]*code-map: /);
+    assert.match(out, /^SAY\nPlanned now: P1 - a\. Waiting in the phases file: P2 - b\.\n\nRECORD\nThe plan is split: phase "P2 - b" holds what was put off\.\n\nDISPATCH: viber:plan-writer[^]*code-map: /);
+    assert.doesNotMatch(run.files.get(CODE) ?? "", /R2/);
   });
 });
 

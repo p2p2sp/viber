@@ -10,7 +10,7 @@ import { dispatchReady, taskEvent, tasksInFlight } from "../../../../../viber/sk
 import { fakeCtx, fakeFs, fakeGit } from "../../../../fake-ports.ts";
 
 const task = (num: number, file: string, blockedBy: string) =>
-  `### T${num} - task ${num}\nDelivers: x\nCovers: R1\nFiles: ${file}\nBlocked-by: ${blockedBy}\nTDD: none (shape)\nTests: none\nSeam: none\nDoD:\n- it works (R1)\nVerify: true\n`;
+  `### T${num} - task ${num}\nDelivers: x\nCovers: R1\nFiles: ${file}\nBlocked-by: ${blockedBy}\nTDD: none (shape)\nTests: none\nDoD:\n- it works (R1)\nVerify: true\n`;
 
 // T1 and T3 are independent, T2 runs after T1, T4 after T2.
 function started(): Ctx {
@@ -160,7 +160,7 @@ describe("a stopped task reviewer", () => {
 
 // A task whose `Files` hold a literal path and a glob; the tree holds three files the glob matches. The test commits at once (no review).
 const globTask = (num: number, files: string) =>
-  `### T${num} - task ${num}\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: none (no-runtime)\nTests: none\nSeam: none\nDoD:\n- it works (R1)\nVerify: true\n`;
+  `### T${num} - task ${num}\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: none (no-runtime)\nTests: none\nDoD:\n- it works (R1)\nVerify: true\n`;
 
 const TREE = ["src/gen/a.ts", "src/gen/b.ts", "src/gen/c.ts", "src/lit.ts", "src/other.ts"];
 
@@ -377,9 +377,9 @@ describe("a task its tests may prove", () => {
   }
 
   /** T1 with two clauses, its first coder in flight. */
-  function sent({ tdd = "required", tests = "unit", lines = "", clause = "it rejects a blank (R2)", section = "", verifies = "true => all tests pass" }: Setup = {}) {
+  function sent({ tdd = "optional", tests = "unit", lines = "", clause = "it rejects a blank (R2)", section = "", verifies = "true => all tests pass" }: Setup = {}) {
     const plan = parsePlan(
-      `# T\n\n## Tasks\n\n### T1 - task 1\nDelivers: x\nCovers: R1\nFiles: src/a.ts, ${TEST}\nBlocked-by: none\nTDD: ${tdd}\nTests: ${tests}\nSeam: add | ${TEST}\n${lines}DoD:\n- it adds (R1)\n- ${clause}\nVerify: ${verifies}\n`,
+      `# T\n\n## Tasks\n\n### T1 - task 1\nDelivers: x\nCovers: R1\nFiles: src/a.ts, ${TEST}\nBlocked-by: none\nTDD: ${tdd}\nTests: ${tests}\n${lines}DoD:\n- it adds (R1)\n- ${clause}\nVerify: ${verifies}\n`,
     );
     const ctx = fakeCtx({ fs: fakeFs({ "/r/src/a.ts": "a", [`/r/${TEST}`]: 'it("adds two numbers")\nit("rejects a blank")\n' }), git: fakeGit(["src/a.ts", TEST]) });
     ctx.tasks = plan.tasks;
@@ -420,19 +420,17 @@ describe("a task its tests may prove", () => {
     assert.deepEqual(decision(ctx), ["- review | skipped, proven"]);
   }
 
-  for (const tdd of ["required", "optional"]) {
-    it(`is committed with no review on TDD: ${tdd} when every proof holds`, () => {
-      const ctx = sent({ tdd });
-      prove(ctx);
-      done(ctx);
-      assertSkipped(ctx);
-    });
-  }
+  it("is committed with no review when every proof holds", () => {
+    const ctx = sent();
+    prove(ctx);
+    done(ctx);
+    assertSkipped(ctx);
+  });
 
   const missing: Array<[string, string, (ctx: Run) => void]> = [
     ["a clause has no pair", "no test named for DoD.2", (ctx) => ctx.fs.writeText(file(ctx, "notes/T1.md"), "DoD.1 -> adds two numbers\n")],
-    ["a test name is only part of a longer one in the test file", "the test of DoD.2 is in no test file of the diff", (ctx) => ctx.fs.writeText(`/r/${TEST}`, 'it("adds two numbers")\nit("rejects a blanket")')],
-    ["the test file does not differ from HEAD", "the test of DoD.1 is in no test file of the diff", (ctx) => void (ctx.git.dirtyPaths = ["src/a.ts"])],
+    ["a test name is only part of a longer one in the test file", "the test of DoD.2 is in no file of the diff", (ctx) => ctx.fs.writeText(`/r/${TEST}`, 'it("adds two numbers")\nit("rejects a blanket")')],
+    ["the test file does not differ from HEAD", "the test of DoD.1 is in no file of the diff", (ctx) => void (ctx.git.dirtyPaths = ["src/a.ts"])],
     ["a second test of a clause is not in the red log", "the red log does not show the test of DoD.2 failing", (ctx) => {
       ctx.fs.writeText(`/r/${TEST}`, 'it("adds two numbers")\nit("rejects a blank")\nit("rejects a tab")');
       ctx.fs.writeText(file(ctx, "notes/T1.md"), "DoD.1 -> adds two numbers\nDoD.2 -> rejects a blank\nDoD.2 -> rejects a tab\n");
@@ -460,10 +458,9 @@ describe("a task its tests may prove", () => {
     [{ section: "\n## Mockup\n\n/r/p.html\n" }, "a ## Mockup section"],
     [{ section: "\n## Contracts\n\nx\n" }, "a ## Contracts section"],
     [{ tests: "integration" }, "Tests: integration"],
-    [{ clause: "it is shown (no test)" }, "DoD.2 has no test"],
     [{ tdd: "none (refactor)" }, "TDD: none (refactor)"],
     [{ tdd: "none (shape)" }, "TDD: none (shape)"],
-    [{ tdd: "none (repro)" }, "TDD: none (repro)"],
+    [{ tdd: "none (integration)", tests: "integration" }, "TDD: none (integration)"],
   ];
   for (const [setup, why] of exceptions) {
     it(`is reviewed despite full proof with ${why}`, () => {
@@ -538,5 +535,57 @@ describe("a task its tests may prove", () => {
       assertSent(ctx, "no Verify log");
       assert.ok(!reviews(ctx)[0].lines.some((line) => line.startsWith("previous:")));
     });
+  });
+});
+
+describe("a file of build.shared", () => {
+  const PL = "web/pl.ts";
+  /** T1 and T2 both name `web/pl.ts`, T3 reports it unnamed. */
+  function sharing() {
+    const plan = parsePlan(`# T\n\n## Tasks\n\n${globTask(1, `src/a.ts, ${PL}`)}\n${globTask(2, `src/b.ts, ${PL}`)}\n${globTask(3, "src/c.ts").replace("none (no-runtime)", "none (shape)")}`);
+    const all = ["src/a.ts", "src/b.ts", "src/c.ts", PL];
+    const ctx = fakeCtx({ fs: fakeFs({ ...Object.fromEntries(all.map((file) => [`/r/${file}`, file])), "/r/.claude/viber.yml": "build:\n  shared: web/*.ts\n" }), git: fakeGit([...all]), files: all });
+    ctx.tasks = plan.tasks;
+    for (const each of plan.tasks) ctx.state.tasks[String(each.num)] = freshTask([], 0);
+    dispatchReady(ctx);
+    return ctx;
+  }
+
+  it("is named to each coder whose task holds it, to no other", () => {
+    const lines = sharing().out.map((block) => block.lines.filter((line) => line.startsWith("shared:")));
+    assert.deepEqual(lines, [[`shared: ${PL}`], [`shared: ${PL}`], []]);
+  });
+
+  it("reported by a task that does not name it is committed with it and named to its reviewer, no conflict", () => {
+    const ctx = sharing();
+    ctx.out.length = 0;
+    taskEvent(ctx, 3, "T3.coder.1", "DONE", PL);
+    assert.deepEqual(runOf(ctx, 3).extra, [PL]);
+    assert.ok(!runOf(ctx, 3).notes.some((note) => note.startsWith("- conflict |")));
+    assert.ok(ctx.out[0].lines.includes(`shared: ${PL}`));
+  });
+});
+
+describe("the reviewer of an integration task", () => {
+  function review(tests: string, log: string | null): string[] {
+    const ctx = fakeCtx({ fs: fakeFs({ "/r/src/a.ts": "a" }), git: fakeGit(["src/a.ts"]) });
+    ctx.tasks = parsePlan(`# T\n\n## Tasks\n\n${task(1, "src/a.ts", "none").replace("Tests: none", `Tests: ${tests}`)}`).tasks;
+    ctx.state.tasks["1"] = freshTask([], 0);
+    dispatchReady(ctx);
+    ctx.out.length = 0;
+    ctx.fs.writeText(`${ctx.work}/blocked/T1.md.1.log`, "exit=1\n");
+    if (log !== null) ctx.fs.writeText(`${ctx.work}/blocked/T1.md.2.log`, log);
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    return ctx.out[0].lines.filter((line) => line.startsWith("ran:"));
+  }
+
+  it("is handed the last log of the coder when that run passed", () => {
+    assert.equal(review("integration", "ran\nexit=0\n").length, 1);
+    assert.match(review("integration", "ran\nexit=0\n")[0], /\/blocked\/T1\.md\.2\.log$/);
+  });
+
+  it("runs the tests itself with no passing last run, and for any other layer", () => {
+    assert.deepEqual(review("integration", null), []);
+    assert.deepEqual(review("unit", "ran\nexit=0\n"), []);
   });
 });

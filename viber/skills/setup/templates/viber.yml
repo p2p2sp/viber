@@ -1,4 +1,4 @@
-schema: 1
+schema: 2
 
 build:
   # false: spec-implementor's close never runs the rules writer. true, or any
@@ -9,6 +9,13 @@ build:
   # into .claude/checks/. true, or any other value: they do. The checks already
   # there run either way.
   checks: true
+
+  # Files several tasks of a plan may change at the same time: globs on one
+  # line, separated by commas. A file two tasks name makes one wait for the
+  # other; one named here does not. Only for files each task merely adds its own
+  # lines to, such as translations. Empty: none. Example:
+  #   shared: "src/locales/*.ts, **/*.resx, **/CLAUDE.md"
+  shared:
 
   # true: spec-implementor's close writes the QA scenarios of a build (qa.md,
   # qa.e2e.md beside its spec) and posts qa.md as a comment to the issue its

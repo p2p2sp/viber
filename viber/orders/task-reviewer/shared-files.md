@@ -1,0 +1,1 @@
+- Shared files: other tasks change the files of `shared:` at once, so the diff may hold lines of theirs and lack lines of this task committed with theirs. Judge there only what this task needs, by the file in the tree.

@@ -35,29 +35,41 @@ const when = (holds: boolean, ...parts: string[]): string[] => (holds ? parts : 
 const fieldOf = (text: string, field: string): string => new RegExp(`^${field}:[ \\t]*(.*?)[ \\t]*$`, "m").exec(text)?.[1] ?? "";
 
 /** What of a task file decides on the parts of its coder and its reviewer. */
-function traits(task: string): { tdd: string; proving: boolean; tested: boolean; integration: boolean; mockup: boolean; ui: boolean } {
+function traits(task: string): { proving: boolean; tested: boolean; integration: boolean; writesIntegration: boolean; interfaces: boolean; mockup: boolean; ui: boolean } {
   const tdd = fieldOf(task, "TDD");
   const tests = fieldOf(task, "Tests");
-  // `proving`: each clause gets its test. A refactor, a shape or a repro may still write or adapt tests: `tested` alone.
-  const proving = tdd === "required" || tdd === "optional";
-  return { tdd, proving, tested: proving || (tests !== "" && tests !== "none"), integration: tests === "integration", mockup: /^## Mockup$/m.test(task), ui: fieldOf(task, "UI") !== "" };
+  const integration = tests === "integration";
+  // The task's own block: below it stand the `Produces` of others.
+  const block = task.split(/^## /m, 1)[0];
+  return {
+    // Each clause with a decision in the logic gets its test. A refactor or a shape may still write or adapt tests: `tested` alone.
+    proving: tdd !== "" && !tdd.startsWith("none"),
+    tested: tests !== "" && tests !== "none",
+    integration,
+    // Its clauses hold what only the dependency shows; a refactor adapts the tests there are.
+    writesIntegration: integration && /^none \((shape|integration)\)$/.test(tdd),
+    interfaces: fieldOf(block, "Produces") !== "" || /^## Built beside$/m.test(task),
+    mockup: /^## Mockup$/m.test(task),
+    ui: fieldOf(task, "UI") !== "",
+  };
 }
 
 function taskCoder(labels: Labels, port: OrdersPort, checks: boolean): string[] {
   const mine = (...names: string[]): string[] => own("task-coder", ...names);
   const fixing = labels.has("fix");
   const judging = labels.has("judge");
-  const { tdd, proving, tested, integration, mockup, ui } = traits(port.readText(labels.get("task") ?? "") ?? "");
+  const { proving, tested, integration, interfaces, mockup, ui } = traits(port.readText(labels.get("task") ?? "") ?? "");
   // A fix of the close may touch a test of any layer.
-  const testing = tested || (!labels.has("task") && !judging);
+  const testing = proving || tested || (!labels.has("task") && !judging);
   return [
     ...when(!fixing, ...mine("build")),
     ...when(fixing && !judging, ...mine("fix", labels.has("task") ? "fix-task" : "fix-spec")),
     ...when(labels.has("base") && !judging, ...mine("repair", "judgement")),
     ...when(judging, ...mine("judge", "judgement")),
     ...when(labels.has("task") && proving, ...mine("pairs")),
-    ...when(!fixing && tdd === "required", ...mine("tdd-required"), "references/tdd.md"),
-    ...when(!fixing && tdd === "optional", ...mine("tdd-optional"), "references/tdd.md"),
+    ...when(!fixing && proving, ...mine("tdd"), "references/tdd.md"),
+    ...when(interfaces, ...mine("interfaces")),
+    ...when(labels.has("shared"), ...mine("shared-files")),
     ...when(mockup, ...shared("mockup")),
     ...when(ui, ...shared("ui", "ui-reference")),
     ...when(checks, ...mine("checks"), ...shared("check-pair")),
@@ -93,19 +105,22 @@ function simpleCoder(labels: Labels, port: OrdersPort, checks: boolean): string[
 
 function taskReviewer(labels: Labels, port: OrdersPort): string[] {
   const mine = (...names: string[]): string[] => own("task-reviewer", ...names);
-  const { tdd, proving, tested, integration, mockup, ui } = traits(port.readText(labels.get("task") ?? "") ?? "");
-  if (labels.has("previous")) return [...mine("again", "verify"), TEST_RUN];
+  const { proving, tested, integration, writesIntegration, interfaces, mockup, ui } = traits(port.readText(labels.get("task") ?? "") ?? "");
+  const [judged, how] = labels.has("ran") ? [mine("verify-log"), []] : [mine("verify"), [TEST_RUN]];
+  const others = when(labels.has("shared"), ...mine("shared-files"));
+  if (labels.has("previous")) return [...mine("again"), ...judged, ...others, ...how];
   return [
-    ...mine("first", "verify"),
+    ...mine("first"),
+    ...judged,
+    ...others,
+    ...when(interfaces, ...mine("interfaces")),
     ...when(proving, ...mine("tests")),
-    ...when(integration && tdd === "none (shape)", ...mine("shape-tests")),
-    ...when(tested, ...mine("test-quality")),
-    ...when(labels.has("red"), ...mine("red")),
-    ...when(tested, TESTING),
+    ...when(writesIntegration, ...mine("dependency-tests")),
+    ...when(proving || tested, ...mine("test-quality"), TESTING),
     ...when(integration, ...mine("integration"), INTEGRATION),
     ...when(mockup, ...mine("mockup"), ...shared("mockup-binds")),
     ...when(ui, ...mine("ui"), ...shared("ui")),
-    TEST_RUN,
+    ...how,
   ];
 }
 

@@ -57,7 +57,7 @@ describe("runBuild", () => {
   });
 });
 
-const PLAN = "Spec: docs/specs/run1/P1/spec.md\n\n# Plan\n\n## Tasks\n\n### T1 - one\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: none (shape)\nTests: none\nSeam: none\nDoD:\n- it works (R1)\nVerify: true\n";
+const PLAN = "Spec: docs/specs/run1/P1/spec.md\n\n# Plan\n\n## Tasks\n\n### T1 - one\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: none (shape)\nTests: none\nDoD:\n- it works (R1)\nVerify: true\n";
 const STATE = `${WORK}/state.json`;
 const KEPT = `${ROOT}/.temp/viber/${NAME}/record.json`;
 const recordOf = (id: string): string => `${ROOT}/.temp/viber/records/${id}`;

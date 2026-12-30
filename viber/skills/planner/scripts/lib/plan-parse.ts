@@ -7,7 +7,7 @@
 import { blocksOf } from "../../../../scripts/lib/phase-dir.ts";
 
 /** The task field names, in the order the template gives them. `DoD` opens the clause list. */
-export const FIELDS = ["Delivers", "Covers", "Files", "Blocked-by", "TDD", "Tests", "Seam", "Hard", "UI", "Model", "DoD", "Verify"];
+export const FIELDS = ["Delivers", "Covers", "Files", "Blocked-by", "Consumes", "Produces", "TDD", "Tests", "Hard", "UI", "Model", "DoD", "Verify"];
 
 export interface Field {
   value: string;
@@ -37,19 +37,15 @@ export interface Section {
   name: string;
   /** The 1-based line of the heading. */
   line: number;
-  /** The raw lines below the heading, blank ones too, each with its number; the marker lines are left out. */
+  /** The raw lines below the heading, blank ones too, each with its number; the `OPEN:` lines are left out. */
   lines: Field[];
 }
 
 export interface Plan {
   /** The text of the first `# ` heading, null when the first written line is no such heading. */
   title: string | null;
-  /** The `OPEN:` lines above `## Tasks`, in a section or not, as the other marker lines; one inside a code block is none. */
+  /** The `OPEN:` lines above `## Tasks`, in a section or not; one inside a code block is none. */
   open: Field[];
-  /** The `Dropped: <map path> | <Out of scope item>` and `Dropped: <map path> | no change: <why>` lines above `## Tasks`, the label cut: code-map entries whose change the plan puts out of scope, or whose file no R changes. */
-  dropped: Field[];
-  /** The `Unmapped: <path> | <R ids>` lines above `## Tasks`, the label cut: files an R needs that the code map lacks. */
-  unmapped: Field[];
   /** The written lines no section and no task holds, the title left out. */
   above: number[];
   /** The sections above `## Tasks`, in file order. A heading inside a code block opens none. */
@@ -68,7 +64,7 @@ const SECTION_RE = /^## +(.*\S)\s*$/;
 
 /** Reads a plan. Never throws. */
 export function parsePlan(text: string): Plan {
-  const plan: Plan = { title: null, open: [], dropped: [], unmapped: [], above: [], sections: [], tasksLine: 0, headings: [], tasks: [] };
+  const plan: Plan = { title: null, open: [], above: [], sections: [], tasksLine: 0, headings: [], tasks: [] };
   const lines = text.split(/\r?\n/);
   const { inside } = blocksOf(lines);
   let task: Task | null = null;
@@ -80,10 +76,10 @@ export function parsePlan(text: string): Plan {
     const n = index + 1;
     if (plan.tasksLine === 0) {
       const opened = inside[index] ? null : SECTION_RE.exec(line);
-      const marker = inside[index] ? null : /^(OPEN|Dropped|Unmapped):(.*)$/.exec(line);
+      const marker = inside[index] ? null : /^OPEN:(.*)$/.exec(line);
       if (opened?.[1] === "Tasks") plan.tasksLine = n;
       else if (opened) plan.sections.push((section = { name: opened[1], line: n, lines: [] }));
-      else if (marker) (marker[1] === "OPEN" ? plan.open : marker[1] === "Dropped" ? plan.dropped : plan.unmapped).push({ value: marker[2].trim(), line: n });
+      else if (marker) plan.open.push({ value: marker[1].trim(), line: n });
       else if (section) section.lines.push({ value: line, line: n });
       else if (line.trim() === "") return;
       else if (!titleSeen && /^# \S/.test(line)) plan.title = line.slice(2).trim();

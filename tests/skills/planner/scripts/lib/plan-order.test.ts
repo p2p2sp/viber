@@ -1,18 +1,18 @@
 /*
- * The model a task's fields give its first coder.
+ * The model a task's fields give its first coder, and the tasks its files hold back.
  */
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { modelOf } from "../../../../../viber/skills/planner/scripts/lib/plan-order.ts";
+import { modelOf, orderOf } from "../../../../../viber/skills/planner/scripts/lib/plan-order.ts";
 import { parsePlan } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 
 const model = (tdd: string, extra = "") =>
-  modelOf(parsePlan(`# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: ${tdd}\nTests: none\nSeam: none\n${extra}DoD:\n- done\nVerify: true\n`).tasks[0]);
+  modelOf(parsePlan(`# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: ${tdd}\nTests: none\n${extra}DoD:\n- done\nVerify: true\n`).tasks[0]);
 
 describe("modelOf", () => {
   it("gives a task with a decision in the logic to opus", () => {
-    for (const tdd of ["required", "optional", "none (repro)"]) assert.equal(model(tdd), "opus", tdd);
+    for (const tdd of ["optional", "none (integration)"]) assert.equal(model(tdd), "opus", tdd);
   });
 
   it("gives a refactor or a shape to sonnet, a task with no runtime behaviour to haiku", () => {
@@ -25,5 +25,25 @@ describe("modelOf", () => {
     for (const extra of ["UI: forms\n", "Hard: ordering\n"]) {
       for (const tdd of ["none (shape)", "none (refactor)"]) assert.equal(model(tdd, extra), "opus");
     }
+  });
+});
+
+describe("orderOf and build.shared", () => {
+  const TREE = ["web/locales/pl.ts", "src/a.ts"];
+  const after = (files: string[], globs: string[], tree = TREE): number[][] => {
+    const tasks = parsePlan(`# T\n\n## Tasks\n\n${files.map((each, index) => `### T${index + 1} - a\nFiles: ${each}\nBlocked-by: none\n`).join("\n")}`).tasks;
+    return [...orderOf(tasks, tree, globs).after.values()];
+  };
+
+  it("orders two tasks by a common file, not by a shared one", () => {
+    assert.deepEqual(after(["web/locales/pl.ts", "web/locales/pl.ts"], []), [[], [1]]);
+    assert.deepEqual(after(["web/locales/pl.ts", "web/locales/pl.ts"], ["web/locales/*.ts"]), [[], []]);
+    assert.deepEqual(after(["web/locales/pl.ts, src/a.ts", "web/locales/*.ts, src/a.ts"], ["web/locales/*.ts"]), [[], [1]]);
+    assert.deepEqual(after(["web/locales/pl.ts", "web/locales/*.ts"], ["web/locales/*.ts"]), [[], []]);
+  });
+
+  it("still orders them by a shared file one of them creates or deletes", () => {
+    assert.deepEqual(after(["+web/locales/de.ts", "web/locales/de.ts"], ["web/locales/*.ts"]), [[], [1]]);
+    assert.deepEqual(after(["web/locales/pl.ts", "-web/locales/pl.ts"], ["web/locales/*.ts"]), [[], [1]]);
   });
 });

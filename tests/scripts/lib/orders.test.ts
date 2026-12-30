@@ -10,8 +10,8 @@ const task = (fields: string): Record<string, string> => ({ "/t.md": `# T1 - a\n
 
 describe("the orders of a task coder", () => {
   it("hold the build and TDD rules of its task and nothing on fixes, a mockup or checks", () => {
-    const found = parts("task-coder", ["task: /t.md", "notes: /n", "blocked: /b"], task("TDD: required\nTests: unit"));
-    assert.deepEqual(found, ["task-coder/build", "task-coder/pairs", "task-coder/tdd-required", "references/tdd", "references/testing-strategy", "task-coder/runs-task", "references/test-run"]);
+    const found = parts("task-coder", ["task: /t.md", "notes: /n", "blocked: /b"], task("TDD: optional\nTests: unit"));
+    assert.deepEqual(found, ["task-coder/build", "task-coder/pairs", "task-coder/tdd", "references/tdd", "references/testing-strategy", "task-coder/runs-task", "references/test-run"]);
   });
 
   it("hold the testing rules for a refactor that adapts unit tests, not those of a new test", () => {
@@ -25,7 +25,18 @@ describe("the orders of a task coder", () => {
 
   it("hold the mockup, the UI rules and the integration rules only when the task has them", () => {
     const found = parts("task-coder", ["task: /t.md"], task("TDD: optional\nTests: integration\nUI: yes\n\n## Mockup\n\nx.html"));
-    for (const name of ["shared/mockup", "shared/ui", "shared/ui-reference", "references/integration-tests", "task-coder/tdd-optional"]) assert.ok(found.includes(name), name);
+    for (const name of ["shared/mockup", "shared/ui", "shared/ui-reference", "references/integration-tests", "task-coder/tdd"]) assert.ok(found.includes(name), name);
+  });
+
+  it("hold the interface rules by its own Produces or a task built beside it, the rules on shared files by their label", () => {
+    for (const agent of ["task-coder", "task-reviewer"]) {
+      const has = (name: string, text: string, ...more: string[]): boolean => parts(agent, ["task: /t.md", ...more], task(text)).includes(`${agent}/${name}`);
+      assert.ok(has("interfaces", "TDD: optional\nTests: unit\nProduces: GET /a"));
+      assert.ok(has("interfaces", "TDD: optional\nTests: unit\n\n## Built beside\n"));
+      assert.ok(!has("interfaces", "TDD: optional\nTests: unit"));
+      assert.ok(!has("interfaces", "TDD: optional\nTests: unit\n\n## Built before\n\n### T1 - a\nProduces: GET /a"));
+      assert.ok(has("shared-files", "TDD: optional", "shared: pl.ts") && !has("shared-files", "TDD: optional"));
+    }
   });
 
   it("tell a fix, a repair and a judgement of the final test run apart", () => {
@@ -74,17 +85,23 @@ describe("the orders of a simple coder", () => {
 });
 
 it("a second review of a task holds the recheck alone", () => {
-  assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: required\nTests: unit")), ["task-reviewer/again", "task-reviewer/verify", "references/test-run"]);
+  assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: optional\nTests: unit")), ["task-reviewer/again", "task-reviewer/verify", "references/test-run"]);
 });
 
 describe("the first review of a task", () => {
   const review = (fields: string, ...more: string[]): string[] => parts("task-reviewer", ["task: /t.md", ...more], task(fields)).filter((name) => name.startsWith("task-reviewer/")).map((name) => name.slice("task-reviewer/".length));
-  it("names a test for each clause on TDD required or optional", () => {
-    assert.deepEqual(review("TDD: required\nTests: unit", "red: /l"), ["first", "verify", "tests", "test-quality", "red"]);
+  it("names a test for each clause on TDD optional", () => {
     assert.deepEqual(review("TDD: optional\nTests: unit"), ["first", "verify", "tests", "test-quality"]);
   });
-  it("asks a shape with integration tests for those of what only the dependency shows", () => {
-    assert.deepEqual(review("TDD: none (shape)\nTests: integration"), ["first", "verify", "shape-tests", "test-quality", "integration"]);
+  it("asks a task of integration tests for those of what only the dependency shows", () => {
+    for (const reason of ["integration", "shape"]) assert.deepEqual(review(`TDD: none (${reason})\nTests: integration`), ["first", "verify", "dependency-tests", "test-quality", "integration"]);
+  });
+  it("reads the log of the coder's run, with no rule on running tests, when it is handed one", () => {
+    assert.deepEqual(review("TDD: none (integration)\nTests: integration", "ran: /l").slice(0, 2), ["first", "verify-log"]);
+    for (const more of [[], ["previous: /p"]]) {
+      const all = parts("task-reviewer", ["task: /t.md", "ran: /l", ...more], task("TDD: none (integration)\nTests: integration"));
+      assert.ok(all.includes("task-reviewer/verify-log") && !all.includes("task-reviewer/verify") && !all.includes("references/test-run"));
+    }
   });
   it("holds the UI rules, without the way to the references, only on a task with a UI line", () => {
     const ui = (fields: string): string[] => parts("task-reviewer", ["task: /t.md"], task(fields)).filter((name) => /\/ui/.test(name));

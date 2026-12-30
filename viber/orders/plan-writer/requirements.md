@@ -7,7 +7,7 @@
 - The `phases:` file is the phases of the change, when it is there (a relative path lies under the repository root). The plan holds the current phase only, the first `### P<n> - <title>` not ending in ` (built)`, with the shared facts above the first heading that concern it. The behaviours of the other phases appear nowhere in the plan, not in Out of scope either, also when the intent file tells them. Never write a `Phases:` line.
 - Requirements and Out of scope always stay; any other section with no content loses its heading.
 - State each fact once; elsewhere refer to its `R<n>` or `D<n>`.
-- Number `R` and `D` from 1 without gaps. Once a code map exists, a new `R` or `D` takes the next free number, and the last one takes the number of one that goes; `REWORDED:` names both numbers of an `R`.
+- Number `R` and `D` from 1 without gaps. Once a code map exists, renumber nothing: a new `R`, sub-item or `D` takes the next free number at the end of its list, one that goes leaves its number unused.
 - An `R` that holds in 2 or more named places or cases names none of them in its sentence: each is an indented sub-item `  - R<n>.<k>: <place or case>` under it, numbered from 1 without gaps.
 - The `was:` of a `[CHANGED - was: ...]` and the `reason:` of a `[REMOVES - reason: ...]` come from the intent file. It gives none: write `?` in its place and end the line with `[?]` and the question.
 - A fact the intent file lists as assumed goes into Assumed, and nowhere else as a settled one.

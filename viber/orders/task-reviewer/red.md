@@ -1,1 +1,0 @@
-- Red: read the log `red:`, the coder's run before the code. A unit or composite test of the diff failing in it on an assertion is proven to fail without the code. An integration test is never in it and is judged by reading. No log, `exit=0`, or no test of the diff failing in it: write the line `- Minor | - | No red run: <reason>` to `report:` and judge each test by reading it.

@@ -149,8 +149,7 @@ export interface Split {
  * `R<n>`/`D<n>` above its tasks following, of a `## Code` line only those of
  * its ids field (its path and its text are the code's), a code block left as
  * it is (its ids are the shape's own text); `## Tasks` with all
- * below it and the `Dropped:` and `Unmapped:` lines go, void once the R's
- * change; a map entry keeps the R's the draft still holds and goes when it
+ * below it goes, void once the R's change; a map entry keeps the R's the draft still holds and goes when it
  * holds none. `phasesText` is the phases file of the change, `before` that
  * file as `sizes` saw it (null: none then); neither is written. `fix` instead,
  * nothing changed, when the split is not one: no R left, an id declared twice,
@@ -165,7 +164,6 @@ export function splitDraft(draftText: string, mapText: string, phasesText: strin
   const plan = parsePlan(draftText);
   const all = draftText.split("\n");
   const lines = plan.tasksLine === 0 ? all : all.slice(0, plan.tasksLine - 1);
-  const cut = new Set([...plan.dropped, ...plan.unmapped].map((entry) => entry.line - 1));
   const inCode: boolean[] = [];
   const { inside: inShape } = blocksOf(lines);
   const declared = { R: [] as string[], D: [] as string[] };
@@ -216,7 +214,6 @@ export function splitDraft(draftText: string, mapText: string, phasesText: strin
     });
   };
   const kept = lines.flatMap((raw, index) => {
-    if (cut.has(index)) return [];
     if (inShape[index]) return [raw];
     if (!inCode[index]) return [renumber(raw, index)];
     const fields = bare(raw).split("|");

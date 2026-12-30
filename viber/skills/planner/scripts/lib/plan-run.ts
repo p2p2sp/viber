@@ -4,13 +4,14 @@
  */
 
 import { adrLines, dropRecords } from "./plan-adr.ts";
-import { LARGE_PLAN, checkMap, checkPlaces, checkPlan, entryFiles, goneFix, goneNames, mapEntries, mapFix, placeFix } from "./plan-check.ts";
+import { LARGE_PLAN, checkPlaces, checkPlan, entryFiles, mapEntries } from "./plan-check.ts";
 import { SECTIONS, checkHead, phasesFix } from "./plan-head.ts";
 import { blockers, isIntegration, modelOf, orderOf, wavesOf } from "./plan-order.ts";
 import { parsePlan, specIds, specPlaces, type Plan, type Section, type Task } from "./plan-parse.ts";
 import { heaviest, sizeLines, splitDraft, type Heaviest } from "./plan-split.ts";
 import type { Clock, Fs, Tree } from "./ports.ts";
-import { mockupFileOf, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
+import { configPath, sharedGlobs } from "../../../spec-implementor/scripts/lib/build-config.ts";
+import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
 
 // A map is an index the writer reads whole: past these it fills the context it was meant to spare.
@@ -26,11 +27,11 @@ const past = (value: number, limit: number): boolean => value > Math.floor(limit
 const USAGE = [
   "usage: plan.sh paths <intent>",
   "       plan.sh head <draft> <intent>",
-  "       plan.sh maps <code map> <tests map> [<draft> <intent>]",
+  "       plan.sh maps <code map> <tests map>",
   "       plan.sh sizes <code map> <draft> <intent>",
   "       plan.sh split <draft> <intent> <code map> <tests map>",
-  "       plan.sh check <draft> <intent> <code map>",
-  "       plan.sh land <draft> <intent> <code map> <plan> [<issue>]",
+  "       plan.sh check <draft> <intent>",
+  "       plan.sh land <draft> <intent> <plan> [<issue>]",
   "       plan.sh order <plan>",
   "       plan.sh adr <adr dir>",
   "       plan.sh drop <adr dir> <file>...",
@@ -115,17 +116,18 @@ function sectionTexts(plan: Plan): Map<string, string> {
   return new Map(plan.sections.filter((section) => SECTIONS.includes(section.name)).map((section) => [section.name, bodyOf(section)]));
 }
 
+/** The globs of `build.shared` of the project. */
+const globsOf = (root: string, fs: Fs): string[] => sharedGlobs(fs.readText(configPath(root)));
+
 /**
  * The landed plan text: the hand-off line, the title, the paths of the run
- * (`facts`), the draft's `Dropped:` lines, its sections, the waves, then each
- * task with its model. Accepting a plan clears the context, so its text alone
- * tells the build what to deliver, which directory the run has and which
- * records to move. A `Dropped:` line switches the map check off for one entry:
- * it stays in the plan, where the reviewer and the user read it.
+ * (`facts`), the draft's sections, the waves, then each task with its model.
+ * Accepting a plan clears the context, so its text alone tells the build what
+ * to deliver, which directory the run has and which records to move.
  */
-function landedText(plan: Plan, facts: string[], tree: string[]): string {
-  const waves = wavesOf(orderOf(plan.tasks, tree));
-  const out = ["Invoke the viber:spec-implementor skill to implement this plan.", "", `# ${plan.title}`, "", ...facts, ...plan.dropped.map((entry) => `Dropped: ${entry.value}`)];
+function landedText(plan: Plan, facts: string[], tree: string[], globs: string[]): string {
+  const waves = wavesOf(orderOf(plan.tasks, tree, globs));
+  const out = ["Invoke the viber:spec-implementor skill to implement this plan.", "", `# ${plan.title}`, "", ...facts];
   for (const section of plan.sections) out.push("", `## ${section.name}`, "", bodyOf(section));
   out.push("", "## Order", "");
   waves.forEach((wave, index) => out.push(`- Wave ${index + 1}: ${wave.map((num) => `T${num}`).join(", ")}`));
@@ -140,19 +142,16 @@ function landedText(plan: Plan, facts: string[], tree: string[]): string {
 }
 
 /** Reads and checks a draft; `lines` is empty when it passes. */
-function checked(draft: string, intent: string, map: string, cwd: string, ports: Ports): { plan: Plan; tree: string[]; lines: string[] } | Result {
+function checked(draft: string, intent: string, cwd: string, ports: Ports): { plan: Plan; tree: string[]; lines: string[] } | Result {
   const text = ports.fs.readText(draft);
   if (text === null) return refuse(`plan.sh: cannot read ${draft}`);
   if (ports.fs.readText(intent) === null) return refuse(`plan.sh: cannot read ${intent}`);
-  const mapText = ports.fs.readText(map);
-  if (mapText === null) return refuse(`plan.sh: cannot read ${map}`);
   const tree = ports.tree.files(ports.tree.root(cwd));
   const plan = parsePlan(text);
-  // The records the adr agent staged, as the build lands them: no task and no map entry holds one.
+  // The records the adr agent staged, as the build lands them: no task holds one.
   const records = staged(intent, ports.tree.root(cwd), ports.fs).map((path) => `docs/adr/${path.split("/").pop()}`);
   const head = checkHead(plan);
-  const result = checkPlan(plan, specIds(text), tree, records, mapText);
-  return { plan, tree, lines: [...head.open, ...result.unmapped, ...head.fix, ...result.fix, ...checkMap(plan, mapText, tree, records), ...checkPlaces(plan, specPlaces(text), mapText)] };
+  return { plan, tree, lines: [...head.open, ...head.fix, ...checkPlan(plan, specIds(text), tree, records), ...checkPlaces(plan, specPlaces(text))] };
 }
 
 /**
@@ -177,26 +176,8 @@ function overLines(code: string, tests: string, tree: string[]): { text: string;
   return over;
 }
 
-/**
- * The `FIX:` lines of the `gone` names of a code map (`maps <code map> <tests map> [<draft> <intent>]`), searched in
- * every file of the tree but the maps, the draft, the files beside `intent.md`, the phases file and the mockup of the
- * change, which restate the names and are no code.
- */
-function goneLines(code: string, args: string[], cwd: string, ports: Ports): string[] {
-  if (goneNames(code).length === 0) return [];
-  const root = ports.tree.root(cwd);
-  const own = args.slice(0, 3).map((path) => inRoot(path, root));
-  const runDir = args.length === 4 ? `${inRoot(args[3], root).split("/").slice(0, -1).join("/")}/` : null;
-  if (args.length === 4) own.push(inRoot(phasesBeside(args[3]), root), inRoot(mockupFileOf(args[3].split("/").slice(0, -1).join("/")), root));
-  const files = ports.tree.files(root).filter((file) => !own.includes(file) && (runDir === null || !file.startsWith(runDir)));
-  return goneFix(code, files, (file) => ports.fs.readText(`${root}/${file}`));
-}
-
-/** The entries of a code map opening with `<kind> | `, as `<LABEL>: <the rest>` lines. */
-function marked(code: string, kind: string, label: string): string[] {
-  const head = new RegExp(`^\\s*${kind}\\s*\\|\\s*`);
-  return mapEntries(code).filter((line) => head.test(line)).map((line) => `${label}: ${line.replace(head, "").trim()}`);
-}
+/** The `conflict | ...` entries of a code map as `CONFLICT: <the rest>` lines. */
+const conflictsIn = (code: string): string[] => mapEntries(code).flatMap((line) => /^\s*conflict\s*\|\s*(.*\S)\s*$/.exec(line)?.[1] ?? []).map((rest) => `CONFLICT: ${rest}`);
 
 // A GitHub issue: `#<n>`, `<n>` or the link of an issue; a pull request link is none.
 export const ISSUE_RE = /^(?:#?\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+)$/;
@@ -238,22 +219,14 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     return ok(["PASS", ...([...specIds(text)].some((id) => id.startsWith("D")) ? [`adr: ${adr}`, `stamp: ${stampOf(ports.clock.now())}`] : [])]);
   }
 
-  if (command === "maps" && (args.length === 2 || args.length === 4)) {
+  if (command === "maps" && args.length === 2) {
     const code = ports.fs.readText(args[0]);
     if (code === null) return refuse(`plan.sh: cannot read ${args[0]}`);
     const tests = ports.fs.readText(args[1]);
     if (tests === null) return refuse(`plan.sh: cannot read ${args[1]}`);
     // A `conflict` entry is the mapper's proof that the code contradicts an R: the user's to settle before any task is cut.
-    // A `met` entry is its proof that the code already does an R: nothing to settle, the user is only told.
-    // An entry that is no path is the mapper's to rewrite, before the user is asked anything.
-    const draft = args.length === 4 ? ports.fs.readText(args[2]) : "";
-    if (draft === null) return refuse(`plan.sh: cannot read ${args[2]}`);
-    // A sub-item of an R the map names in no line is the mapper's too.
-    const fix = [...mapFix(code), ...placeFix(specPlaces(draft), code), ...goneLines(code, args, cwd, ports)];
-    if (fix.length > 0) return ok(fix, 1);
-    const held = [...marked(code, "conflict", "CONFLICT"), ...overLines(code, tests, ports.tree.files(ports.tree.root(cwd))).map((line) => `OVER: ${line.text}`)];
-    const met = marked(code, "met", "MET");
-    return held.length > 0 ? ok([...held, ...met], 1) : ok(["PASS", ...met]);
+    const held = [...conflictsIn(code), ...overLines(code, tests, ports.tree.files(ports.tree.root(cwd))).map((line) => `OVER: ${line.text}`)];
+    return held.length > 0 ? ok(held, 1) : ok(["PASS"]);
   }
 
   if (command === "sizes" && args.length === 3) {
@@ -289,23 +262,23 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     return ok(["PASS", `NOW: ${split.now}`, ...split.later.map((phase) => `LATER: ${phase}`), ...over.map((line) => `WHOLE: ${line.text}`)]);
   }
 
-  if (command === "check" && args.length === 3) {
-    const result = checked(args[0], args[1], args[2], cwd, ports);
+  if (command === "check" && args.length === 2) {
+    const result = checked(args[0], args[1], cwd, ports);
     if ("exit" in result) return result;
     if (result.lines.length > 0) return ok(result.lines, 1);
     const count = result.plan.tasks.length;
     return ok(past(count, LARGE_PLAN) ? ["PASS", `LARGE: ${count} tasks, past ${LARGE_PLAN}`] : ["PASS"]);
   }
 
-  if (command === "land" && (args.length === 4 || args.length === 5)) {
+  if (command === "land" && (args.length === 3 || args.length === 4)) {
     // The issue is no path: taken as given, a bare number written as `#<n>`.
-    const issue = args.length === 5 ? rest[4].trim() : null;
+    const issue = args.length === 4 ? rest[3].trim() : null;
     if (issue !== null && !ISSUE_RE.test(issue)) return refuse(`plan.sh: ${issue} is no issue number or issue link`);
-    const result = checked(args[0], args[1], args[2], cwd, ports);
+    const result = checked(args[0], args[1], cwd, ports);
     if ("exit" in result) return result;
     if (result.lines.length > 0) return ok(result.lines, 1);
 
-    const old = parsePlan(ports.fs.readText(args[3]) ?? "");
+    const old = parsePlan(ports.fs.readText(args[2]) ?? "");
     const before = new Map(old.tasks.map((task) => [task.num, written(task)]));
     const [oldSections, newSections] = [sectionTexts(old), sectionTexts(result.plan)];
     const tasks = result.plan.tasks.filter((task) => before.get(task.num) !== written(task)).map((task) => `T${task.num}`);
@@ -315,13 +288,13 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     const phases = phasesBeside(args[1]);
     const facts = [
       `Intent: ${inRoot(args[1], root)}`,
-      `Plan: ${inRoot(args[3], root)}`,
+      `Plan: ${inRoot(args[2], root)}`,
       ...(ports.fs.readText(phases) === null ? [] : [`Phases: ${inRoot(phases, root)}`]),
       ...(issue === null ? [] : [`Issue: ${issue.replace(/^(\d)/, "#$1")}`]),
       ...staged(args[1], root, ports.fs).map((record) => `ADR: ${inRoot(record, root)}`),
     ];
-    if (!ports.fs.writeText(args[3], landedText(result.plan, facts, result.tree))) return refuse(`plan.sh: cannot write ${args[3]}`);
-    return ok([`LANDED: ${args[3]}`, `changed: ${before.size === 0 ? "all" : changed.length === 0 ? "none" : changed.join(",")}`]);
+    if (!ports.fs.writeText(args[2], landedText(result.plan, facts, result.tree, globsOf(root, ports.fs)))) return refuse(`plan.sh: cannot write ${args[2]}`);
+    return ok([`LANDED: ${args[2]}`, `changed: ${before.size === 0 ? "all" : changed.length === 0 ? "none" : changed.join(",")}`]);
   }
 
   if (command === "order" && args.length === 1) {
@@ -329,7 +302,8 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     if (text === null) return refuse(`plan.sh: cannot read ${args[0]}`);
     const plan = parsePlan(text);
     if (plan.tasks.length === 0) return refuse(`plan.sh: ${args[0]} holds no task`);
-    const order = orderOf(plan.tasks, ports.tree.files(ports.tree.root(cwd)));
+    const root = ports.tree.root(cwd);
+    const order = orderOf(plan.tasks, ports.tree.files(root), globsOf(root, ports.fs));
     const lines = wavesOf(order).map((wave, index) => `wave ${index + 1}: ${wave.map((num) => `T${num}`).join(" ")}`);
     for (const task of plan.tasks) {
       const after = order.after.get(task.num) ?? [];

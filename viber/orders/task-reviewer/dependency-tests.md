@@ -1,0 +1,1 @@
+- Tests: for each `DoD` clause only the real dependency shows (a constraint, a mapping, a query's result), name the integration test of the diff that proves it. A missing one is `Critical`. On `TDD: none (integration)` the tests are the work: no clause needs production code of the diff.

@@ -89,3 +89,11 @@ describe("cutTask sections", () => {
     assert.equal(contracts(body, "R3", true), body);
   });
 });
+
+it("cutTask hands a task the Produces of those it is blocked by and those it consumes, never the Consumes line", () => {
+  const block = (num: number, fields: string): string => `### T${num} - t${num}\nDelivers: d${num}\nCovers: R1\nFiles: f${num}.ts\n${fields}\n`;
+  const tasks = parsePlan(`# P\n\n## Tasks\n\n${block(1, "Blocked-by: none\nProduces: one()")}\n${block(2, "Blocked-by: T1\nConsumes: T3")}\n${block(3, "Blocked-by: none\nProduces: GET /a -> { id }")}`).tasks;
+  const cut = cutTask(tasks[1], tasks, readSpec(SPEC), null);
+  assert.ok(cut.endsWith("\n## Built before\n\n### T1 - t1\nDelivers: d1\nFiles: f1.ts\nProduces: one()\n\n## Built beside\n\n### T3 - t3\nProduces: GET /a -> { id }\n"), cut);
+  assert.doesNotMatch(cut, /Consumes/);
+});

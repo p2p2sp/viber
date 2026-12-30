@@ -63,12 +63,23 @@ describe("checkHead items", () => {
     assert.deepEqual(items("  - R1.1: the list\n  - R1.2: the feed\n- R2: b\n  Given a list, R2.1 holds.\n"), []);
   });
 
-  it("refuses a gap in the numbers, a line that is no item and a malformed sub-item", () => {
-    assert.deepEqual(items("- R3: b\n"), ["FIX: line 6: expected R2, found R3: number from 1 without gaps"]);
+  // Changed on purpose: the code map names an R by its number, so one that went leaves a gap.
+  it("takes a gap in the numbers, of an R, a sub-item and a D", () => {
+    assert.deepEqual(items("- R3: b\n"), []);
+    assert.deepEqual(items("  - R1.2: b\n"), []);
+    assert.deepEqual(fixes(`${REQ}\n## Decisions\n\n- D2: x\n`), []);
+  });
+
+  it("names an R a line of Code gives that a gap left out", () => {
+    assert.ok(fixes(`${REQ.replace("- R1: ", "- R2: ")}\n## Code\n\n- src/a.ts | x | R1\n`).some((line) => line.endsWith("Code names R1, which Requirements does not hold")));
+  });
+
+  it("refuses a number given twice or out of order, a line that is no item and a malformed sub-item", () => {
+    assert.deepEqual(items("- R1: b\n"), ["FIX: line 6: R1 stands below R1: number the items upwards, each number once"]);
     assert.deepEqual(items("prose\n"), ["FIX: line 6: line is no '- R<n>: ' item: make it one, or indent it under its item"]);
-    assert.deepEqual(items("  - R1.2: b\n"), ["FIX: line 6: expected R1.1, found R1.2: number the sub-items of an R from 1 without gaps"]);
+    assert.deepEqual(items("  - R2.1: b\n"), ["FIX: line 6: R2.1 is out of place: a sub-item of R1 is R1.<k>, numbered upwards, each number once"]);
+    assert.deepEqual(items("  - R1.2: b\n  - R1.1: c\n"), ["FIX: line 7: R1.1 is out of place: a sub-item of R1 is R1.<k>, numbered upwards, each number once"]);
     assert.deepEqual(items("  - R1.1 b\n"), ["FIX: line 6: sub-item must be '  - R<n>.<k>: <place or case>'"]);
-    assert.deepEqual(fixes(`${REQ}\n## Decisions\n\n- D2: x\n`), ["FIX: line 13: expected D1, found D2: number from 1 without gaps"]);
   });
 
   it("refuses a line of Code that is no entry or names an R not declared", () => {

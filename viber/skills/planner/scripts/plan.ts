@@ -17,9 +17,9 @@
  *            `run` under stdout: the planner skill calls these two and `drop`; the
  *            steps below are what they run) | at <intent> |
  *            paths <intent> | head <draft> <intent> |
- *            maps <code map> <tests map> [<draft> <intent>] | sizes <code map>
+ *            maps <code map> <tests map> | sizes <code map>
  *            <draft> <intent> | split <draft> <intent> <code map> <tests map> |
- *            check <draft> <intent> <code map> | land <draft> <intent> <code map> <plan> [<issue>] |
+ *            check <draft> <intent> | land <draft> <intent> <plan> [<issue>] |
  *            order <plan> | adr <adr dir> | drop <adr dir> <file>... <issue> is `#<n>`, `<n>` or a GitHub issue link.
  *            <intent> is the `intent.md` of the phase: it names the run's
  *            directory, its text is not judged.
@@ -29,8 +29,8 @@
  *   cwd    : any directory inside the host project: the tree is the work tree
  *            git reports for it, the cwd itself outside a repository.
  *   reads  : the files named in argv (for `adr` and `drop` the `.md` files of <adr dir>), the tree's file list (tracked and
- *            untracked, ignored left out), for `maps` on a code map with a
- *            `gone` line the text of the tree's files, and for `check` and
+ *            untracked, ignored left out), <root>/.claude/viber.yml (`build.shared`)
+ *            for `land` and `order`, and for `check` and
  *            `land` the names in <work>/adr, for `head`, `land`, `sizes` and
  *            `split` the phases file of the change (`phases.md` beside the
  *            phase directory of <intent>), for `split`
@@ -70,27 +70,25 @@
  *             <plan>` (read by the plan gate); `EXIT | id: <id>`; `WAIT`;
  *             `END` with the lines to show. The order:
  *               head   : the writer writes the sections, `head` checks them.
- *               maps   : both mappers and, on an `adr:` line, the adr agent;
- *                        `maps` checks them. A `CONFLICT:` line is asked about
- *                        unless kept before; any other answer rewords the R
- *                        and starts the maps anew, an R twice at most. Then an
- *                        `OVER:` line, then the staged records.
+ *               maps   : both mappers, once a run, and, on an `adr:` line,
+ *                        the adr agent; `maps` reads them. A `CONFLICT:`
+ *                        line is asked about; any answer but keeping the
+ *                        requirement rewords it, then `head` and the records
+ *                        again. Then an `OVER:` line, then the staged records.
  *               split  : `sizes`, the writer (with the answers it has not seen
- *                        yet), `split`, once more on `OVER:`;
- *                        then `head`, the tests map and the records, the code
- *                        map too once an answer reworded an R in the split.
+ *                        yet), `split`, once more on `OVER:`; then `head`
+ *                        and the records again.
  *               tasks  : the writer writes the tasks, `check` checks them;
  *                        `LARGE:` is asked about once a run.
  *               review : `land`, then viber:plan-reviewer, from the second on
- *                        with `changed:`. The first five `FAIL` go to the
- *                        writer; the sixth, one after a landing that changed
+ *                        with `changed:`. The first two `FAIL` go to the
+ *                        writer; the third, one after a landing that changed
  *                        nothing and each after `Fix again` ask the user.
- *             Any failed check goes back to where it is mended: a line of the
- *             map to its mapper, `UNMAPPED:` to the mapper, then the writer,
- *             `OPEN:` to the user, then the writer, any other to the writer. The fifth
- *             of one kind in a row (third of `maps` and `split`) ends the run.
+ *             A failed check goes back to where it is mended: `OPEN:` to the
+ *             user, then the writer, any other line to the writer. The fifth
+ *             of one kind in a row (third of `split`) ends the run.
  *             A round is a message to the writer at work, unless its step
- *             changed, a mapper, `split` or plan mode came between or it had two messages.
+ *             changed, `split` or plan mode came between or it had two messages.
  *     at    : `intent: <intent>`, then the lines of `paths`, nothing removed.
  *     paths : `draft:`, `code-map:`, `tests-map:`, `review:`, each an absolute
  *             path under <work>/, then `phases: <path>`: `phases.md` of the
@@ -125,52 +123,26 @@
  *                            outside one, nor in the title.
  *               Items      : every line of Requirements is `- R<n>: <text>`
  *                            and of Decisions `- D<n>: <text>`, numbered
- *                            from 1 without gaps, or is indented under one.
+ *                            upwards, each number once (one that went leaves
+ *                            a gap), or is indented under one.
  *                            A place or case of an R is an indented
- *                            `- R<n>.<k>: <text>`, numbered from 1 likewise.
+ *                            `- R<n>.<k>: <text>`, numbered likewise.
  *               Code       : every line is `- <path>[:<lines>] | <what is
  *                            there today> | <R ids>`, its R's declared.
  *               Files      : no other section but Contracts holds a file
  *                            path (`<directory>/<name>.<ext>`).
- *     maps  : with <draft>, one `FIX: R<n>.<k> has no map line` line per
- *             sub-item of an R (an indented `- R<n>.<k>: ` line of
- *             Requirements) that no entry, `met` or `none` line of the code
- *             map names in its ids. Also
- *             one `FIX: map line <n>: <problem>` line per code-map entry
- *             whose first field (read as for `check`) is not one path Files
- *             takes (a `+` glob neither) and is not `none`, `conflict`,
- *             `met` or `gone`. Also one `FIX: gone '<name>' is in <n> files
- *             the map does not name: <path>, <path>: ...` line per name of a
- *             `gone | <name> | <R ids>` line (what the change removes or
- *             renames, backticks cut) that a tree file holds whole, not
- *             inside a longer identifier, or, for a qualified name (`A.B`,
- *             `A::B`) whose parts are all identifiers and whose last member
- *             opens on a capital letter (no path, file name or dotted key),
- *             as that member in `"`, `'` or backtick quotes,
- *             while no line of the map names
- *             that file: an entry (a glob as the files it matches), a `met`
- *             or `conflict` line, or a `# <path or glob> | <why>` line, a
- *             path ending in `/` as every file below it. The maps, the files
- *             beside <intent>, <draft>, the phases file of the change (as for
- *             `paths`), its mockup (`prototype.html` beside the phases file)
- *             and a file past 1,000,000 characters are not searched. `FIX:` lines and nothing else:
- *             the mapper rewrites the map. Else
- *             `PASS`, or one `CONFLICT: <path> | <what the code does> | R<n>`
+ *     maps  : `PASS`, or one `CONFLICT: <path> | <what the code does> | R<n>`
  *             line per `conflict | ...` entry of the code map (the code
  *             contradicts that R), then one `OVER:` line per map more than a
  *             quarter past its limit (rounded down): 90 entries for the code
  *             map, 8 of them marked `read`, 100 files named by its entries
- *             (a glob counted as the tree files it matches, a `none`,
- *             `conflict` or `met` line as none), 30 entries for the tests
+ *             (a glob counted as the tree files it matches, a `conflict`
+ *             line as none), 30 entries for the tests
  *             map. The line of a limit one R of the code map breaks alone
  *             ends in `; R<n> alone holds|names|marks <count>, which no
  *             split brings under`. An entry is a written line that is no `#`
- *             comment, no `gone` line and whose ids field (the last, ` | read` left out) does
- *             not name a phase (`P<n>`) with no `R<n>`: a later phase's work
- *             is no entry, for `check` and `land` too. Last, under `PASS` too,
- *             one `MET: <path> | <what the
- *             code does> | R<n>` line per `met | ...` entry (the code already
- *             does that R): the user is told, nothing is asked.
+ *             comment. The map is a start for the writer: no other rule holds
+ *             it, and nothing sends it back.
  *     sizes : `BUDGET: <e> entries | <r> read | <f> files`, then one `SIZE:
  *             R<n> | <e> entries | <r> read | <f> files` line per R the code
  *             map names, in id order: the entries carrying that R, those of
@@ -191,9 +163,8 @@
  *             facts above the first). The R and D items still declared
  *             are numbered from 1 in their order, every `R<n>`/`D<n>` above
  *             the tasks following (of a `## Code` line only
- *             those of its ids field, of a code block none). `## Tasks` and all below it, the
- *             `Dropped:` and the `Unmapped:` lines are cut, written for the
- *             R's before the split: the tasks are planned anew. Each code-map entry keeps the R's still
+ *             those of its ids field, of a code block none). `## Tasks` and all below it are
+ *             cut, written for the R's before the split: the tasks are planned anew. Each code-map entry keeps the R's still
  *             declared, renumbered, and goes when none is left. Then `PASS`,
  *             `NOW: P<n> - <title>` (the first phase heading of the phases
  *             file not ending in ` (built)`) and one `LATER: P<n> - <title>`
@@ -215,30 +186,21 @@
  *             A second call changes nothing.
  *     check : `PASS`, followed by `LARGE: <n> tasks, past 25` on a plan of
  *             more than 31 tasks; or one line per problem: `OPEN: line <n>:
- *             <text>` for an `OPEN:` line of the draft, `UNMAPPED: <path> |
- *             <R ids>` for an `Unmapped:` line of the draft (a file an R needs
- *             that the code map lacks: the planner sends it to the mapper;
- *             a path a line of the map names, as for `maps`, under whatever
- *             R, is a `FIX: line <n>:` for the writer instead),
- *             `FIX: <T<n> | line <n> | R<n> | map line <n>>: <problem>` for a
+ *             <text>` for an `OPEN:` line of the draft, `FIX: <T<n> | line <n> | R<n>>: <problem>` for a
  *             broken rule.
  *             A draft is `# <title>`, the sections of `head`, held to its
  *             rules here and by `land` too (the phases file is not), and,
- *             anywhere above `## Tasks` outside a code block, optional `OPEN:` lines, `Dropped:
- *             <map path> | <Out of scope item or no change: <why>>` lines and `Unmapped: <path> |
- *             <R ids>` lines, `## Tasks`, then
+ *             anywhere above `## Tasks` outside a code block, optional `OPEN:` lines, `## Tasks`, then
  *             `### T<n> - <title>` blocks numbered from 1; the title is the
  *             subject of the task's commit, the template asks for at most 64
  *             characters and no rule holds it to that. A block holds the
- *             fields Delivers, Covers, Files, Blocked-by, TDD, Tests, Seam,
- *             DoD and Verify once each, Hard and UI optionally, Model never, and
+ *             fields Delivers, Covers, Files, Blocked-by, TDD, Tests,
+ *             DoD and Verify once each, Consumes, Produces, Hard and UI optionally, Model never, and
  *             nothing else. The rules:
  *               Covers     : `R<n>`/`D<n>` ids of the draft; every R of the
  *                            draft is covered by some task. Every sub-item
  *                            `R<n>.<k>` of the draft is named in a DoD clause
- *                            of a task covering `R<n>`, unless the code map
- *                            names it only in `met` or `none` lines and
- *                            entries a `Dropped:` line names.
+ *                            of a task covering `R<n>`.
  *               Files      : repo-relative paths separated by commas. `+`
  *                            marks a file the task creates (absent from the
  *                            tree), `-` one it deletes; an unmarked or `-`
@@ -260,42 +222,32 @@
  *                            30 files, a glob counted as the tree files it
  *                            matches: past it the task is split.
  *               Blocked-by : `none` or lower-numbered task ids.
- *               TDD        : `required` (a bug fix), `optional` (the coder
- *                            picks the order of tests and code), or `none
- *                            (<reason>)` with no-runtime, refactor, shape or
- *                            repro.
+ *               Consumes   : ids of other tasks of the plan, each with a
+ *                            Produces line, none also in Blocked-by. It
+ *                            orders nothing.
+ *               TDD        : `optional` (the coder picks the order of tests
+ *                            and code), or `none (<reason>)` with no-runtime,
+ *                            refactor, shape or integration.
  *               Tests      : none, unit, composite or integration; not none on
- *                            TDD required or optional; integration when a Files path lies
- *                            in a directory named integration (or
- *                            integration-tests and the like) or ending in
- *                            `.IntegrationTests`, or holds `.integration.`.
- *               Seam       : `<public entry> | <test file>` or `none`; not
- *                            none on TDD required, optional or none (repro). One `|`:
- *                            several entries go before it, several test files
- *                            after it, separated by commas, each file with an
- *                            optional ` (<note>)` behind it. Each file is a
- *                            Files entry, in the tree or created by an earlier
- *                            task (a test the task only runs); on TDD
- *                            required or optional at least one is a Files entry, on repro
- *                            at least one is in the tree and a Files entry:
- *                            the task's commit takes the failing test.
+ *                            TDD optional. integration on TDD none
+ *                            (integration), which takes no other value, on
+ *                            none (refactor) or beside a Hard line. On any
+ *                            task without it no `+` path of Files is an
+ *                            integration test and Verify runs none (a build,
+ *                            and a path behind an option leaving it out, are
+ *                            no run): a path in a directory named
+ *                            integration-tests and the like or ending in
+ *                            `.IntegrationTests`, in one named integration
+ *                            below a directory of tests, or holding
+ *                            `.integration.`.
+ *               Test files : on TDD optional Files names one, by the names
+ *                            the common runners look for, or a `.rs` file. In
+ *                            a draft with Root cause, each test file of Code
+ *                            stands in the Files of some task: the build
+ *                            commits a file dirty at its start for no other.
  *               UI         : yes.
  *               DoD        : `- ` clauses on the lines below, at least one.
  *               Verify     : one line, not wrapped in backticks.
- *               Code map   : every entry but `none`, `conflict`, `met` and `gone` (its path before the
- *                            first `|`, `+` with its blanks and a ` (<n>
- *                            files)` tail left out) is a file some task's
- *                            Files holds, a glob as every tree file it
- *                            matches. An entry naming a decision record the
- *                            adr agent writes (as in Files), or holding a
- *                            placeholder (as in Files), or whose path a
- *                            `Dropped:` line of the draft names, is skipped.
- *                            An entry that is not one path gets the
- *                            `FIX: map line` line of `maps`, never skipped.
- *                            The script does not judge a `Dropped:` line:
- *                            `land` carries it into the plan, where the plan
- *                            reviewer holds its item to Out of
- *                            scope, or its `no change: <why>` to the code.
  *     land  : the lines of `check` when the draft fails it, nothing written.
  *             Else `LANDED: <plan>` and `changed: all | none | <section>,T<n>,T<n>`:
  *             the sections (a removed one too) and the tasks whose text
@@ -306,8 +258,7 @@
  *             <phases file>` when the change has one, `Issue:
  *             <#n or link>` when an <issue> is given, one `ADR: <path>` line per `.md` file of <work>/adr (each path
  *             repo-relative inside the tree; build.ts moves those files to
- *             docs/adr/ at its start), each `Dropped:` line of the draft as
- *             written, the sections of the draft as written, `## Order` with one `- Wave
+ *             docs/adr/ at its start), the sections of the draft as written, `## Order` with one `- Wave
  *             <k>: T<n>, T<n>` line per wave, then `## Tasks` with each block
  *             as written plus a `Model:` line above `DoD:`. Only the lines
  *             above the first `## ` heading are facts of the run: a section
@@ -321,7 +272,9 @@
  *             every lower-numbered task whose glob matches a literal path of
  *             it or whose literal path its glob matches, and every
  *             lower-numbered task whose glob matches a literal path of an
- *             earlier task that a glob of it matches too; a task with Tests
+ *             earlier task that a glob of it matches too; a tree file a glob
+ *             of `build.shared` (.claude/viber.yml) matches counts in none of
+ *             these unless a task creates or deletes it; a task with Tests
  *             integration moves on to the first wave holding no other such
  *             task.
  *     adr   : for each `.md` file of <adr dir>, a staged new record, one line
@@ -361,8 +314,8 @@
  *             the same literal path of an earlier task.
  *   stderr : one line naming the cause when the exit is 2, the usage on a
  *            call that matches no subcommand.
- *   exit   : 0 on PASS, LANDED, for sizes, order, adr, drop (also with a `MISSING:` line) and paths; 1 with CONFLICT, OVER, OPEN, UNMAPPED or
- *            FIX lines (of `head` and `maps` too); 2 on bad usage, an <issue> that is none, an <intent> of `paths` not named `intent.md`, an unreadable or unwritable file
+ *   exit   : 0 on PASS, LANDED, for sizes, order, adr, drop (also with a `MISSING:` line) and paths; 1 with CONFLICT, OVER, OPEN or
+ *            FIX lines (of `head` too); 2 on bad usage, an <issue> that is none, an <intent> of `paths` not named `intent.md`, an unreadable or unwritable file
  *            or a plan with no task (stdout empty).
  */
 

@@ -45,10 +45,10 @@ export function checkHead(plan: Plan): { fix: string[]; open: string[] } {
 
   if (plan.title === null) say(1, "the first line must be the title: '# <title>'");
   else if (placeholder(plan.title)) say(1, "a template placeholder is left in the title: fill it");
-  for (const line of plan.above) say(line, "only the title and OPEN:, Dropped: and Unmapped: lines stand outside the sections and the tasks: move it into one or drop it");
+  for (const line of plan.above) say(line, "only the title and OPEN: lines stand outside the sections and the tasks: move it into one or drop it");
 
   // The R items above the section at hand: a line of Code names one of them.
-  let requirements = 0;
+  let requirements = new Set<number>();
   let last = -1;
   const seen = new Set<string>();
   for (const section of plan.sections) {
@@ -68,11 +68,15 @@ export function checkHead(plan: Plan): { fix: string[]; open: string[] } {
   return { fix, open: open.sort((a, b) => a.line - b.line).map((entry) => `OPEN: line ${entry.line}: ${entry.text}`) };
 }
 
-/** Checks the lines of one section and returns the number of its `R` or `D` items; `requirements` is the number of R items above it. */
-function checkSection(section: Section, requirements: number, say: (line: number, text: string) => void, gap: (line: number, text: string) => void): number {
+/**
+ * Checks the lines of one section and returns the numbers of its `R` or `D` items; `requirements` are those of the R items
+ * above it. A number may be missing: the code map names an R by it, so the one of an R that went is never given again.
+ */
+function checkSection(section: Section, requirements: Set<number>, say: (line: number, text: string) => void, gap: (line: number, text: string) => void): Set<number> {
   const letter = section.name === "Requirements" ? "R" : section.name === "Decisions" ? "D" : null;
   const itemRe = new RegExp(`^- ${letter}(\\d+): \\S`);
-  let items = 0;
+  const items = new Set<number>();
+  let last = 0;
   let places = 0;
   const { inside, open } = blocksOf(section.lines.map((entry) => entry.value));
   for (const [index, { value: line, line: n }] of section.lines.entries()) {
@@ -87,12 +91,16 @@ function checkSection(section: Section, requirements: number, say: (line: number
       // The map check and the build read these two sections by item: any other line reaches no task.
       const item = itemRe.exec(line);
       if (item === null) say(n, `line is no '- ${letter}<n>: ' item: make it one, or indent it under its item`);
-      else if (Number(item[1]) !== items + 1) say(n, `expected ${letter}${items + 1}, found ${letter}${item[1]}: number from 1 without gaps`);
-      items = item === null ? items : Number(item[1]);
+      else {
+        if (Number(item[1]) <= last) say(n, `${letter}${item[1]} stands below ${letter}${last}: number the items upwards, each number once`);
+        last = Number(item[1]);
+        items.add(last);
+      }
       places = 0;
     } else if (place) {
-      places++;
-      if (place[1] !== `R${items}.${places}`) say(n, `expected R${items}.${places}, found ${place[1]}: number the sub-items of an R from 1 without gaps`);
+      const [r, k] = place[1].slice(1).split(".").map(Number);
+      if (r !== last || k <= places) say(n, `${place[1]} is out of place: a sub-item of R${last} is R${last}.<k>, numbered upwards, each number once`);
+      places = k;
     } else if (letter === "R" && /^\s+- R\d+\./.test(line)) say(n, "sub-item must be '  - R<n>.<k>: <place or case>'");
 
     if (section.name === "Code") {
@@ -100,7 +108,7 @@ function checkSection(section: Section, requirements: number, say: (line: number
       if (code === null) say(n, "line of Code must be '- <path>[:<lines>] | <what is there today> | <R ids>'");
       else for (const id of code[1].split(/[ ,]+/)) {
         const num = Number(id.slice(1).split(".")[0]);
-        if (num < 1 || num > requirements) say(n, `Code names R${num}, which Requirements does not hold`);
+        if (!requirements.has(num)) say(n, `Code names R${num}, which Requirements does not hold`);
       }
     } else if (section.name !== "Contracts") {
       const path = pathIn(line);
@@ -108,7 +116,7 @@ function checkSection(section: Section, requirements: number, say: (line: number
     }
   }
   if (open !== null) say(section.lines[open.line].line, "code block never closed");
-  if (letter !== null && items === 0) say(section.line, `${section.name} holds no '- ${letter}1: ' item`);
+  if (letter !== null && items.size === 0) say(section.line, `${section.name} holds no '- ${letter}1: ' item`);
   return items;
 }
 

@@ -13,14 +13,12 @@ const CLOSE: Array<ListEntry & { step: Step }> = Object.entries(CLOSE_STEPS).fla
 
 /**
  * Every entry as `<status> | <subject>`, in list order. A plan task's subject
- * is the subject of its commit, with ` [TDD]` behind `T<n>` on `TDD:
- * required`. A held or skipped task reads `pending`.
+ * is the subject of its commit. A held or skipped task reads `pending`.
  */
 export function listOf(ctx: Ctx): string[] {
   const out = ctx.tasks.map((task) => {
     const state = runOf(ctx, task.num)?.state;
-    const tdd = task.fields.get("TDD")?.value === "required" ? " [TDD]" : "";
-    return `${state === "done" ? "completed" : state === "coder" || state === "review" ? "in_progress" : "pending"} | T${task.num}${tdd} - ${task.title}`;
+    return `${state === "done" ? "completed" : state === "coder" || state === "review" ? "in_progress" : "pending"} | T${task.num} - ${task.title}`;
   });
   const close = ctx.state.close;
   // A step within another shows as that one.

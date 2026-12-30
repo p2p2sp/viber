@@ -76,6 +76,18 @@ export function blockers(task: Task): number[] {
   return [...value.matchAll(/\bT(\d+)\b/g)].map((match) => Number(match[1]));
 }
 
+/**
+ * Whether tasks may change a file at once: one of the tree a glob of `build.shared` matches, unless a task creates or
+ * deletes it.
+ */
+export function sharedBy(tasks: Task[], tree: string[], globs: string[]): (path: string) => boolean {
+  if (globs.length === 0) return () => false;
+  const patterns = globs.map(globRegex);
+  const made = new Set(tasks.flatMap((task) => fileEntries(task.fields.get("Files")?.value ?? "").entries).filter((entry) => entry.kind === "create" || entry.kind === "delete").map((entry) => entry.path));
+  const shared = new Set(tree.filter((file) => !made.has(file) && patterns.some((pattern) => pattern.test(file))));
+  return (path) => shared.has(path);
+}
+
 export function isIntegration(task: Task): boolean {
   return task.fields.get("Tests")?.value === "integration";
 }
@@ -94,7 +106,7 @@ export function modelOf(task: Task): "haiku" | "sonnet" | "opus" {
 }
 
 export interface Order {
-  /** Per task number, the lower-numbered tasks it runs after: its `Blocked-by`, every task sharing a file with it, every task whose glob matches a literal path of the other and every task whose glob matches a literal path of an earlier task that a glob of it matches too. */
+  /** Per task number, the lower-numbered tasks it runs after: its `Blocked-by`, every task sharing a file with it, every task whose glob matches a literal path of the other and every task whose glob matches a literal path of an earlier task that a glob of it matches too. A file of `build.shared` orders no task. */
   after: Map<number, number[]>;
   /** Per task number, its wave from 1. */
   wave: Map<number, number>;
@@ -103,9 +115,11 @@ export interface Order {
 /**
  * Orders the tasks, read in plan order. A task runs one wave after the last
  * task it runs after; an integration task moves on to the first wave holding
- * no other integration task, so no two of them ever run at once.
+ * no other integration task, so no two of them ever run at once. `sharedGlobs` are
+ * those of `build.shared`: the files they match hold no task back.
  */
-export function orderOf(tasks: Task[], tree: string[]): Order {
+export function orderOf(tasks: Task[], tree: string[], sharedGlobs: string[] = []): Order {
+  const shared = sharedBy(tasks, tree, sharedGlobs);
   const after = new Map<number, number[]>();
   const wave = new Map<number, number>();
   const owned = new Map<number, Set<string>>();
@@ -114,9 +128,9 @@ export function orderOf(tasks: Task[], tree: string[]): Order {
   const locked = new Set<number>();
 
   for (const task of tasks) {
-    const files = ownedFiles(task, tree);
+    const files = new Set([...ownedFiles(task, tree)].filter((path) => !shared(path)));
     const entries = fileEntries(task.fields.get("Files")?.value ?? "").entries;
-    const mine = entries.filter((entry) => entry.kind !== "glob").map((entry) => entry.path);
+    const mine = entries.filter((entry) => entry.kind !== "glob" && !shared(entry.path)).map((entry) => entry.path);
     const patterns = entries.filter((entry) => entry.kind === "glob").map((entry) => globRegex(entry.path));
     const before = new Set(blockers(task).filter((num) => num < task.num && wave.has(num)));
     // The literal paths of the earlier tasks its globs match: another glob matching one meets it on that file.

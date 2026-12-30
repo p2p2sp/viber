@@ -91,4 +91,4 @@ No prompt was changed. A new rule for `DoD` is decided by the data of this file:
 
 Waits for that data:
 
-- A rule tying a `DoD` clause of a `TDD: required` task to an entry of `Seam`.
+- A rule tying a `DoD` clause to a test file (the field `Seam` it named left the plan on 2026-12-30).

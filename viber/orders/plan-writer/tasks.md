@@ -1,17 +1,19 @@
-Read the `draft:`, `intent:`, `code-map:` and `tests-map:` files whole. Of the code, read only the files a code-map entry marks `read` and a file before its `no change` line.
+Read the `draft:`, `intent:`, `code-map:` and `tests-map:` files whole. The code map is a start, not a contract: a file an `R` needs that it lacks goes into `Files`, an entry no `R` needs into none. Of the code, read only the files an entry marks `read`; settle any other doubt with one Grep.
 
 ## Cut
 
-- One task, one behaviour a person can observe, cut through every layer it needs: data, logic, interface, its tests. Never a task per layer.
+- One task, one behaviour a person can observe, cut through every layer it needs: data, logic, interface, its tests. Never a task per layer, with one exception: the service side and the screen of one behaviour are two tasks, the screen's `Consumes` naming the other, whose `Produces` gives the route and its shapes.
+- Integration tests are tasks of their own, the last of the plan, `TDD: none (integration)`: one per path through the real dependency (a query, a mapping, a constraint, a transaction, the wiring), as few as show that the code works with it, blocked by every task on that path. Every other task proves its behaviour by unit and composite tests. A task with a `Hard` line keeps the integration test its proof needs, a refactor only integration tests pin runs those.
+- A task whose change stops an existing integration test from compiling lists that file and only keeps it compiling, `Verify` building it, not running it: what the test asserts is the integration task's.
 - Fold setup, configuration, scaffolding and docs into the task whose behaviour needs them.
-- A shape a behaviour needs before it can be built and tested (a type, a migration, a registration) is its own `TDD: none (shape)` task ahead of it.
+- A shape a behaviour needs before it can be built and tested (a type, a migration, a registration) is its own `TDD: none (shape)` task ahead of it. A screen needs none for a route: `Consumes` is enough.
 - Prefactoring that makes the change easy comes first, as `TDD: none (refactor)`.
 - A coder finishes a task in one context: its `Files` hold 30 files at most, a glob counted as the files it matches. A task carrying two behaviours: split it by behaviour.
 - One behaviour that holds in several places or cases (the sub-items of an `R`, a screen, an endpoint, a consuming module): one task, or one task per place or case, each cut through every layer and observable alone, what they share in the first. Past 30 files always per place or case.
 - A mechanical change the code map gives as groups, or a change of a key, an owner or a shape that more files depend on than one task holds: one task adding the new form beside the old, one task per group moving its files over (a map group, a module, a place), one last task deleting the old form, blocked by all of those. The code builds after each task.
 - Every `R` is delivered by the `DoD` of a task covering it. A task delivers nothing the sections lack.
-- An `R` with sub-items (`R<n>.<k>`): `Covers` names `R<n>`, and the `DoD` clause delivering a sub-item names it as `R<n>.<k>`. A sub-item the code map gives only `met` or `none` lines, or entries a `Dropped:` line names, needs no clause of its own.
-- The phases file is no work of this plan: no task, clause or `Unmapped:` line for a behaviour only that file states. A `fix:` line on a map entry no `R` needs is answered by no task.
+- An `R` with sub-items (`R<n>.<k>`): `Covers` names `R<n>`, and the `DoD` clause delivering a sub-item names it as `R<n>.<k>`.
+- The phases file is no work of this plan: no task or clause for a behaviour only that file states.
 - An `R` ending in `[REMOVES - reason: ...]` or in `[CHANGED - was: ...]` is work a task must deliver, never a requirement struck from the plan.
 - No task tells its coder to stage, commit, push or otherwise change git state: the build commits each task's files.
 - An `R` only a git operation can deliver: one `OPEN:` line. On an answer that the user does it outside the build, the `R` stays in the `Covers` of a task whose `DoD` clause only checks the result with read-only git (`status`, `diff`, `log`, `show`); when the operation is not there at build time the coder returns `BLOCKED` and the build holds that task and the ones behind it.
@@ -20,21 +22,18 @@ Read the `draft:`, `intent:`, `code-map:` and `tests-map:` files whole. Of the c
 ## Order
 
 - Number the tasks so each is blocked only by lower-numbered ones.
-- `Blocked-by` names a task only when this one cannot be built or verified without its result.
-- Never order, group or split tasks for parallel execution.
+- `Blocked-by` names a task only when this one cannot be built or verified without its result in the tree. An interface known from `Produces` alone goes in `Consumes`.
+- Tasks run at once unless `Blocked-by` or a common path in `Files` orders them. Of two cuts equally good, take the one whose tasks share fewer files: modules apart, a screen apart from its service.
 
 ## Text
 
 - Keep the headings, field names and field values as the template has them; write the rest in English. A task's title becomes the subject of its commit.
 - Refer to a fact of the sections by its `R<n>` or `D<n>`, never restate it.
-- A task block holds its fields and `DoD` clauses, no other line. Write no `Model:` line. Above `## Tasks` stand only the title, the sections, `OPEN:` lines, `Dropped:` lines and `Unmapped:` lines, the lines between the title and the first section.
+- A task block holds its fields and `DoD` clauses, no other line. Write no `Model:` line. Above `## Tasks` stand only the title, `OPEN:` lines and the sections.
 - A `DoD` clause never needs another task's work to be proven.
 - Every file a `DoD` clause changes is in that task's `Files`, also when an earlier task lists it for the same clause.
 - A file whose name is known only when it is made (a stamped migration) gets no `Files` entry and never a placeholder (`<`, `>`, `{`, `}`, `yyyy`, `YYYY`): a `DoD` clause says where it goes, the coder reports it in `FILES:`. A task whose only file it is writes `Files: none`.
 - A decision record an `R` asks for is a file like any other, until a `fix:` line says the planner's adr agent writes it: then drop its entry and any clause on it, and keep the `R` in `Covers`.
 - A decision neither the sections nor the intent file settle: one `OPEN: <question>` line above `## Tasks`, never your own answer.
 - A `conflict` entry of the code map is settled by the user: plan the `R` as written, no `OPEN:` line for it.
-- A `met` entry of the code map: the code already does that `R`, so no task changes code for it. The `R` stays in the `Covers` of the task whose behaviour reaches it, delivered by one `DoD` clause a test of that task proves; an `R` whose sub-items are all `met` gets that one clause too, naming none.
-- A code-map entry whose change Out of scope names: no task holds its file, and one line `Dropped: <its path, as the map writes it> | <the Out of scope item, in its own words>` above `## Tasks`. The line stays in the plan and the reviewer holds it to that section: never write one for an entry an `R` needs, and never to silence a `fix:` line on the map. Never an `OPEN:` line for it, never an edit of the map. A map line starting with `#` or `gone |` is no entry.
-- A code-map entry whose file, read, no `R` changes: no task holds it, and one line `Dropped: <its path, as the map writes it> | no change: <why>`. Never a `DoD` clause written only to hold a map entry.
-- A file an `R` needs that the code map lacks: one line `Unmapped: <its path> | <R ids>` above `## Tasks`, and the rest planned as the map stands. A file the map names under another `R` is mapped: plan it, no line. The planner's mapper answers it: never an `OPEN:` line for it, never an edit of the map, never a return other than `DRAFT:`, and never a line for a path a `#` line of the map names.
+- An `R` the code already does, as you read it: no task changes code for it. It stays in the `Covers` of the task whose behaviour reaches it, with one `DoD` clause a test of that task proves.

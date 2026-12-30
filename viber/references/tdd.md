@@ -1,6 +1,6 @@
 # TDD
 
-Build the behaviour test-first at the seams you were given: the unit and composite tests, one red run, the code, green. The layers are those of `testing-strategy.md`.
+Build the behaviour test-first: the unit and composite tests, one red run, the code, green. The layers are those of `testing-strategy.md`.
 
 ## Order
 
@@ -10,10 +10,10 @@ Build the behaviour test-first at the seams you were given: the unit and composi
 - A new test that passes on the red run proves nothing: correct it until it fails, or drop it. Keep one only where its clause says a behaviour stays as it is.
 - The red run is logged where your brief names it. Never delete or rename that log.
 - Green comes from the code: never weaken, skip or delete a test to make it pass.
-- An integration test, only where a `DoD` clause needs one, is written after the code, once the unit and composite tests pass, and is never run for red: it proves only that the code works with the real dependency, never a behaviour, so no code is built from it.
+- An integration test, only where the task has `Tests: integration`, is written after the code, once the unit and composite tests pass, and is never run for red: it proves only that the code works with the real dependency, never a behaviour, so no code is built from it.
 - Refactor nothing on the way.
 
 ## Seams
 
 - A seam is the public boundary where behaviour is observed without reaching inside. Tests live at seams, never against internals.
-- Test only at the seams you were given. A behaviour none of them reaches gets no test: name it in your return.
+- Use the public entry the test files you are given call, else the highest one that shows the behaviour. A behaviour no public entry shows gets no test.

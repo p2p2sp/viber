@@ -4,10 +4,11 @@
  * Every decision is a rule over the state, the tree and the report file.
  */
 
-import { fileEntries, globRegex, isIntegration, modelOf, ownedFiles } from "../../../planner/scripts/lib/plan-order.ts";
+import { fileEntries, globRegex, isIntegration, modelOf, ownedFiles, sharedBy } from "../../../planner/scripts/lib/plan-order.ts";
 import { specSections, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
 import { isAbsolutePath } from "../../../../scripts/lib/session-record.ts";
+import { configPath, sharedGlobs } from "./build-config.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { failedIn, standsIn } from "./build-proof.ts";
 import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, runOf, under, type Ctx, type OwnTree } from "./build-state.ts";
@@ -55,7 +56,7 @@ const pairsIn = (text: string): Array<{ clause: number; test: string }> =>
 /** Why the task is reviewed although tests may prove it; null with no such reason. */
 function exceptionOf(ctx: Ctx, task: Task): string | null {
   const tdd = task.fields.get("TDD")?.value ?? "";
-  if (tdd !== "required" && tdd !== "optional") return `TDD: ${tdd}`;
+  if (tdd.startsWith("none")) return `TDD: ${tdd}`;
   // Of an earlier round, or of a run a session left: the reports are gone by then, the state keeps the findings.
   if ((ctx.state.findings ?? []).some((finding) => finding.review === `T${task.num}`)) return "an earlier review found a Critical";
   for (const name of ["UI", "Hard"]) if (task.fields.has(name)) return `a ${name}: line`;
@@ -64,8 +65,7 @@ function exceptionOf(ctx: Ctx, task: Task): string | null {
   const sections = specSections(cut);
   for (const name of ["Mockup", "Contracts"]) if (sections.has(name)) return `a ## ${name} section`;
   if (isIntegration(task)) return "Tests: integration";
-  const untested = task.dod.findIndex((clause) => clause.endsWith(" (no test)"));
-  return untested < 0 ? null : `DoD.${untested + 1} has no test`;
+  return null;
 }
 
 /** The first proof missing that the tests of the task fail without its code and pass with it, one test at least per clause; null when all hold. */
@@ -75,11 +75,9 @@ function missingProof(ctx: Ctx, task: Task): string | null {
   if (unpaired >= 0) return `no test named for DoD.${unpaired + 1}`;
   const red = ctx.fs.readText(redLog(ctx, task));
   if (red === null) return "no red log";
-  // As plan-check.ts reads them: a test file may carry a ` (<note>)`.
-  const seam = new Set((task.fields.get("Seam")?.value.split("|")[1] ?? "").replace(/\s+\([^()]*\)(?=\s*(,|$))/g, "").split(",").map((path) => path.trim().replace(/^\.\//, "")));
-  const tests = ctx.git.dirty(ctx.root, taskPaths(ctx, task)).filter((path) => seam.has(path)).map((path) => ctx.fs.readText(`${ctx.root}/${path}`) ?? "");
+  const texts = ctx.git.dirty(ctx.root, taskPaths(ctx, task)).map((path) => ctx.fs.readText(`${ctx.root}/${path}`) ?? "");
   for (const { clause, test } of pairs) {
-    if (!tests.some((text) => standsIn(text, test))) return `the test of DoD.${clause} is in no test file of the diff`;
+    if (!texts.some((text) => standsIn(text, test))) return `the test of DoD.${clause} is in no file of the diff`;
     if (!failedIn(red, test)) return `the red log does not show the test of DoD.${clause} failing`;
   }
   const failed = exitOf(red);
@@ -91,8 +89,22 @@ function missingProof(ctx: Ctx, task: Task): string | null {
   return provenByExit(task) ? null : "the Verify result is not `all tests pass`";
 }
 
-/** The `red:` line of a `TDD: required` task: the log of its coder's red run (`references/tdd.md`), which its reviewer reads. None on `optional`: the coder may write its tests after the code. */
-const redLine = (ctx: Ctx, task: Task): string[] => (task.fields.get("TDD")?.value === "required" ? [`red: ${redLog(ctx, task)}`] : []);
+/** Whether tasks change a file at once (`build.shared`). */
+const sharedIn = (ctx: Ctx): ((path: string) => boolean) => sharedBy(ctx.tasks, ctx.files(), sharedGlobs(ctx.fs.readText(configPath(ctx.root))));
+
+/** The `shared:` line of a task's coder and reviewer: the files of its work other tasks change at once. None without one. */
+function sharedLine(ctx: Ctx, task: Task): string[] {
+  const shared = sharedIn(ctx);
+  const paths = [...new Set([...ownedFiles(task, ctx.files()), ...runOf(ctx, task.num).extra])].filter(shared);
+  return paths.length === 0 ? [] : [`shared: ${paths.join(", ")}`];
+}
+
+/** The `ran:` line of the reviewer of an integration task: the last `Verify` log of its coder, when it passed. A second run would start the whole stack again. */
+function ranLine(ctx: Ctx, task: Task): string[] {
+  if (!isIntegration(task)) return [];
+  const last = LOG_NUMBERS.map((n) => verifyLog(ctx, task, n)).findLast((log) => ctx.fs.exists(log));
+  return last !== undefined && exitOf(ctx.fs.readText(last) ?? "") === 0 ? [`ran: ${last}`] : [];
+}
 
 /** The paths of the task's `Files` that are no glob, as written: the task's by the plan alone. */
 const literalFiles = (task: Task): Set<string> =>
@@ -180,10 +192,11 @@ function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
   for (const raw of files.bad) item("-", `FILES names '${raw}', which is no file of this repository outside .temp/`, "return in FILES only repo-relative paths of files this task changed");
   const literal = literalFiles(task);
   const own = ownedFiles(task, ctx.files());
+  const shared = sharedIn(ctx);
   for (const path of files.paths) {
     if (literal.has(path) || run.extra.includes(path)) continue;
-    // A path a glob of the task's own Files matches is named by the coder: the task's, whatever the record holds.
-    if (own.has(path)) {
+    // A path a glob of the task's own Files matches is named by the coder: the task's, whatever the record holds. A shared file is every task's.
+    if (own.has(path) || shared(path)) {
       run.extra.push(path);
       continue;
     }
@@ -228,7 +241,7 @@ function sendCoder(ctx: Ctx, task: Task): void {
       ...(run.fix === null ? [] : [`fix: ${ctx.work}/${run.fix}`]),
       `notes: ${ctx.work}/notes/T${task.num}.md`,
       `blocked: ${ctx.work}/blocked/T${task.num}.md`,
-      ...redLine(ctx, task),
+      ...sharedLine(ctx, task),
     ],
   });
 }
@@ -249,7 +262,8 @@ function sendReviewer(ctx: Ctx, task: Task): void {
       `task: ${ctx.work}/tasks/T${task.num}.md`,
       `diff: ${ctx.work}/diff/T${task.num}.diff`,
       `report: ${ctx.work}/${run.report}`,
-      ...redLine(ctx, task),
+      ...ranLine(ctx, task),
+      ...sharedLine(ctx, task),
       ...(run.previous === null ? [] : [`previous: ${ctx.work}/${run.previous}`, `notes: ${ctx.work}/notes/T${task.num}.md`]),
     ],
   });
@@ -427,7 +441,7 @@ export function dispatchReady(ctx: Ctx): void {
     if (run.state !== "todo" || !run.after.every((num) => runOf(ctx, num)?.state === "done")) continue;
     const inFlight = flying(ctx);
     if (inFlight.length >= MAX_FLIGHT) return;
-    // Integration tests share real dependencies: two tasks running them at once break each other.
+    // Each run of integration tests starts the whole stack, and two at once break each other on it.
     if (isIntegration(task) && inFlight.some(isIntegration)) continue;
     sendCoder(ctx, task);
   }

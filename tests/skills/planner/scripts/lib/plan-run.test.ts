@@ -1,7 +1,5 @@
 /*
- * The `Dropped:` lines of a draft through `plan.sh land`: a line that switches
- * the map check off for one entry stays in the landed plan, where the plan
- * reviewer and the user read it.
+ * The subcommands of plan.sh over a fake file system.
  */
 
 import assert from "node:assert/strict";
@@ -11,57 +9,9 @@ import { runPlan } from "../../../../../viber/skills/planner/scripts/lib/plan-ru
 const ROOT = "/r";
 const INTENT = `${ROOT}/docs/specs/run1/intent.md`;
 const HEAD = "## Requirements\n\n- R1: x\n\n## Out of scope\n\n- CSV export\n";
-const TASKS = "## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: required\nTests: unit\nSeam: run() | tests/a.test.ts\nDoD:\n- done\nVerify: true\n";
+const TASKS = "## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: optional\nTests: unit\nDoD:\n- done\nVerify: true\n";
 
-function land(draft: string): { stdout: string; exit: number; plan: string | null } {
-  const files = new Map<string, string>([
-    [`${ROOT}/draft.md`, draft],
-    [INTENT, "An interview."],
-    [`${ROOT}/map.md`, "src/a.ts | x | R1\nsrc/b.ts | csv export | R1\n"],
-  ]);
-  const result = runPlan(["land", `${ROOT}/draft.md`, INTENT, `${ROOT}/map.md`, `${ROOT}/plan.md`], ROOT, {
-    fs: {
-      readText: (path) => files.get(path) ?? null,
-      writeText: (path, text) => {
-        files.set(path, text);
-        return true;
-      },
-      list: () => [],
-      remove: () => {},
-    },
-    tree: { root: () => ROOT, files: () => ["src/a.ts", "src/b.ts", "tests/a.test.ts"] },
-    clock: { now: () => new Date(0) },
-  });
-  return { stdout: result.stdout, exit: result.exit, plan: files.get(`${ROOT}/plan.md`) ?? null };
-}
-
-describe("plan.sh land Dropped", () => {
-  it("carries each Dropped: line of the draft into the plan, above its sections", () => {
-    const landed = land(`# T\n\nDropped: src/b.ts | CSV export\n\n${HEAD}\n${TASKS}`);
-    assert.equal(landed.exit, 0);
-    assert.match(landed.plan ?? "", /\nIntent: docs\/specs\/run1\/intent\.md\nPlan: plan\.md\nDropped: src\/b\.ts \| CSV export\n\n## Requirements\n\n- R1: x\n\n## Out of scope\n\n- CSV export\n\n## Order\n/);
-  });
-
-  it("lands nothing while a map entry is neither in a task nor dropped", () => {
-    const landed = land(`# T\n\n${HEAD}\n${TASKS}`);
-    assert.equal(landed.exit, 1);
-    assert.match(landed.stdout, /^FIX: map line 2: no task's Files holds 'src\/b\.ts'/);
-    assert.equal(landed.plan, null);
-  });
-});
-
-// The plan writer names a file an R needs that the code map lacks in an `Unmapped:` line: the planner sends it to the mapper.
-describe("plan.sh land Unmapped", () => {
-  it("prints each Unmapped: line of the draft as UNMAPPED: and lands nothing", () => {
-    const landed = land(`# T\n\nDropped: src/b.ts | CSV export\nUnmapped: src/c.ts | R1\n\n${HEAD}\n${TASKS}`);
-    assert.equal(landed.exit, 1);
-    assert.equal(landed.stdout, "UNMAPPED: src/c.ts | R1\n");
-    assert.equal(landed.plan, null);
-  });
-});
-
-// A map entry that is no path goes back to the mapper before the user is asked about a conflict.
-describe("plan.sh maps FIX", () => {
+describe("plan.sh maps", () => {
   const maps = (code: string) => {
     const files = new Map([[`${ROOT}/code.md`, code], [`${ROOT}/tests.md`, ""]]);
     const result = runPlan(["maps", `${ROOT}/code.md`, `${ROOT}/tests.md`], ROOT, {
@@ -72,15 +22,10 @@ describe("plan.sh maps FIX", () => {
     return { stdout: result.stdout, exit: result.exit };
   };
 
-  it("prints only the FIX: lines of an entry naming two files", () => {
-    assert.deepEqual(maps("src/a.ts and src/b.ts | x | R1\nconflict | src/a.ts | does z | R1\n"), {
-      stdout: "FIX: map line 1: 'src/a.ts and src/b.ts' is not one repo-relative path: one entry per file, no blank, comma, quote, leading '/' or '..', no glob on a created file\n",
-      exit: 1,
-    });
-  });
-
-  it("passes a map of paths", () => {
-    assert.deepEqual(maps("src/a.ts | x | R1\nmet | src/a.ts | does it | R1\n"), { stdout: "PASS\nMET: src/a.ts | does it | R1\n", exit: 0 });
+  // Changed on purpose: a map is made once, so no line of it is sent back.
+  it("names the conflicts and passes any other line as it is", () => {
+    assert.deepEqual(maps("src/a.ts and src/b.ts | x | R1\nconflict | src/a.ts | does z | R1\n"), { stdout: "CONFLICT: src/a.ts | does z | R1\n", exit: 1 });
+    assert.deepEqual(maps("src/a.ts | x | R1\n"), { stdout: "PASS\n", exit: 0 });
   });
 });
 
@@ -182,7 +127,6 @@ function session(records: Record<string, string>): { run: (argv: string[]) => { 
   const files = new Map<string, string>([
     [`${ROOT}/draft.md`, `# T\n\n${HEAD}\n## Decisions\n\n- D1: y\n\n${TASKS}`],
     [INTENT, "An interview."],
-    [`${ROOT}/map.md`, "src/a.ts | x | R1\n"],
     ...Object.entries(records).map(([name, text]) => [`${STAGED}/${name}`, text] as [string, string]),
   ]);
   const fs = {
@@ -243,56 +187,10 @@ describe("plan.sh drop", () => {
   it("lets land write an ADR line only for each file still staged", () => {
     const s = session(ALL);
     s.run(["drop", STAGED, "20261207-queue.md"]);
-    const landed = s.run(["land", `${ROOT}/draft.md`, INTENT, `${ROOT}/map.md`, `${ROOT}/plan.md`]);
+    const landed = s.run(["land", `${ROOT}/draft.md`, INTENT, `${ROOT}/plan.md`]);
     assert.equal(landed.exit, 0);
     const adrLines = (s.files.get(`${ROOT}/plan.md`) ?? "").split("\n").filter((line) => line.startsWith("ADR:"));
     assert.deepEqual(adrLines, ["ADR: .temp/viber/run1/adr/20261208-other.md"]);
-  });
-});
-
-// `maps` searches the names a `gone` line gives in the tree, the maps, the draft and the directory of intent.md left out.
-describe("plan.sh maps gone", () => {
-  const DRAFT = `${ROOT}/docs/draft.md`;
-  const maps = (code: string, cwd = ROOT, intent = INTENT, more: Record<string, string> = {}) => {
-    const files = new Map([
-      [`${ROOT}/code.md`, code],
-      [`${ROOT}/tests.md`, ""],
-      [DRAFT, "# S\n\n## Requirements\n\n- R1: drop teamId\n"],
-      [INTENT, "Drop teamId."],
-      [`${ROOT}/src/a.ts`, "teamId"],
-      [`${ROOT}/src/b.ts`, "x(teamId)"],
-      ...Object.entries(more).map(([path, text]): [string, string] => [`${ROOT}/${path}`, text]),
-    ]);
-    const result = runPlan(["maps", `${ROOT}/code.md`, `${ROOT}/tests.md`, DRAFT, intent], cwd, {
-      fs: { readText: (path) => files.get(path) ?? null, writeText: () => true, list: () => [], remove: () => {} },
-      tree: { root: () => ROOT, files: () => ["code.md", "tests.md", "docs/draft.md", "docs/specs/run1/intent.md", "src/a.ts", "src/b.ts", ...Object.keys(more)] },
-      clock: { now: () => new Date(0) },
-    });
-    return { stdout: result.stdout, exit: result.exit };
-  };
-
-  it("sends a file holding a gone name back before any OVER: or CONFLICT: line", () => {
-    assert.deepEqual(maps("gone | teamId | R1\nsrc/a.ts | the field | R1\nconflict | src/a.ts | does z | R1\n"), {
-      stdout: "FIX: gone 'teamId' is in 1 file the map does not name: src/b.ts: give each the entry it earns, or one line '# <path or glob> | <why it stays>'\n",
-      exit: 1,
-    });
-  });
-
-  it("passes once every file holding the name is named", () => {
-    assert.deepEqual(maps("gone | teamId | R1\nsrc/a.ts | the field | R1\n# src/b.ts | a comment only\n"), { stdout: "PASS\n", exit: 0 });
-  });
-
-  it("searches neither the mockup nor the phases file of the change, beside its phase directories", () => {
-    const intent = `${ROOT}/docs/specs/c/P1/intent.md`;
-    const own = { "docs/specs/c/P1/intent.md": "Drop teamId.", "docs/specs/c/prototype.html": "teamId", "docs/specs/c/phases.md": "teamId" };
-    const code = "gone | teamId | R1\nsrc/a.ts | the field | R1\nsrc/b.ts | its caller | R1\n# docs/specs/run1/intent.md | another change\n";
-    assert.deepEqual(maps(code, ROOT, intent, own), { stdout: "PASS\n", exit: 0 });
-    assert.match(maps(code, ROOT, intent, { ...own, "docs/specs/d/prototype.html": "teamId" }).stdout, /does not name: docs\/specs\/d\/prototype\.html:/);
-  });
-
-  // The session's cwd moved below the root: a repo-relative path is still found.
-  it("reads a relative path under the tree root when the cwd holds no such file", () => {
-    assert.equal(maps("src/a.ts | x | R1\n", `${ROOT}/src`, "docs/specs/run1/intent.md").stdout, "PASS\n");
   });
 });
 
@@ -357,11 +255,11 @@ describe("plan.sh land sections", () => {
   const RUN = `${ROOT}/docs/specs/chg/P1/intent.md`;
   /** Lands the drafts one after the other over the same plan file; the last landing. */
   const lands = (drafts: string[], extra: Record<string, string> = {}) => {
-    const files = new Map<string, string>([[RUN, "An interview."], [`${ROOT}/map.md`, "src/a.ts | x | R1\n"], ...Object.entries(extra)]);
+    const files = new Map<string, string>([[RUN, "An interview."], ...Object.entries(extra)]);
     let stdout = "";
     for (const draft of drafts) {
       files.set(`${ROOT}/draft.md`, draft);
-      stdout = runPlan(["land", `${ROOT}/draft.md`, RUN, `${ROOT}/map.md`, `${ROOT}/plan.md`], ROOT, {
+      stdout = runPlan(["land", `${ROOT}/draft.md`, RUN, `${ROOT}/plan.md`], ROOT, {
         fs: { readText: (path) => files.get(path) ?? null, writeText: (path, text) => files.set(path, text) !== undefined, list: () => [], remove: () => {} },
         tree: { root: () => ROOT, files: () => ["src/a.ts", "tests/a.test.ts"] },
         clock: { now: () => new Date(0) },
@@ -383,6 +281,12 @@ describe("plan.sh land sections", () => {
     assert.match(lands([first, first]).stdout, /changed: none\n/);
     assert.match(lands([first, first.replace("- R1: x", "- R1: y").replace("## Assumed\n\n- a\n\n", "")]).stdout, /changed: Requirements,Assumed\n/);
     assert.match(lands([first, first.replace("- a\n", "- b\n").replace("Delivers: x", "Delivers: z")]).stdout, /changed: Assumed,T1\n/);
+  });
+
+  it("puts tasks that meet only on a file of build.shared in one wave", () => {
+    const two = `${TASKS}\n${TASKS.replace("## Tasks\n\n", "").replace("T1", "T2").replace("src/a.ts", "+src/b.ts")}`;
+    assert.match(lands([`# T\n\n${HEAD}\n${two}`]).plan, /- Wave 1: T1\n- Wave 2: T2\n/);
+    assert.match(lands([`# T\n\n${HEAD}\n${two}`], { [`${ROOT}/.claude/viber.yml`]: "build:\n  shared: tests/*.ts\n" }).plan, /- Wave 1: T1, T2\n/);
   });
 
   it("lands nothing while a section breaks a rule", () => {
