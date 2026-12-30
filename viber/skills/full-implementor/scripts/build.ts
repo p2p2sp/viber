@@ -566,9 +566,14 @@
  *                       no line. A task its tests prove is committed with no
  *                       review, `proven: true` in its state, when all hold:
  *                       every `DoD` clause has a line `DoD.<k> -> <test name>`
- *                       in <work>/notes/T<n>.md; the name of each such line
+ *                       in <work>/notes/T<n>.md, `DoD.<k> after -> <test
+ *                       name>` for a test nobody saw fail, or `DoD.<k> -> no
+ *                       test | <path> | <reason>` for a clause no test can
+ *                       prove, that path one the task changed, and one clause
+ *                       at least names a test; the name of each test
  *                       stands, as a whole string or as a function, in a
- *                       file of the task that differs from HEAD; the red log
+ *                       file of the task that differs from HEAD; for each
+ *                       test without `after` the red log
  *                       <work>/blocked/T<n>.md.red.log reports that test, by
  *                       its whole title, as failed and never as passed (the
  *                       result lines of the runners build-proof.ts knows, any
@@ -581,9 +586,14 @@
  *                       pass`, any other result needing a reader. Reviewed despite the proof: a
  *                       `UI:` or `Hard:` line, a `## Mockup` or `## Contracts`
  *                       section in its task file, `Tests: integration`,
- *                       `TDD: none (refactor | shape | integration | verify)`, and a task a review found a Critical
- *                       in. The outcome holds one line a task, of the last
- *                       decision: `- review | skipped, proven` or `- review |
+ *                       `TDD: none (refactor | integration | verify)`, and a task a review found a Critical
+ *                       in. `TDD: none (shape)` needs no line and no red log:
+ *                       with none of these exceptions, a last `Verify` log
+ *                       that passed and `=> all tests pass` or `=> the build
+ *                       passes` declared, it is committed with no review,
+ *                       `proven: true` too. The outcome holds one line a task, of the last
+ *                       decision: `- review | skipped, proven`, `- review |
+ *                       skipped, shape` or `- review |
  *                       sent | <the exception or the missing proof>`.
  *              review : a task the proof does not skip is reviewed.
  *                       The report decides, the word only helps: its Critical
@@ -621,7 +631,8 @@
  *                       <work>/notes`, whose T<n>.md pairs their `DoD` clauses
  *                       with tests, neither without one: for
  *                       them alone it also checks that each paired test really
- *                       proves its clause, leftovers, `Out of scope`,
+ *                       proves its clause, that a clause named `no test` holds
+ *                       and needs none, the clauses of a shape, leftovers, `Out of scope`,
  *                       `Must not change`, `Decisions` and the quality of the
  *                       tests. Plain bugs are left to `code-review`.
  *                       The line of `code-review` is the level

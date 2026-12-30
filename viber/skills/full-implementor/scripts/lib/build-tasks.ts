@@ -42,20 +42,38 @@ function exitOf(log: string): number | null {
   return code === undefined ? null : Number(code);
 }
 
-/** True when a passing exit code is all the task's `Verify` declares: any other result needs a reader. */
-const provenByExit = (task: Task): boolean => /=> all tests pass\.?$/i.test(task.fields.get("Verify")?.value.trim() ?? "");
+/** A task of types, registrations and mappings: no decision in it for a test to prove. */
+const isShape = (task: Task): boolean => task.fields.get("TDD")?.value === "none (shape)";
 
-/** The `DoD.<k> -> <test name>` pairs of a notes text. */
-const pairsIn = (text: string): Array<{ clause: number; test: string }> =>
-  text.split(/\r?\n/).flatMap((line) => {
-    const pair = /^\s*(?:-\s*)?DoD\.(\d+)\s*->\s*(.*\S)/.exec(line);
-    return pair === null ? [] : [{ clause: Number(pair[1]), test: pair[2] }];
-  });
+/** Why the last `Verify` run proves nothing; null when it passed and a passing exit code is all `Verify` declares: any other result needs a reader. */
+function missingRun(ctx: Ctx, task: Task): string | null {
+  const last = LOG_NUMBERS.map((n) => ctx.fs.readText(verifyLog(ctx, task, n))).findLast((log) => log !== null) ?? null;
+  if (last === null) return "no Verify log";
+  if (exitOf(last) !== 0) return "the last Verify run did not pass";
+  const declared = task.fields.get("Verify")?.value.trim() ?? "";
+  if (/=> all tests pass\.?$/i.test(declared)) return null;
+  if (!isShape(task)) return "the Verify result is not `all tests pass`";
+  return /=> the build passes\.?$/i.test(declared) ? null : "the Verify result is neither `all tests pass` nor `the build passes`";
+}
+
+/** What a notes text names for the `DoD` clauses: tests, `after` for one written after the code, and the file that makes true a clause no test can prove. */
+function pairsIn(text: string): { tests: Array<{ clause: number; test: string; after: boolean }>; files: Array<{ clause: number; path: string }> } {
+  const tests = [];
+  const files = [];
+  for (const line of text.split(/\r?\n/)) {
+    const [, k, after, value] = /^\s*(?:-\s*)?DoD\.(\d+)(\s+after)?\s*->\s*(.*\S)/.exec(line) ?? [];
+    if (k === undefined) continue;
+    const path = /^no test\s*\|\s*([^|]*[^|\s])/.exec(value)?.[1];
+    if (path === undefined) tests.push({ clause: Number(k), test: value, after: after !== undefined });
+    else files.push({ clause: Number(k), path: path.replaceAll("`", "") });
+  }
+  return { tests, files };
+}
 
 /** Why the task is reviewed although tests may prove it; null with no such reason. */
 function exceptionOf(ctx: Ctx, task: Task): string | null {
   const tdd = task.fields.get("TDD")?.value ?? "";
-  if (tdd.startsWith("none")) return `TDD: ${tdd}`;
+  if (tdd.startsWith("none") && !isShape(task)) return `TDD: ${tdd}`;
   // Of an earlier round, or of a run a session left: the reports are gone by then, the state keeps the findings.
   if ((ctx.state.findings ?? []).some((finding) => finding.review === `T${task.num}`)) return "an earlier review found a Critical";
   for (const name of ["UI", "Hard"]) if (task.fields.has(name)) return `a ${name}: line`;
@@ -67,25 +85,32 @@ function exceptionOf(ctx: Ctx, task: Task): string | null {
   return null;
 }
 
-/** The first proof missing that the tests of the task fail without its code and pass with it, one test at least per clause; null when all hold. */
+/**
+ * The first proof missing of a task that may go without a review; null when all hold. Every clause names a test or, where none can
+ * prove it, its file, and one at least a test. A test written first failed without the code; whether one written after would, and
+ * whether a clause really needs no test, the final reviewer reads. A shape has its `Verify` run alone.
+ */
 function missingProof(ctx: Ctx, task: Task): string | null {
-  const pairs = pairsIn(ctx.fs.readText(`${ctx.work}/notes/T${task.num}.md`) ?? "");
-  const unpaired = task.dod.findIndex((_, i) => !pairs.some((pair) => pair.clause === i + 1));
+  if (isShape(task)) return missingRun(ctx, task);
+  const { tests, files } = pairsIn(ctx.fs.readText(`${ctx.work}/notes/T${task.num}.md`) ?? "");
+  const unpaired = task.dod.findIndex((_, i) => ![...tests, ...files].some((pair) => pair.clause === i + 1));
   if (unpaired >= 0) return `no test named for DoD.${unpaired + 1}`;
-  const red = ctx.fs.readText(redLog(ctx, task));
-  if (red === null) return "no red log";
-  const texts = ctx.git.dirty(ctx.root, taskPaths(ctx, task)).map((path) => ctx.fs.readText(`${ctx.root}/${path}`) ?? "");
-  for (const { clause, test } of pairs) {
+  if (tests.length === 0) return "no clause names a test";
+  const red = tests.every((pair) => pair.after) ? null : ctx.fs.readText(redLog(ctx, task));
+  if (red === null && tests.some((pair) => !pair.after)) return "no red log";
+  const changed = ctx.git.dirty(ctx.root, taskPaths(ctx, task));
+  for (const { clause, path } of files) if (!changed.includes(path)) return `the file named for DoD.${clause} is not in the diff`;
+  const texts = changed.map((path) => ctx.fs.readText(`${ctx.root}/${path}`) ?? "");
+  for (const { clause, test, after } of tests) {
     if (!texts.some((text) => standsIn(text, test))) return `the test of DoD.${clause} is in no file of the diff`;
-    if (!failedIn(red, test)) return `the red log does not show the test of DoD.${clause} failing`;
+    if (!after && !failedIn(red ?? "", test)) return `the red log does not show the test of DoD.${clause} failing`;
   }
-  const failed = exitOf(red);
-  if (failed === null) return "the red log has no exit code";
-  if (failed === 0) return "the red run did not fail";
-  const last = LOG_NUMBERS.map((n) => ctx.fs.readText(verifyLog(ctx, task, n))).findLast((log) => log !== null) ?? null;
-  if (last === null) return "no Verify log";
-  if (exitOf(last) !== 0) return "the last Verify run did not pass";
-  return provenByExit(task) ? null : "the Verify result is not `all tests pass`";
+  if (red !== null) {
+    const failed = exitOf(red);
+    if (failed === null) return "the red log has no exit code";
+    if (failed === 0) return "the red run did not fail";
+  }
+  return missingRun(ctx, task);
 }
 
 /** The files other tasks may add to at once: those the task and another one mark `~`, and those its coder reported that another one marks so. */
@@ -432,9 +457,9 @@ export function finishCommits(ctx: Ctx, log: string[]): number[] {
 function settleReview(ctx: Ctx, task: Task): void {
   const run = runOf(ctx, task.num);
   const why = exceptionOf(ctx, task) ?? missingProof(ctx, task);
-  run.notes = run.notes.filter((note) => !/^- review \| (?:skipped, proven$|sent \| )/.test(note));
+  run.notes = run.notes.filter((note) => !/^- review \| (?:skipped, (?:proven|shape)$|sent \| )/.test(note));
   if (why === null) {
-    run.notes.push("- review | skipped, proven");
+    run.notes.push(`- review | skipped, ${isShape(task) ? "shape" : "proven"}`);
     run.proven = true;
     return commitTask(ctx, task, "");
   }

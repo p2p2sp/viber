@@ -57,4 +57,4 @@ Hard: {{Conditional: delete the line on every other task. One line naming why th
 UI: {{Conditional: `yes`, only on a task that builds or changes what a user sees; delete the line on every other.}}
 DoD:
 - {{One outcome a caller observes, false on the code as it stands, provable inside this task alone. Clauses in build order, the main path first.}}
-Verify: {{One bare command scoped to this task's tests, then ` => ` and the result that counts as proof: `all tests pass`, in these words, when the command runs tests. Never the whole suite.}}
+Verify: {{One bare command scoped to this task's tests, then ` => ` and the result that counts as proof: `all tests pass`, in these words, when the command runs tests; `the build passes`, in these words, when it only builds or type-checks. Never the whole suite.}}

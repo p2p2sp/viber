@@ -20,6 +20,7 @@ describe("failedIn", () => {
     ["pytest -v", "tests/test_a.py::test_adds FAILED [ 50%]\n", "test_adds"],
     ["cargo", "test sums::adds_two ... FAILED\n", "adds_two"],
     ["dotnet", "  Failed Shop.Sums.Adds(x: 1) [5 ms]\n", "Adds"],
+    ["xunit under a dotnet in another language", "[xUnit.net 00:00:01.12]     Shop.SumsTests.should_add(x: 1.5, why: \"a b\") [FAIL]\n", "should_add"],
     ["gradle", "SumsTest > adds() FAILED\n", "adds"],
   ];
   for (const [runner, log, name] of failing) it(`${runner}: the failed test is read`, () => assert.ok(failedIn(log, name)));

@@ -433,7 +433,7 @@ function withoutReviews(notes: string[]): string[] {
   });
 }
 
-/** The lines of the final reviewer on the tasks committed with no review because their tests prove them (`proven`): their list and the notes pairing each `DoD` clause with its tests; none without such a task. */
+/** The lines of the final reviewer on the tasks committed with no review (`proven`): their list and the notes naming the test or the file of each `DoD` clause; none without such a task. */
 function provenLines(ctx: Ctx): string[] {
   const proven = ctx.tasks.filter((task) => runOf(ctx, task.num).proven);
   return proven.length === 0 ? [] : [`proven: ${proven.map((task) => `T${task.num}`).join(", ")}`, `notes: ${ctx.work}/notes`];

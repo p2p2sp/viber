@@ -507,8 +507,63 @@ describe("a task its tests may prove", () => {
     assertSkipped(ctx);
   });
 
+  const note = (ctx: Run, ...lines: string[]) => ctx.fs.writeText(file(ctx, "notes/T1.md"), `${lines.join("\n")}\n`);
+  const NO_TEST = "DoD.2 -> no test | src/a.ts | it only compiles";
+
+  it("is skipped with a clause no test can prove, whose file the task changed", () => {
+    const ctx = sent();
+    prove(ctx);
+    note(ctx, "DoD.1 -> adds two numbers", NO_TEST);
+    done(ctx);
+    assertSkipped(ctx);
+  });
+
+  it("is skipped with no red log when every test is marked as written after the code", () => {
+    const ctx = sent();
+    prove(ctx);
+    ctx.fs.remove(file(ctx, "blocked/T1.md.red.log"));
+    note(ctx, "DoD.1 after -> adds two numbers", "DoD.2 after -> rejects a blank");
+    done(ctx);
+    assertSkipped(ctx);
+  });
+
+  for (const result of ["all tests pass", "the build passes"]) {
+    it(`a shape is skipped on a passed Verify declaring ${result}`, () => {
+      const ctx = sent({ tdd: "none (shape)", tests: "none", verifies: `true => ${result}` });
+      verify(ctx, 1, 0);
+      done(ctx);
+      assert.deepEqual([runOf(ctx, 1).state, runOf(ctx, 1).proven, reviews(ctx).length], ["done", true, 0]);
+      assert.deepEqual(decision(ctx), ["- review | skipped, shape"]);
+    });
+  }
+
+  it("a shape is reviewed when its Verify failed or declares another result", () => {
+    const failed = sent({ tdd: "none (shape)", tests: "none" });
+    verify(failed, 1, 1);
+    done(failed);
+    assertSent(failed, "the last Verify run did not pass");
+    const other = sent({ tdd: "none (shape)", tests: "none", verifies: "grep -c old src/a.ts => 0" });
+    verify(other, 1, 0);
+    done(other);
+    assertSent(other, "the Verify result is neither `all tests pass` nor `the build passes`");
+  });
+
+  it("is reviewed when its Verify only builds, although tests are named", () => {
+    const ctx = sent({ verifies: "true => the build passes" });
+    prove(ctx);
+    done(ctx);
+    assertSent(ctx, "the Verify result is not `all tests pass`");
+  });
+
   const missing: Array<[string, string, (ctx: Run) => void]> = [
     ["a clause has no pair", "no test named for DoD.2", (ctx) => ctx.fs.writeText(file(ctx, "notes/T1.md"), "DoD.1 -> adds two numbers\n")],
+    ["no clause has a test", "no clause names a test", (ctx) => note(ctx, "DoD.1 -> no test | src/a.ts | x", NO_TEST)],
+    ["the file of a clause without a test did not change", "the file named for DoD.2 is not in the diff", (ctx) => note(ctx, "DoD.1 -> adds two numbers", "DoD.2 -> no test | src/b.ts | x")],
+    ["a test marked as written after the code is in no changed file", "the test of DoD.2 is in no file of the diff", (ctx) => note(ctx, "DoD.1 -> adds two numbers", "DoD.2 after -> rejects a tab")],
+    ["only some tests are marked and there is no red log", "no red log", (ctx) => {
+      note(ctx, "DoD.1 -> adds two numbers", "DoD.2 after -> rejects a blank");
+      ctx.fs.remove(file(ctx, "blocked/T1.md.red.log"));
+    }],
     ["a test name is only part of a longer one in the test file", "the test of DoD.2 is in no file of the diff", (ctx) => ctx.fs.writeText(`/r/${TEST}`, 'it("adds two numbers")\nit("rejects a blanket")')],
     ["the test file does not differ from HEAD", "the test of DoD.1 is in no file of the diff", (ctx) => void (ctx.git.dirtyPaths = ["src/a.ts"])],
     ["a second test of a clause is not in the red log", "the red log does not show the test of DoD.2 failing", (ctx) => {
@@ -539,7 +594,8 @@ describe("a task its tests may prove", () => {
     [{ section: "\n## Contracts\n\nx\n" }, "a ## Contracts section"],
     [{ tests: "integration" }, "Tests: integration"],
     [{ tdd: "none (refactor)" }, "TDD: none (refactor)"],
-    [{ tdd: "none (shape)" }, "TDD: none (shape)"],
+    [{ tdd: "none (shape)", lines: "UI: forms\n" }, "a UI: line"],
+    [{ tdd: "none (shape)", tests: "integration" }, "Tests: integration"],
     [{ tdd: "none (integration)", tests: "integration" }, "TDD: none (integration)"],
     [{ tdd: "none (verify)", tests: "none" }, "TDD: none (verify)"],
   ];

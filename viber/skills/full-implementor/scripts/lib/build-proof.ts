@@ -13,6 +13,7 @@ const FAILED = [
   /^\s*FAIL\s+(.+)$/, // vitest
   /^FAILED (\S+::.+?)(?: - .*)?$/, // pytest, summary
   /^\s*Failed\s+(.+)$/, // dotnet
+  /^\[xUnit\.net [\d:.]+\]\s+(.+?)\s+\[FAIL\]$/, // xUnit, the same in every language of dotnet
   /^(?:test )?(.+?)\s+\.\.\.\s+FAILED\b/, // cargo, deno
   /^(.+?)\s+FAILED(?:\s+\[\s*\d+%\])?$/, // pytest -v, gradle
 ];

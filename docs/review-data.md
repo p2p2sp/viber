@@ -21,13 +21,14 @@ How many tasks are skipped, and for what reason are the others not? Each task th
 
 ```
 - review | skipped, proven
+- review | skipped, shape
 - review | sent | <the exception or the missing proof>
 ```
 
 Count them over the builds run with a plugin version that writes them:
 
 ```
-grep -rhoE --include=outcome.md "^- review \| (skipped, proven|sent \| .*)" docs/specs | sed -E 's/DoD\.[0-9]+/DoD/' | sort | uniq -c | sort -rn
+grep -rhoE --include=outcome.md "^- review \| (skipped, (proven|shape)|sent \| .*)" docs/specs | sed -E 's/DoD\.[0-9]+/DoD/' | sort | uniq -c | sort -rn
 ```
 
 The rest of this file is the question as it was opened and the data it was settled on.
