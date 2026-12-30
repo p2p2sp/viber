@@ -540,6 +540,64 @@ describe("phases at the end", () => {
   });
 });
 
+describe("the finished changes of before the year directories at the end", () => {
+  const A = "docs/specs/2026-01-01-00-00-00_a";
+  const NEW = "docs/specs/2026/2026-01-01-00-00-00_a";
+  const LINE = "Moved to the directory of their year: 1 changes.";
+
+  /** A run awaiting its finalizer in a repository with one finished change an ADR record names. */
+  function closing(dirty: string[] = []) {
+    const files = { [`${A}/P1/outcome.md`]: `Phases: ${A}/phases.md\n`, "docs/adr/1.md": `${A}\n` };
+    const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n", ...Object.fromEntries(Object.entries(files).map(([path, text]) => [`${ROOT}/${path}`, text])) });
+    const ctx = fakeCtx({ fs, git: fakeGit(dirty), step: "finalize", files: Object.keys(files) });
+    ctx.state.close.open = ["finalize.1"];
+    ctx.state.close.tests = "PASS";
+    return ctx;
+  }
+
+  it("move into the close commit with the files that name them, one END line", () => {
+    const ctx = closing();
+    closeEvent(ctx, "finalize.1", "DONE", "");
+    assert.deepEqual(ctx.git.commits, [{ message: "chore(viber): close run1/P1", paths: ["docs/specs/run1/P1", A, NEW, "docs/adr/1.md"] }]);
+    assert.equal(ctx.fs.readText(`${ROOT}/${NEW}/P1/outcome.md`), `Phases: ${NEW}/phases.md\n`);
+    assert.equal(ctx.fs.readText(`${ROOT}/docs/adr/1.md`), `${NEW}\n`);
+    assert.deepEqual(ctx.state.close.end, ["Tasks: 0. With problems: 0.", LINE, "Outcome: docs/specs/run1/P1/outcome.md"]);
+    assert.equal(ctx.fs.exists(WORK), false);
+  });
+
+  it("a refused commit names the moves too", () => {
+    const ctx = closing();
+    ctx.git.commit = () => ({ kind: "refused", output: "hook said no" });
+    closeEvent(ctx, "finalize.1", "DONE", "");
+    assert.ok(ctx.state.close.end.includes("Git refused the commit: docs/specs/run1/P1 is left uncommitted, with the changes moved to the directory of their year."));
+  });
+
+  it("one with a file the user changed stays, no line", () => {
+    const ctx = closing([`${A}/P1/outcome.md`]);
+    closeEvent(ctx, "finalize.1", "DONE", "");
+    assert.deepEqual(ctx.git.commits[0].paths, ["docs/specs/run1/P1"]);
+    assert.ok(!ctx.state.close.end.includes(LINE));
+  });
+
+  it("a call killed after the first move: the saved state ends the run again, all of it in the commit, none named as left uncommitted", () => {
+    const killed = closing();
+    const move = killed.fs.move;
+    killed.fs.move = (from, to) => {
+      move(from, to);
+      throw new Error("killed");
+    };
+    assert.throws(() => closeEvent(killed, "finalize.1", "DONE", ""), /killed/);
+    killed.fs.move = move;
+    const ctx = { ...closing([`${A}/P1/outcome.md`, `${NEW}/P1/outcome.md`]), fs: killed.fs, state: JSON.parse(killed.fs.readText(`${WORK}/state.json`) ?? "null") };
+    assert.deepEqual([ctx.state.close.step, ctx.state.close.open], ["finalize", []]);
+    closeStep(ctx);
+    closeEvent(ctx, ctx.state.close.open[0], "DONE", "");
+    assert.deepEqual(ctx.git.commits.at(-1)?.paths, ["docs/specs/run1/P1", A, NEW, "docs/adr/1.md"]);
+    assert.equal(ctx.fs.readText(`${ROOT}/${NEW}/P1/outcome.md`), `Phases: ${NEW}/phases.md\n`);
+    assert.deepEqual(ctx.state.close.end, ["Tasks: 0. With problems: 0.", LINE, "Outcome: docs/specs/run1/P1/outcome.md"]);
+  });
+});
+
 describe("what the build leaves unresolved at the end", () => {
   const OUTCOME = "# Outcome: Run\n\n## Summary\n\nDone\n\n## Tasks\n";
 

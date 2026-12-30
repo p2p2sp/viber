@@ -33,10 +33,11 @@
 #                                      skill asks merge, reset or keep only
 #                                      when it differs)
 #            <root>/.claude/checks/run.test.mts and
-#            <root>/.github/workflows/viber-checks.yml (never written - compared
-#                                      byte for byte with the template of the
-#                                      same name; reset-file.sh installs or
-#                                      replaces them)
+#            <root>/.github/actions/viber-checks/action.yml (never written -
+#                                      compared byte for byte with its template;
+#                                      reset-file.sh installs or replaces them)
+#            <root>/.github/workflows/ (never written - does a workflow run the
+#                                      checks, see checks-ci.sh)
 #            the URL of the remote `origin`, or without one of the first remote
 #                                      (is its host GitHub: github.com, a host
 #                                      name or ssh alias holding "github", or
@@ -56,12 +57,12 @@
 #            (left untouched)" (byte-identical to the template) or
 #            "settings.json: present (left untouched)" (any difference, or the
 #            template missing).
-#            Then one line for the runner of the checks and one for its workflow,
-#            <name> being "run.test.mts" and "viber-checks.yml":
+#            Then one line for the runner of the checks and one for its action,
+#            <name> being "run.test.mts" and "viber-checks":
 #            "<name>: not installed", "<name>: matches the template (left
 #            untouched)", "<name>: present (left untouched)" (any difference, or
 #            the template missing), "<name>: template missing at <path> - not
-#            installed", and for an absent workflow only "viber-checks.yml: not
+#            installed", and for an absent action only "viber-checks: not
 #            installed (the remote is not on GitHub)".
 #            The CLAUDE.md line is exactly
 #            "CLAUDE.md: present - <root>/CLAUDE.md" (<root> as
@@ -112,14 +113,16 @@
 #            last, those of the checks: one line for what is not installed yet,
 #            `ASK: checks | install -> "<plugin
 #            root>/skills/setup/scripts/reset-file.sh" run.test.mts
-#            viber-checks.yml | skip`, the command naming only the absent files
-#            and the workflow only when the remote is on GitHub and the runner is
+#            viber-checks | skip`, the command naming only the absent files
+#            and the action only when the remote is on GitHub and the runner is
 #            installed or named with it (a skip is not remembered: the next run
 #            prints the line again); then, for each installed one that differs
 #            from its template, `ASK: <name> | replace -> "<plugin
 #            root>/skills/setup/scripts/reset-file.sh" <name> | keep`.
 #            No line for a file matching its template, or one whose template
 #            is missing (settings.json excepted).
+#            Then, with the action installed, what checks-ci.sh prints: the
+#            `CI:` block, nothing when the user has nothing left to do.
 #   exit   : ALWAYS 0. A preload that exits non-zero aborts the whole skill load,
 #            and a project that refuses one of these files is not a broken setup.
 #
@@ -130,7 +133,7 @@ template="$here/../templates/viber.yml"
 template_gitignore="$here/../templates/gitignore.txt"
 template_settings="$here/../templates/settings.json"
 template_runner="$here/../templates/run.test.mts"
-template_workflow="$here/../templates/viber-checks.yml"
+template_action="$here/../templates/viber-checks-action.yml"
 
 root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 if [ -z "$root" ] || [ ! -d "$root" ]; then
@@ -234,7 +237,7 @@ on_github() {
 }
 
 # Reported, never written: reset-file.sh installs and replaces the runner of the
-# checks and its workflow, on the user's choice. Prints the result line of one and
+# checks and its action, on the user's choice. Prints the result line of one and
 # sets `state` to absent, matches, differs or none (nothing to ask).
 checks_state() { # <name> <template> <target>
   if [ -f "$3" ]; then
@@ -257,24 +260,24 @@ checks_state() { # <name> <template> <target>
   fi
 }
 runner_file="$root/.claude/checks/run.test.mts"
-workflow_file="$root/.github/workflows/viber-checks.yml"
+action_file="$root/.github/actions/viber-checks/action.yml"
 checks_state run.test.mts "$template_runner" "$runner_file"
 runner=$state
-if [ -f "$workflow_file" ] || on_github; then
-  checks_state viber-checks.yml "$template_workflow" "$workflow_file"
-  workflow=$state
+if [ -f "$action_file" ] || on_github; then
+  checks_state viber-checks "$template_action" "$action_file"
+  action=$state
 else
-  workflow=none
-  echo "viber-checks.yml: not installed (the remote is not on GitHub)"
+  action=none
+  echo "viber-checks: not installed (the remote is not on GitHub)"
 fi
-# What the install command names. The workflow alone, with no runner to run,
-# would fail every pull request.
+# What the install command names. The action alone, with no runner to run,
+# would fail every job that uses it.
 install=
 if [ "$runner" = absent ]; then
   install=" run.test.mts"
 fi
-if [ "$workflow" = absent ] && { [ -n "$install" ] || [ -f "$runner_file" ]; }; then
-  install="$install viber-checks.yml"
+if [ "$action" = absent ] && { [ -n "$install" ] || [ -f "$runner_file" ]; }; then
+  install="$install viber-checks"
 fi
 
 # Reported, never created: a skeleton written by a script would name no build
@@ -334,8 +337,12 @@ fi
 if [ "$runner" = differs ]; then
   echo "ASK: run.test.mts | replace -> $reset_cmd run.test.mts | keep"
 fi
-if [ "$workflow" = differs ]; then
-  echo "ASK: viber-checks.yml | replace -> $reset_cmd viber-checks.yml | keep"
+if [ "$action" = differs ]; then
+  echo "ASK: viber-checks | replace -> $reset_cmd viber-checks | keep"
+fi
+if [ -f "$action_file" ]; then
+  . "$here/checks-ci.sh"
+  checks_ci "$root"
 fi
 
 exit 0

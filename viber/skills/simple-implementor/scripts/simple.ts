@@ -102,8 +102,9 @@
  *                           agent is handed the whole plan.
  *            phase        : where the run writes, chosen on `start`, kept in
  *                           state.json. No `Phases:` line: a new change,
- *                           docs/<specifications>/<stamp>_<slug>/ (<stamp> the
+ *                           docs/<specifications>/<year>/<stamp>_<slug>/ (<stamp> the
  *                           local time to the second as `YYYY-MM-DD-HH-MM-SS`,
+ *                           <year> its first four digits,
  *                           <slug> the first four words of stage 1's goal,
  *                           lowercased, diacritics folded to ASCII, joined by
  *                           `-`, `change` with none), phase directory `P1/`;
@@ -203,7 +204,7 @@
  *                      optional `outdated` (see outdated), the optional
  *                      `findings` (see register), the optional
  *                      `checks` and the `ruling` of an `outdated` entry (see
- *                      settle).
+ *                      settle), the optional `tidy` (see years).
  *            <root>/<change>/prototype.html : the mockup of the change (see
  *                      mockup), written on `start`.
  *            <dir>/stages/stage<n>.md : the cut of a stage (see cut).
@@ -555,6 +556,8 @@
  *                `WRITTEN`, `NONE` and `STOPPED`);
  *                `- extension <name> | stopped by the user` (`STOPPED`, see
  *                stopped);
+ *              `Moved to the directory of their year: <n> changes.` when the
+ *              close moved some (see years);
  *              the commits' lines, one for each commit block sent, in
  *              order: `<subject> committed: <short sha>.` when HEAD moved
  *              between its block and its return, `<subject> not committed.`
@@ -893,10 +896,23 @@
  *                       the outcome, the mockup, the
  *                       understanding when it differs from HEAD, then the phases
  *                       file, one the end created too, when it differs from
- *                       HEAD and is none of `before`. A path holding
+ *                       HEAD and is none of `before`, then the changes of
+ *                       years. A path holding
  *                       a blank, a comma or an apostrophe is in none: the
  *                       commit skill cannot read it in a list. The script never reads what the skill
  *                       returned: a commit is made when HEAD moved.
+ *              years  : on the finalizer's return each finished change that
+ *                       lies in docs/<specifications>/ itself is moved to its
+ *                       <year>/ and named by its new path in the tracked .md
+ *                       files below docs/ that do not differ from HEAD, bar one
+ *                       whose path the commit skill cannot read:
+ *                       viber/scripts/lib/spec-years.ts says which are. The
+ *                       commit then names docs/<specifications> in place of
+ *                       every path below it, so none is moved while a file
+ *                       there differs from HEAD that the commit would not take:
+ *                       a later build does it. `tidy` holds the moves and the
+ *                       files, saved before the first one: the same return
+ *                       taken again after an interruption finishes them.
  *   stderr : one line naming the cause when the exit is 2, the usage on a call
  *            that matches no form.
  *   exit   : 0 with blocks on stdout; 2 on bad usage, a bad session id, an

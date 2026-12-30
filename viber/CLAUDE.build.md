@@ -50,7 +50,7 @@ A rule named below as standing in `task-coder`, `simple-coder`, `task-reviewer`,
 
 - Its scope sentence ("the full suite is left to CI"): `scripts/lib/final-test-run.ts`, `plan-writer`, `plan-reviewer`, `task-coder`, `task-reviewer`, `intent/references/parts.md`.
 - `TEST_RUN_GOAL`: copied literally in the header of `simple.ts`; what the run is: `prompts/simple-coder/final.md`, `run-checks.md`.
-- With the runner installed it also runs all checks, on the whole repository, whatever `build.checks` says: `CHECKS_COMMAND` (`final-test-run.ts`), `build-close.ts`, `final-tester`, `simple-coder`, `viber-checks.yml`.
+- With the runner installed it also runs all checks, on the whole repository, whatever `build.checks` says: `CHECKS_COMMAND` (`final-test-run.ts`), `build-close.ts`, `final-tester`, `simple-coder`, `viber-checks-action.yml`.
 - The test name of a violation, `check <id> in <path>`: `final-tester`, `simple-coder`, `isOutdated` (`scripts/lib/checks.ts`), header. Per file, so judging one old does not hide a new one elsewhere.
 - Lint: the command of item 7 of `claude-md-root.md`, read by the agent from the root, so no script adds it to `commands:`. Its rule, and the name `lint <rule> in <path>`: `final-tester`, `task-coder`, `simple-coder`, headers of `build.ts` and `simple.ts`. No `:` in that name: `build-close.ts` cuts it there.
 - Labels `report:`, `commands:` (`run:`, `expect:` lines), `changes:`: `final-tester`, `build-close.ts`, header.

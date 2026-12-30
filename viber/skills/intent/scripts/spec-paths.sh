@@ -28,7 +28,9 @@
 #              with <mockup> only: another mockup replaces the file, the file
 #              itself given as <mockup> stays as it is. mockupFileOf of
 #              viber/scripts/lib/phase-dir.ts looks for it there.
-#            <phase dir> of a new change: <root>/docs/<specifications>/<change>/P1.
+#            <phase dir> of a new change:
+#            <root>/docs/<specifications>/<year>/<change>/P1, <year> the first
+#            four digits of the stamp (changeDir of viber/scripts/lib/spec-years.ts).
 #   stderr : `spec-paths.sh: the run is still open: <outcome>` while a phase
 #            directory of the change holds work/ (<outcome> its outcome.md);
 #            `spec-paths.sh: cannot read the outcome: <outcome>`.
@@ -88,7 +90,7 @@ else
   fi
   # Stamp down to the second: two changes on one topic never share a directory.
   name="$(date +%Y-%m-%d-%H-%M-%S)_$slug"
-  change_dir="$root/docs/$specifications/$name"
+  change_dir="$root/docs/$specifications/${name%%-*}/$name"
   phase_dir="$change_dir/P1"
 fi
 

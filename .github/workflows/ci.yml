@@ -5,6 +5,8 @@ on:
     paths:
       - "tests/**"
       - "viber/**"
+      - ".claude/checks/**"
+      - ".github/actions/viber-checks/**"
       - ".github/workflows/ci.yml"
 
 permissions:
@@ -22,3 +24,10 @@ jobs:
 
       - name: Run tests
         run: node --test "tests/**/*.test.ts"
+
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/viber-checks

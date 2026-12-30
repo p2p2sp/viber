@@ -44,4 +44,13 @@ describe("e2e find", () => {
     });
     assert.equal(runEntry(ENTRY, ["find"], dir)[0], `HANDOFF=${slashed(dir)}/docs/specs/20260202-b/P10-3/qa.e2e.md`);
   });
+
+  it("orders the changes in a year directory and those beside it by their name, not their path", () => {
+    dir = tempDir(true);
+    const [first, second, third] = ["docs/specs/2026/2026-01-01-00-00-00_a", "docs/specs/2026-02-02-00-00-00_b", "docs/specs/2026/2026-03-03-00-00-00_c"].map((change) => `${change}/P1/qa.e2e.md`);
+    writeFiles(dir, { [first]: "# QA\n", [second]: "# QA\n" });
+    assert.equal(runEntry(ENTRY, ["find"], dir)[0], `HANDOFF=${slashed(dir)}/${second}`);
+    writeFiles(dir, { [third]: "# QA\n" });
+    assert.equal(runEntry(ENTRY, ["find"], dir)[0], `HANDOFF=${slashed(dir)}/${third}`);
+  });
 });

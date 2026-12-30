@@ -43,6 +43,14 @@ describe("nextPhaseDir", () => {
     });
   });
 
+  it("a change in the directory of its year, of either layout, is the change", () => {
+    const change = "/r/docs/specs/2026/2026-01-01-00-00-00_a";
+    for (const outcome of [`${change}/P1/outcome.md`, `${change}/outcome.md`]) {
+      const next = nextPhaseDir(outcome, memFs({ [outcome]: "o", [`${change}/phases.md`]: PHASES }));
+      assert.deepEqual(next.kind === "dir" && [next.change, next.dir], [change, "P2"]);
+    }
+  });
+
   it("a phase directory already taken: the lowest free attempt from 2", () => {
     const fs = memFs({ [OUTCOME]: "o", [`${CHANGE}/phases.md`]: PHASES, [`${CHANGE}/P2/spec.md`]: "s", [`${CHANGE}/P2-3/spec.md`]: "s" });
     const next = nextPhaseDir(OUTCOME, fs);

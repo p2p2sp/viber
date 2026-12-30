@@ -103,6 +103,14 @@ describe("start and the record id", () => {
     assert.deepEqual(Object.keys(JSON.parse(fs.readText(STATE) ?? "null")).sort(), ["base", "before", "close", "started", "tasks"]);
   });
 
+  it("a resumed start with an open task begins the close anew and keeps the moves an interrupted end saved", () => {
+    const tidy = { moves: [{ from: "docs/specs/2026-01-01-00-00-00_a", to: "docs/specs/2026/2026-01-01-00-00-00_a" }], files: [] };
+    const state = { base: "base000", before: [], tasks: {}, close: { step: "finalize", open: [], seq: 7, round: 0, overruns: { memory: 0, rules: 0 }, ext: 0, tests: "not run", partial: true, found: [], left: [], notes: [], tidy, end: [] } };
+    const { fs } = started(["plan.md", "start", "s1"], { [STATE]: JSON.stringify(state) });
+    const { close } = JSON.parse(fs.readText(STATE) ?? "null");
+    assert.deepEqual([close.step, close.seq, close.partial, close.tidy], ["tasks", 7, false, tidy]);
+  });
+
   it("R4: a resumed start in another session removes the record of the kept id and counts only the new one", () => {
     const { fs, result } = started(["plan.md", "start", "s2"], { [KEPT]: JSON.stringify({ record: "s1" }), [recordOf("s1")]: `${OWNED}/r/a.ts\n` });
     assert.equal(result.exit, 0);

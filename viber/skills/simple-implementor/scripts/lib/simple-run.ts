@@ -9,6 +9,7 @@ import { classesIn, MAX_NEW_CHECKS, recurrencesIn, REGISTER, withClasses, withFi
 import { blocksOf, headingsOf, MOCKUP, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { aside, givePrompts, printed, refuse, said, type Block, type Result } from "../../../../scripts/lib/build-call.ts";
 import { closeRecord, isAbsolutePath, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
+import { applyTidy, changeDir, planTidy, tidyLines } from "../../../../scripts/lib/spec-years.ts";
 import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../spec-implementor/scripts/lib/build-close.ts";
@@ -284,9 +285,12 @@ export function renderOutcome(name: string, text: string, stages: Stage[], done:
   return `${out.join("\n")}\n`;
 }
 
+/** The name of the directory under docs/ holding the changes. */
+const specsOf = (ctx: Ctx): string => directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications;
+
 /** The run's phase directory, repo-relative, chosen on `start`; for a state saved without it, `P1` of a change named now. */
 const phaseDirOfRun = (ctx: Ctx): string =>
-  ctx.state.phaseDir ?? `docs/${directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications}/${changeName(ctx.stages[0].goal, ctx.now())}/P1`;
+  ctx.state.phaseDir ?? `${changeDir(specsOf(ctx), changeName(ctx.stages[0].goal, ctx.now()))}/P1`;
 
 /** Writes the outcome into the run's phase directory, once a run: before the first extension sent, which reads it, else on entering the finalize step. */
 function writeOutcome(ctx: Ctx): void {
@@ -464,7 +468,7 @@ function finish(ctx: Ctx): void {
   // A run closed in full with no phase left: the hint of the branch, after every other line (a file left uncommitted holds nothing back).
   const issue = hintIssueOf(ctx.text);
   const hint = state.failed === undefined && state.next !== true ? hintLines(ctx.fs.readText(configPath(ctx.root)), ctx.git.branch(ctx.root), issue === null ? [] : [issue]) : [];
-  state.end = [...buildTimeLine(state.started, ctx.now()), ...(state.failed ?? []), ...summary(ctx), ...made, ...left, ...next, ...hint];
+  state.end = [...buildTimeLine(state.started, ctx.now()), ...(state.failed ?? []), ...summary(ctx), ...tidyLines(state.tidy), ...made, ...left, ...next, ...hint];
   state.step = "end";
   state.open = "";
 }
@@ -840,6 +844,9 @@ const CHECKS_STOP = `${CHECKS_NOTE}stopped by the user`;
 
 const SUBJECT = { tests: TESTS_COMMIT, fix: "The fix of the findings is", commit: "The writers' files are" };
 
+/** Writes the state for the next call; false when it could not be written. */
+const saveState = (ctx: Ctx): boolean => ctx.fs.writeText(`${ctx.dir}/state.json`, `${JSON.stringify(ctx.state, null, 2)}\n`);
+
 /** Asks the commit skill for the commit of the step in flight, the paths as the skill's arguments. */
 function sendCommit(ctx: Ctx, paths: string[]): void {
   const { state } = ctx;
@@ -862,16 +869,42 @@ function commitStep(ctx: Ctx): void {
   else sendCommit(ctx, paths);
 }
 
-/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work and the register, and of the outcome with the mockup and intent.md. No such file: the end. */
+/**
+ * Moves the finished changes to the directory of their year (spec-years.ts) and returns the commit's paths with them:
+ * docs/<specifications> as one path, since the commit skill copies the list word for word, so nothing is moved while a
+ * file below it differs from HEAD that `written`, the paths of this commit, does not name. The next build moves them then.
+ */
+function tidy(ctx: Ctx, written: string[], dirty: string[]): string[] {
+  const { state } = ctx;
+  const specs = specsOf(ctx);
+  const top = `docs/${specs}`;
+  if (state.tidy === undefined) {
+    if (!listable(top) || dirty.some((path) => path.startsWith(`${top}/`) && !written.includes(path))) return written;
+    const plan = planTidy(ctx.root, specs, phaseDirOfRun(ctx), ctx.files(), ctx);
+    if (plan.moves.length === 0) return written;
+    state.tidy = { ...plan, files: plan.files.filter((path) => path.startsWith(`${top}/`) || listable(path)) };
+    // Saved with the finalizer's return still awaited: taken again after an interruption, it comes back here.
+    if (!saveState(ctx)) {
+      delete state.tidy;
+      return written;
+    }
+  }
+  state.tidy = applyTidy(ctx.root, state.tidy, ctx);
+  if (state.tidy.moves.length === 0) return written;
+  return [...new Set([...written, ...state.tidy.files].filter((path) => !path.startsWith(`${top}/`))), top];
+}
+
+/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work and the register, of the outcome with the mockup and intent.md, and of the changes moved to the directory of their year. No such file: the end. */
 function commitWriters(ctx: Ctx): void {
-  ctx.state.step = "commit";
   const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
   const outcome = outcomeFiles(ctx, dirty);
   const extended = ctx.state.written.filter((path) => dirty.includes(path));
   const settled = (ctx.state.checks?.accepted ?? []).filter((path) => dirty.includes(path));
   const written = [...new Set([...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...settled, ...extended, ...outcome])].filter(listable);
-  if (written.length === 0) finish(ctx);
-  else sendCommit(ctx, written);
+  const paths = tidy(ctx, written, dirty);
+  ctx.state.step = "commit";
+  if (paths.length === 0) finish(ctx);
+  else sendCommit(ctx, paths);
 }
 
 /** The commit skill's return, whatever it says: the commit is made when HEAD moved. Then the step after the one it closes, or the end. */
@@ -1142,7 +1175,7 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   }
 
   givePrompts(ctx.out, `${dir}/prompts`, root, fs);
-  if (!fs.writeText(place.stateFile, `${JSON.stringify(state, null, 2)}\n`)) return refuse(`simple.sh: cannot write ${place.stateFile}`);
+  if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${place.stateFile}`);
   if (state.step === "end") return said(["END", ...state.end]);
   return printed(ctx.out, listOf(state, stages, rules, settlesChecks(ctx), extended).filter((line) => !before.includes(line)));
 }

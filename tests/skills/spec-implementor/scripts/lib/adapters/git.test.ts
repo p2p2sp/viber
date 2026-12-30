@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { gitCommand } from "../../../../../../viber/skills/spec-implementor/scripts/lib/adapters/git.ts";
 import { lostLines } from "../../../../../../viber/skills/spec-implementor/scripts/lib/build-tasks.ts";
@@ -45,6 +46,18 @@ describe("a deletion already staged", () => {
     assert.equal(gitCommand.commit(dir, "move", ["old.ts", "new.ts"]).kind, "done");
     assert.equal(git("ls-tree", "--name-only", "HEAD"), "new.ts\nother.ts\n");
     assert.equal(git("status", "--porcelain"), "");
+  });
+
+  it("of a directory moved on disk is in the commit with its new place, though the paths fill more than one command line", () => {
+    const paths = Array.from({ length: 400 }, (_, i) => `docs/specs/${"x".repeat(80)}${i}`);
+    writeFiles(dir, Object.fromEntries(paths.map((path) => [`${path}/a.md`, path])));
+    commitAll(dir);
+    const moved = paths.map((path) => path.replace("specs/", "specs/2026/"));
+    fs.mkdirSync(`${dir}/docs/specs/2026`);
+    for (const [i, path] of paths.entries()) fs.renameSync(`${dir}/${path}`, `${dir}/${moved[i]}`);
+    assert.equal(gitCommand.commit(dir, "move", [...paths, ...moved]).kind, "done");
+    assert.equal(git("status", "--porcelain"), "");
+    assert.equal(git("ls-files", "docs/specs/2026").trim().split("\n").length, 400);
   });
 
   it("of git rm alone is committed, and what else changed stays out", () => {

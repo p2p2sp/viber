@@ -137,7 +137,7 @@ function begin(ctx: Ctx, run: Named, at: string): Result | null {
   const allDone = ctx.tasks.every((task) => tasks[String(task.num)].state === "done");
   // A close resumed mid-way re-enters its step; a fix step goes back to the check that writes its fix file.
   const step = ctx.state.close.step === "final-fix" ? "final-review" : ctx.state.close.step === "test-fix" ? "tests" : ctx.state.close.step;
-  ctx.state.close = allDone ? { ...ctx.state.close, step, open: [] } : freshClose(ctx.state.close.seq);
+  ctx.state.close = allDone ? { ...ctx.state.close, step, open: [] } : { ...freshClose(ctx.state.close.seq), ...(ctx.state.close.tidy === undefined ? {} : { tidy: ctx.state.close.tidy }) };
 
   for (const dir of ["tasks", "diff", "review", "fix", "blocked"]) ctx.fs.remove(`${work}/${dir}`);
   const cut = run.old ? readSpec(run.sourceText, true) : readSpec(run.landed);

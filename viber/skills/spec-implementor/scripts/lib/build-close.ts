@@ -4,7 +4,8 @@
  * rules and the QA scenarios together, the checks reported as outdated, the
  * register of recurring problems and the checks of those that recur, the host's
  * extensions, the summary, then the end, one step after the other. The close
- * first commits what the tasks left in the tree; the end strips every run of its work files and commits its phase directory where it lies, a run with a held or skipped task too.
+ * first commits what the tasks left in the tree; the end strips every run of its work files and commits its phase directory where it lies, a run with a held or skipped task too,
+ * with the finished changes of before the year directories, which it moves there (spec-years.ts).
  */
 
 import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isOutdated, isProven, keptCheckFile, keptSentences, outdatedSentences, restoreSentences, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
@@ -13,7 +14,8 @@ import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-t
 import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, MEMORY as MEMORY_SUBJECT, QA, RULES as RULES_SUBJECT } from "../../../../scripts/lib/step-subjects.ts";
 import { firstUnbuilt, headingsOf, phaseDirOf, phasesFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { isReportedOnly, problemLine, supplementaryPhase, withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
-import { configPath, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
+import { applyTidy, planTidy, tidyLines, tidyPaths, type Tidy } from "../../../../scripts/lib/spec-years.ts";
+import { configPath, directoriesOf, extensionSteps, qaOn, rulesOn } from "./build-config.ts";
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
@@ -313,11 +315,26 @@ function leftLines(left: Problem[], phases: string | null): string[] {
 }
 
 /**
+ * Moves the finished changes to the directory of their year (spec-years.ts) and returns what was done. The plan is saved
+ * before the first move, with the step `finalize`: a call killed here ends the run again, a saved `end` would not.
+ */
+function tidy(ctx: Ctx): Tidy {
+  const close = ctx.state.close;
+  const specs = directoriesOf(ctx.fs.readText(configPath(ctx.root))).specifications;
+  const plan = close.tidy ?? planTidy(ctx.root, specs, rel(ctx, ctx.specDir), ctx.files(), ctx);
+  if (plan.moves.length === 0) return plan;
+  close.tidy = plan;
+  const saved = ctx.fs.writeText(`${ctx.work}/state.json`, `${JSON.stringify({ ...ctx.state, close: { ...close, step: "finalize" } }, null, 2)}\n`);
+  return saved ? applyTidy(ctx.root, plan, ctx) : { moves: [], files: [] };
+}
+
+/**
  * Ends the run and sets the lines under END. Every run inside the repository
  * loses its work files and its .temp/viber/<key>/ directory (the plan as
  * started moves beside `intent.md`, unless its `Spec:` line names a spec), and its phase
- * directory is committed where it lies, with the phases file: no run stays open
- * for a user to resume. A run with every task done, whatever its tests, first
+ * directory is committed where it lies, with the phases file and the finished
+ * changes moved to the directory of their year (tidy): no run stays open for a
+ * user to resume. A run with every task done, whatever its tests, first
  * marks its phase built in the phases file of its change; one with a held or
  * skipped task leaves it unbuilt. Either records what it leaves unresolved there.
  * A phase left or a run not done adds a line saying why and
@@ -348,11 +365,13 @@ function end(ctx: Ctx): void {
   const plan = ctx.spec === `${ctx.work}/plan.md` ? ctx.fs.readText(ctx.spec) : null;
   if (plan !== null) ctx.fs.writeText(`${ctx.specDir}/plan.md`, plan);
   if (inRepo(ctx)) {
+    const tidied = tidy(ctx);
+    close.end.push(...tidyLines(tidied));
     // The work files and the scratch of the planner skill served the run only: the phase directory keeps intent.md and the plan (or the spec), the outcome and the QA scenarios.
     for (const path of [ctx.work, `${ctx.root}/.temp/viber/${ctx.name}`]) ctx.fs.remove(path);
     const shared = [phasesRel(ctx), mockupRel(ctx)].filter((path) => path !== null);
-    const paths = [dir, ...shared.filter((path) => ctx.git.dirty(ctx.root, [path]).length > 0)];
-    if (ctx.git.commit(ctx.root, `chore(viber): close ${runLabel(ctx.specDir)}`, paths).kind === "refused") close.end.push(`Git refused the commit: ${dir} is left uncommitted.`);
+    const paths = [dir, ...shared.filter((path) => ctx.git.dirty(ctx.root, [path]).length > 0), ...tidyPaths(tidied)];
+    if (ctx.git.commit(ctx.root, `chore(viber): close ${runLabel(ctx.specDir)}`, paths).kind === "refused") close.end.push(`Git refused the commit: ${dir} is left uncommitted${tidied.moves.length === 0 ? "" : ", with the changes moved to the directory of their year"}.`);
   }
   close.end.push(...leftLines(phases.left, phases.text), `Outcome: ${dir}/outcome.md`);
   const next = phases.text === null ? "" : nextPhase(phases.text);

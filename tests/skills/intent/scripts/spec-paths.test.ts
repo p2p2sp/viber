@@ -23,8 +23,10 @@ describe("spec-paths.sh, a new change", () => {
     writeFiles(dir, { ".claude/viber.yml": "other:\n  specifications: no\ndirectories:\n  runs: x\n  specifications: 'done'\n", "m.html": "<p>" });
     const { lines, status } = run(["my-change", "--split", "m.html"]);
     assert.equal(status, 0);
-    const name = /\/docs\/done\/(\d{4}(?:-\d\d){5}_my-change)\/P1\/intent\.md$/.exec(lines[1])?.[1];
+    const name = /\/docs\/done\/(\d{4}\/\d{4}(?:-\d\d){5}_my-change)\/P1\/intent\.md$/.exec(lines[1])?.[1];
     assert.ok(name !== undefined, lines[1]);
+    // Changed on purpose: a change lies in the directory of the year of its stamp.
+    assert.equal(name.slice(0, 4), name.slice(5, 9));
     assert.deepEqual(lines, [
       // Changed on purpose: the phases path is printed repo-relative, as the committed Phases line names it.
       `phases: docs/done/${name}/phases.md`,
@@ -39,7 +41,7 @@ describe("spec-paths.sh, a new change", () => {
     dir = tempDir(true);
     writeFiles(dir, { ".claude/viber.yml": "directories:\n  specifications: a/b\n" });
     const { lines } = run(["my-change"]);
-    assert.match(lines[0], /\/docs\/specs\/[^/]+_my-change\/P1\/intent\.md$/);
+    assert.match(lines[0], /\/docs\/specs\/\d{4}\/[^/]+_my-change\/P1\/intent\.md$/);
     assert.equal(lines.length, 1);
   });
 });
@@ -57,6 +59,13 @@ describe("spec-paths.sh --next", () => {
       `phases: ${CHANGE}/phases.md`,
       `intent: ${dir}/${CHANGE}/P2/intent.md`,
     ]);
+  });
+
+  it("a change in the directory of its year stays there", () => {
+    dir = tempDir(true);
+    const change = "docs/specs/2026/2026-01-01-00-00-00_a";
+    writeFiles(dir, { [`${change}/P1/outcome.md`]: "o", [`${change}/phases.md`]: "### P1 - one (built)\n### P2 - two\n" });
+    assert.deepEqual(run(["--next", `${change}/P1/outcome.md`]).lines, [`phases: ${change}/phases.md`, `intent: ${dir}/${change}/P2/intent.md`]);
   });
 
   it("an outcome of the old layout: its directory is the change, its ## Phases section written to phases.md", () => {

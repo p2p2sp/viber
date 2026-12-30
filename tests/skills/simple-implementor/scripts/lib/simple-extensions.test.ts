@@ -12,7 +12,7 @@ import { fakeFs, fakeGit, ROOT } from "../../../../fake-ports.ts";
 
 const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
-const OUTCOME = "docs/specs/2026-11-28-15-04-05_only/P1/outcome.md";
+const OUTCOME = "docs/specs/2026/2026-11-28-15-04-05_only/P1/outcome.md";
 const agent = (name: string): Record<string, string> => ({ [`${ROOT}/.claude/agents/${name}.md`]: "agent\n" });
 
 /** A one-stage run with nothing dirty at start unless `before`; `close` runs it up to the return of the review, which finds nothing to fix and no change, so no writer is sent. */
@@ -154,7 +154,7 @@ describe("runSimple extensions", () => {
     call("finalize.5", "DONE");
     const end = call("commit.6", "DONE");
     const outcome = fs.readText(`${ROOT}/${OUTCOME}`) ?? "";
-    assert.match(fs.readText(`${ROOT}/docs/specs/2026-11-28-15-04-05_only/phases.md`) ?? "", /### P1 - One \(built\)/);
+    assert.match(fs.readText(`${ROOT}/docs/specs/2026/2026-11-28-15-04-05_only/phases.md`) ?? "", /### P1 - One \(built\)/);
     assert.doesNotMatch(outcome, /## Unfinished/);
     assert.doesNotMatch(end, /did not finish/);
     assert.ok(end.trimEnd().endsWith(`Phase P1/P2 is built. Left to build: P2/P2 - Fix what the builds left unresolved. Run:\n/viber:intent ${OUTCOME}`));

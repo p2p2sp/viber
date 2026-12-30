@@ -16,7 +16,7 @@ const DIR = `${ROOT}/.temp/viber/s1/simple`;
 const RULE = ".claude/rules/viber/src.md";
 const RULE_TEXT = '---\npaths:\n  - "src/**"\n---\n\n# Src\n';
 const CHECK_RULE = ".claude/rules/viber/check-no-foo.md";
-const OUTCOME = "docs/specs/2026-11-28-15-04-05_only/P1/outcome.md";
+const OUTCOME = "docs/specs/2026/2026-11-28-15-04-05_only/P1/outcome.md";
 
 /**
  * A one-stage run with `before` dirty at start; `close` returns the review with no finding above nit, so the writers step is
@@ -242,7 +242,7 @@ describe("runSimple writers", () => {
     const sent = call("finalize.7", "DONE").stdout;
     assert.deepEqual(git.restores, []);
     // Changed on purpose: the writers' commit holds the writer's node and the outcome alone: not the coder's untouched one, not the user's.
-    assert.match(sent, /^SKILL: viber:commit \| id: commit\.8\nsrc\/CLAUDE\.md docs\/specs\/2026-11-28-15-04-05_only\/P1\/outcome\.md\n$/);
+    assert.match(sent, /^SKILL: viber:commit \| id: commit\.8\nsrc\/CLAUDE\.md docs\/specs\/2026\/2026-11-28-15-04-05_only\/P1\/outcome\.md\n$/);
     const out = end(sent);
     // Changed on purpose: the writer's FILES named the user's file, so END names it as changed before the run too; it is still never committed.
     assert.match(
@@ -762,5 +762,54 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
       run.call("fix.4", "BLOCKED");
       assert.match(run.call("fix.5", "BLOCKED"), /DISPATCH: viber:check-writer/);
     });
+  });
+});
+
+describe("runSimple, the finished changes of before the year directories", () => {
+  const A = "docs/specs/2026-01-01-00-00-00_a";
+  const NEW = "docs/specs/2026/2026-01-01-00-00-00_a";
+  const LINE = "Moved to the directory of their year: 1 changes.";
+  const files = { [`${A}/P1/outcome.md`]: `Phases: ${A}/phases.md\n`, "docs/adr/1.md": `${A}\n`, "docs/adr/a b.md": `${A}\n` };
+  const disk = Object.fromEntries(Object.entries(files).map(([path, text]) => [`${ROOT}/${path}`, text]));
+
+  /** A run up to its finalizer; the outcome it wrote differs from HEAD. */
+  function finalizing(before: string[] = []) {
+    const ran = run({ files: Object.keys(files), disk, before });
+    const id = /id: (finalize\.\d+)/.exec(ran.close())![1];
+    ran.git.dirtyPaths.push(OUTCOME);
+    return { ...ran, id };
+  }
+
+  it("move into the last commit as the one path docs/<specifications>, with the files outside it that name them; one the commit skill cannot take stays", () => {
+    const { fs, git, call, end, id } = finalizing();
+    const out = call(id, "DONE").stdout;
+    assert.match(out, /^SKILL: viber:commit \| id: commit\.\d+\ndocs\/adr\/1\.md docs\/specs\n$/);
+    assert.equal(fs.readText(`${ROOT}/${NEW}/P1/outcome.md`), `Phases: ${NEW}/phases.md\n`);
+    assert.equal(fs.readText(`${ROOT}/docs/adr/1.md`), `${NEW}\n`);
+    assert.equal(fs.readText(`${ROOT}/docs/adr/a b.md`), `${A}\n`);
+    git.dirtyPaths = [];
+    assert.ok(end(out).split("\n").includes(LINE));
+  });
+
+  it("stay while a file of nobody's lies uncommitted below docs/<specifications>", () => {
+    const { fs, call, end, id } = finalizing(["docs/specs/mine.md"]);
+    const out = call(id, "DONE").stdout;
+    assert.match(out, new RegExp(`\\n${OUTCOME}\\n$`));
+    assert.ok(fs.exists(`${ROOT}/${A}`));
+    assert.ok(!end(out).includes(LINE));
+  });
+
+  it("a call killed after the first move: the finalizer's return taken again finishes them", () => {
+    const { fs, git, call, id } = finalizing();
+    const move = fs.move;
+    fs.move = (from, to) => {
+      move(from, to);
+      throw new Error("killed");
+    };
+    assert.throws(() => call(id, "DONE"), /killed/);
+    fs.move = move;
+    git.dirtyPaths.push(`${A}/P1/outcome.md`, `${NEW}/P1/outcome.md`);
+    assert.match(call(id, "DONE").stdout, /\ndocs\/adr\/1\.md docs\/specs\n$/);
+    assert.equal(fs.readText(`${ROOT}/${NEW}/P1/outcome.md`), `Phases: ${NEW}/phases.md\n`);
   });
 });

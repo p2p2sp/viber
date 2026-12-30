@@ -14,6 +14,7 @@ import { blocksOf, mockupFileOf, phaseDirOf } from "../../../../scripts/lib/phas
 import type { Block } from "../../../../scripts/lib/build-call.ts";
 import type { Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
+import { tidyPaths, type Tidy } from "../../../../scripts/lib/spec-years.ts";
 import { checksOn, configPath } from "./build-config.ts";
 import type { Committed, Fs, Gh, Git, Runner } from "./ports.ts";
 
@@ -91,6 +92,8 @@ export interface Close {
   problems?: Problem[];
   /** The number of the run's phase in its phases file, kept on entering `finalize`: an end run again after an interruption marks no other. Null: none. Absent: not entered yet, or a state saved before it. */
   phase?: number | null;
+  /** The changes the end moves to the directory of their year and the files it corrects for that, saved before the first move: an end run again after an interruption finishes them. Kept over a resumed `start`. Absent: nothing to move, the end not reached, or a state saved before it. */
+  tidy?: Tidy;
   /** The lines under END. */
   end: string[];
 }
@@ -211,8 +214,8 @@ export const phasesRel = (ctx: Ctx): string | null => (ctx.phases == null ? null
 /** The repo-relative path of the mockup of the run's change when there is one in the repository; null with none. */
 export const mockupRel = (ctx: Ctx): string | null => (ctx.fs.exists(mockupFileOf(ctx.specDir)) ? relativeTo(ctx.root, mockupFileOf(ctx.specDir)) : null);
 
-/** True for a path the build answers for itself, never a file of the run's agents: one under the run directory, its phases file, or the mockup of its change. */
-export const buildOwn = (ctx: Ctx, path: string): boolean => path.startsWith(`${rel(ctx, ctx.specDir)}/`) || path === phasesRel(ctx) || path === rel(ctx, mockupFileOf(ctx.specDir));
+/** True for a path the build answers for itself, never a file of the run's agents: one under the run directory, its phases file, the mockup of its change, or one an interrupted end moved or corrected (`close.tidy`). */
+export const buildOwn = (ctx: Ctx, path: string): boolean => path.startsWith(`${rel(ctx, ctx.specDir)}/`) || path === phasesRel(ctx) || path === rel(ctx, mockupFileOf(ctx.specDir)) || (ctx.state.close.tidy !== undefined && tidyPaths(ctx.state.close.tidy).some((own) => path === own || path.startsWith(`${own}/`)));
 
 /** True when the run directory lies in the repository: only then is it committed, and cleaned and committed at the close. */
 export const inRepo = (ctx: Ctx): boolean => relativeTo(ctx.root, ctx.specDir) !== null;

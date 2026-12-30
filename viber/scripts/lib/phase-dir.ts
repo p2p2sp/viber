@@ -1,6 +1,8 @@
 /*
  * phase-dir.ts - the phase directories of a change: a change lives in
- * docs/<specifications>/<stamp>_<slug>/, each phase in a subdirectory `P<n>/`,
+ * docs/<specifications>/<year>/<stamp>_<slug>/ (spec-years.ts; one of before
+ * the year directories in docs/<specifications>/ itself until a build closes),
+ * each phase in a subdirectory `P<n>/`,
  * a later attempt of the same phase in `P<n>-<k>/` (k >= 2), `phases.md` of a
  * split change and `prototype.html`, the one mockup of all its phases, beside
  * them. The choice of the next phase's directory, read by
@@ -40,7 +42,7 @@ const HEADING_RE = /^### P([1-9]\d*) - \S/;
 /** The end of the heading of a phase built. */
 export const BUILT = " (built)";
 /** The name of a change directory: `<stamp>_<slug>`. */
-const CHANGE_RE = /^\d{4}(?:-\d{2}){5}_/;
+export const CHANGE_RE = /^\d{4}(?:-\d{2}){5}_/;
 
 /** The phase and attempt of a phase directory's name (attempt 1 for `P<n>`); null for any other name. */
 export function phaseDirOf(name: string): { phase: number; attempt: number } | null {

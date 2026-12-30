@@ -3,7 +3,7 @@
 # reset-file.sh - writes files setup owns in the host project from their bundled
 # templates, an existing one saved first. The setup skill runs it only on the
 # user's choice: `reset` or `replace` for a file bootstrap.sh found differing
-# from its template, `install` for the runner of the checks and its workflow,
+# from its template, `install` for the runner of the checks and its action,
 # not there yet. settings.json is not its file: merge-settings.sh --reset owns
 # that one.
 #
@@ -12,8 +12,8 @@
 #            templates/viber.yml), ".gitignore" (<root>/.gitignore, from
 #            templates/gitignore.txt), "run.test.mts"
 #            (<root>/.claude/checks/run.test.mts, from templates/run.test.mts)
-#            and "viber-checks.yml" (<root>/.github/workflows/viber-checks.yml,
-#            from templates/viber-checks.yml). Written in the order given; the
+#            and "viber-checks" (<root>/.github/actions/viber-checks/action.yml,
+#            from templates/viber-checks-action.yml). Written in the order given; the
 #            first that fails ends the run, those after it untouched.
 #   cwd    : any directory inside the host project - the repository root is
 #            resolved here, the cwd itself outside a repository.
@@ -28,6 +28,8 @@
 #              <name>: backup failed - left untouched (<message>)
 #              <name>: template missing at <path> - skipped
 #              <name>: write failed (cannot write <path>)
+#            and, last, after a run that created viber-checks, the `CI:` block of
+#            checks-ci.sh: what the user has to do in their CI.
 #   exit   : 0 every file reset or created; 1 a template is missing or an
 #            argument is wrong (nothing is written on a wrong one); 2 a backup or a write
 #            failed.
@@ -56,16 +58,16 @@ locate() {
       template="$here/../templates/run.test.mts"
       target="$root/.claude/checks/run.test.mts"
       ;;
-    viber-checks.yml)
-      template="$here/../templates/viber-checks.yml"
-      target="$root/.github/workflows/viber-checks.yml"
+    viber-checks)
+      template="$here/../templates/viber-checks-action.yml"
+      target="$root/.github/actions/viber-checks/action.yml"
       ;;
     *) return 1 ;;
   esac
 }
 
 usage() {
-  echo "usage: reset-file.sh viber.yml|.gitignore|run.test.mts|viber-checks.yml ..." >&2
+  echo "usage: reset-file.sh viber.yml|.gitignore|run.test.mts|viber-checks ..." >&2
   exit 1
 }
 
@@ -74,6 +76,7 @@ for name in "$@"; do
   locate "$name" || usage
 done
 
+created_action=0
 for name in "$@"; do
   locate "$name"
 
@@ -98,6 +101,7 @@ for name in "$@"; do
       echo "$name: reset from template$note"
     else
       echo "$name: created from template"
+      if [ "$name" = viber-checks ]; then created_action=1; fi
     fi
   else
     rm -f "$target.tmp" 2>/dev/null
@@ -105,4 +109,8 @@ for name in "$@"; do
     exit 2
   fi
 done
+if [ "$created_action" = 1 ]; then
+  . "$here/checks-ci.sh"
+  checks_ci "$root"
+fi
 exit 0

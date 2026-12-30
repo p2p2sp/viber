@@ -6,6 +6,7 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { pathChunks } from "../../../../commit/scripts/lib/adapters/path-chunks.ts";
 import type { Committed, Git } from "../ports.ts";
 
 const COMMIT_ENTRY = `${import.meta.dirname}/../../build-commit.ts`;
@@ -31,8 +32,10 @@ const holding = (paths: string[], files: string[]): string[] => paths.filter((pa
  */
 function stageable(root: string, paths: string[]): { add: string[]; keep: string[] } {
   if (paths.length === 0) return { add: [], keep: [] };
-  const known = [...listed(git(root, ["ls-files", "-z", "--", ...paths]).out), ...listed(git(root, ["ls-files", "-z", "--others", "--exclude-standard", "--", ...paths]).out)];
-  const head = listed(git(root, ["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", ...paths]).out);
+  // The close of a build may hand over the old and new place of every change: more than one command line holds on Windows.
+  const names = (...args: string[]): string[] => pathChunks(paths).flatMap((chunk) => listed(git(root, [...args, "--", ...chunk]).out));
+  const known = [...names("ls-files", "-z"), ...names("ls-files", "-z", "--others", "--exclude-standard")];
+  const head = names("ls-tree", "-r", "-z", "--name-only", "HEAD");
   return { add: holding(paths, known), keep: holding(paths, [...known, ...head]) };
 }
 
@@ -124,7 +127,7 @@ export const gitCommand: Git = {
     if (keep.length === 0) return { kind: "none" };
     const staged = write({ op: "stage", root, paths: add });
     if (staged.exit !== 0) return { kind: "refused", output: staged.output };
-    if (git(root, ["diff", "--cached", "--quiet", "HEAD", "--", ...keep]).exit === 0) return { kind: "none" };
+    if (pathChunks(keep).every((chunk) => git(root, ["diff", "--cached", "--quiet", "HEAD", "--", ...chunk]).exit === 0)) return { kind: "none" };
     const before = gitCommand.head(root);
     const done = write({ op: "commit", root, paths: keep, message });
     if (done.exit !== 0) return { kind: "refused", output: done.output };

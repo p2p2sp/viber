@@ -115,8 +115,10 @@ function find(args: string, cwd: string): string[] {
     const docs = `${root}/docs/${directoriesOf(read(configPath(root))).specifications}`;
     const names = (dir: string): string[] => (fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() ? fs.readdirSync(dir) : []);
     // A change directory opens with its timestamp: the newest change first, then its highest phase, then its last attempt.
+    // It lies in the directory of its year, one of an older layout in `docs` itself.
     handoff = names(docs)
-      .flatMap((change) => names(`${docs}/${change}`).filter((phase) => phaseDirOf(phase) !== null).map((phase) => ({ change, phase, path: `${docs}/${change}/${phase}/qa.e2e.md` })))
+      .flatMap((name) => (/^\d{4}$/.test(name) ? names(`${docs}/${name}`).map((change) => ({ change, dir: `${docs}/${name}/${change}` })) : [{ change: name, dir: `${docs}/${name}` }]))
+      .flatMap(({ change, dir }) => names(dir).filter((phase) => phaseDirOf(phase) !== null).map((phase) => ({ change, phase, path: `${dir}/${phase}/qa.e2e.md` })))
       .filter((at) => fs.existsSync(at.path))
       .sort((a, b) => (a.change === b.change ? comparePhaseDirs(b.phase, a.phase) : a.change < b.change ? 1 : -1))[0]?.path;
   }

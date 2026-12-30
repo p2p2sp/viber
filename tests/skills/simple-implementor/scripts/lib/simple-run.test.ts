@@ -15,9 +15,9 @@ import { fakeFs, fakeGit, ROOT, type FakeFs, type FakeGit } from "../../../../fa
 const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
 const REVIEW = `${ROOT}/.temp/viber/s1/code-review/review.md`;
-const OUTCOME = "docs/specs/2026-11-28-15-04-05_first/P1/outcome.md";
-const PROTO = "docs/specs/2026-11-28-15-04-05_first/prototype.html";
-const PHASES = "docs/specs/2026-11-28-15-04-05_first/phases.md";
+const OUTCOME = "docs/specs/2026/2026-11-28-15-04-05_first/P1/outcome.md";
+const PROTO = "docs/specs/2026/2026-11-28-15-04-05_first/prototype.html";
+const PHASES = "docs/specs/2026/2026-11-28-15-04-05_first/phases.md";
 // Changed on purpose: the goal asks for all checks too, where their runner is installed, and for the lint of the changed files, where the root CLAUDE.md names a command.
 const GOAL = "do the final test run your prompt file sets and repair what the change broke";
 const LEFT_LINE = "Phase P1/P2 is built. Left to build: P2/P2 - Fix what the builds left unresolved. Run:";
@@ -854,7 +854,7 @@ describe("runSimple", () => {
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
     call("review.3", "FOUND", "0 0");
-    assert.equal(state(fs).outcome, "docs/specs/2026-11-28-15-04-05_przeplyw-pelny-zazolc-gesla/P1/outcome.md");
+    assert.equal(state(fs).outcome, "docs/specs/2026/2026-11-28-15-04-05_przeplyw-pelny-zazolc-gesla/P1/outcome.md");
   });
 
   it("a state saved without the lead line: a run closed in full with a phase left does not say the build did not finish", () => {
@@ -1459,7 +1459,7 @@ describe("runSimple, a check reported as outdated", () => {
 });
 
 describe("runSimple, a writer the user stopped", () => {
-  const ONLY = "docs/specs/2026-11-28-15-04-05_only/P1/outcome.md";
+  const ONLY = "docs/specs/2026/2026-11-28-15-04-05_only/P1/outcome.md";
   const RULE = ".claude/rules/viber/src.md";
   const RULE_TEXT = '---\npaths:\n  - "src/**"\n---\n\n# Src\n';
 

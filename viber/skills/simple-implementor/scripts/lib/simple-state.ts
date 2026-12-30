@@ -5,6 +5,7 @@
 
 import type { Outdated } from "../../../../scripts/lib/checks.ts";
 import type { Finding } from "../../../../scripts/lib/findings-register.ts";
+import type { Tidy } from "../../../../scripts/lib/spec-years.ts";
 
 /** The step in flight; `checks` the check-writer on the checks reported as outdated and the findings of the review, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
 export type Step = "stage" | "tests" | "review" | "fix" | "writers" | "checks" | "extensions" | "finalize" | "commit" | "end";
@@ -120,6 +121,8 @@ export interface State {
   findings?: Finding[];
   /** Absent: the check-writer was not sent, or a state saved by an earlier version. */
   checks?: ChecksStep;
+  /** The changes the close moves to the directory of their year and the files it corrects for that, saved before the first move: the finalizer's return taken again after an interruption finishes them. Absent: nothing to move, the close not reached, or a state saved by an earlier version. */
+  tidy?: Tidy;
   /** The lines under END. */
   end: string[];
   /** The time of `start`, ISO 8601. */

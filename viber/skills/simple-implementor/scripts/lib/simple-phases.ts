@@ -1,6 +1,6 @@
 /*
  * simple-phases.ts - where a run of the simple flow writes: the change
- * directory docs/<specifications>/<stamp>_<slug>/, its phase directory `P<n>/`
+ * directory docs/<specifications>/<year>/<stamp>_<slug>/, its phase directory `P<n>/`
  * or `P<n>-<k>/` (viber/scripts/lib/phase-dir.ts) and its phases file
  * `phases.md`, chosen on `start` from the plan's lines. The rule lives in the
  * header of ../simple.ts.
@@ -8,6 +8,7 @@
 
 import { firstUnbuilt, gapsPhase, oldPhases, openRun, phaseDirFor, phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
+import { changeDir } from "../../../../scripts/lib/spec-years.ts";
 import { phasesOf } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { repoPath } from "./simple-commit.ts";
 
@@ -49,7 +50,7 @@ export function phasesBody(text: string): string | null {
 }
 
 /**
- * The place of the run. No `Phases:` line: a new change named by `name` under docs/<specifications>/, phase `P1`, its
+ * The place of the run. No `Phases:` line: a new change named by `name` under docs/<specifications>/<year>/, phase `P1`, its
  * phases file the plan's `## Phases` section when it has one. A `Phases:` line (absolute, or relative to the root): the
  * change is the directory holding that file; refused while a phase directory of it holds `work/`; a missing file is
  * written from the `## Phases` section of the change's own `outcome.md` (the old layout) when it has one; with a
@@ -76,7 +77,7 @@ export function phasePlace(input: PhaseInput, root: string, specifications: stri
   }
   const understanding = own?.path ?? null;
   if (input.phases === null) {
-    const change = own?.change ?? `docs/${specifications}/${name}`;
+    const change = own?.change ?? changeDir(specifications, name);
     const refused = own === null ? null : open(change);
     if (refused !== null) return refused;
     const body = phasesBody(input.text);

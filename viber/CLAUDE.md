@@ -30,7 +30,7 @@
 ## Host checks
 
 - The runner and checks import no plugin file: a host's CI has no plugin.
-- `viber-checks.yml` takes no path filter: on a required status it can block a pull request for good.
+- Setup never edits a host's workflow: it installs the action `viber-checks` and prints the job to add (`checks-ci.sh`). That advice asks for a workflow with no path filter: on a required status it can block a pull request for good.
 
 ## Check hook
 

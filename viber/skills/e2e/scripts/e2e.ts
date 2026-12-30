@@ -21,7 +21,9 @@
  *   find [<arguments>]
  *              The preload, read-only. <arguments> is the skill's argument
  *              string: a phase directory, a qa.e2e.md, or nothing, which takes
- *              the newest docs/<specifications>/<change>/P<n>/qa.e2e.md (`directories`
+ *              the newest docs/<specifications>/<year>/<change>/P<n>/qa.e2e.md
+ *              or, of a change not yet moved to its year,
+ *              docs/<specifications>/<change>/P<n>/qa.e2e.md (`directories`
  *              of .claude/viber.yml): the change with the last name, then its
  *              highest phase `P<n>`, then its highest attempt `P<n>-<k>`. Prints
  *                HANDOFF=<path> | none          none ends the output

@@ -186,7 +186,7 @@
   <text x="64" y="750" class="desc">The plan-writer agent writes the numbered requirements, the decisions and</text>
   <text x="64" y="768" class="desc">the other technical sections, in English; a script checks them.</text>
   <text x="64" y="792" class="desc-s">a gap the interview left comes back to you as a question</text>
-  <text x="64" y="814" class="mono">docs/specs/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/intent.md</text>
+  <text x="64" y="814" class="mono">docs/specs/&lt;year&gt;/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/intent.md</text>
 
   <path d="M340 828 L340 884" class="link l-n" marker-end="url(#ar-n)"/>
   <path d="M340 828 L340 884" class="flow l-n"/>
@@ -323,7 +323,7 @@
   <text x="534" y="1508" class="desc">A task starts once every task it runs after is done.</text>
   <text x="534" y="1530" class="desc-s">up to 5 agents at once · tasks that share a file run in turn, unless each only adds entries to it</text>
   <text x="534" y="1548" class="desc-s">the run's state is committed as it goes: an interrupted build resumes, on any machine</text>
-  <text x="534" y="1570" class="mono">docs/specs/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/work/</text>
+  <text x="534" y="1570" class="mono">docs/specs/&lt;year&gt;/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/work/</text>
 
   <path d="M820 1584 L820 1640" class="link l-b" marker-end="url(#ar-b)"/>
   <path d="M820 1584 L820 1640" class="flow l-b"/>
@@ -495,7 +495,7 @@
   <text x="820" y="2866" class="ok-t" text-anchor="middle">close - the finished run, in one commit</text>
   <text x="820" y="2886" class="desc-s" text-anchor="middle">keeps intent.md, the plan, the outcome, the mockup and the QA documents</text>
   <text x="820" y="2904" class="desc-s" text-anchor="middle">problems left unresolved become a phase of phases.md, for the next /intent</text>
-  <text x="820" y="2926" class="mono" text-anchor="middle">work/ removed · docs/specs/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/ stays</text>
+  <text x="820" y="2926" class="mono" text-anchor="middle">work/ removed · docs/specs/&lt;year&gt;/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/ stays</text>
 
   <!-- ============ E2E ============ -->
   <path d="M1560 2367 L1566 2367 Q1584 2367 1584 2385 L1584 2722" class="link l-n" marker-end="url(#ar-n)"/>
