@@ -63,7 +63,7 @@ Covers: R<n> <requirement text>
 - Scenarios that start from the same state form one group, whatever requirement they cover. Order the groups and their scenarios so that each ID follows the one before, and put a scenario that uses up the prepared state last in its group; one after it that needs the state again names the preparation steps to repeat as its first row.
 - What one scenario alone needs is its first rows, never a group of its own when it shares the rest of a preparation.
 - Write preparation as numbered steps in short, plain sentences: one action each, in the order performed, with the exact value to enter. Never a paragraph, never a state to reach without the steps that reach it.
-- The scenario's title is its unticked checkbox, with no heading and no second checkbox; keep the `---` above it and one blank line between its parts: without that line, Markdown folds the text into the checkbox's label.
+- The scenario's title is its unticked checkbox, with no heading and no second checkbox; keep the `---` above it and one blank line between its parts.
 - Write one row as one action and one outcome a tester can see: a step joining two actions with "and" is two rows. Never write a result nobody can observe as a row.
 - Where the project's own instructions do not give a preparation value, write "settle with the team" in that same language: never a guess, never a placeholder.
 

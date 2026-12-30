@@ -24,7 +24,7 @@ Ask only for a missing argument, before Prepare, and the `ASK:` lines of Root, n
 1. No mode: one `AskUserQuestion`, options `update` and `rewrite`.
 2. No directory: one `AskUserQuestion`, multiSelect, options `.` (the working directory) and up to 3 of its directories; a typed answer names directories separated by spaces.
 
-Never ask for approval before writing, nor for confirmation of `rewrite`: everything it deletes is in HEAD.
+Never ask for approval before writing, nor for confirmation of `rewrite`.
 
 ## Prepare
 

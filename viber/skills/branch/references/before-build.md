@@ -32,7 +32,7 @@ Order the `type:` lines: the type the change fits first, the others after it in 
 Only when `state` printed `unpushed: <n>` with `n` above 0. One call, header `Unpushed`, saying that the base `<branch>` holds `<n>` commits that are not on the remote and that the new branch is cut from the remote base:
 
 - `Push the base`: description `Push <branch>, then create the branch with the commits`.
-- `Create without them`: description `Create the branch from the remote base, the commits stay out of it`. Left out when `state` printed `outcome: not on remote base`: the file would vanish from the tree and the next phase would have nothing to start from; the call then holds the other two options.
+- `Create without them`: description `Create the branch from the remote base, the commits stay out of it`. Left out when `state` printed `outcome: not on remote base`; the call then holds the other two options.
 - `Stay on the current branch`: description `Stay on <branch>`. Nothing is created; the picked path starts on the current branch.
 
 On `Push the base`, run `"<branch.sh>" push-base` as one Bash line before the create. A `pushed:` line: go on to the create. A `STOP:` line: step 7. Never push in any other case.

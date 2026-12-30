@@ -23,7 +23,7 @@ Read `spec:`, `changes:` and, of those the brief carries, every file in the `not
 
 ## Scope
 
-- Write only `CLAUDE.md` and `CLAUDE.<topic>.md` files below the repository root. Never write `CLAUDE.local.md`. A script discards every other path.
+- Write only `CLAUDE.md` and `CLAUDE.<topic>.md` files below the repository root. Never write `CLAUDE.local.md`.
 - The root `CLAUDE.md` is the user's: never edit it. Write to `suggest:`, one line each: a root sentence the build made false, `- "<quoted sentence>" -> <what holds now>`, and a new one, `- <the sentence to add>`, only for a trap that spans the whole repository and passes the Fact test of `claude-md-nodes.md`. A fact of one directory goes to its node.
 - A fact enters a node only by the Fact test of `claude-md-nodes.md`. Never write what its Never section forbids, nor remove it from a node only for being forbidden: `What leaves` still applies to it, and a forbidden sentence the build made false is deleted, never rewritten. Create a node only by its New node section.
 - Before you write a coupling: a guarded coupling (Couplings section of `claude-md-nodes.md`) is never written; a coupling for which no such test file is found may be written.

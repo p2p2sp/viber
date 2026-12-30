@@ -1,6 +1,6 @@
 ## Verification test
 
-- The test stands in the project's own test framework, beside its other tests, and skips itself unless the environment variable `VIBER_VERIFICATION` is set: no other test run executes it.
+- The test stands in the project's own test framework, beside its other tests, and skips itself unless the environment variable `VIBER_VERIFICATION` is set.
 - It prints no secret, token or address of an environment: the last 20 lines of a failing run are posted to an issue, where only the secrets the workflow names are masked.
 - Its definition is the file `.claude/verification/defs/<kind>-<slug>.mts` of `Files`:
 

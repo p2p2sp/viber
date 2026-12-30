@@ -17,7 +17,7 @@ The frontier is every decision whose prerequisites are settled: the questions yo
 - Ask the frontier in rounds of at most 5 questions, in prose, never through `AskUserQuestion`. After each round's answers recompute the frontier: settled decisions unblock the questions that depended on them.
 - Number the questions across the whole interview: each later round (the split round too) continues from the last number asked, never restarting at 1.
 - Give each question your recommended answer. "yes" accepts every recommended answer of the round.
-- Each option is the final text of its decision, since "yes" settles it: every value with its unit and boundaries (a day: from when to when), every group by its members, never an example value.
+- Each option is the final text of its decision: every value with its unit and boundaries (a day: from when to when), every group by its members, never an example value.
 
 Format, at most 3 options a question, `---` between questions:
 ```
@@ -63,7 +63,7 @@ The interview ends when the frontier is empty and the gaps were looked for: ever
 ## Confirmation
 
 - Prototype: shown only when the change touches the UI and no prototype of it exists.
-- Build now: hidden with parts or in an interview started from an `outcome.md` (it marks no phase built).
+- Build now: hidden with parts or in an interview started from an `outcome.md`.
 - The choice covers the current phase only: each later phase takes its own intent run and its own confirmation.
 - A path taken without asking counts as the confirmation.
 

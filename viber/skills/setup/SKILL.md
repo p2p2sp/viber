@@ -13,7 +13,7 @@ model: haiku
 "${CLAUDE_SKILL_DIR}/scripts/bootstrap.sh"
 ```
 
-The lines above are the result. They are idempotent and self-verifying: report them as they stand, never re-check them.
+The lines above are the result. Report them as they stand, never re-check them.
 
 ## Existing files
 

@@ -15,7 +15,7 @@ Read the `draft:`, `intent:`, `code-map:` and `tests-map:` files whole. The code
 - An `R` with sub-items (`R<n>.<k>`): `Covers` names `R<n>`, and the `DoD` clause delivering a sub-item names it as `R<n>.<k>`.
 - The phases file is no work of this plan: no task or clause for a behaviour only that file states.
 - An `R` ending in `[REMOVES - reason: ...]` or in `[CHANGED - was: ...]` is work a task must deliver, never a requirement struck from the plan.
-- No task tells its coder to stage, commit, push or otherwise change git state: the build commits each task's files.
+- No task tells its coder to stage, commit, push or otherwise change git state.
 - An `R` only a git operation can deliver: one `OPEN:` line. On an answer that the user does it outside the build, the `R` stays in the `Covers` of a task whose `DoD` clause only checks the result with read-only git (`status`, `diff`, `log`, `show`); when the operation is not there at build time the coder returns `BLOCKED` and the build holds that task and the ones behind it.
 - An `R`, or the part of one, saying only that the project builds or that the tests of the change are green is delivered by the close of the build only, within the tests of the final test run. The final test run runs the builds of the changed packages and the tests the run touched (Full flow: the `Verify` commands of the tasks; Simple and Direct flows: the test files of `changed:`); the full suite is left to CI. It stays in the `Covers` of the last task with no clause and no `Verify` for it. A narrower condition in that `R` (a named project within a time limit) still needs its clause.
 

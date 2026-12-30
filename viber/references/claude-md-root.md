@@ -2,7 +2,6 @@
 
 ## Principle
 
-- The harness loads the root into every session: every byte is paid each time. No build edits it.
 - A `CLAUDE.md` holds only knowledge that is not directly visible in the repository. Example: an external service that a module inherits and uses, which the code does not record.
 - The project sentence and the command items below are the only exceptions to this principle.
 

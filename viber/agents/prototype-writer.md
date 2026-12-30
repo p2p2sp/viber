@@ -44,7 +44,7 @@ On `create`, and on a `revise` whose remarks touch the surface or a state, read 
 
 ## Tweaks
 
-A file holding one variant carries a tweak panel, so the user settles a choice on the mockup with no new round. Under `mode: three`: none.
+A file holding one variant carries a tweak panel. Under `mode: three`: none.
 
 - A tweak is one choice the brief or a remark left open, between two to four values that each hold up as the final design: a layout, a density, an order, a component's form, an emphasis, a text. Never one for what the brief or a remark settled, nor for a state.
 - On `create` and `narrow` add at most five, where you weighed close options. Each opens on the value you would ship: that value binds the build, the others bind nothing.
@@ -72,11 +72,11 @@ Before writing on a `create` or `revise` round, invoke `impeccable` through Skil
 - `narrow` - rewrite the file to the chosen variant alone: no switcher, no other variant, the chosen label, title and trade-off kept.
 - `settle` - set each tweak to its value in `tweaks:` (one it does not name, and every one on `as opened`, keeps its opening value), then remove the panel with every other value, its CSS and its script, then write the notes block. No panel in the file -> only the notes block.
 
-Keep the basis and each variant's label, title, trade-off and surface in the file (a `<meta>` or a comment), so a later round reads them back instead of guessing.
+Keep the basis and each variant's label, title, trade-off and surface in the file (a `<meta>` or a comment).
 
 ## Notes
 
-On `settle` only: one HTML comment right after `<!DOCTYPE html>`, replacing one already there, in the language of `notes:`. It holds the lines of `notes:` as they stand, each under its label, and the settled tweak values, nothing of your own. Write a `-->` of its text as `->`: it would end the comment. Each label is followed by `- ` lines; leave out a label with nothing under it.
+On `settle` only: one HTML comment right after `<!DOCTYPE html>`, replacing one already there, in the language of `notes:`. It holds the lines of `notes:` as they stand, each under its label, and the settled tweak values, nothing of your own. Write a `-->` of its text as `->`. Each label is followed by `- ` lines; leave out a label with nothing under it.
 
 ```
 <!-- viber:notes

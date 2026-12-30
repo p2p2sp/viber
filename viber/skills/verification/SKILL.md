@@ -44,7 +44,7 @@ Ask in one prose message, then end the turn:
 Read every file of `WORKFLOWS=`, and with `WORKFLOW=present` also `.github/workflows/viber-verification.yml`: take its preparation over where the other workflows still agree with it. From them and the project instructions, `Edit` the draft:
 
 - `runs-on:` -> the runner label of the host's test job.
-- `# {{PREPARE}}` -> the steps the host's tests need before they run (toolchains, dependency install, services), or no line. A Node setup among them only for 22.18 or newer: the runner needs it.
+- `# {{PREPARE}}` -> the steps the host's tests need before they run (toolchains, dependency install, services), or no line. A Node setup among them only for 22.18 or newer.
 - `smoke` or `e2e` in `KINDS=` -> `env:` entries of the last step: the address of the deployed environment and what its tests log in with, each one line `<name the tests read>: ${{ vars.<NAME> }}` or `: ${{ secrets.<NAME> }}`; the runner masks in its issue what such a line sets from a secret.
 
 Keep every other line as written: the install refuses a draft that lost one. Ask in prose for each secret or variable name no file gives: never invent one.

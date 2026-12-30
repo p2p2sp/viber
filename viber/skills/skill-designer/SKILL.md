@@ -13,7 +13,9 @@ Compress every instruction to the extreme: each line is paid on every run. Hold 
 - Write only the delta from what the model, or a competent developer, does unprompted: every extra instruction dilutes the rest. Set the goal and the limits, leave the how to the model.
 - Where a rule would restate what the surrounding code or files show, point to them: "match the comment density and naming of the surrounding code", never "comments one line max".
 - One rule per line, imperative: "Run X", "Never Y". Bullets and sub-points over prose.
-- Rationale: one clause, only where it lets the model handle the unlisted case.
+- Write no why: state the action, its condition and its limit. Cut the reason, the cost, the consequence, and what a script, the caller or a later agent does with the result.
+- Keep a reason, one clause, only when you can name an unlisted case the reader would decide wrong without it.
+- A reason that carries a permission, an exception or a boundary: rewrite it as that rule, never just delete it.
 - Cut hedges ("try to", "if possible", "consider", "you may want"), politeness, narration of how, decision history ("previously", "instead of", "renamed from") and repetition, within and across files. Prose for humans goes to CLAUDE.md or the script's header comment.
 - Every character is a paid token, in a body, a template and a format an agent writes or reads: cut each mark that no reader and no script uses (a checkbox nobody ticks, a decorative label, a repeated marker).
 - Never cut precision: keep the condition, the range (every, only, first, at most N) and the fallback of a rule.
@@ -115,6 +117,7 @@ Apply the Compress, Frontmatter, Body and Progressive disclosure rules, cutting 
 Also remove or fix:
 
 - Contradicting instructions.
+- Every why the Compress rules do not keep: check each clause after a colon, "so", "since" or "because", each one in parentheses, and each sentence that orders nothing.
 - Overconstraint: a rule the surrounding context or the model's judgment already decides. Delete it unless a violation is irreversible or breaks a caller contract.
 - Situation-specific guidance not scoped to its situation.
 - Documentation for tools or patterns no longer used.

@@ -10,7 +10,7 @@ Build the behaviour test-first: the unit and composite tests, one red run, the c
 - A new test that passes on the red run proves nothing: correct it until it fails, or drop it. Keep one only where its clause says a behaviour stays as it is.
 - The red run is logged where the rule above names it. Never delete or rename that log.
 - Green comes from the code: never weaken, skip or delete a test to make it pass.
-- Any other integration test, only where the task has `Tests: integration`, is written after the code, once the unit and composite tests pass, and is never run for red: it proves only that the code works with the real dependency, never a behaviour, so no code is built from it.
+- Any other integration test, only where the task has `Tests: integration`, is written after the code, once the unit and composite tests pass, and is never run for red.
 - Refactor nothing on the way.
 
 ## Seams

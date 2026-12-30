@@ -47,7 +47,7 @@ The project's own linter has a ready rule for it that is off: write no check, no
 
 ## Rule file
 
-Every check stands with its rule file: the check catches a violation, the rule file tells the order before the code is written. In the same step as the check, add its rule file, correct it so that it still matches, or remove it with `rm`. A check kept or refused keeps its rule file as it is. The file `.claude/rules/viber/check-<id>.md`:
+In the same step as the check, add its rule file, correct it so that it still matches, or remove it with `rm`. A check kept or refused keeps its rule file as it is. The file `.claude/rules/viber/check-<id>.md`:
 
 ```
 ---

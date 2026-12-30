@@ -21,7 +21,7 @@ One `viber:rules-editor` per target directory, one `viber:check-writer` for the 
 
 ## Ask
 
-Never ask anything but these two: no approval before writing, no confirmation of `rewrite`, since everything deleted is in HEAD.
+Never ask anything but these two: no approval before writing, no confirmation of `rewrite`.
 
 1. Run `<rules> list`. Each `OWN: <path>` line is a user rule outside `viber/`.
 2. No mode in the arguments: one `AskUserQuestion`, options `update` and `rewrite`.
@@ -42,7 +42,7 @@ Dispatch one `viber:rules-editor` per `BRIEF:` line, all in one message, prompt 
 
 ## Rules into checks
 
-A rule loses text only after its check is proven, so keep this order. On `update` the same writer adds the rule file of each check that lacks one, so a `BRIEF:` can come with no rule to turn.
+Keep this order.
 
 1. Run `<rules> turn <id>`. `DONE`: go to `## Check`.
 2. On `BRIEF: <path>` and `PROMPTS: <file>`: dispatch one `viber:check-writer`, prompt `prompts: <file>` and `brief: <path>`. It returns `STATUS: DONE`.

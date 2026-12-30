@@ -2,7 +2,7 @@
 
 Input: the `STATUS=ready` block of `issue-templates.sh` and `content:`, what fills the title and the body of the issue.
 
-`<root>` is the project root. The body file is written with `Write` to an absolute path under `<root>/.temp/viber/issue-create/` and passed to its script by that same path: a multi-line text never rides a Bash line.
+`<root>` is the project root. The body file is written with `Write` to an absolute path under `<root>/.temp/viber/issue-create/` and passed to its script by that same path.
 
 Result: `ISSUE_URL=<url>` reported, or no issue.
 

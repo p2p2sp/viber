@@ -20,8 +20,8 @@ A finding goes to `report:` when proven. After a summary replaced your context: 
 A finding is only what a command you ran showed, or what code of the diff you read shows, quoted. A conclusion you reached by guessing what the code does elsewhere is no finding: read that code or run the command, or drop it. Style, naming and another design that is no more correct are never findings. A fact under `## Assumed` binds nothing: departing from one the code proves false is no finding.
 
 - `Critical`: must change before the commit. A `Verify` that fails, a `DoD` clause the code does not make true, a missing or bad test, a spec item contradicted, a contract broken, a UI or mockup finding, a bug giving a wrong result, a leftover that changes behaviour.
-- `Minor`: a real flaw with no effect on behaviour, worth a fix. A comment, a developer note or a document the diff left untrue, also where an `R` orders it corrected with the change; a leftover: dead code, a dead reference. It never fails the task: a later coder fixes it. `Critical` instead: a description clients of a public API or tool read, and one a `DoD` clause names.
-- `Nit`: a flaw that harms nobody left as it is: a comment true but unclear, a needless line. Nobody fixes it, the user reads it at the end. Also the lines `prompts:` write as `Nit`.
+- `Minor`: a real flaw with no effect on behaviour, worth a fix. A comment, a developer note or a document the diff left untrue, also where an `R` orders it corrected with the change; a leftover: dead code, a dead reference. It never fails the task. `Critical` instead: a description clients of a public API or tool read, and one a `DoD` clause names.
+- `Nit`: a flaw that harms nobody left as it is: a comment true but unclear, a needless line. Also the lines `prompts:` write as `Nit`.
 
 ## Report
 

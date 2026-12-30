@@ -220,7 +220,7 @@ export function runLintSkill(argv: string[], ports: { fs: Fs }): LintSkillResult
     // A read of a repository the worker was pointed at is correct; only a line naming no such repository warns.
     if (lines.some((line) => MEMORY_READ.test(line) && !FOREIGN_REPO.test(line))) warn(`${file}: names a CLAUDE.md read, the harness injects the worker's own project memory`);
     const shouts = count(SHOUT);
-    if (shouts > 5) warn(`${file}: ${shouts} all-caps directives, replace with a short why`);
+    if (shouts > 5) warn(`${file}: ${shouts} all-caps directives, keep them only for irreversible or contract-breaking rules`);
     const hedges = count(HEDGE);
     if (hedges > 0) warn(`${file}: ${hedges} hedged phrases (try to, if possible, please...), state the rule in the imperative`);
     if (lines.some((line) => NARRATIVE.test(line))) warn(`${file}: caller narrative cue in body, keep routing in description: only`);

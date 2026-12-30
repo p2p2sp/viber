@@ -19,7 +19,7 @@ Read `prompts:` first, whole: the rules of this dispatch, binding as this prompt
 - `BLOCKED` only when the goal cannot be delivered at all, or as `prompts:` say, never for a choice: `REASON:` is what makes it impossible and what you tried.
 - `blocked:` names a file: read it first when it exists: the reason of an earlier try, yours to settle by the rules above. On `BLOCKED`, append your reason to it. An `earlier:` line holds such a reason too.
 - Out of scope: every change the goal does not need.
-- Comments are liabilities: the code must explain itself, tests prove how it works. Write one only for a why the code cannot show.
+- Write a comment only for a why the code cannot show.
 - Git is read-only: `status`, `diff`, `log`, `show`. Never stage, commit, stash, restore or checkout.
 - `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `rm`): one it does not name may stay out of the commit.
 

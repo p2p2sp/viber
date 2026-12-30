@@ -16,7 +16,7 @@ Read `spec:` and `changes:`. `changes:` holds one `<status><tab><path>` line per
 
 ## Scope
 
-- Write only files under `.claude/rules/viber/` and the `rules notes:` file. A script leaves out every other path.
+- Write only files under `.claude/rules/viber/` and the `rules notes:` file.
 - Never write, change, empty or remove a `.claude/rules/viber/check-<id>.md`, even when the build made it false.
 - Never add a file or a line to any rule.
 - Never judge whether a rule should exist.

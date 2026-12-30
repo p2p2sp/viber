@@ -19,7 +19,7 @@
  *                           the state an earlier build of the session kept.
  *            <record-id>  : the session's own id (`${CLAUDE_SESSION_ID}`), the
  *                           same letters: it keys the record of the files the
- *                           agents wrote (../../../scripts/lib/session-record.ts),
+ *                           session and its agents wrote (../../../scripts/lib/session-record.ts),
  *                           which the PostToolUse hook on Edit, Write and
  *                           NotebookEdit appends to. `start` begins it anew,
  *                           every `END` closes it.
@@ -54,7 +54,8 @@
  *                           when the plan names none.
  *            OUTDATED | <check id> | <reason> : one argument a report, after
  *                           <FILES> (empty when no path is reported): each
- *                           `OUTDATED` line of a coder return of the build, a
+ *                           `OUTDATED` line of the build, a coder return's or
+ *                           the session's own for a stage it built itself, a
  *                           check the ordered change breaks on purpose. The
  *                           coder of this flow has no `report:` file, so the line
  *                           comes in its return and the caller hands it over,
@@ -68,7 +69,8 @@
  *                           any other argument is ignored. Never one mentioned
  *                           only as context.
  *            <FILES>      : the `FILES:` values of every coder return of the
- *                           build, paths separated by commas; `\` is turned to
+ *                           build and the files the session changed building a
+ *                           stage itself, paths separated by commas; `\` is turned to
  *                           `/`, a leading `./` is cut, an absolute path below
  *                           the root is made repo-relative (a drive in any
  *                           case, a Git Bash `/<letter>/` path too), a path
@@ -120,7 +122,8 @@
  *            and after either, a blank line between, `DISPATCH:
  *            viber:simple-coder` with the first lines of the final coder's prompt:
  *            `prompts:`, `goal:`, `findings:` (not after `SKIPPED`), `before:`
- *            (<dir>/state.json) and `logs:` (<dir>/logs/final); the caller adds `changed:`, `decisions:`,
+ *            (<dir>/state.json) and `logs:` (<dir>/logs/final): the order of the final step, the session's
+ *            own when it built every stage itself; dispatching, the caller adds `changed:`, `decisions:`,
  *            `outdated:` and, with `findings:` on a build started with MOCKUP
  *            (its prompts then hold the rules of the mockup), `mockup:`.
  *            The line of the review: the level `low`, the changed files, the path of the

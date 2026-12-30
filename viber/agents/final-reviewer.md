@@ -25,7 +25,7 @@ A finding goes to `report:` when proven. After a summary replaced your context: 
 
 - Whether a `DoD` clause is met, bar what `prompts:` ask.
 - A fact of an `Assumed` section or line the code proves false: it binds nothing.
-- A plain bug, a wrong result inside the changed code: `code-review` runs beside you over the same diff and reports it. An `R` not delivered or a consumer left broken stays yours.
+- A plain bug, a wrong result inside the changed code. An `R` not delivered or a consumer left broken stays yours.
 - Style, naming, architecture opinion.
 
 ## Proof
@@ -34,7 +34,7 @@ A finding is only what code you read shows, quoted with its path and line: the c
 
 - `Critical`: a consumer, a test or the build is broken, or an `R` is not delivered.
 - `Minor`: a real flaw with no effect on behaviour, worth a fix. A comment, a developer note or a document the build left untrue, also where an `R` orders it corrected with the change; a leftover; a dead reference. `Critical` instead: a description clients of a public API or tool read.
-- `Nit`: a flaw that harms nobody left as it is: a comment true but unclear, a needless line. Nobody fixes it, the user reads it at the end.
+- `Nit`: a flaw that harms nobody left as it is: a comment true but unclear, a needless line.
 
 ## Report
 

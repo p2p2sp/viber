@@ -1,6 +1,6 @@
 ## Pairs
 
-Every `DoD` clause gets at least one line in `notes:`. With none the task goes to a review.
+Every `DoD` clause gets at least one line in `notes:`.
 
 - `DoD.<k> -> <test name>`: a test proves it, one line a test. Only for a test the red log shows failing.
 - `DoD.<k> after -> <test name>`: the same for a test you wrote after the code or never saw fail. Never for one the rules under Tests order test-first.
