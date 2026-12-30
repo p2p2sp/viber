@@ -1,5 +1,22 @@
 # Outcome: Architecture in viber planning: the Design step and `/viber:architect`
 
+## Summary
+
+Delivered:
+- R1–R9: gdy zmiana dotyka struktury kodu, `intent` wykonuje krok Design: czyta moduły, ich historię i ADR-y, pyta o strukturę przy realnym wyborze, a decyzję i sekcję o strukturze umieszcza w zrozumieniu. W przeciwnym razie pomija krok bez komunikatu.
+- R10–R12: po wyborze nowego modułu albo prefactoringu dostępna jest tylko pełna ścieżka, powrót do wywiadu i, gdy ma zastosowanie, `Prototype`.
+- R13: ścieżka nazywa się `Full plan -> Build` w skillu `intent`, jego referencjach, README i diagramie.
+- R14–R29, R35–R37: użytkownik może uruchomić `/viber:architect [path]`, dostać najwyżej 5 kandydatów na pogłębienie modułu (albo „brak”) i wybrać jednego lub żadnego, także w repozytorium z krótką historią lub bez gita.
+- R30–R32: wybrany kandydat uruchamia `intent` z ustalonym kierunkiem i wymuszoną pełną ścieżką.
+- R33–R34: po odrzuceniu kandydata z trwałego powodu można zapisać ADR; przy „nie teraz” skill o to nie pyta.
+
+Not delivered: none
+
+Spec drift:
+- R2: "When the change meets no condition of R1, `intent` skips the Design step without any message." W `intent` uruchomionym z kandydata architektury krok Design wykonuje się także wtedy, gdy żaden warunek R1 nie jest spełniony, a zrozumienie zawiera sekcję o strukturze.
+
+Next: nothing
+
 ## Tasks
 
 - T1 - Rename the path label to Full plan -> Build: done 25ac65e
