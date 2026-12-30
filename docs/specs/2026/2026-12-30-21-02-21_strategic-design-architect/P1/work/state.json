@@ -242,16 +242,18 @@
     }
   },
   "close": {
-    "step": "final-fix",
-    "open": [],
-    "seq": 3,
+    "step": "writers",
+    "open": [
+      "checks.7"
+    ],
+    "seq": 7,
     "round": 0,
     "overruns": {
       "memory": 0,
       "rules": 0
     },
     "ext": 0,
-    "tests": "not run",
+    "tests": "PASS",
     "partial": false,
     "found": [],
     "left": [],
@@ -281,7 +283,11 @@
       "- decision | what `<out dir>` of `scope.sh start` is relative to | the repository root, without git the cwd (replaces the T5 decision); `<path>` stays relative to the cwd, and the new line `SCOPE=` names it from the root, absolute when outside the repository, `.` for the root itself",
       "- decision | how the agent finds the repository root when its cwd is a subdirectory | `git rev-parse --show-toplevel`, added to its Bash list; the paths of the dispatch stay repository-relative as `intent` takes them"
     ],
-    "end": []
+    "end": [],
+    "checks": {
+      "red": false,
+      "files": []
+    }
   },
   "before": [],
   "started": "2026-12-30T20:18:19.300Z",

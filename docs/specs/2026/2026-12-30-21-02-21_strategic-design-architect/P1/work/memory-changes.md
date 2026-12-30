@@ -1,0 +1,16 @@
+M	README.md
+M	docs/viber-flow.svg
+A	tests/skills/architect/scripts/lib/scope-run.test.ts
+A	tests/skills/architect/scripts/scope.test.ts
+M	viber/CLAUDE.planner.md
+A	viber/agents/architect.md
+A	viber/skills/architect/SKILL.md
+A	viber/skills/architect/scripts/lib/adapters/fs.ts
+A	viber/skills/architect/scripts/lib/adapters/git.ts
+A	viber/skills/architect/scripts/lib/ports.ts
+A	viber/skills/architect/scripts/lib/scope-run.ts
+A	viber/skills/architect/scripts/scope.sh
+A	viber/skills/architect/scripts/scope.ts
+M	viber/skills/intent/SKILL.md
+A	viber/skills/intent/references/design.md
+M	viber/skills/intent/references/parts.md

@@ -10,6 +10,8 @@
 - `docs/<specifications>/<year>/<stamp>_<slug>/`, `<year>` from the stamp: `changeDir` (`spec-years.ts`), `spec-paths.sh`, `memory-editor`, `qa-format.md`, headers of `phase-dir.ts`, `simple.ts` and `build.ts`, `docs/viber-flow.svg`. Readers take a change from the path of its file, so one still beside the year directories works; the close of a Full or Simple build moves the finished ones (`planTidy`: `build-close.ts`, `simple-run.ts`), Direct none.
 - `intent.md`, line `Understanding: <path>`, `intent:` of `spec-paths.sh`: intent, full-planner, simple-planner and direct-implementor skills, `simple-plan-reviewer`, `memory-editor`, `qa-writer`, `finalizer`, `plan-run.ts`, `build-run.ts`, `simple-phases.ts`, `direct-run.ts`, `understanding-run.ts`, headers of `plan.ts`, `build.ts`, `simple.ts`, `direct.ts` and `understanding.ts`.
 - `intent.md` is for a person: plain text, wholly in the conversation's language, no enforced numbering (rejected: less readable in the issue). Its assumed facts stand under a heading with no fixed wording, found by meaning: intent, direct-implementor and simple-planner skills, `plan-writer`, `full-plan-reviewer`, `memory-editor`. The plan holds the numbered, English record for the agents.
+- Candidate start `<report> <title>`, report lines `Code:`, `Change:`: `architect` skill and agent, intent skill and its `design.md`.
+- Structure is decided in the interview: `plan-writer` cannot add a decision it lacks.
 - Requirements are written before the mapping, tasks after it: the mapper searches by the `R`, the writer's context is spared the search.
 - `understanding.sh add` call and its triggers: full-planner and simple-planner skills. A script appends, not `Edit`: answers fall in plan mode too.
 - Marker `<!-- viber:understanding <path> -->`: `understanding-run.ts`, header of `understanding.ts`. Changing it orphans every posted comment.
@@ -41,5 +43,5 @@
 
 - Record shape (`# `, `Status:`, `Rejected:`, `superseded by docs/adr/<name>`, `Addendum (`): `adr`, `architect` skill, `plan-adr.ts`, `memory-editor`.
 - `ADR:`, `also:`, `CHANGE:`: `plan-adr.ts`, `plan-drive.ts`, header.
-- `docs/adr`: `adr`, `architect` skill and agent, `lens-code.md`, `plan-check.ts`, `plan-adr.ts`, `build-adr.ts`, `memory-run.ts`.
+- `docs/adr`: `adr`, `architect` skill and agent, intent's `design.md`, `lens-code.md`, `plan-check.ts`, `plan-adr.ts`, `build-adr.ts`, `memory-run.ts`.
 - A script, not `adr`, reports and drops staged records: the agent's return stays fixed.
