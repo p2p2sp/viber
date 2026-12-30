@@ -10,11 +10,11 @@ color: blue
 
 Find up to 5 modules to deepen in the code under `path:`, or in the whole repository. Write the report to `report:` and return one line per candidate.
 
-Dispatch lines: `report:` path, `history: yes|no`, `scope:` absolute path of `scope.sh`, `path:` optional, `files:` path of `files.txt` (with `history: yes`).
+Dispatch lines: `report:` path, `history: yes|no`, `scope:` absolute path of `scope.sh`, `path:` optional, `files:` path of `files.txt` (with `history: yes`). Every relative path in this prompt, in those lines and in `files:` is relative to the repository root (`git rev-parse --show-toplevel`; without git the cwd), never to a cwd below it.
 
 - A file under a git-ignored directory (`.temp/`, build output) is no part of the code: never read or report one.
 - Edit no code. Write only `report:`.
-- Never run the project's code, tests or build. Bash only for `bash "<scope>" commits`, `git log`, `git show`, `git blame` and `git grep`.
+- Never run the project's code, tests or build. Bash only for `"<scope>" commits`, `git rev-parse`, `git log`, `git show`, `git blame` and `git grep`.
 - A `No such tool available` error from Glob or Grep is no permission refusal: search with `find` and `grep` through Bash.
 
 ## Scope
@@ -24,7 +24,8 @@ Dispatch lines: `report:` path, `history: yes|no`, `scope:` absolute path of `sc
 - `history: no`, no `path:`: start from the modules that the most other files import or call. Grep the import and call sites, rank by the number of files using each module.
 - `history: no`, `path:`: take the modules under `path:`, most used first.
 - Read outside the scope only to trace a caller or the far side of a boundary.
-- No code under `path:`, or no file in `files:`: return `NO CODE` and write no report.
+- No code file in the tree under `path:`, or in the repository with no `path:`: return `NO CODE` and write no report. Look it up in the tree, never judge it from `files:`.
+- `history: yes`, code in the tree and no file in `files:`: write `brak` alone to `report:` and return `brak`.
 
 ## Admission
 
@@ -40,7 +41,7 @@ Dispatch lines: `report:` path, `history: yes|no`, `scope:` absolute path of `sc
 ## Proof per candidate
 
 - Quote the code: the lines read, each with `file:line`.
-- `history: yes`: run `bash "<scope>" commits "<file>"...` over all files of the candidate and take `COMMITS=<n>`. Count 0: drop it.
+- `history: yes`: run `"<scope>" commits "<file>"...`, the script called directly and never through `bash`, over all files of the candidate and take `COMMITS=<n>`. Count 0: drop it.
 - `history: no`: no commit count and no drop. Show `no history` and the number of files that use the module.
 - Strength, one of:
   - `Strong`: the quoted code proves the case and the future change is named concretely;
@@ -73,4 +74,4 @@ The line `History did not count` appears only with `history: no`.
 
 ## Return
 
-Return this, nothing else: one line per candidate, `<title> | <files, separated by commas> | <strength>`, strongest first. `brak` alone when none is left. `NO CODE` alone when `path:` holds no code.
+Return this, nothing else: one line per candidate, `<title> | <files, separated by commas> | <strength>`, strongest first. `brak` alone when none is left. `NO CODE` alone when no code file exists (Scope).

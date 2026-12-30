@@ -229,7 +229,7 @@
         5
       ],
       "extra": [],
-      "sha": null,
+      "sha": "b8884ea989692ef4b5ad155f578172660196bb02",
       "fix": null,
       "previous": null,
       "report": "review/T9-2.md",
@@ -242,9 +242,9 @@
     }
   },
   "close": {
-    "step": "tasks",
+    "step": "final-fix",
     "open": [],
-    "seq": 0,
+    "seq": 3,
     "round": 0,
     "overruns": {
       "memory": 0,
@@ -255,7 +255,32 @@
     "partial": false,
     "found": [],
     "left": [],
-    "notes": [],
+    "notes": [
+      "- final review | Nit | README.md:101 | \"Find the modules under a path that are worth deepening\" does not say that without a path the whole repository is reviewed",
+      "- final review | Nit | viber/skills/intent/references/design.md:27 | \"Otherwise ask nothing about the structure and go to the understanding\" is unclear beside line 3 \"before `Gaps`\": the step is followed by `Gaps`, not by the understanding",
+      "- code review | not fixed, nit:",
+      "  - nit | viber/agents/architect.md:22 | Every review pays for rules of modes it does not run in: the agent's body holds rules for `history: yes`, `history: no`, with and without `path:` (lines 22-25, 43-44, 49, 61, 68). Fix: move them to parts in `viber/prompts/architect/` chosen from the labels of the dispatch, or have the script print the instruction that holds.",
+      "    `viber/CLAUDE.md`: \"An agent's rules that hold in one mode only are parts in `prompts/<agent>/`, chosen by `scripts/lib/prompts.ts` from the labels of the dispatch; its own prompt keeps what always holds.\"",
+      "  - nit | viber/skills/architect/SKILL.md:23 | A failed `scope.sh start` has no instruction. When `files.txt` cannot be written (exit 1), on bad usage (2) or with no `node` on PATH (127) stdout is empty, yet the skill says \"Otherwise the output holds `HISTORY=yes` or `HISTORY=no`\", so the session may guess a value and dispatch the agent. Fix: add a line: on a non-zero exit show the error to the user and end.",
+      "  - nit | viber/skills/intent/references/design.md:27 | A new module that is the only clear way to place a change may not force the full path, against what README line 35 suggests. No question is asked then, and \"The decision\" is defined only as the user's answer, so the forced full path of `SKILL.md` has nothing to test and each session may read it differently. Fix: say whether a new module or prefactoring settled without a question forces the full path, and word README line 35 the same way.",
+      "  - nit | viber/skills/intent/references/design.md:34 | The structure question can recommend the wrong option. The format fixes `Recommended` on `Current shape`, while line 39 says to recommend the option the reading supports best and line 29 to put it first. Fix: make the option name of the first line a placeholder and list the three kinds apart from the format.",
+      "  - nit | viber/skills/intent/references/design.md:43 | Accepting the recommended structure with \"yes\" always costs one more round. A bare \"yes\" or `<n>.1` gives no reason against the rejected options, so the next round must ask for one, although the interview promises that \"yes\" accepts every recommended answer. Fix: when the answer gives no reason, take it from the `Easier` and `Harder` text of the options, and ask only when that text settles none.",
+      "  - nit | viber/agents/architect.md:55 | A user who does not speak Polish gets a report holding the single word `brak`. The agent writes that word to `report:` when no candidate is left, and `SKILL.md:38` gives the user the path of that file. Fix: use an English word such as `NONE` as the return and in the report, changed in the agent (lines 55 and 76) and in the skill together.",
+      "- final review | fixed, not reviewed again:",
+      "  - Critical | viber/agents/architect.md:27 | R17 | An existing path that holds code but had no commit in the last 6 months is reported as holding no code, where R25 and R26 ask for a review with no candidate (`brak`). The agent says \"No code under `path:`, or no file in `files:`: return `NO CODE` and write no report.\", but an empty `files.txt` means only that nothing changed: viber/skills/architect/scripts/scope.ts:23-25 \"changed in the last 6 months, most commits first, equal counts by path; empty when there is none\". viber/skills/architect/SKILL.md:37 then tells the user \"that there is no code under `<path>`, or in the repository when no path was given\", which is false. The same happens without a path in a repository quiet for 6 months | In architect.md return `NO CODE` only when no code file exists under `path:` (or in the repository), looked up in the tree and never judged from `files:`; when code exists and `files:` is empty, write `brak` to `report:` and return `brak`",
+      "  - Minor | README.md:35 | Docs | The paragraph on when only the full path is offered misses a case the build added: it names only \"When the interview settles a new module or a prefactoring, viber offers only Full plan > Build\", while viber/skills/intent/SKILL.md:82 forces it also \"in every interview started from an architecture candidate\" | Add the case: an interview started from a candidate of `/viber:architect` is offered only Full plan > Build too",
+      "- code review | fixed, not reviewed again:",
+      "  - important | viber/agents/architect.md:27 | A path full of code that nobody changed in the last 6 months is reported as holding no code. With `HISTORY=yes` and such a `<path>`, `scope.ts` writes an empty `files.txt`, the agent returns `NO CODE` for \"no file in `files:`\", and the skill tells the user there is no code under the path. Fix: return `NO CODE` only when no code lies under `path:`; with code there and an empty `files:`, write and return the no-candidate result.",
+      "    Scenario: a repository of 20 or more commits, `/viber:architect legacy/`, last commit under `legacy/` 8 months ago: the user reads \"there is no code under legacy/\". A path inside a submodule or one holding only uncommitted files ends the same way.",
+      "  - important | viber/agents/architect.md:43 | The commit count of each candidate can stop on a permission prompt, or be denied where nobody can answer. The agent runs `bash \"<scope>\" commits ...`, while the only allowance is `Bash(${CLAUDE_SKILL_DIR}/scripts/scope.sh:*)` in `viber/skills/architect/SKILL.md:5`, which a command starting with `bash` does not match. Fix: call `\"<scope>\" commits \"<file>\"...` directly here and on line 17 (the script is executable), and check that the skill's allowance reaches the agent.",
+      "    Scenario: default permission mode, `HISTORY=yes`, 5 candidates: up to 5 prompts; when denied, the agent has no `COMMITS=` and no rule for that. `skill-designer/references/architecture.md:44` states the same rule for a skill's preload: call the script directly, never through an interpreter.",
+      "  - important | viber/skills/architect/SKILL.md:14 | A review started from a subdirectory of the repository mixes two bases for its paths. The skill calls `<out dir>` and `<report>` relative to the repository root, but `scope.sh` resolves `<out dir>` and `<path>` against the cwd, and the agent then compares the cwd-relative `path:` with the repo-relative lines of `files.txt`. Fix: have `start` resolve `<out dir>` against the repository root and print the repo-relative scope, and pass that as `path:`.",
+      "    Scenario: cwd `/r/src`, `/viber:architect lib`: `files.txt` lands in `/r/src/.temp/...` and holds `src/lib/c.ts`, which is not under `lib`, so the agent may find nothing; `intent` then looks for the report under `/r/.temp/...`.",
+      "  - important | viber/skills/intent/references/design.md:12 | The direction of a chosen architecture candidate can never become an ADR, though the forced full path is justified to the user by exactly that. The understanding holds the direction \"with no rejected option\", and gate B1 of `viber/agents/adr.md` fails every `D` that names no rejected option. Fix: record keeping the current structure as the rejected option, with the reason taken from the candidate's `Code:` and `Change:` in the report.",
+      "    Scenario: the user picks a candidate and takes Full plan -> Build because the structure decision goes \"through the ADR gate\"; `viber:adr` returns `ADR: 0` for it every time.",
+      "- decision | what `<out dir>` of `scope.sh start` is relative to | the repository root, without git the cwd (replaces the T5 decision); `<path>` stays relative to the cwd, and the new line `SCOPE=` names it from the root, absolute when outside the repository, `.` for the root itself",
+      "- decision | how the agent finds the repository root when its cwd is a subdirectory | `git rev-parse --show-toplevel`, added to its Bash list; the paths of the dispatch stay repository-relative as `intent` takes them"
+    ],
     "end": []
   },
   "before": [],
@@ -268,6 +293,26 @@
     {
       "review": "T5",
       "text": "- Critical | viber/skills/architect/scripts/lib/scope-run.ts:53 | DoD.6 | `since.setMonth(since.getMonth() - MONTHS)` overflows when the target month is shorter, so the period is less than 6 months (DoD.1 too). Run through `runScope` with a commit of 2026-03-01 on `a.ts`: `now Mon Aug 31 2026 commit Sun Mar 01 2026 COMMITS=0` (the same on Aug 30), as the period starts on Mar 3 (Mar 2) instead of Feb 28; a 0 drops the candidate (R26) | Clamp the day to the last day of the target month, e.g. when `getDate()` changed after `setMonth`, call `since.setDate(0)`; add a unit case with the clock on Aug 31"
+    },
+    {
+      "review": "final",
+      "text": "- Critical | viber/agents/architect.md:27 | R17 | An existing path that holds code but had no commit in the last 6 months is reported as holding no code, where R25 and R26 ask for a review with no candidate (`brak`). The agent says \"No code under `path:`, or no file in `files:`: return `NO CODE` and write no report.\", but an empty `files.txt` means only that nothing changed: viber/skills/architect/scripts/scope.ts:23-25 \"changed in the last 6 months, most commits first, equal counts by path; empty when there is none\". viber/skills/architect/SKILL.md:37 then tells the user \"that there is no code under `<path>`, or in the repository when no path was given\", which is false. The same happens without a path in a repository quiet for 6 months | In architect.md return `NO CODE` only when no code file exists under `path:` (or in the repository), looked up in the tree and never judged from `files:`; when code exists and `files:` is empty, write `brak` to `report:` and return `brak`"
+    },
+    {
+      "review": "final",
+      "text": "- important | viber/agents/architect.md:27 | A path full of code that nobody changed in the last 6 months is reported as holding no code. With `HISTORY=yes` and such a `<path>`, `scope.ts` writes an empty `files.txt`, the agent returns `NO CODE` for \"no file in `files:`\", and the skill tells the user there is no code under the path. Fix: return `NO CODE` only when no code lies under `path:`; with code there and an empty `files:`, write and return the no-candidate result.\n  Scenario: a repository of 20 or more commits, `/viber:architect legacy/`, last commit under `legacy/` 8 months ago: the user reads \"there is no code under legacy/\". A path inside a submodule or one holding only uncommitted files ends the same way."
+    },
+    {
+      "review": "final",
+      "text": "- important | viber/agents/architect.md:43 | The commit count of each candidate can stop on a permission prompt, or be denied where nobody can answer. The agent runs `bash \"<scope>\" commits ...`, while the only allowance is `Bash(${CLAUDE_SKILL_DIR}/scripts/scope.sh:*)` in `viber/skills/architect/SKILL.md:5`, which a command starting with `bash` does not match. Fix: call `\"<scope>\" commits \"<file>\"...` directly here and on line 17 (the script is executable), and check that the skill's allowance reaches the agent.\n  Scenario: default permission mode, `HISTORY=yes`, 5 candidates: up to 5 prompts; when denied, the agent has no `COMMITS=` and no rule for that. `skill-designer/references/architecture.md:44` states the same rule for a skill's preload: call the script directly, never through an interpreter."
+    },
+    {
+      "review": "final",
+      "text": "- important | viber/skills/architect/SKILL.md:14 | A review started from a subdirectory of the repository mixes two bases for its paths. The skill calls `<out dir>` and `<report>` relative to the repository root, but `scope.sh` resolves `<out dir>` and `<path>` against the cwd, and the agent then compares the cwd-relative `path:` with the repo-relative lines of `files.txt`. Fix: have `start` resolve `<out dir>` against the repository root and print the repo-relative scope, and pass that as `path:`.\n  Scenario: cwd `/r/src`, `/viber:architect lib`: `files.txt` lands in `/r/src/.temp/...` and holds `src/lib/c.ts`, which is not under `lib`, so the agent may find nothing; `intent` then looks for the report under `/r/.temp/...`."
+    },
+    {
+      "review": "final",
+      "text": "- important | viber/skills/intent/references/design.md:12 | The direction of a chosen architecture candidate can never become an ADR, though the forced full path is justified to the user by exactly that. The understanding holds the direction \"with no rejected option\", and gate B1 of `viber/agents/adr.md` fails every `D` that names no rejected option. Fix: record keeping the current structure as the rejected option, with the reason taken from the candidate's `Code:` and `Change:` in the report.\n  Scenario: the user picks a candidate and takes Full plan -> Build because the structure decision goes \"through the ADR gate\"; `viber:adr` returns `ADR: 0` for it every time."
     }
   ]
 }

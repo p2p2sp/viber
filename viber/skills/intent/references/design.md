@@ -9,7 +9,7 @@ An interview started from a candidate has its direction settled: the candidate's
 - `Explore` reads the candidate's files with the sources below.
 - No structure question is asked: the direction is no option.
 - Ask in rounds, as the frontier, three questions: the shape of the module's public entry; what must keep working, its behaviours and callers; the scope, what the change covers and what it leaves out.
-- The understanding holds the direction as a settled decision, with no rejected option, since none was asked.
+- The understanding holds the direction as a settled decision, with keeping the current structure as its rejected option. The reason comes from the candidate's `Code:` and `Change:` in the report: what the current structure costs and which future change it makes dearer. Never ask the user for it.
 - The final question is the forced full path of `SKILL.md`, Confirmation, whatever the answers.
 
 ## Explore
@@ -54,4 +54,4 @@ Add a short section on the structure to the shared understanding, headed in the 
 - the ADRs in force: `docs/adr/` records whose status is neither deprecated nor superseded, by title;
 - when a question was asked: the decision, the chosen option, each rejected option and its reason.
 
-With no question asked, the section holds the first two items only. On a candidate start it also holds the direction as a settled decision (The candidate).
+With no question asked, the section holds the first two items only. On a candidate start it also holds the direction as a settled decision, its rejected option and the reason (The candidate).

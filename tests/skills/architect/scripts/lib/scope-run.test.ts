@@ -60,6 +60,7 @@ function call(argv: string[], { disk = [], links = {}, commits = [], cwd = "/r",
 }
 
 const WITH_FILES = "HISTORY=yes\nSTAMP=20260815120304\nFILES=/out/files.txt\n";
+const scoped = (scope: string): string => `HISTORY=yes\nSTAMP=20260815120304\nSCOPE=${scope}\nFILES=/out/files.txt\n`;
 const WITHOUT = "HISTORY=no\nSTAMP=20260815120304\n";
 
 test("start without a path writes the files changed in the last 6 months, most often changed first", () => {
@@ -75,30 +76,36 @@ test("start leaves out a file that no longer exists", () => {
   assert.deepEqual(call(["start", "/out"], { disk: ["/r/a.ts"], commits }).written, { "/out/files.txt": "1 a.ts\n" });
 });
 
-test("start with a path lists only the files at or below it and counts the commits of the whole repository", () => {
+test("start with a path names it from the repository root, lists only the files at or below it and counts the commits of the whole repository", () => {
   const disk = ["/r/a.ts", "/r/src/b.ts", "/r/src/lib/c.ts", "/r/src2/d.ts"];
   const commits = upTo(20, [recent("a.ts", "src/b.ts", "src/lib/c.ts", "src2/d.ts"), recent("src/lib/c.ts")]);
   const below = "2 src/lib/c.ts\n1 src/b.ts\n";
-  const cases: [string, string, string][] = [
-    ["src", "/r", below],
-    ["./src/", "/r", below],
-    ["/r/src", "/r", below],
-    ["/link/src", "/r", below],
-    [".", "/r/src", below],
-    ["lib", "/r/src", "2 src/lib/c.ts\n"],
-    ["src/b.ts", "/r", "1 src/b.ts\n"],
-    [".", "/r", "2 src/lib/c.ts\n1 a.ts\n1 src/b.ts\n1 src2/d.ts\n"],
+  const cases: [string, string, string, string][] = [
+    ["src", "/r", "src", below],
+    ["./src/", "/r", "src", below],
+    ["/r/src", "/r", "src", below],
+    ["/link/src", "/r", "src", below],
+    [".", "/r/src", "src", below],
+    ["lib", "/r/src", "src/lib", "2 src/lib/c.ts\n"],
+    ["src/b.ts", "/r", "src/b.ts", "1 src/b.ts\n"],
+    [".", "/r", ".", "2 src/lib/c.ts\n1 a.ts\n1 src/b.ts\n1 src2/d.ts\n"],
   ];
-  for (const [path, cwd, expected] of cases) {
+  for (const [path, cwd, scope, expected] of cases) {
     const done = call(["start", "/out", path], { disk, links: { "/link": "/r" }, commits, cwd });
-    assert.equal(done.stdout, WITH_FILES, path);
+    assert.equal(done.stdout, scoped(scope), `${path} in ${cwd}`);
     assert.deepEqual(done.written, { "/out/files.txt": expected }, `${path} in ${cwd}`);
   }
 });
 
+test("start from a subdirectory writes a relative out dir below the repository root", () => {
+  const done = call(["start", ".temp/x"], { disk: ["/r/src/b.ts"], commits: upTo(20, [recent("src/b.ts")]), cwd: "/r/src" });
+  assert.equal(done.stdout, "HISTORY=yes\nSTAMP=20260815120304\nFILES=.temp/x/files.txt\n");
+  assert.deepEqual(done.written, { "/r/.temp/x/files.txt": "1 src/b.ts\n" });
+});
+
 test("start with a path outside the repository counts as having no history", () => {
   const done = call(["start", "/out", "/other"], { disk: ["/r/a.ts", "/other/x.ts"], commits: upTo(20, [recent("a.ts")]) });
-  assert.equal(done.stdout, WITHOUT);
+  assert.equal(done.stdout, `${WITHOUT}SCOPE=/other\n`);
 });
 
 test("start with a path that does not exist prints STOP=no-path alone and writes nothing", () => {
@@ -117,6 +124,7 @@ test("the history counts from 20 commits on", () => {
 test("start without git prints HISTORY=no and does not fail", () => {
   const { stdout, exit } = call(["start", "/out"], { disk: ["/r/a.ts"], git: false });
   assert.deepEqual({ stdout, exit }, { stdout: WITHOUT, exit: 0 });
+  assert.equal(call(["start", "/out", "./src/"], { disk: ["/r/src/b.ts"], git: false }).stdout, `${WITHOUT}SCOPE=src\n`);
 });
 
 test("commits counts a commit touching several of the files once, and none older than 6 months", () => {

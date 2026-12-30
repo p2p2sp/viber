@@ -6,8 +6,10 @@
  * Contract:
  *   argv   : start "<out dir>" ["<path>"]
  *              <out dir> the directory files.txt is written to, created when
- *              absent; <path> a file or a directory the review is limited to,
- *              an empty one read as none. Both absolute or relative to the cwd.
+ *              absent, absolute or relative to the repository root (without
+ *              git to the cwd); <path> a file or a directory the review is
+ *              limited to, absolute or relative to the cwd, an empty one read
+ *              as none.
  *            commits "<file>"...
  *              the files of one candidate, repo-relative as in files.txt
  *              or absolute; a directory stands for every file below it.
@@ -19,6 +21,9 @@
  *                fewer than 20 commits on HEAD in the whole repository, with a
  *                <path> outside it, or when git cannot read the history.
  *              STAMP=<yyyyMMddHHmmss>
+ *              SCOPE=<path> - only with a <path>: relative to the repository
+ *                root (without git to the cwd), `.` for that directory itself,
+ *                absolute when outside it.
  *              FILES=<out dir>/files.txt - only with HISTORY=yes: one
  *                `<commits> <repo-relative path>` line per existing file at or
  *                below <path> changed in the last 6 months, most commits

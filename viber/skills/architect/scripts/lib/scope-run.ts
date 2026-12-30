@@ -90,13 +90,15 @@ function start(outDir: string, path: string, cwd: string, ports: Ports): Result 
   const target = under(cwd, path);
   if (path !== "" && fs.kind(target) === null) return print("STOP=no-path");
   const root = git.repoRoot(cwd);
-  const scope = root === null ? null : path === "" ? "" : scopeInRepo(root, target, fs);
+  const base = root ?? cwd;
+  const scope = path === "" ? "" : scopeInRepo(base, target, fs);
   const ranked = root === null || scope === null ? null : ranking(root, scope, ports);
   const stamp = `STAMP=${stampOf(clock.now()).replaceAll("-", "")}`;
-  if (ranked === null) return print("HISTORY=no", stamp);
+  const named = path === "" ? [] : [`SCOPE=${scope === null ? normalPath(target) : scope || "."}`];
+  if (ranked === null) return print("HISTORY=no", stamp, ...named);
   const file = `${outDir.replace(/\/$/, "")}/files.txt`;
-  if (!fs.writeText(under(cwd, file), ranked.map((line) => `${line}\n`).join(""))) return refuse(1, `cannot write ${file}`);
-  return print("HISTORY=yes", stamp, `FILES=${file}`);
+  if (!fs.writeText(under(base, file), ranked.map((line) => `${line}\n`).join(""))) return refuse(1, `cannot write ${file}`);
+  return print("HISTORY=yes", stamp, ...named, `FILES=${file}`);
 }
 
 function commits(files: string[], cwd: string, { fs, git, clock }: Ports): Result {

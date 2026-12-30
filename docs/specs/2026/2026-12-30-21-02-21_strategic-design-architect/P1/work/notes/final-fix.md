@@ -1,0 +1,3 @@
+DECISION | what `<out dir>` of `scope.sh start` is relative to | the repository root, without git the cwd (replaces the T5 decision); `<path>` stays relative to the cwd, and the new line `SCOPE=` names it from the root, absolute when outside the repository, `.` for the root itself
+DECISION | how the agent finds the repository root when its cwd is a subdirectory | `git rev-parse --show-toplevel`, added to its Bash list; the paths of the dispatch stay repository-relative as `intent` takes them
+NOTE | the skill's `allowed-tools` reach the dispatched agent: probed with a throwaway plugin in `claude -p`, default permission mode (Claude Code 2.1.358). The script called directly, path double-quoted, ran; the same call through `bash` was denied.

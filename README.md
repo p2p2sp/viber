@@ -32,7 +32,7 @@ Not every change needs a full plan. When the interview ends, you pick the path:
 | Short plan > Build | A short plan you approve, a build in a fresh context, a code review | A committed change |
 | Build now | A build by the session itself, no plan, a code review of the change before its final step | A committed change |
 
-When the interview settles a new module or a prefactoring, viber offers only Full plan > Build, with Change the understanding to go back to the interview and, for a UI change with no prototype yet, Prototype. Short plan > Build and Build now are left out, because the structure decision is recorded as a decision of the plan, which only the full path does.
+When the interview settles a new module or a prefactoring, or started from a candidate of `/viber:architect`, viber offers only Full plan > Build, with Change the understanding to go back to the interview and, for a UI change with no prototype yet, Prototype. Short plan > Build and Build now are left out, because the structure decision is recorded as a decision of the plan, which only the full path does.
 
 ### It splits a big change into parts
 

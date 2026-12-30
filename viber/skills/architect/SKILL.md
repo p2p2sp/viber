@@ -20,7 +20,7 @@ Run once, as one literal Bash line, every argument double-quoted, the path only 
 `"${CLAUDE_SKILL_DIR}/scripts/scope.sh" start "<out dir>" ["<path>"]`
 
 - `STOP=no-path`: say in one line that the path `<path>` does not exist and that nothing was reviewed. End.
-- Otherwise the output holds `HISTORY=yes` or `HISTORY=no`, and with `HISTORY=yes` also `FILES=<files.txt>`. Keep both values for step 2, and `STAMP=` for step 3a.
+- Otherwise the output holds `HISTORY=yes` or `HISTORY=no`, with a path also `SCOPE=<scope>`, and with `HISTORY=yes` also `FILES=<files.txt>`. Keep these values for step 2, and `STAMP=` for step 3a.
 
 ## 2. Review
 
@@ -29,7 +29,7 @@ Dispatch one `viber:architect` agent. Its prompt is these lines:
 - `report: <report>`
 - `history: yes` or `history: no`, as `HISTORY=` gave it
 - `scope: ${CLAUDE_SKILL_DIR}/scripts/scope.sh`
-- `path: <path>`, only when a path was given
+- `path: <scope>`, only when a path was given, the value of `SCOPE=`, never the path as typed
 - `files: <files.txt>`, only with `history: yes`, the value of `FILES=`
 
 The agent returns one of these, nothing else:
