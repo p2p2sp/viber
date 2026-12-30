@@ -1,6 +1,7 @@
 ---
 name: skill-designer
 description: Authoring rules for Claude Code skills and agents. Use when creating, auditing, shrinking or splitting a SKILL.md or agent file, choosing its model or effort, or fixing behaviour it shows on one model only.
+argument-hint: "[new|refactor|split|audit|tune] [skill dir or agent file] [request]"
 ---
 
 # skill-designer
@@ -24,7 +25,7 @@ Compress every instruction to the extreme: each line is paid on every run. Hold 
 
 ## Workflow
 
-1. Classify the request: new, refactor, split, audit, or tune (model, effort or per-model wording only). Tune runs steps 4 and 8 only and writes no file. Read an existing file whole before changing it.
+1. Take the mode from the first argument when it is one of new, refactor, split, audit or tune; otherwise classify the request as one of them (tune: model, effort or per-model wording only). Tune runs steps 4 and 8 only and writes no file. Read an existing file whole before changing it.
 2. Run the responsibility check. If it fails or the request is a split: read `${CLAUDE_SKILL_DIR}/references/split-patterns.md` and build the split.
 3. Decide where the work runs before writing it. If the skill drives noisy tool calls, chains stages, or repeats a behaviour other skills carry: read `${CLAUDE_SKILL_DIR}/references/architecture.md`.
    - If a rule must hold whatever the model does, or the skill or agent ships a hook: read `${CLAUDE_SKILL_DIR}/references/hooks.md`.
