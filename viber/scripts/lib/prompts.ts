@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { RUNNER } from "./checks.ts";
+import { definitionKinds } from "../../skills/full-planner/scripts/lib/plan-order.ts";
 
 export const PLUGIN = fileURLToPath(new URL("../..", import.meta.url)).replaceAll("\\", "/").replace(/\/$/, "");
 
@@ -31,11 +32,25 @@ const own = (agent: string, ...names: string[]): string[] => names.map((name) =>
 const shared = (...names: string[]): string[] => own("shared", ...names);
 const when = (holds: boolean, ...parts: string[]): string[] => (holds ? parts : []);
 
+// Per kind of verification a plan may hold a task of: the part on its task, for the planner, and the part on its test, for the build.
+const VERIFICATION = new Map([
+  ["property", ["verification-task-property", "verification-test-property"]],
+  ["fuzz", ["verification-task-fuzz", "verification-test-fuzz"]],
+  ["contract", ["verification-task-contract", "verification-test-contract"]],
+  ["smoke", ["verification-task-smoke", "verification-test-smoke"]],
+  ["e2e", ["verification-task-e2e", "verification-test-e2e"]],
+]);
+/** The kinds of verification a plan may hold a task of. */
+export const PLANNED_KINDS = [...VERIFICATION.keys()];
+const kindParts = (kinds: string[], at: 0 | 1): string[] => shared(...kinds.flatMap((kind) => VERIFICATION.get(kind)?.[at] ?? []));
+/** The kinds a `verification:` line names; null with no such line, which only a plan that may hold a verification task has. */
+const kindsOf = (labels: Labels): string[] | null => labels.get("verification")?.split(",").map((kind) => kind.trim()) ?? null;
+
 /** The value of a `<field>:` line of a task file; empty with none. */
 const fieldOf = (text: string, field: string): string => new RegExp(`^${field}:[ \\t]*(.*?)[ \\t]*$`, "m").exec(text)?.[1] ?? "";
 
 /** What of a task file decides on the parts of its coder and its reviewer. */
-function traits(task: string): { proving: boolean; tested: boolean; integration: boolean; writesIntegration: boolean; interfaces: boolean; mockup: boolean; ui: boolean } {
+function traits(task: string): { proving: boolean; tested: boolean; integration: boolean; writesIntegration: boolean; interfaces: boolean; mockup: boolean; ui: boolean; verified: string[] | null } {
   const tdd = fieldOf(task, "TDD");
   const tests = fieldOf(task, "Tests");
   const integration = tests === "integration";
@@ -51,6 +66,8 @@ function traits(task: string): { proving: boolean; tested: boolean; integration:
     interfaces: fieldOf(block, "Produces") !== "" || /^## Built beside$/m.test(task),
     mockup: /^## Mockup$/m.test(task),
     ui: fieldOf(task, "UI") !== "",
+    // The kinds of the verification test the task writes; null for any other task.
+    verified: tdd === "none (verify)" ? definitionKinds(fieldOf(block, "Files")) : null,
   };
 }
 
@@ -58,7 +75,7 @@ function taskCoder(labels: Labels, port: PromptsPort, checks: boolean): string[]
   const mine = (...names: string[]): string[] => own("task-coder", ...names);
   const fixing = labels.has("fix");
   const judging = labels.has("judge");
-  const { proving, tested, integration, interfaces, mockup, ui } = traits(port.readText(labels.get("task") ?? "") ?? "");
+  const { proving, tested, integration, interfaces, mockup, ui, verified } = traits(port.readText(labels.get("task") ?? "") ?? "");
   // A fix of the close may touch a test of any layer.
   const testing = proving || tested || (!labels.has("task") && !judging);
   return [
@@ -70,6 +87,7 @@ function taskCoder(labels: Labels, port: PromptsPort, checks: boolean): string[]
     ...when(!fixing && proving, ...mine("tdd"), "references/tdd.md"),
     ...when(testing, TESTING),
     ...when(integration || (testing && !labels.has("task")), INTEGRATION),
+    ...when(verified !== null, ...mine("verification"), ...shared("verification-test"), ...kindParts(verified ?? [], 1)),
     ...when(interfaces, ...mine("interfaces")),
     ...when(labels.has("shared"), ...mine("shared-files")),
     ...when(mockup || labels.has("mockup"), ...shared("mockup")),
@@ -108,11 +126,12 @@ function simpleCoder(labels: Labels, port: PromptsPort, checks: boolean): string
 
 function taskReviewer(labels: Labels, port: PromptsPort): string[] {
   const mine = (...names: string[]): string[] => own("task-reviewer", ...names);
-  const { proving, tested, integration, writesIntegration, interfaces, mockup, ui } = traits(port.readText(labels.get("task") ?? "") ?? "");
+  const { proving, tested, integration, writesIntegration, interfaces, mockup, ui, verified } = traits(port.readText(labels.get("task") ?? "") ?? "");
   const [judged, how] = labels.has("ran") ? [mine("verify-log"), []] : [mine("verify"), [TEST_RUN]];
   const others = when(labels.has("shared"), ...mine("shared-files"));
-  // The findings of the look are judged again by what defined them.
-  if (labels.has("previous")) return [...mine("again"), ...judged, ...others, ...when(mockup, ...shared("mockup-binds")), ...when(ui, ...shared("ui")), ...how];
+  const verification = when(verified !== null, ...mine("verification"), ...shared("verification-test"), ...kindParts(verified ?? [], 1));
+  // The findings of the look and of a verification test are judged again by what defined them.
+  if (labels.has("previous")) return [...mine("again"), ...judged, ...others, ...verification, ...when(mockup, ...shared("mockup-binds")), ...when(ui, ...shared("ui")), ...how];
   return [
     ...mine("first"),
     ...judged,
@@ -122,6 +141,7 @@ function taskReviewer(labels: Labels, port: PromptsPort): string[] {
     ...when(writesIntegration, ...mine("dependency-tests")),
     ...when(proving || tested, ...mine("test-quality"), TESTING),
     ...when(integration, ...mine("integration"), INTEGRATION),
+    ...verification,
     ...when(mockup, ...mine("mockup"), ...shared("mockup-binds")),
     ...when(ui, ...mine("ui"), ...shared("ui")),
     ...how,
@@ -154,7 +174,8 @@ function planWriter(labels: Labels): string[] {
   // A message to a writer at work holds the added lines alone: it has the rules of its step.
   const rounds = ["fix", "review", "answers", "split"].filter((label) => labels.has(label));
   // A round of a plan with tasks may reach the sections too: their rules go along, not the word to leave them.
-  const tasks = rounds.length === 0 ? mine("tasks-first", "tasks") : mine("tasks", "requirements");
+  const kinds = kindsOf(labels);
+  const tasks = [...(rounds.length === 0 ? mine("tasks-first", "tasks") : mine("tasks", "requirements")), ...when(kinds !== null, ...mine("verification"), ...kindParts(kinds ?? [], 0))];
   const step = !labels.has("intent") ? [] : labels.has("code-map") ? tasks : mine("requirements-first", "requirements");
   return [...step, ...rounds.flatMap((label) => mine(label))];
 }
@@ -180,8 +201,13 @@ export function partsOf(agent: string, lines: string[], port: PromptsPort, check
       return checkWriter(labels, port);
     case "plan-writer":
       return planWriter(labels);
-    case "full-plan-reviewer":
-      return [labels.has("last") ? "last" : "changed", "answers"].filter((label) => labels.has(label)).flatMap((label) => own("full-plan-reviewer", label));
+    case "full-plan-reviewer": {
+      const kinds = labels.has("last") ? null : kindsOf(labels);
+      return [
+        ...[labels.has("last") ? "last" : "changed", "answers"].filter((label) => labels.has(label)).flatMap((label) => own("full-plan-reviewer", label)),
+        ...when(kinds !== null, ...own("full-plan-reviewer", "verification"), ...kindParts(kinds ?? [], 0)),
+      ];
+    }
     default:
       return [];
   }

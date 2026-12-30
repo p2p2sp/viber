@@ -17,13 +17,6 @@ import fs from "node:fs";
 import { resolve } from "node:path";
 import { currentPhase, nextPhaseDir, type PhaseFs } from "../../../scripts/lib/phase-dir.ts";
 
-const reading = process.argv[2] === "--phase";
-const args = process.argv.slice(reading ? 3 : 2);
-if (args.length !== 1 || args[0].trim() === "") {
-  console.error("usage: phase-dir.ts [--phase] <outcome>");
-  process.exit(2);
-}
-const outcome = resolve(process.cwd(), args[0]).replaceAll("\\", "/");
 const disk: PhaseFs = {
   readText: (path) => {
     try {
@@ -41,26 +34,40 @@ const disk: PhaseFs = {
     }
   },
 };
-if (reading) {
-  const current = currentPhase(outcome, disk);
-  if ("message" in current) {
-    console.error(`spec-paths.sh: ${current.message}`);
-    process.exit(1);
+
+/** Prints the answer or the refusal; returns the exit code. */
+function run(argv: string[]): number {
+  const reading = argv[0] === "--phase";
+  const args = argv.slice(reading ? 1 : 0);
+  if (args.length !== 1 || args[0].trim() === "") {
+    console.error("usage: phase-dir.ts [--phase] <outcome>");
+    return 2;
   }
-  console.log(current.text?.trimEnd() ?? "NO PHASE LEFT");
-  process.exit(0);
-}
-const result = nextPhaseDir(outcome, disk);
-if (result.kind === "refused") {
-  console.error(`spec-paths.sh: ${result.message}`);
-  process.exit(1);
-}
-if (result.migrate !== null) {
-  try {
-    fs.writeFileSync(result.phases, result.migrate);
-  } catch {
-    console.error(`spec-paths.sh: cannot write ${result.phases}`);
-    process.exit(1);
+  const outcome = resolve(process.cwd(), args[0]).replaceAll("\\", "/");
+  if (reading) {
+    const current = currentPhase(outcome, disk);
+    if ("message" in current) {
+      console.error(`spec-paths.sh: ${current.message}`);
+      return 1;
+    }
+    console.log(current.text?.trimEnd() ?? "NO PHASE LEFT");
+    return 0;
   }
+  const result = nextPhaseDir(outcome, disk);
+  if (result.kind === "refused") {
+    console.error(`spec-paths.sh: ${result.message}`);
+    return 1;
+  }
+  if (result.migrate !== null) {
+    try {
+      fs.writeFileSync(result.phases, result.migrate);
+    } catch {
+      console.error(`spec-paths.sh: cannot write ${result.phases}`);
+      return 1;
+    }
+  }
+  console.log(`${result.change}/${result.dir}`);
+  return 0;
 }
-console.log(`${result.change}/${result.dir}`);
+
+process.exitCode = run(process.argv.slice(2));

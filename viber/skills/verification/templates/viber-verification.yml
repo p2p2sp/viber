@@ -1,0 +1,35 @@
+# Installed by /viber:verification: runs the verification tests of .claude/verification/ and reports the red ones in an issue.
+name: viber verification
+
+on:
+  schedule:
+    - cron: "17 {{HOURS}} * * *"
+      timezone: "{{ZONE}}"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: viber-verification
+
+jobs:
+  verification:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: "{{BRANCH}}"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ^22.18.0
+          package-manager-cache: false
+
+      # {{PREPARE}}
+
+      - name: Run the verification
+        run: node --test .claude/verification/run.test.mts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

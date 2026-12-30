@@ -1,0 +1,1 @@
+- `smoke`: the test reaches each new entry point in the deployed environment and asserts only that it answers, nothing of its behaviour. It reads the environment's address from the environment variable the project instructions name, fails naming that variable when it is unset, and changes no data there.

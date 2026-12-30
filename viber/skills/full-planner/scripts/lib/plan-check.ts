@@ -4,7 +4,7 @@
  * `FIX:` line naming the task and what to change.
  */
 
-import { blockers, fileEntries, globRegex, isIntegration, isPlaceholder, ownedFiles } from "./plan-order.ts";
+import { blockers, definitionKinds, fileEntries, globRegex, isIntegration, isPlaceholder, ownedFiles } from "./plan-order.ts";
 import { FIELDS, type Plan } from "./plan-parse.ts";
 
 // Past this many tasks one plan is too much for one build: the user decides whether to split the plan.
@@ -13,6 +13,8 @@ export const LARGE_PLAN = 25;
 export const MAX_TASK_FILES = 30;
 
 const TDD_NONE = ["no-runtime", "refactor", "shape", "integration"];
+// The reason of a task writing a verification test, known only to a plan that may hold one.
+const VERIFY = "verify";
 const TESTS = ["none", "unit", "composite", "integration"];
 // A directory named integration-tests and the like, one named integration below a directory of tests, one ending in `.IntegrationTests` (.NET), or a path holding `.integration.`. A bare `src/integration/` holds production code.
 const INTEGRATION_RE = /(^|\/)integration[-_.]?tests?(\/|$)|(^|\/)(tests?|__tests__|specs?)\/(.*\/)?integration(\/|$)|\.integration[-_]?tests?(\/|$)|\.integration\./i;
@@ -23,6 +25,8 @@ const INLINE_TESTS_RE = /\.rs$/;
 // A command that runs tests; one that only builds or type-checks a test project starts no stack.
 const RUNS_TESTS_RE = /(^|[\s:])(test|tests|vitest|jest|mocha|pytest|rspec|phpunit|playwright|tap|ava)(:\S+)?(\s|$)|--test\b/;
 const LEAVES_OUT_RE = /^!|^--?\S*(exclude|ignore|deselect)/i;
+// An option with which a test command only lists its tests, or builds them and runs none.
+const LISTS_RE = /(^|\s)(list|--?list\S*|--collect-only|--co|--dry-run|--no-run)(\s|$)/;
 // The fields a task may leave out; the script writes `Model`.
 const OPTIONAL = ["Consumes", "Produces", "Hard", "UI", "Model"];
 const REQUIRED = FIELDS.filter((name) => !OPTIONAL.includes(name));
@@ -59,10 +63,19 @@ function integrationRun(command: string): string | undefined {
   return undefined;
 }
 
-/** The `FIX:` lines of the tasks of a parsed draft against the ids it declares, the files of the tree and the decision records the adr agent staged (`docs/adr/<name>`). */
-export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records: string[] = []): string[] {
+/** Whether a command line runs tests: a part that only lists them, or builds them, runs none. */
+const runsTests = (command: string): boolean => command.split(/&&|\|\||;/).some((part) => RUNS_TESTS_RE.test(part) && !LISTS_RE.test(part));
+
+/**
+ * The `FIX:` lines of the tasks of a parsed draft against the ids it declares, the files of the tree, the decision records the adr
+ * agent staged (`docs/adr/<name>`) and the kinds of verification the plan may hold a task of: with none, no rule and no line knows of one.
+ */
+export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records: string[] = [], kinds: string[] = []): string[] {
   const fix: string[] = [];
   const held = new Set(tree);
+  const reasons = kinds.length > 0 ? [...TDD_NONE, VERIFY] : TDD_NONE;
+  // Per kind, the task that writes its verification test.
+  const verified = new Map<string, number>();
 
   if (plan.tasksLine === 0) fix.push("FIX: no '## Tasks' heading: put every task under it");
   for (const heading of plan.headings) fix.push(`FIX: line ${heading.line}: heading '${heading.value}' opens no task: a task is '### T<n> - <title>', and every section stands above '## Tasks'`);
@@ -96,8 +109,8 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
     const tdd = value("TDD");
     const none = /^none \(([a-z-]+)\)$/.exec(tdd);
     const reason = none ? none[1] : "";
-    if (task.fields.has("TDD") && tdd !== "" && tdd !== "optional" && !TDD_NONE.includes(reason)) {
-      say(`TDD must be 'optional' or 'none (<reason>)' with one of: ${TDD_NONE.join(", ")}`);
+    if (task.fields.has("TDD") && tdd !== "" && tdd !== "optional" && !reasons.includes(reason)) {
+      say(`TDD must be 'optional' or 'none (<reason>)' with one of: ${reasons.join(", ")}`);
     }
 
     const files = fileEntries(value("Files"));
@@ -134,6 +147,18 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
       if (added) say(`Files creates the integration test '${added.path}': it belongs to a task of TDD none (integration)`);
       const run = integrationRun(value("Verify").split("=>")[0]);
       if (run) say(`Verify runs the integration tests of '${run}': only a task with Tests integration does`);
+    }
+
+    // A verification test runs in the nightly job alone: the build proves its task with no test run.
+    if (reason === VERIFY && kinds.length > 0) {
+      if (TESTS.includes(tests) && tests !== "none") say("TDD none (verify) writes a test only the nightly job runs: set Tests to none");
+      const defined = definitionKinds(value("Files"));
+      const [kind] = defined;
+      if (defined.length !== 1) say("TDD none (verify) writes one definition: name it in Files as '+.claude/verification/defs/<kind>-<slug>.mts', the slug in lowercase letters, digits and hyphens");
+      else if (!kinds.includes(kind)) say(`Files names a definition of the kind '${kind}', and this plan may hold a task of: ${kinds.join(", ")}: drop the task`);
+      else if (verified.has(kind)) say(`a second task of the kind '${kind}', beside T${verified.get(kind)}: one task a kind, so fold it into that task`);
+      else verified.set(kind, task.num);
+      if (runsTests(value("Verify").split("=>")[0])) say("Verify runs tests on TDD none (verify): write a command that only builds, type-checks or lists them");
     }
 
     // A test file no Files line names is no edge: two tasks would write it at once.

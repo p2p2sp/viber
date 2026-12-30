@@ -26,13 +26,13 @@ export function rulesPaths(ctx: OwnTree): string[] {
 
 /**
  * The paths of a writer's step (R14): of the dirty ones outside `before` (the memory files, the paths of rulesPaths, or
- * qa.md and qa.e2e.md of the run directory) only those the hook recorded since the step `writers` was entered (D8) or that
+ * qa.md of the run directory) only those the hook recorded since the step `writers` was entered (D8) or that
  * `named`, the paths of that writer's `FILES:` line, name. With no readable record only `named` count. memoryPaths and
  * rulesPaths stay as they are: the Simple flow calls them with a context that holds no record.
  */
 export function writerPaths(ctx: Ctx, kind: "memory" | "rules" | "qa", named: string[]): string[] {
   const dir = rel(ctx, ctx.specDir);
-  const dirty = kind === "memory" ? memoryPaths(ctx) : kind === "rules" ? rulesPaths(ctx) : ownDirty(ctx, [`${dir}/qa.md`, `${dir}/qa.e2e.md`]);
+  const dirty = kind === "memory" ? memoryPaths(ctx) : kind === "rules" ? rulesPaths(ctx) : ownDirty(ctx, [`${dir}/qa.md`]);
   const mine = new Set([...recordedSince(ctx.fs, ctx.root, ctx.name, "writers"), ...named]);
   return dirty.filter((path) => mine.has(path));
 }

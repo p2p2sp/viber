@@ -1,0 +1,1 @@
+- `property`: a requirement is about a calculation, a transformation of data in both directions (write and read back) or state transitions. `Files` also names, with `+`, the broken stand-in the test must fail on, beside the test.

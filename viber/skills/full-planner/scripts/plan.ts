@@ -34,7 +34,10 @@
  *            `split` the phases file of the change (`phases.md` beside the
  *            phase directory of <intent>; `paths` too), for `split`
  *            <work>/split-before.md, <work>/split-before-phases.md and
- *            <work>/phase.md,
+ *            <work>/phase.md, for `check`, `land` and the run
+ *            <root>/.claude/viber.yml and whether
+ *            <root>/.claude/verification/run.test.mts is there (see
+ *            Verification under `check`),
  *            <work> being <root>/.temp/viber/<change>-<P dir> for an <intent>
  *            in a phase directory (`<change>/P<n>[-<k>]/intent.md`), else
  *            <root>/.temp/viber/<the name of its directory>.
@@ -100,6 +103,13 @@
  *             changed, `split` or plan mode came between or it had two messages.
  *             A writer that replaces one fixing a split is handed the `split:`
  *             lines again.
+ *             While the plan may hold a verification task (see Verification
+ *             under `check`), the writer of the tasks and the reviewer get a
+ *             line `verification: <kind>, <kind>`, by which prompts.ts adds
+ *             the parts on such a task and on each kind; with no kind there is
+ *             no line and no part. Kinds listed with no runner installed: a
+ *             `SAY` block of one line naming /viber:verification stands
+ *             before `EXIT`.
  *     at    : `intent: <intent>`, then the lines of `paths`, nothing removed.
  *     paths : `draft:`, `code-map:`, `tests-map:`, `review:`, each an absolute
  *             path under <work>/, then `phases: <work>/phase.md`, the
@@ -237,7 +247,9 @@
  *                            orders nothing.
  *               TDD        : `optional` (the coder picks the order of tests
  *                            and code by its rules), or `none (<reason>)`
- *                            with no-runtime, refactor, shape or integration.
+ *                            with no-runtime, refactor, shape or integration,
+ *                            and verify in a plan that may hold a
+ *                            verification task.
  *               Tests      : none, unit, composite or integration; not none on
  *                            TDD optional. integration on TDD none
  *                            (integration), which takes no other value, on
@@ -258,6 +270,22 @@
  *               UI         : yes.
  *               DoD        : `- ` clauses on the lines below, at least one.
  *               Verify     : one line, not wrapped in backticks.
+ *               Verification : a plan may hold a task of each kind that
+ *                            `build.verification` of <root>/.claude/viber.yml
+ *                            lists and the planner has a task for
+ *                            (PLANNED_KINDS of scripts/lib/prompts.ts),
+ *                            once <root>/.claude/verification/run.test.mts is
+ *                            there. With no such kind `none (verify)` is no
+ *                            TDD value and no line names it. With one, a task
+ *                            of TDD none (verify) has Tests none, names in
+ *                            Files exactly one definition
+ *                            `.claude/verification/defs/<kind>-<slug>.mts`
+ *                            (lowercase letters, digits, hyphens) of an
+ *                            enabled kind no earlier task holds, and a Verify
+ *                            that runs no test: a part of the command naming
+ *                            a test runner counts as a run unless it carries
+ *                            `list`, `--list...`, `-list`, `--collect-only`,
+ *                            `--co`, `--dry-run` or `--no-run`.
  *     land  : the lines of `check` when the draft fails it, nothing written.
  *             Else `LANDED: <plan>` and `changed: all | none | <section>,T<n>,T<n>`:
  *             the sections (a removed one too) and the tasks whose text

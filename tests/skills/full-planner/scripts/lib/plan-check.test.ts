@@ -63,6 +63,48 @@ describe("checkPlan integration tests", () => {
   });
 });
 
+// A verification test runs in the nightly job alone, and only a plan of a project that enabled its kind may hold its task.
+describe("checkPlan verification tasks", () => {
+  const block = (num: number, files: string, verify = "npx tsc --noEmit => no error", tests = "none"): string =>
+    `### T${num} - a\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: none (verify)\nTests: ${tests}\nDoD:\n- done\nVerify: ${verify}\n`;
+  const DEFINED = "+tests/property/total.test.ts, +tests/property/total.broken.ts, +.claude/verification/defs/property-total.mts";
+  const found = (kinds: string[], ...tasks: string[]): string[] => checkPlan(parsePlan(`# T\n\n## Tasks\n\n${tasks.join("\n")}`), new Set(["R1"]), TREE, [], kinds);
+
+  it("knows no such task, by the words of today, while no kind is enabled", () => {
+    const plain = ["FIX: T1: TDD must be 'optional' or 'none (<reason>)' with one of: no-runtime, refactor, shape, integration"];
+    assert.deepEqual(found([], block(1, DEFINED)), plain);
+    assert.deepEqual(checkPlan(parsePlan(`# T\n\n## Tasks\n\n${block(1, DEFINED, "npm test")}`), new Set(["R1"]), TREE), plain);
+  });
+
+  it("takes one task per enabled kind, its Verify running no test", () => {
+    assert.deepEqual(found(["property", "fuzz"], block(1, DEFINED), block(2, "+tests/fuzz/parse.test.ts, +.claude/verification/defs/fuzz-parse.mts")), []);
+    assert.deepEqual(found(["property"], block(1, DEFINED).replace("none (verify)", "none (repro)")), ["FIX: T1: TDD must be 'optional' or 'none (<reason>)' with one of: no-runtime, refactor, shape, integration, verify"]);
+  });
+
+  it("refuses a Verify that runs tests, and takes one that builds, type-checks or only lists them", () => {
+    const runs = ["FIX: T1: Verify runs tests on TDD none (verify): write a command that only builds, type-checks or lists them"];
+    for (const command of ["npm test -- tests/property", "npx vitest run tests/property/total.test.ts", "node --test tests/property/total.test.ts", "npm run build && npx jest tests/property", "VIBER_VERIFICATION=1 pytest tests/property"]) {
+      assert.deepEqual(found(["property"], block(1, DEFINED, `${command} => all tests pass`)), runs, command);
+    }
+    for (const command of ["npm run build", "npx tsc --noEmit -p tests/tsconfig.json", "npx vitest list tests/property", "pytest --collect-only tests/property", "npx jest --listTests", "npx playwright test --list", "dotnet test --list-tests", "cargo test --no-run", "go test -list . ./pkg", "npm run build && npx mocha --dry-run tests/property"]) {
+      assert.deepEqual(found(["property"], block(1, DEFINED, `${command} => exit 0`)), [], command);
+    }
+  });
+
+  it("refuses a kind that is not enabled and a second task of one kind", () => {
+    assert.deepEqual(found(["fuzz"], block(1, DEFINED)), ["FIX: T1: Files names a definition of the kind 'property', and this plan may hold a task of: fuzz: drop the task"]);
+    assert.deepEqual(found(["property", "fuzz"], block(1, DEFINED), block(2, "+tests/property/b.test.ts, +.claude/verification/defs/property-b.mts")), ["FIX: T2: a second task of the kind 'property', beside T1: one task a kind, so fold it into that task"]);
+  });
+
+  it("wants one definition in Files, named by its kind, and Tests none", () => {
+    const one = "FIX: T1: TDD none (verify) writes one definition: name it in Files as '+.claude/verification/defs/<kind>-<slug>.mts', the slug in lowercase letters, digits and hyphens";
+    for (const files of ["+tests/property/total.test.ts", `${DEFINED}, +.claude/verification/defs/property-b.mts`, "+tests/property/total.test.ts, +.claude/verification/defs/Property_Total.mts", "+tests/property/total.test.ts, +.claude/verification/property-total.mts"]) {
+      assert.deepEqual(found(["property"], block(1, files)), [one], files);
+    }
+    assert.deepEqual(found(["property"], block(1, DEFINED, "npm run build", "unit")), ["FIX: T1: TDD none (verify) writes a test only the nightly job runs: set Tests to none"]);
+  });
+});
+
 describe("checkPlan test files", () => {
   const draft = (files: string, above = "", tdd = "optional") => parsePlan(`# T\n\n${above}## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: ${tdd}\nTests: unit\nDoD:\n- done\nVerify: true\n`);
   const found = (...args: Parameters<typeof draft>): string[] => checkPlan(draft(...args), new Set(["R1"]), ["src/a.ts", "tests/a.test.ts", "src/lib.rs"]);

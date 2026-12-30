@@ -870,18 +870,17 @@ function trioEvent(ctx: Ctx, id: string, word: string, files: string): void {
   if (id.startsWith("memory."))limitedEvent(ctx, MEMORY, word, files);
   else if (id.startsWith("rules.")) limitedEvent(ctx, RULES, word, files);
   else if (word === "WRITTEN") {
-    // Of the run directory only the two scenario files: another writer's work in flight never rides along.
-    const dir = rel(ctx, ctx.specDir);
-    const qa = `${dir}/qa.md`;
-    commitFiles(ctx, "qa", "docs(viber): qa scenarios", readFiles(ctx, files), named(LIST.qa), (path) => path === qa || path === `${dir}/qa.e2e.md`);
-    // Only a reported qa.md that HEAD holds as it stands: a refused commit posts nothing, qa.e2e.md never.
+    // Of the run directory only the scenario file: another writer's work in flight never rides along.
+    const qa = `${rel(ctx, ctx.specDir)}/qa.md`;
+    commitFiles(ctx, "qa", "docs(viber): qa scenarios", readFiles(ctx, files), named(LIST.qa), (path) => path === qa);
+    // Only a reported qa.md that HEAD holds as it stands: a refused commit posts nothing.
     if (ctx.issue !== null && readFiles(ctx, files).paths.includes(qa) && ctx.git.holds(ctx.root, qa) && ctx.git.dirty(ctx.root, [qa]).length === 0) postQa(ctx, qa);
   } else if (word !== "NONE") note(ctx, `- qa | the writer returned ${word}`);
 }
 
 /**
  * The user stopped a writer of the trio: whatever it reported is ignored, nothing is committed or posted, its paths
- * (the memory nodes, the rules, `qa.md` and `qa.e2e.md` of the run directory), none of `before`, are restored to HEAD.
+ * (the memory nodes, the rules, `qa.md` of the run directory), none of `before`, are restored to HEAD.
  */
 function stoppedWriter(ctx: Ctx, id: string, files: string): void {
   const name = id.slice(0, id.indexOf("."));

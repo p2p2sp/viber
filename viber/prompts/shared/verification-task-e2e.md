@@ -1,0 +1,1 @@
+- `e2e`: a requirement is observable in the UI or through an endpoint, and the project already has an end-to-end test project: the one the project instructions name, else the one whose framework's config Glob finds in the tree. One test per such `R`, each a `DoD` clause, all in this one task, their files in that project. No task sets such a project up.

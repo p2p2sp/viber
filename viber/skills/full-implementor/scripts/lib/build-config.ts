@@ -3,7 +3,8 @@
  * .claude/viber.yml: `build.rules`, whether its close runs the rules
  * writer, `build.checks`, whether checks are written, `build.qa`, whether it
  * runs the QA writer, `build.extensions`, the host agents it runs at its
- * close, and `build.specifications`, where a change lives under docs/.
+ * close, `build.specifications`, where a change lives under docs/, and
+ * `build.verification`, the kinds of verification tests a plan may hold.
  */
 
 /** The path of the config file in the project at `root`. */
@@ -99,9 +100,10 @@ const entryName = (text: string): string => {
  * item `- <name>`, at the indent of the key too, or a key `<name>:`, as files
  * of before the list hold them. A `!` at the end of the name is its only
  * option; a line deeper than the entries says nothing. An `extensions:` with a
- * value on its own line other than `""` or `''` holds none.
+ * value on its own line other than `""` or `''` holds none. `list` names
+ * another key of `build:` read by the same rules.
  */
-export function extensionMap(yaml: string | null): ExtensionMap {
+export function extensionMap(yaml: string | null, list = "extensions"): ExtensionMap {
   const map: ExtensionMap = { entries: [], key: -1, last: -1, indent: -1, list: true };
   let inBuild = false;
   // The indent of `extensions:` while inside it, of its entries once the first is read.
@@ -122,7 +124,7 @@ export function extensionMap(yaml: string | null): ExtensionMap {
       map.last = at;
       map.indent = entryIndent;
     } else {
-      listIndent = key === "extensions" && value === "" ? indent : -1;
+      listIndent = key === list && value === "" ? indent : -1;
       entryIndent = -1;
       if (listIndent >= 0) Object.assign(map, { key: at, last: at, indent: indent + 2 });
     }
@@ -161,3 +163,20 @@ export function specificationsOf(yaml: string | null): string {
   const value = buildValue(yaml, "specifications") ?? "";
   return value === "" || value === "." || value === ".." || /[\\/]/.test(value) ? "specs" : value;
 }
+
+/** The kinds of verification tests, run by the nightly job alone. */
+export const VERIFICATION_KINDS = ["property", "fuzz", "contract", "smoke", "e2e"] as const;
+export type VerificationKind = (typeof VERIFICATION_KINDS)[number];
+
+/**
+ * `build.verification`: the kinds it lists, a list as `extensions:` is, each
+ * once, in the order of the file. No file, no `build:`, no key or no entry:
+ * none. Any other name, one closed by `!` too, is skipped.
+ */
+export function verificationKinds(yaml: string | null): VerificationKind[] {
+  const names = extensionMap(yaml, "verification").entries.filter(({ alone }) => !alone).map(({ name }) => name);
+  return [...new Set(names)].filter((name): name is VerificationKind => (VERIFICATION_KINDS as readonly string[]).includes(name));
+}
+
+/** The runner of the verification tests, repo-relative: installed by `/viber:verification`, with none no plan holds such a test. */
+export const VERIFICATION_RUNNER = ".claude/verification/run.test.mts";

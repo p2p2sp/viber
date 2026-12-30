@@ -11,7 +11,9 @@ import { parsePlan, specIds, specPlaces, type Plan, type Section, type Task } fr
 import { heaviest, sizeLines, splitDraft, type Heaviest } from "./plan-split.ts";
 import type { Clock, Fs, Tree } from "./ports.ts";
 import { phaseDirOf, phaseSlice } from "../../../../scripts/lib/phase-dir.ts";
+import { PLANNED_KINDS } from "../../../../scripts/lib/prompts.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
+import { VERIFICATION_RUNNER, configPath, verificationKinds } from "../../../full-implementor/scripts/lib/build-config.ts";
 
 // A map is an index the writer reads whole: past these it fills the context it was meant to spare.
 const MAX_CODE_MAP = 90;
@@ -111,6 +113,16 @@ function stampOf(at: Date): string {
   return [at.getFullYear(), two(at.getMonth() + 1), two(at.getDate()), two(at.getHours()), two(at.getMinutes()), two(at.getSeconds())].join("");
 }
 
+/**
+ * The kinds of verification a plan of the project at `root` may hold a task of: those `build.verification` of its viber.yml
+ * lists that the planner has a task for, with the runner of the nightly job installed. Without it they are `missing` and
+ * the plan holds none.
+ */
+export function verification(root: string, fs: Fs): { kinds: string[]; missing: string[] } {
+  const listed = verificationKinds(fs.readText(configPath(root))).filter((kind) => PLANNED_KINDS.includes(kind));
+  return fs.readText(`${root}/${VERIFICATION_RUNNER}`) === null ? { kinds: [], missing: listed } : { kinds: listed, missing: [] };
+}
+
 /** A task block without its `Model:` line: what the writer wrote. */
 function written(task: Task): string {
   return task.block.filter((line) => !/^Model:/.test(line)).join("\n");
@@ -153,12 +165,13 @@ function checked(draft: string, intent: string, cwd: string, ports: Ports): { pl
   const text = ports.fs.readText(draft);
   if (text === null) return refuse(`plan.sh: cannot read ${draft}`);
   if (ports.fs.readText(intent) === null) return refuse(`plan.sh: cannot read ${intent}`);
-  const tree = ports.tree.files(ports.tree.root(cwd));
+  const root = ports.tree.root(cwd);
+  const tree = ports.tree.files(root);
   const plan = parsePlan(text);
   // The records the adr agent staged, as the build lands them: no task holds one.
-  const records = staged(intent, ports.tree.root(cwd), ports.fs).map((path) => `docs/adr/${path.split("/").pop()}`);
+  const records = staged(intent, root, ports.fs).map((path) => `docs/adr/${path.split("/").pop()}`);
   const head = checkHead(plan);
-  return { plan, tree, lines: [...head.open, ...head.fix, ...checkPlan(plan, specIds(text), tree, records), ...checkPlaces(plan, specPlaces(text))] };
+  return { plan, tree, lines: [...head.open, ...head.fix, ...checkPlan(plan, specIds(text), tree, records, verification(root, ports.fs).kinds), ...checkPlaces(plan, specPlaces(text))] };
 }
 
 /**

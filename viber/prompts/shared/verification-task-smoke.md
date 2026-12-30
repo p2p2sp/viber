@@ -1,0 +1,1 @@
+- `smoke`: the change adds a new entry point (a route, a page, a command), and the project instructions name the environment variable holding the address of the deployed environment. They name none: plan no task and say so in one line of `## Tests` naming the kind.

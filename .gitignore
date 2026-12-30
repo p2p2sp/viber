@@ -45,10 +45,5 @@ $RECYCLE.BIN/
 CLAUDE.local.md
 .claude/viber.yml.viber-merge.*
 
-# Playwright (viber e2e)
+# Node
 node_modules/
-test-results/
-playwright-report/
-blob-report/
-playwright/.cache/
-.playwright-cli/

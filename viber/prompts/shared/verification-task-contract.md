@@ -1,0 +1,1 @@
+- `contract`: the change adds or changes an endpoint or a message whose other side is deployed apart from this repository. `Files` also names the file of this repository that records what the other side expects, and, with `+`, the broken stand-in the test must fail on, beside the test.

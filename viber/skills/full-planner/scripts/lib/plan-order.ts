@@ -89,6 +89,11 @@ export function isIntegration(task: Task): boolean {
   return task.fields.get("Tests")?.value === "integration";
 }
 
+/** The kinds of the verification definitions a `Files` value names, `.claude/verification/defs/<kind>-<slug>.mts`: one a definition. */
+export function definitionKinds(files: string): string[] {
+  return fileEntries(files).entries.flatMap((entry) => /^\.claude\/verification\/defs\/([a-z0-9]+)-[a-z0-9-]+\.mts$/.exec(entry.path)?.[1] ?? []);
+}
+
 /**
  * The model of a task, from its other fields: a `Hard:` or `UI:` line asks for
  * the strongest, a task with no runtime behaviour for the cheapest, a shape or

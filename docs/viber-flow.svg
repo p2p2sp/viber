@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 2762" width="1640" height="2762" role="img" aria-labelledby="svgTitle svgDesc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 2644" width="1640" height="2644" role="img" aria-labelledby="svgTitle svgDesc">
   <title id="svgTitle">viber - from an idea to committed code</title>
-  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis, which leads to the short path. The interview ends in one of three paths. The full path plans straight from the confirmed interview, intent.md: the plan-writer agent writes the requirements, two plan-mapper agents map the code and the tests, the plan-writer adds the tasks and the full-plan-reviewer compares the plan with intent.md. It stops at the gate where you approve the plan. The short path writes a short plan, which the simple-plan-reviewer agent checks against the code, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the final test run and a code review, whose important findings are fixed once. The direct path builds in the same session through direct-implementor, and code-review reviews its change before the final coder. The short path commits step by step, each stage on its own, the direct path once at the end. After the full path's gate, full-implementor relays between a script and the agents: task-coder, task-reviewer (skipped for a task its tests prove) and one commit per task, tasks in parallel where they share no file or only add entries to it, a task past its fix rounds held while the rest goes on. The full path ends its build with the final review, where final-reviewer and code-review run together, then the final test run with all checks and the lint of the changed files. From there the full and the short path share one close: the memory and rules writers together, with the QA writer on the full path only, the check-writer beside them once the rules writer is done, the project's own extension agents, the finalizer and the close of the run in its phase directory, where the problems left unresolved become a phase of phases.md for the next intent run. On the full path it is followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
+  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis, which leads to the short path. The interview ends in one of three paths. The full path plans straight from the confirmed interview, intent.md: the plan-writer agent writes the requirements, two plan-mapper agents map the code and the tests, the plan-writer adds the tasks and the full-plan-reviewer compares the plan with intent.md. It stops at the gate where you approve the plan. The short path writes a short plan, which the simple-plan-reviewer agent checks against the code, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the final test run and a code review, whose important findings are fixed once. The direct path builds in the same session through direct-implementor, and code-review reviews its change before the final coder. The short path commits step by step, each stage on its own, the direct path once at the end. After the full path's gate, full-implementor relays between a script and the agents: task-coder, task-reviewer (skipped for a task its tests prove) and one commit per task, tasks in parallel where they share no file or only add entries to it, a task past its fix rounds held while the rest goes on. The full path ends its build with the final review, where final-reviewer and code-review run together, then the final test run with all checks and the lint of the changed files. From there the full and the short path share one close: the memory and rules writers together, with the QA writer on the full path only, the check-writer beside them once the rules writer is done, the project's own extension agents, the finalizer and the close of the run in its phase directory, where the problems left unresolved become a phase of phases.md for the next intent run.</desc>
 
   <style>
     :root {
@@ -75,7 +75,7 @@
     <marker id="ar-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a"/></marker>
   </defs>
 
-  <rect x="0" y="0" width="1640" height="2762" fill="var(--bg)"/>
+  <rect x="0" y="0" width="1640" height="2644" fill="var(--bg)"/>
 
   <!-- ============ HEADER + LEGEND ============ -->
   <text x="40" y="42" class="kicker">VIBER</text>
@@ -465,7 +465,7 @@
   <text x="1465" y="2176" class="badge-o" text-anchor="middle">optional</text>
   <text x="1124" y="2184" class="mono-t">qa-writer</text>
   <text x="1124" y="2206" class="desc">Full path only: test scenarios for what was delivered.</text>
-  <text x="1124" y="2229" class="desc-s">qa.md for a person, qa.e2e.md as the handoff for /e2e</text>
+  <text x="1124" y="2229" class="desc-s">qa.md, scenarios a person performs by hand</text>
   <text x="1124" y="2247" class="desc-s"><tspan class="sw">build.qa</tspan> true · posted to the plan's issue as a comment</text>
   <path d="M820 2268 L820 2304" class="link l-n" marker-end="url(#ar-n)"/>
   <path d="M820 2268 L820 2304" class="flow l-n"/>
@@ -506,19 +506,7 @@
   <rect x="1100" y="2452" width="480" height="130" rx="10" class="done"/>
   <text x="1340" y="2478" class="ok-t" text-anchor="middle">close - the finished run, in one commit</text>
   <text x="1340" y="2500" class="desc-s" text-anchor="middle">keeps intent.md, the outcome and the mockup,</text>
-  <text x="1340" y="2518" class="desc-s" text-anchor="middle">on the full path the plan and the QA documents too</text>
+  <text x="1340" y="2518" class="desc-s" text-anchor="middle">on the full path the plan and the QA document too</text>
   <text x="1340" y="2536" class="desc-s" text-anchor="middle">problems left unresolved become a phase of phases.md</text>
   <text x="1340" y="2554" class="mono" text-anchor="middle">docs/specs/&lt;year&gt;/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/</text>
-
-  <!-- ============ E2E ============ -->
-  <path d="M1340 2582 L1340 2646" class="link l-n" marker-end="url(#ar-n)"/>
-  <path d="M1340 2582 L1340 2646" class="flow l-n"/>
-  <text x="1328" y="2628" class="lbl" text-anchor="end">later, when you want the QA scenarios automated</text>
-  <rect x="40" y="2650" width="1560" height="72" rx="12" class="node"/>
-  <rect x="40" y="2650" width="4" height="72" rx="2" fill="var(--ok)"/>
-  <rect x="1522" y="2660" width="58" height="16" rx="8" class="badge"/>
-  <text x="1551" y="2672" class="badge-t" text-anchor="middle">skill</text>
-  <text x="66" y="2692" class="mono-t">/e2e</text>
-  <text x="160" y="2680" class="desc">Turns the QA scenarios of the full path into Playwright tests, one scenario at a time.</text>
-  <text x="160" y="2702" class="desc">A test counts only once it runs green; the tests are left uncommitted.</text>
 </svg>

@@ -4,8 +4,10 @@
  */
 
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { describe, it } from "node:test";
-import { checksOn, extensionMap, extensionSteps, qaOn, rulesOn, specificationsOf } from "../../../../../viber/skills/full-implementor/scripts/lib/build-config.ts";
+import { REPO } from "../../../../temp-repo.ts";
+import { checksOn, extensionMap, extensionSteps, qaOn, rulesOn, specificationsOf, verificationKinds, VERIFICATION_RUNNER } from "../../../../../viber/skills/full-implementor/scripts/lib/build-config.ts";
 
 const SAMPLE = [
   "# viber config",
@@ -118,6 +120,28 @@ describe("extensionMap of a list", () => {
     const entries = [{ name: "a", alone: false }, { name: "b", alone: true }];
     assert.deepEqual(extensionMap("build:\n  extensions:\n    - a\n    - b!\n  qa: true\n"), { entries, key: 1, last: 3, indent: 4, list: true });
     assert.deepEqual(extensionMap("build:\n  extensions:\n  - a\n  - b!\n  qa: true\n"), { entries, key: 1, last: 3, indent: 2, list: true });
+  });
+});
+
+describe("verificationKinds", () => {
+  const cases: Array<[string, string | null, string[]]> = [
+    ["a list, in the order of the file", "build:\n  verification:\n    - fuzz\n    - 'property'  # why\n  qa: true\n", ["fuzz", "property"]],
+    ["all five, items at the indent of the key", "build:\n  verification:\n  - property\n  - fuzz\n  - contract\n  - smoke\n  - e2e\n", ["property", "fuzz", "contract", "smoke", "e2e"]],
+    ["an unknown name, one closed by `!` and a repeat are skipped", "build:\n  verification:\n    - load\n    - smoke!\n    - e2e\n    - e2e\n    - Fuzz\n", ["e2e"]],
+    ["the list after `extensions:` and its entries", "build:\n  extensions:\n    - fuzz\n  verification:\n    - contract\n", ["contract"]],
+    ["an empty list: none", "build:\n  extensions:\n    - fuzz\n  verification:\n", []],
+    ["a value on the line of the key: none", "build:\n  verification: [property, fuzz]\n", []],
+    ["no key: none", "build:\n  qa: true\n", []],
+    ["a key outside build: is not read", "verification:\n  - fuzz\n", []],
+    ["no file: none", null, []],
+  ];
+  for (const [name, yaml, expected] of cases) {
+    it(name, () => assert.deepEqual(verificationKinds(yaml), expected));
+  }
+
+  it("the template of setup lists none, and the runner stands under .claude/verification/", () => {
+    assert.deepEqual(verificationKinds(fs.readFileSync(`${REPO}/viber/skills/setup/templates/viber.yml`, "utf-8")), []);
+    assert.equal(VERIFICATION_RUNNER, ".claude/verification/run.test.mts");
   });
 });
 

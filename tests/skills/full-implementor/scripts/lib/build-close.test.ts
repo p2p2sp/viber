@@ -234,16 +234,24 @@ describe("a stopped writer of the trio", () => {
     assert.deepEqual(ctx.out, []);
   });
 
-  it("qa: notes the stop, restores qa.md and qa.e2e.md, commits and posts nothing", () => {
-    const ctx = awaiting("qa.2", { [`${DIR}/qa.md`]: "q", [`${DIR}/qa.e2e.md`]: "e" }, [`${DIR}/qa.md`, `${DIR}/qa.e2e.md`], {});
+  it("qa: notes the stop, restores qa.md and no other file of the run directory, commits and posts nothing", () => {
+    const ctx = awaiting("qa.2", { [`${DIR}/qa.md`]: "q", [`${DIR}/other.md`]: "o" }, [`${DIR}/qa.md`, `${DIR}/other.md`], {});
     ctx.state.close.open = ["qa.2", "memory.1"];
     ctx.issue = "7";
     // Changed on purpose: R14.4, a file is restored only when the record or the FILES: line names it, so the line names both.
-    closeEvent(ctx, "qa.2", "STOPPED", `${DIR}/qa.md, ${DIR}/qa.e2e.md`);
+    closeEvent(ctx, "qa.2", "STOPPED", `${DIR}/qa.md, ${DIR}/other.md`);
     assert.deepEqual(ctx.state.close.notes, ["- qa | stopped by the user"]);
-    assert.deepEqual(ctx.git.restores, [[`${DIR}/qa.md`, `${DIR}/qa.e2e.md`]]);
+    assert.deepEqual(ctx.git.restores, [[`${DIR}/qa.md`]]);
     assert.deepEqual(ctx.git.commits, []);
     assert.deepEqual(ctx.out, []);
+  });
+
+  it("qa: a written qa.md is committed, no other file of the run directory its writer reported", () => {
+    const ctx = awaiting("qa.2", { [`${DIR}/qa.md`]: "q", [`${DIR}/other.md`]: "o" }, [`${DIR}/qa.md`, `${DIR}/other.md`], {});
+    ctx.state.close.open = ["qa.2", "memory.1"];
+    closeEvent(ctx, "qa.2", "WRITTEN", `${DIR}/qa.md, ${DIR}/other.md`);
+    assert.deepEqual(ctx.git.commits.map((commit) => [commit.message, commit.paths.filter((path) => /\/(qa|other)\.md$/.test(path))]), [["docs(viber): qa scenarios", [`${DIR}/qa.md`]]]);
+    assert.deepEqual(ctx.state.close.notes, [`- qa | not committed, outside what this step may write | ${DIR}/other.md`]);
   });
 
   it("the other writer returns as today, then the extensions step is entered once", () => {
@@ -2091,15 +2099,15 @@ describe("the files a writer's step takes (R14)", () => {
     assert.deepEqual(ctx.git.restores, [[`${V}/a.md`, `${V}/b.md`]]);
   });
 
-  it("R14.4: a stopped QA writer restores qa.md and qa.e2e.md only when an entry since the entry of the step names them", () => {
-    const ctx = recorded("qa.2", { [`${DIR}/qa.md`]: "q", [`${DIR}/qa.e2e.md`]: "e" }, [`${DIR}/qa.md`, `${DIR}/qa.e2e.md`], [`${DIR}/qa.e2e.md`], [`${DIR}/qa.md`]);
+  it("R14.4: a stopped QA writer restores qa.md when an entry since the entry of the step names it", () => {
+    const ctx = recorded("qa.2", { [`${DIR}/qa.md`]: "q" }, [`${DIR}/qa.md`], [], [`${DIR}/qa.md`]);
     ctx.state.close.open = ["qa.2", "memory.1"];
     closeEvent(ctx, "qa.2", "STOPPED", "");
     assert.deepEqual(ctx.git.restores, [[`${DIR}/qa.md`]]);
   });
 
-  it("R14.4: with no entry since the entry of the step naming them, a stopped QA writer restores neither", () => {
-    const ctx = recorded("qa.2", { [`${DIR}/qa.md`]: "q", [`${DIR}/qa.e2e.md`]: "e" }, [`${DIR}/qa.md`, `${DIR}/qa.e2e.md`], [], []);
+  it("R14.4: with no entry since the entry of the step naming it, a stopped QA writer restores nothing", () => {
+    const ctx = recorded("qa.2", { [`${DIR}/qa.md`]: "q" }, [`${DIR}/qa.md`], [`${DIR}/qa.md`], []);
     ctx.state.close.open = ["qa.2", "memory.1"];
     closeEvent(ctx, "qa.2", "STOPPED", "");
     assert.deepEqual(ctx.git.restores.flat(), []);

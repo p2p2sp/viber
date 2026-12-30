@@ -181,6 +181,11 @@
  *                      `prompts: <path>`: the parts of its agent's instructions that
  *                      hold for it, by its labels, its task file and whether the
  *                      runner of the checks is installed. None for an agent whose prompt is whole.
+ *                      A task of `TDD: none (verify)` gives its coder and its
+ *                      reviewer the parts on a verification test and on the kind
+ *                      its definition in `Files` names
+ *                      (`.claude/verification/defs/<kind>-<slug>.mts`): no step
+ *                      of the build runs that test, its `Verify` runs none.
  *            <root>/.temp/viber/<name>/lock/ : held for the length of
  *                      one call; it names a process, so it is never committed.
  *            <root>/.temp/viber/<name>/checks-before/, checks-before-rules/,
@@ -255,7 +260,7 @@
  *                      each writer's own change list, an extension's
  *                      ext/<name>; never the work of another agent in flight.
  *                      The qa commit takes of <spec dir> beyond those only the
- *                      qa.md and qa.e2e.md its writer reported. `close`
+ *                      qa.md its writer reported. `close`
  *                      takes <spec dir> whole, the phases file and the mockup
  *                      when they differ from HEAD, and the changes `end` moves
  *                      with the files it corrects. Each commit takes its
@@ -270,7 +275,7 @@
  *                      moved but <work>/plan.md to <spec dir>/plan.md (not that
  *                      of a plan with a `Spec:` line), and <spec dir> is
  *                      committed where it lies (`close`). It keeps intent.md,
- *                      plan.md (or spec.md), outcome.md, qa.md and qa.e2e.md.
+ *                      plan.md (or spec.md), outcome.md and qa.md.
  *                      Before the removal, each finished change that lies in
  *                      docs/<specifications>/ itself is moved to its <year>/ and
  *                      named by its new path in the tracked .md files below docs/
@@ -576,7 +581,7 @@
  *                       pass`, any other result needing a reader. Reviewed despite the proof: a
  *                       `UI:` or `Hard:` line, a `## Mockup` or `## Contracts`
  *                       section in its task file, `Tests: integration`,
- *                       `TDD: none (refactor | shape | integration)`, and a task a review found a Critical
+ *                       `TDD: none (refactor | shape | integration | verify)`, and a task a review found a Critical
  *                       in. The outcome holds one line a task, of the last
  *                       decision: `- review | skipped, proven` or `- review |
  *                       sent | <the exception or the missing proof>`.
@@ -799,7 +804,7 @@
  *                       or posted to the issue, `- <memory|rules|qa> | stopped by
  *                       the user` is noted and its paths are restored to HEAD,
  *                       none of `before`: the memory nodes, the rules, and
- *                       <spec dir>/qa.md and qa.e2e.md, each by that same rule
+ *                       <spec dir>/qa.md, each by that same rule
  *                       (recorded since the entry of the step or named by the
  *                       `FILES:` line of its return). The other writers finish
  *                       as usual and the extensions follow the last return.
@@ -899,8 +904,7 @@
  *                       names `spec:`, `notes:`, `changes:` and `out:`
  *                       (<spec dir>); the skill adds `language:`, the session's
  *                       language, which no script knows. On `WRITTEN`, the
- *                       reported <spec dir>/qa.md
- *                       and qa.e2e.md are committed; on `NONE` nothing; any
+ *                       reported <spec dir>/qa.md is committed; on `NONE` nothing; any
  *                       other word is noted in the outcome. Never sent back.
  *                       With an issue, a reported qa.md that HEAD holds as it
  *                       stands after that commit is posted to it as one
@@ -908,7 +912,7 @@
  *                       when no comment holds the marker `<!-- viber:qa
  *                       <repo-relative path of qa.md> -->` (a resumed run),
  *                       `gh issue comment <issue> --body-file` with that marker
- *                       line, then qa.md verbatim. qa.e2e.md is never posted.
+ *                       line, then qa.md verbatim.
  *                       No issue: nothing posted, nothing noted. No gh, or gh
  *                       exiting non-zero: one outcome line with the cause,
  *                       never retried, the build goes on.

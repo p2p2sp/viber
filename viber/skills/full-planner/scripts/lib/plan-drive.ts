@@ -8,7 +8,7 @@
 
 import { PLUGIN, withPrompts } from "../../../../scripts/lib/prompts.ts";
 import type { Fs } from "./ports.ts";
-import { ISSUE_RE, runPlan, type Ports, type Result } from "./plan-run.ts";
+import { ISSUE_RE, runPlan, verification, type Ports, type Result } from "./plan-run.ts";
 
 // Failed checks of one kind in a row before the run stops.
 const MAX_CHECKS = 5;
@@ -140,7 +140,12 @@ function dispatch(ctx: Ctx, name: string, agent: string, lines: string[], messag
 }
 
 const headLines = ({ intent, state }: Ctx): string[] => [`intent: ${intent}`, `phases: ${state.phases}`, `template: ${SKILL}/references/plan-template.md`, `draft: ${state.draft}`];
-const linesOf = (ctx: Ctx, mode: Mode): string[] => [...headLines(ctx), ...(mode === "tasks" ? [`code-map: ${ctx.state.codeMap}`, `tests-map: ${ctx.state.testsMap}`] : [])];
+/** The `verification:` line of the writer of the tasks and of the reviewer: the kinds the plan may hold a task of. None with no kind, so neither learns of one. */
+function kindsLine(ctx: Ctx): string[] {
+  const { kinds } = verification(ctx.root, ctx.ports.fs);
+  return kinds.length === 0 ? [] : [`verification: ${kinds.join(", ")}`];
+}
+const linesOf = (ctx: Ctx, mode: Mode): string[] => [...headLines(ctx), ...(mode === "tasks" ? [`code-map: ${ctx.state.codeMap}`, `tests-map: ${ctx.state.testsMap}`, ...kindsLine(ctx)] : [])];
 
 /** Sends the writer: a message to the one at work while it still holds this mode and nothing changed under it, else a new one. */
 function write(ctx: Ctx, mode: Mode, added: string[]): void {
@@ -334,6 +339,7 @@ function review(ctx: Ctx, changed: string): void {
     `code-map: ${state.codeMap}`,
     ...(ctx.ports.fs.readText(state.phases) === null ? [] : [`phases: ${state.phases}`]),
     `report: ${ctx.dir}/plan-review.md`,
+    ...kindsLine(ctx),
     ...(state.reviews === 0 ? [] : [`changed: ${changed}`]),
     ...under("answers", state.answers),
     ...(same ? [`last: ${state.review}`] : []),
@@ -350,6 +356,9 @@ function reviewed(ctx: Ctx, passed: boolean, report: string | null): void {
   if (passed) {
     state.failing = false;
     state.extra = false;
+    // Kinds are listed and nothing would run their tests: the plan holds none, and the user learns why.
+    const { missing } = verification(ctx.root, ctx.ports.fs);
+    if (missing.length > 0) ctx.out.push(["SAY", `The plan holds no verification task: .claude/viber.yml lists ${missing.join(", ")} under build.verification, and the nightly job that runs them is not installed. /viber:verification installs it.`]);
     state.gate = nextId(ctx, "exit");
     ctx.out.push([`EXIT | id: ${state.gate}`]);
     return;

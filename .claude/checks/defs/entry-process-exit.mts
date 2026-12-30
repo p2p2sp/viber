@@ -13,6 +13,6 @@ export default {
   files: ["viber/scripts/*.ts", "viber/skills/*/scripts/*.ts"],
   bad: [{ path: "viber/scripts/x.ts", text: "const result = run(process.argv.slice(2));\nconsole.log(result.out);\nprocess.exit(result.exit);\n" }],
   good: [{ path: "viber/scripts/x.ts", text: "// Not process.exit(): it cuts the output.\nconst result = run(process.argv.slice(2));\nconsole.log(result.out);\nprocess.exitCode = result.exit;\n" }],
-  known: { "viber/skills/intent/scripts/phase-dir.ts": 3 },
+  known: {},
   check,
 } satisfies Check;

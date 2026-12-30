@@ -45,7 +45,7 @@ function check(file: CheckedFile): Violation[] {
 
 export default {
   why: "without `-z` git quotes a path that holds a non-ASCII character, a quote or a backslash: the script then reads a file that does not exist and the change is lost.",
-  files: ["viber/**/adapters/git*.ts", "viber/**/adapters/tree.ts", "viber/scripts/lib/checks.ts", "viber/skills/{rules,memory,e2e}/scripts/lib/*-run.ts"],
+  files: ["viber/**/adapters/git*.ts", "viber/**/adapters/tree.ts", "viber/scripts/lib/checks.ts", "viber/skills/{rules,memory}/scripts/lib/*-run.ts"],
   bad: [
     { path: "viber/skills/x/scripts/lib/x-run.ts", text: 'const tracked = git(root, ["ls-files"]).out.split("\\n");\n' },
     { path: "viber/skills/x/scripts/lib/adapters/git.ts", text: 'const done = git(root, ["--literal-pathspecs", "diff", "--name-status", base, "HEAD"]);\n' },

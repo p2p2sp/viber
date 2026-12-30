@@ -1,4 +1,4 @@
-# Full flow, tests, QA, e2e: change together
+# Full flow, tests, QA: change together
 
 A rule named below as standing in `task-coder`, `simple-coder`, `task-reviewer`, `final-reviewer`, `final-tester`, `check-writer`, `plan-writer` or `full-plan-reviewer` stands in the agent or in its parts, `prompts/<agent>/` and `prompts/shared/`.
 
@@ -21,7 +21,8 @@ A rule named below as standing in `task-coder`, `simple-coder`, `task-reviewer`,
 - `DECISION |`: `task-coder`, `memory-writer`, `decisionsOf` (`build-state.ts`), header.
 - `JUDGED |` and its kinds `old`, `parallel`, `unstable`: `task-coder`, `simple-coder`, direct-implementor skill, `build-close.ts`, `build-state.ts`, `simple-report.ts`, headers of `build.ts` and `simple.ts`.
 - Pair `DoD.<k> -> <test name>` in `notes/T<n>.md`, one line a test, the name exactly as in the test file and the log: `task-coder`, `pairsIn` (`build-tasks.ts`), header.
-- The proof that skips `task-reviewer`: a pair for every clause, each name whole in a changed file of the task and reported failed, never passed, in the red log (`build-proof.ts`: an unknown runner's lines are no proof), that log ending in `exit=` other than 0, the last `Verify` log in `exit=0`, `Verify` declaring `=> all tests pass` (`plan-template.md`). Its exceptions: `UI:`, `Hard:`, `## Mockup`, `## Contracts`, `Tests: integration`, `TDD: none (refactor | shape | integration)`, an earlier `Critical` of its review. `missingProof`, `exceptionOf` (`build-tasks.ts`), `task-coder`, `task-reviewer`, header, README.
+- The proof that skips `task-reviewer`: a pair for every clause, each name whole in a changed file of the task and reported failed, never passed, in the red log (`build-proof.ts`: an unknown runner's lines are no proof), that log ending in `exit=` other than 0, the last `Verify` log in `exit=0`, `Verify` declaring `=> all tests pass` (`plan-template.md`). Its exceptions: `UI:`, `Hard:`, `## Mockup`, `## Contracts`, `Tests: integration`, `TDD: none (refactor | shape | integration | verify)`, an earlier `Critical` of its review. `missingProof`, `exceptionOf` (`build-tasks.ts`), `task-coder`, `task-reviewer`, header, README.
+- A task of `TDD: none (verify)` writes a verification test no step of a build runs: its `Verify` runs none (`plan-check.ts`), it is always reviewed (`exceptionOf`) and never built by haiku (`modelOf`), its coder and reviewer get the parts `verification`, `shared/verification-test.md` and that of the kind its definition in `Files` names (`traits`, `prompts.ts`). The rest: `CLAUDE.planner.md`.
 - `Verify` logs `blocked/T<n>.md.<k>.log`, the highest `<k>` the last, removed on each dispatch of the coder: `task-coder`, `build-tasks.ts`, header.
 - Outcome lines of that decision, one a task, none for `no-runtime`: `- review | skipped, proven`, `- review | sent | <the exception or the missing proof>`: `settleReview` (`build-tasks.ts`), header, `docs/review-data.md`.
 - `T<n>.md.red.log`: `build-tasks.ts`, header, `tdd.md`, `task-coder`.
@@ -58,11 +59,9 @@ A rule named below as standing in `task-coder`, `simple-coder`, `task-reviewer`,
 - `- Not started |`, a `test` problem of the supplementary phase: `final-tester`, `build-close.ts`, `build-state.ts`, header; when it applies: `test-run.md`.
 - `test-run.md` stands in the prompts of `final-tester`, `task-reviewer`, `task-coder`, `simple-coder`: a new agent that runs tests gets it there.
 
-## QA and e2e
+## QA
 
-- `qa-writer` labels, `VERDICT: WRITTEN | NONE`, `qa.md`, `qa.e2e.md`, marker `<!-- viber:qa <path> -->`: the agent, `build-close.ts`, header, skill. The skill adds `language:`, no script does.
-- Handoff grammar: `references/qa-format.md`, `e2e-run.ts`.
-- `e2e` script lines, brief labels, `GREEN`, `RED`, `VERDICT: PASS | BLOCKED | FAIL`: header of `e2e.ts`, `e2e-run.ts`, the e2e skill, `e2e-writer`.
+- `qa-writer` labels, `VERDICT: WRITTEN | NONE`, `qa.md`, marker `<!-- viber:qa <path> -->`: the agent, `references/qa-format.md`, `build-close.ts`, `writerPaths` (`build-growth.ts`), header, skill. The skill adds `language:`, no script does.
 
 ## Mockup
 

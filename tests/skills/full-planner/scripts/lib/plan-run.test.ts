@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { runPlan } from "../../../../../viber/skills/full-planner/scripts/lib/plan-run.ts";
+import { runPlan, verification } from "../../../../../viber/skills/full-planner/scripts/lib/plan-run.ts";
 
 const ROOT = "/r";
 const INTENT = `${ROOT}/docs/specs/run1/intent.md`;
@@ -292,5 +292,44 @@ describe("plan.sh land sections", () => {
 
   it("lands nothing while a section breaks a rule", () => {
     assert.equal(lands([`# T\n\n${HEAD}\n## Goal\n\nWhy.\n\n${TASKS}`]).plan, "");
+  });
+});
+
+// The planner reads .claude/viber.yml for the kinds of verification, and takes them only with the runner of the nightly job installed.
+describe("the kinds of verification a plan may hold a task of", () => {
+  const CONFIG = `${ROOT}/.claude/viber.yml`;
+  const RUNNER = `${ROOT}/.claude/verification/run.test.mts`;
+  const listed = (...kinds: string[]): string => `build:\n  verification:\n${kinds.map((kind) => `    - ${kind}\n`).join("")}`;
+  const VERIFY = "### T2 - b\nDelivers: x\nCovers: R1\nFiles: +tests/p.test.ts, +.claude/verification/defs/property-total.mts\nBlocked-by: T1\nTDD: none (verify)\nTests: none\nDoD:\n- done\nVerify: npm run build => exit 0\n";
+  const ports = (files: Record<string, string>) => ({
+    fs: { readText: (path: string) => files[path] ?? null, writeText: () => true, list: () => [], remove: () => {} },
+    tree: { root: () => ROOT, files: () => ["src/a.ts", "tests/a.test.ts"] },
+    clock: { now: () => new Date(0) },
+  });
+  const kinds = (files: Record<string, string>) => verification(ROOT, ports(files).fs);
+  const check = (files: Record<string, string>): string => runPlan(["check", `${ROOT}/draft.md`, INTENT], ROOT, ports({ [INTENT]: "An interview.", [`${ROOT}/draft.md`]: `# T\n\n${HEAD}\n${TASKS}\n${VERIFY}`, ...files })).stdout;
+
+  it("are those the file lists, in its order, once the runner is installed", () => {
+    assert.deepEqual(kinds({ [CONFIG]: listed("fuzz", "property", "load"), [RUNNER]: "x" }), { kinds: ["fuzz", "property"], missing: [] });
+  });
+
+  it("are none, and named as missing, while the runner is not installed", () => {
+    assert.deepEqual(kinds({ [CONFIG]: listed("property") }), { kinds: [], missing: ["property"] });
+  });
+
+  it("are none with no file, no key, an empty list or the runner alone", () => {
+    for (const files of [{}, { [RUNNER]: "x" }, { [CONFIG]: "build:\n  qa: true\n", [RUNNER]: "x" }, { [CONFIG]: listed(), [RUNNER]: "x" }]) assert.deepEqual(kinds(files), { kinds: [], missing: [] });
+  });
+
+  it("are each of the five the planner has a task for", () => {
+    assert.deepEqual(kinds({ [CONFIG]: listed("e2e", "smoke", "contract", "fuzz", "property"), [RUNNER]: "x" }), { kinds: ["e2e", "smoke", "contract", "fuzz", "property"], missing: [] });
+    assert.deepEqual(kinds({ [CONFIG]: listed("contract", "smoke", "e2e") }), { kinds: [], missing: ["contract", "smoke", "e2e"] });
+  });
+
+  it("let check take a verification task only of an enabled kind", () => {
+    const unknown = "FIX: T2: TDD must be 'optional' or 'none (<reason>)' with one of: no-runtime, refactor, shape, integration\n";
+    assert.equal(check({ [CONFIG]: listed("property"), [RUNNER]: "x" }), "PASS\n");
+    assert.equal(check({ [CONFIG]: listed("fuzz"), [RUNNER]: "x" }), "FIX: T2: Files names a definition of the kind 'property', and this plan may hold a task of: fuzz: drop the task\n");
+    for (const files of [{}, { [CONFIG]: listed("property") }, { [RUNNER]: "x" }]) assert.equal(check(files), unknown);
   });
 });

@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { runDrive } from "../../../../../viber/skills/full-planner/scripts/lib/plan-drive.ts";
+import { PLUGIN } from "../../../../../viber/scripts/lib/prompts.ts";
 
 const ROOT = "/r";
 const CHANGE = `${ROOT}/docs/specs/change`;
@@ -20,8 +21,8 @@ const DECISIONS = "\n## Decisions\n\n- D1: a over b\n";
 const TASKS = "\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: optional\nTests: unit\nDoD:\n- done\nVerify: true\n";
 const MAP = "src/a.ts | x | R1\n";
 
-function planning(issue?: string) {
-  const files = new Map<string, string>([[INTENT, "An interview."]]);
+function planning(issue?: string, project: Record<string, string> = {}) {
+  const files = new Map<string, string>([[INTENT, "An interview."], ...Object.entries(project)]);
   const held: string[] = [];
   const ports = {
     fs: {
@@ -79,6 +80,80 @@ describe("a plan with nothing to ask", () => {
     assert.doesNotMatch(landed, /changed:/);
     assert.match(run.files.get(PLAN) ?? "", /\nIssue: #7\n/);
     assert.match(run.review("PASS"), /^EXIT \| id: exit\.\d+\n$/);
+  });
+});
+
+// A project that enabled no kind of verification pays for none: no agent of the planner is handed a byte on it.
+describe("verification", () => {
+  const CONFIG = `${ROOT}/.claude/viber.yml`;
+  const RUNNER = `${ROOT}/.claude/verification/run.test.mts`;
+  const listed = (...kinds: string[]): string => `build:\n  verification:\n${kinds.map((kind) => `    - ${kind}\n`).join("")}`;
+  /** A whole planning: every printout, and the prompts file of every dispatch. */
+  const whole = (project: Record<string, string>) => {
+    const run = planning(undefined, project);
+    const printed = [run.out(), run.writer(HEAD), run.maps(), run.writer(HEAD + TASKS), run.next(run.idOf("plan-mode"), PLAN), run.review("PASS")];
+    const prompts = Object.fromEntries([...run.files].filter(([path]) => path.startsWith(`${DIR}/prompts/`)));
+    return { printed, prompts };
+  };
+  const tasksWriter = (run: ReturnType<typeof whole>): string => `${run.printed[2]}${run.prompts[`${DIR}/prompts/writer.4.md`]}`;
+  const reviewer = (run: ReturnType<typeof whole>): string => `${run.printed[4]}${run.prompts[`${DIR}/prompts/review.6.md`] ?? ""}`;
+
+  it("off, with an empty list or with no runner: every dispatch and every prompts file is that of a project without the key", () => {
+    const plain = whole({});
+    assert.deepEqual(Object.keys(plain.prompts), [`${DIR}/prompts/writer.1.md`, `${DIR}/prompts/writer.4.md`]);
+    assert.doesNotMatch(JSON.stringify(plain).replaceAll(PLUGIN, ""), /verification/i);
+    for (const project of [{ [RUNNER]: "x" }, { [CONFIG]: listed(), [RUNNER]: "x" }, { [CONFIG]: "build:\n  verification: [property, fuzz]\n", [RUNNER]: "x" }]) assert.deepEqual(whole(project), plain);
+    const unrun = whole({ [CONFIG]: listed("property", "fuzz") });
+    assert.deepEqual(unrun.prompts, plain.prompts);
+    assert.deepEqual(unrun.printed.slice(0, 5), plain.printed.slice(0, 5));
+  });
+
+  it("listed with no runner: the planning ends on one line naming the skill that installs it", () => {
+    const { printed } = whole({ [CONFIG]: listed("property", "fuzz") });
+    assert.match(printed[5], /^SAY\n[^\n]* property, fuzz [^\n]*\/viber:verification[^\n]*\n\nEXIT \| id: exit\.\d+\n$/);
+  });
+
+  it("enabled: the writer of the tasks and the reviewer are named the kinds and handed their rules, the writer of the sections neither", () => {
+    const run = whole({ [CONFIG]: listed("property", "fuzz"), [RUNNER]: "x" });
+    assert.doesNotMatch(`${run.printed[0]}${run.prompts[`${DIR}/prompts/writer.1.md`]}`, /verification/i);
+    for (const agent of [tasksWriter(run), reviewer(run)]) {
+      assert.match(agent, /\nverification: property, fuzz\n/);
+      assert.match(agent, /\n## Verification tasks\n[^]*\n- `property`: [^]*\n- `fuzz`: /);
+    }
+    assert.match(run.printed[5], /^EXIT \| id: exit\.\d+\n$/);
+  });
+
+  it("enabled for one kind: the rules of the other are handed to nobody", () => {
+    const run = whole({ [CONFIG]: listed("fuzz"), [RUNNER]: "x" });
+    for (const agent of [tasksWriter(run), reviewer(run)]) {
+      assert.match(agent, /\nverification: fuzz\n[^]*\n- `fuzz`: /);
+      assert.doesNotMatch(agent, /property/);
+    }
+  });
+
+  it("each of the five kinds alone: its rule is the only one of a kind any agent is handed", () => {
+    const KINDS = ["property", "fuzz", "contract", "smoke", "e2e"];
+    for (const kind of KINDS) {
+      const run = whole({ [CONFIG]: listed(kind), [RUNNER]: "x" });
+      for (const agent of [tasksWriter(run), reviewer(run)]) {
+        assert.ok(agent.includes(`\nverification: ${kind}\n`), kind);
+        assert.deepEqual([...agent.matchAll(/^- `([a-z0-9]+)`: /gm)].map((match) => match[1]), [kind]);
+      }
+      for (const other of KINDS.filter((name) => name !== kind)) assert.ok(!JSON.stringify(run).includes(`\`${other}\``), `${other} beside ${kind}`);
+    }
+  });
+
+  it("enabled without e2e and smoke: no agent reads of an end-to-end test project or of a deployed environment", () => {
+    const run = whole({ [CONFIG]: listed("property", "fuzz", "contract"), [RUNNER]: "x" });
+    assert.doesNotMatch(JSON.stringify(run).replaceAll(PLUGIN, ""), /e2e|end-to-end|smoke|deployed environment/i);
+  });
+
+  it("all five listed with no runner: every dispatch is that of a project without the key, the last line names them", () => {
+    const unrun = whole({ [CONFIG]: listed("property", "fuzz", "contract", "smoke", "e2e") });
+    const plain = whole({});
+    assert.deepEqual(unrun.prompts, plain.prompts);
+    assert.deepEqual(unrun.printed.slice(0, 5), plain.printed.slice(0, 5));
+    assert.match(unrun.printed[5], /^SAY\n[^\n]* property, fuzz, contract, smoke, e2e [^\n]*\/viber:verification[^\n]*\n\nEXIT \| id: exit\.\d+\n$/);
   });
 });
 

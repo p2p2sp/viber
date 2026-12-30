@@ -1,0 +1,1 @@
+- `property`: the test states a rule over generated inputs. With `VIBER_VERIFICATION=broken` it tests a deliberately broken stand-in of the code, a file beside the test that breaks the very rule the test states, and must fail; with `1` it tests the real code. Every run draws a new random seed and prints it on a failure.

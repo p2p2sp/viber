@@ -7,6 +7,8 @@ paths:
   - "viber/skills/setup/scripts/lib/branching-detect.ts"
   - "viber/skills/setup/scripts/lib/migrate-config.ts"
   - "viber/skills/extension/scripts/extension.ts"
+  - "viber/skills/verification/scripts/verification.ts"
+  - "viber/skills/full-planner/scripts/lib/plan-run.ts"
   - "viber/hooks/scripts/session-start.sh"
 ---
 

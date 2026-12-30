@@ -1,0 +1,1 @@
+- Verification: the test and its definition are the work: no clause needs production code of the diff. Judge them by reading, against the rules under `## Verification test`: each one broken is a `Critical` of kind `Test`. Never run the test, with `VIBER_VERIFICATION` set or not: a nightly job alone does.

@@ -3,7 +3,7 @@
  * type's `name` pattern. Pure: no port, no outside world.
  */
 
-/** The letters that carry no combining mark; the same folds as `slugOf` of the e2e skill. */
+/** The letters that carry no combining mark. */
 const FOLD: Record<string, string> = { ł: "l", ø: "o", đ: "d", ß: "ss", æ: "ae", œ: "oe" };
 
 /** The longest slug. */

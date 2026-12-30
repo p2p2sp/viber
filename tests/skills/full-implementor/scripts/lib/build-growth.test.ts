@@ -80,11 +80,13 @@ describe("writerPaths: the files a writer's step takes (R14)", () => {
     assert.deepEqual(writerPaths(ctx, "memory", ["README.md", "src/CLAUDE.local.md"]), []);
   });
 
-  it("R14.4: qa.md and qa.e2e.md of the run directory follow the same rule", () => {
+  it("R14.4: qa.md of the run directory follows the same rule, no other file of it is taken", () => {
     const dir = "docs/specs/run1/P1";
-    const ctx = recorded([`${dir}/qa.md`], [`${dir}/qa.e2e.md`], [`${dir}/qa.md`, `${dir}/qa.e2e.md`, `${dir}/spec.md`]);
-    assert.deepEqual(writerPaths(ctx, "qa", [`${dir}/spec.md`]), [`${dir}/qa.e2e.md`]);
-    assert.deepEqual(writerPaths(ctx, "qa", [`${dir}/qa.md`]), [`${dir}/qa.md`, `${dir}/qa.e2e.md`]);
+    const late = recorded([], [`${dir}/qa.md`, `${dir}/spec.md`], [`${dir}/qa.md`, `${dir}/spec.md`]);
+    assert.deepEqual(writerPaths(late, "qa", [`${dir}/spec.md`]), [`${dir}/qa.md`]);
+    const early = recorded([`${dir}/qa.md`], [], [`${dir}/qa.md`, `${dir}/spec.md`]);
+    assert.deepEqual(writerPaths(early, "qa", [`${dir}/spec.md`]), []);
+    assert.deepEqual(writerPaths(early, "qa", [`${dir}/qa.md`]), [`${dir}/qa.md`]);
   });
 
   it("DoD.5: a file of before is taken whatever the record and FILES: say", () => {

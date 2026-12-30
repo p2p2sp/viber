@@ -541,6 +541,7 @@ describe("a task its tests may prove", () => {
     [{ tdd: "none (refactor)" }, "TDD: none (refactor)"],
     [{ tdd: "none (shape)" }, "TDD: none (shape)"],
     [{ tdd: "none (integration)", tests: "integration" }, "TDD: none (integration)"],
+    [{ tdd: "none (verify)", tests: "none" }, "TDD: none (verify)"],
   ];
   for (const [setup, why] of exceptions) {
     it(`is reviewed despite full proof with ${why}`, () => {

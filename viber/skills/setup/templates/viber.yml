@@ -1,4 +1,4 @@
-schema: 4
+schema: 5
 
 build:
   # false: full-implementor's close never runs the rules writer. true, or any
@@ -10,9 +10,9 @@ build:
   # there run either way.
   checks: true
 
-  # true: full-implementor's close writes the QA scenarios of a build (qa.md,
-  # qa.e2e.md beside its intent.md) and posts qa.md as a comment to the issue its
-  # plan names. false, or any other value: no QA scenarios.
+  # true: full-implementor's close writes the QA scenarios of a build (qa.md
+  # beside its intent.md) and posts qa.md as a comment to the issue its plan
+  # names. false, or any other value: no QA scenarios.
   qa: false
 
   # The directory under docs/ holding the changes, one directory each, a phase
@@ -30,3 +30,12 @@ build:
   #   - changelog
   #   - docs-index!
   extensions:
+
+  # The kinds of verification tests a full build writes beside its other
+  # tests: a list under `verification:` of property, fuzz, contract, smoke
+  # and e2e. Empty writes none. No build runs them: they run in the nightly
+  # GitHub Actions job that /viber:verification installs.
+  # Two kinds, indented under `verification:`:
+  #   - property
+  #   - fuzz
+  verification:

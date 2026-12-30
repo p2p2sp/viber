@@ -3,7 +3,7 @@ paths:
   - "viber/**/adapters/git*.ts"
   - "viber/**/adapters/tree.ts"
   - "viber/scripts/lib/checks.ts"
-  - "viber/skills/{rules,memory,e2e}/scripts/lib/*-run.ts"
+  - "viber/skills/{rules,memory}/scripts/lib/*-run.ts"
 ---
 
 - Hand git paths passed without `--` or appended by a helper as literal pathspecs too (`GIT_LITERAL_PATHSPECS=1` or `--literal-pathspecs`): `app/[id]/page.tsx` as a glob takes `app/i/page.tsx` into the commit.

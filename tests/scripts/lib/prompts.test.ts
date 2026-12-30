@@ -144,6 +144,48 @@ it("the plan writer gets its step, a message to it the added lines' rules alone"
   assert.deepEqual(parts("plan-writer", ["answers:", "a -> b"]), ["plan-writer/answers"]);
 });
 
+describe("the parts on verification", () => {
+  const VERIFY = (kind: string): Record<string, string> => task(`Files: +tests/p.test.ts, +.claude/verification/defs/${kind}-totals.mts\nTDD: none (verify)\nTests: none`);
+  const on = (found: string[]): string[] => found.filter((name) => name.includes("verification"));
+
+  it("reach the writer of the tasks and the plan reviewer by the kinds of their verification line, each kind its own part", () => {
+    assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m", "verification: property, fuzz"]), ["plan-writer/tasks-first", "plan-writer/tasks", "plan-writer/verification", "shared/verification-task-property", "shared/verification-task-fuzz"]);
+    assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m", "verification: fuzz", "fix:", "FIX: T1: x"]), ["plan-writer/tasks", "plan-writer/requirements", "plan-writer/verification", "shared/verification-task-fuzz", "plan-writer/fix"]);
+    assert.deepEqual(parts("full-plan-reviewer", ["plan: /p", "verification: property"]), ["full-plan-reviewer/verification", "shared/verification-task-property"]);
+    assert.deepEqual(parts("full-plan-reviewer", ["plan: /p", "verification: fuzz", "changed: T1"]), ["full-plan-reviewer/changed", "full-plan-reviewer/verification", "shared/verification-task-fuzz"]);
+  });
+
+  it("reach neither without that line, nor the writer of the sections, a message or a review of nothing changed with it", () => {
+    assert.deepEqual(parts("full-plan-reviewer", ["plan: /p", "intent: /i", "code-map: /m", "report: /r"]), []);
+    assert.deepEqual(on(parts("plan-writer", ["intent: /i", "draft: /d", "verification: property"])), []);
+    assert.deepEqual(on(parts("plan-writer", ["fix:", "FIX: T1: x"])), []);
+    assert.deepEqual(parts("full-plan-reviewer", ["plan: /p", "verification: property", "last: /l"]), ["full-plan-reviewer/last"]);
+  });
+
+  it("reach the coder and the reviewer of a task of TDD none (verify), with the part of the kind its definition names", () => {
+    assert.deepEqual(parts("task-coder", ["task: /t.md"], VERIFY("property")), ["task-coder/build", "task-coder/verification", "shared/verification-test", "shared/verification-test-property", "task-coder/runs-task", "references/test-run"]);
+    assert.deepEqual(on(parts("task-coder", ["task: /t.md", "fix: /f"], VERIFY("fuzz"))), ["task-coder/verification", "shared/verification-test", "shared/verification-test-fuzz"]);
+    assert.deepEqual(parts("task-reviewer", ["task: /t.md"], VERIFY("fuzz")), ["task-reviewer/first", "task-reviewer/verify", "task-reviewer/verification", "shared/verification-test", "shared/verification-test-fuzz", "references/test-run"]);
+    assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], VERIFY("property")), ["task-reviewer/again", "task-reviewer/verify", "task-reviewer/verification", "shared/verification-test", "shared/verification-test-property", "references/test-run"]);
+  });
+
+  it("are one on the task and one on the test for each of the five kinds, in the order of the line", () => {
+    assert.deepEqual(on(parts("plan-writer", ["intent: /i", "code-map: /m", "verification: e2e, contract, smoke"])), ["plan-writer/verification", "shared/verification-task-e2e", "shared/verification-task-contract", "shared/verification-task-smoke"]);
+    assert.deepEqual(parts("full-plan-reviewer", ["plan: /p", "verification: smoke, e2e"]), ["full-plan-reviewer/verification", "shared/verification-task-smoke", "shared/verification-task-e2e"]);
+    for (const kind of ["property", "fuzz", "contract", "smoke", "e2e"]) {
+      assert.deepEqual(on(parts("plan-writer", ["intent: /i", "code-map: /m", `verification: ${kind}`])), ["plan-writer/verification", `shared/verification-task-${kind}`]);
+      for (const agent of ["task-coder", "task-reviewer"]) assert.deepEqual(on(parts(agent, ["task: /t.md"], VERIFY(kind))), [`${agent}/verification`, "shared/verification-test", `shared/verification-test-${kind}`]);
+    }
+  });
+
+  it("reach those of no other task, a definition in its Files or in those of a task built before it or not", () => {
+    const other = task("Files: src/a.ts, .claude/verification/defs/property-totals.mts\nTDD: none (refactor)\nTests: none\n\n## Built before\n\n### T1 - a\nFiles: +.claude/verification/defs/fuzz-x.mts");
+    for (const agent of ["task-coder", "task-reviewer"]) assert.deepEqual(on(parts(agent, ["task: /t.md"], other)), []);
+    const before = task("Files: +tests/p.test.ts\nTDD: none (verify)\nTests: none\n\n## Built before\n\n### T1 - a\nFiles: +.claude/verification/defs/fuzz-x.mts");
+    assert.deepEqual(on(parts("task-coder", ["task: /t.md"], before)), ["task-coder/verification", "shared/verification-test"]);
+  });
+});
+
 it("an agent with no prompts keeps its lines, any other names the file first", () => {
   const fs = fakeFs({ "/t.md": "TDD: none (no-runtime)\n" });
   assert.deepEqual(withPrompts("viber:finalizer", ["plan: /p"], "/o.md", "/r", fs), ["plan: /p"]);

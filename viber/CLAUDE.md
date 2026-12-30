@@ -3,7 +3,7 @@
 - `claude --plugin-dir ./viber`: a session on the working copy.
 - Tests pin the scripts only: no test fails when an agent, a skill or a header drifts from them. Before changing a label, a line format, a file name or a rule text, read the section of its flow and change every place it lists:
   - `CLAUDE.planner.md`: intent file, phases, code map, plan, ADR records.
-  - `CLAUDE.build.md`: Full flow, tests, reviews, QA, e2e, mockup.
+  - `CLAUDE.build.md`: Full flow, tests, reviews, QA, mockup.
   - `CLAUDE.simple.md`: Simple and Direct flows.
   - `CLAUDE.memory.md`: memory, rules, `references/claude-md-*.md`.
 
@@ -15,7 +15,7 @@
 - A dispatch label or a return line changes in the agent and its skill together.
 - A skill never reads its sub-agents' output: files travel by path, agents return fixed lines (`STATUS:`, `VERDICT:`). One exception, `simple-planner` on `VERDICT: FAIL`: that flow has no writer agent, and in plan mode only the session can edit the plan and knows what the conversation settled.
 - No user decides during a build: an implementor skill never asks, a coder settles what is open and records it, a step that cannot finish is closed by the script.
-- A new agent names `autoCompactWindow`: 500000 for a coder, `e2e-writer` or `full-plan-reviewer`, 400000 for any other and for `skills/extension/templates/agent.md`.
+- A new agent names `autoCompactWindow`: 500000 for a coder or `full-plan-reviewer`, 400000 for any other and for `skills/extension/templates/agent.md`.
 - An agent of long work keeps its state in files, written when made, and says what it reads again after a summary.
 - A new prompt that reads code to plan or audit it says a file under a git-ignored directory is no part of it.
 - Skill descriptions and `hooks/content/manifest.md` load into every session: keep them minimal.
@@ -31,6 +31,22 @@
 
 - The runner and checks import no plugin file: a host's CI has no plugin.
 - Setup never edits a host's workflow: it installs the action `viber-checks` and prints the job to add (`checks-ci.sh`). That advice asks for a workflow with no path filter: on a required status it can block a pull request for good.
+
+## Host verification
+
+- The runner (`skills/verification/templates/run.test.mts`) imports no plugin file: a host's CI has no plugin.
+- It runs only in GitHub Actions and no build or script runs a verification test: a definition's `run` is a command an agent wrote, which in a session would pass the user's `deny` rules by.
+- Nothing reads the nightly result back: the runner opens the issue.
+- Change together:
+  - What the runner needs of its job (the path and command, `GITHUB_TOKEN`, `permissions`, the `concurrency` group): `templates/viber-verification.yml`.
+  - That template: every line of it, comments aside, is one `verification.ts` demands of a draft (`lacking`, `FILLED` for a `{{NAME}}`); the lines the skill may change are named in `verification/SKILL.md`.
+  - Output lines of `verification.ts`: its header, `verification/SKILL.md`.
+  - The kinds: `KINDS` of the runner, `VERIFICATION_KINDS` (`build-config.ts`), the comment in `setup/templates/viber.yml`, `STOP=no-kinds` in `verification/SKILL.md`.
+  - The runner's path: `VERIFICATION_RUNNER` (`build-config.ts`), the workflow template, `verification/SKILL.md`.
+  - A definition (`.claude/verification/defs/<kind>-<slug>.mts`, its fields, `VIBER_VERIFICATION` and its values): the runner, `definitionKinds` (`plan-order.ts`), `plan-check.ts`, `prompts/shared/verification-test*.md`, `prompts/plan-writer/verification.md`, `prompts/full-plan-reviewer/verification.md`.
+  - The tasks that write the tests: `CLAUDE.planner.md`.
+  - README section `Nightly verification`: the kinds and their conditions (`prompts/shared/verification-task-*.md`), the questions of the skill, the runner's 30 minutes, 20 lines and issue title.
+  - `on_github` of `setup/scripts/bootstrap.sh`: `onGithub` of `verification.ts`.
 
 ## Check hook
 

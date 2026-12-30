@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { modelOf, orderOf } from "../../../../../viber/skills/full-planner/scripts/lib/plan-order.ts";
+import { definitionKinds, modelOf, orderOf } from "../../../../../viber/skills/full-planner/scripts/lib/plan-order.ts";
 import { parsePlan } from "../../../../../viber/skills/full-planner/scripts/lib/plan-parse.ts";
 
 const model = (tdd: string, extra = "") =>
@@ -13,6 +13,10 @@ const model = (tdd: string, extra = "") =>
 describe("modelOf", () => {
   it("gives a task with a decision in the logic to opus", () => {
     for (const tdd of ["optional", "none (integration)"]) assert.equal(model(tdd), "opus", tdd);
+  });
+
+  it("gives a task writing a verification test to opus, never to haiku", () => {
+    assert.equal(model("none (verify)"), "opus");
   });
 
   it("gives a refactor or a shape to sonnet, a task with no runtime behaviour to haiku", () => {
@@ -25,6 +29,13 @@ describe("modelOf", () => {
     for (const extra of ["UI: forms\n", "Hard: ordering\n"]) {
       for (const tdd of ["none (shape)", "none (refactor)"]) assert.equal(model(tdd, extra), "opus");
     }
+  });
+});
+
+describe("definitionKinds", () => {
+  it("reads the kind of each definition a Files value names, by its path alone", () => {
+    assert.deepEqual(definitionKinds("+tests/p.test.ts, +.claude/verification/defs/property-cart-total.mts, .claude/verification/defs/e2e-login.mts"), ["property", "e2e"]);
+    for (const files of ["none", ".claude/verification/defs/*.mts", "+.claude/verification/defs/property.mts", "+.claude/verification/run.test.mts", "+.claude/checks/defs/fuzz-a.mts", "+.claude/verification/defs/fuzz-a.ts"]) assert.deepEqual(definitionKinds(files), [], files);
   });
 });
 
