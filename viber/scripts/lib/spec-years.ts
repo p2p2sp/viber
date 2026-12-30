@@ -21,7 +21,7 @@
  * Every path is repo-relative with `/`.
  */
 
-import type { Fs, Git } from "../../skills/spec-implementor/scripts/lib/ports.ts";
+import type { Fs, Git } from "../../skills/full-implementor/scripts/lib/ports.ts";
 import { CHANGE_RE, firstUnbuilt, openRun, phaseDirOf, type PhaseFs } from "./phase-dir.ts";
 
 /** What the close of a build moves: each change with its new place, and the files outside them that name one. */

@@ -74,7 +74,7 @@ export default {
     "tests/skills/commit/scripts/commit.test.ts": 1,
     "tests/skills/rules/scripts/lib/rules-run.test.ts": 1,
     "tests/skills/setup/scripts/checks-install.test.ts": 1,
-    "tests/skills/spec-implementor/scripts/lib/adapters/git.test.ts": 3,
+    "tests/skills/full-implementor/scripts/lib/adapters/git.test.ts": 3,
   },
   check,
 } satisfies Check;

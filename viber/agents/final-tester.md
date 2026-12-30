@@ -1,6 +1,6 @@
 ---
 name: final-tester
-description: Run only by the spec-implementor skill.
+description: Run only by the full-implementor skill.
 model: sonnet
 effort: medium
 autoCompactWindow: 400000

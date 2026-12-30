@@ -1,7 +1,7 @@
 # viber/skills
 
 - A build attributes changes per file, never per line. Rejected: `FILES:` and the plan with no record (a forgotten file leaves an incomplete commit), a git worktree per build (changes how the user works).
-- `simple-plan` reads the report of `viber/agents/simple-reviewer.md`: its format is a contract, change both together.
+- `simple-planner` reads the report of `viber/agents/simple-plan-reviewer.md`: its format is a contract, change both together.
 - `viber:commit` cannot carry a path holding a blank, a comma or an apostrophe: `listable` (`simple-commit.ts`) and step 8 of `branch/references/before-build.md` both leave it out, change them together.
 - `branch/references/before-build.md` reads the output lines of `branch.ts` and is followed by `intent` and `fixer`: change them together, no test reads it or those two skills.
 - The branch is asked for at the confirmation, not at the build start: the plan would rest on older code than the fetched base, and implementors ask nothing. Uncommitted changes are committed after the branch exists: a commit on the base would stay there.

@@ -177,8 +177,8 @@ export function partsOf(agent: string, lines: string[], port: PromptsPort, check
       return checkWriter(labels, port);
     case "plan-writer":
       return planWriter(labels);
-    case "plan-reviewer":
-      return [labels.has("last") ? "last" : "changed", "answers"].filter((label) => labels.has(label)).flatMap((label) => own("plan-reviewer", label));
+    case "full-plan-reviewer":
+      return [labels.has("last") ? "last" : "changed", "answers"].filter((label) => labels.has(label)).flatMap((label) => own("full-plan-reviewer", label));
     default:
       return [];
   }

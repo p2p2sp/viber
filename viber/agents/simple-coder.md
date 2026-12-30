@@ -1,6 +1,6 @@
 ---
 name: simple-coder
-description: Run only by the simple-implementor and implementor skills.
+description: Run only by the simple-implementor and direct-implementor skills.
 model: opus
 effort: medium
 autoCompactWindow: 500000

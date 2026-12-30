@@ -20,9 +20,9 @@ Delete the test, tell the user what you checked and why the bug is unproven, sto
 
 ## Red
 
-Tell the user in one sentence the bug, its root cause and the test's path, and that a short plan to approve comes next. Ask no question about the path: the fix always goes through `viber:simple-plan`.
+Tell the user in one sentence the bug, its root cause and the test's path, and that a short plan to approve comes next. Ask no question about the path: the fix always goes through `viber:simple-planner`.
 
 1. Read `${CLAUDE_PLUGIN_ROOT}/skills/branch/references/before-build.md` whole and follow it, the test's path being the failing test handed over. Its `<branch.sh>` is `"${CLAUDE_PLUGIN_ROOT}/skills/branch/scripts/branch.sh"`, run as one literal Bash line.
-2. Unless it ended on `End`, invoke the `viber:simple-plan` skill, handing it as settled: the root cause, the test's path, the fix turns that test green without editing it.
+2. Unless it ended on `End`, invoke the `viber:simple-planner` skill, handing it as settled: the root cause, the test's path, the fix turns that test green without editing it.
 
-Never invoke `viber:implementor` and never fix the bug yourself, not even when the user asks for it in an answer.
+Never invoke `viber:direct-implementor` and never fix the bug yourself, not even when the user asks for it in an answer.

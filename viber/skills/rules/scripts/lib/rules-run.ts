@@ -9,10 +9,10 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { relative, resolve } from "node:path";
 import { isAbsolutePath } from "../../../../scripts/lib/session-record.ts";
-import { matchingRules, pathsOf, RULES_DIR, VIBER_DIR } from "../../../spec-implementor/scripts/lib/build-rules.ts";
-import { checksOn, configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
+import { matchingRules, pathsOf, RULES_DIR, VIBER_DIR } from "../../../full-implementor/scripts/lib/build-rules.ts";
+import { checksOn, configPath } from "../../../full-implementor/scripts/lib/build-config.ts";
 import { changedChecks, checkFile, checkIdOf, checkIds, checkRule, failingChecks, hasRunner, isCheckRule, isProven, loadableChecks, mismatches, regularText, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
-import { globRegex } from "../../../planner/scripts/lib/plan-order.ts";
+import { globRegex } from "../../../full-planner/scripts/lib/plan-order.ts";
 import { withPrompts, type PromptsPort } from "../../../../scripts/lib/prompts.ts";
 
 // A constant, not configurable: the bytes of one rule.

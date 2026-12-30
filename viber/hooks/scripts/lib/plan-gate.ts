@@ -1,6 +1,6 @@
 /*
  * plan-gate.ts - the plan gate core: reads a session transcript and says
- * whether the planner's plan may leave plan mode. The contract lives in the
+ * whether the full-planner's plan may leave plan mode. The contract lives in the
  * header of ../plan-gate.ts.
  */
 
@@ -26,11 +26,11 @@ type Event = Use | Result | Text;
 
 // The verdict opens a line, or the <result> element of a background agent's notification, and ends its line.
 const VERDICT_RE = /(?:^|\n|<result>)[ \t]*[*_`]*VERDICT:[*_`]*[ \t]+[*_`]*(PASS|FAIL)[*_`]*[ \t]*(?:\r?\n|$|<)/g;
-const PLANNER_RE = /^(viber:)?planner$/;
-const SIMPLE_PLAN_RE = /^(viber:)?simple-plan$/;
-const REVIEWER_RE = /^(viber:)?plan-reviewer$/;
-// Any call of the planner's own script.
-const PLAN_SH_RE = /planner\/scripts\/plan\.sh\b/;
+const PLANNER_RE = /^(viber:)?full-planner$/;
+const SIMPLE_PLAN_RE = /^(viber:)?simple-planner$/;
+const REVIEWER_RE = /^(viber:)?full-plan-reviewer$/;
+// Any call of the full-planner's own script.
+const PLAN_SH_RE = /full-planner\/scripts\/plan\.sh\b/;
 
 function flat(content: unknown): string {
   if (typeof content === "string") return content;
@@ -90,21 +90,21 @@ export function gateReason(lines: string[]): string | null {
   });
   const events = all.slice(start);
 
-  // Armed by the planner in the episode: the skill loaded, or its own script ran. A later simple-plan call that was not refused disarms it.
+  // Armed by the full-planner in the episode: the skill loaded, or its own script ran. A later simple-planner call that was not refused disarms it.
   const armed = events.findLastIndex(
     (event) =>
       (event.kind === "use" && event.name === "Skill" && PLANNER_RE.test(String(event.input.skill ?? ""))) ||
-      (event.kind === "text" && /<command-name>\/?(viber:)?planner<\/command-name>/.test(event.text)) ||
+      (event.kind === "text" && /<command-name>\/?(viber:)?full-planner<\/command-name>/.test(event.text)) ||
       (event.kind === "use" && event.name === "Bash" && PLAN_SH_RE.test(String(event.input.command ?? ""))),
   );
   const simple = events.findLastIndex(
     (event, index) =>
       (event.kind === "use" && event.name === "Skill" && SIMPLE_PLAN_RE.test(String(event.input.skill ?? "")) && resultOf(events, event.id, index + 1)?.error !== true) ||
-      (event.kind === "text" && /<command-name>\/?(viber:)?simple-plan<\/command-name>/.test(event.text)),
+      (event.kind === "text" && /<command-name>\/?(viber:)?simple-planner<\/command-name>/.test(event.text)),
   );
   if (armed < 0 || simple > armed) return null;
 
-  const suffix = " Go on with the blocks plan.sh prints and call ExitPlanMode only on its EXIT block. (This is the planner's review gate, not an error.)";
+  const suffix = " Go on with the blocks plan.sh prints and call ExitPlanMode only on its EXIT block. (This is the full-planner's review gate, not an error.)";
 
   // The last landing that wrote the plan.
   let landed = -1;
@@ -127,7 +127,7 @@ export function gateReason(lines: string[]): string | null {
     if (index > landed && event.kind === "use" && (event.name === "Agent" || event.name === "Task") && REVIEWER_RE.test(String(event.input.subagent_type ?? ""))) review = index;
   });
   if (review < 0) {
-    return `Next step: review the plan: viber:plan-reviewer has not judged this text.${suffix}`;
+    return `Next step: review the plan: viber:full-plan-reviewer has not judged this text.${suffix}`;
   }
 
   // Its verdict: in the tool result of the dispatch, or in the notification of a background agent, which names the dispatch id.
@@ -139,7 +139,7 @@ export function gateReason(lines: string[]): string | null {
     for (const match of event.text.matchAll(VERDICT_RE)) verdict = match[1];
   }
   if (verdict === "") {
-    return `Next step: wait for the review: viber:plan-reviewer has returned no VERDICT line yet.${suffix}`;
+    return `Next step: wait for the review: viber:full-plan-reviewer has returned no VERDICT line yet.${suffix}`;
   }
   if (verdict === "FAIL") {
     return `Next step: answer the failed review: hand its return to plan.sh next.${suffix}`;

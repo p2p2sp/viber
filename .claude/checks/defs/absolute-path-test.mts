@@ -24,6 +24,6 @@ export default {
     { path: "viber/scripts/lib/x.ts", text: 'const absolute = /^[A-Za-z]:/.test(root) ? /^([A-Za-z]:)?[\\\\/]/.test(path) : path.startsWith("/");\n' },
   ],
   // The `Files` entry `C:/x/a.ts` passes as repo-relative.
-  known: { "viber/skills/planner/scripts/lib/plan-order.ts": 1 },
+  known: { "viber/skills/full-planner/scripts/lib/plan-order.ts": 1 },
   check,
 } satisfies Check;

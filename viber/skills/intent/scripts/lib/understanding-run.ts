@@ -5,9 +5,9 @@
  */
 
 import { parseIssueRef } from "../../../issue-read/scripts/lib/issue-images.ts";
-import type { Tree } from "../../../planner/scripts/lib/ports.ts";
+import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { repoPath } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
-import type { Fs, Gh } from "../../../spec-implementor/scripts/lib/ports.ts";
+import type { Fs, Gh } from "../../../full-implementor/scripts/lib/ports.ts";
 
 const USAGE = ["usage: understanding.sh post <file> <issue>...", "       understanding.sh add <file> <text> [<issue>...]"].join("\n");
 

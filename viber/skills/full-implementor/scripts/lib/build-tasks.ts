@@ -1,0 +1,527 @@
+/*
+ * build-tasks.ts - the task loop: which tasks start, what a coder's and a
+ * reviewer's return leads to, when a task is committed and when it is held.
+ * Every decision is a rule over the state, the tree and the report file.
+ */
+
+import { addedFiles, fileEntries, globRegex, isIntegration, modelOf, ownedFiles, sharedFiles } from "../../../full-planner/scripts/lib/plan-order.ts";
+import { specSections, type Task } from "../../../full-planner/scripts/lib/plan-parse.ts";
+import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
+import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
+import { fixText, kindsOf, readFindings } from "./build-findings.ts";
+import { failedIn, standsIn } from "./build-proof.ts";
+import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, runOf, under, type Ctx, type OwnTree } from "./build-state.ts";
+
+// Agents at once: past it their returns pile up in the one context that routes them.
+const MAX_FLIGHT = 5;
+// Coder returns that may fail in a row: the second runs on the strongest model, a third would repeat it.
+const MAX_ATTEMPTS = 2;
+// Fix rounds after a failed review or a refused commit: findings standing after two are not the coder's to settle.
+const MAX_ROUNDS = 2;
+// Reviews that may return nothing before the task is committed unreviewed.
+const MAX_LOST = 2;
+// The highest `Verify` log of one coder looked for: a gap in its numbers must hide no later log.
+const MAX_LOGS = 50;
+
+// The reason a task is held when the user stopped its coder.
+const STOPPED_WHY = "stopped by the user";
+
+const flying = (ctx: Ctx): Task[] => ctx.tasks.filter((task) => ["coder", "review"].includes(runOf(ctx, task.num).state));
+
+/** A task that changes no runtime behaviour has nothing a review could prove. */
+const reviewed = (task: Task): boolean => task.fields.get("TDD")?.value !== "none (no-runtime)";
+
+/** The logs of the task's coder: its red run, and its `n`th `Verify` run since its last dispatch. */
+const redLog = (ctx: Ctx, task: Task): string => `${ctx.work}/blocked/T${task.num}.md.red.log`;
+const verifyLog = (ctx: Ctx, task: Task, n: number): string => `${ctx.work}/blocked/T${task.num}.md.${n}.log`;
+const LOG_NUMBERS = Array.from({ length: MAX_LOGS }, (_, i) => i + 1);
+
+/** The code of the `exit=` line a log ends with; null when it ends with none. */
+function exitOf(log: string): number | null {
+  const code = /(?:^|\n)exit=(\d+)\s*$/.exec(log)?.[1];
+  return code === undefined ? null : Number(code);
+}
+
+/** True when a passing exit code is all the task's `Verify` declares: any other result needs a reader. */
+const provenByExit = (task: Task): boolean => /=> all tests pass\.?$/i.test(task.fields.get("Verify")?.value.trim() ?? "");
+
+/** The `DoD.<k> -> <test name>` pairs of a notes text. */
+const pairsIn = (text: string): Array<{ clause: number; test: string }> =>
+  text.split(/\r?\n/).flatMap((line) => {
+    const pair = /^\s*(?:-\s*)?DoD\.(\d+)\s*->\s*(.*\S)/.exec(line);
+    return pair === null ? [] : [{ clause: Number(pair[1]), test: pair[2] }];
+  });
+
+/** Why the task is reviewed although tests may prove it; null with no such reason. */
+function exceptionOf(ctx: Ctx, task: Task): string | null {
+  const tdd = task.fields.get("TDD")?.value ?? "";
+  if (tdd.startsWith("none")) return `TDD: ${tdd}`;
+  // Of an earlier round, or of a run a session left: the reports are gone by then, the state keeps the findings.
+  if ((ctx.state.findings ?? []).some((finding) => finding.review === `T${task.num}`)) return "an earlier review found a Critical";
+  for (const name of ["UI", "Hard"]) if (task.fields.has(name)) return `a ${name}: line`;
+  const cut = ctx.fs.readText(`${ctx.work}/tasks/T${task.num}.md`);
+  if (cut === null) return "the task file cannot be read";
+  const sections = specSections(cut);
+  for (const name of ["Mockup", "Contracts"]) if (sections.has(name)) return `a ## ${name} section`;
+  if (isIntegration(task)) return "Tests: integration";
+  return null;
+}
+
+/** The first proof missing that the tests of the task fail without its code and pass with it, one test at least per clause; null when all hold. */
+function missingProof(ctx: Ctx, task: Task): string | null {
+  const pairs = pairsIn(ctx.fs.readText(`${ctx.work}/notes/T${task.num}.md`) ?? "");
+  const unpaired = task.dod.findIndex((_, i) => !pairs.some((pair) => pair.clause === i + 1));
+  if (unpaired >= 0) return `no test named for DoD.${unpaired + 1}`;
+  const red = ctx.fs.readText(redLog(ctx, task));
+  if (red === null) return "no red log";
+  const texts = ctx.git.dirty(ctx.root, taskPaths(ctx, task)).map((path) => ctx.fs.readText(`${ctx.root}/${path}`) ?? "");
+  for (const { clause, test } of pairs) {
+    if (!texts.some((text) => standsIn(text, test))) return `the test of DoD.${clause} is in no file of the diff`;
+    if (!failedIn(red, test)) return `the red log does not show the test of DoD.${clause} failing`;
+  }
+  const failed = exitOf(red);
+  if (failed === null) return "the red log has no exit code";
+  if (failed === 0) return "the red run did not fail";
+  const last = LOG_NUMBERS.map((n) => ctx.fs.readText(verifyLog(ctx, task, n))).findLast((log) => log !== null) ?? null;
+  if (last === null) return "no Verify log";
+  if (exitOf(last) !== 0) return "the last Verify run did not pass";
+  return provenByExit(task) ? null : "the Verify result is not `all tests pass`";
+}
+
+/** The files other tasks may add to at once: those the task and another one mark `~`, and those its coder reported that another one marks so. */
+function sharedPaths(ctx: Ctx, task: Task): string[] {
+  const reported = runOf(ctx, task.num).extra.filter((path) => ctx.tasks.some((each) => each.num !== task.num && addedFiles(each).has(path)));
+  return [...new Set([...sharedFiles(task, ctx.tasks), ...reported])];
+}
+
+/** The `shared:` line of a task's coder and reviewer. None without such a file. */
+function sharedLine(ctx: Ctx, task: Task): string[] {
+  const paths = sharedPaths(ctx, task);
+  return paths.length === 0 ? [] : [`shared: ${paths.join(", ")}`];
+}
+
+/** The `ran:` line of the reviewer of an integration task: the last `Verify` log of its coder, when it passed. A second run would start the whole stack again. */
+function ranLine(ctx: Ctx, task: Task): string[] {
+  if (!isIntegration(task)) return [];
+  const last = LOG_NUMBERS.map((n) => verifyLog(ctx, task, n)).findLast((log) => ctx.fs.exists(log));
+  return last !== undefined && exitOf(ctx.fs.readText(last) ?? "") === 0 ? [`ran: ${last}`] : [];
+}
+
+/** The paths of the task's `Files` that are no glob, as written: the task's by the plan alone. */
+const literalFiles = (task: Task): Set<string> =>
+  new Set(fileEntries(task.fields.get("Files")?.value ?? "").entries.filter((entry) => entry.kind !== "glob").map((entry) => entry.path));
+
+/** The checks every coder may change: those a task of the plan, any of them, names literally (coders run at once in one tree) and those that differed from HEAD before the build. */
+const exemptChecks = (ctx: Ctx): string[] => [...(ctx.state.before ?? []), ...ctx.tasks.flatMap((task) => [...literalFiles(task)])];
+
+/** The paths without the checks no coder may change: one git could not restore reaches no commit. */
+export function withoutChecks(ctx: Ctx, paths: string[]): string[] {
+  const exempt = exemptChecks(ctx);
+  return paths.filter((path) => !isGuarded(path, exempt));
+}
+
+/**
+ * Restores the checks a coder changed to HEAD and adds a note per file to `notes`, each once. Returns the coder's
+ * `FILES:` value without them: a new check is gone by now and would read as no file of the repository.
+ */
+export function restoreCoderChecks(ctx: Ctx, notes: string[], files: string): string {
+  const exempt = exemptChecks(ctx);
+  notes.push(...restoreNotes(restoreToHead(ctx.git, ctx.root, exempt)).filter((note) => !notes.includes(note)));
+  return files.split(",").filter((raw) => !isGuarded(reportedPath(ctx, raw), exempt)).join(",");
+}
+
+/**
+ * What the task commits: its literal `Files`, the paths its coder reported, and
+ * of the tree files only a glob of its `Files` matches those the session record
+ * of the call holds: a parallel edit of any other match stays out, and so does
+ * a check no coder may change.
+ */
+export function taskPaths(ctx: Ctx, task: Task): string[] {
+  const literal = literalFiles(task);
+  const recorded = new Set(ctx.recorded);
+  const globbed = [...ownedFiles(task, ctx.files())].filter((path) => literal.has(path) || recorded.has(path));
+  return withoutChecks(ctx, [...new Set([...literal, ...globbed, ...runOf(ctx, task.num).extra])]);
+}
+
+/** One entry of a `FILES:` value without its quotes. */
+const unquoted = (raw: string): string => raw.trim().replace(/^[`'"]+|[`'"]+$/g, "");
+
+/** One entry of a `FILES:` value as a repo-relative path, when it lies in the repository. */
+function reportedPath(ctx: Pick<OwnTree, "root">, raw: string): string {
+  const path = unquoted(raw).replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/$/, "");
+  return relativeTo(ctx.root, path) ?? path;
+}
+
+/** The paths of a `FILES:` value as repo-relative ones; `bad` holds, as written, each that is no file of the repository (a directory included) or lies under .temp/. */
+export function readFiles(ctx: OwnTree, value: string): { paths: string[]; bad: string[] } {
+  const paths: string[] = [];
+  const bad: string[] = [];
+  for (const raw of value.split(",").map(unquoted)) {
+    if (raw === "" || raw === "none") continue;
+    const path = reportedPath(ctx, raw);
+    const inside = path !== "" && !isAbsolutePath(path) && !path.split("/").includes("..") && !path.startsWith(".temp/");
+    // A directory reads as no text and has no size at HEAD; a deleted file has one.
+    const file = ctx.fs.exists(`${ctx.root}/${path}`) ? ctx.fs.readText(`${ctx.root}/${path}`) !== null : ctx.git.sizeAtHead(ctx.root, path) !== null;
+    if (inside && file) paths.push(path);
+    else bad.push(raw);
+  }
+  return { paths, bad };
+}
+
+/** Whether `line` is `old` with something put in at one place: `{ a, b, c }` of `{ a, b }`. By whole words and quoted texts, so a changed value is none. */
+function grownFrom(old: string, line: string): boolean {
+  const words = (text: string): string[] => text.match(/"[^"]*"|'[^']*'|`[^`]*`|[\p{L}\p{N}_$]+|\S/gu) ?? [];
+  const [from, to] = [words(old), words(line)];
+  if (to.length <= from.length) return false;
+  let head = 0;
+  while (head < from.length && from[head] === to[head]) head++;
+  return from.slice(head).every((word, at) => word === to[to.length - from.length + head + at]);
+}
+
+/**
+ * The lines the patch of one file takes out and does not put back in the same place, the changed lines with no unchanged
+ * one between them: the same text elsewhere is another entry. Blank ones do not count, nor does a comma or semicolon added at the end of one, nor one that only grew.
+ */
+export function lostLines(patch: string): string[] {
+  const bare = (line: string): string => line.slice(1).trim().replace(/[,;]$/, "");
+  const body = patch.split(/\r?\n/);
+  const places: string[][] = [[]];
+  for (const line of body.slice(body.findIndex((each) => each.startsWith("@@")))) {
+    if (/^[-+]/.test(line)) places[places.length - 1].push(line);
+    // `\ No newline at end of file` stands between a last line and its new form.
+    else if (!line.startsWith("\\")) places.push([]);
+  }
+  return places.flatMap((place) => {
+    const back = place.filter((line) => line.startsWith("+")).map(bare);
+    const missing = (lines: string[], stands: (old: string, line: string) => boolean): string[] =>
+      lines.filter((line) => {
+        const at = back.findIndex((each) => stands(bare(line), each));
+        if (at >= 0) back.splice(at, 1);
+        return at < 0;
+      });
+    const gone = place.filter((line) => line.startsWith("-") && bare(line) !== "");
+    // The unchanged ones first: a grown line must not take the match of one.
+    return missing(missing(gone, (old, line) => old === line), grownFrom).map((line) => line.slice(1));
+  });
+}
+
+/** Whether a task of this run committed the path: HEAD then holds what the user had changed there before the build. */
+const committedHere = (ctx: Ctx, path: string): boolean => ctx.tasks.some((each) => runOf(ctx, each.num).sha !== null && taskPaths(ctx, each).includes(path));
+
+/**
+ * Holds the tree to the task's `Files` and reads the coder's `FILES:`. Returns
+ * the fix lines of what is wrong and, apart, of what is asked once a path, which
+ * is no failed return; none of both when the tree passes. A reported path a
+ * glob of the task's own `Files` matches is taken as named; one another
+ * unfinished task owns or reported is that task's to commit: noted, never taken,
+ * unless the tasks owning it only add to it (`~`): then this one adds to it too.
+ * A glob match of `Files` that differs from HEAD, none of `before`, which neither
+ * the session record nor `FILES` names is a change the hook did not see (a
+ * command's) or a parallel edit: it is sent back once, and one the coder leaves
+ * out again stays out of the commit. A `shared:` file that lost lines of HEAD is
+ * sent back once too, whatever tool changed it: its tasks only add to it. One of
+ * `before` is not, until a task of the run committed it. Lines still gone after
+ * that are noted.
+ */
+function treeCheck(ctx: Ctx, task: Task, value: string): { wrong: string[]; asks: string[] } {
+  const run = runOf(ctx, task.num);
+  const wrong: string[] = [];
+  const asks: string[] = [];
+  const item = (where: string, what: string, fix: string, to = wrong) => to.push(`- Critical | ${where} | Files | ${what} | ${fix}`);
+  for (const entry of fileEntries(task.fields.get("Files")?.value ?? "").entries) {
+    if (entry.kind === "glob") continue;
+    const there = ctx.fs.exists(`${ctx.root}/${entry.path}`);
+    if (entry.kind === "create" && !there) item(entry.path, "Files marks it '+' and the tree does not hold it", "create it");
+    if (entry.kind === "delete" && there) item(entry.path, "Files marks it '-' and the tree still holds it", "delete it");
+    if ((entry.kind === "modify" || entry.kind === "add") && !there) item(entry.path, "Files names it and the tree does not hold it", "restore it and make the task's change in it");
+  }
+  const files = readFiles(ctx, value);
+  for (const raw of files.bad) item("-", `FILES names '${raw}', which is no file of this repository outside .temp/`, "return in FILES only repo-relative paths of files this task changed");
+  const literal = literalFiles(task);
+  const own = ownedFiles(task, ctx.files());
+  for (const path of files.paths) {
+    if (literal.has(path) || run.extra.includes(path)) continue;
+    // A path a glob of the task's own Files matches is named by the coder: the task's, whatever the record holds.
+    if (own.has(path)) {
+      run.extra.push(path);
+      continue;
+    }
+    const added = ctx.tasks.some((each) => addedFiles(each).has(path));
+    const owner = ctx.tasks.find((each) => each.num !== task.num && runOf(ctx, each.num).state !== "done" && !addedFiles(each).has(path) && (ownedFiles(each, ctx.files()).has(path) || (!added && runOf(ctx, each.num).extra.includes(path))));
+    if (owner === undefined) run.extra.push(path);
+    else {
+      const where = ownedFiles(owner, ctx.files()).has(path) ? "in Files of" : "reported by";
+      const note = `- conflict | ${path} | ${where} T${owner.num}, left out of the commit of T${task.num}`;
+      if (!run.notes.includes(note)) run.notes.push(note);
+    }
+  }
+  for (const path of sharedPaths(ctx, task)) {
+    run.notes = run.notes.filter((note) => !note.startsWith(`- lines gone | ${path} |`));
+    // What the user had changed there before the build is no loss of the build.
+    const lost = (ctx.state.before ?? []).includes(path) && !committedHere(ctx, path) ? [] : lostLines(ctx.git.diff(ctx.root, [path]));
+    if (lost.length === 0) continue;
+    if (run.asked?.includes(path)) {
+      run.notes.push(`- lines gone | ${path} | ${lost.length} of the last commit, still gone when the coder of T${task.num} returned`);
+      continue;
+    }
+    (run.asked ??= []).push(path);
+    item(path, "tasks only add to this file, and these lines of the last commit are gone from it", "put back each one the file still lacks, keeping every other line of it; leave out only a line that still stands there with an entry of this task added in it", asks);
+    asks.push(...under(lost.join("\n")));
+  }
+  const globs = fileEntries(task.fields.get("Files")?.value ?? "").entries.filter((entry) => entry.kind === "glob").map((entry) => globRegex(entry.path));
+  if (globs.length === 0) return { wrong, asks };
+  const recorded = new Set(ctx.recorded);
+  const asked = run.asked ?? [];
+  // The dirty paths, not the tree: a file a command deleted or moved away is a match too.
+  for (const path of withoutChecks(ctx, leftOf(ctx))) {
+    if (!globs.some((glob) => glob.test(path)) || literal.has(path) || recorded.has(path) || run.extra.includes(path) || asked.includes(path)) continue;
+    if (run.notes.some((note) => note.startsWith(`- conflict | ${path} |`))) continue;
+    asked.push(path);
+    item(path, "a glob of Files matches it, it differs from HEAD and neither the session record nor FILES names it", "name it in FILES when this task changed it, by a command too; leave it out when it did not", asks);
+  }
+  if (asked.length > 0) run.asked = asked;
+  return { wrong, asks };
+}
+
+/** Sends the task's coder: on the plan's model the first time, on the strongest every time after. */
+function sendCoder(ctx: Ctx, task: Task): void {
+  const run = runOf(ctx, task.num);
+  const model = run.seq === 0 ? task.fields.get("Model")?.value || modelOf(task) : "opus";
+  run.state = "coder";
+  // Timed from its first coder to the commit or the hold: a fix round goes on with the same start.
+  run.started ??= ctx.now().toISOString();
+  delete run.ended;
+  run.seq++;
+  run.open = `T${task.num}.coder.${run.seq}`;
+  // A log of an earlier dispatch says nothing of the tree this coder leaves.
+  for (const n of LOG_NUMBERS) if (ctx.fs.exists(verifyLog(ctx, task, n))) ctx.fs.remove(verifyLog(ctx, task, n));
+  ctx.out.push({
+    agent: "viber:task-coder",
+    id: run.open,
+    model,
+    lines: [
+      `task: ${ctx.work}/tasks/T${task.num}.md`,
+      ...(run.fix === null ? [] : [`fix: ${ctx.work}/${run.fix}`]),
+      `notes: ${ctx.work}/notes/T${task.num}.md`,
+      `blocked: ${ctx.work}/blocked/T${task.num}.md`,
+      ...sharedLine(ctx, task),
+    ],
+  });
+}
+
+/** Sends the task's reviewer; after a failed round it rechecks that round's findings against the coder's notes. */
+function sendReviewer(ctx: Ctx, task: Task): void {
+  const run = runOf(ctx, task.num);
+  run.state = "review";
+  run.seq++;
+  run.open = `T${task.num}.review.${run.seq}`;
+  run.report = `review/T${task.num}-${run.seq}.md`;
+  ctx.fs.remove(`${ctx.work}/${run.report}`);
+  ctx.out.push({
+    agent: "viber:task-reviewer",
+    id: run.open,
+    model: "",
+    lines: [
+      `task: ${ctx.work}/tasks/T${task.num}.md`,
+      `diff: ${ctx.work}/diff/T${task.num}.diff`,
+      `report: ${ctx.work}/${run.report}`,
+      ...ranLine(ctx, task),
+      ...sharedLine(ctx, task),
+      ...(run.previous === null ? [] : [`previous: ${ctx.work}/${run.previous}`, `notes: ${ctx.work}/notes/T${task.num}.md`]),
+    ],
+  });
+}
+
+/** Holds the task with what is left of it, and skips every task that runs after a held or skipped one. */
+function hold(ctx: Ctx, task: Task, why: string, standing: string): void {
+  const run = runOf(ctx, task.num);
+  run.state = "held";
+  run.ended = ctx.now().toISOString();
+  run.open = null;
+  run.why = why;
+  run.notes.push(`- held | ${why}`, ...standing.split("\n").filter((line) => line.trim() !== ""));
+  if (why === "coder blocked") run.notes.push("- blocked | the coder's reason:", ...under(ctx.fs.readText(`${ctx.work}/blocked/T${task.num}.md`) ?? "none written"));
+  const left = ctx.git.dirty(ctx.root, taskPaths(ctx, task));
+  if (left.length > 0) run.notes.push(`- left in the tree | ${left.join(", ")}`);
+  // `after` names lower numbers only, so one pass in plan order reaches every dependant.
+  for (const each of ctx.tasks) {
+    const theirs = runOf(ctx, each.num);
+    const cause = theirs.after.find((num) => ["held", "skipped"].includes(runOf(ctx, num).state));
+    if (theirs.state === "todo" && cause !== undefined) {
+      theirs.state = "skipped";
+      theirs.why = `after T${cause}`;
+    }
+  }
+}
+
+/** One more failed coder return: the coder again, or the task held at the limit. */
+function retry(ctx: Ctx, task: Task, why: string): void {
+  const run = runOf(ctx, task.num);
+  run.attempt++;
+  if (run.attempt >= MAX_ATTEMPTS) hold(ctx, task, why, run.fix === null ? "" : (ctx.fs.readText(`${ctx.work}/${run.fix}`) ?? ""));
+  else sendCoder(ctx, task);
+}
+
+/** Opens a fix round on the findings, or holds the task when its rounds are spent. */
+function fixRound(ctx: Ctx, task: Task, why: string, findings: string): void {
+  const run = runOf(ctx, task.num);
+  if (run.round >= MAX_ROUNDS) return hold(ctx, task, why, findings);
+  run.round++;
+  run.fix = `fix/T${task.num}-${run.round}.md`;
+  run.previous = run.fix;
+  ctx.fs.writeText(`${ctx.work}/${run.fix}`, findings);
+  sendCoder(ctx, task);
+}
+
+/** Commits a done task's paths with the run's own files and its work files (notes, blocked, diff, reports, fix files). A hook that refuses the commit opens a fix round on what it printed. */
+function commitDone(ctx: Ctx, task: Task, paths: string[]): void {
+  const run = runOf(ctx, task.num);
+  const done = commitRun(ctx, `T${task.num} - ${task.title}`, paths, (file) => new RegExp(`^(notes|blocked|diff|review|fix)/T${task.num}[.-]`).test(file));
+  if (done.kind === "refused") {
+    run.why = "";
+    const item = "- Critical | - | Commit | git refused the commit of this task, its output is on the lines below | run the check that refused it by hand and change the code until it passes: never `git commit`, never the hook or its configuration";
+    return fixRound(ctx, task, "commit refused", `${[item, ...under(done.output)].join("\n")}\n`);
+  }
+  run.sha = done.kind === "done" ? done.sha : null;
+}
+
+/**
+ * Commits the task's paths, the state carrying the task as done. A task that
+ * changed nothing is done with no commit: the run's files alone would make one.
+ */
+function commitTask(ctx: Ctx, task: Task, mark: string): void {
+  const run = runOf(ctx, task.num);
+  const paths = taskPaths(ctx, task);
+  const changed = ctx.git.dirty(ctx.root, paths).length > 0;
+  run.state = "done";
+  run.ended = ctx.now().toISOString();
+  run.open = null;
+  run.why = [changed ? "" : "no-change", mark].filter((part) => part !== "").join(", ");
+  if (changed) commitDone(ctx, task, paths);
+}
+
+/**
+ * The commit of a done task the state holds no sha of, `log` being `git log
+ * --oneline <base>..HEAD` as lines: its sha is read from the line of its subject
+ * (a run resumed from its commits, a commit whose call died after git made it).
+ * With none and its paths still differing from HEAD, the call that committed it
+ * died first: they are committed now. A task done with no change, or whose
+ * paths are clean, is left as it is. Returns the numbers of the tasks it gave a
+ * sha or a commit try: the call that died in their commit printed no entry.
+ */
+export function finishCommits(ctx: Ctx, log: string[]): number[] {
+  const finished: number[] = [];
+  for (const task of ctx.tasks) {
+    const run = runOf(ctx, task.num);
+    if (run.state !== "done" || run.sha !== null || run.why.includes("no-change")) continue;
+    run.sha = log.find((line) => line.slice(line.indexOf(" ") + 1) === `T${task.num} - ${task.title}`)?.split(" ")[0] ?? null;
+    if (run.sha !== null) {
+      finished.push(task.num);
+      continue;
+    }
+    const paths = taskPaths(ctx, task);
+    if (ctx.git.dirty(ctx.root, paths).length === 0) continue;
+    commitDone(ctx, task, paths);
+    finished.push(task.num);
+  }
+  return finished;
+}
+
+/** Sends the task to its reviewer, or commits it when its tests prove it, and notes which and why: one line a task, of the last decision. */
+function settleReview(ctx: Ctx, task: Task): void {
+  const run = runOf(ctx, task.num);
+  const why = exceptionOf(ctx, task) ?? missingProof(ctx, task);
+  run.notes = run.notes.filter((note) => !/^- review \| (?:skipped, proven$|sent \| )/.test(note));
+  if (why === null) {
+    run.notes.push("- review | skipped, proven");
+    run.proven = true;
+    return commitTask(ctx, task, "");
+  }
+  run.notes.push(`- review | sent | ${why}`);
+  if (run.proven) {
+    // Its commit was refused after the skip: no review saw the task yet, and one handed `previous:` would check the refusal alone.
+    delete run.proven;
+    run.previous = null;
+  }
+  sendReviewer(ctx, task);
+}
+
+function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
+  const run = runOf(ctx, task.num);
+  // Whatever the word: a held task's change to a check would stay in the tree of the others.
+  const files = restoreCoderChecks(ctx, run.notes, value);
+  // Whatever the word too: the summary of a run with a held task names the report.
+  keepOutdated(ctx, `notes/T${task.num}.md`);
+  // The user stopped the coder: its task is held at once, with no second try.
+  if (word === "STOPPED") return hold(ctx, task, STOPPED_WHY, "");
+  if (word !== "DONE") return retry(ctx, task, word === "BLOCKED" ? "coder blocked" : "coder lost");
+  const { wrong, asks } = treeCheck(ctx, task, files);
+  if (wrong.length + asks.length > 0) {
+    // The findings of the round stand until a review clears them: the coder gets them with the tree's.
+    const standing = run.previous === null ? "" : (ctx.fs.readText(`${ctx.work}/${run.previous}`) ?? "");
+    run.fix = `fix/T${task.num}-check.md`;
+    ctx.fs.writeText(`${ctx.work}/${run.fix}`, `${[...wrong, ...asks].join("\n")}\n${standing}`);
+    // An ask alone is no failure: after a lost or blocked coder it would hold the task unasked.
+    return wrong.length > 0 ? retry(ctx, task, "tree check") : sendCoder(ctx, task);
+  }
+  run.attempt = 0;
+  // The work directory is removed at the end: what the coder settled reaches the outcome here.
+  run.notes.push(...decisionsOf(ctx, `notes/T${task.num}.md`, run.notes));
+  ctx.fs.remove(`${ctx.work}/blocked/T${task.num}.md`);
+  ctx.fs.writeText(`${ctx.work}/diff/T${task.num}.diff`, ctx.git.diff(ctx.root, taskPaths(ctx, task)));
+  if (reviewed(task)) settleReview(ctx, task);
+  else commitTask(ctx, task, "");
+}
+
+function reviewBack(ctx: Ctx, task: Task, word: string): void {
+  const run = runOf(ctx, task.num);
+  // The user stopped the reviewer: the task is committed unreviewed at once, whatever a report holds, with no second review.
+  if (word === "STOPPED") return commitTask(ctx, task, "unreviewed");
+  const report = run.report === null ? null : ctx.fs.readText(`${ctx.work}/${run.report}`);
+  const found = readFindings(report ?? "");
+  // The report is the verdict. With none, or one with nothing to fix under no VERDICT line, the review said nothing.
+  const silent = report === null ? word !== "PASS" : found.critical.length === 0 && word !== "PASS" && word !== "FAIL";
+  if (silent) {
+    run.lost++;
+    if (run.lost >= MAX_LOST) commitTask(ctx, task, "unreviewed");
+    else sendReviewer(ctx, task);
+    return;
+  }
+  keepFindings(ctx, `T${task.num}`, found.critical);
+  run.notes.push(...found.nit, ...found.malformed.map((line) => `- malformed | ${line.replace(/^- /, "")}`));
+  if (found.critical.length > 0) {
+    // What the review caught reaches the outcome by kind: the fix files are removed at the end. A finding standing from the last round was counted then.
+    const standing = run.previous === null ? "" : (ctx.fs.readText(`${ctx.work}/${run.previous}`) ?? "");
+    const kinds = kindsOf(found.critical.filter((finding) => !standing.includes(finding.split("\n")[0])));
+    if (kinds !== "") run.notes.push(`- review | Critical by kind | ${kinds}`);
+    // The coder is sent anyway: it fixes the Minor findings too. One it leaves, the next review reports again.
+    return fixRound(ctx, task, "review", fixText([...found.critical, ...found.minor]));
+  }
+  // A Minor finding alone costs the task no round: the final fix coder gets it.
+  if (found.minor.length > 0) ctx.state.minor = [...new Set([...(ctx.state.minor ?? []), ...found.minor])];
+  if (word === "FAIL" && found.minor.length === 0) run.notes.push("- review | returned FAIL with no finding a coder can act on");
+  commitTask(ctx, task, "");
+}
+
+/** Starts every task whose turn has come: all it runs after are done, one integration task at a time. */
+export function dispatchReady(ctx: Ctx): void {
+  for (const task of ctx.tasks) {
+    const run = runOf(ctx, task.num);
+    if (run.state !== "todo" || !run.after.every((num) => runOf(ctx, num)?.state === "done")) continue;
+    const inFlight = flying(ctx);
+    if (inFlight.length >= MAX_FLIGHT) return;
+    // Each run of integration tests starts the whole stack, and two at once break each other on it.
+    if (isIntegration(task) && inFlight.some(isIntegration)) continue;
+    sendCoder(ctx, task);
+  }
+}
+
+export const tasksInFlight = (ctx: Ctx): boolean => flying(ctx).length > 0;
+
+/** The return of the dispatch `id`. One the task does not await (a repeat, a stale agent) changes nothing: a done task its call left uncommitted is finishCommits' to commit. */
+export function taskEvent(ctx: Ctx, num: number, id: string, word: string, files: string): void {
+  const task = ctx.tasks.find((each) => each.num === num);
+  if (task === undefined || runOf(ctx, num).open !== id) return;
+  if (runOf(ctx, num).state === "coder") coderBack(ctx, task, word, files);
+  else reviewBack(ctx, task, word);
+}

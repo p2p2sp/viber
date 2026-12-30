@@ -10,7 +10,7 @@
 #   argv   : handed to extension.ts as given; its header defines the call forms.
 #   cwd    : any directory inside the host project.
 #   env    : PATH must resolve `node` (22.18 or newer, which runs a .ts file).
-#   file   : extension.ts beside it, and the spec-implementor skill's
+#   file   : extension.ts beside it, and the full-implementor skill's
 #            scripts/lib/ beside this skill.
 #   writes : what extension.ts writes.
 #   stdout : what extension.ts prints.

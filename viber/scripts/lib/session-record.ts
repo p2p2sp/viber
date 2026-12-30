@@ -38,7 +38,7 @@
  */
 
 import path from "node:path";
-import type { Fs } from "../../skills/spec-implementor/scripts/lib/ports.ts";
+import type { Fs } from "../../skills/full-implementor/scripts/lib/ports.ts";
 
 const ID_RE = /^[A-Za-z0-9._-]+$/;
 

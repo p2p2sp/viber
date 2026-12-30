@@ -6,7 +6,7 @@
  */
 
 import { withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
-import { judgedIn, testLines } from "../../../spec-implementor/scripts/lib/build-state.ts";
+import { judgedIn, testLines } from "../../../full-implementor/scripts/lib/build-state.ts";
 
 /** `judged` entries `<test> | <kind> | <reason>`. */
 export interface Lists {

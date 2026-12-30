@@ -1,8 +1,8 @@
 # Full flow, tests, QA, e2e: change together
 
-A rule named below as standing in `task-coder`, `simple-coder`, `task-reviewer`, `final-reviewer`, `final-tester`, `check-writer`, `plan-writer` or `plan-reviewer` stands in the agent or in its parts, `prompts/<agent>/` and `prompts/shared/`.
+A rule named below as standing in `task-coder`, `simple-coder`, `task-reviewer`, `final-reviewer`, `final-tester`, `check-writer`, `plan-writer` or `full-plan-reviewer` stands in the agent or in its parts, `prompts/<agent>/` and `prompts/shared/`.
 
-`header` is that of `build.ts`, `skill` the spec-implementor's, `lib` files are its own.
+`header` is that of `build.ts`, `skill` the full-implementor's, `lib` files are its own.
 
 ## Build lines
 
@@ -19,14 +19,14 @@ A rule named below as standing in `task-coder`, `simple-coder`, `task-reviewer`,
 - `spec:` in the bodies and briefs of the close: `<work>/plan.md`, the same file as `plan:`; for a plan with a `Spec:` line its `spec.md` (`ctx.spec`, `build-run.ts`). Kept as a label because extensions in users' repositories read it. `end` leaves the plan as `plan.md` beside `intent.md`: `build-close.ts`, header, the close agents, `memory-editor`, extension template.
 - A false `Assumed` fact, `DECISION | assumed: <fact> | <what was built>`: `task-coder`, `task-reviewer`, `final-reviewer`.
 - `DECISION |`: `task-coder`, `memory-writer`, `decisionsOf` (`build-state.ts`), header.
-- `JUDGED |` and its kinds `old`, `parallel`, `unstable`: `task-coder`, `simple-coder`, implementor skill, `build-close.ts`, `build-state.ts`, `simple-report.ts`, headers of `build.ts` and `simple.ts`.
+- `JUDGED |` and its kinds `old`, `parallel`, `unstable`: `task-coder`, `simple-coder`, direct-implementor skill, `build-close.ts`, `build-state.ts`, `simple-report.ts`, headers of `build.ts` and `simple.ts`.
 - Pair `DoD.<k> -> <test name>` in `notes/T<n>.md`, one line a test, the name exactly as in the test file and the log: `task-coder`, `pairsIn` (`build-tasks.ts`), header.
 - The proof that skips `task-reviewer`: a pair for every clause, each name whole in a changed file of the task and reported failed, never passed, in the red log (`build-proof.ts`: an unknown runner's lines are no proof), that log ending in `exit=` other than 0, the last `Verify` log in `exit=0`, `Verify` declaring `=> all tests pass` (`plan-template.md`). Its exceptions: `UI:`, `Hard:`, `## Mockup`, `## Contracts`, `Tests: integration`, `TDD: none (refactor | shape | integration)`, an earlier `Critical` of its review. `missingProof`, `exceptionOf` (`build-tasks.ts`), `task-coder`, `task-reviewer`, header, README.
 - `Verify` logs `blocked/T<n>.md.<k>.log`, the highest `<k>` the last, removed on each dispatch of the coder: `task-coder`, `build-tasks.ts`, header.
 - Outcome lines of that decision, one a task, none for `no-runtime`: `- review | skipped, proven`, `- review | sent | <the exception or the missing proof>`: `settleReview` (`build-tasks.ts`), header, `docs/review-data.md`.
 - `T<n>.md.red.log`: `build-tasks.ts`, header, `tdd.md`, `task-coder`.
 - `ran:`, the coder's last passing `Verify` log, read by the reviewer of an integration task: `ranLine` (`build-tasks.ts`), `prompts.ts`, `verify-log.md`, header.
-- Mark `~` of `Files`, label `shared:`: a file two tasks both mark is no edge between them, they change it at once. `fileEntries`, `addedFiles`, `sharedFiles`, `orderOf` (`plan-order.ts`), `plan-check.ts`, `sharedPaths`, `treeCheck` (`build-tasks.ts`), `prompts.ts`, `shared-files.md` of both agents, `plan-writer`, `plan-reviewer`, `task-coder`, template, headers of `plan.ts` and `build.ts`, README. Lines gone from such a file: `lostLines`, note `- lines gone |` (`build-tasks.ts`), header. It judges the result, so a change made by a script is seen, which the hook's note (`write-record.ts`) misses; it sees no line lost before its task was committed, and none in a file git holds as binary. The note names no culprit: any coder at work may have taken the lines out, and the record misses a script's change. Rejected: checking once no other task holds the file, as the first commit takes the loss into HEAD. Rejected: globs in `viber.yml`, no user knows them before the plan. The commit takes the file whole, lines of another task included: accepted for lists each task only adds to.
+- Mark `~` of `Files`, label `shared:`: a file two tasks both mark is no edge between them, they change it at once. `fileEntries`, `addedFiles`, `sharedFiles`, `orderOf` (`plan-order.ts`), `plan-check.ts`, `sharedPaths`, `treeCheck` (`build-tasks.ts`), `prompts.ts`, `shared-files.md` of both agents, `plan-writer`, `full-plan-reviewer`, `task-coder`, template, headers of `plan.ts` and `build.ts`, README. Lines gone from such a file: `lostLines`, note `- lines gone |` (`build-tasks.ts`), header. It judges the result, so a change made by a script is seen, which the hook's note (`write-record.ts`) misses; it sees no line lost before its task was committed, and none in a file git holds as binary. The note names no culprit: any coder at work may have taken the lines out, and the record misses a script's change. Rejected: checking once no other task holds the file, as the first commit takes the loss into HEAD. Rejected: globs in `viber.yml`, no user knows them before the plan. The commit takes the file whole, lines of another task included: accepted for lists each task only adds to.
 - A coder's changes under `.claude/checks/` go back to HEAD on its return, bar a file of `before` or a literal `Files` path of any task: `scripts/lib/checks.ts` (exempt test, notes, END sentences), `build-tasks.ts`, `build-close.ts`, header.
 - `OUTDATED | <check id> | <reason>`, a check the ordered change breaks on purpose: written by `task-coder`; read, matched to a violation's test name and worded for END and the outcome by `scripts/lib/checks.ts`; kept by `keepOutdated` (`build-state.ts`) for `build-tasks.ts` and `build-close.ts`; header.
 - The instruction to a held coder, fix the code or report the check as `OUTDATED`: `HOLD_INSTRUCTION` (`hooks/scripts/lib/check-gate.ts`), section `Checks` of `task-coder`, `simple-coder`, `hooks.json`, README. It names no place for the line: each coder has its own. The hook reads `STATUS: DONE` from the return.
@@ -42,13 +42,13 @@ A rule named below as standing in `task-coder`, `simple-coder`, `task-reviewer`,
 ## Supplementary phase
 
 - `### P<n> - Fix what the builds left unresolved`, line `- <kind> | <detail> | from <P dir>`, its kinds: `scripts/lib/unresolved-phase.ts`, `unresolved` of `build-close.ts` and of `simple-run.ts`, headers of `build.ts` and `simple.ts`, `intent/references/next-phase.md`, README.
-- Found by title, never by number: the planner's split renumbers phases.
+- Found by title, never by number: the full-planner's split renumbers phases.
 - The run's phase is marked built first, then the problems are appended: else the build of a supplementary phase would add to the phase it just built.
 - `Nit` and `pre_existing` never open it, they only join one that is there or opened by another problem (`isReportedOnly`; Full flow only): a review always finds something, the change would never end. Never in it: disputed findings, judged failures.
 
 ## Final test run
 
-- Its scope sentence ("the full suite is left to CI"): `scripts/lib/final-test-run.ts`, `plan-writer`, `plan-reviewer`, `task-coder`, `task-reviewer`, `intent/references/parts.md`.
+- Its scope sentence ("the full suite is left to CI"): `scripts/lib/final-test-run.ts`, `plan-writer`, `full-plan-reviewer`, `task-coder`, `task-reviewer`, `intent/references/parts.md`.
 - `TEST_RUN_GOAL`, `FIX_RUN_GOAL` (also the Direct final coder with `findings:`): copied literally in the header of `simple.ts`; what the run is: `prompts/simple-coder/final.md`, `run-checks.md`.
 - With the runner installed it also runs all checks, on the whole repository, whatever `build.checks` says: `CHECKS_COMMAND` (`final-test-run.ts`), `build-close.ts`, `final-tester`, `simple-coder`, `viber-checks-action.yml`.
 - The test name of a violation, `check <id> in <path>`: `final-tester`, `simple-coder`, `isOutdated` (`scripts/lib/checks.ts`), header. Per file, so judging one old does not hide a new one elsewhere.
@@ -66,7 +66,7 @@ A rule named below as standing in `task-coder`, `simple-coder`, `task-reviewer`,
 
 ## Mockup
 
-- `prototype.html`, one a change, beside its phase directories, never copied into one: `mockupFileOf` (`scripts/lib/phase-dir.ts`), `plan-run.ts`, header of `plan.ts`, `build-state.ts`, `build-run.ts`, `build-close.ts`, header of `build.ts`, `spec-paths.sh`, intent skill, `plan-writer`, `lens-code.md`, template, `plan-reviewer`, `build-cut.ts`, `simple-run.ts`, header of `simple.ts`, simple-plan skill, `intent/references/next-phase.md`.
+- `prototype.html`, one a change, beside its phase directories, never copied into one: `mockupFileOf` (`scripts/lib/phase-dir.ts`), `plan-run.ts`, header of `plan.ts`, `build-state.ts`, `build-run.ts`, `build-close.ts`, header of `build.ts`, `spec-paths.sh`, intent skill, `plan-writer`, `lens-code.md`, template, `full-plan-reviewer`, `build-cut.ts`, `simple-run.ts`, header of `simple.ts`, simple-planner skill, `intent/references/next-phase.md`.
 - The words of a stop and the ids they mean: `scripts/lib/stop.ts`, both implementor skills.
 - What binds (`structure, order, texts, states, interactions, layout, proportions and visual hierarchy`), `viber:notes` with `Keep:` and `Free:`: `prototype-writer`, `task-coder`, `simple-coder`, `task-reviewer`, `simple-run.ts`, header of `simple.ts`; the list also `plan-writer`.
 - Label `notes:` on `settle`, its labels `Goal:`, `Decided:`, `Keep:`, `Free:`: `ui-prototype` skill, `prototype-writer`.

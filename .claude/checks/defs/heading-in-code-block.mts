@@ -37,27 +37,27 @@ function check(file: CheckedFile): Violation[] {
 
 export default {
   why: "a heading quoted in a code block would open a section of the plan or mark the wrong phase built.",
-  files: ["viber/scripts/lib/phase-dir.ts", "viber/skills/planner/scripts/lib/*.ts", "viber/skills/spec-implementor/scripts/lib/build-state.ts"],
+  files: ["viber/scripts/lib/phase-dir.ts", "viber/skills/full-planner/scripts/lib/*.ts", "viber/skills/full-implementor/scripts/lib/build-state.ts"],
   bad: [
     {
-      path: "viber/skills/planner/scripts/lib/x.ts",
+      path: "viber/skills/full-planner/scripts/lib/x.ts",
       text: 'export function names(text: string): string[] {\n  return text.split("\\n").flatMap((line) => /^## +(.*\\S)\\s*$/.exec(line)?.[1] ?? []);\n}\n',
     },
     {
-      path: "viber/skills/planner/scripts/lib/x.ts",
+      path: "viber/skills/full-planner/scripts/lib/x.ts",
       text: 'const PHASE_RE = /^### P\\d+ - \\S/;\nconst unbuilt = (line: string): boolean => PHASE_RE.test(line) && !line.endsWith(" (built)");\n\nexport function next(text: string): string {\n  return text.split("\\n").find((line) => unbuilt(line)) ?? "";\n}\n',
     },
     {
-      path: "viber/skills/planner/scripts/lib/x.ts",
+      path: "viber/skills/full-planner/scripts/lib/x.ts",
       text: 'export function end(lines: string[], start: number): number {\n  return lines.findIndex((line, i) => i > start && line.startsWith("## "));\n}\n',
     },
   ],
   good: [
     {
-      path: "viber/skills/planner/scripts/lib/x.ts",
+      path: "viber/skills/full-planner/scripts/lib/x.ts",
       text: 'const PHASE_RE = /^### P\\d+ - \\S/;\nconst unbuilt = (line: string): boolean => PHASE_RE.test(line) && !line.endsWith(" (built)");\n\nexport function next(text: string): string {\n  const lines = text.split("\\n");\n  const { inside } = blocksOf(lines);\n  return lines.find((line, i) => !inside[i] && unbuilt(line)) ?? "";\n}\n',
     },
-    { path: "viber/skills/planner/scripts/lib/x.ts", text: 'export function render(names: string[]): string[] {\n  return names.flatMap((name) => ["", `## ${name}`, "", "## Tasks"]);\n}\n' },
+    { path: "viber/skills/full-planner/scripts/lib/x.ts", text: 'export function render(names: string[]): string[] {\n  return names.flatMap((name) => ["", `## ${name}`, "", "## Tasks"]);\n}\n' },
   ],
   known: {},
   check,

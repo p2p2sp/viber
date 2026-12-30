@@ -1,7 +1,7 @@
 ---
 paths:
   - "viber/scripts/lib/session-record.ts"
-  - "viber/skills/{memory,rules,e2e,simple-implementor,implementor}/scripts/lib/*-run.ts"
+  - "viber/skills/{memory,rules,e2e,simple-implementor,direct-implementor}/scripts/lib/*-run.ts"
   - "viber/skills/issue-read/scripts/issue-read.ts"
 ---
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 2762" width="1640" height="2762" role="img" aria-labelledby="svgTitle svgDesc">
   <title id="svgTitle">viber - from an idea to committed code</title>
-  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis, which leads to the short path. The interview ends in one of three paths. The full path plans straight from the confirmed interview, intent.md: the plan-writer agent writes the requirements, two plan-mapper agents map the code and the tests, the plan-writer adds the tasks and the plan-reviewer compares the plan with intent.md. It stops at the gate where you approve the plan. The short path writes a short plan, which the simple-reviewer agent checks against the code, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the final test run and a code review, whose important findings are fixed once. The direct path builds in the same session through implementor, and code-review reviews its change before the final coder. The short path commits step by step, each stage on its own, the direct path once at the end. After the full path's gate, spec-implementor relays between a script and the agents: task-coder, task-reviewer (skipped for a task its tests prove) and one commit per task, tasks in parallel where they share no file or only add entries to it, a task past its fix rounds held while the rest goes on. The full path ends its build with the final review, where final-reviewer and code-review run together, then the final test run with all checks and the lint of the changed files. From there the full and the short path share one close: the memory and rules writers together, with the QA writer on the full path only, the check-writer beside them once the rules writer is done, the project's own extension agents, the finalizer and the close of the run in its phase directory, where the problems left unresolved become a phase of phases.md for the next intent run. On the full path it is followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
+  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis, which leads to the short path. The interview ends in one of three paths. The full path plans straight from the confirmed interview, intent.md: the plan-writer agent writes the requirements, two plan-mapper agents map the code and the tests, the plan-writer adds the tasks and the full-plan-reviewer compares the plan with intent.md. It stops at the gate where you approve the plan. The short path writes a short plan, which the simple-plan-reviewer agent checks against the code, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the final test run and a code review, whose important findings are fixed once. The direct path builds in the same session through direct-implementor, and code-review reviews its change before the final coder. The short path commits step by step, each stage on its own, the direct path once at the end. After the full path's gate, full-implementor relays between a script and the agents: task-coder, task-reviewer (skipped for a task its tests prove) and one commit per task, tasks in parallel where they share no file or only add entries to it, a task past its fix rounds held while the rest goes on. The full path ends its build with the final review, where final-reviewer and code-review run together, then the final test run with all checks and the lint of the changed files. From there the full and the short path share one close: the memory and rules writers together, with the QA writer on the full path only, the check-writer beside them once the rules writer is done, the project's own extension agents, the finalizer and the close of the run in its phase directory, where the problems left unresolved become a phase of phases.md for the next intent run. On the full path it is followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
 
   <style>
     :root {
@@ -177,7 +177,7 @@
   <rect x="60" y="592" width="4" height="146" rx="2" fill="var(--idea)"/>
   <rect x="662" y="602" width="58" height="16" rx="8" class="badge"/>
   <text x="691" y="614" class="badge-t" text-anchor="middle">skill</text>
-  <text x="84" y="622" class="mono-t">planner</text>
+  <text x="84" y="622" class="mono-t">full-planner</text>
   <text x="84" y="644" class="desc">Plans straight from intent.md, the interview you confirmed.</text>
   <text x="84" y="662" class="desc">The plan-writer agent writes the numbered requirements, the decisions and the other</text>
   <text x="84" y="680" class="desc">technical sections, in English; a script checks them.</text>
@@ -200,7 +200,7 @@
   <rect x="60" y="956" width="620" height="88" rx="10" class="node agent"/>
   <rect x="602" y="966" width="58" height="16" rx="8" class="badge"/>
   <text x="631" y="978" class="badge-t" text-anchor="middle">agent</text>
-  <text x="84" y="986" class="mono-t">plan-reviewer</text>
+  <text x="84" y="986" class="mono-t">full-plan-reviewer</text>
   <text x="84" y="1008" class="desc">Compares the whole plan with intent.md, before you see it.</text>
   <text x="84" y="1031" class="desc-s">critical problems only · a third FAIL comes back to you</text>
   <path d="M680 1000 L694 1000 Q712 1000 712 982 L712 867 Q712 849 694 849 L684 849" class="link l-f" marker-end="url(#ar-f)"/>
@@ -221,7 +221,7 @@
   <rect x="60" y="1180" width="4" height="146" rx="2" fill="var(--build)"/>
   <rect x="662" y="1190" width="58" height="16" rx="8" class="badge"/>
   <text x="691" y="1202" class="badge-t" text-anchor="middle">skill</text>
-  <text x="84" y="1210" class="mono-t">spec-implementor</text>
+  <text x="84" y="1210" class="mono-t">full-implementor</text>
   <text x="84" y="1232" class="desc">Only relays: a script decides every step, the skill sends the agents it names.</text>
   <text x="84" y="1250" class="desc">A task starts once every task it runs after is done.</text>
   <text x="84" y="1273" class="desc-s">up to 5 agents at once · tasks that share a file run in turn, unless each only adds entries to it</text>
@@ -312,7 +312,7 @@
   <rect x="804" y="1180" width="4" height="146" rx="2" fill="var(--build)"/>
   <rect x="1074" y="1190" width="58" height="16" rx="8" class="badge"/>
   <text x="1103" y="1202" class="badge-t" text-anchor="middle">skill</text>
-  <text x="828" y="1210" class="mono-t">implementor</text>
+  <text x="828" y="1210" class="mono-t">direct-implementor</text>
   <text x="828" y="1232" class="desc">Builds in this session, stage by stage.</text>
   <text x="828" y="1255" class="desc-s">relays between a script and the agents</text>
   <path d="M978 1326 L978 1382" class="link l-b" marker-end="url(#ar-b)"/>
@@ -352,7 +352,7 @@
   <rect x="1216" y="776" width="4" height="146" rx="2" fill="var(--idea)"/>
   <rect x="1502" y="786" width="58" height="16" rx="8" class="badge"/>
   <text x="1531" y="798" class="badge-t" text-anchor="middle">skill</text>
-  <text x="1240" y="806" class="mono-t">simple-plan</text>
+  <text x="1240" y="806" class="mono-t">simple-planner</text>
   <text x="1240" y="828" class="desc">Writes what was settled, one fact per line,</text>
   <text x="1240" y="846" class="desc">then numbered stages, for a fresh context.</text>
   <text x="1240" y="869" class="desc-s">from the interview or from the diagnosis of /fixer</text>
@@ -361,7 +361,7 @@
   <rect x="1216" y="956" width="364" height="88" rx="10" class="node agent"/>
   <rect x="1502" y="966" width="58" height="16" rx="8" class="badge"/>
   <text x="1531" y="978" class="badge-t" text-anchor="middle">agent</text>
-  <text x="1240" y="986" class="mono-t">simple-reviewer</text>
+  <text x="1240" y="986" class="mono-t">simple-plan-reviewer</text>
   <text x="1240" y="1008" class="desc">Checks the short plan against your code, once.</text>
   <text x="1240" y="1031" class="desc-s">fixes proven errors, tells you what stays unfixed</text>
   <path d="M1398 1044 L1398 1072" class="link l-a" marker-end="url(#ar-a)"/>

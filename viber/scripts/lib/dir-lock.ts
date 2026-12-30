@@ -2,7 +2,7 @@
  * dir-lock.ts - a lock between the calls of one script on one machine: a
  * directory holding the pid of its holder. A lock whose holder died, or died
  * before it wrote its pid, is taken over. Shared by the Fs adapters of the
- * planner and the spec-implementor.
+ * full-planner and the full-implementor.
  */
 
 import fs from "node:fs";

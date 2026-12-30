@@ -4,7 +4,7 @@
  * the registration of one agent in `build.extensions`.
  *
  * It exists because a model must not parse or rewrite .claude/viber.yml:
- * the map is read by `extensionMap` of the spec-implementor skill, the reader
+ * the map is read by `extensionMap` of the full-implementor skill, the reader
  * the build itself uses, and the entry is one inserted line.
  *
  * Contract:
@@ -37,7 +37,7 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { AGENT_NAME, configPath, extensionMap } from "../../spec-implementor/scripts/lib/build-config.ts";
+import { AGENT_NAME, configPath, extensionMap } from "../../full-implementor/scripts/lib/build-config.ts";
 
 function root(): string {
   try {

@@ -142,7 +142,7 @@
 
 import { nodeFs } from "./lib/adapters/fs.ts";
 import { gitCommand } from "./lib/adapters/git.ts";
-import { ghCommand } from "../../spec-implementor/scripts/lib/adapters/gh.ts";
+import { ghCommand } from "../../full-implementor/scripts/lib/adapters/gh.ts";
 import { runBranch } from "./lib/branch-run.ts";
 
 try {

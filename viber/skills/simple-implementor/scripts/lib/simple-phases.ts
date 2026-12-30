@@ -9,7 +9,7 @@
 import { firstUnbuilt, gapsPhase, oldPhases, openRun, phaseDirFor, phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { changeDir } from "../../../../scripts/lib/spec-years.ts";
-import { phasesOf } from "../../../spec-implementor/scripts/lib/build-state.ts";
+import { phasesOf } from "../../../full-implementor/scripts/lib/build-state.ts";
 import { repoPath } from "./simple-commit.ts";
 
 /** The place of a run, every path repo-relative: `phases` null for a change with no phases file; `write` the phases file's new text, null to leave it; `understanding` the plan's understanding when the run writes beside it, else null. */

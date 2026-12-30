@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { relative, resolve } from "node:path";
 import { isAbsolutePath } from "../../../../scripts/lib/session-record.ts";
-import { configPath, specificationsOf } from "../../../spec-implementor/scripts/lib/build-config.ts";
+import { configPath, specificationsOf } from "../../../full-implementor/scripts/lib/build-config.ts";
 import { isMemoryFile } from "./memory-file.ts";
 
 class Usage extends Error {}

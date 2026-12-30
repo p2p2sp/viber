@@ -1,6 +1,6 @@
 ---
 name: plan-writer
-description: Run only by the planner skill.
+description: Run only by the full-planner skill.
 tools: Read, Grep, Glob, Write, Edit
 model: inherit
 autoCompactWindow: 400000

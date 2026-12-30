@@ -1,7 +1,7 @@
 ---
 paths:
-  - "viber/skills/{spec-implementor,simple-implementor,implementor}/scripts/lib/*.ts"
-  - "viber/skills/planner/scripts/lib/plan-run.ts"
+  - "viber/skills/{full-implementor,simple-implementor,direct-implementor}/scripts/lib/*.ts"
+  - "viber/skills/full-planner/scripts/lib/plan-run.ts"
 ---
 
 - Add a `state.json` field as optional, say in its doc what absence means and read it with a fallback: a run saved by an older plugin version goes on.

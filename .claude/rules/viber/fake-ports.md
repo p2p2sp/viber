@@ -1,8 +1,8 @@
 ---
 paths:
   - "tests/fake-ports.ts"
-  - "viber/skills/spec-implementor/scripts/lib/ports.ts"
-  - "viber/skills/spec-implementor/scripts/lib/adapters/*.ts"
+  - "viber/skills/full-implementor/scripts/lib/ports.ts"
+  - "viber/skills/full-implementor/scripts/lib/adapters/*.ts"
   - "viber/scripts/lib/checks.ts"
 ---
 

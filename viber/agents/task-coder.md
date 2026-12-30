@@ -1,6 +1,6 @@
 ---
 name: task-coder
-description: Run only by the spec-implementor skill.
+description: Run only by the full-implementor skill.
 model: opus
 effort: medium
 autoCompactWindow: 500000

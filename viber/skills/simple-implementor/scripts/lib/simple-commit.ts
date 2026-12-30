@@ -1,7 +1,7 @@
 /*
  * simple-commit.ts - what the close of a run with no commit of its own hands
  * the commit skill and what it reports as left in the tree. Shared by
- * simple-run.ts and the implementor skill's lib/direct-run.ts. Every path is
+ * simple-run.ts and the direct-implementor skill's lib/direct-run.ts. Every path is
  * repo-relative with forward slashes.
  */
 

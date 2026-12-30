@@ -39,9 +39,9 @@
  *            (nothing sent).
  */
 
-import { projectTree } from "../../planner/scripts/lib/adapters/tree.ts";
-import { nodeFs } from "../../spec-implementor/scripts/lib/adapters/fs.ts";
-import { ghCommand } from "../../spec-implementor/scripts/lib/adapters/gh.ts";
+import { projectTree } from "../../full-planner/scripts/lib/adapters/tree.ts";
+import { nodeFs } from "../../full-implementor/scripts/lib/adapters/fs.ts";
+import { ghCommand } from "../../full-implementor/scripts/lib/adapters/gh.ts";
 import { runUnderstanding } from "./lib/understanding-run.ts";
 
 const result = runUnderstanding(process.argv.slice(2), process.cwd(), { fs: nodeFs, gh: ghCommand, tree: projectTree });

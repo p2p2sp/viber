@@ -4,8 +4,8 @@
  * HEAD sizes, gh recording its calls, a runner of checks over the file system. Every call that writes is recorded.
  */
 
-import type { Committed, Fs, Gh, GhDone, Git, Runner } from "../viber/skills/spec-implementor/scripts/lib/ports.ts";
-import { freshClose, type Ctx, type State } from "../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import type { Committed, Fs, Gh, GhDone, Git, Runner } from "../viber/skills/full-implementor/scripts/lib/ports.ts";
+import { freshClose, type Ctx, type State } from "../viber/skills/full-implementor/scripts/lib/build-state.ts";
 
 export interface FakeFs extends Fs {
   files: Map<string, string>;

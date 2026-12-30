@@ -1,6 +1,6 @@
 ---
 name: memory-writer
-description: Run only by the spec-implementor and simple-implementor skills.
+description: Run only by the full-implementor and simple-implementor skills.
 tools: Read, Write, Edit, Grep, Glob
 model: sonnet
 effort: medium

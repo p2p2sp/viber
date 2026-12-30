@@ -58,7 +58,7 @@
  *                           state.json. Missing, naming no file, or a record
  *                           that cannot be written: exit 2, no build runs.
  *            stop, and INTERIM as <WORD> : as in build.ts of the
- *                           spec-implementor skill (scripts/lib/stop.ts).
+ *                           full-implementor skill (scripts/lib/stop.ts).
  *            prompts      : the first line of the body of a coder and of the
  *                           check-writer, `prompts: <dir>/prompts/<id>.md`
  *                           (scripts/lib/prompts.ts), as in build.ts too.
@@ -171,7 +171,7 @@
  *            gives from <base> to HEAD, the files below <dir>,
  *            .claude/viber.yml (`build.rules`, `build.checks`, `build.extensions`,
  *            `build.specifications`, as lib/build-config.ts of
- *            spec-implementor reads it), whether .claude/agents/<name>.md
+ *            full-implementor reads it), whether .claude/agents/<name>.md
  *            exists for each extension, the rule files under
  *            .claude/rules/ and the memory files and rule files the writers
  *            wrote.
@@ -598,7 +598,7 @@
  *              Instead, a run closed in full (every stage done)
  *              with no phase left, on a git branch matching a type of the
  *              `branching:` group of .claude/viber.yml (by the prefix rule of
- *              `pr-create`, ../../spec-implementor/scripts/lib/build-hint.ts),
+ *              `pr-create`, ../../full-implementor/scripts/lib/build-hint.ts),
  *              ends on two lines after every other line, the Left uncommitted
  *              ones included: `The branch <name> is ready for a pull request.
  *              Run:` and `/viber:pr-create`, followed by the plan's `Issue:`
@@ -849,7 +849,7 @@
  *                       The check-writer follows the rules writer (see settle).
  *                       They return in any order; the extensions follow the last.
  *              extensions: the entries of `build.extensions` of
- *                       .claude/viber.yml, as the build of spec-implementor
+ *                       .claude/viber.yml, as the build of full-implementor
  *                       runs them: the entries run together, as one step, but
  *                       one named `<name>!`, a step of its own after those above
  *                       it and before those below; the steps run in file order,
@@ -939,10 +939,10 @@
  *            state that cannot be read or written (stdout empty).
  */
 
-import { projectTree } from "../../planner/scripts/lib/adapters/tree.ts";
-import { nodeFs } from "../../spec-implementor/scripts/lib/adapters/fs.ts";
-import { gitCommand } from "../../spec-implementor/scripts/lib/adapters/git.ts";
-import { checksRunner } from "../../spec-implementor/scripts/lib/adapters/runner.ts";
+import { projectTree } from "../../full-planner/scripts/lib/adapters/tree.ts";
+import { nodeFs } from "../../full-implementor/scripts/lib/adapters/fs.ts";
+import { gitCommand } from "../../full-implementor/scripts/lib/adapters/git.ts";
+import { checksRunner } from "../../full-implementor/scripts/lib/adapters/runner.ts";
 import { runSimple } from "./lib/simple-run.ts";
 
 const result = runSimple(process.argv.slice(2), process.cwd(), { fs: nodeFs, git: gitCommand, runner: checksRunner, tree: projectTree });

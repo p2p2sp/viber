@@ -1,7 +1,7 @@
 schema: 4
 
 build:
-  # false: spec-implementor's close never runs the rules writer. true, or any
+  # false: full-implementor's close never runs the rules writer. true, or any
   # other value: it runs when a changed path matches a rule's `paths:` glob.
   rules: true
 
@@ -10,7 +10,7 @@ build:
   # there run either way.
   checks: true
 
-  # true: spec-implementor's close writes the QA scenarios of a build (qa.md,
+  # true: full-implementor's close writes the QA scenarios of a build (qa.md,
   # qa.e2e.md beside its intent.md) and posts qa.md as a comment to the issue its
   # plan names. false, or any other value: no QA scenarios.
   qa: false
@@ -20,7 +20,7 @@ build:
   # it is ignored and the default stands.
   specifications: specs
 
-  # The agents of this project's own .claude/agents/ that spec-implementor and
+  # The agents of this project's own .claude/agents/ that full-implementor and
   # simple-implementor run at the close of a build, just before its outcome is
   # summed up: a list under `extensions:`, each agent named after its file.
   # Empty runs none. They run together. A `!` at the end of a name runs

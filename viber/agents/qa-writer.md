@@ -1,6 +1,6 @@
 ---
 name: qa-writer
-description: Run only by the spec-implementor skill.
+description: Run only by the full-implementor skill.
 tools: Read, Write, Grep, Glob
 model: sonnet
 effort: high

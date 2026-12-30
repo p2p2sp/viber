@@ -11,7 +11,7 @@
 #   cwd    : any directory inside the host project.
 #   env    : PATH must resolve `node` (22.18 or newer, which runs a .ts file)
 #            and `git`; `run` needs `npx` too.
-#   file   : e2e.ts beside it, lib/ beside e2e.ts and the spec-implementor
+#   file   : e2e.ts beside it, lib/ beside e2e.ts and the full-implementor
 #            skill's scripts/lib/ beside this skill.
 #   writes : what e2e.ts writes.
 #   stdout : what e2e.ts prints.

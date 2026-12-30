@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { delimiter, dirname, relative, resolve } from "node:path";
 import { comparePhaseDirs, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
-import { configPath, specificationsOf } from "../../../spec-implementor/scripts/lib/build-config.ts";
+import { configPath, specificationsOf } from "../../../full-implementor/scripts/lib/build-config.ts";
 
 class Usage extends Error {}
 

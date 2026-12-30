@@ -12,8 +12,8 @@
 #   cwd    : any directory inside the host project, a git repository.
 #   env    : PATH must resolve `node` (22.18 or newer, which runs a .ts file)
 #            and `git`.
-#   file   : rules.ts beside it, lib/ beside it, and the spec-implementor and
-#            planner skills' scripts/lib/ beside this skill.
+#   file   : rules.ts beside it, lib/ beside it, and the full-implementor and
+#            full-planner skills' scripts/lib/ beside this skill.
 #   writes : what rules.ts writes.
 #   stdout : what rules.ts prints.
 #   stderr : what rules.ts prints when the exit is 2.

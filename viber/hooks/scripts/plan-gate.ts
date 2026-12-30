@@ -1,6 +1,6 @@
 /*
  * plan-gate.ts - viber / PreToolUse hook for ExitPlanMode: a plan the
- * planner skill built leaves plan mode only after a passed review of the text
+ * full-planner skill built leaves plan mode only after a passed review of the text
  * it holds. The entry holds no logic: lib/plan-gate.ts reads the transcript.
  *
  * Why a hook: the model skipping the review, or handing the user a plan whose
@@ -21,15 +21,15 @@
  *
  * The gate looks only at the episode: the records after the last ExitPlanMode
  * that was not refused. It is armed when the episode holds a Skill call of
- * `planner` or `viber:planner`, that skill typed as a command, or a Bash
- * call of its `planner/scripts/plan.sh`; any other plan passes untouched.
+ * `full-planner` or `viber:full-planner`, that skill typed as a command, or a Bash
+ * call of its `full-planner/scripts/plan.sh`; any other plan passes untouched.
  * The last planning skill of the episode decides: a Skill call of
- * `simple-plan` or `viber:simple-plan` whose result is no error, or that
+ * `simple-planner` or `viber:simple-planner` whose result is no error, or that
  * skill typed as a command, after the last of those arming events disarms the
  * gate; a later arming event arms it again.
  * When armed it refuses unless, in this order, the episode holds:
  *   1. a Bash call of `plan.sh` whose result carries `LANDED: <plan>`;
- *   2. after the last such landing, a dispatch of `viber:plan-reviewer`
+ *   2. after the last such landing, a dispatch of `viber:full-plan-reviewer`
  *      (a review of an earlier landing judged another text);
  *   3. for the last such dispatch, a `VERDICT: PASS` line in its tool result
  *      or in the notification naming its tool-use id, the last verdict line

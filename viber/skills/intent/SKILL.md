@@ -91,9 +91,9 @@ Any other path, in this order:
 2. Do Intent file.
 3. Plan -> Build with parts: read `${CLAUDE_SKILL_DIR}/references/phases-file.md` whole and follow it. Otherwise write no phases file.
 4. Invoke the skill of the path:
-   - Plan -> Build: `viber:planner` with the path of the `Understanding:` line, nothing else.
-   - Short plan -> Build: `viber:simple-plan`.
-   - Build now: `viber:implementor`.
+   - Plan -> Build: `viber:full-planner` with the path of the `Understanding:` line, nothing else.
+   - Short plan -> Build: `viber:simple-planner`.
+   - Build now: `viber:direct-implementor`.
 
 ## Intent file
 

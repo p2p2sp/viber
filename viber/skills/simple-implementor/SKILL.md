@@ -1,6 +1,6 @@
 ---
 name: simple-implementor
-description: Run only from a simple-plan plan.
+description: Run only from a simple-planner plan.
 allowed-tools: Agent, Skill, TaskCreate, TaskUpdate, TaskList, TaskStop, Bash(${CLAUDE_SKILL_DIR}/scripts/simple.sh:*)
 model: sonnet
 effort: medium

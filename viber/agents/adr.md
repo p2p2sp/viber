@@ -1,6 +1,6 @@
 ---
 name: adr
-description: Run only by the planner skill.
+description: Run only by the full-planner skill.
 tools: Read, Grep, Glob, Write
 model: opus
 effort: medium

@@ -1,7 +1,7 @@
 /*
  * simple-review.ts - the result file of the code review of a Simple build, of
  * the final review step of a Full one (build-close.ts) and of a Direct build
- * (the implementor skill's direct-run.ts), one shared format:
+ * (the direct-implementor skill's direct-run.ts), one shared format:
  * as the review is asked for it, and the findings read from a file in it, with
  * the notes both builds leave of them. Pure: text in, findings out.
  *
@@ -10,7 +10,7 @@
  */
 
 import type { Problem } from "../../../../scripts/lib/unresolved-phase.ts";
-import { under } from "../../../spec-implementor/scripts/lib/build-state.ts";
+import { under } from "../../../full-implementor/scripts/lib/build-state.ts";
 
 /** The format as the review request spells it out, on one line. */
 export const REVIEW_FORMAT =

@@ -1,0 +1,225 @@
+/*
+ * plan-check.ts - every rule a script can hold the tasks of a plan draft to
+ * (plan-head.ts: what stands above them). Each break is one
+ * `FIX:` line naming the task and what to change.
+ */
+
+import { blockers, fileEntries, globRegex, isIntegration, isPlaceholder, ownedFiles } from "./plan-order.ts";
+import { FIELDS, type Plan } from "./plan-parse.ts";
+
+// Past this many tasks one plan is too much for one build: the user decides whether to split the plan.
+export const LARGE_PLAN = 25;
+// Past this many files, a glob counted as the tree files it matches, a coder does not finish a task in one context.
+export const MAX_TASK_FILES = 30;
+
+const TDD_NONE = ["no-runtime", "refactor", "shape", "integration"];
+const TESTS = ["none", "unit", "composite", "integration"];
+// A directory named integration-tests and the like, one named integration below a directory of tests, one ending in `.IntegrationTests` (.NET), or a path holding `.integration.`. A bare `src/integration/` holds production code.
+const INTEGRATION_RE = /(^|\/)integration[-_.]?tests?(\/|$)|(^|\/)(tests?|__tests__|specs?)\/(.*\/)?integration(\/|$)|\.integration[-_]?tests?(\/|$)|\.integration\./i;
+// A test file or directory by the names the common runners look for: `a.test.ts`, `test_a.py`, `a_spec.rb`, `tests/`, `ATests.cs`, `App.UnitTests/`.
+const TEST_RE = /(^|[/._-])(tests?|specs?|__tests__)([/._-]|$)|(Tests?|Specs?)(\.\w+)?(\/|$)/;
+// Rust writes its unit tests into the file they test.
+const INLINE_TESTS_RE = /\.rs$/;
+// A command that runs tests; one that only builds or type-checks a test project starts no stack.
+const RUNS_TESTS_RE = /(^|[\s:])(test|tests|vitest|jest|mocha|pytest|rspec|phpunit|playwright|tap|ava)(:\S+)?(\s|$)|--test\b/;
+const LEAVES_OUT_RE = /^!|^--?\S*(exclude|ignore|deselect)/i;
+// The fields a task may leave out; the script writes `Model`.
+const OPTIONAL = ["Consumes", "Produces", "Hard", "UI", "Model"];
+const REQUIRED = FIELDS.filter((name) => !OPTIONAL.includes(name));
+// A decision record of docs/adr/ as the adr agent names a new one: `<stamp>-<slug>.md`.
+const RECORD_RE = /^docs\/adr\/\d+-[^/]+\.md$/;
+
+/** A path as the file system of Windows or macOS sees it: `\` read as `/`, repeated `/` collapsed, case ignored. */
+function same(path: string): string {
+  return path.replaceAll("\\", "/").replace(/\/{2,}/g, "/").replace(/^\.\//, "").toLowerCase();
+}
+
+/**
+ * Whether a path is a decision record this run's adr agent writes: one it
+ * staged (`records` holds `docs/adr/<name>` per staged file, an existing record
+ * it rewrites included), or, once it staged any, a new record named as it
+ * names one. The build lands those, so no task and no map entry holds one.
+ * With nothing staged, a task writes the record the plan asks for.
+ */
+function isStaged(path: string, records: string[], held: string[]): boolean {
+  if (records.length === 0) return false;
+  const key = same(path);
+  if (records.some((record) => same(record) === key)) return true;
+  return RECORD_RE.test(key) && !held.some((file) => same(file) === key);
+}
+
+/** The integration path a command line runs the tests of, undefined with none: an option leaving a path out names it too. */
+function integrationRun(command: string): string | undefined {
+  for (const part of command.split(/&&|\|\||;/)) {
+    if (!RUNS_TESTS_RE.test(part)) continue;
+    const words = part.trim().split(/\s+/).map((word) => word.replace(/^["']|["']$/g, ""));
+    const found = words.find((word, index) => INTEGRATION_RE.test(word) && !LEAVES_OUT_RE.test(word) && !(LEAVES_OUT_RE.test(words[index - 1] ?? "") && !words[index - 1].includes("=")));
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+/** The `FIX:` lines of the tasks of a parsed draft against the ids it declares, the files of the tree and the decision records the adr agent staged (`docs/adr/<name>`). */
+export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records: string[] = []): string[] {
+  const fix: string[] = [];
+  const held = new Set(tree);
+
+  if (plan.tasksLine === 0) fix.push("FIX: no '## Tasks' heading: put every task under it");
+  for (const heading of plan.headings) fix.push(`FIX: line ${heading.line}: heading '${heading.value}' opens no task: a task is '### T<n> - <title>', and every section stands above '## Tasks'`);
+  if (plan.tasksLine > 0 && plan.tasks.length === 0) fix.push("FIX: '## Tasks' holds no task");
+
+  const created = new Set<string>();
+  const covered = new Set<string>();
+
+  plan.tasks.forEach((task, index) => {
+    const id = `T${task.num}`;
+    const say = (text: string) => fix.push(`FIX: ${id}: ${text}`);
+    const value = (name: string) => task.fields.get(name)?.value ?? "";
+
+    if (task.num !== index + 1) say(`id must be T${index + 1}, the task's place in the plan: renumber the tasks and every Blocked-by`);
+    for (const line of task.stray) fix.push(`FIX: line ${line}: ${id} holds a line that is no field and no DoD clause: fold it into Delivers or a DoD clause, or drop it`);
+    for (const name of task.repeated) say(`${name} is written twice: keep one`);
+    for (const name of REQUIRED) if (!task.fields.has(name)) say(`${name} is missing`);
+    for (const name of ["Delivers", "Covers", "Files", "Blocked-by", "Consumes", "Produces", "TDD", "Tests", "Hard", "UI", "Verify"]) {
+      if (task.fields.has(name) && value(name) === "") say(`${name} is empty`);
+    }
+    if (value("UI") !== "" && value("UI") !== "yes") say(`UI is '${value("UI")}': write yes, or drop the line`);
+    if (task.fields.has("Model")) say("drop the Model line: the script assigns the model");
+    if (task.block.some((line) => line.includes("{{") || line.includes("}}"))) say("a template placeholder is left: fill it");
+
+    for (const token of value("Covers").split(",").map((part) => part.trim()).filter((part) => part !== "")) {
+      if (!/^[RD]\d+$/.test(token)) say(`Covers token '${token}' is no R<n> or D<n>`);
+      else if (!ids.has(token)) say(`Covers names ${token}, which Requirements and Decisions do not declare`);
+      else covered.add(token);
+    }
+
+    const tdd = value("TDD");
+    const none = /^none \(([a-z-]+)\)$/.exec(tdd);
+    const reason = none ? none[1] : "";
+    if (task.fields.has("TDD") && tdd !== "" && tdd !== "optional" && !TDD_NONE.includes(reason)) {
+      say(`TDD must be 'optional' or 'none (<reason>)' with one of: ${TDD_NONE.join(", ")}`);
+    }
+
+    const files = fileEntries(value("Files"));
+    if (task.fields.has("Files") && value("Files") !== "") {
+      for (const raw of files.bad) say(`Files entry '${raw}' is no repo-relative path: no blank, quote, leading '/' or '..', and no '+', '-' or '~' on a glob`);
+      for (const entry of files.entries) {
+        if (isPlaceholder(entry.path)) {
+          say(`Files entry '${entry.path}' holds a placeholder ('<', '>', '{', '}', 'yyyy'), a name known only when the file is made: drop the entry and let a DoD clause say where the file goes (Files: none when it was the task's only file); the coder reports that file in FILES`);
+        } else if (entry.kind !== "glob" && isStaged(entry.path, records, tree)) {
+          say(`Files names '${entry.path}', a decision record the full-planner's adr agent writes: the build lands it in docs/adr/ from the plan's ADR: line, so drop the entry and any DoD clause on the record, and keep the R in Covers`);
+        } else if (entry.kind === "glob") {
+          const pattern = globRegex(entry.path);
+          if (!tree.some((file) => pattern.test(file))) say(`Files glob '${entry.path}' matches no file of the tree`);
+        } else if (entry.kind === "create") {
+          if (held.has(entry.path)) say(`Files marks '${entry.path}' with '+', but the tree holds it: drop the '+'`);
+        } else if (!held.has(entry.path) && !created.has(entry.path)) {
+          say(`Files names '${entry.path}', which the tree does not hold and no earlier task creates: correct the path or mark it '+'`);
+        }
+      }
+      const count = ownedFiles(task, tree).size;
+      if (count > MAX_TASK_FILES) say(`Files holds ${count} files, a glob counted as the files it matches, and the limit is ${MAX_TASK_FILES}: split the task by behaviour, one behaviour by place or case, and a change of a key, an owner or a shape, or a mechanical one, into a task adding the new form beside the old, one task per group of its files moving them over (a narrower glob each) and a last task deleting the old form`);
+    }
+
+    const tests = value("Tests");
+    if (task.fields.has("Tests") && tests !== "" && !TESTS.includes(tests)) say(`Tests must be one of: ${TESTS.join(", ")}`);
+    if (tdd === "optional" && tests === "none") say("TDD optional needs a test layer: set Tests");
+    if (reason === "integration" && tests !== "integration") say("TDD none (integration) writes integration tests: set Tests to integration");
+    // The run of an integration test starts the whole stack and locks out every other: ordinary tasks stay free of it.
+    if (isIntegration(task) && reason !== "integration" && reason !== "refactor" && !task.fields.has("Hard")) {
+      say("Tests is integration on a task that is no refactor and has no Hard line: set the layer of its own tests, and move the integration tests to a task of TDD none (integration) at the end of the plan");
+    }
+    if (TESTS.includes(tests) && !isIntegration(task)) {
+      const added = files.entries.find((entry) => entry.kind === "create" && INTEGRATION_RE.test(entry.path));
+      if (added) say(`Files creates the integration test '${added.path}': it belongs to a task of TDD none (integration)`);
+      const run = integrationRun(value("Verify").split("=>")[0]);
+      if (run) say(`Verify runs the integration tests of '${run}': only a task with Tests integration does`);
+    }
+
+    // A test file no Files line names is no edge: two tasks would write it at once.
+    if (tdd === "optional" && files.entries.length > 0 && !files.entries.some((entry) => TEST_RE.test(entry.path) || INLINE_TESTS_RE.test(entry.path))) {
+      say("TDD optional writes tests, and Files names no test file: add each one this task writes or changes");
+    }
+
+    for (const num of blockers(task)) {
+      if (num >= task.num) say(`Blocked-by names T${num}: a task is blocked only by a lower-numbered task, so reorder the tasks`);
+    }
+    if (task.fields.has("Blocked-by") && !/^(none|T\d+(\s*,\s*T\d+)*)$/.test(value("Blocked-by"))) say("Blocked-by must be 'none' or task ids separated by commas");
+
+    const consumes = value("Consumes");
+    if (consumes !== "" && !/^T\d+(\s*,\s*T\d+)*$/.test(consumes)) say("Consumes must be task ids separated by commas: drop the line for none");
+    else {
+      for (const num of new Set([...consumes.matchAll(/T(\d+)/g)].map((match) => Number(match[1])))) {
+        const other = plan.tasks.find((each) => each.num === num);
+        if (other === undefined || num === task.num) say(`Consumes names T${num}, which is no other task of the plan`);
+        else if (blockers(task).includes(num)) say(`Consumes names T${num}, which Blocked-by names too: keep it in Blocked-by alone`);
+        else if (!other.fields.has("Produces")) say(`Consumes names T${num}, which has no Produces line: write there what this task builds against`);
+      }
+    }
+
+    if (task.fields.has("DoD")) {
+      if (value("DoD") !== "") say("DoD takes its clauses on the lines below it, each as '- <clause>'");
+      if (task.dod.length === 0) say("DoD holds no '- <clause>' line");
+      if (task.dod.some((clause) => clause === "")) say("DoD holds an empty clause");
+    }
+    if (/^`.*`$/.test(value("Verify"))) say("Verify is wrapped in backticks: write the command bare");
+
+    for (const entry of files.entries) if (entry.kind === "create") created.add(entry.path);
+  });
+
+  // A failing test written before the build is dirty at its start, and the build commits such a file only for a task that names it.
+  if (plan.sections.some((section) => section.name === "Root cause")) {
+    const owned = new Set(plan.tasks.flatMap((task) => [...ownedFiles(task, tree)]));
+    for (const { value, line } of plan.sections.find((section) => section.name === "Code")?.lines ?? []) {
+      const path = /^- ([^|]+?)(?::[\d,\s-]+)?\s*\|/.exec(value)?.[1];
+      if (path !== undefined && TEST_RE.test(path) && !owned.has(path)) fix.push(`FIX: line ${line}: no task's Files names the test '${path}' of the bug: add it to the task that turns it green, changed or not`);
+    }
+  }
+  for (const id of [...ids].filter((each) => each.startsWith("R"))) {
+    if (!covered.has(id)) fix.push(`FIX: ${id} is covered by no task: add it to the Covers of the task that delivers it, or add that task`);
+  }
+  return fix;
+}
+
+/** The path of a map entry's first field: `+` with its blanks, a ` (<n> files)` tail and a leading `./` cut, `\` read as `/`. */
+function mapPath(raw: string): string {
+  return raw.trim().replace(/\\/g, "/").replace(/^\+\s*/, "").replace(/\s*\(\d+ files?\)$/, "").replace(/^\.\//, "");
+}
+
+/** The lines of a map file that carry an entry: written, no `#` comment. */
+export function mapEntries(text: string): string[] {
+  return text.split(/\r?\n/).filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
+}
+
+/** The files a code-map entry names: its path, a glob as the tree files it matches; none for a `conflict` line. */
+export function entryFiles(line: string, tree: string[]): string[] {
+  const path = mapPath(line.split("|")[0]);
+  if (path === "conflict") return [];
+  return /[*?]/.test(path) ? tree.filter((file) => globRegex(path).test(file)) : [path];
+}
+
+const IDS_RE = /^R\d+(?:\.\d+)?(?:[\s,]+R\d+(?:\.\d+)?)*$/;
+
+/** The R of an id: `R<n>` of a sub-item `R<n>.<k>`, the id itself otherwise. */
+export const baseOf = (id: string): string => id.replace(/\.\d+$/, "");
+
+/** The field of a code-map entry that holds its ids: the last one that is nothing but `R<n>` and `R<n>.<k>` ids, -1 when it has none. */
+export function idsField(fields: string[]): number {
+  return fields.findLastIndex((field) => IDS_RE.test(field.trim()));
+}
+
+/** The ids a code-map entry carries. */
+export function idsOf(line: string): string[] {
+  const fields = line.split("|");
+  const at = idsField(fields);
+  return at < 0 ? [] : fields[at].trim().split(/[\s,]+/);
+}
+
+/** One `FIX:` line per sub-item of the plan that no DoD clause of a task covering its R names. */
+export function checkPlaces(plan: Plan, places: string[]): string[] {
+  return places.flatMap((place) => {
+    const named = new RegExp(`(?<![\\w.])${place.replace(".", "\\.")}(?!\\d)`);
+    const covering = plan.tasks.filter((task) => (task.fields.get("Covers")?.value ?? "").split(",").some((token) => token.trim() === baseOf(place)));
+    return covering.some((task) => task.dod.some((clause) => named.test(clause))) ? [] : [`FIX: ${place} is named in no DoD clause of a task covering ${baseOf(place)}: name it in the clause that delivers it`];
+  });
+}

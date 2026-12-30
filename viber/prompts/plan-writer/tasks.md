@@ -35,7 +35,7 @@ Read the `draft:`, `intent:`, `code-map:` and `tests-map:` files whole. The code
 - A `DoD` clause never needs another task's work to be proven.
 - Every file a `DoD` clause changes is in that task's `Files`, also when an earlier task lists it for the same clause.
 - A file whose name is known only when it is made (a stamped migration) gets no `Files` entry and never a placeholder (`<`, `>`, `{`, `}`, `yyyy`, `YYYY`): a `DoD` clause says where it goes, the coder reports it in `FILES:`. A task whose only file it is writes `Files: none`.
-- A decision record an `R` asks for is a file like any other, until a `fix:` line says the planner's adr agent writes it: then drop its entry and any clause on it, and keep the `R` in `Covers`.
+- A decision record an `R` asks for is a file like any other, until a `fix:` line says the full-planner's adr agent writes it: then drop its entry and any clause on it, and keep the `R` in `Covers`.
 - A decision neither the sections nor the intent file settle: one `OPEN: <question>` line above `## Tasks`, never your own answer.
 - A `conflict` entry of the code map is settled by the user: plan the `R` as written, no `OPEN:` line for it.
 - An `R` the code already does, as you read it: no task changes code for it. It stays in the `Covers` of the task whose behaviour reaches it, with one `DoD` clause a test of that task proves.

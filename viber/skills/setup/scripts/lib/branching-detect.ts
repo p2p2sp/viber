@@ -6,7 +6,7 @@
  * template leaves the group out (R18).
  */
 import { branchingRules } from "../../../../scripts/lib/branching-rules.ts";
-import type { Gh, GhDone } from "../../../spec-implementor/scripts/lib/ports.ts";
+import type { Gh, GhDone } from "../../../full-implementor/scripts/lib/ports.ts";
 import type { Fs } from "./ports.ts";
 
 /** The pull requests the detection reads: the most recently merged ones. */

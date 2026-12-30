@@ -15,8 +15,8 @@ import fs from "node:fs";
 import { dirname, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 // build-rules.ts imports this file too: neither may use the other while it loads.
-import { pathsOf } from "../../skills/spec-implementor/scripts/lib/build-rules.ts";
-import type { Git, Runner } from "../../skills/spec-implementor/scripts/lib/ports.ts";
+import { pathsOf } from "../../skills/full-implementor/scripts/lib/build-rules.ts";
+import type { Git, Runner } from "../../skills/full-implementor/scripts/lib/ports.ts";
 
 /** Repo-relative, as every path here. */
 export const CHECKS_DIR = ".claude/checks";

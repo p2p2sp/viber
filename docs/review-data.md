@@ -4,7 +4,7 @@ Opened 2026-12-10, settled 2026-12-29. What is open now stands under `## Open qu
 
 ## Decision
 
-The script skips `task-reviewer` for a task its tests prove. The proof and the exceptions reviewed despite it: `proof` in the header of `viber/skills/spec-implementor/scripts/build.ts`.
+The script skips `task-reviewer` for a task its tests prove. The proof and the exceptions reviewed despite it: `proof` in the header of `viber/skills/full-implementor/scripts/build.ts`.
 
 Of 454 `Critical` findings of `task-reviewer` counted by kind, in the outcome files and in the analysis of 2026-12-10, 349 (77%) are in the group a script can prove:
 
@@ -80,9 +80,9 @@ Then:
 
 The rules for the quality of a `DoD` clause already exist:
 
-- `viber/skills/planner/references/plan-template.md`, the `DoD` placeholder: one outcome a caller observes, false on the code as it stands, provable inside the task alone.
+- `viber/skills/full-planner/references/plan-template.md`, the `DoD` placeholder: one outcome a caller observes, false on the code as it stands, provable inside the task alone.
 - The same file, the `Delivers` placeholder: "What, never how".
-- `viber/agents/plan-reviewer.md`, the `DoD` check: holds a plan to the same. A clause that needs another task's work or restates the title is a finding.
+- `viber/agents/full-plan-reviewer.md`, the `DoD` check: holds a plan to the same. A clause that needs another task's work or restates the title is a finding.
 - The same file, the `Critical only` section: "a clause that proves nothing" is a problem to report.
 
 No evidence shows these rules fail. The plan and the review reports are removed when a run is closed, so no closed build shows the quality of its clauses.

@@ -1,7 +1,7 @@
 ---
 paths:
   - "viber/skills/setup/templates/viber.yml"
-  - "viber/skills/spec-implementor/scripts/lib/build-config.ts"
+  - "viber/skills/full-implementor/scripts/lib/build-config.ts"
   - "viber/scripts/lib/branching-rules.ts"
   - "viber/skills/intent/scripts/spec-paths.sh"
   - "viber/skills/setup/scripts/lib/branching-detect.ts"

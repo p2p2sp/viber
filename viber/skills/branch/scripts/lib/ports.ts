@@ -4,7 +4,7 @@
  * adapter implements each against the real dependency.
  */
 
-export type { Gh } from "../../../spec-implementor/scripts/lib/ports.ts";
+export type { Gh } from "../../../full-implementor/scripts/lib/ports.ts";
 
 export interface Fs {
   /** The file's text as UTF-8; null when the path is absent, a directory or unreadable. */

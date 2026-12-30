@@ -1,6 +1,6 @@
 ---
 name: check-writer
-description: Run only by the rules, spec-implementor and simple-implementor skills.
+description: Run only by the rules, full-implementor and simple-implementor skills.
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: opus
 effort: high

@@ -86,7 +86,7 @@
 // Exit code: always 0, the write and the comparison call too.
 
 import { resolve } from "node:path";
-import { ghCommand } from "../../spec-implementor/scripts/lib/adapters/gh.ts";
+import { ghCommand } from "../../full-implementor/scripts/lib/adapters/gh.ts";
 import { nodeFs } from "./lib/adapters/fs.ts";
 import { gitCommand } from "./lib/adapters/git.ts";
 import { branchingLines, compareViberYml, writeBranching, type WriteType } from "./lib/branching-detect.ts";

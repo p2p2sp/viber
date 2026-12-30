@@ -1,6 +1,6 @@
 ---
 name: finalizer
-description: Run only by the spec-implementor and simple-implementor skills.
+description: Run only by the full-implementor and simple-implementor skills.
 tools: Read, Edit, Grep, Glob
 model: sonnet
 effort: medium

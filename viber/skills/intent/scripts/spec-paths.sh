@@ -18,7 +18,7 @@
 #   reads  : <root>/.claude/viber.yml, `build.specifications`, a direct
 #            child of `build:`: the directory under docs/ holding the changes.
 #            No file, no key, or a value that is empty, `.`, `..` or holds a
-#            slash: `specs`. lib/build-config.ts of the spec-implementor skill
+#            slash: `specs`. lib/build-config.ts of the full-implementor skill
 #            reads the key by the same rules.
 #   stdout : phases: <change dir>/phases.md, relative to <root>. With --split
 #              or --next only.

@@ -11,8 +11,8 @@
 #   cwd    : any directory inside the host project.
 #   env    : PATH must resolve `node` (22.18 or newer, which runs a .ts file)
 #            and `git`.
-#   file   : simple.ts beside it, lib/ beside it, the planner and
-#            spec-implementor skills' scripts/lib/ beside this skill, and the
+#   file   : simple.ts beside it, lib/ beside it, the full-planner and
+#            full-implementor skills' scripts/lib/ beside this skill, and the
 #            plugin's scripts/lib/.
 #   writes : what simple.ts writes.
 #   stdout : what simple.ts prints.

@@ -1,6 +1,6 @@
 ---
 paths:
-  - "viber/skills/spec-implementor/scripts/lib/build-{state,tasks}.ts"
+  - "viber/skills/full-implementor/scripts/lib/build-{state,tasks}.ts"
   - "viber/skills/simple-implementor/scripts/lib/simple-{commit,run}.ts"
 ---
 

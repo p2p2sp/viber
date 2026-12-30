@@ -2,9 +2,9 @@
  * branching-rules.ts - the one reader of the `branching:` group of
  * .claude/viber.yml: `types:` under it, one entry per branch type, each with
  * the keys `base`, `name` and `target`. It reads by the line grammar of
- * `linesOf` in the spec-implementor's lib/build-config.ts and touches no port.
+ * `linesOf` in the full-implementor's lib/build-config.ts and touches no port.
  */
-import { linesOf } from "../../skills/spec-implementor/scripts/lib/build-config.ts";
+import { linesOf } from "../../skills/full-implementor/scripts/lib/build-config.ts";
 
 /** The keys a branch type may carry. */
 const KEYS = ["base", "name", "target"] as const;
