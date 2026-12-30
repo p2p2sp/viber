@@ -203,7 +203,7 @@ export async function gateAnswer(raw: string, projectDir: string, io: GateIo, lo
     if (!CODER.test(text(input.agent_type)) || input.stop_hook_active === true || !isDone(text(input.last_assistant_message))) return null;
     const cwd = text(input.cwd) || projectDir;
     if (!isAbsolutePath(cwd)) return null;
-    const root = rootAbove(normalPath(cwd), { ...io, append: () => undefined });
+    const root = rootAbove(normalPath(cwd), io);
     if (root === null || !io.hasRunner(root)) return null;
     const record = agentRecordFile(root, text(input.session_id), text(input.agent_id));
     if (record === null) return null;

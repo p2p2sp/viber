@@ -170,7 +170,7 @@ function ownerOf(globs: string[], files: string[], dirs: string[]): number {
   return best;
 }
 
-function workOf(root: string, id: string | undefined): string {
+function workOf(id: string | undefined): string {
   if (id === undefined || !/^[\w.-]+$/.test(id) || /^\.+$/.test(id)) throw new Usage(`bad id: ${id ?? "none"}`);
   return `.temp/viber/${id}/rules`;
 }
@@ -182,7 +182,7 @@ function loadState(root: string, work: string): State {
 }
 
 function prepare(root: string, cwd: string, args: string[]): string[] {
-  const work = workOf(root, args[0]);
+  const work = workOf(args[0]);
   const mode = args[1];
   if (mode !== "update" && mode !== "rewrite") throw new Usage(`mode must be update or rewrite: ${mode ?? "none"}`);
   const cut = args.indexOf("--adopt");
@@ -303,7 +303,7 @@ const repoRelative = (root: string, path: string): string => relative(root, reso
 const claimsOf = (root: string, state: State): string[][] => noted(root, state, "file:").map((lines) => lines.map((line) => repoRelative(root, line.split("|")[0])));
 
 function check(root: string, args: string[]): string[] {
-  const work = workOf(root, args[0]);
+  const work = workOf(args[0]);
   const state = loadState(root, work);
   const files = tracked(root);
   const dirs = state.targets.map((target) => target.dir);
@@ -350,7 +350,7 @@ function check(root: string, args: string[]): string[] {
 }
 
 function request(root: string, args: string[]): string[] {
-  const work = workOf(root, args[0]);
+  const work = workOf(args[0]);
   if (args.length > 1) throw new Usage("request takes the id only: the description goes to the check-writer");
   if (!hasRunner(root)) return [`REFUSED: the runner of the checks, ${RUNNER}, is not installed: run /viber:setup, then ask again`];
   fs.rmSync(`${root}/${work}`, { recursive: true, force: true });
@@ -387,7 +387,7 @@ function brief(root: string, work: string, state: State, extra: string[]): strin
 }
 
 function turn(root: string, args: string[]): string[] {
-  const work = workOf(root, args[0]);
+  const work = workOf(args[0]);
   const state = loadState(root, work);
   // A second copy of the checks would hold what the writer changed.
   if (state.checks !== undefined) return state.checks.result === undefined ? sentTo(root, state.checks, false) : ["DONE"];
@@ -472,7 +472,7 @@ function cuts(root: string, work: string, state: State): string[] {
 }
 
 function prove(root: string, args: string[]): string[] {
-  const work = workOf(root, args[0]);
+  const work = workOf(args[0]);
   const state = loadState(root, work);
   const checks = state.checks;
   if (checks === undefined) throw new Usage(`no check-writer in ${work}/state.json: run request or turn first`);
@@ -554,7 +554,7 @@ function checkSections(root: string, state: State): [string, string[]][] {
 }
 
 function report(root: string, args: string[]): string[] {
-  const work = workOf(root, args[0]);
+  const work = workOf(args[0]);
   const state = loadState(root, work);
   const sections: [string, string[]][] = [
     ["Proposed checks", noted(root, state, "check:").flat()],

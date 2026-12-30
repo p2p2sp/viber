@@ -7,6 +7,8 @@ Read the `draft:`, `intent:`, `code-map:` and `tests-map:` files whole. The code
 - A task whose change stops an existing integration test from compiling lists that file and only keeps it compiling, `Verify` building it, not running it: what the test asserts is the integration task's.
 - Fold setup, configuration, scaffolding and docs into the task whose behaviour needs them.
 - A shape a behaviour needs before it can be built and tested (a type, a migration, a registration) is its own `TDD: none (shape)` task ahead of it. A screen needs none for a route: `Consumes` is enough.
+- A type named in `Produces`, in a language with static types: one that cannot hold a state an `R` rules out (a union of variants instead of flags or optional fields that must agree, a type of its own for a checked value). Never in a shape of Contracts: that one stays as settled.
+- A module a task adds hides a decision (a format, a rule, a protocol, a dependency) behind an entry smaller than its inside, and `Produces` names that entry alone, never its internals. Plan none that only passes calls on, unless the codebase has that layer everywhere, and no dependency against the direction the code already has.
 - Prefactoring that makes the change easy comes first, as `TDD: none (refactor)`.
 - A coder finishes a task in one context: its `Files` hold 30 files at most, a glob counted as the files it matches. A task carrying two behaviours: split it by behaviour.
 - One behaviour that holds in several places or cases (the sub-items of an `R`, a screen, an endpoint, a consuming module): one task, or one task per place or case, each cut through every layer and observable alone, what they share in the first. Past 30 files always per place or case.

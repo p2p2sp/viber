@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { mockupOf, mockupPaths, runSimple } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-run.ts";
 import { reviewFindings } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-review.ts";
-import { fakeFs, fakeGit, ROOT, stageTimes, type FakeFs, type FakeGit } from "../../../../fake-ports.ts";
+import { fakeFs, fakeGit, fakeRunner, ROOT, stageTimes, type FakeFs, type FakeGit } from "../../../../fake-ports.ts";
 
 const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
@@ -28,7 +28,7 @@ const NOW = () => new Date(2026, 10, 28, 15, 4, 5);
 function run() {
   const fs = fakeFs({ [PLAN]: "Plan: x\nFacts.\n\n## 1. First\nFiles: a.ts\n\n## 2. Second\n" });
   const git = fakeGit(["mine.ts", ".temp/x"]);
-  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: NOW });
+  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
   return { fs, git, call };
 }
 
@@ -559,7 +559,7 @@ describe("runSimple", () => {
     let seconds = 0;
     const call = (after: number, ...args: string[]) => {
       seconds += after;
-      return runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: () => new Date(Date.UTC(2026, 0, 1) + seconds * 1000) }).stdout;
+      return runSimple([PLAN, "s1", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: () => new Date(Date.UTC(2026, 0, 1) + seconds * 1000) }).stdout;
     };
     call(0, "start", "r1");
     git.dirtyPaths.push("src/a.ts");
@@ -906,7 +906,7 @@ describe("runSimple", () => {
   function later(plan: string, files: string[], disk: Record<string, string> = {}) {
     const fs = fakeFs({ [PLAN]: plan, ...Object.fromEntries(Object.entries(disk).map(([path, text]) => [`${ROOT}/${path}`, text])) });
     const git = fakeGit([]);
-    const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => files }, now: NOW });
+    const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => files }, now: NOW });
     return { fs, git, call };
   }
 
@@ -1508,7 +1508,7 @@ describe("runSimple, a writer the user stopped", () => {
       git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.includes(path));
       return true;
     };
-    const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [RULE] }, now: NOW });
+    const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [RULE] }, now: NOW });
     const record = `${ROOT}/.temp/viber/records/r1`;
     /** An agent of the run writes the file: the hook records it. The user's edit is the same with `recorded` false. */
     const write = (path: string, text: string, recorded = true) => {
@@ -1578,7 +1578,7 @@ describe("runSimple, a writer the user stopped", () => {
   it("a stopped memory writer puts a coder's node back to its state before the writers, not to HEAD", () => {
     const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n" });
     const git = fakeGit(["docs/CLAUDE.md"]);
-    const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: NOW });
+    const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
     call("start", "r1");
     fs.writeText(`${ROOT}/lib/CLAUDE.md`, "coder");
     git.dirtyPaths.push("lib/CLAUDE.md");

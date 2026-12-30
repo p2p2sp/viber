@@ -6,4 +6,4 @@ paths:
   - "viber/scripts/lib/checks.ts"
 ---
 
-- Change a port, its adapter or `mismatches`, `saveChecks`, `changedChecks`, `restoreChecks` of `checks.ts` together with `tests/fake-ports.ts`: it re-implements them (return values, `check <id> fails: <what>`, the 150-byte limit, the `<copy>-rules` directory), and nothing typechecks it, so the build tests stay green on a stale contract.
+- Change a port, its adapter or `mismatches`, `saveChecks`, `changedChecks`, `restoreChecks` of `checks.ts` together with `tests/fake-ports.ts`: it re-implements them (return values, `check <id> fails: <what>`, the 150-byte limit, the `<copy>-rules` directory), and the typecheck sees only its shapes, so the build tests stay green on stale behaviour.

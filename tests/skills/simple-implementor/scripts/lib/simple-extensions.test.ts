@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { runSimple } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-run.ts";
-import { fakeFs, fakeGit, ROOT } from "../../../../fake-ports.ts";
+import { fakeFs, fakeGit, fakeRunner, ROOT } from "../../../../fake-ports.ts";
 
 const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
@@ -19,7 +19,7 @@ const agent = (name: string): Record<string, string> => ({ [`${ROOT}/.claude/age
 function run(yaml: string, disk: Record<string, string> = {}, before: string[] = []) {
   const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n", [`${ROOT}/.claude/viber.yml`]: yaml, ...disk });
   const git = fakeGit([...before]);
-  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
+  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
   const write = (path: string, text = "x") => {
     fs.writeText(`${ROOT}/${path}`, text);
     if (!git.dirtyPaths.includes(path)) git.dirtyPaths.push(path);

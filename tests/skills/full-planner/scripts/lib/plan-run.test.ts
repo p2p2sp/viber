@@ -15,7 +15,7 @@ describe("plan.sh maps", () => {
   const maps = (code: string) => {
     const files = new Map([[`${ROOT}/code.md`, code], [`${ROOT}/tests.md`, ""]]);
     const result = runPlan(["maps", `${ROOT}/code.md`, `${ROOT}/tests.md`], ROOT, {
-      fs: { readText: (path) => files.get(path) ?? null, writeText: () => true, list: () => [], remove: () => {} },
+      fs: { readText: (path) => files.get(path) ?? null, writeText: () => true, list: () => [], remove: () => {}, lock: () => true, unlock: () => {} },
       tree: { root: () => ROOT, files: () => [] },
       clock: { now: () => new Date(0) },
     });
@@ -38,6 +38,8 @@ function adr(files: Record<string, string>): { stdout: string; exit: number } {
       writeText: () => true,
       list: (path) => (path === dir ? Object.keys(files).sort() : []),
       remove: () => {},
+      lock: () => true,
+      unlock: () => {},
     },
     tree: { root: () => ROOT, files: () => [] },
     clock: { now: () => new Date(0) },
@@ -69,7 +71,7 @@ describe("plan.sh adr", () => {
 
   it("prints nothing and exits 0 for an empty or a missing directory", () => {
     assert.deepEqual(adr({}), { stdout: "", exit: 0 });
-    const missing = runPlan(["adr", `${ROOT}/nowhere`], ROOT, { fs: { readText: () => null, writeText: () => true, list: () => [], remove: () => {} }, tree: { root: () => ROOT, files: () => [] }, clock: { now: () => new Date(0) } });
+    const missing = runPlan(["adr", `${ROOT}/nowhere`], ROOT, { fs: { readText: () => null, writeText: () => true, list: () => [], remove: () => {}, lock: () => true, unlock: () => {} }, tree: { root: () => ROOT, files: () => [] }, clock: { now: () => new Date(0) } });
     assert.deepEqual({ stdout: missing.stdout, exit: missing.exit }, { stdout: "", exit: 0 });
   });
 });
@@ -139,6 +141,8 @@ function session(records: Record<string, string>): { run: (argv: string[]) => { 
     remove: (path: string) => {
       files.delete(path);
     },
+    lock: () => true,
+    unlock: () => {},
   };
   const ports = { fs, tree: { root: () => ROOT, files: () => ["src/a.ts", "tests/a.test.ts"] }, clock: { now: () => new Date(0) } };
   return { run: (argv) => runPlan(argv, ROOT, ports), staged: () => fs.list(STAGED), files };
@@ -198,7 +202,7 @@ describe("plan.sh drop", () => {
 describe("plan.sh paths", () => {
   const paths = (intent: string, removed: string[] = []) =>
     runPlan(["paths", intent], ROOT, {
-      fs: { readText: (path) => (path === intent ? "An interview." : null), writeText: () => true, list: () => [], remove: (path) => void removed.push(path) },
+      fs: { readText: (path) => (path === intent ? "An interview." : null), writeText: () => true, list: () => [], remove: (path) => void removed.push(path), lock: () => true, unlock: () => {} },
       tree: { root: () => ROOT, files: () => [] },
       clock: { now: () => new Date(0) },
     });
@@ -231,7 +235,7 @@ describe("plan.sh head", () => {
     const files = new Map([[`${ROOT}/draft.md`, draft], [RUN, "An interview."], ...(phases === null ? [] : [[`${ROOT}/docs/specs/chg/phases.md`, phases] as [string, string]])]);
     const removed: string[] = [];
     const result = runPlan(["head", `${ROOT}/draft.md`, RUN], ROOT, {
-      fs: { readText: (path) => files.get(path) ?? null, writeText: () => true, list: () => [], remove: (path) => void removed.push(path) },
+      fs: { readText: (path) => files.get(path) ?? null, writeText: () => true, list: () => [], remove: (path) => void removed.push(path), lock: () => true, unlock: () => {} },
       tree: { root: () => ROOT, files: () => [] },
       clock: { now: () => new Date(2026, 11, 29, 8, 5, 3) },
     });
@@ -261,7 +265,7 @@ describe("plan.sh land sections", () => {
     for (const draft of drafts) {
       files.set(`${ROOT}/draft.md`, draft);
       stdout = runPlan(["land", `${ROOT}/draft.md`, RUN, `${ROOT}/plan.md`], ROOT, {
-        fs: { readText: (path) => files.get(path) ?? null, writeText: (path, text) => files.set(path, text) !== undefined, list: () => [], remove: () => {} },
+        fs: { readText: (path) => files.get(path) ?? null, writeText: (path, text) => files.set(path, text) !== undefined, list: () => [], remove: () => {}, lock: () => true, unlock: () => {} },
         tree: { root: () => ROOT, files: () => ["src/a.ts", "tests/a.test.ts"] },
         clock: { now: () => new Date(0) },
       }).stdout;
@@ -302,7 +306,7 @@ describe("the kinds of verification a plan may hold a task of", () => {
   const listed = (...kinds: string[]): string => `build:\n  verification:\n${kinds.map((kind) => `    - ${kind}\n`).join("")}`;
   const VERIFY = "### T2 - b\nDelivers: x\nCovers: R1\nFiles: +tests/p.test.ts, +.claude/verification/defs/property-total.mts\nBlocked-by: T1\nTDD: none (verify)\nTests: none\nDoD:\n- done\nVerify: npm run build => exit 0\n";
   const ports = (files: Record<string, string>) => ({
-    fs: { readText: (path: string) => files[path] ?? null, writeText: () => true, list: () => [], remove: () => {} },
+    fs: { readText: (path: string) => files[path] ?? null, writeText: () => true, list: () => [], remove: () => {}, lock: () => true, unlock: () => {} },
     tree: { root: () => ROOT, files: () => ["src/a.ts", "tests/a.test.ts"] },
     clock: { now: () => new Date(0) },
   });
@@ -318,7 +322,7 @@ describe("the kinds of verification a plan may hold a task of", () => {
   });
 
   it("are none with no file, no key, an empty list or the runner alone", () => {
-    for (const files of [{}, { [RUNNER]: "x" }, { [CONFIG]: "build:\n  qa: true\n", [RUNNER]: "x" }, { [CONFIG]: listed(), [RUNNER]: "x" }]) assert.deepEqual(kinds(files), { kinds: [], missing: [] });
+    for (const files of [{}, { [RUNNER]: "x" }, { [CONFIG]: "build:\n  qa: true\n", [RUNNER]: "x" }, { [CONFIG]: listed(), [RUNNER]: "x" }] as Array<Record<string, string>>) assert.deepEqual(kinds(files), { kinds: [], missing: [] });
   });
 
   it("are each of the five the planner has a task for", () => {
@@ -330,6 +334,6 @@ describe("the kinds of verification a plan may hold a task of", () => {
     const unknown = "FIX: T2: TDD must be 'optional' or 'none (<reason>)' with one of: no-runtime, refactor, shape, integration\n";
     assert.equal(check({ [CONFIG]: listed("property"), [RUNNER]: "x" }), "PASS\n");
     assert.equal(check({ [CONFIG]: listed("fuzz"), [RUNNER]: "x" }), "FIX: T2: Files names a definition of the kind 'property', and this plan may hold a task of: fuzz: drop the task\n");
-    for (const files of [{}, { [CONFIG]: listed("property") }, { [RUNNER]: "x" }]) assert.equal(check(files), unknown);
+    for (const files of [{}, { [CONFIG]: listed("property") }, { [RUNNER]: "x" }] as Array<Record<string, string>>) assert.equal(check(files), unknown);
   });
 });

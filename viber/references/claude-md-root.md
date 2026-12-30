@@ -12,11 +12,13 @@ A root holds, in this order:
 1. One sentence naming what the project is.
 2. The line `Run only the targeted commands for the code you change.`
 3. The targeted test: the command of a single test file or of a filter by test name. In a repository of several packages, the command of the tests of one package too.
-4. The targeted build: the build command of one package. In a repository of one package, its build or typecheck command.
+4. The targeted build: the build command of one package. In a repository of one package, its build command, its typecheck command where it has no build.
 5. The integration tests, only where the project has them: the command that starts their Docker environment and the command of the integration tests of one package.
 6. One line `CI only, or on the user's request: <the whole test suite>, <the full build>`, naming only a command that differs from the targeted ones.
 7. The lint command for given files, only where the project has a linter: the linter's own command with a `<file>` placeholder, for example `npx eslint <file>`. No linter, no item.
-8. At most 3 traps spanning the whole repository that neither the code nor the tests show.
+8. The typecheck command, only where the project has a type checker that neither the targeted build nor item 4 runs (Vite, esbuild and Babel check no types), for example `npx tsc --noEmit`. In a repository of several packages, that of one package.
+9. One line `Analysis of the whole repository: <commands>`, only where the project has such a tool configured: import boundaries or dead code, for example `npx depcruise src`, `npx knip`.
+10. At most 3 traps spanning the whole repository that neither the code nor the tests show.
 
 ## Never
 

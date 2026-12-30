@@ -98,7 +98,7 @@ const ASK = "ASK: branching | write -> ";
 
 /** A gh answering the merged pull request list with these heads and targets, none by a bot. */
 const ghOf = (prs: Array<[string, string]>) =>
-  fakeGh((args) => ({ out: JSON.stringify(prs.map(([head, base]) => ({ headRefName: head, baseRefName: base, mergedAt: "2026-01-01T00:00:00Z", author: { login: "u", is_bot: false } }))) }));
+  fakeGh(() => ({ out: JSON.stringify(prs.map(([head, base]) => ({ headRefName: head, baseRefName: base, mergedAt: "2026-01-01T00:00:00Z", author: { login: "u", is_bot: false } }))) }));
 const three = (head: string, base: string): Array<[string, string]> => [1, 2, 3].map((i) => [head.replace("#", String(i)), base]);
 
 /** The `<command>` of the directive line among the lines. */

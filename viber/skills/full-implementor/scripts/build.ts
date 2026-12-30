@@ -735,12 +735,14 @@
  *                       other test command: one passes when its output meets
  *                       every `expect:` line under it, whatever its exit
  *                       code; one with no `expect:` line, and every build,
- *                       must end with `exit=0`. Last it runs the lint command
- *                       of the root `CLAUDE.md` on the existing files of
- *                       `changes:`, with or without the runner of the checks,
- *                       and no lint when the root names none; no script adds
- *                       it to `commands:`. Only a lint error is a failure,
- *                       named `lint <rule> in <path>`, never a warning; the
+ *                       must end with `exit=0`. Last it runs those of
+ *                       the lint, typecheck and analysis commands the root
+ *                       `CLAUDE.md` names, with or without the runner of the
+ *                       checks, the lint on the existing files of `changes:`;
+ *                       no script adds them to `commands:`. Only an error is
+ *                       a failure (of the analysis only one in a file of
+ *                       `changes:`), named `<run> <rule> in <path>`, `<run>`
+ *                       one of lint, typecheck, analysis, never a warning; the
  *                       repair coder judges `old` one the build did not
  *                       introduce. Each repair round sends the
  *                       tester the same commands again, the change list

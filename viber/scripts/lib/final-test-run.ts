@@ -4,8 +4,9 @@
  * (Full flow: the tasks' `Verify` commands; Simple and Direct flows: the test files of
  * `changed:`); the full suite is left to CI." With the runner of the project's
  * checks installed it also runs all of them, on the whole repository, whatever
- * `build.checks` says. With a lint command in the root `CLAUDE.md` it also runs
- * that command on the files the build changed, runner or not; without one, no lint.
+ * `build.checks` says. Of the lint, typecheck and analysis commands it also runs
+ * those the root `CLAUDE.md` names, runner or not: the lint on the files the build
+ * changed, of the analysis only the errors in those files.
  *
  * The wording of the final test run in the Simple flow's script: the goal it
  * hands its coder for that run, the END sentences after the run and after the

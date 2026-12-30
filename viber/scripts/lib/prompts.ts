@@ -88,6 +88,8 @@ function taskCoder(labels: Labels, port: PromptsPort, checks: boolean): string[]
     ...when(testing, TESTING),
     ...when(integration || (testing && !labels.has("task")), INTEGRATION),
     ...when(verified !== null, ...mine("verification"), ...shared("verification-test"), ...kindParts(verified ?? [], 1)),
+    // A judgement changes no file, a verification task no production code.
+    ...when(!judging && verified === null, ...shared("types", "modules")),
     ...when(interfaces, ...mine("interfaces")),
     ...when(labels.has("shared"), ...mine("shared-files")),
     ...when(mockup || labels.has("mockup"), ...shared("mockup")),
@@ -114,6 +116,7 @@ function simpleCoder(labels: Labels, port: PromptsPort, checks: boolean): string
     // No label tells a stage or a fix with a screen from one without: the part itself says when it holds.
     ...when(!final || labels.has("findings"), ...shared("ui", "ui-when")),
     ...when(!final, ...shared("ui-reference")),
+    ...when(!final || labels.has("findings"), ...shared("types", "modules")),
     ...when(final && checks, ...mine("run-checks")),
     ...when(checks, ...mine("checks", reported ? "outdated-report" : "outdated-return"), ...shared("check-pair")),
     ...mine("tests"),

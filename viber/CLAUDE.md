@@ -32,6 +32,12 @@
 - The runner and checks import no plugin file: a host's CI has no plugin.
 - Setup never edits a host's workflow: it installs the action `viber-checks` and prints the job to add (`checks-ci.sh`). That advice asks for a workflow with no path filter: on a required status it can block a pull request for good.
 
+## Guardrails
+
+- `guardrails` is an agent, not a part of the setup skill: setup runs on haiku and carries script lines, the audit judges. It returns its `GAP:` lines, so setup reads no report.
+- It installs nothing and counts no errors: turning a guard on in old code is a change of its own, planned by `intent`.
+- Change together: the return lines and the `report:` label (`agents/guardrails.md`, `setup/SKILL.md`), the guard names (both, README).
+
 ## Host verification
 
 - The runner (`skills/verification/templates/run.test.mts`) imports no plugin file: a host's CI has no plugin.

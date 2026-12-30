@@ -102,7 +102,7 @@ describe("verification", () => {
     const plain = whole({});
     assert.deepEqual(Object.keys(plain.prompts), [`${DIR}/prompts/writer.1.md`, `${DIR}/prompts/writer.4.md`]);
     assert.doesNotMatch(JSON.stringify(plain).replaceAll(PLUGIN, ""), /verification/i);
-    for (const project of [{ [RUNNER]: "x" }, { [CONFIG]: listed(), [RUNNER]: "x" }, { [CONFIG]: "build:\n  verification: [property, fuzz]\n", [RUNNER]: "x" }]) assert.deepEqual(whole(project), plain);
+    for (const project of [{ [RUNNER]: "x" }, { [CONFIG]: listed(), [RUNNER]: "x" }, { [CONFIG]: "build:\n  verification: [property, fuzz]\n", [RUNNER]: "x" }] as Array<Record<string, string>>) assert.deepEqual(whole(project), plain);
     const unrun = whole({ [CONFIG]: listed("property", "fuzz") });
     assert.deepEqual(unrun.prompts, plain.prompts);
     assert.deepEqual(unrun.printed.slice(0, 5), plain.printed.slice(0, 5));
@@ -394,7 +394,7 @@ describe("a dismissed question", () => {
 
 it("a call while another one holds the run is refused and changes nothing, each gives its lock back", () => {
   const run = planning();
-  assert.deepEqual(run.held, []);
+  assert.equal(run.held.length, 0);
   const before = run.files.get(`${DIR}/planner.json`);
   run.held.push(`${DIR}/planner.lock`);
   assert.deepEqual(runDrive(["next", INTENT, "writer.1", "LOST"], ROOT, run.ports), { stdout: "", stderr: `plan.sh: another call holds ${DIR}/planner.lock\n`, exit: 2 });

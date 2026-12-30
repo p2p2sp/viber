@@ -11,16 +11,16 @@ const task = (fields: string): Record<string, string> => ({ "/t.md": `# T1 - a\n
 describe("the prompts of a task coder", () => {
   it("hold the build and TDD rules of its task and nothing on fixes, a mockup or checks", () => {
     const found = parts("task-coder", ["task: /t.md", "notes: /n", "blocked: /b"], task("TDD: optional\nTests: unit"));
-    assert.deepEqual(found, ["task-coder/build", "task-coder/pairs", "task-coder/tdd", "references/tdd", "references/testing-strategy", "task-coder/runs-task", "references/test-run"]);
+    assert.deepEqual(found, ["task-coder/build", "task-coder/pairs", "task-coder/tdd", "references/tdd", "references/testing-strategy", "shared/types", "shared/modules", "task-coder/runs-task", "references/test-run"]);
   });
 
   it("hold the testing rules for a refactor that adapts unit tests, not those of a new test", () => {
     const found = parts("task-coder", ["task: /t.md"], task("TDD: none (refactor)\nTests: unit"));
-    assert.deepEqual(found, ["task-coder/build", "references/testing-strategy", "task-coder/runs-task", "references/test-run"]);
+    assert.deepEqual(found, ["task-coder/build", "references/testing-strategy", "shared/types", "shared/modules", "task-coder/runs-task", "references/test-run"]);
   });
 
   it("hold no test rule for a task with nothing to test", () => {
-    assert.deepEqual(parts("task-coder", ["task: /t.md"], task("TDD: none (no-runtime)\nTests: none")), ["task-coder/build", "task-coder/runs-task", "references/test-run"]);
+    assert.deepEqual(parts("task-coder", ["task: /t.md"], task("TDD: none (no-runtime)\nTests: none")), ["task-coder/build", "shared/types", "shared/modules", "task-coder/runs-task", "references/test-run"]);
   });
 
   it("hold the mockup, the UI rules and the integration rules only when the task has them", () => {
@@ -49,13 +49,22 @@ describe("the prompts of a task coder", () => {
 
   it("hold the mockup and the UI rules on the fix of the close by its own lines, without the way to the references", () => {
     const look = (lines: string[]): string[] => parts("task-coder", ["spec: /s", "fix: /f", ...lines]).filter((name) => name.startsWith("shared/"));
-    assert.deepEqual(look(["mockup: m.html", "ui: yes"]), ["shared/mockup", "shared/ui", "shared/ui-when"]);
-    assert.deepEqual(look([]), []);
+    assert.deepEqual(look(["mockup: m.html", "ui: yes"]), ["shared/types", "shared/modules", "shared/mockup", "shared/ui", "shared/ui-when"]);
+    assert.deepEqual(look([]), ["shared/types", "shared/modules"]);
   });
 
   it("keep the testing rules beside the TDD rules, before those of the look and the checks", () => {
     const found = parts("task-coder", ["task: /t.md"], task("TDD: optional\nTests: integration\nUI: yes"), true);
-    assert.deepEqual(found.slice(2, 7), ["task-coder/tdd", "references/tdd", "references/testing-strategy", "references/integration-tests", "shared/ui"]);
+    assert.deepEqual(found.slice(2, 7), ["task-coder/tdd", "references/tdd", "references/testing-strategy", "references/integration-tests", "shared/types"]);
+  });
+
+  it("hold the rules on types and modules wherever production code is written: not on a judgement, a verification test or a final test run with no findings", () => {
+    const has = (agent: string, lines: string[], files: Record<string, string> = {}): boolean => ["shared/types", "shared/modules"].every((name) => parts(agent, lines, files).includes(name));
+    assert.ok(has("task-coder", ["spec: /s", "fix: /f", "base: a"]));
+    assert.ok(!has("task-coder", ["spec: /s", "fix: /f", "base: a", "judge: only"]));
+    assert.ok(!has("task-coder", ["task: /t.md"], task("Files: +.claude/verification/defs/fuzz-x.mts\nTDD: none (verify)\nTests: none")));
+    assert.ok(has("simple-coder", ["goal: x"]) && has("simple-coder", ["before: /x", "findings: /f"]));
+    assert.ok(!has("simple-coder", ["before: /x"]));
   });
 
   it("hold the rules on checks only with their runner installed", () => {

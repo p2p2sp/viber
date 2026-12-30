@@ -392,8 +392,9 @@
  *            (the runner of the project's checks reads the whole repository,
  *            whatever `build.checks` says; a violation is a failure to repair,
  *            bar one of an outdated check (see outdated);
- *            the lint runs with or without that runner, only when the root
- *            `CLAUDE.md` names a lint command: an error the run introduced is
+ *            the lint, the typecheck and the analysis run with or without
+ *            that runner, each only when the root `CLAUDE.md` names its
+ *            command: an error the run introduced is
  *            a failure to repair, a warning is skipped, an old error is judged
  *            `old`)
  *            the fix of the findings, body:

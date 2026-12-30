@@ -60,6 +60,8 @@ function run(argv: string[], initial: Record<string, string>, tree: string[] = [
       },
       list: () => [],
       remove: (path) => void files.delete(path),
+      lock: () => true,
+      unlock: () => {},
     },
     tree: { root: () => ROOT, files: () => tree },
     clock: { now: () => new Date(0) },
@@ -231,7 +233,7 @@ describe("plan.sh split", () => {
     it("is refused with no draft saved by sizes", () => {
       const files = { [DRAFT]: SPLIT_DRAFT, [INTENT]: "An interview.", [SLICE]: SPLIT_SLICE, [CODE]: MAP, [TESTS]: "" };
       const refused = runPlan(["split", DRAFT, INTENT, CODE, TESTS], ROOT, {
-        fs: { readText: (path) => (files as Record<string, string>)[path] ?? null, writeText: () => true, list: () => [], remove: () => {} },
+        fs: { readText: (path) => (files as Record<string, string>)[path] ?? null, writeText: () => true, list: () => [], remove: () => {}, lock: () => true, unlock: () => {} },
         tree: { root: () => ROOT, files: () => [] },
         clock: { now: () => new Date(0) },
       });

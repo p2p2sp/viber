@@ -1,7 +1,7 @@
 ---
 name: setup
-description: Prepares a project for viber - seeds .claude/viber.yml and .gitignore, merges the recommended permissions into .claude/settings.json, offers the runner of the checks and its GitHub action, checks the gh CLI and the commands CLAUDE.md names, detects the branching rules from merged pull requests. User-only.
-allowed-tools: Read, AskUserQuestion, Bash(${CLAUDE_SKILL_DIR}/scripts/bootstrap.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/merge-settings.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/reset-file.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/branching.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/migrate.sh:*)
+description: Prepares a project for viber - seeds .claude/viber.yml and .gitignore, merges the recommended permissions into .claude/settings.json, offers the runner of the checks and its GitHub action, checks the gh CLI and the commands CLAUDE.md names, detects the branching rules from merged pull requests, offers an audit of the static guards (types, lint, boundaries, dead code). User-only.
+allowed-tools: Agent, Read, AskUserQuestion, Bash(${CLAUDE_SKILL_DIR}/scripts/bootstrap.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/merge-settings.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/reset-file.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/branching.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/migrate.sh:*)
 user-invocable: true
 disable-model-invocation: true
 model: haiku
@@ -22,9 +22,9 @@ The lines above are the result. Report them as they stand, never re-check them.
   - `branching`: the detected branch types, its question showing each type of the `branching: detected` line with its base, name and target;
   - `checks`: the files its command names, not installed yet: `run.test.mts`, the runner of the project's checks (`.claude/checks/`), and `viber-checks`, the GitHub action a CI job runs it with.
 
-  Ask with `AskUserQuestion` only (a prose question ends the turn and the script's pre-approval with it), one question per line, its options those of the line, in two calls, a call with no line left out:
+  Ask with `AskUserQuestion` only (a prose question ends the turn and the script's pre-approval with it), one question per line, its options those of the line, in two calls, call 1 left out with no line:
   1. every line but those of call 2;
-  2. the lines `checks`, `run.test.mts` and `viber-checks`, never joined with call 1.
+  2. the lines `checks`, `run.test.mts` and `viber-checks`, never joined with call 1, and always, with none of them too, the question of Guardrails.
 
   The options:
   - migrate - move the settings an earlier version kept elsewhere to where this one reads them, their values and every other line kept; the old file is kept in `.temp/viber/setup/`.
@@ -48,8 +48,18 @@ Never edit `CLAUDE.md`. Act on the preload's `CLAUDE.md:` line:
   - Otherwise - the line is `CLAUDE.md: names the targeted test and build commands`.
 - `CLAUDE.md: missing` - read no `CLAUDE.md`; the line is `CLAUDE.md: missing - run /viber:memory, which writes it`.
 
+## Guardrails
+
+The question: whether an agent should look for the static guards the project lacks (strict types, lint, import boundaries, dead code, their run in CI). It reads the project, looks up current tools on the web and changes nothing. Options `audit` and `skip`.
+
+- `audit` - after every command above and the `CLAUDE.md:` line are settled, dispatch one `viber:guardrails` with the prompt `report: .temp/viber/<session-id>/setup/guardrails.md`, `<session-id>` the manifest's. Close only once it returned `STATUS:`. Never read the report. The lines:
+  - per `GAP:` line, `guardrails: <its text>`; with one or more, then `guardrails: details in <the REPORT: path> - to add one, run /viber:intent with that path`;
+  - no `GAP:` line - `guardrails: no gaps`;
+  - `BLOCKED` - `guardrails: not audited (<its REASON:>)`; no `STATUS:` line or a failed dispatch - `guardrails: not audited (the agent returned nothing)`. Never dispatch again.
+- `skip` - `guardrails: skipped`.
+
 ## Close
 
-One line per item, nothing else but the `CI:` block: the preload's lines except its `CLAUDE.md:`, `ASK:`, `RUN:` and `CI:` ones, each replaced by the output line that names its file, then the `CLAUDE.md:` line. A `branching:` line is carried as printed (`present`, `not detected`, or `detected` after keep); after write the output line of the write command replaces it.
+One line per item, nothing else but the `CI:` block: the preload's lines except its `CLAUDE.md:`, `ASK:`, `RUN:` and `CI:` ones, each replaced by the output line that names its file, then the `CLAUDE.md:` line, then the `guardrails:` lines. A `branching:` line is carried as printed (`present`, `not detected`, or `detected` after keep); after write the output line of the write command replaces it.
 
 A `CI:` block, printed by the preload or by an install command, ends the report: from its `CI:` line to the end of that output, fenced YAML included, copied as printed. It is the user's to do: never edit or delete a workflow yourself. No block printed: add nothing about CI.

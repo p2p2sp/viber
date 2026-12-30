@@ -257,7 +257,7 @@ describe("a stopped writer of the trio", () => {
   it("the other writer returns as today, then the extensions step is entered once", () => {
     const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(100), [`${ROOT}/.claude/agents/ext.md`]: "agent", [`${ROOT}/.claude/viber.yml`]: "build:\n  extensions:\n    ext:\n" }, ["lib/CLAUDE.md"], {});
     closeEvent(ctx, "qa.2", "STOPPED", "");
-    assert.deepEqual(ctx.out, []);
+    assert.equal(ctx.out.length, 0);
     closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
     assert.deepEqual(ctx.git.commits, [{ message: "docs(viber): project memory", paths: ["lib/CLAUDE.md", ...RUN_FILES] }]);
     assert.equal(ctx.state.close.step, "extensions");

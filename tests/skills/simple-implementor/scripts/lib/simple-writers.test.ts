@@ -25,7 +25,7 @@ const OUTCOME = "docs/specs/2026/2026-11-28-15-04-05_only/P1/outcome.md";
 function run(opts: { before?: string[]; files?: string[]; disk?: Record<string, string> } = {}) {
   const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n", ...opts.disk });
   const git = fakeGit([...(opts.before ?? [])]);
-  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => opts.files ?? [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) });
+  const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => opts.files ?? [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) });
   const record = `${ROOT}/.temp/viber/records/r1`;
   /** A coder of the run writes the file: the hook records it. */
   const write = (path: string, text: string) => {
