@@ -1,0 +1,84 @@
+diff --git a/README.md b/README.md
+index 93c09b10..ac5d07e7 100644
+--- a/README.md
++++ b/README.md
+@@ -98,6 +98,7 @@ A bug goes through `/viber:fixer`, which finds the root cause, proves it with on
+ | Let the interview and the planning run on the recommended answers, with no further questions | `/viber:autonomous` |
+ | See a UI change as a mockup before anyone builds it | `/viber:ui-prototype` |
+ | Audit code for bugs, security, performance, tests or design | `/viber:code-auditor` |
++| Find the modules under a path that are worth deepening, then plan one of them or none | `/viber:architect` |
+ | Install the nightly job that runs the verification tests your builds write | `/viber:verification` |
+ | Review a pull request and post the findings on their lines | `/viber:pr-review` |
+ | Turn pull request review comments into fixes, then post the replies | `/viber:pr-feedback`, `/viber:pr-feedback-reply` |
+diff --git a/docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T7.md b/docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T7.md
+new file mode 100644
+index 00000000..296b4af4
+--- /dev/null
++++ b/docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T7.md
+@@ -0,0 +1,6 @@
++DECISION | six choices in one question, AskUserQuestion holds 4 options | first 3 candidates as options, then None; candidates 4 and 5 are typed by number or title, the question text lists all of them
++DECISION | a typed answer that names no candidate | ask once more with the same question; a second one that names none ends as None
++DECISION | out dir and report of the review | `.temp/viber/<session-id>/architect` (start's out dir), report `report.md` in it, repository-relative as intent receives it
++DECISION | R33 ADR of a rejected candidate | not built: outside T7's Covers; the skill writes nothing for candidates not chosen (DoD.6)
++DECISION | `scope:` line of the agent | `${CLAUDE_SKILL_DIR}/scripts/scope.sh`, absolute since the harness substitutes the skill directory
++Verify: work/blocked/T7.md.1.log, lint FAIL=0 WARN=0, exit 0
+diff --git a/viber/skills/architect/SKILL.md b/viber/skills/architect/SKILL.md
+new file mode 100644
+index 00000000..a99bfc64
+--- /dev/null
++++ b/viber/skills/architect/SKILL.md
+@@ -0,0 +1,54 @@
++---
++name: architect
++description: Reviews the code under a path for modules worth deepening, then offers the candidates to pick one to plan with intent, or none. User-only: use when an architecture review of a path or of the repository is wanted.
++argument-hint: "[path]"
++allowed-tools: Agent, AskUserQuestion, Skill(viber:intent *), Bash(${CLAUDE_SKILL_DIR}/scripts/scope.sh:*)
++user-invocable: true
++disable-model-invocation: true
++---
++
++# architect
++
++One review, one agent, one question. Arguments: $ARGUMENTS
++
++The text after the command is the path, passed on as one double-quoted argument. No text: the review covers the whole repository. `<session-id>` is the manifest's `<session-id>`. `<out dir>` is `.temp/viber/<session-id>/architect` and `<report>` is `<out dir>/report.md`, both relative to the repository root.
++
++## 1. Scope
++
++Run once, as one literal Bash line, every argument double-quoted, the path only when one was given:
++
++`"${CLAUDE_SKILL_DIR}/scripts/scope.sh" start "<out dir>" ["<path>"]`
++
++- `STOP=no-path`: say in one line that the path `<path>` does not exist and that nothing was reviewed. End.
++- Otherwise the output holds `HISTORY=yes` or `HISTORY=no`, and with `HISTORY=yes` also `FILES=<files.txt>`. Keep both values for step 2.
++
++## 2. Review
++
++Dispatch one `viber:architect` agent. Its prompt is these lines:
++
++- `report: <report>`
++- `history: yes` or `history: no`, as `HISTORY=` gave it
++- `scope: ${CLAUDE_SKILL_DIR}/scripts/scope.sh`
++- `path: <path>`, only when a path was given
++- `files: <files.txt>`, only with `history: yes`, the value of `FILES=`
++
++The agent returns one of these, nothing else:
++
++- `NO CODE`: say in one line that there is no code under `<path>`, or in the repository when no path was given, so nothing was reviewed. End.
++- `brak`: say that the review found no candidate and give the path `<report>`. End.
++- One line per candidate, `<title> | <files> | <strength>`, at most 5, strongest first: show the user every one of them, with its files and strength, and the path `<report>`. Take these from the returned lines alone: never read the report.
++
++## 3. Pick
++
++One `AskUserQuestion` call, in the conversation's language. Its question lists every candidate, numbered from 1 in the order returned, and asks which one `intent` should plan, or none.
++
++- Options: the first 3 candidates, each labelled by its title and described by its strength and files, then `None`. Four options at most.
++- A candidate past the third is not an option: the user types its number or its title as the free answer.
++- `None`, or no answer: say that no candidate was chosen and that nothing is recorded. End.
++- A typed answer that names no candidate: ask once more with the same question. A second answer that names none ends as `None`.
++
++Record nothing about the candidates that were not chosen. Write no file for them.
++
++## 4. Intent
++
++Invoke the skill `viber:intent` with the arguments `<report> <title>`: `<report>` is the repository-relative path of the report, `<title>` the title of the chosen candidate, whole. The chosen candidate settles the direction, so pass nothing else. Once `viber:intent` is invoked, this skill has no further step.

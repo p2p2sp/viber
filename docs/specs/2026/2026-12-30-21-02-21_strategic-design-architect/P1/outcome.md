@@ -5,10 +5,10 @@
 - T1 - Rename the path label to Full plan -> Build: done 25ac65e
 - T2 - Add the Design step to the intent interview: done 3bbf7b0
 - T3 - Force the full path after a structural choice: done 04185c1
-- T4 - Start intent from a chosen architecture candidate: done
+- T4 - Start intent from a chosen architecture candidate: done 6f97529
 - T5 - Add the script that reads the history for a review: coder
 - T6 - Add the architect agent that reviews module depth: done 3bb188f
-- T7 - Add the user-only skill /viber:architect: coder
+- T7 - Add the user-only skill /viber:architect: done
 - T8 - Offer an ADR for a candidate rejected for good: todo
 - T9 - Test the review history script on a real repository: todo
 
@@ -51,3 +51,11 @@
 - decision | R22 future change missing for a candidate | drop the candidate, since R22 requires one named from the code
 - decision | history yes with path given | files.txt from scope.sh start is taken as already limited to path; the agent filters files under path: again as a guard
 - decision | scope.sh is built by T5 and not in the tree | agent calls it only via the scope: path, never assumes its location
+
+### T7
+
+- decision | six choices in one question, AskUserQuestion holds 4 options | first 3 candidates as options, then None; candidates 4 and 5 are typed by number or title, the question text lists all of them
+- decision | a typed answer that names no candidate | ask once more with the same question; a second one that names none ends as None
+- decision | out dir and report of the review | `.temp/viber/<session-id>/architect` (start's out dir), report `report.md` in it, repository-relative as intent receives it
+- decision | R33 ADR of a rejected candidate | not built: outside T7's Covers; the skill writes nothing for candidates not chosen (DoD.6)
+- decision | `scope:` line of the agent | `${CLAUDE_SKILL_DIR}/scripts/scope.sh`, absolute since the harness substitutes the skill directory

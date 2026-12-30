@@ -98,6 +98,7 @@ A bug goes through `/viber:fixer`, which finds the root cause, proves it with on
 | Let the interview and the planning run on the recommended answers, with no further questions | `/viber:autonomous` |
 | See a UI change as a mockup before anyone builds it | `/viber:ui-prototype` |
 | Audit code for bugs, security, performance, tests or design | `/viber:code-auditor` |
+| Find the modules under a path that are worth deepening, then plan one of them or none | `/viber:architect` |
 | Install the nightly job that runs the verification tests your builds write | `/viber:verification` |
 | Review a pull request and post the findings on their lines | `/viber:pr-review` |
 | Turn pull request review comments into fixes, then post the replies | `/viber:pr-feedback`, `/viber:pr-feedback-reply` |

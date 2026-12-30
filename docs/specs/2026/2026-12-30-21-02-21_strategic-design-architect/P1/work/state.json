@@ -90,7 +90,7 @@
         "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/blocked/T4.md.1.log",
         "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T4.md"
       ],
-      "sha": null,
+      "sha": "6f975292db5b82d3fdbd9ed6629c540ef94cf0cb",
       "fix": null,
       "previous": null,
       "report": null,
@@ -158,24 +158,34 @@
       "ended": "2026-12-30T20:20:07.347Z"
     },
     "7": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T7.coder.1",
+      "open": null,
       "after": [
         1,
         3
       ],
-      "extra": [],
+      "extra": [
+        "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/blocked/T7.md.1.log",
+        "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T7.md"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
       "report": null,
       "why": "",
-      "notes": [],
-      "started": "2026-12-30T20:22:05.188Z"
+      "notes": [
+        "- decision | six choices in one question, AskUserQuestion holds 4 options | first 3 candidates as options, then None; candidates 4 and 5 are typed by number or title, the question text lists all of them",
+        "- decision | a typed answer that names no candidate | ask once more with the same question; a second one that names none ends as None",
+        "- decision | out dir and report of the review | `.temp/viber/<session-id>/architect` (start's out dir), report `report.md` in it, repository-relative as intent receives it",
+        "- decision | R33 ADR of a rejected candidate | not built: outside T7's Covers; the skill writes nothing for candidates not chosen (DoD.6)",
+        "- decision | `scope:` line of the agent | `${CLAUDE_SKILL_DIR}/scripts/scope.sh`, absolute since the harness substitutes the skill directory"
+      ],
+      "started": "2026-12-30T20:22:05.188Z",
+      "ended": "2026-12-30T20:23:32.087Z"
     },
     "8": {
       "state": "todo",
