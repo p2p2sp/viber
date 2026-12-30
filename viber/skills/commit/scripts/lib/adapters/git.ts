@@ -4,6 +4,7 @@
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
+import { isAbsolutePath } from "../../../../../scripts/lib/session-record.ts";
 import { pathChunks } from "./path-chunks.ts";
 import type { Git, StagedFile } from "../ports.ts";
 
@@ -15,6 +16,19 @@ function run(cwd: string, args: string[]): string | null {
     return null;
   }
 }
+
+/** The files a git command lists at and below the paths, one call per chunk; the paths of a chunk git refuses for one of them (outside the repository) are asked one by one. */
+function listed(root: string, args: string[], paths: string[]): string[] {
+  const ask = (some: string[]): string | null => run(root, ["--literal-pathspecs", ...args, "--", ...some]);
+  return pathChunks(paths).flatMap((chunk) => {
+    const out = ask(chunk);
+    const outs = out !== null ? [out] : chunk.length === 1 ? [] : chunk.map((path) => ask([path]) ?? "");
+    return outs.flatMap((each) => each.split("\0")).filter((path) => path !== "");
+  });
+}
+
+/** True for a path spelled as git lists it: repo-relative, no `.`, `..` or empty segment, its accents composed. */
+const isPlain = (path: string): boolean => !isAbsolutePath(path) && path === path.normalize("NFC") && path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
 
 /** The first line of the output, without its line end; null when the command failed or printed nothing. */
 function line(cwd: string, args: string[]): string | null {
@@ -36,6 +50,17 @@ export const gitCommand: Git = {
   },
   headHolds(root, path) {
     return !!run(root, ["--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", path]);
+  },
+  held(root, where, paths) {
+    if (where === "HEAD" && line(root, ["rev-parse", "--verify", "--quiet", "HEAD"]) === null) return [];
+    const holds = new Set<string>();
+    const args = where === "index" ? ["ls-files", "-z"] : ["ls-tree", "-r", "-z", "--name-only", "HEAD"];
+    for (const file of listed(root, args, paths.filter(isPlain))) {
+      for (let path = file; path !== "" && !holds.has(path); path = path.slice(0, Math.max(0, path.lastIndexOf("/")))) holds.add(path);
+    }
+    // Any other spelling only git can match.
+    const alone = where === "index" ? gitCommand.indexHolds : gitCommand.headHolds;
+    return paths.filter((path) => (isPlain(path) ? holds.has(path) : alone(root, path)));
   },
   stagedFiles(root, paths) {
     const files: StagedFile[] = [];
@@ -74,8 +99,9 @@ export const gitCommand: Git = {
   merging(root) {
     return line(root, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]) !== null;
   },
-  untrackedFiles(root, path) {
-    const out = run(root, ["--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", ...(path === undefined ? [] : ["--", path])]);
-    return out ? out.split("\0").filter((path) => path !== "") : [];
+  untrackedFiles(root, paths) {
+    const args = ["ls-files", "--others", "--exclude-standard", "-z"];
+    if (paths !== undefined) return [...new Set(listed(root, args, paths))];
+    return (run(root, args) ?? "").split("\0").filter((path) => path !== "");
   },
 };

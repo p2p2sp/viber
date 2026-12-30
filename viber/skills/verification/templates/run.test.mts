@@ -224,10 +224,10 @@ async function github(method: string, path: string, body?: Record<string, unknow
 /** The ids of the newest marker in the text; undefined with none. */
 const idsIn = (text: string | null): string | undefined => [...(text ?? "").matchAll(MARKER)].at(-1)?.[1];
 
-/** The open issue whose body carries the marker, opened by the job or a writer of the repository. */
+/** The open issue whose body carries the marker, opened by the job: GitHub picks its issues, so the others are never read. */
 async function openIssue(): Promise<Issue | undefined> {
   for (let page = 1; ; page++) {
-    const issues = (await github("GET", `/issues?state=open&per_page=100&page=${page}`)) as Issue[];
+    const issues = (await github("GET", `/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100&page=${page}`)) as Issue[];
     const found = issues.find((issue) => issue.pull_request === undefined && trusted(issue) && idsIn(issue.body) !== undefined);
     if (found !== undefined || issues.length < 100) return found;
   }

@@ -44,16 +44,16 @@
 #              line 5  <html_url of the original>
 #              line 6  empty
 #              then    the reply file verbatim
-#   gh     : a thread: `gh api --paginate repos/<owner>/<repo>/pulls/<N>/comments`
+#   gh     : a thread: `gh api --paginate repos/<owner>/<repo>/pulls/<N>/comments?per_page=100`
 #            (the replies to <id> are read out of it), then
 #            `gh api -X POST repos/<owner>/<repo>/pulls/<N>/comments/<id>/replies
 #            -F body=@<body file>`.
-#            Another remark: `gh api --paginate repos/<owner>/<repo>/issues/<N>/comments`
+#            Another remark: `gh api --paginate repos/<owner>/<repo>/issues/<N>/comments?per_page=100`
 #            (the first body line of each), then the original
 #            (`repos/<owner>/<repo>/issues/comments/<id>` or
 #            `repos/<owner>/<repo>/pulls/<N>/reviews/<id>`), then
 #            `gh api -X POST repos/<owner>/<repo>/issues/<N>/comments -F body=@<body file>`.
-#            No other endpoint is called.
+#            No other endpoint is called. --all reads each of the two lists once.
 #   stdout : exit 0, one block:
 #              STATUS=posted
 #              REPLY_URL=https://<host>/<owner>/<repo>/pull/<N>#discussion_r<id>
@@ -146,6 +146,23 @@ ghapi() {
 
 say_exists="The item already holds a viber reply."
 
+# The two comment lists a marker is looked for in: the text of gh, its exit in
+# the _st variable, empty until read. --all reads each once for all its items.
+threads=""
+threads_st=""
+read_threads() {
+  threads=$(ghapi --paginate --jq '.[] | "\(.in_reply_to_id) \(.body | split("\n") | .[0])"' \
+    "repos/$slug/pulls/$n/comments?per_page=100" 2>&1)
+  threads_st=$?
+}
+talk=""
+talk_st=""
+read_talk() {
+  talk=$(ghapi --paginate --jq '.[] | .body | split("\n") | .[0]' \
+    "repos/$slug/issues/$n/comments?per_page=100" 2>&1)
+  talk_st=$?
+}
+
 # Posts one reply as the three-argument form does: $1 the remark key, $2 the reply
 # file. Prints the STATUS block and returns 0, or prints one ERROR line on stderr
 # and exits 1 or 2; a caller needing to go on runs it in a command substitution.
@@ -177,9 +194,9 @@ reply_one() {
   quote=""
   orig_url=""
   if [ "$kind" = thread ]; then
-    comments=$(ghapi --paginate --jq '.[] | "\(.in_reply_to_id) \(.body | split("\n") | .[0])"' \
-      "repos/$slug/pulls/$n/comments" 2>&1) \
-      || fail "gh api comments failed: $(printf '%s' "$comments" | tr '\n\r' '  ')"
+    [ -n "$threads_st" ] || read_threads
+    comments=$threads
+    [ "$threads_st" -eq 0 ] || fail "gh api comments failed: $(printf '%s' "$comments" | tr '\n\r' '  ')"
     newest=$(printf '%s\n' "$comments" | tr -d '\r' | grep -- "^$id " | tail -n 1)
     if [ "$newest" = "$id $marker" ]; then
       printf 'STATUS=skip\nREASON=exists\nSAY=%s\n' "$say_exists"
@@ -188,9 +205,9 @@ reply_one() {
     post_to="repos/$slug/pulls/$n/comments/$id/replies"
     anchor="discussion_r"
   else
-    comments=$(ghapi --paginate --jq '.[] | .body | split("\n") | .[0]' \
-      "repos/$slug/issues/$n/comments" 2>&1) \
-      || fail "gh api comments failed: $(printf '%s' "$comments" | tr '\n\r' '  ')"
+    [ -n "$talk_st" ] || read_talk
+    comments=$talk
+    [ "$talk_st" -eq 0 ] || fail "gh api comments failed: $(printf '%s' "$comments" | tr '\n\r' '  ')"
     if printf '%s\n' "$comments" | tr -d '\r' | grep -Fxq -- "$marker"; then
       printf 'STATUS=skip\nREASON=exists\nSAY=%s\n' "$say_exists"
       return 0
@@ -313,6 +330,10 @@ if [ -n "$list" ]; then
 fi
 
 # --all: each ready item once, in section order; a failed one never stops the next.
+# Read here, not in the loop, whose items each run in a subshell of their own.
+keys=$(printf '%s\n' "$ready" | sed 's/^.* - //')
+if printf '%s\n' "$keys" | grep -q '^[0-9][0-9]*$'; then read_threads; fi
+if printf '%s\n' "$keys" | grep -q '^comment-\|^review-'; then read_talk; fi
 seen="
 "
 printf '%s\n' "$items" | while IFS=$tab read -r line file; do

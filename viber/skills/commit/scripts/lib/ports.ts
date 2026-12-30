@@ -39,14 +39,16 @@ export interface Git {
   indexHolds(root: string, path: string): boolean;
   /** The same for the commit HEAD names; false on a branch with no commit yet. */
   headHolds(root: string, path: string): boolean;
+  /** Those of the paths, each as given, at or below which the index, or the commit HEAD names, holds a file; none for a branch with no commit yet. */
+  held(root: string, where: "index" | "HEAD", paths: string[]): string[];
   /** The files the index holds otherwise than HEAD, a rename as its deletion and its addition, in git order: all of them (paths null) or those at and below the literal paths. On a branch with no commit yet every indexed file is new. null when git cannot tell. */
   stagedFiles(root: string, paths: string[] | null): StagedFile[] | null;
   /** What git prints for a person, its error text in front, the empty string when it prints nothing: the last ten commits a line each (log), the short status with every untracked file (status), the diff against HEAD, or against nothing on a branch with no commit yet, as totals (stat) or whole (diff). paths null: everything; else what lies at and below the literal paths (log ignores it). */
   report(root: string, kind: "log" | "status" | "stat" | "diff", paths: string[] | null): string;
   /** True while a merge is in progress, its commit not made yet. */
   merging(root: string): boolean;
-  /** The files below the top level root that git neither tracks nor ignores, an untracked directory file by file, in git order; with path only those at and below that literal path. */
-  untrackedFiles(root: string, path?: string): string[];
+  /** The files below the top level root that git neither tracks nor ignores, an untracked directory file by file, in git order; with paths only those at and below these literal paths, each once. */
+  untrackedFiles(root: string, paths?: string[]): string[];
 }
 
 /**
@@ -56,8 +58,8 @@ export interface Git {
  * one, never a glob.
  */
 export interface GitWrite {
-  /** Stages what changed, deletions included, in the tracked files at and below path, ignore rules or not; nothing new. Not 0 when git tracks nothing there. */
-  stageTracked(root: string, path: string): number;
+  /** Stages what changed, deletions included, in the tracked files at and below the paths, ignore rules or not; nothing new. Not 0 when git tracks nothing at one of them. */
+  stageTracked(root: string, paths: string[]): number;
   /** Stages the files at and below the paths. Not 0 when nothing stands at one of them or an ignore rule covers one named itself. */
   stage(root: string, paths: string[]): number;
   /** Stages every change: modified, new (ignored ones left out) and deleted; with path only those at and below it. */

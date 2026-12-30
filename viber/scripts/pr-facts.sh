@@ -30,7 +30,9 @@
 #            of the matching type and the issue number of the branch name);
 #            .github/pull_request_template.md.
 #   gh     : `gh repo view` (repository URL and default branch), `gh pr list
-#            --head <branch> --state open` (url), `gh issue view <n> --json
+#            --head <branch> --state open` (url), one `gh api graphql` for the
+#            state and title of every issue below, and only when it fails, as
+#            with an issue that does not exist, `gh issue view <n> --json
 #            state` (the state of the number in the branch name: it joins ISSUE
 #            only when OPEN, unless a Resolves footer names it, which asks no
 #            call; a failed call, no such issue or a closed one leaves it out,
@@ -272,8 +274,60 @@ issues=""
 left_out=""
 in_list() { printf '%s\n' "$2" | grep -q -x "$1"; }
 add_issue() { in_list "$1" "$issues" || issues="$issues$1$nl"; }
+# The number of reference $1 without leading zeros into n: empty for zero and for
+# a link to another repository, which sets foreign.
+repo_lc=$(printf '%s' "$repo" | tr 'A-Z' 'a-z')
+ref_number() {
+  foreign=""
+  case $1 in
+    \#*) n=${1#\#} ;;
+    *)
+      n=${1##*/}
+      link_base=$(printf '%s' "${1%/issues/*}" | tr 'A-Z' 'a-z')
+      [ "$link_base" = "$repo_lc" ] || { foreign=yes; n=""; }
+      ;;
+  esac
+  n=$(printf '%s' "$n" | sed 's/^0*//')
+}
+# `<n> <state> <title>` of every issue the block may name, read in one request.
+# Empty when gh fails, as it does when one of them does not exist: each is then
+# asked for alone, which tells that one from a failed call.
+known=$(
+  numbers=$(
+    {
+      printf '%s\n' "$branch_issue" "$footers"
+      printf '%s' "$refs" | while IFS= read -r ref; do ref_number "$ref"; printf '%s\n' "$n"; done
+    } | sed 's/^0*//' | grep . | sort -n -u
+  )
+  [ -n "$numbers" ] || exit 0
+  path=${repo#https://}
+  owner=${path#*/}
+  fields=$(for n in $numbers; do printf 'i%s:issueOrPullRequest(number:%s){...on Issue{state title} ...on PullRequest{state title}} ' "$n" "$n"; done)
+  gh api graphql --hostname "${path%%/*}" -f "query={repository(owner:\"${owner%%/*}\",name:\"${owner#*/}\"){$fields}}" \
+    --jq '.data.repository | to_entries[] | "\(.key[1:]) \(.value.state) \(.value.title)"' 2>/dev/null
+) || known=""
+known=$(printf '%s\n' "$known" | tr -d '\r')
+known_line() { printf '%s\n' "$known" | grep "^$1 " | sed -n 1p; }
+# The title of issue $1, empty when it cannot be read.
+title_of() {
+  known_issue=$(known_line "$1")
+  if [ -n "$known_issue" ]; then
+    printf '%s\n' "$known_issue" | sed 's/^[0-9]* [A-Z]* //'
+  else
+    gh issue view "$1" --json title --jq '.title' 2>/dev/null | tr -d '\r' | sed -n 1p
+  fi
+}
 # Sets issue_state to OPEN, CLOSED, MISSING (gh finds no such issue) or UNREAD.
 read_state() {
+  known_issue=$(known_line "$1")
+  if [ -n "$known_issue" ]; then
+    case $known_issue in
+      "$1 OPEN "*) issue_state=OPEN ;;
+      "$1 CLOSED "*) issue_state=CLOSED ;;
+      *) issue_state=UNREAD ;;
+    esac
+    return 0
+  fi
   state_out=$(gh issue view "$1" --json state --jq '.state' 2>&1)
   if [ $? -eq 0 ]; then
     issue_state=$(printf '%s\n' "$state_out" | tr -d '\r' | grep -x -E 'OPEN|CLOSED' | sed -n 1p)
@@ -294,24 +348,16 @@ if [ -n "$branch_issue" ]; then
   [ "$issue_state" != OPEN ] || add_issue "$branch_issue"
 fi
 
-repo_lc=$(printf '%s' "$repo" | tr 'A-Z' 'a-z')
 seen=""
 left_out_refs=""
 while IFS= read -r ref; do
   [ -n "$ref" ] || continue
   rerun_refs="$rerun_refs \"$ref\""
-  case $ref in
-    \#*) n=${ref#\#} ;;
-    *)
-      link_base=$(printf '%s' "${ref%/issues/*}" | tr 'A-Z' 'a-z')
-      if [ "$link_base" != "$repo_lc" ]; then
-        in_list "$ref" "$left_out_refs" || { left_out_refs="$left_out_refs$ref$nl"; left_out="${left_out}LEFT_OUT=$ref | another repository$nl"; }
-        continue
-      fi
-      n=${ref##*/}
-      ;;
-  esac
-  n=$(printf '%s' "$n" | sed 's/^0*//')
+  ref_number "$ref"
+  if [ -n "$foreign" ]; then
+    in_list "$ref" "$left_out_refs" || { left_out_refs="$left_out_refs$ref$nl"; left_out="${left_out}LEFT_OUT=$ref | another repository$nl"; }
+    continue
+  fi
   [ -n "$n" ] || continue
   in_list "$n" "$seen" && continue
   seen="$seen$n$nl"
@@ -344,14 +390,14 @@ issue_titles=""
 issue_count=$(printf '%s\n' "$issues" | grep -c .)
 if [ "$issue_count" -ge 2 ]; then
   for n in $issues; do
-    t=$(gh issue view "$n" --json title --jq '.title' 2>/dev/null | tr -d '\r' | sed -n '1p')
+    t=$(title_of "$n")
     [ -n "$t" ] || t="(not read)"
     issue_titles="$issue_titles#$n $t
 "
   done
 elif [ "$issue_count" -eq 1 ]; then
   first_issue=$(printf '%s\n' "$issues" | sed -n '1p')
-  issue_title=$(gh issue view "$first_issue" --json title --jq '.title' 2>/dev/null | tr -d '\r' | sed -n '1p')
+  issue_title=$(title_of "$first_issue")
 fi
 
 template=""

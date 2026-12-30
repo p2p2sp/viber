@@ -173,6 +173,12 @@ describe("gateAnswer", () => {
     });
   }
 
+  it("reads a file at HEAD once, however many checks it violates", async () => {
+    const read: string[] = [];
+    await reasonOf(world(BAD, [todo(), todo({ id: "no-todo-2" })], { headText: (_, path) => (read.push(path), null) }));
+    assert.deepEqual(read, ["src/a.ts"]);
+  });
+
   it("tells the coder how many of the violations stood before its change", async () => {
     const reason = await reasonOf(world({ "src/a.ts": "// TODO\n// TODO" }, [todo()], { headText: () => "// TODO" }));
     assert.match(reason ?? "", /src\/a\.ts holds 2 violation\(s\), 0 known, 1 there before your change:/);

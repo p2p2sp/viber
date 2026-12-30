@@ -194,6 +194,8 @@ async function violatedChecks(root: string, isOwn: (path: string) => boolean, re
   const paths = io.checkedFiles(root).filter(isOwn);
   if (paths.length === 0) return [];
   const texts = new Map<string, string | null>();
+  // Each read of HEAD is a git process.
+  const heads = new Map<string, string | null>();
   const violated: CheckViolations[] = [];
   for (const check of await soundChecks(root, reported, io, loadLimitMs)) {
     const files: CheckViolations["files"] = [];
@@ -204,7 +206,8 @@ async function violatedChecks(root: string, isOwn: (path: string) => boolean, re
         const found = content === null ? null : newViolations(check, { path, text: content });
         if (found === null) continue;
         // What stood before the change is not the coder's to repair: it is held only for a number that grew.
-        const old = io.headText(root, path);
+        if (!heads.has(path)) heads.set(path, io.headText(root, path));
+        const old = heads.get(path) ?? null;
         const atHead = old === null ? 0 : (newViolations(check, { path, text: old })?.violations.length ?? 0);
         if (found.violations.length > atHead) files.push({ ...found, atHead });
       }

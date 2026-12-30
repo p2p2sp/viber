@@ -826,6 +826,21 @@ describe("a file two tasks mark ~", () => {
     assert.ok(runOf(ctx, 1).notes.some((note) => note.startsWith(`- lines gone | ${PL} | 1 `)));
   });
 
+  it("is asked for alone only when the one diff of all shared files lost a line", () => {
+    const OTHER = "web/de.ts";
+    const section = (path: string, lines: string): string => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n${lines}`;
+    for (const [lines, asked] of [["+  c: 3\n", [[PL, OTHER]]], ["-  a: 1,\n", [[PL, OTHER], [PL], [OTHER]]]] as const) {
+      const ctx = sharing();
+      for (const task of ctx.tasks.slice(0, 2)) task.fields.get("Files")!.value += `, ~${OTHER}`;
+      ctx.fs.writeText(`/r/${OTHER}`, "x\n");
+      const diffs: string[][] = [];
+      ctx.git.diff = (_root, paths) => (diffs.push(paths), paths.map((path) => section(path, path === OTHER ? lines : "+  z: 1\n")).join(""));
+      taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+      assert.deepEqual(diffs.slice(0, asked.length), asked);
+      assert.deepEqual(runOf(ctx, 1).asked ?? [], asked.length === 1 ? [] : [OTHER]);
+    }
+  });
+
   it("that lost a line is asked for after a lost coder too, and holds no task", () => {
     const ctx = sharing();
     ctx.git.diff = () => LOST;

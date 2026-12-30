@@ -37,7 +37,7 @@ type Issues = Record<string, { state: string; title: string } | "fail">;
 
 /**
  * A repository on `main` with `develop` cut from it, then `branch` with one commit ahead of both, its message `message`;
- * a `gh` that finds the repository on `main` and no pull request and answers `issue view` from `issues`.
+ * a `gh` that finds the repository on `main` and no pull request and answers `issue view` from `issues`, as `api graphql`, which fails when one of them does.
  */
 function setup(branch: string, yaml: string | null, issues: Issues = {}, message = "work"): { dir: string; bin: string } {
   const dir = tempDir(true);
@@ -56,6 +56,13 @@ function setup(branch: string, yaml: string | null, issues: Issues = {}, message
       'case "$1 $2" in',
       '  "repo view") printf "https://github.com/o/r\\nmain\\n" ;;',
       '  "pr list") ;;',
+      '  "api graphql")',
+      "    for n in $(printf '%s' \"$*\" | grep -o 'number:[0-9]*' | tr -dc '0-9\\n'); do",
+      '      case "$n" in',
+      ...Object.entries(issues).flatMap(([n, issue]) => (issue === "fail" ? [] : [`      ${n}) printf '%s\\n' '${n} ${issue.state} ${issue.title}' ;;`])),
+      "      *) exit 1 ;;",
+      "      esac",
+      "    done ;;",
       '  "issue view")',
       '    case "$3" in',
       ...Object.entries(issues).map(([n, issue]) =>
@@ -394,6 +401,24 @@ test("RERUN carries the references of the call and the rerun with the target giv
   } finally {
     removeDir(dir);
     removeDir(bin);
+  }
+});
+
+test("the states and titles of all issues come from one request, and from one each only when it fails", () => {
+  for (const [refs, views] of [[["#7", "#9"], 0], [["#7", "#9", "#6"], 6]] as const) {
+    const { dir, bin } = setup("feature/20-login", FEATURE, { "20": open("Twenty"), "7": open("Seven"), "9": { state: "CLOSED", title: "Nine" } });
+    try {
+      const lines = facts(dir, bin, [...refs]);
+      assert.deepEqual(lines.filter((line) => line.startsWith("ISSUE_TITLE=")), ["ISSUE_TITLE=#20 Twenty", "ISSUE_TITLE=#7 Seven"]);
+      assert.ok(leftOut(lines).includes("LEFT_OUT=#9 | closed"));
+      const calls = fs.readFileSync(`${bin}/calls.log`, "utf-8").split("\n");
+      assert.equal(calls.filter((call) => call.startsWith("api graphql --hostname github.com ")).length, 1);
+      // The state of 20, 7, 9 and 6 and the title of 20 and 7.
+      assert.equal(calls.filter((call) => call.startsWith("issue view")).length, views);
+    } finally {
+      removeDir(dir);
+      removeDir(bin);
+    }
   }
 });
 

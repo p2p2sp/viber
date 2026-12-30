@@ -93,7 +93,7 @@ async function fakeGithub(issues: FakeIssue[], refuse?: { status: number; messag
           return answer(201, {});
         }
         // The newest first, as GitHub lists them.
-        const open = issues.filter((one) => one.state === url.searchParams.get("state")).sort((a, b) => b.number - a.number);
+        const open = issues.filter((one) => one.state === url.searchParams.get("state") && AUTHORS[one.by ?? "job"].user.login === (url.searchParams.get("creator") ?? AUTHORS[one.by ?? "job"].user.login)).sort((a, b) => b.number - a.number);
         return answer(200, paged(open).map((one) => ({ ...one, comments: one.comments.length, ...AUTHORS[one.by ?? "job"] })));
       }
       if (comments === undefined) {
@@ -330,11 +330,14 @@ test("the red ids of the run before are those of the newest comment with a marke
   assert.deepEqual(other.writes, ["POST /repos/o/r/issues/1/comments"]);
 });
 
-test("a marker in an issue a stranger opened is no marker, one in a member's is", async () => {
-  const strange = await run(steps("smoke-a", 0, 1), { issues: [issue(1, marker("smoke-a"), { by: "stranger" })] });
-  assert.deepEqual(strange.writes, ["POST /repos/o/r/issues"]);
-  const members = await run(steps("smoke-a", 0, 1), { issues: [issue(1, marker("smoke-a"), { by: "member" })] });
-  assert.deepEqual(members.writes, []);
+// Changed on purpose: GitHub picks the issues of the job, so one a member opened by hand no longer counts.
+test("only an issue the job opened is the runner's, and the others are not read", async () => {
+  for (const by of ["stranger", "member"] as const) {
+    const others = Array.from({ length: 120 }, (_, index) => issue(index + 1, marker("smoke-a"), { by }));
+    const { writes, requests } = await run(steps("smoke-a", 0, 1), { issues: others });
+    assert.deepEqual(writes, ["POST /repos/o/r/issues"]);
+    assert.deepEqual(requests.filter((call) => call.startsWith("GET ")), ["GET /repos/o/r/issues"]);
+  }
 });
 
 test("a marker in a stranger's comment is not the run before", async () => {
@@ -408,9 +411,9 @@ test("a report longer than an issue body holds names the red ids left out and ke
 
 for (const [what, options, reason] of [
   ["no token", { env: { GITHUB_TOKEN: undefined } }, "the issue report failed: GITHUB_TOKEN is not set"],
-  ["a token GitHub does not know", { env: { GITHUB_TOKEN: "other" } }, "the issue report failed: GitHub answered 401 to GET /issues?state=open&per_page=100&page=1: Bad credentials"],
-  ["no permission", { refuse: { status: 403, message: "Resource not accessible by integration" } }, "the issue report failed: GitHub answered 403 to GET /issues?state=open&per_page=100&page=1: Resource not accessible by integration"],
-  ["issues disabled", { refuse: { status: 410, message: "Issues are disabled for this repo" } }, "the issue report failed: GitHub answered 410 to GET /issues?state=open&per_page=100&page=1: Issues are disabled for this repo"],
+  ["a token GitHub does not know", { env: { GITHUB_TOKEN: "other" } }, "the issue report failed: GitHub answered 401 to GET /issues?state=open&creator=github-actions%5Bbot%5D&per_page=100&page=1: Bad credentials"],
+  ["no permission", { refuse: { status: 403, message: "Resource not accessible by integration" } }, "the issue report failed: GitHub answered 403 to GET /issues?state=open&creator=github-actions%5Bbot%5D&per_page=100&page=1: Resource not accessible by integration"],
+  ["issues disabled", { refuse: { status: 410, message: "Issues are disabled for this repo" } }, "the issue report failed: GitHub answered 410 to GET /issues?state=open&creator=github-actions%5Bbot%5D&per_page=100&page=1: Issues are disabled for this repo"],
 ] as Array<[string, Options, string]>) {
   test(`with ${what} the run fails with the reason, the red definition still named`, async () => {
     const { status, output } = await run({ ...steps("smoke-a", 0, 1), ...steps("smoke-b", 0, 0) }, options);

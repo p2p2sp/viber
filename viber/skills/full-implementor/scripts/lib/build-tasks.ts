@@ -205,6 +205,9 @@ function grownFrom(old: string, line: string): boolean {
   return from.slice(head).every((word, at) => word === to[to.length - from.length + head + at]);
 }
 
+/** True when a file of the patch lost a line, by lostLines, or was renamed or copied: git then shows only the lines that differ from the other file. */
+const mayLoseLines = (patch: string): boolean => patch.split(/^(?=diff --git )/m).some((file) => /^(?:rename|copy) from /m.test(file) || lostLines(file).length > 0);
+
 /**
  * The lines the patch of one file takes out and does not put back in the same place, the changed lines with no unchanged
  * one between them: the same text elsewhere is another entry. Blank ones do not count, nor does a comma or semicolon added at the end of one, nor one that only grew.
@@ -280,6 +283,13 @@ function treeCheck(ctx: Ctx, task: Task, value: string): { wrong: string[]; asks
   for (const raw of files.bad) item("-", `FILES names '${raw}', which is no file of this repository outside .temp/`, "return in FILES only repo-relative paths of files this task changed");
   const literal = literalFiles(task);
   const own = ownedFiles(task, ctx.files());
+  // Each task's globs are matched against the whole tree once, and only when a path asks for it.
+  const owned = new Map<number, Set<string>>();
+  const ownedBy = (each: Task): Set<string> => {
+    const known = owned.get(each.num) ?? ownedFiles(each, ctx.files());
+    owned.set(each.num, known);
+    return known;
+  };
   for (const path of files.paths) {
     if (literal.has(path) || run.extra.includes(path)) continue;
     // A path a glob of the task's own Files matches is named by the coder: the task's, whatever the record holds.
@@ -288,18 +298,22 @@ function treeCheck(ctx: Ctx, task: Task, value: string): { wrong: string[]; asks
       continue;
     }
     const added = ctx.tasks.some((each) => addedFiles(each).has(path));
-    const owner = ctx.tasks.find((each) => each.num !== task.num && runOf(ctx, each.num).state !== "done" && !addedFiles(each).has(path) && (ownedFiles(each, ctx.files()).has(path) || (!added && runOf(ctx, each.num).extra.includes(path))));
+    const owner = ctx.tasks.find((each) => each.num !== task.num && runOf(ctx, each.num).state !== "done" && !addedFiles(each).has(path) && (ownedBy(each).has(path) || (!added && runOf(ctx, each.num).extra.includes(path))));
     if (owner === undefined) run.extra.push(path);
     else {
-      const where = ownedFiles(owner, ctx.files()).has(path) ? "in Files of" : "reported by";
+      const where = ownedBy(owner).has(path) ? "in Files of" : "reported by";
       const note = `- conflict | ${path} | ${where} T${owner.num}, left out of the commit of T${task.num}`;
       if (!run.notes.includes(note)) run.notes.push(note);
     }
   }
-  for (const path of sharedPaths(ctx, task)) {
+  const shared = sharedPaths(ctx, task);
+  // What the user had changed there before the build is no loss of the build.
+  const held = shared.filter((path) => !(ctx.state.before ?? []).includes(path) || committedHere(ctx, path));
+  // Each diff costs several git processes: one of all the files tells whether any lost a line, and only then is each asked alone.
+  const asking = held.length > 1 && !mayLoseLines(ctx.git.diff(ctx.root, held)) ? [] : held;
+  for (const path of shared) {
     run.notes = run.notes.filter((note) => !note.startsWith(`- lines gone | ${path} |`));
-    // What the user had changed there before the build is no loss of the build.
-    const lost = (ctx.state.before ?? []).includes(path) && !committedHere(ctx, path) ? [] : lostLines(ctx.git.diff(ctx.root, [path]));
+    const lost = !asking.includes(path) ? [] : lostLines(ctx.git.diff(ctx.root, [path]));
     if (lost.length === 0) continue;
     if (run.asked?.includes(path)) {
       run.notes.push(`- lines gone | ${path} | ${lost.length} of the last commit, still gone when the coder of T${task.num} returned`);

@@ -220,7 +220,9 @@ export function mapEntries(text: string): string[] {
 export function entryFiles(line: string, tree: string[]): string[] {
   const path = mapPath(line.split("|")[0]);
   if (path === "conflict") return [];
-  return /[*?]/.test(path) ? tree.filter((file) => globRegex(path).test(file)) : [path];
+  if (!/[*?]/.test(path)) return [path];
+  const pattern = globRegex(path);
+  return tree.filter((file) => pattern.test(file));
 }
 
 const IDS_RE = /^R\d+(?:\.\d+)?(?:[\s,]+R\d+(?:\.\d+)?)*$/;

@@ -3,7 +3,14 @@ import fs from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { callEntry, commitAll, git, removeDir, runEntry, setUser, tempDir, writeFiles } from "../../../temp-repo.ts";
 
+import { nodeFs } from "../../../../viber/skills/commit/scripts/lib/adapters/fs.ts";
+import { gitCommand } from "../../../../viber/skills/commit/scripts/lib/adapters/git.ts";
+import { gitWriteCommand } from "../../../../viber/skills/commit/scripts/lib/adapters/git-write.ts";
+import { runCommit } from "../../../../viber/skills/commit/scripts/lib/commit.ts";
+
 const ENTRY = "viber/skills/commit/scripts/commit.ts";
+// The adapters run in this process too: from a git hook these would name the developer's repository.
+for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]) delete process.env[name];
 
 it("a new file made executable after it was staged keeps the bit, on disk and in the commit", { skip: process.platform === "win32" }, () => {
   const dir = tempDir(true);
@@ -39,6 +46,33 @@ describe("named paths", () => {
     assert.match(runEntry(ENTRY, ["one", "a.ts"], dir).join("\n"), /\| one \(VERIFIED\)$/);
     assert.equal(git(dir, "show", "--name-only", "--format=", "HEAD"), "a.ts\n");
     assert.equal(git(dir, "status", "--porcelain"), "M  b.ts\n");
+  });
+
+  it("takes a changed, a new, a deleted and a git-removed path and a directory, however it is spelled, and leaves an ignored file out", () => {
+    writeFiles(dir, { "c.ts": "c\n", "d.ts": "d\n", "sub/e.ts": "e\n", ".gitignore": "*.log\n" });
+    commitAll(dir);
+    writeFiles(dir, { "a.ts": "new\n", "n.ts": "n\n", "sub/e.ts": "new\n", "sub/f.ts": "f\n", "x.log": "x\n", "abs.ts": "x\n", "za\u017c\u00f3\u0142\u0107.ts": "x\n", "left.ts": "x\n" });
+    fs.rmSync(`${dir}/c.ts`);
+    git(dir, "rm", "-q", "d.ts");
+    const out = runEntry(ENTRY, ["all kinds", `a.ts n.ts c.ts d.ts sub/ x.log ${dir}/abs.ts za\u017c\u00f3\u0142\u0107.ts`], dir);
+    assert.match(out.join("\n"), /VERIFIED/);
+    const names = git(dir, "show", "--name-status", "--no-renames", "--format=", "-z", "HEAD").split("\0").filter((part) => part !== "");
+    assert.deepEqual(names.filter((_, i) => i % 2 === 1).sort(), ["a.ts", "abs.ts", "c.ts", "d.ts", "n.ts", "sub/e.ts", "sub/f.ts", "za\u017c\u00f3\u0142\u0107.ts"]);
+    assert.equal(git(dir, "status", "--porcelain"), "?? left.ts\n");
+  });
+
+  it("are staged in as many git calls for thirty paths as for three", () => {
+    const calls = (count: number): number => {
+      const names = Array.from({ length: count }, (_, i) => `n${count}-${i}.ts`);
+      writeFiles(dir, Object.fromEntries(names.map((name) => [name, "x\n"])));
+      let made = 0;
+      const counted = <T extends object>(port: T): T =>
+        new Proxy(port, { get: (target, key) => (...args: unknown[]) => (made++, (Reflect.get(target, key) as (...args: unknown[]) => unknown).apply(target, args)) });
+      const done = runCommit([`${count} files`, names.join(" ")], dir, { fs: nodeFs, git: counted(gitCommand), write: counted(gitWriteCommand) });
+      assert.match(done.stdout, /VERIFIED/);
+      return made;
+    };
+    assert.equal(calls(30), calls(3));
   });
 
   it("commits nothing when the named path does not exist", () => {

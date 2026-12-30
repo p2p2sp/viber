@@ -43,7 +43,7 @@
 - The runner (`skills/verification/templates/run.test.mts`) imports no plugin file: a host's CI has no plugin.
 - It runs only in GitHub Actions and no build or script runs a verification test: a definition's `run` is a command an agent wrote, which in a session would pass the user's `deny` rules by.
 - Nothing reads the nightly result back: the runner opens the issue.
-- The runner trusts a marker only of the job or of a writer of the repository: anyone may open an issue or comment. It masks in the issue the token and the variables the workflow file sets from `secrets.`: the log is masked by Actions, an issue is not.
+- The runner takes only an issue the job opened (`creator=github-actions[bot]`) and trusts a marker in a comment only of the job or of a writer of the repository: anyone may open an issue or comment. It masks in the issue the token and the variables the workflow file sets from `secrets.`: the log is masked by Actions, an issue is not.
 - Change together:
   - What the runner needs of its job (the path and command, `GITHUB_TOKEN`, `permissions`, the `concurrency` group, a secret as `<NAME>: ${{ secrets.<NAME> }}` on one line): `templates/viber-verification.yml`, `verification/SKILL.md`.
   - That template: every line of it, comments aside, is one `verification.ts` demands of a draft (`lacking`, `FILLED` for a `{{NAME}}`); the lines the skill may change are named in `verification/SKILL.md`.
@@ -66,6 +66,7 @@
 
 ## Session record
 
+- `write-record.sh` starts node only for a payload that names a coder, for an open record and for a payload it cannot read with certainty: most writes of a session are recorded nowhere.
 - `write-record.sh` stays synchronous: with `async: true` a commit may read the record before the last write lands.
 - It keeps the session's record, only while a build holds it open, and beside it one per `agent_id` of a coder, build or not, only with the runner of the checks installed: elsewhere `.temp/` may not be ignored. Commits read the session's: an agent a coder starts has its own record, so the coder's misses its files.
 - Its id is `${CLAUDE_SESSION_ID}`: the manifest's `<session-id>` is not the session's id.

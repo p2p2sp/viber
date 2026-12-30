@@ -73,11 +73,16 @@ function orphans(root: string, status: string[]): string[] {
   const dirty = new Set(status);
   // A path gone from the work tree, deleted by an earlier run, is no orphan to report again.
   const candidates = [...new Set([...tracked, ...status])].filter((path) => nodeBelow(path, [""]) && fs.existsSync(`${root}/${path}`)).sort();
+  // Every directory with a tracked file other than CLAUDE*.md in it or below it.
+  const alive = new Set<string>();
+  for (const path of tracked) {
+    if (CLAUDE_FILE.test(path.slice(path.lastIndexOf("/") + 1))) continue;
+    // A directory already there has its parents there too.
+    for (let dir = dirOf(path); dir !== "" && !alive.has(dir); dir = dirOf(dir)) alive.add(dir);
+  }
   const lines: string[] = [];
   for (const path of candidates) {
-    const slash = path.lastIndexOf("/");
-    const dir = path.slice(0, slash);
-    if (tracked.some((other) => inside(other, dir) && !CLAUDE_FILE.test(other.slice(other.lastIndexOf("/") + 1)))) continue;
+    if (alive.has(dirOf(path))) continue;
     if (dirty.has(path)) lines.push(`kept, uncommitted: ${path}`);
     else {
       fs.rmSync(`${root}/${path}`, { force: true });
@@ -136,7 +141,9 @@ function split(dirs: string[], files: Weighed[]): string[] {
         if (!rest.includes("/")) continue;
         const name = rest.slice(0, rest.indexOf("/"));
         const child = dir === "" ? name : `${dir}/${name}`;
-        groups.set(child, [...(groups.get(child) ?? []), f]);
+        const group = groups.get(child);
+        if (group === undefined) groups.set(child, [f]);
+        else group.push(f);
       }
       const weight = (list: Weighed[]): number => Math.max(list.length / SPLIT_FILES, list.reduce((sum, f) => sum + f.bytes, 0) / SPLIT_BYTES);
       const heaviest = [...groups].sort((a, b) => weight(b[1]) - weight(a[1]))[0];

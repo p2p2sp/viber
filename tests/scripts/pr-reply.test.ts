@@ -76,4 +76,21 @@ describe("the items of review.md", () => {
     assert.equal(done.stdout, `POSTED=100 ${THREAD_URL}\nMISSING_COUNT=1\n`);
     assert.equal(posts(done.calls), 1);
   });
+
+  it("--all reads each list of comments once, and only one an item needs", () => {
+    writeFiles(dir, { [`${WORK}/review.md`]: `${section(1, "100")}\n\n${section(2, "101")}\n`, "r1.md": "Done.\n", "r2.md": "Done.\n" });
+    const threads = runShell(SCRIPT, ["--all", "5"], dir, ghOf(["null first", "101 <!-- viber:pr-feedback 101 -->"], THREAD_URL));
+    assert.equal(threads.stdout, `POSTED=100 ${THREAD_URL}\nSKIPPED=101 The item already holds a viber reply.\nMISSING_COUNT=0\n`);
+    assert.equal(threads.calls.filter((call) => call.includes("--paginate")).length, 1);
+    writeFiles(dir, { [`${WORK}/review.md`]: `${section(1, "comment-7")}\n\n${section(2, "101")}\n` });
+    const both = runShell(SCRIPT, ["--all", "5"], dir, ghOf(["null first"], THREAD_URL));
+    assert.equal(both.calls.filter((call) => call.includes("--paginate")).length, 2);
+  });
+
+  it("--all posts nothing when the comments cannot be read, each item named", () => {
+    writeFiles(dir, { [`${WORK}/review.md`]: `${section(1, "100")}\n\n${section(2, "101")}\n`, "r1.md": "Done.\n", "r2.md": "Done.\n" });
+    const done = runShell(SCRIPT, ["--all", "5"], dir, "echo down >&2; exit 1");
+    assert.equal(done.stdout, "FAILED=100 gh api comments failed: down\nFAILED=101 gh api comments failed: down\nMISSING_COUNT=0\n");
+    assert.equal(posts(done.calls), 0);
+  });
 });

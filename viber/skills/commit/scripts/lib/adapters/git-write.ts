@@ -67,8 +67,8 @@ function commitNamed(root: string, commit: string[], paths: string[]): number {
 }
 
 export const gitWriteCommand: GitWrite = {
-  stageTracked(root, path) {
-    return act(root, ["add", "-u", "--", path]);
+  stageTracked(root, paths) {
+    return actOver(root, ["add", "-u"], paths);
   },
   stage(root, paths) {
     return actOver(root, ["add"], paths);

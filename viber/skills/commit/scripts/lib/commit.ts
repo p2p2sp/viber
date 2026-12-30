@@ -39,22 +39,16 @@ function syncTreeModes(root: string, paths: string[] | null, { fs, git }: Ports)
 /** The exit of the first staging step that failed, or the paths git knows afterwards. */
 function stagePaths(root: string, paths: string[], ports: Ports): number | string[] {
   const { fs, git, write } = ports;
-  const known: string[] = [];
   syncTreeModes(root, paths, ports);
-  for (const path of paths) {
-    // Tracked files first, whatever the ignore rules say; a new file only when none covers it. A path gone from disk and index needs nothing: its deletion is staged.
-    if (git.indexHolds(root, path)) {
-      const exit = write.stageTracked(root, path);
-      if (exit !== 0) return exit;
-    }
-    if (fs.exists(diskPath(path, root))) {
-      const added = git.untrackedFiles(root, path);
-      const exit = added.length > 0 ? write.stage(root, added) : 0;
-      if (exit !== 0) return exit;
-    }
-    if (git.indexHolds(root, path) || git.headHolds(root, path)) known.push(path);
-  }
-  return known;
+  // Tracked files first, whatever the ignore rules say; a new file only when none covers it. A path gone from disk and index needs nothing: its deletion is staged.
+  const tracked = git.held(root, "index", paths);
+  const changed = tracked.length > 0 ? write.stageTracked(root, tracked) : 0;
+  if (changed !== 0) return changed;
+  const added = git.untrackedFiles(root, paths.filter((path) => fs.exists(diskPath(path, root))));
+  const exit = added.length > 0 ? write.stage(root, added) : 0;
+  if (exit !== 0) return exit;
+  const known = new Set([...git.held(root, "index", paths), ...git.held(root, "HEAD", paths)]);
+  return paths.filter((path) => known.has(path));
 }
 
 /** The stdout, stderr and exit code of one commit call. */
