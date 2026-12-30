@@ -5,8 +5,6 @@ allowed-tools: Read, AskUserQuestion, Bash(${CLAUDE_SKILL_DIR}/scripts/bootstrap
 user-invocable: true
 disable-model-invocation: true
 model: haiku
-context: fork
-background: true
 ---
 
 # setup
