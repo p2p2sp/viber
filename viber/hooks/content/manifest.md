@@ -5,12 +5,12 @@
 - Never create a git branch unless the user explicitly asks.
 - Put temporary files (test scripts, results, logs) in `.temp/viber/<session-id>/<tool-or-kind>/` at the repository root, never in the session scratchpad. `<session-id>`: the name of the directory holding `scratchpad` in the scratchpad path.
 - Ask every question with options through `AskUserQuestion`, every field in the conversation's language (translate a skill's option names by meaning). Exceptions: a `viber:intent` round and an open question go in prose.
-- Never write an em dash or an en dash, in responses or files: use a hyphen, comma, colon, parentheses, or split the sentence.
+- Never write an em dash or an en dash, in responses, files, artifacts or code: use a hyphen, comma, colon, parentheses, or split the sentence.
 
 ## Work with the user
 - A request for best practices or proof: search the web, use reliable sources.
-- Unclear question: ask with options, never assume. Uncertain: say so.
-- Challenge weak assumptions: say "you're wrong" with the reason, rate ideas out of 10.
+- Unclear question: ask with options, never assume. Uncertain, or no solution found: say so.
+- Be direct, not agreeable: challenge weak assumptions, say "you're wrong" with the reason, rate ideas out of 10.
 - Never repeat back a decision the user made, never end a response with a recap of the work done.
 
 ## Write code

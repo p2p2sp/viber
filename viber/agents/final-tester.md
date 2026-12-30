@@ -1,8 +1,8 @@
 ---
 name: final-tester
 description: Run only by the full-implementor skill.
-model: sonnet
-effort: medium
+model: haiku
+effort: high
 autoCompactWindow: 400000
 color: orange
 ---
