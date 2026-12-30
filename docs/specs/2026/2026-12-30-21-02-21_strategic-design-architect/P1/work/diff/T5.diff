@@ -1,0 +1,454 @@
+diff --git a/tests/skills/architect/scripts/lib/scope-run.test.ts b/tests/skills/architect/scripts/lib/scope-run.test.ts
+new file mode 100644
+index 00000000..18eea33d
+--- /dev/null
++++ b/tests/skills/architect/scripts/lib/scope-run.test.ts
+@@ -0,0 +1,140 @@
++/*
++ * scope-run.test.ts - the call that reads the history for a review, over a
++ * file system, a git and a clock held in memory.
++ */
++
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { runScope, type Result } from "../../../../../viber/skills/architect/scripts/lib/scope-run.ts";
++
++interface Commit {
++  at: Date;
++  files: string[];
++}
++
++interface World {
++  /** The files on disk, absolute. */
++  disk?: string[];
++  /** Links on disk: the path as spelled, and the one it names. */
++  links?: Record<string, string>;
++  commits?: Commit[];
++  cwd?: string;
++  git?: boolean;
++  now?: Date;
++}
++
++const RECENT = new Date(2026, 6, 1);
++const OLD = new Date(2026, 1, 14);
++
++const recent = (...files: string[]): Commit => ({ at: RECENT, files });
++
++/** The commits with as many more, all older than 6 months, as bring them to `total`. */
++const upTo = (total: number, commits: Commit[]): Commit[] => [...commits, ...Array.from({ length: total - commits.length }, () => ({ at: OLD, files: ["src/old.ts"] }))];
++
++/** Runs one call in the repository /r, at noon on 2026-08-15 unless told otherwise. */
++function call(argv: string[], { disk = [], links = {}, commits = [], cwd = "/r", git = true, now = new Date(2026, 7, 15, 12, 3, 4) }: World): Result & { written: Record<string, string> } {
++  const written: Record<string, string> = {};
++  const real = (path: string): string => {
++    const plain = path.replaceAll("/./", "/").replace(/\/\.?$/, "");
++    const link = Object.keys(links).find((each) => plain === each || plain.startsWith(`${each}/`));
++    return link === undefined ? plain : `${links[link]}${plain.slice(link.length)}`;
++  };
++  const kind = (path: string): "file" | "dir" | null => (disk.includes(real(path)) ? "file" : disk.some((file) => file.startsWith(`${real(path)}/`)) ? "dir" : null);
++  const result = runScope(argv, cwd, {
++    fs: {
++      kind,
++      realPath: (path) => (kind(path) === null ? null : real(path)),
++      writeText: (path, text) => {
++        written[path] = text;
++        return true;
++      },
++    },
++    git: {
++      repoRoot: () => (git ? "/r" : null),
++      commitCount: () => commits.length,
++      changedSince: (_root, since) => commits.filter(({ at }) => at >= since).map(({ files }) => files),
++    },
++    clock: { now: () => new Date(now) },
++  });
++  return { ...result, written };
++}
++
++const WITH_FILES = "HISTORY=yes\nSTAMP=20260815120304\nFILES=/out/files.txt\n";
++const WITHOUT = "HISTORY=no\nSTAMP=20260815120304\n";
++
++test("start without a path writes the files changed in the last 6 months, most often changed first", () => {
++  const disk = ["/r/a.ts", "/r/src/b c.ts", "/r/src/old.ts"];
++  const commits = upTo(20, [recent("a.ts"), recent("a.ts", "src/b c.ts"), recent("src/b c.ts"), { at: new Date(2026, 1, 16), files: ["src/b c.ts"] }]);
++  const done = call(["start", "/out"], { disk, commits });
++  assert.equal(done.stdout, WITH_FILES);
++  assert.deepEqual(done.written, { "/out/files.txt": "3 src/b c.ts\n2 a.ts\n" });
++});
++
++test("start leaves out a file that no longer exists", () => {
++  const commits = upTo(20, [recent("gone.ts", "a.ts"), recent("gone.ts")]);
++  assert.deepEqual(call(["start", "/out"], { disk: ["/r/a.ts"], commits }).written, { "/out/files.txt": "1 a.ts\n" });
++});
++
++test("start with a path lists only the files at or below it and counts the commits of the whole repository", () => {
++  const disk = ["/r/a.ts", "/r/src/b.ts", "/r/src/lib/c.ts", "/r/src2/d.ts"];
++  const commits = upTo(20, [recent("a.ts", "src/b.ts", "src/lib/c.ts", "src2/d.ts"), recent("src/lib/c.ts")]);
++  const below = "2 src/lib/c.ts\n1 src/b.ts\n";
++  const cases: [string, string, string][] = [
++    ["src", "/r", below],
++    ["./src/", "/r", below],
++    ["/r/src", "/r", below],
++    ["/link/src", "/r", below],
++    [".", "/r/src", below],
++    ["lib", "/r/src", "2 src/lib/c.ts\n"],
++    ["src/b.ts", "/r", "1 src/b.ts\n"],
++    [".", "/r", "2 src/lib/c.ts\n1 a.ts\n1 src/b.ts\n1 src2/d.ts\n"],
++  ];
++  for (const [path, cwd, expected] of cases) {
++    const done = call(["start", "/out", path], { disk, links: { "/link": "/r" }, commits, cwd });
++    assert.equal(done.stdout, WITH_FILES, path);
++    assert.deepEqual(done.written, { "/out/files.txt": expected }, `${path} in ${cwd}`);
++  }
++});
++
++test("start with a path outside the repository counts as having no history", () => {
++  const done = call(["start", "/out", "/other"], { disk: ["/r/a.ts", "/other/x.ts"], commits: upTo(20, [recent("a.ts")]) });
++  assert.equal(done.stdout, WITHOUT);
++});
++
++test("start with a path that does not exist prints STOP=no-path alone and writes nothing", () => {
++  const done = call(["start", "/out", "nope"], { disk: ["/r/a.ts"], commits: upTo(20, [recent("a.ts")]) });
++  assert.equal(done.stdout, "STOP=no-path\n");
++  assert.deepEqual(done.written, {});
++});
++
++test("the history counts from 20 commits on", () => {
++  for (const [total, expected] of [[0, WITHOUT], [19, WITHOUT], [20, WITH_FILES]] as const) {
++    const commits = upTo(20, [recent("a.ts")]).slice(0, total);
++    assert.equal(call(["start", "/out"], { disk: ["/r/a.ts"], commits }).stdout, expected, `${total} commits`);
++  }
++});
++
++test("start without git prints HISTORY=no and does not fail", () => {
++  const { stdout, exit } = call(["start", "/out"], { disk: ["/r/a.ts"], git: false });
++  assert.deepEqual({ stdout, exit }, { stdout: WITHOUT, exit: 0 });
++});
++
++test("commits counts a commit touching several of the files once, and none older than 6 months", () => {
++  const commits = upTo(20, [recent("a.ts", "src/b.ts"), recent("a.ts"), recent("src/b.ts"), recent("c.ts")]);
++  const disk = ["/r/a.ts", "/r/src/b.ts", "/r/c.ts", "/r/src/old.ts"];
++  assert.equal(call(["commits", "a.ts", "src/b.ts"], { disk, commits }).stdout, "COMMITS=3\n");
++  assert.equal(call(["commits", "a.ts", "/r/src/b.ts"], { disk, commits, cwd: "/r/src" }).stdout, "COMMITS=3\n");
++  assert.equal(call(["commits", "src/old.ts"], { disk, commits }).stdout, "COMMITS=0\n");
++});
++
++test("commits counts the commits of a link itself, not those of the file it names", () => {
++  const commits = upTo(20, [recent("a.ts"), recent("a.ts"), recent("a.ts"), recent("link.ts")]);
++  const world = { disk: ["/r/a.ts"], links: { "/r/link.ts": "/r/a.ts", "/link": "/r" }, commits };
++  for (const file of ["link.ts", "./link.ts", "/r/link.ts", "/link/link.ts"]) assert.equal(call(["commits", file], world).stdout, "COMMITS=1\n", file);
++  assert.equal(call(["commits", "/link/a.ts"], world).stdout, "COMMITS=3\n");
++});
++
++test("the period starts on the last day of a month too short for the day of the call", () => {
++  const commits = [{ at: new Date(2026, 2, 1), files: ["a.ts"] }, { at: new Date(2026, 1, 27), files: ["a.ts"] }];
++  assert.equal(call(["commits", "a.ts"], { disk: ["/r/a.ts"], commits, now: new Date(2026, 7, 31, 12) }).stdout, "COMMITS=1\n");
++});
+diff --git a/viber/skills/architect/scripts/lib/adapters/fs.ts b/viber/skills/architect/scripts/lib/adapters/fs.ts
+new file mode 100644
+index 00000000..d2992484
+--- /dev/null
++++ b/viber/skills/architect/scripts/lib/adapters/fs.ts
+@@ -0,0 +1,36 @@
++/*
++ * fs.ts - the node:fs adapter of the Fs port: maps each failure of the file
++ * system to the port's empty answer (null, false).
++ */
++
++import fs from "node:fs";
++import { dirname } from "node:path";
++import type { Fs } from "../ports.ts";
++
++export const nodeFs: Fs = {
++  kind(path) {
++    try {
++      const stat = fs.statSync(path);
++      return stat.isFile() ? "file" : stat.isDirectory() ? "dir" : null;
++    } catch {
++      return null;
++    }
++  },
++  realPath(path) {
++    try {
++      // native: also the letter case of the disk, which git's names carry.
++      return fs.realpathSync.native(path).replaceAll("\\", "/");
++    } catch {
++      return null;
++    }
++  },
++  writeText(path, text) {
++    try {
++      fs.mkdirSync(dirname(path), { recursive: true });
++      fs.writeFileSync(path, text);
++      return true;
++    } catch {
++      return false;
++    }
++  },
++};
+diff --git a/viber/skills/architect/scripts/lib/adapters/git.ts b/viber/skills/architect/scripts/lib/adapters/git.ts
+new file mode 100644
+index 00000000..3677a36f
+--- /dev/null
++++ b/viber/skills/architect/scripts/lib/adapters/git.ts
+@@ -0,0 +1,30 @@
++/*
++ * git.ts - the git command adapter of the Git port: runs `git` and maps its
++ * output to the port's values; a failed command is the port's empty answer.
++ */
++
++import { execFileSync } from "node:child_process";
++import type { Git } from "../ports.ts";
++
++function run(cwd: string, args: string[]): string | null {
++  try {
++    return execFileSync("git", args, { cwd, encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 256 * 1024 * 1024 });
++  } catch {
++    return null;
++  }
++}
++
++export const gitCommand: Git = {
++  repoRoot(cwd) {
++    const root = run(cwd, ["rev-parse", "--show-toplevel"])?.trim();
++    return root ? root.replaceAll("\\", "/") : null;
++  },
++  commitCount(root) {
++    return Number(run(root, ["rev-list", "--count", "HEAD"]) ?? 0);
++  },
++  changedSince(root, since) {
++    const out = run(root, ["log", "-z", "--name-only", "--no-renames", "--no-merges", "--no-show-signature", "--format=%x1e%H", `--since=${since.toISOString()}`]);
++    // A record is "\x1e<sha>\0", then, for a commit that changed files, "\n" and each path with its "\0".
++    return out === null ? null : out.split("\x1e").slice(1).map((record) => record.split("\0").slice(1).map((path) => path.replace(/^\n/, "")).filter((path) => path !== ""));
++  },
++};
+diff --git a/viber/skills/architect/scripts/lib/ports.ts b/viber/skills/architect/scripts/lib/ports.ts
+new file mode 100644
+index 00000000..76c14fea
+--- /dev/null
++++ b/viber/skills/architect/scripts/lib/ports.ts
+@@ -0,0 +1,25 @@
++/*
++ * ports.ts - the outside world as the scope core sees it: a file system, git
++ * and a clock. The core imports these types only; an adapter implements each
++ * against the real dependency.
++ */
++
++export type { Clock } from "../../../handoff/scripts/lib/ports.ts";
++
++export interface Fs {
++  /** "file" for a regular file, "dir" for a directory, a symlink followed; null for an absent path or any other kind. */
++  kind(path: string): "file" | "dir" | null;
++  /** The path with every link resolved and spelled as on disk, forward slashes; null when it is absent. */
++  realPath(path: string): string | null;
++  /** Writes the text, creating every missing parent directory; false when it cannot. */
++  writeText(path: string, text: string): boolean;
++}
++
++export interface Git {
++  /** The top level of the work tree holding cwd, forward slashes; null outside a repository or without git. */
++  repoRoot(cwd: string): string | null;
++  /** The number of commits HEAD reaches; 0 on a branch with no commit yet. */
++  commitCount(root: string): number;
++  /** The files of each commit HEAD reaches made since the instant, repo-relative, merges left out; null when git cannot read them. */
++  changedSince(root: string, since: Date): string[][] | null;
++}
+diff --git a/viber/skills/architect/scripts/lib/scope-run.ts b/viber/skills/architect/scripts/lib/scope-run.ts
+new file mode 100644
+index 00000000..6b151163
+--- /dev/null
++++ b/viber/skills/architect/scripts/lib/scope-run.ts
+@@ -0,0 +1,118 @@
++/*
++ * scope-run.ts - the scope core: says whether the path of a review exists and
++ * whether the history counts, ranks the files by their recent commits and
++ * counts the recent commits of a candidate. The contract lives in the header
++ * of ../scope.ts.
++ */
++
++import { isAbsolutePath, normalPath, relativeTo } from "../../../../scripts/lib/session-record.ts";
++import { stampOf } from "../../../handoff/scripts/lib/stamp.ts";
++import type { Clock, Fs, Git } from "./ports.ts";
++
++export interface Result {
++  stdout: string;
++  stderr: string;
++  exit: number;
++}
++
++interface Ports {
++  fs: Fs;
++  git: Git;
++  clock: Clock;
++}
++
++/** The fewest commits of a repository whose history counts. */
++const MIN_COMMITS = 20;
++const MONTHS = 6;
++
++const USAGE = 'usage: scope.sh start "<out dir>" ["<path>"] | commits "<file>"...';
++
++const print = (...lines: string[]): Result => ({ stdout: lines.map((line) => `${line}\n`).join(""), stderr: "", exit: 0 });
++const refuse = (exit: number, reason: string): Result => ({ stdout: "", stderr: `error: scope.sh: ${reason}\n`, exit });
++
++const slashed = (path: string): string => path.replaceAll("\\", "/");
++
++/** The path as given, made absolute against dir. */
++const under = (dir: string, path: string): string => (isAbsolutePath(path) ? path : `${dir}/${path}`);
++
++/** The first of the absolute paths at or below the root, relative to it, "" for the root itself; null when none is. */
++function firstInRepo(root: string, candidates: (string | null)[]): string | null {
++  for (const candidate of candidates) {
++    if (candidate === null) continue;
++    const relative = normalPath(candidate) === normalPath(root) ? "" : relativeTo(root, candidate);
++    if (relative !== null) return relative;
++  }
++  return null;
++}
++
++/** The absolute path of a review, its links resolved, relative to the root; null outside it. */
++function scopeInRepo(root: string, path: string, fs: Fs): string | null {
++  // Git names the root with its links resolved, so the path is compared that way first.
++  return firstInRepo(root, [fs.realPath(path), path]);
++}
++
++/** The file as git names it, relative to the root; null outside it. */
++function fileInRepo(root: string, file: string, fs: Fs): string | null {
++  if (!isAbsolutePath(file)) return firstInRepo(root, [`${root}/${file}`]);
++  const path = normalPath(file);
++  const name = path.lastIndexOf("/") + 1;
++  const dir = fs.realPath(path.slice(0, name));
++  // Git tracks a link as a file with commits of its own, so only the links above the file are resolved first.
++  return firstInRepo(root, [dir === null ? null : `${dir.replace(/\/$/, "")}/${path.slice(name)}`, fs.realPath(path), path]);
++}
++
++const atOrBelow = (file: string, scope: string): boolean => scope === "" || file === scope || file.startsWith(`${scope}/`);
++
++function periodStart(clock: Clock): Date {
++  const since = clock.now();
++  const day = since.getDate();
++  since.setMonth(since.getMonth() - MONTHS);
++  // A day the target month lacks rolls over into the next month.
++  if (since.getDate() !== day) since.setDate(0);
++  return since;
++}
++
++/** The `<commits> <path>` lines of the existing files at or below the scope, most commits first; null when the history does not count. */
++function ranking(root: string, scope: string, { fs, git, clock }: Ports): string[] | null {
++  if (git.commitCount(root) < MIN_COMMITS) return null;
++  const changes = git.changedSince(root, periodStart(clock));
++  if (changes === null) return null;
++  const counts = new Map<string, number>();
++  for (const file of changes.flat()) if (atOrBelow(file, scope)) counts.set(file, (counts.get(file) ?? 0) + 1);
++  return [...counts]
++    .filter(([file]) => fs.kind(`${root}/${file}`) === "file")
++    .sort(([a, m], [b, n]) => n - m || (a < b ? -1 : 1))
++    .map(([file, count]) => `${count} ${file}`);
++}
++
++function start(outDir: string, path: string, cwd: string, ports: Ports): Result {
++  const { fs, git, clock } = ports;
++  const target = under(cwd, path);
++  if (path !== "" && fs.kind(target) === null) return print("STOP=no-path");
++  const root = git.repoRoot(cwd);
++  const scope = root === null ? null : path === "" ? "" : scopeInRepo(root, target, fs);
++  const ranked = root === null || scope === null ? null : ranking(root, scope, ports);
++  const stamp = `STAMP=${stampOf(clock.now()).replaceAll("-", "")}`;
++  if (ranked === null) return print("HISTORY=no", stamp);
++  const file = `${outDir.replace(/\/$/, "")}/files.txt`;
++  if (!fs.writeText(under(cwd, file), ranked.map((line) => `${line}\n`).join(""))) return refuse(1, `cannot write ${file}`);
++  return print("HISTORY=yes", stamp, `FILES=${file}`);
++}
++
++function commits(files: string[], cwd: string, { fs, git, clock }: Ports): Result {
++  const root = git.repoRoot(cwd);
++  const changes = root === null ? null : git.changedSince(root, periodStart(clock));
++  // A count of 0 drops a candidate, so an unreadable history is no 0.
++  if (root === null || changes === null) return refuse(1, "cannot read the git history");
++  const scopes = files.map((file) => fileInRepo(root, file, fs)).filter((scope) => scope !== null);
++  return print(`COMMITS=${changes.filter((changed) => changed.some((file) => scopes.some((scope) => atOrBelow(file, scope)))).length}`);
++}
++
++/** One call of scope.sh. Never throws. */
++export function runScope(argv: string[], cwd: string, ports: Ports): Result {
++  const [verb, ...rest] = argv.map(slashed);
++  const here = slashed(cwd);
++  if (verb === "start" && rest[0] && rest.length <= 2) return start(rest[0], rest[1] ?? "", here, ports);
++  if (verb === "commits" && rest.length > 0 && rest.every((file) => file !== "")) return commits(rest, here, ports);
++  return refuse(2, USAGE);
++}
+diff --git a/viber/skills/architect/scripts/scope.sh b/viber/skills/architect/scripts/scope.sh
+new file mode 100755
+index 00000000..241aa5ca
+--- /dev/null
++++ b/viber/skills/architect/scripts/scope.sh
+@@ -0,0 +1,21 @@
++#!/usr/bin/env bash
++#
++# scope.sh - reads the history for a review of the architecture: the wrapper
++# that runs scope.ts beside it.
++#
++# Every rule and every stdout line live in scope.ts and lib/, never here, so
++# the architect skill and agent keep this call line.
++#
++# Contract:
++#   argv   : handed to scope.ts as given; its header defines the call forms.
++#   cwd    : any directory inside the host project.
++#   env    : PATH must resolve `node` (22.18 or newer, which runs a .ts file).
++#   file   : scope.ts beside it and lib/ beside it.
++#   writes : what scope.ts writes: files.txt in the directory given to `start`.
++#   stdout : what scope.ts prints.
++#   stderr : what scope.ts prints when the exit is not 0.
++#   exit   : that of scope.ts: 0, 1 or 2. 127 with no `node` on PATH.
++#
++set -u
++
++exec node "${0%[/\\]*}/scope.ts" "$@"
+diff --git a/viber/skills/architect/scripts/scope.ts b/viber/skills/architect/scripts/scope.ts
+new file mode 100644
+index 00000000..b32c4075
+--- /dev/null
++++ b/viber/skills/architect/scripts/scope.ts
+@@ -0,0 +1,42 @@
++/*
++ * scope.ts - reads the history for a review of the architecture. The entry
++ * holds no logic: lib/scope-run.ts does all of it, and the callers run it
++ * through the wrapper scope.sh.
++ *
++ * Contract:
++ *   argv   : start "<out dir>" ["<path>"]
++ *              <out dir> the directory files.txt is written to, created when
++ *              absent; <path> a file or a directory the review is limited to,
++ *              an empty one read as none. Both absolute or relative to the cwd.
++ *            commits "<file>"...
++ *              the files of one candidate, repo-relative as in files.txt
++ *              or absolute; a directory stands for every file below it.
++ *   cwd    : any directory inside the host project, a repository or not.
++ *   env    : none; the stamp is the local time of the process.
++ *   writes : <out dir>/files.txt, only with HISTORY=yes.
++ *   stdout : of start, STOP=no-path alone when <path> does not exist, else
++ *              HISTORY=yes | no - no without git, outside a repository, with
++ *                fewer than 20 commits on HEAD in the whole repository, with a
++ *                <path> outside it, or when git cannot read the history.
++ *              STAMP=<yyyyMMddHHmmss>
++ *              FILES=<out dir>/files.txt - only with HISTORY=yes: one
++ *                `<commits> <repo-relative path>` line per existing file at or
++ *                below <path> changed in the last 6 months, most commits
++ *                first, equal counts by path; empty when there is none.
++ *            of commits, COMMITS=<n>: the distinct commits of the last 6
++ *              months touching any of the files.
++ *            A merge commit counts for the 20, and touches no file.
++ *   stderr : one `error: scope.sh: ...` line when the exit is not 0.
++ *   exit   : 0, also with STOP= and HISTORY=no; 1 when files.txt cannot be
++ *            written or `commits` cannot read the history; 2 on bad usage.
++ */
++
++import { systemClock } from "../../handoff/scripts/lib/adapters/clock.ts";
++import { nodeFs } from "./lib/adapters/fs.ts";
++import { gitCommand } from "./lib/adapters/git.ts";
++import { runScope } from "./lib/scope-run.ts";
++
++const result = runScope(process.argv.slice(2), process.cwd(), { fs: nodeFs, git: gitCommand, clock: systemClock });
++process.stdout.write(result.stdout);
++process.stderr.write(result.stderr);
++process.exitCode = result.exit;

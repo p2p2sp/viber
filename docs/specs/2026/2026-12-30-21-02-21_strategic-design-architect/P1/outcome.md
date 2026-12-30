@@ -6,10 +6,10 @@
 - T2 - Add the Design step to the intent interview: done 3bbf7b0
 - T3 - Force the full path after a structural choice: done 04185c1
 - T4 - Start intent from a chosen architecture candidate: done 6f97529
-- T5 - Add the script that reads the history for a review: coder
+- T5 - Add the script that reads the history for a review: done
 - T6 - Add the architect agent that reviews module depth: done 3bb188f
-- T7 - Add the user-only skill /viber:architect: done
-- T8 - Offer an ADR for a candidate rejected for good: todo
+- T7 - Add the user-only skill /viber:architect: done 97b8c23
+- T8 - Offer an ADR for a candidate rejected for good: coder
 - T9 - Test the review history script on a real repository: todo
 
 ## Notes
@@ -41,8 +41,9 @@
 - decision | what a relative path is relative to | `<path>` and `<out dir>` of `start` to the cwd, the files of `commits` to the repository root, as files.txt lists them
 - decision | whether merges count | they count for the 20 commits, but touch no file, so a merged change is not counted twice
 - decision | what `commits` prints when the history cannot be read | no COMMITS= line, an error on stderr and exit 1: a 0 would drop the candidate (R26)
-- review | sent | a ## Contracts section
 - review | Critical by kind | DoD 2
+- decision | whether an absolute path of `commits` that is itself a link counts as the link or its target | the link, as for a repo-relative one: only the links of the directories above it are resolved
+- review | sent | an earlier review found a Critical
 
 ### T6
 
