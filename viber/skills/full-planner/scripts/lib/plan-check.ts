@@ -25,8 +25,8 @@ const INLINE_TESTS_RE = /\.rs$/;
 // A command that runs tests; one that only builds or type-checks a test project starts no stack.
 const RUNS_TESTS_RE = /(^|[\s:])(test|tests|vitest|jest|mocha|pytest|rspec|phpunit|playwright|tap|ava)(:\S+)?(\s|$)|--test\b/;
 const LEAVES_OUT_RE = /^!|^--?\S*(exclude|ignore|deselect)/i;
-// An option with which a test command only lists its tests, or builds them and runs none.
-const LISTS_RE = /(^|\s)(list|--?list\S*|--collect-only|--co|--dry-run|--no-run)(\s|$)/;
+// An option with which a test command only lists its tests, or builds them and runs none. A bare `list` is a test name to every runner but vitest.
+const LISTS_RE = /(^|\s)(--?list\S*|--collect-only|--co|--dry-run|--no-run)(\s|$)|(^|[\s:])vitest\s+list(\s|$)/;
 // The fields a task may leave out; the script writes `Model`.
 const OPTIONAL = ["Consumes", "Produces", "Hard", "UI", "Model"];
 const REQUIRED = FIELDS.filter((name) => !OPTIONAL.includes(name));

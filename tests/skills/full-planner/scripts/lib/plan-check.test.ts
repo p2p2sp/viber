@@ -83,7 +83,7 @@ describe("checkPlan verification tasks", () => {
 
   it("refuses a Verify that runs tests, and takes one that builds, type-checks or only lists them", () => {
     const runs = ["FIX: T1: Verify runs tests on TDD none (verify): write a command that only builds, type-checks or lists them"];
-    for (const command of ["npm test -- tests/property", "npx vitest run tests/property/total.test.ts", "node --test tests/property/total.test.ts", "npm run build && npx jest tests/property", "VIBER_VERIFICATION=1 pytest tests/property"]) {
+    for (const command of ["npm test -- tests/property", "npx vitest run tests/property/total.test.ts", "node --test tests/property/total.test.ts", "npm run build && npx jest tests/property", "VIBER_VERIFICATION=1 pytest tests/property", "npm test list", "npx jest list", "pytest tests/list"]) {
       assert.deepEqual(found(["property"], block(1, DEFINED, `${command} => all tests pass`)), runs, command);
     }
     for (const command of ["npm run build", "npx tsc --noEmit -p tests/tsconfig.json", "npx vitest list tests/property", "pytest --collect-only tests/property", "npx jest --listTests", "npx playwright test --list", "dotnet test --list-tests", "cargo test --no-run", "go test -list . ./pkg", "npm run build && npx mocha --dry-run tests/property"]) {

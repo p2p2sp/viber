@@ -33,12 +33,23 @@ const def = (kind: string, run: string, why = WHY): string => `export default { 
 /** The definition `id`, whose command ends with these exit codes. */
 const steps = (id: string, broken: number, real: number): Record<string, string> => ({ [`${DEFS}/${id}.mts`]: def(id.split("-")[0], `node step.cjs ${id} ${broken} ${real}`) });
 
+/** Who wrote an issue or a comment: the job when not said. */
+const AUTHORS = {
+  job: { user: { login: "github-actions[bot]", type: "Bot" }, author_association: "NONE" },
+  member: { user: { login: "ann", type: "User" }, author_association: "MEMBER" },
+  stranger: { user: { login: "eve", type: "User" }, author_association: "NONE" },
+};
+type Author = keyof typeof AUTHORS;
+
 interface FakeIssue {
   number: number;
   state: string;
   title: string;
   body: string | null;
   comments: string[];
+  by?: Author;
+  /** The author of the comment at an index. */
+  commentsBy?: Record<number, Author>;
   pull_request?: object;
 }
 
@@ -83,7 +94,7 @@ async function fakeGithub(issues: FakeIssue[], refuse?: { status: number; messag
         }
         // The newest first, as GitHub lists them.
         const open = issues.filter((one) => one.state === url.searchParams.get("state")).sort((a, b) => b.number - a.number);
-        return answer(200, paged(open).map((one) => ({ ...one, comments: one.comments.length })));
+        return answer(200, paged(open).map((one) => ({ ...one, comments: one.comments.length, ...AUTHORS[one.by ?? "job"] })));
       }
       if (comments === undefined) {
         Object.assign(found, sent);
@@ -93,7 +104,7 @@ async function fakeGithub(issues: FakeIssue[], refuse?: { status: number; messag
         found.comments.push(sent.body);
         return answer(201, {});
       }
-      return answer(200, paged(found.comments).map((body) => ({ body })));
+      return answer(200, paged(found.comments.map((body, index) => ({ body, ...AUTHORS[found.commentsBy?.[index] ?? "job"] }))));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -317,6 +328,48 @@ test("the red ids of the run before are those of the newest comment with a marke
   assert.deepEqual(same.writes, []);
   const other = await run(steps("smoke-a", 0, 1), { issues: open() });
   assert.deepEqual(other.writes, ["POST /repos/o/r/issues/1/comments"]);
+});
+
+test("a marker in an issue a stranger opened is no marker, one in a member's is", async () => {
+  const strange = await run(steps("smoke-a", 0, 1), { issues: [issue(1, marker("smoke-a"), { by: "stranger" })] });
+  assert.deepEqual(strange.writes, ["POST /repos/o/r/issues"]);
+  const members = await run(steps("smoke-a", 0, 1), { issues: [issue(1, marker("smoke-a"), { by: "member" })] });
+  assert.deepEqual(members.writes, []);
+});
+
+test("a marker in a stranger's comment is not the run before", async () => {
+  const issues = [issue(1, marker("smoke-a"), { comments: [marker("smoke-a,smoke-b")], commentsBy: { 0: "stranger" } })];
+  const { status, output, writes } = await run(steps("smoke-a", 0, 1), { issues });
+  assert.equal(status, 1, output);
+  assert.deepEqual(writes, []);
+});
+
+for (const [what, file, ref] of [
+  ["the installed workflow", ".github/workflows/viber-verification.yml", undefined],
+  ["the workflow the job names", ".github/workflows/nightly.yml", "o/r/.github/workflows/nightly.yml@refs/heads/main"],
+] as const) {
+  test(`the issue masks the token and each secret of ${what}, and no other variable`, async () => {
+    const workflow = `jobs:\n  verification:\n    steps:\n      - run: node --test ${RUNNER}\n        env:\n          GITHUB_TOKEN: \${{ github.token }}\n          SHOP_URL: \${{ vars.SHOP_URL }}\n          SHOP_KEY: \${{ secrets.SHOP_KEY }}\n`;
+    const leaky = `console.log("key " + process.env.SHOP_KEY + " token " + process.env.GITHUB_TOKEN + " at " + process.env.SHOP_URL);\nprocess.exitCode = 1;\n`;
+    const files = { [file]: workflow, "leaky.cjs": leaky, [`${DEFS}/smoke-a.mts`]: def("smoke", "node leaky.cjs") };
+    const { status, output, issues } = await run(files, { env: { SHOP_KEY: "line-one\nline-two", SHOP_URL: "https://shop.test", GITHUB_WORKFLOW_REF: ref } });
+    assert.equal(status, 1, output);
+    const body = issues[0].body ?? "";
+    assertHolds(body, ["key ***\n*** token *** at https://shop.test"]);
+    for (const secret of ["line-one", "line-two", TOKEN]) assert.ok(!body.includes(secret), body);
+  });
+}
+
+test("no command starts once the job is older than its budget: what is left is red and named in the issue", async () => {
+  // The budget is a constant of the runner, 5 hours: the test shortens it in its copy.
+  const short = TEMPLATE.replace("const BUDGET_MS = 5 * 60 * 60 * 1000;", "const BUDGET_MS = 1000;");
+  assert.notEqual(short, TEMPLATE);
+  const slow = `require("node:fs").appendFileSync("calls.log", "slow " + process.env.VIBER_VERIFICATION + "\\n");\nsetTimeout(() => {}, 2500);\n`;
+  const files = { [`${DEFS}/property-a.mts`]: def("property", "node slow.cjs; exit 1"), "slow.cjs": slow, ...steps("smoke-b", 0, 0) };
+  const { status, output, steps: ran, issues } = await run(files, { template: short });
+  assert.equal(status, 1, output);
+  assert.deepEqual(ran, ["slow broken"]);
+  assertHolds(issues[0].body ?? "", ["### property-a\n", "### smoke-b\n", "was not run: no command starts once the job is", marker("property-a,smoke-b")]);
 });
 
 for (const [what, at] of [

@@ -37,15 +37,16 @@
 - The runner (`skills/verification/templates/run.test.mts`) imports no plugin file: a host's CI has no plugin.
 - It runs only in GitHub Actions and no build or script runs a verification test: a definition's `run` is a command an agent wrote, which in a session would pass the user's `deny` rules by.
 - Nothing reads the nightly result back: the runner opens the issue.
+- The runner trusts a marker only of the job or of a writer of the repository: anyone may open an issue or comment. It masks in the issue the token and the variables the workflow file sets from `secrets.`: the log is masked by Actions, an issue is not.
 - Change together:
-  - What the runner needs of its job (the path and command, `GITHUB_TOKEN`, `permissions`, the `concurrency` group): `templates/viber-verification.yml`.
+  - What the runner needs of its job (the path and command, `GITHUB_TOKEN`, `permissions`, the `concurrency` group, a secret as `<NAME>: ${{ secrets.<NAME> }}` on one line): `templates/viber-verification.yml`, `verification/SKILL.md`.
   - That template: every line of it, comments aside, is one `verification.ts` demands of a draft (`lacking`, `FILLED` for a `{{NAME}}`); the lines the skill may change are named in `verification/SKILL.md`.
   - Output lines of `verification.ts`: its header, `verification/SKILL.md`.
   - The kinds: `KINDS` of the runner, `VERIFICATION_KINDS` (`build-config.ts`), the comment in `setup/templates/viber.yml`, `STOP=no-kinds` in `verification/SKILL.md`.
   - The runner's path: `VERIFICATION_RUNNER` (`build-config.ts`), the workflow template, `verification/SKILL.md`.
   - A definition (`.claude/verification/defs/<kind>-<slug>.mts`, its fields, `VIBER_VERIFICATION` and its values): the runner, `definitionKinds` (`plan-order.ts`), `plan-check.ts`, `prompts/shared/verification-test*.md`, `prompts/plan-writer/verification.md`, `prompts/full-plan-reviewer/verification.md`.
   - The tasks that write the tests: `CLAUDE.planner.md`.
-  - README section `Nightly verification`: the kinds and their conditions (`prompts/shared/verification-task-*.md`), the questions of the skill, the runner's 30 minutes, 20 lines and issue title.
+  - README section `Nightly verification`: the kinds and their conditions (`prompts/shared/verification-task-*.md`), the questions of the skill, the runner's 30 minutes, 5 hours, 20 lines, masking and issue title.
   - `on_github` of `setup/scripts/bootstrap.sh`: `onGithub` of `verification.ts`.
 
 ## Check hook

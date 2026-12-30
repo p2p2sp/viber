@@ -9,7 +9,7 @@
  * and imports only of `node:` modules.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -38,6 +38,9 @@ const KINDS = ["property", "fuzz", "contract", "smoke", "e2e"];
 const WITH_STAND_IN = ["property", "fuzz", "contract"];
 /** Fixed: a command that runs longer is stopped and its definition is red. */
 const LIMIT_MS = 30 * 60 * 1000;
+/** Fixed: no command starts once the run is this old, so the job ends inside the 6 hours GitHub gives it. */
+const BUDGET_MS = 5 * 60 * 60 * 1000;
+const STARTED = Date.now();
 const WINDOWS = process.platform === "win32";
 const MARKER = /<!-- viber:verification (.*?) -->/g;
 /** An issue body holds 65536 characters. */
@@ -132,9 +135,23 @@ function problemOf(command: string, mode: Mode, done: Done): string | undefined 
   return `${call} ended ${done.code === null ? `on ${done.signal ?? "an error"}` : `with exit code ${done.code}`}`;
 }
 
-/** The last 20 lines, without the escape sequences of colours. */
+/** The values the job holds as secrets: the token, and each variable its workflow sets from `secrets.`, line by line. */
+function secrets(): string[] {
+  const file = /^[^/]+\/[^/]+\/(.+)@/.exec(process.env.GITHUB_WORKFLOW_REF ?? "")?.[1] ?? ".github/workflows/viber-verification.yml";
+  let workflow = "";
+  try {
+    workflow = readFileSync(join(ROOT, file), "utf-8");
+  } catch {}
+  const names = [...workflow.matchAll(/^\s*([A-Za-z_]\w*):.*\$\{\{\s*secrets\./gm)].map(([, name]) => name);
+  const values = ["GITHUB_TOKEN", ...names].flatMap((name) => (process.env[name] ?? "").split(/\r?\n/));
+  return [...new Set(values)].filter((value) => value.length >= 4).sort((a, b) => b.length - a.length);
+}
+
+const SECRETS = secrets();
+
+/** The last 20 lines, without the escape sequences of colours and with every secret masked: an issue is not masked as the job's log is. */
 function tail(output: string): string {
-  const lines = output.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").trimEnd().split(/\r?\n/);
+  const lines = SECRETS.reduce((text, value) => text.replaceAll(value, "***"), output).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").trimEnd().split(/\r?\n/);
   return lines.slice(-20).join("\n").slice(-OUTPUT_ROOM);
 }
 
@@ -151,6 +168,7 @@ async function redOf(id: string, name: string): Promise<Red | undefined> {
 
   const { why, kind, run } = found as Verification;
   for (const mode of WITH_STAND_IN.includes(kind) ? (["broken", "1"] as const) : (["1"] as const)) {
+    if (Date.now() - STARTED > BUDGET_MS) return { id, why, problem: `was not run: no command starts once the job is ${BUDGET_MS / 3_600_000} hours old` };
     const done = await execute(run, mode);
     const problem = problemOf(run, mode, done);
     if (problem !== undefined) return { id, why, problem, output: tail(done.output) };
@@ -164,12 +182,20 @@ function setting(name: string): string {
   return value;
 }
 
-interface Issue {
-  number: number;
+interface Written {
   body: string | null;
+  user: { type: string } | null;
+  author_association: string;
+}
+
+interface Issue extends Written {
+  number: number;
   comments: number;
   pull_request?: unknown;
 }
+
+/** Written by the job or by someone who may write to the repository: a marker of anyone else is no marker. */
+const trusted = ({ user, author_association }: Written): boolean => user?.type === "Bot" || ["OWNER", "MEMBER", "COLLABORATOR"].includes(author_association);
 
 async function github(method: string, path: string, body?: Record<string, unknown>): Promise<unknown> {
   const response = await fetch(`${setting("GITHUB_API_URL")}/repos/${setting("GITHUB_REPOSITORY")}${path}`, {
@@ -198,21 +224,21 @@ async function github(method: string, path: string, body?: Record<string, unknow
 /** The ids of the newest marker in the text; undefined with none. */
 const idsIn = (text: string | null): string | undefined => [...(text ?? "").matchAll(MARKER)].at(-1)?.[1];
 
-/** The open issue whose body carries the marker. */
+/** The open issue whose body carries the marker, opened by the job or a writer of the repository. */
 async function openIssue(): Promise<Issue | undefined> {
   for (let page = 1; ; page++) {
     const issues = (await github("GET", `/issues?state=open&per_page=100&page=${page}`)) as Issue[];
-    const found = issues.find((issue) => issue.pull_request === undefined && idsIn(issue.body) !== undefined);
+    const found = issues.find((issue) => issue.pull_request === undefined && trusted(issue) && idsIn(issue.body) !== undefined);
     if (found !== undefined || issues.length < 100) return found;
   }
 }
 
-/** The red ids of the run before: of the newest comment that carries a marker, else of the body. */
+/** The red ids of the run before: of the newest trusted comment that carries a marker, else of the body. */
 async function idsBefore(issue: Issue): Promise<string | undefined> {
   for (let page = Math.ceil(issue.comments / 100); page >= 1; page--) {
-    const comments = (await github("GET", `/issues/${issue.number}/comments?per_page=100&page=${page}`)) as Array<{ body: string | null }>;
+    const comments = (await github("GET", `/issues/${issue.number}/comments?per_page=100&page=${page}`)) as Written[];
     for (const comment of comments.reverse()) {
-      const ids = idsIn(comment.body);
+      const ids = trusted(comment) ? idsIn(comment.body) : undefined;
       if (ids !== undefined) return ids;
     }
   }
