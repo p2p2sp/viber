@@ -87,7 +87,7 @@
  *            <dir>/state.json : `before` (the repo-relative paths that differed
  *                      from HEAD at `start`: the user's own files), the
  *                      reported paths, `record` (<record-id>), the recorded
- *                      paths at `done`, the optional `understanding`, `checks` (a note per check restored),
+ *                      paths at `done`, the optional `understanding`, the optional `mockup` (`start` was handed MOCKUP), `checks` (a note per check restored),
  *                      the optional `outdated` (`{ check, reason }` per check
  *                      reported as outdated; a second `done` adds to it),
  *                      the optional `review` (`asked` or `skipped`) and
@@ -118,8 +118,9 @@
  *            and after either, a blank line between, `DISPATCH:
  *            viber:simple-coder` with the first lines of the final coder's prompt:
  *            `prompts:`, `goal:`, `findings:` (not after `SKIPPED`) and `before:`
- *            (<dir>/state.json); the caller adds `changed:`, `decisions:` and
- *            `outdated:`.
+ *            (<dir>/state.json); the caller adds `changed:`, `decisions:`,
+ *            `outdated:` and, with `findings:` on a build started with MOCKUP
+ *            (its prompts then hold the rules of the mockup), `mockup:`.
  *            The line of the review: the level `low`, the changed files, the path of the
  *            result file, its format, and the return asked for: the number of
  *            findings and how many are important. A changed file is one that

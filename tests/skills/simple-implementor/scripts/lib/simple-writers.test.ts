@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { runSimple } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-run.ts";
-import { fakeFs, fakeGit, fakeRunner, ROOT } from "../../../../fake-ports.ts";
+import { fakeFs, fakeGit, fakeRunner, ROOT, stageTimes } from "../../../../fake-ports.ts";
 
 const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
@@ -93,6 +93,7 @@ describe("runSimple writers", () => {
         "DISPATCH: viber:memory-writer | id: memory.5",
         `spec: ${PLAN}`,
         `changes: ${DIR}/memory-changes.md`,
+        `deviations: ${DIR}/deviations.md`,
         `suggest: ${DIR}/suggest.md`,
         "",
       ].join("\n"),
@@ -129,7 +130,7 @@ describe("runSimple writers", () => {
     const out = end(call("memory.6", "UPDATED", "src/CLAUDE.md").stdout);
     assert.deepEqual(git.restores, [["src/CLAUDE.md"]]);
     assert.equal(fs.readText(`${ROOT}/docs/CLAUDE.md`), "u".repeat(900));
-    assert.match(out, /\nLeft uncommitted, written by no agent of this run: docs\/CLAUDE\.md\n$/);
+    assert.match(out, /\nLeft uncommitted, written by no agent of this run: docs\/CLAUDE\.md\nBuild time: 0 s\.\n(\|.*\n)+$/);
   });
 
   it("a node a coder wrote and the stage committed, edited by the user while the writer runs, is never measured or committed", () => {
@@ -190,7 +191,7 @@ describe("runSimple writers", () => {
   it("both in one printout; rules first, then memory: WAIT, then the outcome", () => {
     const { fs, call, close } = run(bothRules);
     const out = close("src/a.ts", ["src/a.ts"]);
-    assert.match(out, /DISPATCH: viber:memory-writer \| id: memory\.5\n.*\n.*\n.*\n\nDISPATCH: viber:rules-writer \| id: rules\.6\n/);
+    assert.match(out, /DISPATCH: viber:memory-writer \| id: memory\.5\n.*\n.*\n.*\n.*\n\nDISPATCH: viber:rules-writer \| id: rules\.6\n/);
     assert.match(out, new RegExp(`id: rules\\.6\\nspec: ${PLAN}\\nchanges: ${DIR}/rules-changes\\.md\\nrules notes: ${DIR}/rules\\.md\\n$`));
     assert.equal(fs.readText(`${DIR}/rules-changes.md`), "A\tsrc/a.ts\n");
     // Changed on purpose: each writer has its own entry, completed on its return.
@@ -199,7 +200,7 @@ describe("runSimple writers", () => {
     const last = call("memory.5", "NONE").stdout;
     assert.match(last, /DISPATCH: viber:finalizer \| id: finalize\.7\n/);
     assert.equal(call("finalize.7", "DONE").stdout, `SKILL: viber:commit | id: commit.8\n${OUTCOME}\n`);
-    assert.match(call("commit.8", "DONE").stdout, /^END\n(.*\n)*- memory \| nothing to update\nStage 1 is committed: 1111111\.\nThe writers' files are not committed\.\n$/);
+    assert.match(call("commit.8", "DONE").stdout, /^END\n(.*\n)*- memory \| nothing to update\nStage 1 is committed: 1111111\.\nThe writers' files are not committed\.\nBuild time: 0 s\.\n(\|.*\n)+$/);
   });
 
   it("memory first, then rules: WAIT, then the commit of the writers' files", () => {
@@ -222,7 +223,7 @@ describe("runSimple writers", () => {
     write("src/CLAUDE.md", "m".repeat(700));
     const back = call("memory.5", "UPDATED", "src/CLAUDE.md").stdout;
     // Changed on purpose: the limit is 300 bytes, so 700 bytes of growth is 400 over.
-    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.6\n.*\n.*\n.*\ntake off: 400 bytes\n$/);
+    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.6\n.*\n.*\n.*\n.*\ntake off: 400 bytes\n$/);
     assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tlib/CLAUDE.md\nW\tsrc/CLAUDE.md\n");
     write("src/CLAUDE.md", "m".repeat(650));
     const out = end(call("memory.6", "UPDATED", "src/CLAUDE.md").stdout);
@@ -247,7 +248,7 @@ describe("runSimple writers", () => {
     // Changed on purpose: the writer's FILES named the user's file, so END names it as changed before the run too; it is still never committed.
     assert.match(
       out,
-      /\n- memory \| updated \| src\/CLAUDE\.md, lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the final test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md, src\/CLAUDE\.md\nLeft uncommitted, changed before the run too: docs\/CLAUDE\.md\n$/,
+      /\n- memory \| updated \| src\/CLAUDE\.md, lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the final test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md, src\/CLAUDE\.md\nLeft uncommitted, changed before the run too: docs\/CLAUDE\.md\nBuild time: 0 s\.\n(\|.*\n)+$/,
     );
   });
 
@@ -258,7 +259,7 @@ describe("runSimple writers", () => {
     write("lib/CLAUDE.md", "k".repeat(1100));
     const out = end(call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout);
     // Changed on purpose: a node both a coder and the writer changed is the writers' commit.
-    assert.match(out, /\n- memory \| updated \| lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the final test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md\n$/);
+    assert.match(out, /\n- memory \| updated \| lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the final test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md\nBuild time: 0 s\.\n(\|.*\n)+$/);
   });
 
   it("over the limit only through a coder's file: sent back with take off and that file as W", () => {
@@ -267,7 +268,7 @@ describe("runSimple writers", () => {
     write("lib/CLAUDE.md", "k".repeat(1600));
     const back = call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout;
     // Changed on purpose: 700 bytes of growth from the entry size is 400 over the limit of 300.
-    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.7\n.*\n.*\n.*\ntake off: 400 bytes\n$/);
+    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.7\n.*\n.*\n.*\n.*\ntake off: 400 bytes\n$/);
     assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tlib/CLAUDE.md\nW\tlib/CLAUDE.md\n");
   });
 
@@ -329,8 +330,6 @@ describe("runSimple writers", () => {
       call("commit.8", "DONE").stdout,
       [
         "END",
-        // Changed on purpose: END opens with the build time.
-        "Build time: 0 s.",
         "Stages done: 1 of 1.",
         // Changed on purpose: the sentence after the final test run.
         "The final test run is done: the test files the change touched ran and what the change broke was fixed.",
@@ -345,6 +344,8 @@ describe("runSimple writers", () => {
         `- rules | updated | ${RULE}`,
         "Stage 1 is committed: 1111111.",
         "The writers' files are committed: 2222222.",
+        // Changed on purpose: the build time and the stages' times close END.
+        ...stageTimes("1. Only | 0 s"),
         "",
       ].join("\n"),
     );
@@ -362,7 +363,7 @@ describe("runSimple writers", () => {
     git.dirtyPaths = [];
     git.head = () => "2222222bbbb";
     const end = call("commit.7", "DONE").stdout.trimEnd().split("\n");
-    assert.deepEqual(end.slice(-3), ["The writers' files are committed: 2222222.", "The branch feature/thing is ready for a pull request. Run:", "/viber:pr-create #7"]);
+    assert.deepEqual(end.slice(-7), ["The writers' files are committed: 2222222.", ...stageTimes("1. Only | 0 s"), "The branch feature/thing is ready for a pull request. Run:", "/viber:pr-create #7"]);
   });
 });
 

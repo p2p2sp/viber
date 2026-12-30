@@ -40,4 +40,15 @@ describe("the lock of a run", () => {
     left(60_000);
     assert.equal(takeLock(lock, 0), true);
   });
+
+  it("is taken over although a killed waiter left its take behind, once that take is stale", () => {
+    left(0, 2 ** 30);
+    fs.mkdirSync(`${lock}.take`);
+    assert.equal(takeLock(lock, 0), false);
+    assert.equal(fs.existsSync(`${lock}.take`), true);
+    const old = new Date(Date.now() - 60_000);
+    fs.utimesSync(`${lock}.take`, old, old);
+    assert.equal(takeLock(lock, 2000), true);
+    assert.equal(fs.existsSync(`${lock}.take`), false);
+  });
 });

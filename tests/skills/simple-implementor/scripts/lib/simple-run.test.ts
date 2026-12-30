@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { mockupOf, mockupPaths, runSimple } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-run.ts";
 import { reviewFindings } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-review.ts";
-import { fakeFs, fakeGit, ROOT, type FakeFs, type FakeGit } from "../../../../fake-ports.ts";
+import { fakeFs, fakeGit, ROOT, stageTimes, type FakeFs, type FakeGit } from "../../../../fake-ports.ts";
 
 const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
@@ -83,7 +83,7 @@ describe("runSimple, the pull request hint at the end", () => {
 
   it("a run closed in full on a branch of a type: the two lines last, after the commit and uncommitted lines, the bare command with no issue", () => {
     const end = ending();
-    assert.deepEqual(end.slice(-3), ["The writers' files are not committed.", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
+    assert.deepEqual(end.slice(-7), ["The writers' files are not committed.", ...stageTimes("1. First | 0 s"), SENTENCE("feature/12-thing"), "/viber:pr-create"]);
   });
 
   it("an uncommitted file does not hold the hint back, and the hint stays after the Left uncommitted line", () => {
@@ -156,7 +156,7 @@ describe("runSimple, the pull request hint at the end", () => {
   it("no branching group, a detached HEAD, a branch of no type: no line of the hint", () => {
     for (const opts of [{ yaml: null }, { yaml: "build:\n  qa: true\n" }, { branch: null }, { branch: "main" }, { branch: "chore/x" }]) {
       const end = ending(opts);
-      assert.equal(end.at(-1), "The writers' files are not committed.");
+      assert.deepEqual(end.slice(-5), ["The writers' files are not committed.", ...stageTimes("1. First | 0 s")]);
       assert.ok(!end.some((line) => line.includes("pr-create") || line.includes("is ready for a pull request")));
     }
   });
@@ -214,7 +214,8 @@ describe("runSimple, the lists of the final test run", () => {
     assert.deepEqual(end.slice(at + 1, at + 2), SENTENCES);
     assert.ok(outcome.includes(`## Notes\n\n${NOTES.join("\n")}\n`));
     // Changed on purpose: failures judged leave no phase, so END names no intent command.
-    assert.equal(end.at(-1), "The writers' files are not committed.");
+    assert.equal(end.at(-5), "The writers' files are not committed.");
+    assert.equal(end.at(-4), "Build time: 0 s.");
   });
 
   it("both tries of the step: the failures of both, the other lists of the last report", () => {
@@ -499,14 +500,14 @@ describe("runSimple", () => {
       call("commit.7", "DONE").stdout,
       [
         "END",
-        // Changed on purpose: END opens with the build time.
-        "Build time: 0 s.",
         "Stages done: 2 of 2.",
         // Changed on purpose: the sentence after the final test run, and the one after the fix of the findings.
         "The final test run is done: the test files the change touched ran and what the change broke was fixed.",
         `Review findings: 5, important: 2. Review file: ${REVIEW}`,
         "The important findings were fixed, and the final test run ran once more.",
         "The writers' files are committed: 4444444.",
+        // Changed on purpose: the build time and the stages' times close END.
+        ...stageTimes("1. First | 0 s", "2. Second | 0 s"),
         "",
       ].join("\n"),
     );
@@ -552,6 +553,31 @@ describe("runSimple", () => {
   });
 
   // Changed on purpose: a step that did not finish stops no run: its outcome is written and committed, END names the intent run that goes on.
+  it("each stage is timed from its first coder to its close, a second try and its commit counted in, a stage never sent has no time", () => {
+    const fs = fakeFs({ [PLAN]: "## 1. First\n\n## 2. Second\n\n## 3. Third\n" });
+    const git = fakeGit([]);
+    let seconds = 0;
+    const call = (after: number, ...args: string[]) => {
+      seconds += after;
+      return runSimple([PLAN, "s1", ...args], ROOT, { fs, git, tree: { root: () => ROOT, files: () => [] }, now: () => new Date(Date.UTC(2026, 0, 1) + seconds * 1000) }).stdout;
+    };
+    call(0, "start", "r1");
+    git.dirtyPaths.push("src/a.ts");
+    assert.equal(call(60, "stage1.1", "DONE", "src/a.ts"), "SKILL: viber:commit | id: commit.2\nsrc/a.ts\n");
+    made(git, ["src/a.ts"], "1111111aaaa");
+    call(5, "commit.2", "DONE");
+    call(30, "stage2.3", "LOST");
+    const end = toEnd((...args) => ({ stdout: call(0, ...args) }), call(40, "stage2.4", "LOST")).split("\n");
+    const state = JSON.parse(fs.readText(`${ROOT}/.temp/viber/s1/simple/state.json`) ?? "{}");
+    assert.deepEqual(state.times, [
+      { started: "2026-01-01T00:00:00.000Z", ended: "2026-01-01T00:01:05.000Z" },
+      { started: "2026-01-01T00:01:05.000Z", ended: "2026-01-01T00:02:15.000Z" },
+    ]);
+    // The outcome's directory is named by the local time of the clock: the command is read by its opening alone.
+    assert.deepEqual(end.slice(-9, -2), ["Build time: 2 min 15 s.", "| Stage | Time |", "| --- | --- |", "| 1. First | 1 min 5 s |", "| 2. Second | 1 min 10 s |", "| 3. Third | - |", "The build did not finish. To go on from its outcome, run:"]);
+    assert.match(end.at(-2) ?? "", /^\/viber:intent docs\/specs\/.*_first\/P1\/outcome\.md$/);
+  });
+
   it("LOST: the same block once more under a new id; a second one writes the outcome and ends on the intent command", () => {
     const { fs, call } = run();
     call("start", "r1");
@@ -568,7 +594,7 @@ describe("runSimple", () => {
     assert.equal(
       toEnd(call, out),
       // Changed on purpose: END opens with the build time.
-      `END\nBuild time: 0 s.\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\nStages done: 0 of 2.\nThe writers' files are not committed.\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
+      `END\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\nStages done: 0 of 2.\nThe writers' files are not committed.\n${stageTimes("1. First | 0 s", "2. Second | -").join("\n")}\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
     );
   });
 
@@ -741,8 +767,6 @@ describe("runSimple", () => {
       toEnd(call, call("memory.8", "NONE").stdout),
       [
         "END",
-        // Changed on purpose: END opens with the build time.
-        "Build time: 0 s.",
         "Stages done: 2 of 2.",
         // Changed on purpose: the final test run's sentence and its commit line.
         "The final test run is done: the test files the change touched ran and what the change broke was fixed.",
@@ -758,6 +782,8 @@ describe("runSimple", () => {
         "Left uncommitted, changed before the run too: mine.ts",
         // Changed on purpose: a file no agent of the run wrote is named apart, never committed.
         "Left uncommitted, written by no agent of this run: stray.log",
+        // Changed on purpose: the build time and the stages' times close END.
+        ...stageTimes("1. First | 0 s", "2. Second | 0 s"),
         "",
       ].join("\n"),
     );
@@ -773,7 +799,7 @@ describe("runSimple", () => {
     git.dirtyPaths.push("src/a.ts");
     assert.equal(call("fix.5", "DONE", "src/a.ts").stdout, "SKILL: viber:commit | id: commit.6\nsrc/a.ts\n");
     made(git, ["src/a.ts"], "3333333cccc");
-    assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The important findings were fixed, and the final test run ran once more\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\n$/);
+    assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The important findings were fixed, and the final test run ran once more\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\nBuild time: 0 s\.\n(\|.*\n)+$/);
   });
 
   // Changed on purpose: a final test run that returned no DONE twice no longer ends the run: its reason is noted and goes to the supplementary phase.
@@ -795,7 +821,7 @@ describe("runSimple", () => {
     assert.equal(fs.readText(`${ROOT}/${PHASES}`), `### P1 - Outcome: 2026-11-28-15-04-05_first/P1 (built)\n${left(2, "test | The final test run did not finish after a second try. a.test.ts fails: ``` boom | from P1")}`);
     assert.equal(
       end,
-      `END\nBuild time: 0 s.\nStages done: 1 of 1.\nThe final test run did not finish after a second try.\na.test.ts fails:\n\`\`\`\nboom\nReview findings: 0, important: 0. Review file: ${REVIEW}\nNo finding needed a fix.\nThe fixes of the final test run are committed: 3333333.\nThe writers' files are not committed.\n${LEFT_LINE}\n/viber:intent ${OUTCOME}\n`,
+      `END\nStages done: 1 of 1.\nThe final test run did not finish after a second try.\na.test.ts fails:\n\`\`\`\nboom\nReview findings: 0, important: 0. Review file: ${REVIEW}\nNo finding needed a fix.\nThe fixes of the final test run are committed: 3333333.\nThe writers' files are not committed.\n${stageTimes("1. First | 0 s").join("\n")}\n${LEFT_LINE}\n/viber:intent ${OUTCOME}\n`,
     );
   });
 
@@ -815,7 +841,7 @@ describe("runSimple", () => {
     assert.equal(
       toEnd(call, call("commit.5", "DONE").stdout),
       // Changed on purpose: END opens with the build time.
-      `END\nBuild time: 0 s.\nStage 2 did not finish after a second try.\nNo reason was written.\nStages done: 1 of 2.\nStage 1 is committed: 1111111.\nThe step that did not finish is committed: 2222222.\nThe writers' files are not committed.\nLeft uncommitted, written by no agent of this run: stray.log\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
+      `END\nStage 2 did not finish after a second try.\nNo reason was written.\nStages done: 1 of 2.\nStage 1 is committed: 1111111.\nThe step that did not finish is committed: 2222222.\nThe writers' files are not committed.\nLeft uncommitted, written by no agent of this run: stray.log\n${stageTimes("1. First | 0 s", "2. Second | 0 s").join("\n")}\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
     );
   });
 

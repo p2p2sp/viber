@@ -60,6 +60,6 @@ export interface GitWrite {
   stage(root: string, paths: string[]): number;
   /** Stages every change: modified, new (ignored ones left out) and deleted; with path only those at and below it. */
   stageAll(root: string, path: string | null): number;
-  /** Commits the index: all of it (paths null), or only the index entries at and below the paths, a path absent from the index as its deletion. The second goes through a private index, so whatever else is staged stays staged, out of the commit. Not 0 when there is nothing to commit or a hook refuses; HEAD and the index are then as they were. quiet: no summary of the commit. */
+  /** Commits the index: all of it (paths null), or only the index entries at and below the paths, a path absent from the index as its deletion. The second goes through a private index, so whatever else is staged stays staged, out of the commit. Not 0 when there is nothing to commit, a hook refuses or paths are named during a merge; HEAD and the index are then as they were. quiet: no summary of the commit. */
   commit(root: string, message: string, paths: string[] | null, quiet: boolean): number;
 }

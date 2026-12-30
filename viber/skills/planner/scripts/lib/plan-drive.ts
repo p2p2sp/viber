@@ -89,6 +89,8 @@ export interface Drive {
   counted: boolean;
   /** The splits since the last `PASS` of one. */
   splits: number;
+  /** The lines of the last split, for a writer that replaces the one fixing it. Absent: no split yet. */
+  cut?: string[];
   over: string[];
   reviews: number;
   failures: number;
@@ -357,7 +359,8 @@ function split(ctx: Ctx): void {
   // An answer the writer has not seen yet goes along: the split overtakes the round it waited for.
   const { answers } = state.round;
   state.round = { fix: [], answers: [] };
-  write(ctx, "head", [...under("answers", answers), ...under("split", [...state.over, ...lines])]);
+  state.cut = [...state.over, ...lines];
+  write(ctx, "head", [...under("answers", answers), ...under("split", state.cut)]);
 }
 
 /** The writer moved part of the plan to a later phase: made whole, or sent back. */
@@ -434,8 +437,12 @@ function answered(ctx: Ctx, given: string[]): void {
     return writeRound(ctx);
   }
   if (asking.kind === "adr") {
-    const dropped = pairs.filter(([, answer]) => answer !== "Save").map(([item]) => item.replace(/^(ADR|CHANGE): /, "").split(" | ")[0]);
+    const [save, drop] = ADR_OPTIONS.map(([label]) => label);
+    const dropped = pairs.filter(([, answer]) => answer === drop).map(([item]) => item.replace(/^(ADR|CHANGE): /, "").split(" | ")[0]);
     if (dropped.length > 0 && state.adr !== null) ctx.call("drop", state.adr.dir, ...dropped);
+    // Words that pick neither option rule on nothing: asked again, as for the size.
+    const unruled = pairs.filter(([, answer]) => answer !== save && answer !== drop).map(([item]) => item);
+    if (unruled.length > 0) return ask(ctx, "adr", unruled);
     state.ruled = true;
     return goOn(ctx);
   }
@@ -446,9 +453,13 @@ function answered(ctx: Ctx, given: string[]): void {
     // A plan of many tasks is asked about after its tasks, the maps before them.
     return state.over.some((line) => line.startsWith("LARGE:")) ? enterPlanMode(ctx) : staged(ctx);
   }
-  if (first !== FAILED_OPTIONS[0][0]) return stop(ctx, `The plan stays unapproved: ${state.plan}`);
+  if (first === FAILED_OPTIONS[1][0] || first === DISMISSED) return stop(ctx, `The plan stays unapproved: ${state.plan}`);
   state.extra = true;
-  write(ctx, "tasks", [`review: ${state.review}`]);
+  if (first === FAILED_OPTIONS[0][0]) return write(ctx, "tasks", [`review: ${state.review}`]);
+  // Words of the user's own say how to fix it: a decision the record keeps, so the reviewer reads it too.
+  record(ctx, first);
+  state.answered = true;
+  write(ctx, "tasks", [`review: ${state.review}`, ...under("fix", [first])]);
 }
 
 /** The line a return must hold, by its agent. */
@@ -462,7 +473,7 @@ function agentBack(ctx: Ctx, id: string, lines: string[]): void {
   if (!lines.some((line) => DUE[sent.agent].test(line))) {
     if (sent.again) return stop(ctx, `${sent.agent} returned no result twice.`);
     // A writer that took no message is replaced by one that knows only what it is handed.
-    const whole = sent.message ? [...linesOf(ctx, state.mode), ...sent.lines] : sent.lines;
+    const whole = sent.message ? [...linesOf(ctx, state.mode), ...sent.lines, ...(state.stage === "split" ? under("split", state.cut ?? []) : [])] : sent.lines;
     if (sent.message) state.messages = 0;
     return dispatch(ctx, name, sent.agent, whole, false, !sent.message);
   }

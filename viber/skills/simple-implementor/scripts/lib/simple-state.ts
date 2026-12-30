@@ -129,6 +129,8 @@ export interface State {
   end: string[];
   /** The time of `start`, ISO 8601. */
   started?: string;
+  /** The times of the stages, by their index: `started` when its first coder was sent, `ended` once the stage was closed, its second try and its commit included, both ISO 8601. Absent: a state saved by an earlier version. */
+  times?: { started: string; ended?: string }[];
   /** The session id keying the record of written files (`${CLAUDE_SESSION_ID}`). Absent in a state of an older version: no record. */
   record?: string;
 }

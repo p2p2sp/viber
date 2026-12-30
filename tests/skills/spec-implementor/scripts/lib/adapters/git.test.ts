@@ -9,7 +9,7 @@ import fs from "node:fs";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { gitCommand } from "../../../../../../viber/skills/spec-implementor/scripts/lib/adapters/git.ts";
 import { lostLines } from "../../../../../../viber/skills/spec-implementor/scripts/lib/build-tasks.ts";
-import { commitAll, removeDir, tempDir, writeFiles } from "../../../../../temp-repo.ts";
+import { commitAll, git, removeDir, tempDir, writeFiles } from "../../../../../temp-repo.ts";
 
 describe("diff", () => {
   let dir = "";
@@ -71,6 +71,14 @@ describe("a deletion already staged", () => {
     assert.equal(git("status", "--porcelain"), " M other.ts\n");
   });
 
+  it("another file the user staged stays staged and out of the commit", () => {
+    writeFiles(dir, { "old.ts": "a: 2,\n", "other.ts": "y\n" });
+    git("add", "other.ts");
+    assert.equal(gitCommand.commit(dir, "named", ["old.ts"]).kind, "done");
+    assert.equal(git("show", "--name-only", "--format=", "HEAD"), "old.ts\n");
+    assert.equal(git("status", "--porcelain"), "M  other.ts\n");
+  });
+
   it("does not bring in a path nothing holds", () => {
     assert.deepEqual(gitCommand.commit(dir, "none", ["gone.ts"]), { kind: "none" });
   });
@@ -94,4 +102,48 @@ describe("log", () => {
       assert.match(gitCommand.log(dir, base) ?? "", /^[0-9a-f]+ x$/);
     });
   }
+});
+
+describe("the state of the work tree", () => {
+  let dir = "";
+  beforeEach(() => {
+    dir = tempDir(true);
+    writeFiles(dir, { "a.ts": "a\n", "b.ts": "b\n", "old.ts": "one\ntwo\nthree\n" });
+    commitAll(dir);
+  });
+  afterEach(() => removeDir(dir));
+  const text = (path: string): string => fs.readFileSync(`${dir}/${path}`, "utf-8");
+
+  it("restore of no path changes nothing", () => {
+    writeFiles(dir, { "a.ts": "mine\n", "new.ts": "new\n" });
+    assert.equal(gitCommand.restore(dir, []), true);
+    assert.equal(text("a.ts"), "mine\n");
+    assert.equal(text("new.ts"), "new\n");
+  });
+
+  it("restore takes a named file back to HEAD and removes a named new one, the others stay", () => {
+    writeFiles(dir, { "a.ts": "mine\n", "b.ts": "mine\n", "new.ts": "new\n", "kept.ts": "new\n" });
+    assert.equal(gitCommand.restore(dir, ["a.ts", "new.ts"]), true);
+    assert.equal(text("a.ts"), "a\n");
+    assert.equal(fs.existsSync(`${dir}/new.ts`), false);
+    assert.equal(text("b.ts"), "mine\n");
+    assert.equal(text("kept.ts"), "new\n");
+  });
+
+  it("dirty names both paths of a staged rename, each file of a new directory and a non-ASCII name as it is", () => {
+    git(dir, "mv", "old.ts", "moved.ts");
+    writeFiles(dir, { "sub/x.ts": "x\n", "sub/żółw.ts": "x\n" });
+    assert.deepEqual(gitCommand.dirty(dir, ["."]).sort(), ["moved.ts", "old.ts", "sub/x.ts", "sub/żółw.ts"].sort());
+    assert.deepEqual(gitCommand.dirty(dir, ["sub/x.ts"]), ["sub/x.ts"]);
+    assert.deepEqual(gitCommand.dirty(dir, []), []);
+  });
+
+  it("changes gives a rename one line with both paths and the file after it its own", () => {
+    const base = gitCommand.head(dir) ?? "";
+    git(dir, "config", "diff.renames", "true");
+    git(dir, "mv", "old.ts", "moved.ts");
+    writeFiles(dir, { "z.ts": "z\n" });
+    commitAll(dir);
+    assert.equal(gitCommand.changes(dir, base), "R100\told.ts\tmoved.ts\nA\tz.ts");
+  });
 });

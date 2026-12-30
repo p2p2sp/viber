@@ -45,6 +45,15 @@ test("a type lacking base, name or target is skipped: no match when it is the on
   for (const [, incomplete] of lacking) assert.equal(matchType([incomplete], "x/1"), null);
 });
 
+test("a type holding a key empty is incomplete", () => {
+  const complete = type("feature", "feature/{slug}", "develop");
+  for (const key of ["base", "target"]) {
+    const unfinished = { ...type("ui", "feature/ui-{slug}", "develop"), [key]: "" };
+    assert.equal(matchType([complete, unfinished], "feature/ui-button"), complete, key);
+    assert.equal(matchType([unfinished], "feature/ui-button"), null, key);
+  }
+});
+
 test("an incomplete type with the longer prefix gives way to a complete one with the shorter prefix", () => {
   const complete = type("feature", "feature/{slug}", "develop");
   const incomplete = { type: "sub", name: "feature/ui/{slug}", target: "ui" };

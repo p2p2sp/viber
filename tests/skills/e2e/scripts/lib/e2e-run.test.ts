@@ -1,11 +1,12 @@
 /*
  * Characterization of the config read of e2e-run.ts: `find` with no argument
  * looks for the newest qa.e2e.md under the `build.specifications` of
- * <root>/.claude/viber.yml.
+ * <root>/.claude/viber.yml. And what `next` records for the return of a writer.
  */
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import fs from "node:fs";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { removeDir, runEntry, tempDir, writeFiles } from "../../../../temp-repo.ts";
 
 const ENTRY = "viber/skills/e2e/scripts/e2e.ts";
@@ -52,5 +53,54 @@ describe("e2e find", () => {
     assert.equal(runEntry(ENTRY, ["find"], dir)[0], `HANDOFF=${slashed(dir)}/${second}`);
     writeFiles(dir, { [third]: "# QA\n" });
     assert.equal(runEntry(ENTRY, ["find"], dir)[0], `HANDOFF=${slashed(dir)}/${third}`);
+  });
+});
+
+describe("e2e next", () => {
+  const WORK = ".temp/viber/r1/e2e";
+  const SPEC = "e2e/qa-1-login.spec.ts";
+  const HANDOFF = "# QA\n\n## UI scenarios\n\n### QA-1 Login\n- Covers: R1\n";
+  beforeEach(() => {
+    dir = tempDir(true);
+    const state = { root: slashed(dir), handoff: `${slashed(dir)}/qa.e2e.md`, specDir: "e2e", baseUrl: "http://localhost:1", accounts: "none", current: "QA-1", spec: SPEC, tries: 0, handled: [], failed: {} };
+    writeFiles(dir, { "qa.e2e.md": HANDOFF, [SPEC]: "spec\n", [`${WORK}/state.json`]: JSON.stringify(state) });
+  });
+
+  const next = (word: string): string[] => runEntry(ENTRY, ["next", "r1", "QA-1", word], dir);
+  const text = (path: string): string => fs.readFileSync(`${dir}/${path}`, "utf-8");
+  /** The result of a run of the spec, `seconds` after the spec was written. */
+  const ran = (result: string, seconds: number): void => {
+    writeFiles(dir, { [`${WORK}/QA-1.result`]: result });
+    const at = fs.statSync(`${dir}/${SPEC}`).mtimeMs / 1000 + seconds;
+    fs.utimesSync(`${dir}/${WORK}/QA-1.result`, at, at);
+  };
+
+  it("records a PASS that has a green run of the spec as it is", () => {
+    ran("green", 1);
+    assert.deepEqual(next("PASS"), ["END", `QA-1 | file | ${SPEC}`, "counts: 1 file, 0 blocked, 0 pending"]);
+    assert.equal(text("qa.e2e.md"), `${HANDOFF}\n## Automation\n- QA-1: file ${SPEC}\n`);
+    assert.ok(fs.existsSync(`${dir}/${SPEC}`));
+  });
+
+  for (const [what, prepare] of [
+    ["no run", () => {}],
+    ["a red run", () => ran("red", 1)],
+    ["a green run of an older spec", () => ran("green", -10)],
+  ] as Array<[string, () => void]>) {
+    it(`a PASS with ${what} is sent again once, then left pending without its spec`, () => {
+      prepare();
+      assert.deepEqual(next("PASS"), [`DISPATCH: QA-1 | brief: ${slashed(dir)}/${WORK}/QA-1.md`]);
+      assert.match(text(`${WORK}/QA-1.reason`), /without a green run/);
+      assert.deepEqual(next("PASS"), ["END", "QA-1 | pending | failed: PASS returned without a green run of the spec as it stands", "counts: 0 file, 0 blocked, 1 pending"]);
+      assert.equal(fs.existsSync(`${dir}/${SPEC}`), false);
+      assert.equal(text("qa.e2e.md"), HANDOFF);
+    });
+  }
+
+  it("records a BLOCKED with its reason and removes the spec", () => {
+    writeFiles(dir, { [`${WORK}/QA-1.reason`]: "\nneeds a mailbox\n" });
+    assert.deepEqual(next("BLOCKED"), ["END", "QA-1 | blocked | needs a mailbox", "counts: 0 file, 1 blocked, 0 pending"]);
+    assert.equal(fs.existsSync(`${dir}/${SPEC}`), false);
+    assert.match(text("qa.e2e.md"), /^- QA-1: blocked - needs a mailbox$/m);
   });
 });

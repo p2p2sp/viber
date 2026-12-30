@@ -7,7 +7,7 @@
 import { addedFiles, fileEntries, globRegex, isIntegration, modelOf, ownedFiles, sharedFiles } from "../../../planner/scripts/lib/plan-order.ts";
 import { specSections, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
-import { isAbsolutePath } from "../../../../scripts/lib/session-record.ts";
+import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { failedIn, standsIn } from "./build-proof.ts";
 import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, runOf, under, type Ctx, type OwnTree } from "./build-state.ts";
@@ -149,7 +149,7 @@ const unquoted = (raw: string): string => raw.trim().replace(/^[`'"]+|[`'"]+$/g,
 /** One entry of a `FILES:` value as a repo-relative path, when it lies in the repository. */
 function reportedPath(ctx: Pick<OwnTree, "root">, raw: string): string {
   const path = unquoted(raw).replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/$/, "");
-  return path.startsWith(`${ctx.root}/`) ? path.slice(ctx.root.length + 1) : path;
+  return relativeTo(ctx.root, path) ?? path;
 }
 
 /** The paths of a `FILES:` value as repo-relative ones; `bad` holds, as written, each that is no file of the repository (a directory included) or lies under .temp/. */
@@ -288,6 +288,9 @@ function sendCoder(ctx: Ctx, task: Task): void {
   const run = runOf(ctx, task.num);
   const model = run.seq === 0 ? task.fields.get("Model")?.value || modelOf(task) : "opus";
   run.state = "coder";
+  // Timed from its first coder to the commit or the hold: a fix round goes on with the same start.
+  run.started ??= ctx.now().toISOString();
+  delete run.ended;
   run.seq++;
   run.open = `T${task.num}.coder.${run.seq}`;
   // A log of an earlier dispatch says nothing of the tree this coder leaves.
@@ -333,6 +336,7 @@ function sendReviewer(ctx: Ctx, task: Task): void {
 function hold(ctx: Ctx, task: Task, why: string, standing: string): void {
   const run = runOf(ctx, task.num);
   run.state = "held";
+  run.ended = ctx.now().toISOString();
   run.open = null;
   run.why = why;
   run.notes.push(`- held | ${why}`, ...standing.split("\n").filter((line) => line.trim() !== ""));
@@ -390,6 +394,7 @@ function commitTask(ctx: Ctx, task: Task, mark: string): void {
   const paths = taskPaths(ctx, task);
   const changed = ctx.git.dirty(ctx.root, paths).length > 0;
   run.state = "done";
+  run.ended = ctx.now().toISOString();
   run.open = null;
   run.why = [changed ? "" : "no-change", mark].filter((part) => part !== "").join(", ");
   if (changed) commitDone(ctx, task, paths);

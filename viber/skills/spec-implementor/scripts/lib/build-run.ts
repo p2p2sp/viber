@@ -16,7 +16,7 @@ import { BaseUnreadable, closeEvent, closeStep } from "./build-close.ts";
 import { beginRecord, readRecord } from "./build-record.ts";
 import { cutTask, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
-import { buildTimeLine, commitRun, freshClose, freshTask, inRepo, leftOf, mockupRel, phasesRel, rel, runKey, runOf, runLabel, save, under, type Ctx, type State } from "./build-state.ts";
+import { commitRun, freshClose, freshTask, inRepo, leftOf, mockupRel, phasesRel, rel, runKey, runOf, runLabel, save, under, type Ctx, type State } from "./build-state.ts";
 import { dispatchReady, finishCommits, taskEvent, tasksInFlight } from "./build-tasks.ts";
 import type { Fs, Gh, Git, Runner } from "./ports.ts";
 
@@ -235,6 +235,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       adr: recordTargets(head),
       out: [],
       files: () => (listed ??= tree.files(root)),
+      now,
       fs,
       git,
       gh,
@@ -257,11 +258,8 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       before = before.filter((line) => !finished.some((num) => new RegExp(`^\\S+ \\| T${num} - `).test(line)));
     }
 
-    const wasEnd = ctx.state.close.step === "end";
     dispatchReady(ctx);
     if (ctx.out.length === 0 && !tasksInFlight(ctx)) closeStep(ctx);
-    // Timed once, as the run ends: a later call on a run kept outside the repository prints the same lines.
-    if (!wasEnd && ctx.state.close.step === "end") ctx.state.close.end.unshift(...buildTimeLine(ctx.state.started, now()));
 
     givePrompts(ctx.out, `${root}/.temp/viber/${name}/prompts`, root, fs);
 

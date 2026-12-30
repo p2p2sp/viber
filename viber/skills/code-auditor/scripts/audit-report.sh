@@ -51,12 +51,13 @@ for lens in "$@"; do
     printf 'MISSING=%s\n' "$lens"
     continue
   fi
+  # A part with no final newline still ends its last line.
   {
-    printf '\n'
-    cat "$part" || exit 1
-    # A part with no final newline still ends its last line.
-    [ -z "$(tail -c 1 "$part")" ] || printf '\n'
-  } >> "$report" 2>/dev/null || fail "cannot write $report"
+    printf '\n' && cat "$part" && { [ -z "$(tail -c 1 "$part")" ] || printf '\n'; }
+  } >> "$report" 2>/dev/null || {
+    rm -f "$report"
+    fail "cannot write $report from $part"
+  }
 done
 
 printf 'REPORT=%s\n' "$report"

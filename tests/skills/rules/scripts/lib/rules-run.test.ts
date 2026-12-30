@@ -459,3 +459,27 @@ test("with the root among the targets a rule goes to the innermost target holdin
   rules("prepare", "r1", "update", ".", "src");
   assert.deepEqual([1, 2].map((k) => briefOf(k, "rule")), [[`${dir}/.claude/rules/viber/lib.md`], [`${dir}/.claude/rules/viber/src.md`]]);
 });
+
+test("a rewrite is refused while a rule it would delete has uncommitted changes, and every file stays", () => {
+  const [edited, untracked] = [RULE, ".claude/rules/viber/b.md"];
+  writeFiles(dir, { [edited]: ruleText(LINES) });
+  commitAll(dir);
+  writeFiles(dir, { [edited]: ruleText(["Mine."]), [untracked]: ruleText(["Mine too."]) });
+  assert.deepEqual(rules("prepare", "r1", "rewrite"), [edited, untracked].map((path) => `REFUSED: ${path} has uncommitted changes`));
+  assert.equal(text(edited), ruleText(["Mine."]));
+  assert.equal(text(untracked), ruleText(["Mine too."]));
+});
+
+test("a rule matching no file is deleted when it is committed, kept and named when it is not", () => {
+  const [committed, untracked] = [".claude/rules/viber/dead.md", ".claude/rules/viber/dead-mine.md"];
+  const dead = `---\npaths:\n  - "gone/**"\n---\n- Keep it.\n`;
+  writeFiles(dir, { [committed]: dead });
+  commitAll(dir);
+  writeFiles(dir, { [untracked]: dead });
+  rules("prepare", "r1", "update");
+  assert.equal(fs.existsSync(`${dir}/${committed}`), false);
+  assert.equal(text(untracked), dead);
+  const report = rules("report", "r1").join("\n");
+  assert.ok(report.includes(`deleted: ${committed}`), report);
+  assert.ok(report.includes(`kept, uncommitted: ${untracked}`), report);
+});

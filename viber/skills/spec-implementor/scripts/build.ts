@@ -129,6 +129,8 @@
  *                      from HEAD then), each task's state (todo, coder,
  *                      review, done, held, skipped) and counters, the close
  *                      step, `started` (the time of the last `start`), the
+ *                      optional `started` and `ended` of a task (the time its
+ *                      first coder was sent and that of its commit or hold), the
  *                      optional `proven` of a task (see `proof` below), the
  *                      optional `close.problems` and `close.phase` (see `phase` below), the
  *                      optional `close.tidy` (see `end` below), the
@@ -302,9 +304,7 @@
  *              <one line: the arguments of the skill, verbatim>
  *            or the single line `WAIT` (agents are in flight, nothing to
  *            send), or `END` followed by the summary lines, plain sentences
- *            the skill writes in the conversation's language: first `Build
- *            time: [<h> h ][<m> min ]<s> s.`, from the last `start` (none
- *            from a state saved before that field), then `Tasks:
+ *            the skill writes in the conversation's language: first `Tasks:
  *            <total>. With problems: <held and skipped>.`, `The tests fail.`
  *            on FAIL, `The test result could not be read.` on UNKNOWN,
  *            `The user stopped the tests.` on STOPPED,
@@ -339,7 +339,15 @@
  *            <kind>, ...`, a line `- <kind> | <detail>` each and `Recommended:
  *            build the supplementary phase P<n> - <title>, which fixes these.`,
  *            or `None of these needs a phase of its own.` with only `Nit` and
- *            `pre_existing` ones, `Outcome: <spec dir>/outcome.md`, and last `/viber:intent <spec
+ *            `pre_existing` ones, `Outcome: <spec dir>/outcome.md`, `Build
+ *            time: [<h> h ][<m> min ]<s> s.`, from the last `start` (none
+ *            from a state saved before that field), the table of the tasks'
+ *            times, one row a task in plan order: `| Task | Time |`, `| ---
+ *            | --- |`, `| T<n> - <title> | [<h> h ][<m> min ]<s> s |` (each
+ *            `|` of the title as `\|`), from the first coder of the task to
+ *            its commit or its hold, its reviews and fix rounds included,
+ *            `-` for a task never sent (no table from a state that holds no
+ *            such time), and last `/viber:intent <spec
  *            dir>/outcome.md`, when a phase heading without ` (built)` is left,
  *            the supplementary phase included, or a task is held or skipped:
  *            the next intent run goes on from the outcome,
@@ -353,7 +361,7 @@
  *            A run with no held or skipped task and no phase left, on a git
  *            branch matching a type of the `branching:` group of
  *            .claude/viber.yml (by the prefix rule of `pr-create`, lib/
- *            build-hint.ts), ends instead on two lines after `Outcome:`: `The
+ *            build-hint.ts), ends instead on two lines after the table: `The
  *            branch <name> is ready for a pull request. Run:` and `/viber:pr-create`
  *            with the run's issue (`#<n>`, or its link as it is) when the
  *            plan's `Issue:` line holds one. No group, a detached HEAD, a

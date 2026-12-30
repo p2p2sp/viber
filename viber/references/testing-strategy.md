@@ -5,7 +5,7 @@
 - Outside world: whatever leaves the test process or is not deterministic: a database, the network, the file system, the clock, randomness, a subprocess. Foreign: the part of it this repository does not control, such as a third-party API.
 - Unit: one function or class through its public interface, never the outside world. The base and the most numerous: every decision in the logic is proven here.
 - Composite: several units assembled and called through their public entry, in memory, every reach to the outside world replaced by a mock. Only for what no unit test shows: the wiring between units, the flow across them, error mapping.
-- Integration: the code against the real dependencies this repository controls. It proves only that the code works with the real dependency, never a behaviour: unit and composite tests prove behaviour. Slow as well, so the fewest. Before writing or editing one, read `integration-tests.md` beside this file.
+- Integration: the code against the real dependencies this repository controls. It proves only that the code works with the real dependency, never a behaviour: unit and composite tests prove behaviour. Slow as well, so the fewest. Before writing or editing one, read `{{plugin}}/references/integration-tests.md`.
 - End-to-end: never write one.
 
 ## Layer choice
@@ -19,7 +19,7 @@
 - An edge case earns a test only where it flips a decision's outcome.
 - A bug fix earns one test that fails without the fix.
 - Never test what the compiler, type checker or linter rejects, framework or library behaviour, a constant, a default, a name, the shape of data, or what a user interface renders.
-- One regression, one test: variants of one input go in the framework's parameterised form, in unit and composite tests only. An integration test is never parameterised (`integration-tests.md`).
+- One regression, one test: variants of one input go in the framework's parameterised form, in unit and composite tests only. An integration test is never parameterised (`{{plugin}}/references/integration-tests.md`).
 
 ## Tests worth keeping
 

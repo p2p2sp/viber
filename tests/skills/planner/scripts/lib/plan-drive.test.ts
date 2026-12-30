@@ -160,6 +160,18 @@ describe("staged decision records", () => {
     assert.match(run.next(run.idOf("ask"), "Drop"), /^DISPATCH: viber:plan-writer/);
     assert.equal(run.files.has(`${DIR}/adr/1-a.md`), false);
   });
+
+  it("are asked about again on words that pick neither option, nothing removed", () => {
+    const run = planning();
+    run.writer(HEAD + DECISIONS);
+    run.files.set(`${DIR}/adr/1-a.md`, RECORD);
+    const adr = run.idOf("adr");
+    run.maps();
+    run.next(adr, "ADR: 1");
+    assert.match(run.next(run.idOf("ask"), "save it under another name"), /^ASK \| id: ask\.\d+\nheader: ADR\n/);
+    assert.equal(run.files.has(`${DIR}/adr/1-a.md`), true);
+    assert.match(run.next(run.idOf("ask"), "Save"), /^DISPATCH: viber:plan-writer/);
+  });
 });
 
 describe("a failed review", () => {
@@ -176,6 +188,24 @@ describe("a failed review", () => {
     run.review("FAIL");
     assert.match(run.writer(HEAD + TASKS), /ASK \| id: ask\.\d+\nheader: Review\n/);
     assert.match(run.next(run.idOf("ask"), "Stop"), /^END\nThe plan stays unapproved: \/plans\/p\.md\n$/);
+  });
+
+  it("words of the user's own go to the record and, beside the review, to the writer; the next failure asks at once", () => {
+    const run = planning();
+    run.landed();
+    run.review("FAIL");
+    run.writer(HEAD + TASKS);
+    assert.match(run.next(run.idOf("ask"), "fix it, but keep T1"), new RegExp(`^RECORD\\nfix it, but keep T1\\n\\n[^]*viber:plan-writer[^]*\\nreview: ${DIR}/plan-review\\.md\\nfix:\\nfix it, but keep T1\\n$`));
+    assert.match(run.writer(HEAD + TASKS.replace("- done", "- kept")), /^LANDED: [^]*viber:plan-reviewer/);
+    assert.match(run.review("FAIL"), /^ASK /);
+  });
+
+  it("ends on a dismissed question", () => {
+    const run = planning();
+    run.landed();
+    run.review("FAIL");
+    run.writer(HEAD + TASKS);
+    assert.match(run.next(run.idOf("ask"), "DISMISSED"), /^END\nThe plan stays unapproved: /);
   });
 
   // Changed on purpose: two rounds of the writer, not five.
@@ -230,6 +260,15 @@ describe("a map past its limit", () => {
     const out = run.writer(HEAD);
     assert.match(out, /^SAY\nPlanned now: P1 - a\. Waiting in the phases file: P2 - b\.\n\nRECORD\nThe plan is split: phase "P2 - b" holds what was put off\.\n\nDISPATCH: viber:plan-writer[^]*code-map: /);
     assert.doesNotMatch(run.files.get(CODE) ?? "", /R2/);
+  });
+
+  it("a writer replacing one that took no fix of the split is handed the lines of the split again", () => {
+    const run = planning();
+    run.writer(TWO);
+    run.maps(BIG);
+    run.next(run.idOf("ask"), "Split the plan");
+    assert.match(run.writer(HEAD), /^MESSAGE: viber:plan-writer[^]*\nfix:\nFIX: /);
+    assert.match(run.next(run.idOf("writer"), "LOST"), /^DISPATCH: viber:plan-writer[^]*\nintent: [^]*\nfix:\nFIX: [^]*\nsplit:\nOVER: [^]*\nBUDGET: [^]*\nSIZE: R1 /);
   });
 });
 

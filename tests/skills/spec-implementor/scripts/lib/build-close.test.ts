@@ -447,6 +447,30 @@ describe("phases at the end", () => {
     assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/P2/outcome.md", "Phase P2/P3 is built. Left to build: P3/P3 - Three. Run:", "/viber:intent docs/specs/run1/P2/outcome.md"]);
   });
 
+  it("the build time and the table of the tasks' times stand after the outcome line, before the line of the next phase", () => {
+    const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: OUTCOME });
+    const ctx = fakeCtx({ fs, step: "finalize", phases: "### P1 - One\n\n### P2 - Two\n" });
+    ctx.tasks = [task(1, "", ""), task(2, "", "")];
+    ctx.state.started = new Date(0).toISOString();
+    ctx.state.tasks = { 1: { ...freshTask([], 0), state: "done", started: new Date(1000).toISOString(), ended: new Date(66000).toISOString() }, 2: { ...freshTask([1], 0), state: "done", started: new Date(66000).toISOString(), ended: new Date(70000).toISOString() } };
+    ctx.state.close.open = ["finalize.1"];
+    ctx.state.close.tests = "PASS";
+    ctx.now = () => new Date(90000);
+    closeEvent(ctx, "finalize.1", "DONE", "");
+    const end = ctx.state.close.end;
+    const names = ctx.tasks.map((each) => `T${each.num} - ${each.title}`);
+    assert.deepEqual(end.slice(end.indexOf("Outcome: docs/specs/run1/P1/outcome.md")), [
+      "Outcome: docs/specs/run1/P1/outcome.md",
+      "Build time: 1 min 30 s.",
+      "| Task | Time |",
+      "| --- | --- |",
+      `| ${names[0]} | 1 min 5 s |`,
+      `| ${names[1]} | 4 s |`,
+      "Phase P1/P2 is built. Left to build: P2/P2 - Two. Run:",
+      "/viber:intent docs/specs/run1/P1/outcome.md",
+    ]);
+  });
+
   it("the last phase built: no intent command", () => {
     // Changed on purpose: the run of phase 2 lies in the phase directory P2 of its change.
     const { end, outcome } = ending("SKIP", "### P1 - One (built)\n\n### P2 - Two\n", false, `${ROOT}/docs/specs/run1/P2`);

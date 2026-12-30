@@ -1,6 +1,6 @@
 ## Fix lines
 
-Correct each line under `fix:` in the `draft:` file, one naming a phases file in that file, its headings only. Among them:
+Correct each line under `fix:` in the `draft:` file, one about the phases file in that file, only what the line names. Among them:
 
 - `CONFLICT: <path> | <what the code does> | R<n> -> <answer>`: reword that `R`, and every line relying on it, to the answer; `Follow the code` is what the line says the code does.
 - The user's own words: change the requirements and the sections they concern, then the tasks.

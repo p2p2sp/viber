@@ -6,7 +6,7 @@ Read by `intent` after a path other than Prototype is picked, and by `fixer` onc
 
 Run `"<branch.sh>" state` as one Bash line (`<branch.sh>` is the script path the reading skill gives). When the interview started from an `outcome.md` (it was invoked with its path), run `"<branch.sh>" state "<path of that outcome.md>"` instead.
 
-- No `type:` line in its output (detached HEAD, no `branching:` group, no complete type based on the current branch): ask nothing; the picked path starts as today.
+- No `type:` line in its output (detached HEAD, no `branching:` group, no complete type based on the current branch): ask nothing; the picked path starts on the current branch.
 - Otherwise `branch:` is the current branch and each `type:` line is a type based on it, in file order.
 - With a failing test handed over by `fixer`, its path is no uncommitted change: the `changed:` lines are read without it, in steps 5 and 8.
 
@@ -15,7 +15,7 @@ Run `"<branch.sh>" state` as one Bash line (`<branch.sh>` is the script path the
 One call, header `Branch`:
 
 - `New branch`: description is the proposed description, 2-5 English words naming what the change is for.
-- `Stay on the current branch`: description `Stay on <branch>`. The picked path starts as today.
+- `Stay on the current branch`: description `Stay on <branch>`. The picked path starts on the current branch.
 
 The user may type a description of their own instead of choosing `New branch`; that text replaces the proposed one.
 
@@ -33,7 +33,7 @@ Only when `state` printed `unpushed: <n>` with `n` above 0. One call, header `Un
 
 - `Push the base`: description `Push <branch>, then create the branch with the commits`.
 - `Create without them`: description `Create the branch from the remote base, the commits stay out of it`. Left out when `state` printed `outcome: not on remote base`: the file would vanish from the tree and the next phase would have nothing to start from; the call then holds the other two options.
-- `Stay on the current branch`: description `Stay on <branch>`. Nothing is created; the picked path starts as today.
+- `Stay on the current branch`: description `Stay on <branch>`. Nothing is created; the picked path starts on the current branch.
 
 On `Push the base`, run `"<branch.sh>" push-base` as one Bash line before the create. A `pushed:` line: go on to the create. A `STOP:` line: step 7. Never push in any other case.
 
@@ -70,4 +70,4 @@ Show the script's `STOP:` line as printed (git's reason included), then one call
 
 On `Commit them`, and only when the create printed `branch:`, invoke `viber:commit` once, on the new branch: with no argument when no failing test was handed over; otherwise with the list of the other `changed:` paths, space-separated, never with no argument. A path holding a blank, a comma or an apostrophe is left out of that list and named in one line, uncommitted; when no path is left, `viber:commit` is not invoked. On `Leave them uncommitted`, or when no branch was created, nothing is committed.
 
-The path picked before step 1 starts, on the new branch or on the current one, without asking for it again. No path starts on the base unless the user chose `Stay on the current branch` or `Go on on the current branch`, or step 1 finds no type (R6 does not hold). `End` starts no path.
+The path picked before step 1 starts, on the new branch or on the current one, without asking for it again. No path starts on the base unless the user chose `Stay on the current branch` or `Go on on the current branch`, or step 1 finds no type. `End` starts no path.

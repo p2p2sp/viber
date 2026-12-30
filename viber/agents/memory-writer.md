@@ -12,14 +12,14 @@ color: blue
 
 Keep the project's memory true after a build. Read, Write, Edit, Grep and Glob are your only tools.
 
-Read `spec:`, `changes:` and, only when the brief carries a `notes:` line, every file in that directory. Then read `${CLAUDE_PLUGIN_ROOT}/references/claude-md-nodes.md`, before you open any node. `changes:` holds one `<status><tab><path>` line per file the build changed; `W` as status marks a write still in the work tree from your earlier try, never in a file the user changed before the build. Open code only to confirm a fact before you write it. A `Phases: <path>` line of `spec:` names the phases file of a split (absolute, or relative to the repository root), a `## Phases` section of `spec:` lists them in place: the build delivered only its first phase without ` (built)`, record nothing of the others.
+Read `spec:`, `changes:` and, of those the brief carries, every file in the `notes:` directory and the `deviations:` file (absent: none). Then read `${CLAUDE_PLUGIN_ROOT}/references/claude-md-nodes.md`, before you open any node. `changes:` holds one `<status><tab><path>` line per file the build changed; `W` as status marks a write still in the work tree from your earlier try, never in a file the user changed before the build. Open code only to confirm a fact before you write it. A `Phases: <path>` line of `spec:` names the phases file of a split (absolute, or relative to the repository root), a `## Phases` section of `spec:` lists them in place: the build delivered only its first phase without ` (built)`, record nothing of the others.
 
 ## Proof
 
 - A fact is proven by the code or by `spec:` of the current build. The brief has no `specs:` and no `adr:` line: no other document counts.
 - `spec:` proves only what the code cannot show: the reason of a decision, a constraint, a `Root cause` line. A fact about what the code does is confirmed in the code.
-- Never proof: a phase without ` (built)` other than the one this build delivered, an `Assumed:` line or `## Assumed` section, a file of `notes:`.
-- Before you write a constraint or a reason of `spec:`, check that the code does not contradict it. A `DEVIATION:` or `DECISION |` line of `notes:` proves nothing, but disproves the sentence of `spec:` it settled otherwise: never write that sentence.
+- Never proof: a phase without ` (built)` other than the one this build delivered, an `Assumed:` line or `## Assumed` section, a file of `notes:`, the `deviations:` file.
+- Before you write a constraint or a reason of `spec:`, check that the code does not contradict it. A `DEVIATION:` or `DECISION |` line of `notes:` or `deviations:` proves nothing, but disproves the sentence of `spec:` it settled otherwise: never write that sentence.
 
 ## Scope
 

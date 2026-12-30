@@ -234,6 +234,9 @@ function placed(text: string): { dir: string; sentence: string } | null {
   return sentence === "" ? null : { dir: dir === "." ? "" : dir, sentence };
 }
 
+/** The lines of the root agent's note without the bullet, the indent and the `\r` it may write them with. */
+const noteLines = (text: string): string[] => text.split(/\r?\n/).map((line) => line.replace(/^\s*(?:[-*]\s+)?/, ""));
+
 /** Adds `line` to a brief, once. */
 function addLine(brief: string, line: string): void {
   const text = fs.readFileSync(brief, "utf-8");
@@ -261,7 +264,7 @@ function afterRoot(root: string, args: string[]): string[] {
   const work = `${root}/${workOf(args[0])}`;
   const briefs = briefsOf(root, args[0]);
   briefs.forEach((_, k) => fs.rmSync(`${work}/moved-${k + 1}.md`, { force: true }));
-  const note = (readOrNull(`${work}/note-root.md`) ?? "").split("\n");
+  const note = noteLines(readOrNull(`${work}/note-root.md`) ?? "");
   const of = (name: string): { dir: string; sentence: string }[] =>
     note.flatMap((line) => {
       const entry = line.startsWith(`${name}: `) ? placed(line.slice(name.length + 2)) : null;
@@ -344,7 +347,7 @@ function briefsOf(root: string, id: string | undefined): { brief: string; note: 
 function missingLines(root: string, id: string | undefined): string[] {
   const note = `${root}/${workOf(id)}/note-root.md`;
   if (!fs.existsSync(note)) return [];
-  return fs.readFileSync(note, "utf-8").split("\n").filter((line) => line.startsWith("missing: "));
+  return noteLines(fs.readFileSync(note, "utf-8")).filter((line) => line.startsWith("missing: "));
 }
 
 /** The deepest target holding dir, or undefined when no target holds it. */

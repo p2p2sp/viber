@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parsePlan } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 import { freshTask, runOf, type Ctx } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
-import { dispatchReady, lostLines, taskEvent, tasksInFlight } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-tasks.ts";
+import { dispatchReady, lostLines, readFiles, taskEvent, tasksInFlight } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-tasks.ts";
 import { fakeCtx, fakeFs, fakeGit } from "../../../../fake-ports.ts";
 
 const task = (num: number, file: string, blockedBy: string) =>
@@ -77,6 +77,39 @@ function inReview() {
   ctx.out.length = 0;
   return ctx;
 }
+
+describe("the times of a task", () => {
+  const at = (s: number) => new Date(s * 1000);
+
+  it("started when its first coder is sent, a second coder keeps it; ended when it is held", () => {
+    const ctx = started();
+    assert.equal(runOf(ctx, 1).started, at(0).toISOString());
+    assert.equal(runOf(ctx, 1).ended, undefined);
+    assert.equal(runOf(ctx, 2).started, undefined);
+    ctx.now = () => at(30);
+    taskEvent(ctx, 1, "T1.coder.1", "BLOCKED", "");
+    assert.equal(runOf(ctx, 1).started, at(0).toISOString());
+    ctx.now = () => at(70);
+    taskEvent(ctx, 1, "T1.coder.2", "STOPPED", "");
+    assert.deepEqual([runOf(ctx, 1).started, runOf(ctx, 1).ended], [at(0).toISOString(), at(70).toISOString()]);
+    assert.equal(runOf(ctx, 2).started, undefined);
+  });
+
+  it("ended at its commit, the review and its fix round counted in", () => {
+    const ctx = inReview();
+    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, "- Critical | src/a.ts:3 | Bug | c | fix\n");
+    ctx.now = () => at(100);
+    taskEvent(ctx, 1, "T1.review.2", "FAIL", "");
+    assert.equal(runOf(ctx, 1).state, "coder");
+    assert.equal(runOf(ctx, 1).ended, undefined);
+    ctx.now = () => at(200);
+    taskEvent(ctx, 1, "T1.coder.3", "DONE", "src/a.ts");
+    ctx.now = () => at(300);
+    taskEvent(ctx, 1, "T1.review.4", "PASS", "");
+    assert.equal(runOf(ctx, 1).state, "done");
+    assert.deepEqual([runOf(ctx, 1).started, runOf(ctx, 1).ended], [at(0).toISOString(), at(300).toISOString()]);
+  });
+});
 
 describe("a task review with Critical findings", () => {
   const kindNotes = (ctx: Ctx) => runOf(ctx, 1).notes.filter((note) => note.startsWith("- review | Critical by kind"));
@@ -718,5 +751,16 @@ describe("the reviewer of an integration task", () => {
   it("runs the tests itself with no passing last run, and for any other layer", () => {
     assert.deepEqual(review("integration", null), []);
     assert.deepEqual(review("unit", "ran\nexit=0\n"), []);
+  });
+});
+
+describe("readFiles", () => {
+  it("takes an absolute path of the repository in any drive spelling, and refuses one of another drive", () => {
+    const root = "C:/Projects/app";
+    const ctx = { ...fakeCtx({ fs: fakeFs({ [`${root}/src/a.ts`]: "a" }) }), root };
+    for (const path of ["C:/Projects/app/src/a.ts", "c:/Projects/app/src/a.ts", "/c/Projects/app/src/a.ts", "C:\\Projects\\app\\src\\a.ts", "./src/a.ts"]) {
+      assert.deepEqual(readFiles(ctx, path), { paths: ["src/a.ts"], bad: [] }, path);
+    }
+    assert.deepEqual(readFiles(ctx, "D:/Projects/app/src/a.ts"), { paths: [], bad: ["D:/Projects/app/src/a.ts"] });
   });
 });

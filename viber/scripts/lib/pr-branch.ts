@@ -4,10 +4,10 @@
  * The pattern of a type's `name` matches a
  * branch by its literal text before the first `{`; the longest one wins and a
  * pattern with no literal text matches nothing. A type lacking `base`, `name`
- * or `target` is skipped before matching. It touches no port: the entry
+ * or `target`, or holding one empty, is skipped before matching. It touches no port: the entry
  * pr-branch.ts reads the file.
  */
-import { branchingRules } from "./branching-rules.ts";
+import { branchingRules, isComplete } from "./branching-rules.ts";
 import type { BranchType } from "./branching-rules.ts";
 
 /** The literal text of a `name` pattern before its first `{`: the whole name when it holds none. */
@@ -21,7 +21,7 @@ export function matchType(types: BranchType[], branch: string): BranchType | nul
   let best: BranchType | null = null;
   let bestLength = 0;
   for (const type of types) {
-    if (type.base === undefined || type.name === undefined || type.target === undefined) continue;
+    if (!isComplete(type)) continue;
     const prefix = prefixOf(type.name);
     if (prefix.length > bestLength && branch.startsWith(prefix)) {
       best = type;

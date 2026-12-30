@@ -56,7 +56,11 @@
  *             run), the plan file of `PLAN MODE`, one answer a question of
  *             `ASK`, one a line of `OPEN`, `DISMISSED` for a question the user dismissed:
  *             asked once more, a second time ends the run (one on a failed
- *             review: at once). A call waits for the one before it
+ *             review: at once). An answer that is no option of a question on
+ *             the size or a staged record settles nothing: asked again. One
+ *             on a failed review is the user's word on the fix: kept by a
+ *             `RECORD` block and handed to the writer as a `fix:` line beside
+ *             `review:`, then one more review. A call waits for the one before it
  *             (<work>/planner.lock). <id> `reject` hands the user's words on a
  *             plan they rejected. An id nothing awaits changes nothing: `WAIT`.
  *             Blocks: `DISPATCH: <agent> | id: <id>` and `MESSAGE: <agent> |
@@ -88,6 +92,8 @@
  *             of one kind in a row (third of `split`) ends the run.
  *             A round is a message to the writer at work, unless its step
  *             changed, `split` or plan mode came between or it had two messages.
+ *             A writer that replaces one fixing a split is handed the `split:`
+ *             lines again.
  *     at    : `intent: <intent>`, then the lines of `paths`, nothing removed.
  *     paths : `draft:`, `code-map:`, `tests-map:`, `review:`, each an absolute
  *             path under <work>/, then `phases: <path>`: `phases.md` of the

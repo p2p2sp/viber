@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { after, before, describe, it } from "node:test";
+import { after, afterEach, before, describe, it } from "node:test";
 import { commitAll, removeDir, runEntry, tempDir, writeFiles } from "../../../../temp-repo.ts";
 
 // [path, a node or section of the memory skill today]
@@ -212,5 +212,58 @@ describe("memory-run: a target over the work of one agent is split", () => {
   it("bytes split as files do; a directory with no subdirectory left stays one target", () => {
     runEntry(ENTRY, ["prepare", "r1", "update", "huge"], dir);
     assert.deepEqual(targets(), ["target: huge other: huge/d", "target: huge/d"]);
+  });
+});
+
+describe("memory-run: the nodes a run deletes and measures", () => {
+  const ENTRY = "viber/skills/memory/scripts/memory.ts";
+  let dir = "";
+  afterEach(() => removeDir(dir));
+
+  const work = (): string => `${dir}/.temp/viber/r1/memory`;
+  const call = (...args: string[]): string[] => runEntry(ENTRY, args, dir);
+  const fresh = (files: Record<string, string>): void => {
+    dir = tempDir(true);
+    writeFiles(dir, { "CLAUDE.md": "x\n", ...files });
+    commitAll(dir);
+  };
+
+  it("update deletes a committed orphan node and keeps an uncommitted one, naming both", () => {
+    fresh({ "a/f.txt": "x\n", "gone/CLAUDE.md": "old\n", "mine/CLAUDE.md": "old\n" });
+    writeFiles(dir, { "mine/CLAUDE.md": "edited\n" });
+    call("prepare", "r1", "update", "a");
+    assert.equal(fs.existsSync(`${dir}/gone/CLAUDE.md`), false);
+    assert.equal(fs.readFileSync(`${dir}/mine/CLAUDE.md`, "utf-8"), "edited\n");
+    assert.deepEqual(call("report", "r1"), ["## Orphan nodes", "deleted: gone/CLAUDE.md", "kept, uncommitted: mine/CLAUDE.md"]);
+  });
+
+  it("rewrite deletes the committed nodes of its target, a node outside it and the root stay", () => {
+    fresh({ "a/f.txt": "x\n", "a/CLAUDE.md": "old\n", "a/sub/f.txt": "x\n", "a/sub/CLAUDE.md": "old\n", "b/f.txt": "x\n", "b/CLAUDE.md": "old\n" });
+    call("prepare", "r1", "rewrite", "a");
+    const left = ["CLAUDE.md", "a/CLAUDE.md", "a/sub/CLAUDE.md", "b/CLAUDE.md"].filter((path) => fs.existsSync(`${dir}/${path}`));
+    assert.deepEqual(left, ["CLAUDE.md", "b/CLAUDE.md"]);
+  });
+
+  // [what, the size of each node, the line check prints after its BACK brief]
+  for (const [what, sizes, expected] of [
+    ["a node over its limit", { "a/CLAUDE.md": 3001 }, "take off: 1 bytes from a/CLAUDE.md"],
+    ["a chain over its limit", { "CLAUDE.md": 3000, "a/CLAUDE.md": 3000, "a/b/CLAUDE.md": 2001 }, "take off: 1 bytes from a/b/CLAUDE.md"],
+    ["a node and a chain at their limits", { "CLAUDE.md": 3000, "a/CLAUDE.md": 3000, "a/b/CLAUDE.md": 2000 }, null],
+  ] as Array<[string, Record<string, number>, string | null]>) {
+    it(`check: ${what} ${expected === null ? "passes" : "is sent back"}`, () => {
+      fresh({ "a/f.txt": "x\n", "a/b/f.txt": "x\n" });
+      call("prepare", "r1", "update", "a");
+      writeFiles(dir, Object.fromEntries(Object.entries(sizes).map(([path, bytes]) => [path, "x".repeat(bytes)])));
+      assert.deepEqual(call("check", "r1"), [expected === null ? "DONE" : `BACK: ${work()}/brief-1.md | ${expected}`]);
+    });
+  }
+
+  it("the note of the root agent is read with bullets, indents and CRLF", () => {
+    fresh({ "src/api/f.txt": "x\n" });
+    call("prepare", "r1", "update", ".", "src/api");
+    writeFiles(dir, { ".temp/viber/r1/memory/note-root.md": "- move: src/api | Handlers never throw\r\n  * ask: - | Prefer small modules\r\n- missing: the test command\r\n" });
+    assert.deepEqual(call("root", "r1"), ["ASK: 1 | - | Prefer small modules"]);
+    assert.equal(fs.readFileSync(`${work()}/moved-2.md`, "utf-8"), "move: src/api | Handlers never throw\n");
+    assert.deepEqual(call("report", "r1"), ["## Missing in CLAUDE.md", "missing: the test command"]);
   });
 });

@@ -67,8 +67,9 @@
  *   exit   : 0 on a commit and on "Nothing to commit" alike. 1 on a missing
  *            message (usage on stderr); 3 when the selector names paths and
  *            none of them exists (mode missing - nothing
- *            is committed, never a fallback to every change); otherwise git's
- *            own non-zero status.
+ *            is committed, never a fallback to every change); 1 when it names
+ *            paths during a merge (reason on stderr, nothing committed);
+ *            otherwise git's own non-zero status.
  */
 
 import { nodeFs } from "./lib/adapters/fs.ts";

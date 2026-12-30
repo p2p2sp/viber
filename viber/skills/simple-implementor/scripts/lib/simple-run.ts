@@ -19,7 +19,7 @@ import { growthOf, memoryPaths, rulesPaths } from "../../../spec-implementor/scr
 import { fixText } from "../../../spec-implementor/scripts/lib/build-findings.ts";
 import { matchingRules } from "../../../spec-implementor/scripts/lib/build-rules.ts";
 import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "../../../spec-implementor/scripts/lib/build-writers.ts";
-import { buildTimeLine, markBuilt, nextPhase, phaseCount, phaseLeftLine, under, UNFINISHED_LINE, type OwnTree } from "../../../spec-implementor/scripts/lib/build-state.ts";
+import { markBuilt, nextPhase, phaseCount, phaseLeftLine, timeLines, under, UNFINISHED_LINE, type OwnTree } from "../../../spec-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../spec-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git, Runner } from "../../../spec-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
@@ -97,6 +97,8 @@ function send(ctx: Ctx): void {
   state.seq += 1;
   const stage = ctx.stages[state.stage];
   state.open = `${state.step === "stage" ? `stage${stage.num}` : state.step}.${state.seq}`;
+  // A stage is timed from its first coder: a second try goes on with the same start.
+  if (state.step === "stage") (state.times ??= [])[state.stage] ??= { started: ctx.now().toISOString() };
   if (state.step === "review") {
     const drawn = mockupOfRun(ctx);
     const against = drawn === null ? "" : `, check the diff against the mockup ${drawn} (that file itself is not under review), its viber:notes comment first when it has one: every element without data-mock binds its structure, order, texts, states, interactions, layout, proportions and visual hierarchy, not its exact sizes and colours; a Keep: item of the notes binds as shown, a Free: item nothing; the plan wins over the notes, the notes over the markup`;
@@ -453,7 +455,7 @@ function finalizeEvent(ctx: Ctx): void {
   commitWriters(ctx);
 }
 
-/** Ends the run: the lines under END, first those of a stage that did not finish, the last ones naming the commits and what still differs from HEAD, then the pull request hint of a run closed in full. */
+/** Ends the run: the lines under END, first those of a stage that did not finish, then those naming the commits and what still differs from HEAD, the build time with the table of the stages' times, last the line of the next intent run or the pull request hint of a run closed in full. */
 function finish(ctx: Ctx): void {
   const { state } = ctx;
   const made = state.committed.length === 0 ? ["Nothing to commit."] : state.committed;
@@ -468,7 +470,8 @@ function finish(ctx: Ctx): void {
   // A run closed in full with no phase left: the hint of the branch, after every other line (a file left uncommitted holds nothing back).
   const issue = hintIssueOf(ctx.text);
   const hint = state.failed === undefined && state.next !== true ? hintLines(ctx.fs.readText(configPath(ctx.root)), ctx.git.branch(ctx.root), issue === null ? [] : [issue]) : [];
-  state.end = [...buildTimeLine(state.started, ctx.now()), ...(state.failed ?? []), ...summary(ctx), ...tidyLines(state.tidy), ...made, ...left, ...next, ...hint];
+  const times = timeLines("Stage", state.started, ctx.now(), ctx.stages.map((stage, index) => ({ name: `${stage.num}. ${stage.goal}`, ...state.times?.[index] })));
+  state.end = [...(state.failed ?? []), ...summary(ctx), ...tidyLines(state.tidy), ...made, ...left, ...times, ...next, ...hint];
   state.step = "end";
   state.open = "";
 }
@@ -483,7 +486,7 @@ interface Writer extends LimitedWriter {
 const MEMORY: Writer = {
   ...MEMORY_WRITER,
   paths: memoryPaths,
-  brief: (ctx) => [`spec: ${ctx.plan}`, `changes: ${ctx.dir}/memory-changes.md`, `suggest: ${ctx.dir}/suggest.md`],
+  brief: (ctx) => [`spec: ${ctx.plan}`, `changes: ${ctx.dir}/memory-changes.md`, `deviations: ${deviationsFile(ctx)}`, `suggest: ${ctx.dir}/suggest.md`],
 };
 
 const RULES: Writer = {
@@ -953,6 +956,9 @@ function commitEvent(ctx: Ctx): void {
 /** A coder step is closed, its commit returned or not needed: the next stage, the final test run, the review, or after the fix the writers; after a stage that did not finish, the outcome. */
 function advance(ctx: Ctx): void {
   const { state } = ctx;
+  // The stage is closed, done or not: its time ends with its commit.
+  const timed = state.step === "stage" ? state.times?.[state.stage] : undefined;
+  if (timed !== undefined) timed.ended ??= ctx.now().toISOString();
   if (state.failed !== undefined) return finalize(ctx);
   if (state.step === "fix") {
     state.fixed = !(state.stops ?? []).includes(FIX_STOP) && state.fixFailed === undefined;

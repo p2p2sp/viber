@@ -51,6 +51,10 @@ export interface TaskRun {
   why: string;
   /** Its lines of outcome.md. */
   notes: string[];
+  /** The time its first coder was sent, ISO 8601. Absent: never sent, or a state saved before it. */
+  started?: string;
+  /** The time it was done or held, its review and fix rounds included, ISO 8601. Absent: at work, never sent, or a state saved before it. */
+  ended?: string;
 }
 
 // `writers` sends the memory, rules and QA writers together and the check-writer once the rules writer returned, `checks` judges its work after the last of them. `memory` and `rules` are the steps of a state written before it: resumed as `writers`.
@@ -132,14 +136,41 @@ export interface State {
   started?: string;
 }
 
-/** The line END opens with: the time from `started` (ISO 8601) to `now`, as `Build time: 1 h 2 min 5 s.`; none with no readable `started`. */
-export function buildTimeLine(started: string | undefined, now: Date): string[] {
-  const from = Date.parse(started ?? "");
-  if (Number.isNaN(from)) return [];
-  const s = Math.max(0, Math.round((now.getTime() - from) / 1000));
+/** A span of whole seconds as `1 h 2 min 5 s`. */
+function spanText(s: number): string {
   const [h, min, sec] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60];
-  const parts = [h > 0 ? `${h} h` : "", h > 0 || min > 0 ? `${min} min` : "", `${sec} s`].filter((part) => part !== "");
-  return [`Build time: ${parts.join(" ")}.`];
+  return [h > 0 ? `${h} h` : "", h > 0 || min > 0 ? `${min} min` : "", `${sec} s`].filter((part) => part !== "").join(" ");
+}
+
+/** The whole seconds from `started` to `ended`, both ISO 8601; null when either cannot be read. */
+function secondsOf(started: string | undefined, ended: string | undefined): number | null {
+  const [from, to] = [Date.parse(started ?? ""), Date.parse(ended ?? "")];
+  return Number.isNaN(from) || Number.isNaN(to) ? null : Math.max(0, Math.round((to - from) / 1000));
+}
+
+/** The time from `started` (ISO 8601) to `now`, as `Build time: 1 h 2 min 5 s.`; none with no readable `started`. */
+export function buildTimeLine(started: string | undefined, now: Date): string[] {
+  const s = secondsOf(started, now.toISOString());
+  return s === null ? [] : [`Build time: ${spanText(s)}.`];
+}
+
+/** One row of the table of times: a task or a stage, with the time it started and ended. */
+export interface Timed {
+  name: string;
+  started?: string;
+  ended?: string;
+}
+
+/**
+ * The lines of END on the time the run took, before the line of the next phase: `Build time:` (buildTimeLine), then the
+ * table of `rows`, each with the time from its start to its end, `-` for one with no readable pair. No table with no
+ * row timed: a state saved before the times were kept.
+ */
+export function timeLines(head: string, started: string | undefined, now: Date, rows: Timed[]): string[] {
+  const spans = rows.map((row) => secondsOf(row.started, row.ended));
+  if (spans.every((span) => span === null)) return buildTimeLine(started, now);
+  const cells = rows.map((row, index) => `| ${row.name.replaceAll("|", "\\|")} | ${spans[index] === null ? "-" : spanText(spans[index])} |`);
+  return [...buildTimeLine(started, now), `| ${head} | Time |`, "| --- | --- |", ...cells];
 }
 
 export interface Ctx {
@@ -169,6 +200,8 @@ export interface Ctx {
   out: Block[];
   /** The files of the tree, listed once a call. */
   files(): string[];
+  /** The clock of the tasks' times and of the build time. */
+  now: () => Date;
   fs: Fs;
   git: Git;
   gh: Gh;

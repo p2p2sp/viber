@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildTimeLine, decisionsOf, freshTask, leftOf, markBuilt, phaseCount, phasesOf, endLeftLines, renderOutcome, runKey, runLabel, runLeftOf, type TaskState } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
+import { buildTimeLine, timeLines, decisionsOf, freshTask, leftOf, markBuilt, phaseCount, phasesOf, endLeftLines, renderOutcome, runKey, runLabel, runLeftOf, type TaskState } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 import { fakeCtx, fakeFs, fakeGit, PHASES, WORK } from "../../../../fake-ports.ts";
 
@@ -16,6 +16,23 @@ describe("buildTimeLine", () => {
     assert.deepEqual(buildTimeLine(started, at(60)), ["Build time: 1 min 0 s."]);
     assert.deepEqual(buildTimeLine(started, at(3605)), ["Build time: 1 h 0 min 5 s."]);
     assert.deepEqual(buildTimeLine(undefined, at(5)), []);
+  });
+});
+
+describe("timeLines", () => {
+  const at = (s: number) => new Date(Date.UTC(2026, 0, 1) + s * 1000).toISOString();
+
+  it("the build time, then a row a task with its time from start to end, `-` for one never sent", () => {
+    const rows = [{ name: "T1 - One", started: at(0), ended: at(65) }, { name: "T2 - a | b", started: at(10), ended: at(3700) }, { name: "T3 - Three" }];
+    assert.deepEqual(timeLines("Task", at(0), new Date(at(4000)), rows), ["Build time: 1 h 6 min 40 s.", "| Task | Time |", "| --- | --- |", "| T1 - One | 1 min 5 s |", "| T2 - a \\| b | 1 h 1 min 30 s |", "| T3 - Three | - |"]);
+  });
+
+  it("a row started and not ended has no time", () => {
+    assert.deepEqual(timeLines("Stage", undefined, new Date(at(9)), [{ name: "1. One", started: at(0), ended: at(4) }, { name: "2. Two", started: at(4) }]), ["| Stage | Time |", "| --- | --- |", "| 1. One | 4 s |", "| 2. Two | - |"]);
+  });
+
+  it("no row timed, a state saved before the times: the build time alone", () => {
+    assert.deepEqual(timeLines("Task", at(0), new Date(at(5)), [{ name: "T1 - One" }]), ["Build time: 5 s."]);
   });
 });
 

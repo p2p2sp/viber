@@ -198,6 +198,7 @@ export function fakeCtx(
     adr: [],
     out: [],
     files: () => opts.files ?? [],
+    now: () => new Date(0),
     fs,
     git: opts.git ?? fakeGit(),
     gh: fakeGh(),
@@ -205,3 +206,6 @@ export function fakeCtx(
     tree: { root: () => ROOT, files: () => opts.files ?? [] },
   };
 }
+
+/** The END lines on the time of a Simple run: the build time of a clock that stands still, then the table of `rows`, each `<n>. <goal> | <time>`. */
+export const stageTimes = (...rows: string[]): string[] => ["Build time: 0 s.", "| Stage | Time |", "| --- | --- |", ...rows.map((row) => `| ${row} |`)];

@@ -41,6 +41,8 @@ interface State {
   record?: string;
   /** The repo-relative intent.md of the build, a path of the run. Absent with none. */
   understanding?: string;
+  /** True when `start` was handed `MOCKUP`: the stages build against a mockup. Absent: no mockup. */
+  mockup?: true;
   /** The paths of the FILES value of `done`. */
   reported: string[];
   /** The paths the record held at `done`. */
@@ -67,6 +69,9 @@ interface State {
 
 /** One issue as `done` takes it: `#<n>` or a link to a GitHub issue. */
 const ISSUE = /^(#\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+)$/;
+
+/** Stands for the `mockup:` line the caller adds: it chooses the prompts, its path is the caller's. */
+const MOCKUP_LINE = "mockup: -";
 
 /** The argument of `done` holding the checks the plan names. */
 const NAMED = "checks=";
@@ -126,10 +131,10 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
     // No resume: a start replaces what an earlier build of this session kept.
     const understanding = repoPath(root, (argv[3] === "MOCKUP" ? argv[4] : argv[3]) ?? "");
     const before = git.head(root) === null ? null : dirty().filter((path) => path !== understanding);
-    const state: State = { before, record, reported: [], paths: [], head: "", started: now().toISOString(), ...(understanding === null ? {} : { understanding }) };
+    const state: State = { before, record, reported: [], paths: [], head: "", started: now().toISOString(), ...(understanding === null ? {} : { understanding }), ...(argv[3] === "MOCKUP" ? { mockup: true as const } : {}) };
     if (!save(state)) return unsaved();
     // Begun anew: a record a run left open with no END counts for nothing.
-    return openRecord(fs, root, record) ? print("STARTED", ...coder("stage", argv[3] === "MOCKUP" ? ["mockup: -"] : []).slice(0, 1)) : refuse(`direct.sh: cannot write ${recordFile(root, record)}`);
+    return openRecord(fs, root, record) ? print("STARTED", ...coder("stage", state.mockup === true ? [MOCKUP_LINE] : []).slice(0, 1)) : refuse(`direct.sh: cannot write ${recordFile(root, record)}`);
   }
 
   let state: State | null = null;
@@ -152,7 +157,10 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
     fs.remove(reviewFile);
     if (!save(state)) return unsaved();
     const skipped = state.review === "skipped";
-    const final = ["", "DISPATCH: viber:simple-coder", ...coder("final", [`goal: ${TEST_RUN_GOAL}`, ...(skipped ? [] : [`findings: ${reviewFile}`]), `before: ${stateFile}`])];
+    // The coder that fixes the findings of a build against a mockup reads it too: the caller adds its line.
+    const mockup = !skipped && state.mockup === true ? [MOCKUP_LINE] : [];
+    const body = coder("final", [`goal: ${TEST_RUN_GOAL}`, ...(skipped ? [] : [`findings: ${reviewFile}`]), `before: ${stateFile}`, ...mockup]);
+    const final = ["", "DISPATCH: viber:simple-coder", ...body.filter((line) => line !== MOCKUP_LINE)];
     if (skipped) return print("SKIPPED", ...final);
     return print("SKILL: code-review", reviewLine(changed, changed.filter((path) => before?.includes(path)), reviewFile, before !== null), ...final);
   }

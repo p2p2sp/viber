@@ -67,6 +67,6 @@ export function branchingRules(yaml: string | null): BranchingRules {
 }
 
 /** Whether the type carries a non-empty `base`, `name` and `target`: a type lacking one, or holding it empty, is skipped. */
-export function isComplete(type: BranchType): boolean {
+export function isComplete(type: BranchType): type is Required<BranchType> {
   return KEYS.every((key) => Boolean(type[key]));
 }

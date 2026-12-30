@@ -45,4 +45,4 @@ A call prints blocks, a blank line between two:
 - Exit 2: clear the task list, then print its stderr line and stop.
 - Clear the task list: `TaskList`, then `TaskUpdate` to `deleted` every entry whose subject a `TASKS` line named.
 
-Until `END` every message of yours holds a tool call: a text-only message ends the build. While a dispatched agent or skill still runs, a message of yours is one line naming the step awaited, or a `SAY` line. Never judge, question or explain a return, a path, a commit or a coder's choice, and never offer the user a choice or a next step.
+Until `END` a message of yours holds a tool call, bar while a dispatched agent or skill still runs: then it is one line naming the step awaited, or a `SAY` line. A text-only message with nothing running ends the build. Never judge, question or explain a return, a path, a commit or a coder's choice, and never offer the user a choice or a next step.

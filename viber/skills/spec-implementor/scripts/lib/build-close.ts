@@ -25,7 +25,7 @@ import { isStepRule, VIBER_DIR, matchingRules } from "./build-rules.ts";
 import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "./build-writers.ts";
 import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "../../../simple-implementor/scripts/lib/simple-review.ts";
-import { buildOwn, commitRun, decisionsOf, endLeftLines, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, mockupRel, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type OwnTree, type Step } from "./build-state.ts";
+import { buildOwn, commitRun, decisionsOf, endLeftLines, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, mockupRel, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, timeLines, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type OwnTree, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -340,7 +340,8 @@ function tidy(ctx: Ctx): Tidy {
  * A phase left or a run not done adds a line saying why and
  * `/viber:intent <outcome>` last: the next intent run goes on from the outcome.
  * Any other run, on a branch matching a type of the `branching:` group, ends on
- * the two lines of the pull request hint (build-hint.ts) after the `Outcome:` line.
+ * the two lines of the pull request hint (build-hint.ts). The build time and the
+ * table of the tasks' times (timeLines) stand after the `Outcome:` line, before either.
  */
 function end(ctx: Ctx): void {
   const close = ctx.state.close;
@@ -374,6 +375,8 @@ function end(ctx: Ctx): void {
     if (ctx.git.commit(ctx.root, `chore(viber): close ${runLabel(ctx.specDir)}`, paths).kind === "refused") close.end.push(`Git refused the commit: ${dir} is left uncommitted${tidied.moves.length === 0 ? "" : ", with the changes moved to the directory of their year"}.`);
   }
   close.end.push(...leftLines(phases.left, phases.text), `Outcome: ${dir}/outcome.md`);
+  // Timed once, as the run ends: a later call on a run kept outside the repository prints the same lines.
+  close.end.push(...timeLines("Task", ctx.state.started, ctx.now(), ctx.tasks.map((task) => ({ name: `T${task.num} - ${task.title}`, started: runOf(ctx, task.num).started, ended: runOf(ctx, task.num).ended }))));
   const next = phases.text === null ? "" : nextPhase(phases.text);
   const built = headingsOf(phases.text ?? "").some((heading) => heading.built && heading.phase === phases.number);
   const lead = close.partial ? UNFINISHED_LINE : next === "" ? null : phaseLeftLine(built ? `P${phases.number}` : "", next, phaseCount(phases.text ?? ""));

@@ -196,7 +196,8 @@
  *                      of a final test run and of a fix that did not finish),
  *                      `reviewed` (the outcome's lines of the review) and
  *                      `unfixed` (the findings left, see problems),
- *                      `started` (the time of `start`), `record` (the record
+ *                      `started` (the time of `start`), `times` (the start
+ *                      and the end of each stage, by its index), `record` (the record
  *                      id; a state without it reads no record), `phaseDir`
  *                      and `phases` (the run's phase directory and the
  *                      change's phases file, repo-relative, see phase), the
@@ -412,6 +413,7 @@
  *              DISPATCH: viber:memory-writer | id: memory.<seq>
  *              spec: <plan>
  *              changes: <dir>/memory-changes.md
+ *              deviations: <dir>/deviations.md
  *              suggest: <dir>/suggest.md
  *              [take off: <n> bytes]
  *              DISPATCH: viber:rules-writer | id: rules.<seq>
@@ -470,8 +472,6 @@
  *            extension returned and another of its step is awaited);
  *            or `END` followed by plain lines the caller shows the user, each
  *            path as it is, in this order:
- *              `Build time: [<h> h ][<m> min ]<s> s.`, from `start` to the
- *              end;
  *              `Stage <n> did not finish after a second try.`, then each
  *              non-blank line of its blocked file or `No reason was written.`
  *              (only on a run with such a stage);
@@ -577,6 +577,13 @@
  *                <paths>`: the rest, none of `before`; the run stays clean.
  *              A path of `before` neither recorded nor reported is never
  *              named.
+ *              `Build time: [<h> h ][<m> min ]<s> s.`, from `start` to the
+ *              end, then the table of the stages' times, one row a stage in
+ *              plan order: `| Stage | Time |`, `| --- | --- |`, `| <n>.
+ *              <goal> | [<h> h ][<m> min ]<s> s |` (each `|` of the goal as
+ *              `\|`), from the first coder of the stage to its close, its
+ *              second try and its commit included, `-` for a stage never
+ *              sent; no table from a state that holds no `times`.
  *              Last, when a phase heading of the phases file is left without
  *              ` (built)`, the supplementary phase included, or a stage did
  *              not finish: the line saying why, then

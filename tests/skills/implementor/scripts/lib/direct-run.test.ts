@@ -159,6 +159,23 @@ describe("runDirect", () => {
       assert.doesNotMatch(line, /mine\.ts|stray\.ts/);
     });
 
+    it("a build against a mockup: the final coder's prompts hold its rules with findings to fix, never after a skipped review, and no mockup line is printed", () => {
+      const each = run();
+      each.call("start", "rec", "MOCKUP");
+      each.git.dirtyPaths.push("src/a.ts");
+      assert.doesNotMatch(each.call("review", "src/a.ts").stdout, /mockup:/);
+      const FINAL = `${ROOT}/.temp/viber/s1/direct/prompts/final.md`;
+      assert.match(each.fs.readText(FINAL) ?? "", /^## Mockup$/m);
+      const plain = built("src/a.ts");
+      plain.call("review", "src/a.ts");
+      assert.doesNotMatch(plain.fs.readText(FINAL) ?? "", /^## Mockup$/m);
+      const docs = run();
+      docs.call("start", "rec", "MOCKUP");
+      docs.git.dirtyPaths.push("README.md");
+      assert.equal(docs.call("review", "README.md").stdout.split("\n")[0], "SKIPPED");
+      assert.doesNotMatch(docs.fs.readText(FINAL) ?? "", /^## Mockup$/m);
+    });
+
     it("a file the user had changed before and the build changed too is reviewed, named as holding the user's change", () => {
       const { call } = built();
       assert.match(call("review", "mine.ts").stdout, /^SKILL: code-review\nlow .*: mine\.ts \(the user had changed these before the build, .*: mine\.ts\);/);

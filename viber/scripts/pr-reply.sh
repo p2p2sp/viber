@@ -264,8 +264,9 @@ if [ -n "$list" ]; then
 fi
 tab=$(printf '\t')
 # One line per item, `<k> - <where> - <key>`, a tab, the reply file path; a
-# sentinel heading closes the last section, since the awk block defines no function.
-items=$(tr -d '\r' < "$review" | { cat; printf '## end\n'; } | awk '
+# sentinel heading, on a line of its own even after a last line with no newline,
+# closes the last section, since the awk block defines no function.
+items=$(tr -d '\r' < "$review" | { cat; printf '\n## end\n'; } | awk '
   /^## / {
     if (key != "") print k " - " where " - " key "\t" rfile
     head = substr($0, 4)
