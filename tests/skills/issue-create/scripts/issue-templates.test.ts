@@ -24,3 +24,19 @@ it("reads the labels of an issue form in every way they are written, without the
     removeDir(dir);
   }
 });
+
+it("reads a block scalar of an issue form as its text", () => {
+  const dir = tempDir(true);
+  try {
+    writeFiles(dir, {
+      ".github/ISSUE_TEMPLATE/a.yml": 'name: |\r\n  Bug\r\ndescription: >- # folded\r\n  Report something\r\n\r\n  broken, see #1 or # 2\r\ntitle: ">"\r\nlabels:\r\n  - bug\r\nbody:\r\n  - type: input\r\n',
+    });
+    const done = runShell("viber/skills/issue-create/scripts/issue-templates.sh", [], dir, "echo https://github.com/o/r");
+    assert.equal(done.status, 0);
+    assert.deepEqual(done.stdout.trimEnd().split("\n").slice(3), [
+      "NAME=Bug", "DESCRIPTION=Report something broken, see #1 or # 2", "TYPE=", "TITLE=>", "LABELS=bug", "ASSIGNEES=", "PROJECTS=",
+    ]);
+  } finally {
+    removeDir(dir);
+  }
+});

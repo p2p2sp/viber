@@ -56,6 +56,8 @@
 #            the key (full-line comments between the items are skipped), or as
 #            one comma-separated string. A YAML comment (a `#` at the line
 #            start or after a blank, outside quotes) is cut from every line.
+#            A block scalar (`>-`, `|`) is printed as its text lines joined
+#            by one blank, a `#` in them kept.
 #   exit   : 0 on both STATUS=ready and STATUS=skip; 2 on any argument.
 #
 set -u
@@ -121,6 +123,19 @@ while IFS= read -r f; do
       islist["projects"] = 1
       curlist = ""
       inflow = ""
+      block = ""
+    }
+    # The text of a block scalar: a hash or a quote in it is plain text.
+    block != "" {
+      if ($0 ~ /^[[:space:]]/ || $0 == "") {
+        text = $0
+        sub(/^[[:space:]]+/, "", text)
+        sub(/[[:space:]]+$/, "", text)
+        if (text != "" && scalar[block] != "") text = " " text
+        scalar[block] = scalar[block] text
+        next
+      }
+      block = ""
     }
     {
       # Cut a YAML comment: a hash at the line start or after a blank, outside
@@ -165,6 +180,10 @@ while IFS= read -r f; do
           v = rest
           sub(/^[[:space:]]+/, "", v)
           sub(/[[:space:]]+$/, "", v)
+          if (v ~ /^[>|][-+0-9]*$/) {
+            block = key
+            v = ""
+          }
           n = length(v)
           if (n >= 2) {
             c = substr(v, 1, 1)
