@@ -275,12 +275,16 @@ export function mismatches(root: string, ids: string[]): string[] {
 /** True for a path of the checks directory a coder may not change: none of `exempt`, the files the plan names literally and those that differed from HEAD before the build. */
 export const isGuarded = (path: string, exempt: string[]): boolean => (path === CHECKS_DIR || path.startsWith(`${CHECKS_DIR}/`)) && !exempt.includes(path);
 
-/** Puts every guarded file that differs from HEAD back to it, one HEAD lacks removed. `refused` holds each git could not restore. */
-export function restoreToHead(git: Pick<Git, "dirty" | "restore">, root: string, exempt: string[]): { restored: string[]; refused: string[] } {
+/**
+ * Puts every guarded file of `written` that differs from HEAD back to it, one HEAD lacks removed. `written`: the files the
+ * session record holds or a `FILES:` line names; any other is a parallel edit of the user, whose only copy may be the tree,
+ * so a directory in it names none. `refused` holds each git could not restore.
+ */
+export function restoreToHead(git: Pick<Git, "dirty" | "restore">, root: string, exempt: string[], written: string[]): { restored: string[]; refused: string[] } {
   const restored: string[] = [];
   const refused: string[] = [];
   // One by one: a file git refuses never keeps the others from HEAD.
-  for (const path of git.dirty(root, [CHECKS_DIR]).filter((each) => isGuarded(each, exempt))) (git.restore(root, [path]) ? restored : refused).push(path);
+  for (const path of git.dirty(root, [CHECKS_DIR]).filter((each) => isGuarded(each, exempt) && written.includes(each))) (git.restore(root, [path]) ? restored : refused).push(path);
   return { restored, refused };
 }
 

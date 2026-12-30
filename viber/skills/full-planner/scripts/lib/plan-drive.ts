@@ -112,6 +112,16 @@ interface Ctx {
   call(...args: string[]): { lines: string[]; error: string | null };
 }
 
+/** The `seq` of a saved run, 0 with none to read: a new run goes on from it, so no late return of an agent of the old one bears an id of its own. */
+function lastSeq(text: string | null): number {
+  try {
+    const seq: unknown = JSON.parse(text ?? "null")?.seq;
+    return typeof seq === "number" && Number.isInteger(seq) ? seq : 0;
+  } catch {
+    return 0;
+  }
+}
+
 const starting = (lines: string[], label: string): string[] => lines.filter((line) => line.startsWith(`${label}:`));
 const valueOf = (lines: string[], label: string): string | null => starting(lines, label)[0]?.slice(label.length + 1).trim() ?? null;
 /** Ends the run: the lines are shown to the user as they are. */
@@ -537,7 +547,7 @@ function driven({ command, given, rest, issue, paths, intent, draft, dir }: Call
     fs.remove(`${dir}/prompts`);
     state = {
       issue,
-      seq: 0,
+      seq: lastSeq(fs.readText(file)),
       draft,
       codeMap: valueOf(paths, "code-map") ?? "",
       testsMap: valueOf(paths, "tests-map") ?? "",

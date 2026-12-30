@@ -43,6 +43,8 @@ export interface Git {
   stagedFiles(root: string, paths: string[] | null): StagedFile[] | null;
   /** What git prints for a person, its error text in front, the empty string when it prints nothing: the last ten commits a line each (log), the short status with every untracked file (status), the diff against HEAD, or against nothing on a branch with no commit yet, as totals (stat) or whole (diff). paths null: everything; else what lies at and below the literal paths (log ignores it). */
   report(root: string, kind: "log" | "status" | "stat" | "diff", paths: string[] | null): string;
+  /** True while a merge is in progress, its commit not made yet. */
+  merging(root: string): boolean;
   /** The files below the top level root that git neither tracks nor ignores, an untracked directory file by file, in git order; with path only those at and below that literal path. */
   untrackedFiles(root: string, path?: string): string[];
 }
@@ -60,6 +62,6 @@ export interface GitWrite {
   stage(root: string, paths: string[]): number;
   /** Stages every change: modified, new (ignored ones left out) and deleted; with path only those at and below it. */
   stageAll(root: string, path: string | null): number;
-  /** Commits the index: all of it (paths null), or only the index entries at and below the paths, a path absent from the index as its deletion. The second goes through a private index, so whatever else is staged stays staged, out of the commit. Not 0 when there is nothing to commit, a hook refuses or paths are named during a merge; HEAD and the index are then as they were. quiet: no summary of the commit. */
+  /** Commits the index: all of it (paths null), or only the index entries at and below the paths, a path absent from the index as its deletion. The second goes through a private index, so whatever else is staged stays staged, out of the commit. Not 0 when there is nothing to commit or a hook refuses; HEAD and the index are then as they were. quiet: no summary of the commit. */
   commit(root: string, message: string, paths: string[] | null, quiet: boolean): number;
 }

@@ -193,10 +193,10 @@ function withoutChecks(ctx: Ctx, paths: string[]): string[] {
   return paths.filter((path) => !isGuarded(path, exempt));
 }
 
-/** Restores the checks a coder changed to HEAD, each noted once, and returns the coder's `FILES:` value without them. */
+/** Restores the checks the session record holds or `files` names to HEAD, each noted once, and returns the coder's `FILES:` value without them. */
 function restoreCoderChecks(ctx: Ctx, files: string): string {
   const { notes } = ctx.state;
-  notes.push(...restoreNotes(restoreToHead(ctx.git, ctx.root, exemptChecks(ctx))).filter((note) => !notes.includes(note)));
+  notes.push(...restoreNotes(restoreToHead(ctx.git, ctx.root, exemptChecks(ctx), [...recordedOf(ctx), ...pathsOf(ctx.root, files)])).filter((note) => !notes.includes(note)));
   return withoutChecks(ctx, pathsOf(ctx.root, files)).join(",");
 }
 

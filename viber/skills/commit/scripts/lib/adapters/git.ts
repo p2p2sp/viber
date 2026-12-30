@@ -71,6 +71,9 @@ export const gitCommand: Git = {
   commit(root, ref) {
     return line(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
   },
+  merging(root) {
+    return line(root, ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"]) !== null;
+  },
   untrackedFiles(root, path) {
     const out = run(root, ["--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", ...(path === undefined ? [] : ["--", path])]);
     return out ? out.split("\0").filter((path) => path !== "") : [];

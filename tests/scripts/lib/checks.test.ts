@@ -92,11 +92,12 @@ test("a restore limited to one path leaves the others", () => {
   assert.equal(readCheck("defs/two.mts"), "x");
 });
 
-test("a restore to HEAD leaves the exempt files and goes on past one git refuses", () => {
-  const git = fakeGit([".claude/checks/defs/a.mts", ".claude/checks/defs/mine.mts", ".claude/checks/defs/z.mts", ".claude/checks-old/b.mts"]);
+test("a restore to HEAD leaves the exempt files and those no agent wrote and goes on past one git refuses", () => {
+  const git = fakeGit([".claude/checks/defs/a.mts", ".claude/checks/defs/mine.mts", ".claude/checks/defs/users.mts", ".claude/checks/defs/z.mts", ".claude/checks-old/b.mts"]);
+  const written = [".claude/checks", ...git.dirtyPaths.filter((path) => !path.endsWith("users.mts"))];
   git.restore = (_root, paths) => !paths.includes(".claude/checks/defs/a.mts");
 
-  assert.deepEqual(restoreToHead(git, "/r", [".claude/checks/defs/mine.mts"]), { restored: [".claude/checks/defs/z.mts"], refused: [".claude/checks/defs/a.mts"] });
+  assert.deepEqual(restoreToHead(git, "/r", [".claude/checks/defs/mine.mts"], written), { restored: [".claude/checks/defs/z.mts"], refused: [".claude/checks/defs/a.mts"] });
 });
 
 test("the summary names each restored file once, and a refused one only while it still differs from HEAD", () => {

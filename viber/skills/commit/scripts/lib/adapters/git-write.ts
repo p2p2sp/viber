@@ -41,17 +41,12 @@ function read(root: string, args: string[]): { exit: number; out: Uint8Array } {
  * with no pathspec; the real index already holds those entries. Not
  * "git commit -- <paths>": that re-reads each path from the work tree and, under
  * core.fileMode=false (every Windows checkout), takes the mode from HEAD, so a
- * staged exec bit was dropped. Refused during a merge, as git refuses its own
- * partial commit there: the merge commit would hold our side of every file not named.
+ * staged exec bit was dropped.
  */
 function commitNamed(root: string, commit: string[], paths: string[]): number {
   const dir = read(root, ["rev-parse", "--absolute-git-dir"]);
   if (dir.exit !== 0) return dir.exit;
   const gitDir = new TextDecoder().decode(dir.out).trim();
-  if (fs.existsSync(`${gitDir}/MERGE_HEAD`)) {
-    process.stderr.write("error: a merge is in progress: commit it whole, not by named paths - nothing committed\n");
-    return 1;
-  }
   const index = `${gitDir}/index.viber-commit.${process.pid}`;
   const env = { ...literal(), GIT_INDEX_FILE: index };
   try {

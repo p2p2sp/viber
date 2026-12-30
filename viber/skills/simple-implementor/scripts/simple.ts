@@ -711,8 +711,9 @@
  *              checks : on every return of a coder (a stage, the final test run,
  *                       the fix), whatever its word, before its commit or a
  *                       second try, every file under .claude/checks/ that
- *                       differs from HEAD is restored to it, a new one removed,
- *                       whoever changed it. Left as they are: a file of
+ *                       differs from HEAD and that the record holds or the
+ *                       FILES of the return names is restored to it, a new one
+ *                       removed. Left as they are: any other, a file of
  *                       `before` and one the plan names by its full path, in a
  *                       `Files:` line or anywhere in its text (a glob or a
  *                       directory names none). A restored path is dropped from

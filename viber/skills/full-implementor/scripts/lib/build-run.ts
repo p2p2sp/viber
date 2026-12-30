@@ -12,7 +12,7 @@ import { isAbsolutePath, recordFile, relativeTo } from "../../../../scripts/lib/
 import { aside, givePrompts, printed, refuse, said, type Result } from "../../../../scripts/lib/build-call.ts";
 import { MOCKUP, mockupFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { landRecords, recordTargets } from "./build-adr.ts";
-import { BaseUnreadable, closeEvent, closeStep } from "./build-close.ts";
+import { BaseUnreadable, closeEvent, closeStep, finishClose, pendingClose } from "./build-close.ts";
 import { beginRecord, readRecord } from "./build-record.ts";
 import { cutTask, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
@@ -76,8 +76,8 @@ interface Named {
   phases: string | null;
 }
 
-/** Reads the plan of the first argument and the run its head names; the refusal of a plan or run that cannot be read, or of a closed run. */
-function namedRun(given: string, cwd: string, root: string, fs: Fs): Named | Result {
+/** Reads the plan of the first argument and the run its head names; the refusal of a plan or run that cannot be read, or of a closed run, `closed` its directory. */
+function namedRun(given: string, cwd: string, root: string, fs: Fs): Named | Result | { closed: string; refusal: Result } {
   // The whole argument when it reads as a file (a path holding ` Plan:` stays whole), else its `Plan:` field.
   const readable = (arg: string): string | undefined => {
     const slashed = arg.replaceAll("\\", "/");
@@ -100,9 +100,9 @@ function namedRun(given: string, cwd: string, root: string, fs: Fs): Named | Res
   const issue = /^#?\d+$/.test(issueLine) ? issueLine.replace(/^#/, "") : /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+$/.test(issueLine) ? issueLine : null;
   const source = isAbsolutePath(run.path) ? run.path.replaceAll("\\", "/") : `${root}/${run.path.replace(/^\.\//, "")}`;
   const specDir = source.slice(0, source.lastIndexOf("/"));
-  // A run closed at its end lost its work directory and kept its outcome: the call writes nothing.
+  // A run closed at its end lost its work directory and kept its outcome.
   const outcome = `${specDir}/outcome.md`;
-  if (fs.readText(outcome) !== null && fs.readText(`${specDir}/work/state.json`) === null) return refuse(`build.sh: the run is closed: ${relativeTo(root, outcome) ?? outcome}`);
+  if (fs.readText(outcome) !== null && fs.readText(`${specDir}/work/state.json`) === null) return { closed: specDir, refusal: refuse(`build.sh: the run is closed: ${relativeTo(root, outcome) ?? outcome}`) };
   const sourceText = fs.readText(source);
   if (sourceText === null) return refuse(`build.sh: cannot read the ${run.old ? "spec" : "intent"} ${source}`);
   // The phases file of a split change, as the `Phases:` line of the plan, or of an older plan's spec, names it (absolute, or relative to the root).
@@ -177,6 +177,21 @@ function takeReturn(ctx: Ctx, words: string[]): number[] | Result {
   return finished;
 }
 
+/** A call on a closed run: makes the commit a killed call left to make and prints its END; with none, the refusal, nothing written. */
+function closedCall({ closed, refusal }: { closed: string; refusal: Result }, stopping: boolean, root: string, { fs, git }: Ports): Result {
+  const name = runKey(closed);
+  if (stopping || pendingClose(fs, root, name) === null) return refusal;
+  const lock = `${root}/.temp/viber/${name}/lock`;
+  if (!fs.lock(lock, LOCK_WAIT_MS)) return refuse(`build.sh: another call holds ${lock}`);
+  try {
+    // Read again: the call that held the lock may have been making that commit.
+    const pending = pendingClose(fs, root, name);
+    return pending === null ? refusal : said(["END", ...finishClose({ root, fs, git }, name, `${closed}/work`, pending)]);
+  } finally {
+    fs.unlock(lock);
+  }
+}
+
 /** One call of build.ts. Never throws. */
 export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, gh, runner, tree, now = () => new Date() } = ports;
@@ -189,6 +204,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
   const root = tree.root(cwd);
 
   const run = namedRun(argv[0], cwd, root, fs);
+  if ("closed" in run) return closedCall(run, argv[1] === "stop", root, ports);
   if ("exit" in run) return run;
   const { arg, planPath, landed, head, specDir } = run;
   // The run is keyed by its phase directory, `<change>-P<n>[-<k>]`, as the full-planner keys its work files.

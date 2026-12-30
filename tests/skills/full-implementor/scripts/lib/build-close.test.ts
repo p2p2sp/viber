@@ -1353,6 +1353,25 @@ describe("the commits of the fix coders (R13)", () => {
     assert.deepEqual(Object.keys(ctx.state.close).sort(), keys);
   });
 
+  for (const [step, message] of [["final-fix", "fix(viber): final review"], ["test-fix", "fix(viber): post-test repair"], ["extensions", "chore(viber): extension docs"]] as const) {
+    it(`${step}: a reported file of before is noted and left, one a task committed is taken`, () => {
+      const fs = fakeFs({ [`${ROOT}/src/a.ts`]: "x", [`${ROOT}/src/mine.ts`]: "x", [`${ROOT}/src/done.ts`]: "x" });
+      const git = fakeGit(["src/a.ts", "src/mine.ts", "src/done.ts"]);
+      git.changesText = "M\tlib/x.ts";
+      const ctx = fakeCtx({ fs, git, step, before: ["src/mine.ts", "src/done.ts"] });
+      const committed = task(1, "", "");
+      committed.fields.set("Files", { value: "src/done.ts", line: 0 });
+      ctx.tasks = [committed];
+      ctx.state.tasks = { "1": { ...freshTask([], 1), state: "done", sha: "abc1234" } };
+      const id = step === "extensions" ? "ext.docs.1" : `${step}.1`;
+      ctx.state.close.open = [id];
+      closeEvent(ctx, id, step === "extensions" ? "WRITTEN" : "DONE", "src/a.ts, src/mine.ts, src/done.ts");
+      const commit = git.commits.find((each) => each.message === message);
+      assert.deepEqual(commit?.paths.filter((path) => path.startsWith("src/")), ["src/a.ts", "src/done.ts"]);
+      assert.ok(ctx.state.close.notes.some((line) => line.endsWith("| not committed, the user's file before the run | src/mine.ts")));
+    });
+  }
+
   it("R7: with no readable record.json the commit takes the reported files only", () => {
     const { ctx, fs, git } = reviewed([], [], false);
     assert.equal(fs.exists(kept), false);
@@ -1638,7 +1657,7 @@ describe("final tester", () => {
       closeEvent(ctx, "finalize.1", "DONE", "");
       return { end: ctx.state.close.end, outcome: fs.files.get(PHASES) ?? "" };
     };
-    const said = (end: string[]) => end.filter((line) => line.includes("Docker is off"));
+    const said = (end: string[]) => end.filter((line) => line.startsWith("Integration tests") && line.includes("Docker is off"));
 
     it("END names each module or command with its reason in one line, before the Outcome line", () => {
       const { end } = ending(["tests/Api.IntegrationTests | Docker is off", "npm run it | the start command fails"]);
@@ -1646,11 +1665,11 @@ describe("final tester", () => {
       assert.ok(end.indexOf(said(end)[0]) < end.indexOf("Outcome: docs/specs/run1/P1/outcome.md"));
     });
 
-    // Changed on purpose: integration tests that did not run leave no phase, so the hint ends END.
-    it("with PASS the phase is built and the hint is last", () => {
+    // Changed on purpose: integration tests that did not run are left for the supplementary phase.
+    it("with PASS the phase is built and they open the supplementary phase", () => {
       const { end, outcome } = ending(["tests/Api.IntegrationTests | Docker is off"]);
-      assert.equal(outcome, "### P1 - One (built)\n");
-      assert.equal(end.at(-1), "/viber:pr-create");
+      assert.equal(outcome, `### P1 - One (built)\n${left(2, "test | integration tests did not run | tests/Api.IntegrationTests | Docker is off | from P1")}`);
+      assert.equal(end.at(-1), "/viber:intent docs/specs/run1/P1/outcome.md");
     });
 
     it("with FAIL the line is still said", () => {

@@ -50,6 +50,19 @@ describe("named paths", () => {
     assert.equal(git(dir, "log", "--format=%s"), "x\n");
   });
 
+  it("are refused during a merge with the conflict left unresolved in the index", () => {
+    git(dir, "checkout", "-q", "-b", "side");
+    writeFiles(dir, { "a.ts": "side\n" });
+    commitAll(dir);
+    git(dir, "checkout", "-q", "main");
+    writeFiles(dir, { "a.ts": "main\n" });
+    commitAll(dir);
+    git(dir, "merge", "side");
+    assert.equal(git(dir, "status", "--porcelain"), "UU a.ts\n");
+    assert.equal(callEntry(ENTRY, ["merge", "a.ts"], dir).status, 1);
+    assert.equal(git(dir, "status", "--porcelain"), "UU a.ts\n");
+  });
+
   it("are refused during a merge, which is committed whole", () => {
     git(dir, "checkout", "-q", "-b", "side");
     writeFiles(dir, { "a.ts": "side\n", "b.ts": "side\n" });

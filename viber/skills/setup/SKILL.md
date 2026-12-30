@@ -1,7 +1,7 @@
 ---
 name: setup
 description: Prepares a project for viber - seeds .claude/viber.yml and .gitignore, merges the recommended permissions into .claude/settings.json, offers the runner of the checks and its GitHub action, checks the gh CLI and the commands CLAUDE.md names, detects the branching rules from merged pull requests. User-only.
-allowed-tools: Read, AskUserQuestion, Bash(${CLAUDE_SKILL_DIR}/scripts/bootstrap.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/merge-settings.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/reset-file.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/branching.sh:*)
+allowed-tools: Read, AskUserQuestion, Bash(${CLAUDE_SKILL_DIR}/scripts/bootstrap.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/merge-settings.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/reset-file.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/branching.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/migrate.sh:*)
 user-invocable: true
 disable-model-invocation: true
 model: haiku
@@ -29,6 +29,7 @@ The lines above are the result. They are idempotent and self-verifying: report t
   2. the lines `checks`, `run.test.mts` and `viber-checks`, never joined with call 1.
 
   The options:
+  - migrate - move the settings an earlier version kept elsewhere to where this one reads them, their values and every other line kept; the old file is kept in `.temp/viber/setup/`.
   - merge - fill in what is missing: the template's value wins a conflict, lists only gain entries, a template entry in `permissions.ask` leaves the host's `permissions.deny`, a key the template lacks is never touched.
   - reset - replace the file with the template; the old one is kept in `.temp/viber/setup/`.
   - replace - as reset.

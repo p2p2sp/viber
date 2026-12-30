@@ -15,8 +15,8 @@ after(() => removeDir(dir));
 
 // [the settings file of the project, the note after the version]
 for (const [yaml, note] of [
-  ["schema: 3\n", " - .claude/viber.yml is at schema 3, this version expects 4: align it with the setup template"],
-  ["build:\n", " - .claude/viber.yml is at schema 0, this version expects 4: align it with the setup template"],
+  ["schema: 3\n", " - .claude/viber.yml is at schema 3, this version expects 4: run /viber:setup to migrate it"],
+  ["build:\n", " - .claude/viber.yml is at schema 0, this version expects 4: run /viber:setup to migrate it"],
   ["schema: 4 # current\n", ""],
   ["schema: 10\n", " - .claude/viber.yml is at schema 10, newer than this version's 4: update the viber plugin"],
   [null, ""],

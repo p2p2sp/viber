@@ -121,12 +121,13 @@ export function withoutChecks(ctx: Ctx, paths: string[]): string[] {
 }
 
 /**
- * Restores the checks a coder changed to HEAD and adds a note per file to `notes`, each once. Returns the coder's
+ * Restores the checks the session record holds or `files` names to HEAD and adds a note per file to `notes`, each once. Returns the coder's
  * `FILES:` value without them: a new check is gone by now and would read as no file of the repository.
  */
 export function restoreCoderChecks(ctx: Ctx, notes: string[], files: string): string {
   const exempt = exemptChecks(ctx);
-  notes.push(...restoreNotes(restoreToHead(ctx.git, ctx.root, exempt)).filter((note) => !notes.includes(note)));
+  const written = [...ctx.recorded, ...files.split(",").map((raw) => reportedPath(ctx, raw))];
+  notes.push(...restoreNotes(restoreToHead(ctx.git, ctx.root, exempt, written)).filter((note) => !notes.includes(note)));
   return files.split(",").filter((raw) => !isGuarded(reportedPath(ctx, raw), exempt)).join(",");
 }
 
@@ -206,7 +207,7 @@ export function lostLines(patch: string): string[] {
 }
 
 /** Whether a task of this run committed the path: HEAD then holds what the user had changed there before the build. */
-const committedHere = (ctx: Ctx, path: string): boolean => ctx.tasks.some((each) => runOf(ctx, each.num).sha !== null && taskPaths(ctx, each).includes(path));
+export const committedHere = (ctx: Ctx, path: string): boolean => ctx.tasks.some((each) => runOf(ctx, each.num).sha !== null && taskPaths(ctx, each).includes(path));
 
 /**
  * Holds the tree to the task's `Files` and reads the coder's `FILES:`. Returns

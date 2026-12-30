@@ -82,6 +82,17 @@ describe("a plan with nothing to ask", () => {
   });
 });
 
+describe("a second start on the same intent", () => {
+  it("goes on from the ids of the first, so a late return of its writer changes nothing", () => {
+    const run = planning();
+    run.files.set(DRAFT, HEAD);
+    assert.match(runDrive(["start", INTENT], ROOT, run.ports).stdout, /\| id: writer\.2\n/);
+    run.files.set(DRAFT, HEAD);
+    assert.equal(run.next("writer.1", `DRAFT: ${DRAFT}`), "WAIT\n");
+    assert.match(run.next("writer.2", `DRAFT: ${DRAFT}`), /^DISPATCH: viber:plan-mapper \| id: code-map\.3\n/);
+  });
+});
+
 describe("a check that fails", () => {
   it("is a message to the writer at work, twice, then a new writer", () => {
     const run = planning();

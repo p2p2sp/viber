@@ -6,9 +6,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { closeEvent } from "../../../../../viber/skills/full-implementor/scripts/lib/build-close.ts";
 import { planArgument, runBuild } from "../../../../../viber/skills/full-implementor/scripts/lib/build-run.ts";
 import { freshClose, freshTask, type Close } from "../../../../../viber/skills/full-implementor/scripts/lib/build-state.ts";
-import { fakeFs, fakeGh, fakeGit, NAME, OWNED, PHASES, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+import { fakeCtx, fakeFs, fakeGh, fakeGit, NAME, OWNED, PHASES, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
 // Changed on purpose: a run is closed in its phase directory, no longer archived: the refusal of an unfinished archive commit is gone.
 describe("runBuild", () => {
@@ -67,6 +68,40 @@ function started(argv: string[], extra: Record<string, string> = {}) {
   const result = runBuild(argv, ROOT, { fs, git: fakeGit([]), gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
   return { fs, result };
 }
+
+describe("a call killed in the commit of the end", () => {
+  const PENDING = `${ROOT}/.temp/viber/${NAME}/close.json`;
+
+  /** A run whose END died in its commit, and the ports of the next call. */
+  function killed() {
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${SPEC_DIR}/spec.md`]: "spec", [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n", [STATE]: "{}" });
+    const ctx = fakeCtx({ fs, step: "finalize" });
+    ctx.state.close.open = ["finalize.1"];
+    ctx.state.close.tests = "PASS";
+    ctx.git.commit = () => {
+      throw new Error("killed");
+    };
+    assert.throws(() => closeEvent(ctx, "finalize.1", "DONE", ""), /killed/);
+    assert.equal(fs.exists(WORK), false);
+    const git = fakeGit([]);
+    const call = (...argv: string[]) => runBuild(["plan.md", ...argv], ROOT, { fs, git, gh: fakeGh(), tree: { root: () => ROOT, files: () => [] } });
+    return { fs, git, call };
+  }
+
+  it("is finished by the next start: the commit and END, then the run is closed", () => {
+    const { fs, git, call } = killed();
+    assert.equal(call("start", "s1").stdout, "END\nTasks: 0. With problems: 0.\nOutcome: docs/specs/run1/P1/outcome.md\n");
+    assert.deepEqual(git.commits, [{ message: "chore(viber): close run1/P1", paths: ["docs/specs/run1/P1"] }]);
+    assert.equal(fs.exists(PENDING), false);
+    assert.equal(call("start", "s1").stderr, "build.sh: the run is closed: docs/specs/run1/P1/outcome.md\n");
+  });
+
+  it("a refusal then is said in its place", () => {
+    const { git, call } = killed();
+    git.commit = () => ({ kind: "refused", output: "no" });
+    assert.equal(call("start", "s1").stdout.split("\n")[2], "Git refused the commit: docs/specs/run1/P1 is left uncommitted.");
+  });
+});
 
 describe("a decision record whose commit on start was refused", () => {
   it("is taken by the close commit of the files the tasks left: the plan names it, no agent wrote it", () => {

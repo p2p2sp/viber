@@ -23,7 +23,7 @@
 # git top level of the project directory (the directory itself outside a
 # repository; 0 when the line is absent or not a number) against the one of
 # `skills/setup/templates/viber.yml`:
-#   lower  -> " - .claude/viber.yml is at schema <n>, this version expects <m>: align it with the setup template"
+#   lower  -> " - .claude/viber.yml is at schema <n>, this version expects <m>: run /viber:setup to migrate it"
 #   higher -> " - .claude/viber.yml is at schema <n>, newer than this version's <m>: update the viber plugin"
 # Equal numbers, no project file or no readable template -> no note.
 # The manifest is injected VERBATIM: wrapping markers and any preamble live in
@@ -77,7 +77,7 @@ expected="$(schema_of "$root/skills/setup/templates/viber.yml")"
 actual="$(schema_of "$project/.claude/viber.yml")"
 if [ -n "$expected" ] && [ -n "$actual" ]; then
   if [ "$actual" -lt "$expected" ]; then
-    banner="${banner} - .claude/viber.yml is at schema ${actual}, this version expects ${expected}: align it with the setup template"
+    banner="${banner} - .claude/viber.yml is at schema ${actual}, this version expects ${expected}: run /viber:setup to migrate it"
   elif [ "$actual" -gt "$expected" ]; then
     banner="${banner} - .claude/viber.yml is at schema ${actual}, newer than this version's ${expected}: update the viber plugin"
   fi

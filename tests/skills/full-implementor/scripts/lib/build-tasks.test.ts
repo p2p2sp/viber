@@ -393,6 +393,14 @@ describe("a task coder's changes to checks", () => {
     });
   }
 
+  it("one neither the record nor FILES names is the user's: left", () => {
+    const ctx = checksRun();
+    ctx.recorded = [];
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", `src/lit.ts, ./${C}/defs/edited.mts`);
+    assert.ok(ctx.git.dirtyPaths.includes(`${C}/defs/new.mts`) && !ctx.git.dirtyPaths.includes(`${C}/defs/edited.mts`));
+    assert.equal(ctx.fs.exists(`/r/${C}/defs/new.mts`), true);
+  });
+
   it("that git refuses to restore are noted and reach no commit, the task is done", () => {
     const ctx = checksRun();
     ctx.git.restoreOk = false;

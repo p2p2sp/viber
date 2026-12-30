@@ -1346,6 +1346,16 @@ describe("runSimple, a coder's changes to checks", () => {
     });
   }
 
+  it("a file no agent wrote is left", () => {
+    const { fs, git, call, write } = started();
+    write(EDITED);
+    fs.writeText(`${ROOT}/${NEW}`, "the user's");
+    git.dirtyPaths.push(NEW);
+    call("stage1.1", "DONE");
+    assert.deepEqual(git.dirtyPaths, [NEW]);
+    assert.equal(fs.exists(`${ROOT}/${NEW}`), true);
+  });
+
   it("a file that differed before the run is left", () => {
     const { git, call, write } = started(undefined, [`${C}/defs/user.mts`]);
     write(EDITED);

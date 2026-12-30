@@ -103,9 +103,9 @@
  *            <root>/.temp/viber/records/<record-id> : the record, written
  *                      empty by `start`, removed by every call printing `END`.
  *            .claude/checks/ : `done` restores every file there that differs
- *                      from HEAD to it, a new one removed, whoever changed it,
- *                      before it reads the change to commit. Left as they are:
- *                      a file of `before` and one `checks=` names. One git
+ *                      from HEAD and that the record holds or <FILES> names, a
+ *                      new one removed, before it reads the change to commit.
+ *                      Left as they are: any other, a file of `before` and one `checks=` names. One git
  *                      cannot restore stays in the tree and is never handed to
  *                      the commit skill.
  *            git    : nothing: the commit skill commits.

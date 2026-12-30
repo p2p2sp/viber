@@ -200,7 +200,7 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   const named = argv.slice(2).filter((arg) => arg.startsWith(NAMED)).map((arg) => arg.slice(NAMED.length));
   const exempt = [...before, ...pathsOf(root, named.join(","))];
   // A second `done` of one build keeps the notes of the first.
-  state.checks = [...new Set([...(state.checks ?? []), ...restoreNotes(restoreToHead(git, root, exempt))])];
+  state.checks = [...new Set([...(state.checks ?? []), ...restoreNotes(restoreToHead(git, root, exempt, [...state.reported, ...state.recorded]))])];
   // Only the paths of the run's agents: the hook recorded it, a FILES: value names it or it is the understanding. Never a check git could not restore.
   state.paths = changePaths(dirty(), before, [...state.reported, ...state.recorded, ...kept]).filter((path) => !isGuarded(path, exempt));
   state.head = git.head(root) ?? "";

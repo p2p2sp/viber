@@ -274,12 +274,21 @@ describe("runDirect", () => {
 
     it("done puts them back to HEAD, a new one removed, hands over none, and committed names each", () => {
       const { fs, git, call } = built();
-      assert.equal(call("done", `src/a.ts, ${C}`).stdout, "SKILL: viber:commit\nsrc/a.ts\n");
+      // Changed on purpose: a check is restored only when a FILES: value or the record names it.
+      assert.equal(call("done", `src/a.ts, ${EDITED}, ${NEW}`).stdout, "SKILL: viber:commit\nsrc/a.ts\n");
       assert.deepEqual(git.dirtyPaths, ["src/a.ts"]);
       assert.equal(fs.exists(`${ROOT}/${NEW}`), false);
       git.dirtyPaths = [];
       git.head = () => "1111111aaaa";
       assert.equal(call("committed").stdout, `END\nBuild time: 0 s.\n${RESTORED}\nThe change is committed: 1111111.\n`);
+    });
+
+    it("a check no agent wrote is left in the tree and END names it", () => {
+      const { fs, git, call } = built();
+      call("done", `src/a.ts, ${EDITED}`);
+      assert.deepEqual(git.dirtyPaths, ["src/a.ts", NEW]);
+      assert.equal(fs.exists(`${ROOT}/${NEW}`), true);
+      assert.ok(call("committed").stdout.includes(`\nLeft uncommitted, written by no agent of this run: ${NEW}\n`));
     });
 
     it("done with nothing else to commit names them in its own END", () => {
@@ -296,7 +305,7 @@ describe("runDirect", () => {
 
     it("a check that differed from HEAD at start is left, and not committed", () => {
       const { git, call } = built([EDITED]);
-      assert.equal(call("done", `src/a.ts, ${EDITED}`).stdout, "SKILL: viber:commit\nsrc/a.ts\n");
+      assert.equal(call("done", `src/a.ts, ${EDITED}, ${NEW}`).stdout, "SKILL: viber:commit\nsrc/a.ts\n");
       assert.deepEqual(git.dirtyPaths, [EDITED, "src/a.ts"]);
     });
 

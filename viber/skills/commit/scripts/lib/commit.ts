@@ -72,6 +72,8 @@ export function runCommit(argv: string[], cwd: string, ports: Ports): MapAnswer 
 
   let scope: string[] | null = null;
   if (mode === "paths") {
+    // As git refuses its own partial commit there: the merge commit would hold our side of every file not named. Before the staging, which marks a conflict resolved.
+    if (git.merging(root)) return { stdout: "", stderr: "error: a merge is in progress: commit it whole, not by named paths - nothing committed\n", exit: 1 };
     const known = stagePaths(root, paths, ports);
     if (typeof known === "number") return stopped(known);
     if (known.length === 0) return answer(["Nothing to commit"]);

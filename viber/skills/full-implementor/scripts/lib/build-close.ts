@@ -19,7 +19,7 @@ import { configPath, extensionSteps, qaOn, rulesOn, specificationsOf } from "./b
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
-import { readFiles, restoreCoderChecks, withoutChecks } from "./build-tasks.ts";
+import { committedHere, readFiles, restoreCoderChecks, withoutChecks } from "./build-tasks.ts";
 import { growthOf, writerPaths } from "./build-growth.ts";
 import { isStepRule, VIBER_DIR, matchingRules } from "./build-rules.ts";
 import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "./build-writers.ts";
@@ -204,12 +204,16 @@ const fresh = (ctx: Ctx, key: string): string[] => {
 
 /**
  * Commits the reported files `keep` lets through, and `more`, with the run's own files and the work files `own` lets through.
+ * A file of `before` is noted and left, unless a task committed it: HEAD then holds the user's change already.
  * None of them changed: no commit. A refusal is noted and the change stays in the tree.
  */
 function commitFiles(ctx: Ctx, label: string, message: string, files: { paths: string[]; bad: string[] }, own: (file: string) => boolean, keep: (path: string) => boolean = () => true, more: string[] = []): void {
-  const left = [...files.bad, ...files.paths.filter((path) => !keep(path))];
+  const user = files.paths.filter((path) => (ctx.state.before ?? []).includes(path) && !committedHere(ctx, path));
+  if (user.length > 0) note(ctx, `- ${label} | not committed, the user's file before the run | ${user.join(", ")}`);
+  const ours = files.paths.filter((path) => !user.includes(path));
+  const left = [...files.bad, ...ours.filter((path) => !keep(path))];
   if (left.length > 0) note(ctx, `- ${label} | not committed, outside what this step may write | ${left.join(", ")}`);
-  const kept = [...new Set([...files.paths.filter(keep), ...more])];
+  const kept = [...new Set([...ours.filter(keep), ...more])];
   if (ctx.git.dirty(ctx.root, kept).length === 0) return;
   const done = commitRun(ctx, message, kept, own);
   if (done.kind === "refused") note(ctx, `- ${label} | git refused the commit, the change is left in the tree`, ...under(done.output).slice(0, REFUSAL_LINES));
@@ -252,7 +256,7 @@ function reportedOnly(ctx: Ctx): Problem[] {
   });
 }
 
-/** What the build leaves unresolved: the tasks committed unreviewed, each path in conflict once, the Minor findings no coder got, what the steps of the close recorded, and a test run with no result it could record. */
+/** What the build leaves unresolved: the tasks committed unreviewed, each path in conflict once, the Minor findings no coder got, what the steps of the close recorded, the integration tests that did not start, and a test run with no result it could record. */
 function unresolved(ctx: Ctx): Problem[] {
   const close = ctx.state.close;
   const out: Problem[] = [];
@@ -270,6 +274,7 @@ function unresolved(ctx: Ctx): Problem[] {
   out.push(...findingProblems(ctx.state.minor ?? []));
   const kept = close.problems ?? [];
   out.push(...kept);
+  out.push(...(close.notStarted ?? []).map((each): Problem => ({ kind: "test", detail: `integration tests did not run | ${each}` })));
   // A run with a held or skipped task runs no tests.
   if (close.partial || close.tests === "PASS" || close.tests === "SKIP" || kept.some(({ kind }) => kind === "test")) return out;
   if (close.tests === "STOPPED") out.push({ kind: "stopped", detail: "tests" });
@@ -328,6 +333,34 @@ function tidy(ctx: Ctx): Tidy {
   return saved ? applyTidy(ctx.root, plan, ctx) : { moves: [], files: [] };
 }
 
+/** What the end still owes once the run's state is gone: its commit, and the lines of END around the one a refusal adds. */
+interface Pending {
+  message: string;
+  paths: string[];
+  before: string[];
+  refused: string;
+  after: string[];
+}
+
+const pendingPath = (root: string, name: string): string => `${root}/.temp/viber/${name}/close.json`;
+
+/** The commit a killed call of the run `name` left to make; null with none. */
+export function pendingClose(fs: OwnTree["fs"], root: string, name: string): Pending | null {
+  try {
+    return JSON.parse(fs.readText(pendingPath(root, name)) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+/** Removes the work files, makes the commit of the end, removes the run's .temp/viber/ directory, which held it, and returns the lines of END. Again after a call killed in it: a commit already made is none. */
+export function finishClose({ root, fs, git }: Pick<OwnTree, "root" | "fs" | "git">, name: string, work: string, { message, paths, before, refused, after }: Pending): string[] {
+  fs.remove(work);
+  const done = git.commit(root, message, paths);
+  fs.remove(`${root}/.temp/viber/${name}`);
+  return [...before, ...(done.kind === "refused" ? [refused] : []), ...after];
+}
+
 /**
  * Ends the run and sets the lines under END. Every run inside the repository
  * loses its work files and its .temp/viber/<key>/ directory (the plan as
@@ -365,14 +398,15 @@ function end(ctx: Ctx): void {
   // The requirements the outcome and the QA files cite by id lie in the plan: it stays beside intent.md. A plan with a `Spec:` line leaves them in its spec.md.
   const plan = ctx.spec === `${ctx.work}/plan.md` ? ctx.fs.readText(ctx.spec) : null;
   if (plan !== null) ctx.fs.writeText(`${ctx.specDir}/plan.md`, plan);
+  let pending: Pending | null = null;
   if (inRepo(ctx)) {
     const tidied = tidy(ctx);
     close.end.push(...tidyLines(tidied));
-    // The work files and the scratch of the full-planner skill served the run only: the phase directory keeps intent.md and the plan (or the spec), the outcome and the QA scenarios.
-    for (const path of [ctx.work, `${ctx.root}/.temp/viber/${ctx.name}`]) ctx.fs.remove(path);
     const shared = [phasesRel(ctx), mockupRel(ctx)].filter((path) => path !== null);
     const paths = [dir, ...shared.filter((path) => ctx.git.dirty(ctx.root, [path]).length > 0), ...tidyPaths(tidied)];
-    if (ctx.git.commit(ctx.root, `chore(viber): close ${runLabel(ctx.specDir)}`, paths).kind === "refused") close.end.push(`Git refused the commit: ${dir} is left uncommitted${tidied.moves.length === 0 ? "" : ", with the changes moved to the directory of their year"}.`);
+    const refused = `Git refused the commit: ${dir} is left uncommitted${tidied.moves.length === 0 ? "" : ", with the changes moved to the directory of their year"}.`;
+    pending = { message: `chore(viber): close ${runLabel(ctx.specDir)}`, paths, before: close.end, refused, after: [] };
+    close.end = [];
   }
   close.end.push(...leftLines(phases.left, phases.text), `Outcome: ${dir}/outcome.md`);
   // Timed once, as the run ends: a later call on a run kept outside the repository prints the same lines.
@@ -382,6 +416,12 @@ function end(ctx: Ctx): void {
   const lead = close.partial ? UNFINISHED_LINE : next === "" ? null : phaseLeftLine(built ? `P${phases.number}` : "", next, phaseCount(phases.text ?? ""));
   if (lead !== null) close.end.push(lead, `/viber:intent ${dir}/outcome.md`);
   else close.end.push(...hintLines(ctx.fs.readText(configPath(ctx.root)), ctx.git.branch(ctx.root), ctx.issue === null ? [] : [ctx.issue]));
+  if (pending === null) return;
+  // The work files and the scratch of the full-planner skill served the run only: the phase directory keeps intent.md and the plan (or the spec), the outcome and the QA scenarios.
+  // Saved before the state goes with them: a call killed in the commit is finished from it (build-run.ts).
+  pending.after = close.end;
+  ctx.fs.writeText(pendingPath(ctx.root, ctx.name), `${JSON.stringify(pending)}\n`);
+  close.end = finishClose(ctx, ctx.name, ctx.work, pending);
 }
 
 /** The notes without those of the two final reviews, the lines indented under each included. */

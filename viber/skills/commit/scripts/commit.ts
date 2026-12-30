@@ -68,7 +68,7 @@
  *            message (usage on stderr); 3 when the selector names paths and
  *            none of them exists (mode missing - nothing
  *            is committed, never a fallback to every change); 1 when it names
- *            paths during a merge (reason on stderr, nothing committed);
+ *            paths during a merge (reason on stderr, nothing staged or committed);
  *            otherwise git's own non-zero status.
  */
 

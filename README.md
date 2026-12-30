@@ -130,7 +130,7 @@ Setup also offers to install the runner of your project's checks, `.claude/check
       - uses: ./.github/actions/viber-checks
 ```
 
-If an earlier setup installed the workflow `.github/workflows/viber-checks.yml`, delete it once the job is in place. Skip the install and the next `/viber:setup` asks again. After a plugin upgrade run `/viber:setup` once more: it offers to replace a runner or an action that differs from its template and keeps the old one in `.temp/viber/setup/`.
+If an earlier setup installed the workflow `.github/workflows/viber-checks.yml`, delete it once the job is in place. Skip the install and the next `/viber:setup` asks again. After a plugin upgrade run `/viber:setup` once more: it offers to migrate a `.claude/viber.yml` of an earlier schema, your values kept, and to replace a runner or an action that differs from its template and keeps the old one in `.temp/viber/setup/`.
 
 With the runner installed and `build.checks` on, `/viber:rules` `update` and `rewrite` turn every rule a check can verify into a check at once. A rule loses only the part its check covers, and only after the runner passed and the check stands with its rule file; a rule whose check was refused or undone keeps its text. The report lists the checks with the number of old violations each recorded, the refusals with their reason, the ready linter rules to enable (your linter configuration is never changed) and why each remaining rule is still text. Without the runner, or with `build.checks: false`, the report only proposes checks.
 

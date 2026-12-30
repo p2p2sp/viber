@@ -92,7 +92,9 @@
 #            `branching:` group left out of the comparison: a file differing
 #            only by that group matches),
 #            `ASK: viber.yml | reset -> "<plugin
-#            root>/skills/setup/scripts/reset-file.sh" viber.yml | keep`;
+#            root>/skills/setup/scripts/reset-file.sh" viber.yml | keep`, with
+#            `migrate -> "<plugin root>/skills/setup/scripts/migrate.sh"` as its
+#            first option when `migrate.sh check` finds something to migrate;
 #            for a .gitignore that differs from its template after the append,
 #            `ASK: .gitignore | reset -> "<plugin
 #            root>/skills/setup/scripts/reset-file.sh" .gitignore | keep`;
@@ -319,7 +321,11 @@ done <<EOF_BRANCHING
 $branching
 EOF_BRANCHING
 if [ "$ask_cfg" = 1 ]; then
-  echo "ASK: viber.yml | reset -> $reset_cmd viber.yml | keep"
+  migrate=
+  if [ -n "$(bash "$here/migrate.sh" check 2>/dev/null)" ]; then
+    migrate=" migrate -> \"$plugin_root/skills/setup/scripts/migrate.sh\" |"
+  fi
+  echo "ASK: viber.yml |$migrate reset -> $reset_cmd viber.yml | keep"
 fi
 if [ "$ask_ignore" = 1 ]; then
   echo "ASK: .gitignore | reset -> $reset_cmd .gitignore | keep"

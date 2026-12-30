@@ -98,6 +98,18 @@ for (const [remote, line] of [
   });
 }
 
+test("a viber.yml of an earlier schema is offered its migration first, and none once migrated", () => {
+  inProject(GITHUB, { ".claude/viber.yml": "schema: 3\nbuild:\n  qa: true\ndirectories:\n  specifications: changes\nbranching:\n  types:\n" }, (dir) => {
+    const line = asks(dir)[0];
+    assert.equal(line, `ASK: viber.yml | migrate -> "${SETUP}/scripts/migrate.sh" | reset -> ${RESET} viber.yml | keep`);
+    const done = shell(dir, `"${SETUP}/scripts/migrate.sh"`);
+    assert.equal(done.stdout, "viber.yml: migrated to schema 4 (previous file saved to .temp/viber/setup/viber.yml.bak)\n");
+    assert.equal(read(dir, ".claude/viber.yml"), "schema: 4\nbuild:\n  specifications: changes\n  qa: true\nbranching:\n  types:\n");
+    assert.match(read(dir, ".temp/viber/setup/viber.yml.bak"), /^schema: 3\n/);
+    assert.equal(asks(dir)[0], `ASK: viber.yml | reset -> ${RESET} viber.yml | keep`);
+  });
+});
+
 test("a skipped install is asked again by the next setup, which wrote nothing", () => {
   inProject(GITHUB, {}, (dir) => {
     checksAsks(dir);

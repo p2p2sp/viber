@@ -277,7 +277,10 @@
  *                      that do not differ from HEAD: lib/spec-years.ts of
  *                      scripts/ says which are. `close.tidy` holds the moves
  *                      and the files, saved before the first one: a call killed
- *                      there is finished by the next end.
+ *                      there is finished by the next end. <root>/.temp/viber/<name>/close.json
+ *                      holds the `close` commit and the lines of `END` from
+ *                      before the removal until that commit returned: the next
+ *                      call of a run killed between makes it and prints `END`.
  *   stdout : blocks, a blank line between two:
  *              TASKS
  *              <status> | <subject>
@@ -417,9 +420,10 @@
  *              checks : on every return of a coder, whatever its word (a task's,
  *                       `final-fix`, `test-fix`, `test-judge`), before its diff,
  *                       review or commit, every file under .claude/checks/ that
- *                       differs from HEAD is restored to it, a new one removed,
- *                       whichever coder changed it. Left as they are: a file
- *                       of `before` and one a task of the plan, any of them,
+ *                       differs from HEAD and that the session record holds or
+ *                       the `FILES:` of the return names is restored to it, a
+ *                       new one removed. Left as they are: any other, a
+ *                       parallel edit of the user, a file of `before` and one a task of the plan, any of them,
  *                       names literally in `Files` (a glob match is restored). A
  *                       restored path is dropped from the `FILES:` of the return.
  *                       The outcome notes each once under that coder's task or
@@ -692,6 +696,9 @@
  *                       repair round counting from its own dispatch). A parallel
  *                       edit nothing records stays in the tree; with no
  *                       readable record the commit takes the reported files only.
+ *                       Neither it nor the commit of an extension takes a
+ *                       reported file of `before` no task committed: noted as
+ *                       not committed, it stays in the tree.
  *                       The brief of `final-tester` names `report:`,
  *                       `commands:`, the file `verify-commands.md` of the work
  *                       directory, written on each entry of the step: the
@@ -731,7 +738,7 @@
  *                       did not run: <command> (<reason>); ...`, and the
  *                       outcome's `### Close` notes each as `- tests |
  *                       integration tests did not run | <command> | <reason>`,
- *                       no problem of the supplementary phase. At the step
+ *                       each a `test` problem (see `phase`). At the step
  *                       `tests` its word `UNKNOWN` (the run stayed unread
  *                       after a second try) sets the close's `tests` to
  *                       `UNKNOWN`, notes `- tests | the tester could not read
@@ -816,12 +823,13 @@
  *                       than `DONE`, and a `Minor` no fix coder was sent; `Nit`
  *                       (the `nit` of `code-review` too) and `pre_existing`,
  *                       which join the phase and never open one; `test`, a failure left and not judged, or a
- *                       final test run with no readable result or no verdict;
+ *                       final test run with no readable result or no verdict,
+ *                       or integration tests that did not start;
  *                       `stopped`, a step the user stopped (tests, final review,
  *                       memory, rules, qa, checks, an extension); `unreviewed`, a
  *                       task committed so; `conflict`, a path of a conflict note,
- *                       once. Never a disputed finding, a judged failure, tests
- *                       not started or a review with no result. The steps keep
+ *                       once. Never a disputed finding, a judged failure or a
+ *                       review with no result. The steps keep
  *                       theirs in the optional `close.problems` of state.json, one
  *                       that runs again drops its own; `close.phase`, the number
  *                       of the run's phase, is kept on entering `finalize`, so an
@@ -913,7 +921,7 @@
  *            repository lacks: the call writes no state, its stderr line
  *            names the remedy), a lock another call holds past 90 seconds, or
  *            a call on a run already closed: <spec dir> holds outcome.md and
- *            no <work>/state.json, refused with `build.sh: the run is closed:
+ *            no <work>/state.json, with no close.json left (see `end`), refused with `build.sh: the run is closed:
  *            <repo-relative path of outcome.md>` and nothing written (stdout
  *            empty).
  */
