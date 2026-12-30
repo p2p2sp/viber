@@ -4,11 +4,11 @@
 
 - T1 - Rename the path label to Full plan -> Build: done 25ac65e
 - T2 - Add the Design step to the intent interview: done 3bbf7b0
-- T3 - Force the full path after a structural choice: done
-- T4 - Start intent from a chosen architecture candidate: todo
-- T5 - Add the script that reads the history for a review: review
+- T3 - Force the full path after a structural choice: done 04185c1
+- T4 - Start intent from a chosen architecture candidate: done
+- T5 - Add the script that reads the history for a review: coder
 - T6 - Add the architect agent that reviews module depth: done 3bb188f
-- T7 - Add the user-only skill /viber:architect: todo
+- T7 - Add the user-only skill /viber:architect: coder
 - T8 - Offer an ADR for a candidate rejected for good: todo
 - T9 - Test the review history script on a real repository: todo
 
@@ -27,6 +27,14 @@
 - decision | "Change the understanding" and a changed structure decision | The options are set anew from a fresh Explore reading and the question asked again, only when the change alters the structure (references/design.md, The question).
 - decision | Description of Full plan -> Build on the forced path | Reason: the structure decision becomes a decision of the plan through the ADR gate, which only the full path does (SKILL.md, after the Format block).
 
+### T4
+
+- decision | Whether the Design step runs on a candidate start that meets no R1 condition | It runs, since DoD.1 and R30 name the Design step for the candidate (SKILL.md, Design; references/design.md, The candidate).
+- decision | Whether Change the understanding may reopen the direction of a candidate start | It may not: the direction stays settled, no structure question is asked (SKILL.md, Architecture candidate).
+- decision | A candidate title that the report does not hold | One line to the user, then stop (SKILL.md, Architecture candidate).
+- decision | The understanding's decision on a candidate start, with no question asked | The direction as a settled decision, with no rejected option (references/design.md, The understanding).
+- decision | Forced full path on a candidate start, a condition beside the Design decision | Added to the forced full path condition of SKILL.md, Confirmation, so R32 holds whatever the answers.
+
 ### T5
 
 - decision | what `start` prints for an existing path outside the repository of the cwd | HISTORY=no: this repository holds no history of it, and with HISTORY=yes R26 would drop every candidate
@@ -34,6 +42,7 @@
 - decision | whether merges count | they count for the 20 commits, but touch no file, so a merged change is not counted twice
 - decision | what `commits` prints when the history cannot be read | no COMMITS= line, an error on stderr and exit 1: a 0 would drop the candidate (R26)
 - review | sent | a ## Contracts section
+- review | Critical by kind | DoD 2
 
 ### T6
 

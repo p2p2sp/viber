@@ -10,6 +10,12 @@ Run `ExitPlanMode` first, if plan mode is active.
 
 Interview the user until you reach a shared understanding. Map the topic as a design tree: every decision branches into the decisions that hang off it. Until the user confirms that understanding, change nothing and build nothing.
 
+## Architecture candidate
+
+Invoked with `<report path> <title>`: the first word is the repo-relative path of an architect `report.md`, the rest is the title of one of its candidates. Before the first round, read the report whole and find that candidate by its exact title. No candidate of that title: say so to the user in one line and stop.
+
+The candidate's direction is settled: the user chose it in `/viber:architect`. Ask nothing about the direction and never reopen it, not even through Change the understanding. The Design step runs for this interview whatever the conditions of the Design section, as `references/design.md`, The candidate says. The final question is the forced full path (Confirmation).
+
 ## Rounds
 
 The frontier is every decision whose prerequisites are settled: the questions you can ask now without guessing at answers you have not heard yet.
@@ -49,7 +55,7 @@ Once the behaviours are settled and before `Gaps`, judge the change against thes
 - it changes the public entry of a module;
 - it touches at least 3 modules.
 
-When one holds, read `${CLAUDE_SKILL_DIR}/references/design.md` whole and follow it. When none holds, go on to `Gaps` without any message.
+When one holds, or the interview started from an architecture candidate, read `${CLAUDE_SKILL_DIR}/references/design.md` whole and follow it. When none holds, go on to `Gaps` without any message.
 
 ## Gaps
 
@@ -73,7 +79,7 @@ The interview ends when the frontier is empty and the gaps were looked for: ever
 
 ## Confirmation
 
-- Forced full path: holds when the Design step's decision is a new module or a prefactoring (`references/design.md`, The decision). Only the rules below switch on it.
+- Forced full path: holds when the Design step's decision is a new module or a prefactoring (`references/design.md`, The decision), and in every interview started from an architecture candidate. Only the rules below switch on it.
 - Prototype: shown only when the change touches the UI and no prototype of it exists, on the forced full path too.
 - Short plan -> Build: hidden on the forced full path.
 - Build now: hidden with parts, in an interview started from an `outcome.md` or on the forced full path.

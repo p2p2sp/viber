@@ -61,7 +61,7 @@
         "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/blocked/T3.md.1.log",
         "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T3.md"
       ],
-      "sha": null,
+      "sha": "04185c12f5c25becd4bf17f413d8135550ac7f84",
       "fix": null,
       "previous": null,
       "report": null,
@@ -75,37 +75,48 @@
       "ended": "2026-12-30T20:22:04.045Z"
     },
     "4": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [
         1,
         2,
         3
       ],
-      "extra": [],
+      "extra": [
+        "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/blocked/T4.md.1.log",
+        "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T4.md"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | Whether the Design step runs on a candidate start that meets no R1 condition | It runs, since DoD.1 and R30 name the Design step for the candidate (SKILL.md, Design; references/design.md, The candidate).",
+        "- decision | Whether Change the understanding may reopen the direction of a candidate start | It may not: the direction stays settled, no structure question is asked (SKILL.md, Architecture candidate).",
+        "- decision | A candidate title that the report does not hold | One line to the user, then stop (SKILL.md, Architecture candidate).",
+        "- decision | The understanding's decision on a candidate start, with no question asked | The direction as a settled decision, with no rejected option (references/design.md, The understanding).",
+        "- decision | Forced full path on a candidate start, a condition beside the Design decision | Added to the forced full path condition of SKILL.md, Confirmation, so R32 holds whatever the answers."
+      ],
+      "started": "2026-12-30T20:22:05.188Z",
+      "ended": "2026-12-30T20:23:20.447Z"
     },
     "5": {
-      "state": "review",
+      "state": "coder",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 2,
-      "open": "T5.review.2",
+      "seq": 3,
+      "open": "T5.coder.3",
       "after": [],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
+      "fix": "fix/T5-1.md",
+      "previous": "fix/T5-1.md",
       "report": "review/T5-2.md",
       "why": "",
       "notes": [
@@ -113,7 +124,8 @@
         "- decision | what a relative path is relative to | `<path>` and `<out dir>` of `start` to the cwd, the files of `commits` to the repository root, as files.txt lists them",
         "- decision | whether merges count | they count for the 20 commits, but touch no file, so a merged change is not counted twice",
         "- decision | what `commits` prints when the history cannot be read | no COMMITS= line, an error on stderr and exit 1: a 0 would drop the candidate (R26)",
-        "- review | sent | a ## Contracts section"
+        "- review | sent | a ## Contracts section",
+        "- review | Critical by kind | DoD 2"
       ],
       "started": "2026-12-30T20:18:19.603Z"
     },
@@ -146,12 +158,12 @@
       "ended": "2026-12-30T20:20:07.347Z"
     },
     "7": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T7.coder.1",
       "after": [
         1,
         3
@@ -162,7 +174,8 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [],
+      "started": "2026-12-30T20:22:05.188Z"
     },
     "8": {
       "state": "todo",
@@ -219,5 +232,15 @@
     "end": []
   },
   "before": [],
-  "started": "2026-12-30T20:18:19.300Z"
+  "started": "2026-12-30T20:18:19.300Z",
+  "findings": [
+    {
+      "review": "T5",
+      "text": "- Critical | viber/skills/architect/scripts/lib/scope-run.ts:89 | DoD.6 | `commits` counts the commits of a symlink's target instead of those of the given file: `files.map((file) => inRepo(root, under(root, file), fs))` and `inRepo` tries `fs.realPath(path)` first. In a scratch repository with 3 commits on `a.ts` and then 1 adding `link.ts -> a.ts`, `scope.sh commits link.ts` printed `COMMITS=3`, while `git log --oneline -- link.ts` holds 1 commit; `start` also ranks such a link by its own commits (`1 link.ts`), so the two calls disagree on one path | In `commits`, take a repo-relative file as git names it (normalised, links not resolved), and resolve links only for an absolute path; add a unit case"
+    },
+    {
+      "review": "T5",
+      "text": "- Critical | viber/skills/architect/scripts/lib/scope-run.ts:53 | DoD.6 | `since.setMonth(since.getMonth() - MONTHS)` overflows when the target month is shorter, so the period is less than 6 months (DoD.1 too). Run through `runScope` with a commit of 2026-03-01 on `a.ts`: `now Mon Aug 31 2026 commit Sun Mar 01 2026 COMMITS=0` (the same on Aug 30), as the period starts on Mar 3 (Mar 2) instead of Feb 28; a 0 drops the candidate (R26) | Clamp the day to the last day of the target month, e.g. when `getDate()` changed after `setMonth`, call `since.setDate(0)`; add a unit case with the clock on Aug 31"
+    }
+  ]
 }

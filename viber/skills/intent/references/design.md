@@ -1,6 +1,16 @@
 # Design
 
-Runs once the behaviours are settled, before `Gaps`, when a condition of the Design section of `SKILL.md` holds.
+Runs once the behaviours are settled, before `Gaps`, when a condition of the Design section of `SKILL.md` holds or the interview started from an architecture candidate.
+
+## The candidate
+
+An interview started from a candidate has its direction settled: the candidate's title, its module and its files, as the report gives them. Within this step:
+
+- `Explore` reads the candidate's files with the sources below.
+- No structure question is asked: the direction is no option.
+- Ask in rounds, as the frontier, three questions: the shape of the module's public entry; what must keep working, its behaviours and callers; the scope, what the change covers and what it leaves out.
+- The understanding holds the direction as a settled decision, with no rejected option, since none was asked.
+- The final question is the forced full path of `SKILL.md`, Confirmation, whatever the answers.
 
 ## Explore
 
@@ -14,7 +24,7 @@ A file under a git-ignored directory is no part of the code. A missing `docs/adr
 
 ## The question
 
-Ask about the structure only when there is a real choice, that is when the code leaves more than one clear way to place the change. Otherwise ask nothing about the structure and go to the understanding.
+Ask about the structure only when there is a real choice, that is when the code leaves more than one clear way to place the change. Otherwise ask nothing about the structure and go to the understanding. A candidate start never asks it (The candidate).
 
 Ask in the interview's round format: prose, never `AskUserQuestion`, numbered on from the last question, recommended option first, at most 3 options. Then wait for the answer. The options, each stating what it makes easier and harder in the next changes:
 
@@ -44,4 +54,4 @@ Add a short section on the structure to the shared understanding, headed in the 
 - the ADRs in force: `docs/adr/` records whose status is neither deprecated nor superseded, by title;
 - when a question was asked: the decision, the chosen option, each rejected option and its reason.
 
-With no question asked, the section holds the first two items only.
+With no question asked, the section holds the first two items only. On a candidate start it also holds the direction as a settled decision (The candidate).
