@@ -40,6 +40,17 @@ Format, at most 3 options a question, `---` between questions:
 - A limit (what stays unchanged, what is left out) is a decision. Before putting it to the user, have `Explore` check that every required behaviour can be built within it: each file the change adds or moves has a home that can reference what it needs.
 - A fact you hold from neither the user, a round nor the code (one carried over from an earlier spec or a pattern): state it in the understanding apart from the decisions, under a heading of its own that says, in the conversation's language, that these facts are assumed and unconfirmed. It does not bind the build.
 
+## Design
+
+Once the behaviours are settled and before `Gaps`, judge the change against these conditions, from the behaviours and, where the code is needed, from an `Explore` sub-agent. Any one of them is enough:
+
+- it adds a module;
+- it adds a dependency between modules;
+- it changes the public entry of a module;
+- it touches at least 3 modules.
+
+When one holds, read `${CLAUDE_SKILL_DIR}/references/design.md` whole and follow it. When none holds, go on to `Gaps` without any message.
+
 ## Gaps
 
 Once per interview, when the frontier is first empty: look for inputs, states and failures the settled behaviours will meet and neither an answer nor the code settles (empty or oversized data, a repeated or concurrent action, a failing dependency, a missing permission). Ask those a user would really hit as the next round, most harmful first, at most 5: the question names the condition, each option the behaviour the user sees. None: go on.

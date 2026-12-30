@@ -20,23 +20,31 @@
       "ended": "2026-12-30T20:19:16.620Z"
     },
     "2": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T2.coder.1",
+      "open": null,
       "after": [
         1
       ],
-      "extra": [],
+      "extra": [
+        "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/blocked/T2.md.1.log"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
       "report": null,
       "why": "",
-      "notes": [],
-      "started": "2026-12-30T20:19:17.291Z"
+      "notes": [
+        "- decision | R4 \"a real choice\" is undefined | Ask the structure question only when the code leaves more than one clear way to place the change; otherwise no question (references/design.md, The question).",
+        "- decision | R5 options when the question is asked | Always the three options of R5, the recommended one the Explore reading supports best (references/design.md, The question).",
+        "- decision | R6 reason of a rejected option when the answer gives none | The next round asks for it before the understanding; no reason is invented (references/design.md, The decision).",
+        "- decision | R8 \"ADRs in force\" is undefined | Records of docs/adr/ whose status is neither deprecated nor superseded, listed by title (references/design.md, The understanding)."
+      ],
+      "started": "2026-12-30T20:19:17.291Z",
+      "ended": "2026-12-30T20:20:47.541Z"
     },
     "3": {
       "state": "todo",
@@ -107,7 +115,7 @@
         "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/blocked/T6.md.2.log",
         "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T6.md"
       ],
-      "sha": null,
+      "sha": "3bb188fd9c110d75e93fcc331ea8dff8e7db9acd",
       "fix": null,
       "previous": null,
       "report": null,
