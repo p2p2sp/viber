@@ -26,11 +26,13 @@ Ask in the interview's round format: prose, never `AskUserQuestion`, numbered on
 `<n>.3` - New module: <the behaviour goes into a new module with its own public entry>. Easier: <...>. Harder: <...>.
 ```
 
-Each option names its modules and entries, never an example. Recommend the one the Explore reading supports best.
+Each option names its modules and entries, never an example. Recommend the one the Explore reading supports best. When Change the understanding alters the structure, the options are set anew from a fresh Explore reading and the question is asked again.
 
 ## The decision
 
 The user's answer is the decision. Each rejected option needs its reason: take it from the answer. When the answer gives none, the next round asks for it before the understanding.
+
+A `New module` or `Prefactoring first` decision holds the forced full path of the Confirmation in `SKILL.md`.
 
 On Full plan -> Build the decision becomes a `D<n>` of the plan and goes through the gate `viber:adr`, which judges it from the understanding. So the section must hold the chosen option, each rejected option and its reason.
 

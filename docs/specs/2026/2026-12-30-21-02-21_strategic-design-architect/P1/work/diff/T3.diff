@@ -1,0 +1,69 @@
+diff --git a/README.md b/README.md
+index c3f5618c..93c09b10 100644
+--- a/README.md
++++ b/README.md
+@@ -32,6 +32,8 @@ Not every change needs a full plan. When the interview ends, you pick the path:
+ | Short plan > Build | A short plan you approve, a build in a fresh context, a code review | A committed change |
+ | Build now | A build by the session itself, no plan, a code review of the change before its final step | A committed change |
+ 
++When the interview settles a new module or a prefactoring, viber offers only Full plan > Build, with Change the understanding to go back to the interview and, for a UI change with no prototype yet, Prototype. Short plan > Build and Build now are left out, because the structure decision is recorded as a decision of the plan, which only the full path does.
++
+ ### It splits a big change into parts
+ 
+ When the interview settles more than 10 required behaviours, viber proposes splitting the change into parts of at most 10 each. Each part is a vertical slice: once it is built, the project builds, the tests of the change pass and at least one new behaviour can be seen. Only the current part gets a plan, full or short. Every part is recorded once, in the change's `phases.md`, and the plan and each `outcome.md` point to it; a build with every task or stage done marks its part `(built)` there, with failing tests too. Each part has its own directory (`P1/`, `P2/` and on) beside that file, holding its `intent.md`, its plan on the full path, its outcome and its QA document. While a part is left, the build ends with `/viber:intent <path of outcome.md>`, which you run in a new session to plan the next part: its own interview, its own choice of Full plan > Build or Short plan > Build. Build now is not offered for a split change.
+diff --git a/docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T3.md b/docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T3.md
+new file mode 100644
+index 00000000..62c43905
+--- /dev/null
++++ b/docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T3.md
+@@ -0,0 +1,3 @@
++DECISION | Where the forced full path is decided | The Design step's answer `New module` or `Prefactoring first` holds it (references/design.md, The decision); SKILL.md Confirmation names it `Forced full path` and its rules switch on that name.
++DECISION | "Change the understanding" and a changed structure decision | The options are set anew from a fresh Explore reading and the question asked again, only when the change alters the structure (references/design.md, The question).
++DECISION | Description of Full plan -> Build on the forced path | Reason: the structure decision becomes a decision of the plan through the ADR gate, which only the full path does (SKILL.md, after the Format block).
+diff --git a/viber/skills/intent/SKILL.md b/viber/skills/intent/SKILL.md
+index dbbd7ad9..0c4d9ab4 100644
+--- a/viber/skills/intent/SKILL.md
++++ b/viber/skills/intent/SKILL.md
+@@ -73,8 +73,11 @@ The interview ends when the frontier is empty and the gaps were looked for: ever
+ 
+ ## Confirmation
+ 
+-- Prototype: shown only when the change touches the UI and no prototype of it exists.
+-- Build now: hidden with parts or in an interview started from an `outcome.md`.
++- Forced full path: holds when the Design step's decision is a new module or a prefactoring (`references/design.md`, The decision). Only the rules below switch on it.
++- Prototype: shown only when the change touches the UI and no prototype of it exists, on the forced full path too.
++- Short plan -> Build: hidden on the forced full path.
++- Build now: hidden with parts, in an interview started from an `outcome.md` or on the forced full path.
++- Change the understanding: shown only on the forced full path. It returns to the rounds of the interview; Done then prints the changed understanding and asks for its confirmation again. A changed structure decision sets the Design options anew (`references/design.md`, The question).
+ - The choice covers the current phase only: each later phase takes its own intent run and its own confirmation.
+ - A path taken without asking counts as the confirmation.
+ 
+@@ -94,6 +97,8 @@ options:
+     description: "Build an HTML mockup of <the UI part> first, then return to this question"
+ ```
+ 
++On the forced full path the options are only `Full plan -> Build`, `Change the understanding` and, when it applies, `Prototype`. The description of `Full plan -> Build` says, in the conversation's language, why the other paths are missing: the structure decision becomes a decision of the plan, through the ADR gate, and only the full path does that.
++
+ Prototype: invoke the `viber:ui-prototype` skill; the path question comes back after it.
+ 
+ Any other path, in this order:
+diff --git a/viber/skills/intent/references/design.md b/viber/skills/intent/references/design.md
+index 65198739..bd63af9b 100644
+--- a/viber/skills/intent/references/design.md
++++ b/viber/skills/intent/references/design.md
+@@ -26,12 +26,14 @@ Ask in the interview's round format: prose, never `AskUserQuestion`, numbered on
+ `<n>.3` - New module: <the behaviour goes into a new module with its own public entry>. Easier: <...>. Harder: <...>.
+ ```
+ 
+-Each option names its modules and entries, never an example. Recommend the one the Explore reading supports best.
++Each option names its modules and entries, never an example. Recommend the one the Explore reading supports best. When Change the understanding alters the structure, the options are set anew from a fresh Explore reading and the question is asked again.
+ 
+ ## The decision
+ 
+ The user's answer is the decision. Each rejected option needs its reason: take it from the answer. When the answer gives none, the next round asks for it before the understanding.
+ 
++A `New module` or `Prefactoring first` decision holds the forced full path of the Confirmation in `SKILL.md`.
++
+ On Full plan -> Build the decision becomes a `D<n>` of the plan and goes through the gate `viber:adr`, which judges it from the understanding. So the section must hold the chosen option, each rejected option and its reason.
+ 
+ ## The understanding

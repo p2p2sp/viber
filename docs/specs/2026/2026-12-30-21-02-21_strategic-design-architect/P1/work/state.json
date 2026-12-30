@@ -32,7 +32,7 @@
       "extra": [
         "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/blocked/T2.md.1.log"
       ],
-      "sha": null,
+      "sha": "3bbf7b0d4276674ac572d9fda46d6eb17e1bd38d",
       "fix": null,
       "previous": null,
       "report": null,
@@ -47,23 +47,32 @@
       "ended": "2026-12-30T20:20:47.541Z"
     },
     "3": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 1,
       "open": null,
       "after": [
         1,
         2
       ],
-      "extra": [],
+      "extra": [
+        "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/blocked/T3.md.1.log",
+        "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T3.md"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | Where the forced full path is decided | The Design step's answer `New module` or `Prefactoring first` holds it (references/design.md, The decision); SKILL.md Confirmation names it `Forced full path` and its rules switch on that name.",
+        "- decision | \"Change the understanding\" and a changed structure decision | The options are set anew from a fresh Explore reading and the question asked again, only when the change alters the structure (references/design.md, The question).",
+        "- decision | Description of Full plan -> Build on the forced path | Reason: the structure decision becomes a decision of the plan through the ADR gate, which only the full path does (SKILL.md, after the Format block)."
+      ],
+      "started": "2026-12-30T20:20:49.103Z",
+      "ended": "2026-12-30T20:22:04.045Z"
     },
     "4": {
       "state": "todo",
@@ -86,20 +95,26 @@
       "notes": []
     },
     "5": {
-      "state": "coder",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T5.coder.1",
+      "seq": 2,
+      "open": "T5.review.2",
       "after": [],
       "extra": [],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T5-2.md",
       "why": "",
-      "notes": [],
+      "notes": [
+        "- decision | what `start` prints for an existing path outside the repository of the cwd | HISTORY=no: this repository holds no history of it, and with HISTORY=yes R26 would drop every candidate",
+        "- decision | what a relative path is relative to | `<path>` and `<out dir>` of `start` to the cwd, the files of `commits` to the repository root, as files.txt lists them",
+        "- decision | whether merges count | they count for the 20 commits, but touch no file, so a merged change is not counted twice",
+        "- decision | what `commits` prints when the history cannot be read | no COMMITS= line, an error on stderr and exit 1: a 0 would drop the candidate (R26)",
+        "- review | sent | a ## Contracts section"
+      ],
       "started": "2026-12-30T20:18:19.603Z"
     },
     "6": {

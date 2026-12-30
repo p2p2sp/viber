@@ -32,6 +32,8 @@ Not every change needs a full plan. When the interview ends, you pick the path:
 | Short plan > Build | A short plan you approve, a build in a fresh context, a code review | A committed change |
 | Build now | A build by the session itself, no plan, a code review of the change before its final step | A committed change |
 
+When the interview settles a new module or a prefactoring, viber offers only Full plan > Build, with Change the understanding to go back to the interview and, for a UI change with no prototype yet, Prototype. Short plan > Build and Build now are left out, because the structure decision is recorded as a decision of the plan, which only the full path does.
+
 ### It splits a big change into parts
 
 When the interview settles more than 10 required behaviours, viber proposes splitting the change into parts of at most 10 each. Each part is a vertical slice: once it is built, the project builds, the tests of the change pass and at least one new behaviour can be seen. Only the current part gets a plan, full or short. Every part is recorded once, in the change's `phases.md`, and the plan and each `outcome.md` point to it; a build with every task or stage done marks its part `(built)` there, with failing tests too. Each part has its own directory (`P1/`, `P2/` and on) beside that file, holding its `intent.md`, its plan on the full path, its outcome and its QA document. While a part is left, the build ends with `/viber:intent <path of outcome.md>`, which you run in a new session to plan the next part: its own interview, its own choice of Full plan > Build or Short plan > Build. Build now is not offered for a split change.

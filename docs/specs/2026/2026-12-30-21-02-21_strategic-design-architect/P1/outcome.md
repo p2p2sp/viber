@@ -3,10 +3,10 @@
 ## Tasks
 
 - T1 - Rename the path label to Full plan -> Build: done 25ac65e
-- T2 - Add the Design step to the intent interview: done
-- T3 - Force the full path after a structural choice: todo
+- T2 - Add the Design step to the intent interview: done 3bbf7b0
+- T3 - Force the full path after a structural choice: done
 - T4 - Start intent from a chosen architecture candidate: todo
-- T5 - Add the script that reads the history for a review: coder
+- T5 - Add the script that reads the history for a review: review
 - T6 - Add the architect agent that reviews module depth: done 3bb188f
 - T7 - Add the user-only skill /viber:architect: todo
 - T8 - Offer an ADR for a candidate rejected for good: todo
@@ -20,6 +20,20 @@
 - decision | R5 options when the question is asked | Always the three options of R5, the recommended one the Explore reading supports best (references/design.md, The question).
 - decision | R6 reason of a rejected option when the answer gives none | The next round asks for it before the understanding; no reason is invented (references/design.md, The decision).
 - decision | R8 "ADRs in force" is undefined | Records of docs/adr/ whose status is neither deprecated nor superseded, listed by title (references/design.md, The understanding).
+
+### T3
+
+- decision | Where the forced full path is decided | The Design step's answer `New module` or `Prefactoring first` holds it (references/design.md, The decision); SKILL.md Confirmation names it `Forced full path` and its rules switch on that name.
+- decision | "Change the understanding" and a changed structure decision | The options are set anew from a fresh Explore reading and the question asked again, only when the change alters the structure (references/design.md, The question).
+- decision | Description of Full plan -> Build on the forced path | Reason: the structure decision becomes a decision of the plan through the ADR gate, which only the full path does (SKILL.md, after the Format block).
+
+### T5
+
+- decision | what `start` prints for an existing path outside the repository of the cwd | HISTORY=no: this repository holds no history of it, and with HISTORY=yes R26 would drop every candidate
+- decision | what a relative path is relative to | `<path>` and `<out dir>` of `start` to the cwd, the files of `commits` to the repository root, as files.txt lists them
+- decision | whether merges count | they count for the 20 commits, but touch no file, so a merged change is not counted twice
+- decision | what `commits` prints when the history cannot be read | no COMMITS= line, an error on stderr and exit 1: a 0 would drop the candidate (R26)
+- review | sent | a ## Contracts section
 
 ### T6
 

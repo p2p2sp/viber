@@ -73,8 +73,11 @@ The interview ends when the frontier is empty and the gaps were looked for: ever
 
 ## Confirmation
 
-- Prototype: shown only when the change touches the UI and no prototype of it exists.
-- Build now: hidden with parts or in an interview started from an `outcome.md`.
+- Forced full path: holds when the Design step's decision is a new module or a prefactoring (`references/design.md`, The decision). Only the rules below switch on it.
+- Prototype: shown only when the change touches the UI and no prototype of it exists, on the forced full path too.
+- Short plan -> Build: hidden on the forced full path.
+- Build now: hidden with parts, in an interview started from an `outcome.md` or on the forced full path.
+- Change the understanding: shown only on the forced full path. It returns to the rounds of the interview; Done then prints the changed understanding and asks for its confirmation again. A changed structure decision sets the Design options anew (`references/design.md`, The question).
 - The choice covers the current phase only: each later phase takes its own intent run and its own confirmation.
 - A path taken without asking counts as the confirmation.
 
@@ -93,6 +96,8 @@ options:
   - label: "Prototype"
     description: "Build an HTML mockup of <the UI part> first, then return to this question"
 ```
+
+On the forced full path the options are only `Full plan -> Build`, `Change the understanding` and, when it applies, `Prototype`. The description of `Full plan -> Build` says, in the conversation's language, why the other paths are missing: the structure decision becomes a decision of the plan, through the ADR gate, and only the full path does that.
 
 Prototype: invoke the `viber:ui-prototype` skill; the path question comes back after it.
 
