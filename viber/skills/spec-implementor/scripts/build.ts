@@ -346,15 +346,14 @@
  *                       a file, each whose glob matches a literal path of
  *                       the other and each whose glob matches a literal path
  *                       of an earlier task that a glob of it matches too; a
- *                       file of `build.shared` holds none back, unless a task
- *                       creates or deletes it),
+ *                       file both tasks mark `~` holds neither back),
  *                       at most 5 agents at once, one `Tests:
  *                       integration` task at a time. Its coder runs on its
  *                       `Model:`, every later coder of the task on opus.
  *                       The bodies of a coder and a reviewer have the line
- *                       `shared: <path>, <path>` with the files of the task
- *                       `build.shared` matches, none without one. The body of
- *                       the reviewer of a `Tests: integration` task has the
+ *                       `shared: <path>, <path>` with the files the task
+ *                       and another one both mark `~`, none without one.
+ *                       The body of the reviewer of a `Tests: integration` task has the
  *                       line `ran: <log>`, the last `Verify` log of the coder,
  *                       when it ends with `exit=0`: it is read, the tests are
  *                       not run again.
@@ -362,8 +361,7 @@
  *                       exists, a `-` path is gone, any other exists) and
  *                       `FILES` to files of the repository outside .temp/ (a
  *                       directory fails); a `FILES` path in the `Files` of
- *                       another unfinished task, or that one reported, none
- *                       of `build.shared`, is
+ *                       another unfinished task, or that one reported, is
  *                       noted as `conflict` and left out of the commit (the
  *                       close commits it, see git). A path a glob of `Files`
  *                       matches that differs from HEAD, none of `before`,
@@ -371,6 +369,11 @@
  *                       (a command's change, or a parallel edit) fails the
  *                       check once a path (`asked` in the task's state): one
  *                       the coder leaves out again stays out of the commit. A
+ *                       file of `shared:`, none of `before`, whose diff
+ *                       against HEAD takes out a line and puts it back nowhere
+ *                       (a comma or semicolon added at its end aside) fails
+ *                       it once too, the lines named; still gone after that,
+ *                       they are the note `- lines gone | <path> | ...`. A
  *                       failed check, `BLOCKED` and `LOST` each send the coder
  *                       once more; the second in a row holds the task.
  *                       `STOPPED` holds the task at once, with the reason

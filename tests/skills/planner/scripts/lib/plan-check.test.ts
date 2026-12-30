@@ -115,6 +115,16 @@ describe("checkPlan task size", () => {
   });
 });
 
+describe("checkPlan Files marked ~", () => {
+  const found = (files: string) => checkPlan(parsePlan(`# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: none\nTDD: none (refactor)\nTests: none\nDoD:\n- done\nVerify: true\n`), new Set(["R1"]), ["src/pl.ts"]);
+
+  it("takes a file of the tree, refuses one it lacks and a glob", () => {
+    assert.deepEqual(found("~src/pl.ts"), []);
+    assert.match(found("~src/de.ts")[0], /^FIX: T1: Files names 'src\/de\.ts', which the tree does not hold/);
+    assert.match(found("~src/*.ts")[0], /^FIX: T1: Files entry '~src\/\*\.ts' .* no '\+', '-' or '~' on a glob$/);
+  });
+});
+
 describe("sub-items of an R", () => {
   const SPEC = "# S\n\n## Requirements\n\n- R1: every place:\n  - R1.1: the list\n  - R1.2: the export\n  - R1.3: the feed\n- R2: b\n\n## Out of scope\n\n- R9.1: no item\n";
   const PLACES = ["R1.1", "R1.2", "R1.3"];

@@ -29,8 +29,7 @@
  *   cwd    : any directory inside the host project: the tree is the work tree
  *            git reports for it, the cwd itself outside a repository.
  *   reads  : the files named in argv (for `adr` and `drop` the `.md` files of <adr dir>), the tree's file list (tracked and
- *            untracked, ignored left out), <root>/.claude/viber.yml (`build.shared`)
- *            for `land` and `order`, and for `check` and
+ *            untracked, ignored left out), for `check` and
  *            `land` the names in <work>/adr, for `head`, `land`, `sizes` and
  *            `split` the phases file of the change (`phases.md` beside the
  *            phase directory of <intent>), for `split`
@@ -203,9 +202,10 @@
  *                            of a task covering `R<n>`.
  *               Files      : repo-relative paths separated by commas. `+`
  *                            marks a file the task creates (absent from the
- *                            tree), `-` one it deletes; an unmarked or `-`
- *                            path is in the tree or created by an earlier
- *                            task. An entry with `*` or `?` is a glob (`**`
+ *                            tree), `-` one it deletes, `~` one it only adds
+ *                            its own entries to; any but a `+` path is in
+ *                            the tree or created by an earlier task. An
+ *                            entry with `*` or `?` is a glob (`**`
  *                            crosses directories), unmarked, matching at least
  *                            one file. No entry names a decision record
  *                            the adr agent writes: `docs/adr/<name>` for a
@@ -226,8 +226,8 @@
  *                            Produces line, none also in Blocked-by. It
  *                            orders nothing.
  *               TDD        : `optional` (the coder picks the order of tests
- *                            and code), or `none (<reason>)` with no-runtime,
- *                            refactor, shape or integration.
+ *                            and code by its rules), or `none (<reason>)`
+ *                            with no-runtime, refactor, shape or integration.
  *               Tests      : none, unit, composite or integration; not none on
  *                            TDD optional. integration on TDD none
  *                            (integration), which takes no other value, on
@@ -272,9 +272,8 @@
  *             every lower-numbered task whose glob matches a literal path of
  *             it or whose literal path its glob matches, and every
  *             lower-numbered task whose glob matches a literal path of an
- *             earlier task that a glob of it matches too; a tree file a glob
- *             of `build.shared` (.claude/viber.yml) matches counts in none of
- *             these unless a task creates or deletes it; a task with Tests
+ *             earlier task that a glob of it matches too; a file both tasks
+ *             mark `~` counts in none of these; a task with Tests
  *             integration moves on to the first wave holding no other such
  *             task.
  *     adr   : for each `.md` file of <adr dir>, a staged new record, one line

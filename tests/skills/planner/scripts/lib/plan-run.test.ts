@@ -283,10 +283,10 @@ describe("plan.sh land sections", () => {
     assert.match(lands([first, first.replace("- a\n", "- b\n").replace("Delivers: x", "Delivers: z")]).stdout, /changed: Assumed,T1\n/);
   });
 
-  it("puts tasks that meet only on a file of build.shared in one wave", () => {
+  it("puts tasks that meet only on a file both mark ~ in one wave", () => {
     const two = `${TASKS}\n${TASKS.replace("## Tasks\n\n", "").replace("T1", "T2").replace("src/a.ts", "+src/b.ts")}`;
     assert.match(lands([`# T\n\n${HEAD}\n${two}`]).plan, /- Wave 1: T1\n- Wave 2: T2\n/);
-    assert.match(lands([`# T\n\n${HEAD}\n${two}`], { [`${ROOT}/.claude/viber.yml`]: "build:\n  shared: tests/*.ts\n" }).plan, /- Wave 1: T1, T2\n/);
+    assert.match(lands([`# T\n\n${HEAD}\n${two.replaceAll("tests/a.test.ts", "~tests/a.test.ts")}`]).plan, /- Wave 1: T1, T2\n/);
   });
 
   it("lands nothing while a section breaks a rule", () => {

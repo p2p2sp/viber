@@ -1,8 +1,7 @@
 /*
  * build-config.ts - reads the settings a build takes from
  * .claude/viber.yml: `build.rules`, whether its close runs the rules
- * writer, `build.checks`, whether checks are written, `build.shared`, the files
- * tasks may change at once, `build.qa`, whether it
+ * writer, `build.checks`, whether checks are written, `build.qa`, whether it
  * runs the QA writer, `build.extensions`, the host agents it runs at its
  * close, and `directories`, where a change lives under docs/.
  */
@@ -63,10 +62,6 @@ export const checksOn = (yaml: string | null): boolean => buildValue(yaml, "chec
 
 /** `build.qa`: on only when the key reads `true`. No file, no `build:`, no key or any other value: off. */
 export const qaOn = (yaml: string | null): boolean => buildValue(yaml, "qa")?.toLowerCase() === "true";
-
-/** `build.shared`: the globs of its one line, separated by commas, a leading `./` cut and `\` read as `/`. No file, no `build:`, no key or an empty one: none. */
-export const sharedGlobs = (yaml: string | null): string[] =>
-  (buildValue(yaml, "shared") ?? "").split(",").map((glob) => glob.trim().replace(/^(["'])(.*)\1$/, "$2").replaceAll("\\", "/").replace(/^\.\//, "")).filter((glob) => glob !== "");
 
 export interface Extensions {
   /** The steps in run order: the names of one step run together. */

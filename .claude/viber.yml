@@ -1,8 +1,7 @@
-schema: 2
+schema: 3
 
 build:
   rules: true
-  shared:
   qa: false
   extensions:
 

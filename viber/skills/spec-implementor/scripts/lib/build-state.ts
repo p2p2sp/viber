@@ -35,7 +35,7 @@ export interface TaskRun {
   after: number[];
   /** The paths outside `Files` its coder reported in `FILES:`. */
   extra: string[];
-  /** The glob matches of its `Files` the tree check sent back as named by nothing: asked once each. Absent: none, or a state saved before it. */
+  /** The paths the tree check sent back once each: glob matches of its `Files` named by nothing, `shared:` files that lost lines. Absent: none, or a state saved before it. */
   asked?: string[];
   sha: string | null;
   /** The fix file the coder is handed. This path and the two below are relative to the work directory: the state is committed and read on another machine. */

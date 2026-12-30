@@ -28,22 +28,23 @@ describe("modelOf", () => {
   });
 });
 
-describe("orderOf and build.shared", () => {
+describe("orderOf and the mark ~", () => {
   const TREE = ["web/locales/pl.ts", "src/a.ts"];
-  const after = (files: string[], globs: string[], tree = TREE): number[][] => {
+  const after = (...files: string[]): number[][] => {
     const tasks = parsePlan(`# T\n\n## Tasks\n\n${files.map((each, index) => `### T${index + 1} - a\nFiles: ${each}\nBlocked-by: none\n`).join("\n")}`).tasks;
-    return [...orderOf(tasks, tree, globs).after.values()];
+    return [...orderOf(tasks, TREE).after.values()];
   };
 
-  it("orders two tasks by a common file, not by a shared one", () => {
-    assert.deepEqual(after(["web/locales/pl.ts", "web/locales/pl.ts"], []), [[], [1]]);
-    assert.deepEqual(after(["web/locales/pl.ts", "web/locales/pl.ts"], ["web/locales/*.ts"]), [[], []]);
-    assert.deepEqual(after(["web/locales/pl.ts, src/a.ts", "web/locales/*.ts, src/a.ts"], ["web/locales/*.ts"]), [[], [1]]);
-    assert.deepEqual(after(["web/locales/pl.ts", "web/locales/*.ts"], ["web/locales/*.ts"]), [[], []]);
+  it("orders two tasks by a common file unless both mark it", () => {
+    assert.deepEqual(after("web/locales/pl.ts", "web/locales/pl.ts"), [[], [1]]);
+    assert.deepEqual(after("~web/locales/pl.ts", "~web/locales/pl.ts"), [[], []]);
+    assert.deepEqual(after("~web/locales/pl.ts", "web/locales/pl.ts", "~web/locales/pl.ts"), [[], [1], [2]]);
+    assert.deepEqual(after("~web/locales/pl.ts, src/a.ts", "~web/locales/pl.ts, src/a.ts"), [[], [1]]);
   });
 
-  it("still orders them by a shared file one of them creates or deletes", () => {
-    assert.deepEqual(after(["+web/locales/de.ts", "web/locales/de.ts"], ["web/locales/*.ts"]), [[], [1]]);
-    assert.deepEqual(after(["web/locales/pl.ts", "-web/locales/pl.ts"], ["web/locales/*.ts"]), [[], [1]]);
+  it("orders a marked file after a task that creates it, deletes it or holds it by a glob", () => {
+    assert.deepEqual(after("+web/locales/de.ts", "~web/locales/de.ts", "~web/locales/de.ts"), [[], [1], [1]]);
+    assert.deepEqual(after("~web/locales/pl.ts", "-web/locales/pl.ts"), [[], [1]]);
+    assert.deepEqual(after("~web/locales/pl.ts", "web/locales/*.ts"), [[], [1]]);
   });
 });

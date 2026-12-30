@@ -10,7 +10,6 @@ import { blockers, isIntegration, modelOf, orderOf, wavesOf } from "./plan-order
 import { parsePlan, specIds, specPlaces, type Plan, type Section, type Task } from "./plan-parse.ts";
 import { heaviest, sizeLines, splitDraft, type Heaviest } from "./plan-split.ts";
 import type { Clock, Fs, Tree } from "./ports.ts";
-import { configPath, sharedGlobs } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
 
@@ -116,17 +115,14 @@ function sectionTexts(plan: Plan): Map<string, string> {
   return new Map(plan.sections.filter((section) => SECTIONS.includes(section.name)).map((section) => [section.name, bodyOf(section)]));
 }
 
-/** The globs of `build.shared` of the project. */
-const globsOf = (root: string, fs: Fs): string[] => sharedGlobs(fs.readText(configPath(root)));
-
 /**
  * The landed plan text: the hand-off line, the title, the paths of the run
  * (`facts`), the draft's sections, the waves, then each task with its model.
  * Accepting a plan clears the context, so its text alone tells the build what
  * to deliver, which directory the run has and which records to move.
  */
-function landedText(plan: Plan, facts: string[], tree: string[], globs: string[]): string {
-  const waves = wavesOf(orderOf(plan.tasks, tree, globs));
+function landedText(plan: Plan, facts: string[], tree: string[]): string {
+  const waves = wavesOf(orderOf(plan.tasks, tree));
   const out = ["Invoke the viber:spec-implementor skill to implement this plan.", "", `# ${plan.title}`, "", ...facts];
   for (const section of plan.sections) out.push("", `## ${section.name}`, "", bodyOf(section));
   out.push("", "## Order", "");
@@ -293,7 +289,7 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
       ...(issue === null ? [] : [`Issue: ${issue.replace(/^(\d)/, "#$1")}`]),
       ...staged(args[1], root, ports.fs).map((record) => `ADR: ${inRoot(record, root)}`),
     ];
-    if (!ports.fs.writeText(args[2], landedText(result.plan, facts, result.tree, globsOf(root, ports.fs)))) return refuse(`plan.sh: cannot write ${args[2]}`);
+    if (!ports.fs.writeText(args[2], landedText(result.plan, facts, result.tree))) return refuse(`plan.sh: cannot write ${args[2]}`);
     return ok([`LANDED: ${args[2]}`, `changed: ${before.size === 0 ? "all" : changed.length === 0 ? "none" : changed.join(",")}`]);
   }
 
@@ -303,7 +299,7 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     const plan = parsePlan(text);
     if (plan.tasks.length === 0) return refuse(`plan.sh: ${args[0]} holds no task`);
     const root = ports.tree.root(cwd);
-    const order = orderOf(plan.tasks, ports.tree.files(root), globsOf(root, ports.fs));
+    const order = orderOf(plan.tasks, ports.tree.files(root));
     const lines = wavesOf(order).map((wave, index) => `wave ${index + 1}: ${wave.map((num) => `T${num}`).join(" ")}`);
     for (const task of plan.tasks) {
       const after = order.after.get(task.num) ?? [];

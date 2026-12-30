@@ -23,7 +23,9 @@ Read the `draft:`, `intent:`, `code-map:` and `tests-map:` files whole. The code
 
 - Number the tasks so each is blocked only by lower-numbered ones.
 - `Blocked-by` names a task only when this one cannot be built or verified without its result in the tree. An interface known from `Produces` alone goes in `Consumes`.
-- Tasks run at once unless `Blocked-by` or a common path in `Files` orders them. Of two cuts equally good, take the one whose tasks share fewer files: modules apart, a screen apart from its service.
+- Tasks run at once unless `Blocked-by` or a common path in `Files` orders them; a path both mark `~` orders neither.
+- Mark `~` a file the task only adds its own entries to, each complete without the entries of other tasks: translations, a registry, a list of exports or routes. Never one where it changes, moves or deletes a line there, or needs an entry another task adds. Unsure: no mark.
+- Of two cuts equally good, take the one whose tasks share fewer files: modules apart, a screen apart from its service.
 
 ## Text
 

@@ -39,13 +39,14 @@
 - It must fail open and hold once (`stop_hook_active`): a coder that cannot satisfy a check would never end its build. The final test run still runs every check.
 - It holds only for more violations than the file held at HEAD: the instruction offers no way out for an old one.
 - It reads the ending agent's own record: a change made through Bash, or by an agent the coder started, holds nobody.
-- Its `matcher` in `hooks.json` and `CODER` in `hooks/scripts/lib/write-record.ts` both name the coders: rename in both.
+- Its `matcher` in `hooks.json`, that of `SubagentStart` and `CODER` in `hooks/scripts/lib/write-record.ts` all name the coders: rename in all.
 
 ## Session record
 
 - `write-record.sh` stays synchronous: with `async: true` a commit may read the record before the last write lands.
 - It keeps the session's record, only while a build holds it open, and beside it one per `agent_id` of a coder, build or not, only with the runner of the checks installed: elsewhere `.temp/` may not be ignored. Commits read the session's: an agent a coder starts has its own record, so the coder's misses its files.
 - Its id is `${CLAUDE_SESSION_ID}`: the manifest's `<session-id>` is not the session's id.
+- Its `#` lines are no entries. They tell which coder wrote an entry, when it started and what it was told: from them the hook notes to a coder, beside its own write, that another changed a file of its (`noteFor`, `task-coder`: without the rule there coders ignored the note). Rejected: `SendMessage` (a coder must know the others and remember to write), a watch in each coder (a running one makes its return `INTERIM`).
 - It sees no change made through Bash: `task-coder` and `simple-coder` name those in `FILES:`.
 
 ## Change together

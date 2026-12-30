@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parsePlan } from "../../../../../viber/skills/planner/scripts/lib/plan-parse.ts";
 import { freshTask, runOf, type Ctx } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-state.ts";
-import { dispatchReady, taskEvent, tasksInFlight } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-tasks.ts";
+import { dispatchReady, lostLines, taskEvent, tasksInFlight } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-tasks.ts";
 import { fakeCtx, fakeFs, fakeGit } from "../../../../fake-ports.ts";
 
 const task = (num: number, file: string, blockedBy: string) =>
@@ -538,13 +538,28 @@ describe("a task its tests may prove", () => {
   });
 });
 
-describe("a file of build.shared", () => {
+describe("lostLines", () => {
+  const patch = (...lines: string[]): string => ["diff --git a/x b/x", "--- a/x", "+++ b/x", "@@ -1 +1 @@", ...lines].join("\n");
+
+  it("names the lines taken out and put back nowhere, each as often as it is missing", () => {
+    assert.deepEqual(lostLines(patch("-a", "-a", "+a", "+b", " c")), ["a"]);
+    assert.deepEqual(lostLines(patch("--- sql comment")), ["-- sql comment"]);
+  });
+
+  it("counts no blank line, no separator added at the end, no moved line and no pure addition", () => {
+    assert.deepEqual(lostLines(patch("-  b: 2", "+  b: 2,", "+  c: 3", "-", "-x;", "+  x;")), []);
+    assert.deepEqual(lostLines(patch("+a")), []);
+    assert.deepEqual(lostLines(""), []);
+  });
+});
+
+describe("a file two tasks mark ~", () => {
   const PL = "web/pl.ts";
-  /** T1 and T2 both name `web/pl.ts`, T3 reports it unnamed. */
+  /** T1 and T2 both mark `web/pl.ts`, T3 reports it unnamed. */
   function sharing() {
-    const plan = parsePlan(`# T\n\n## Tasks\n\n${globTask(1, `src/a.ts, ${PL}`)}\n${globTask(2, `src/b.ts, ${PL}`)}\n${globTask(3, "src/c.ts").replace("none (no-runtime)", "none (shape)")}`);
+    const plan = parsePlan(`# T\n\n## Tasks\n\n${globTask(1, `src/a.ts, ~${PL}`)}\n${globTask(2, `src/b.ts, ~${PL}`)}\n${globTask(3, "src/c.ts").replace("none (no-runtime)", "none (shape)")}`);
     const all = ["src/a.ts", "src/b.ts", "src/c.ts", PL];
-    const ctx = fakeCtx({ fs: fakeFs({ ...Object.fromEntries(all.map((file) => [`/r/${file}`, file])), "/r/.claude/viber.yml": "build:\n  shared: web/*.ts\n" }), git: fakeGit([...all]), files: all });
+    const ctx = fakeCtx({ fs: fakeFs(Object.fromEntries(all.map((file) => [`/r/${file}`, file]))), git: fakeGit([...all]), files: all });
     ctx.tasks = plan.tasks;
     for (const each of plan.tasks) ctx.state.tasks[String(each.num)] = freshTask([], 0);
     dispatchReady(ctx);
@@ -556,13 +571,42 @@ describe("a file of build.shared", () => {
     assert.deepEqual(lines, [[`shared: ${PL}`], [`shared: ${PL}`], []]);
   });
 
-  it("reported by a task that does not name it is committed with it and named to its reviewer, no conflict", () => {
+  it("reported by a task that does not name it is left to the tasks that do", () => {
     const ctx = sharing();
-    ctx.out.length = 0;
     taskEvent(ctx, 3, "T3.coder.1", "DONE", PL);
-    assert.deepEqual(runOf(ctx, 3).extra, [PL]);
-    assert.ok(!runOf(ctx, 3).notes.some((note) => note.startsWith("- conflict |")));
-    assert.ok(ctx.out[0].lines.includes(`shared: ${PL}`));
+    assert.deepEqual(runOf(ctx, 3).extra, []);
+    assert.ok(runOf(ctx, 3).notes.includes(`- conflict | ${PL} | in Files of T1, left out of the commit of T3`));
+  });
+
+  const LOST = "--- a/web/pl.ts\n+++ b/web/pl.ts\n@@ -1,2 +1,2 @@\n-  a: 1,\n-  b: 2\n+  b: 2,\n+  c: 3\n";
+
+  it("that lost a line of the last commit is sent back once with that line, then noted", () => {
+    const ctx = sharing();
+    ctx.git.diff = () => LOST;
+    ctx.out.length = 0;
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    assert.equal(ctx.out[0].id, "T1.coder.2");
+    const fix = ctx.fs.readText(`${ctx.work}/${runOf(ctx, 1).fix}`)!;
+    assert.ok(fix.includes("a: 1,") && !fix.includes("b: 2"), fix);
+    taskEvent(ctx, 1, "T1.coder.2", "DONE", "");
+    assert.equal(runOf(ctx, 1).state, "done");
+    assert.ok(runOf(ctx, 1).notes.some((note) => note.startsWith(`- lines gone | ${PL} | 1 `)));
+  });
+
+  it("the user had changed before the build is not held to the last commit", () => {
+    const ctx = sharing();
+    ctx.state.before = [PL];
+    ctx.git.diff = () => LOST;
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    assert.equal(runOf(ctx, 1).state, "done");
+  });
+
+  it("sends the coder back when it is gone from the tree", () => {
+    const ctx = sharing();
+    ctx.fs.remove(`/r/${PL}`);
+    ctx.out.length = 0;
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    assert.ok(ctx.out[0].lines.some((line) => line.startsWith("fix:")));
   });
 });
 

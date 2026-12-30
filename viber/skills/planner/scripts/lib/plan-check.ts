@@ -102,7 +102,7 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
 
     const files = fileEntries(value("Files"));
     if (task.fields.has("Files") && value("Files") !== "") {
-      for (const raw of files.bad) say(`Files entry '${raw}' is no repo-relative path: no blank, quote, leading '/' or '..', and no '+' or '-' on a glob`);
+      for (const raw of files.bad) say(`Files entry '${raw}' is no repo-relative path: no blank, quote, leading '/' or '..', and no '+', '-' or '~' on a glob`);
       for (const entry of files.entries) {
         if (isPlaceholder(entry.path)) {
           say(`Files entry '${entry.path}' holds a placeholder ('<', '>', '{', '}', 'yyyy'), a name known only when the file is made: drop the entry and let a DoD clause say where the file goes (Files: none when it was the task's only file); the coder reports that file in FILES`);

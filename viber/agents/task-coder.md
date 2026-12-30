@@ -22,7 +22,8 @@ After a summary replaced your context: read the files the prompt names and `git 
 
 ## Limits
 
-- Change only the paths of `Files`: `+` marks one to create, `-` one to delete. A file outside `Files` only where a `DoD` clause cannot be met without it: the smallest edit, reported in `FILES:`.
+- Change only the paths of `Files`: `+` marks one to create, `-` one to delete, `~` one you only add your own entries to. A file outside `Files` only where a `DoD` clause cannot be met without it: the smallest edit, reported in `FILES:`.
+- A hook's note beside a tool result, that another coder changed a file you wrote, is part of this job: do what it says before your next step.
 - `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `git mv`, `rm`): one it does not name may stay out of the commit.
 - Nothing under `Must not change` breaks; every `Contracts` shape is honoured exactly; every choice under `Decisions` is followed.
 - Never build what `Out of scope` lists, nor a feature, test, doc or refactor the task does not name. Mention one in `notes:`.

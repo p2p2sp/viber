@@ -20,6 +20,10 @@
  *            first line is `# run: <owner>`, which is no entry; any other
  *            open leaves none, so `recordOwner` tells a run whether the
  *            session's record is still the one it opened.
+ *   coders : a line `# start: <agent id>` when a coder starts, `# by: <agent
+ *            id>` right above each entry a coder wrote, and `# told: <agent id>
+ *            <lines> <path>` once that coder was told of the writes of others
+ *            to <path> among the first <lines> lines. `newsFor` reads them.
  *   close  : removes it; the hook then records nothing for the session.
  *   read   : the recorded paths repo-relative with `/`, each once, in the
  *            order first written; a path outside the repository is left out.
@@ -81,6 +85,35 @@ export function recordOwner(fs: Fs, root: string, session: string): string | nul
   const file = recordFile(root, session);
   const first = (file === null ? null : fs.readText(file))?.split(/\r?\n/)[0] ?? "";
   return first.startsWith(OWNER) ? first.slice(OWNER.length).trim() : null;
+}
+
+/** The line of a coder that starts. */
+export const startLine = (agent: string): string => `# start: ${agent}\n`;
+
+/** The entry of a path a coder wrote: one text, so no write of another agent lands between its lines. */
+export const coderEntry = (agent: string, path: string): string => `# by: ${agent}\n${path}\n`;
+
+/** The line of a coder told of the writes of others to the path, `text` being the record it was read from. */
+export const toldLine = (agent: string, text: string, path: string): string => `# told: ${agent} ${text.split("\n").length - 1} ${path}\n`;
+
+/** The paths the coder wrote that another coder wrote too since the first one started, or was last told of them. */
+export function newsFor(text: string, agent: string): string[] {
+  const lines = text.split("\n");
+  const mine = new Set<string>();
+  const told = new Map<string, number>();
+  const others: Array<{ at: number; path: string }> = [];
+  let start = -1;
+  for (const [at, line] of lines.entries()) {
+    const [, kind, id, rest] = /^# (start|by|told): (\S+) ?(.*)$/.exec(line) ?? [];
+    if (kind === "by" && id !== agent) others.push({ at, path: lines[at + 1] });
+    if (id !== agent) continue;
+    if (kind === "by") mine.add(lines[at + 1]);
+    // With no start line (the hook of the start failed) its first write is the earliest sign of it.
+    if (start < 0) start = at;
+    const seen = kind === "told" ? /^(\d+) (.*)$/.exec(rest) : null;
+    if (seen !== null) told.set(seen[2], Number(seen[1]));
+  }
+  return [...new Set(others.filter(({ at, path }) => mine.has(path) && at >= Math.max(start, told.get(path) ?? 0)).map(({ path }) => path))];
 }
 
 export function closeRecord(fs: Fs, root: string, session: string): void {

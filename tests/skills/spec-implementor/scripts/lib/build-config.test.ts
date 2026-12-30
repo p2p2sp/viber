@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { checksOn, directoriesOf, extensionMap, extensionSteps, qaOn, rulesOn, sharedGlobs } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-config.ts";
+import { checksOn, directoriesOf, extensionMap, extensionSteps, qaOn, rulesOn } from "../../../../../viber/skills/spec-implementor/scripts/lib/build-config.ts";
 
 const SAMPLE = [
   "# viber config",
@@ -134,10 +134,4 @@ describe("the shared line rules", () => {
   it("read a key by its indent: a deeper key under build: is no child", () => {
     assert.equal(qaOn("build:\n  extensions:\n    qa: true\n"), false);
   });
-});
-
-it("sharedGlobs reads the one line of globs under build:, case and quotes of each kept right", () => {
-  assert.deepEqual(sharedGlobs('build:\n  shared: "web/locales/*.ts, **/CLAUDE*.md"  # two\n'), ["web/locales/*.ts", "**/CLAUDE*.md"]);
-  assert.deepEqual(sharedGlobs("build:\n  shared: ./a\\B.resx, 'c.md',\n"), ["a/B.resx", "c.md"]);
-  for (const none of [null, "build:\n  shared:\n", "shared: a.ts\n"]) assert.deepEqual(sharedGlobs(none), []);
 });

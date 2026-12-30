@@ -13,7 +13,6 @@ import { aside, giveOrders, printed, refuse, said, type Result } from "../../../
 import { MOCKUP, mockupFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { landRecords, recordTargets } from "./build-adr.ts";
 import { BaseUnreadable, closeEvent, closeStep } from "./build-close.ts";
-import { configPath, sharedGlobs } from "./build-config.ts";
 import { beginRecord, readRecord } from "./build-record.ts";
 import { cutTask, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
@@ -124,7 +123,7 @@ function begin(ctx: Ctx, run: Named, at: string): Result | null {
   ctx.state.started = at;
 
   // A task that is done stays done (its commit finished below when its call died in it); every other starts over, which resumes a run and retries its held tasks.
-  const order = orderOf(ctx.tasks, ctx.files(), sharedGlobs(ctx.fs.readText(configPath(ctx.root))));
+  const order = orderOf(ctx.tasks, ctx.files());
   const tasks: State["tasks"] = {};
   for (const task of ctx.tasks) {
     const before = ctx.state.tasks[String(task.num)];

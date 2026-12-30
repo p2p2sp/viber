@@ -6,9 +6,10 @@
 import type { Task } from "./plan-parse.ts";
 
 export interface FileEntry {
-  /** The path or glob, the `+` or `-` mark and a leading `./` cut. */
+  /** The path or glob, the `+`, `-` or `~` mark and a leading `./` cut. */
   path: string;
-  kind: "modify" | "create" | "delete" | "glob";
+  /** `add`: the task only adds its own entries to the file. */
+  kind: "modify" | "create" | "delete" | "add" | "glob";
 }
 
 /** The entries of a `Files` value; an entry that is no path is returned in `bad` as written. `none` holds no entry: the task's only file is one a `DoD` clause places, named when it is made. */
@@ -17,10 +18,10 @@ export function fileEntries(value: string): { entries: FileEntry[]; bad: string[
   const bad: string[] = [];
   if (value.trim() === "none") return { entries, bad };
   for (const raw of value.split(",").map((part) => part.trim())) {
-    const mark = raw.startsWith("+") ? "create" : raw.startsWith("-") ? "delete" : "modify";
+    const mark = raw.startsWith("+") ? "create" : raw.startsWith("-") ? "delete" : raw.startsWith("~") ? "add" : "modify";
     const path = (mark === "modify" ? raw : raw.slice(1)).replace(/^\.\//, "");
     const glob = /[*?]/.test(path);
-    // A path is repo-relative, with no blank, quote or parent step, and a glob creates or deletes nothing.
+    // A path is repo-relative, with no blank, quote or parent step, and a glob takes no mark.
     if (path === "" || /[\s`'"]/.test(path) || path.startsWith("/") || path.split("/").includes("..") || (glob && mark !== "modify")) {
       bad.push(raw);
     } else {
@@ -76,17 +77,13 @@ export function blockers(task: Task): number[] {
   return [...value.matchAll(/\bT(\d+)\b/g)].map((match) => Number(match[1]));
 }
 
-/**
- * Whether tasks may change a file at once: one of the tree a glob of `build.shared` matches, unless a task creates or
- * deletes it.
- */
-export function sharedBy(tasks: Task[], tree: string[], globs: string[]): (path: string) => boolean {
-  if (globs.length === 0) return () => false;
-  const patterns = globs.map(globRegex);
-  const made = new Set(tasks.flatMap((task) => fileEntries(task.fields.get("Files")?.value ?? "").entries).filter((entry) => entry.kind === "create" || entry.kind === "delete").map((entry) => entry.path));
-  const shared = new Set(tree.filter((file) => !made.has(file) && patterns.some((pattern) => pattern.test(file))));
-  return (path) => shared.has(path);
-}
+/** The files the task marks `~`: it only adds its own entries to them. */
+const addedFiles = (task: Task): Set<string> =>
+  new Set(fileEntries(task.fields.get("Files")?.value ?? "").entries.filter((entry) => entry.kind === "add").map((entry) => entry.path));
+
+/** The files the task and another one both mark `~`, which may change at once. */
+export const sharedFiles = (task: Task, tasks: Task[]): string[] =>
+  [...addedFiles(task)].filter((path) => tasks.some((each) => each.num !== task.num && addedFiles(each).has(path)));
 
 export function isIntegration(task: Task): boolean {
   return task.fields.get("Tests")?.value === "integration";
@@ -106,7 +103,7 @@ export function modelOf(task: Task): "haiku" | "sonnet" | "opus" {
 }
 
 export interface Order {
-  /** Per task number, the lower-numbered tasks it runs after: its `Blocked-by`, every task sharing a file with it, every task whose glob matches a literal path of the other and every task whose glob matches a literal path of an earlier task that a glob of it matches too. A file of `build.shared` orders no task. */
+  /** Per task number, the lower-numbered tasks it runs after: its `Blocked-by`, every task sharing a file with it, every task whose glob matches a literal path of the other and every task whose glob matches a literal path of an earlier task that a glob of it matches too. A file both tasks mark `~` orders neither. */
   after: Map<number, number[]>;
   /** Per task number, its wave from 1. */
   wave: Map<number, number>;
@@ -115,29 +112,30 @@ export interface Order {
 /**
  * Orders the tasks, read in plan order. A task runs one wave after the last
  * task it runs after; an integration task moves on to the first wave holding
- * no other integration task, so no two of them ever run at once. `sharedGlobs` are
- * those of `build.shared`: the files they match hold no task back.
+ * no other integration task, so no two of them ever run at once. A file
+ * both tasks mark `~` holds neither back.
  */
-export function orderOf(tasks: Task[], tree: string[], sharedGlobs: string[] = []): Order {
-  const shared = sharedBy(tasks, tree, sharedGlobs);
+export function orderOf(tasks: Task[], tree: string[]): Order {
   const after = new Map<number, number[]>();
   const wave = new Map<number, number>();
   const owned = new Map<number, Set<string>>();
+  const added = new Map<number, Set<string>>();
   const literals = new Map<number, string[]>();
   const globs = new Map<number, RegExp[]>();
   const locked = new Set<number>();
 
   for (const task of tasks) {
-    const files = new Set([...ownedFiles(task, tree)].filter((path) => !shared(path)));
+    const files = ownedFiles(task, tree);
+    const adds = addedFiles(task);
     const entries = fileEntries(task.fields.get("Files")?.value ?? "").entries;
-    const mine = entries.filter((entry) => entry.kind !== "glob" && !shared(entry.path)).map((entry) => entry.path);
+    const mine = entries.filter((entry) => entry.kind !== "glob").map((entry) => entry.path);
     const patterns = entries.filter((entry) => entry.kind === "glob").map((entry) => globRegex(entry.path));
     const before = new Set(blockers(task).filter((num) => num < task.num && wave.has(num)));
     // The literal paths of the earlier tasks its globs match: another glob matching one meets it on that file.
     const met = [...literals.values()].flat().filter((path) => patterns.some((pattern) => pattern.test(path)));
     for (const [num, theirs] of owned) {
       for (const file of files) {
-        if (theirs.has(file)) {
+        if (theirs.has(file) && !(adds.has(file) && added.get(num)!.has(file))) {
           before.add(num);
           break;
         }
@@ -148,6 +146,7 @@ export function orderOf(tasks: Task[], tree: string[], sharedGlobs: string[] = [
       if (met.some((path) => globs.get(num)!.some((pattern) => pattern.test(path)))) before.add(num);
     }
     owned.set(task.num, files);
+    added.set(task.num, adds);
     literals.set(task.num, mine);
     globs.set(task.num, patterns);
     after.set(task.num, [...before].sort((a, b) => a - b));

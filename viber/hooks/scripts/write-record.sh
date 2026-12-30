@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# viber / PostToolUse hook for Edit, Write and NotebookEdit: the wrapper that
-# runs write-record.ts beside it. The hook's rules live in the header of
+# viber / PostToolUse hook for Edit, Write and NotebookEdit, and SubagentStart
+# hook for the coders: the wrapper that runs write-record.ts beside it. The hook's rules live in the header of
 # write-record.ts.
 #
 # Contract:
-#   stdin  : the PostToolUse payload, handed to write-record.ts.
+#   stdin  : the payload of the hook, handed to write-record.ts.
 #   env    : PATH must resolve `node` (22.18 or newer, which runs a .ts file).
-#   stdout : nothing.
+#   stdout : what write-record.ts prints: nothing, or the note to a coder.
 #   exit 0 : always (fail open): the hook never blocks a tool call.
 
 set -u
