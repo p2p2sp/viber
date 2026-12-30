@@ -203,7 +203,8 @@
  *                      holds or a `FILES:` value named (a path a glob of its
  *                      own `Files` matches is kept as named; one in the
  *                      `Files` or the reports of another unfinished task is
- *                      noted as `conflict` and left out): a parallel edit of
+ *                      noted as `conflict` and left out, bar one those tasks
+ *                      mark `~`): a parallel edit of
  *                      a glob match neither recorded nor named stays out of
  *                      the commit, of `diff/T<n>.diff` (cut over the same
  *                      paths) and of the note `- left in the tree | ...` of a
@@ -352,7 +353,8 @@
  *                       `Model:`, every later coder of the task on opus.
  *                       The bodies of a coder and a reviewer have the line
  *                       `shared: <path>, <path>` with the files the task
- *                       and another one both mark `~`, none without one.
+ *                       and another one both mark `~`, and those its coder
+ *                       reported that another one marks so, none without one.
  *                       The body of the reviewer of a `Tests: integration` task has the
  *                       line `ran: <log>`, the last `Verify` log of the coder,
  *                       when it ends with `exit=0`: it is read, the tests are
@@ -363,19 +365,24 @@
  *                       directory fails); a `FILES` path in the `Files` of
  *                       another unfinished task, or that one reported, is
  *                       noted as `conflict` and left out of the commit (the
- *                       close commits it, see git). A path a glob of `Files`
+ *                       close commits it, see git), unless each such task
+ *                       marks it `~`: it is then this task's too. A path a glob of `Files`
  *                       matches that differs from HEAD, none of `before`,
  *                       while neither the session record nor `FILES` names it
  *                       (a command's change, or a parallel edit) fails the
  *                       check once a path (`asked` in the task's state): one
  *                       the coder leaves out again stays out of the commit. A
- *                       file of `shared:`, none of `before`, whose diff
- *                       against HEAD takes out a line and puts it back nowhere
- *                       (a comma or semicolon added at its end aside) fails
- *                       it once too, the lines named; still gone after that,
- *                       they are the note `- lines gone | <path> | ...`. A
- *                       failed check, `BLOCKED` and `LOST` each send the coder
- *                       once more; the second in a row holds the task.
+ *                       file of `shared:`, none of `before` that no task of
+ *                       the run committed yet, whose diff against HEAD takes
+ *                       out a line and does not put it back in the same place,
+ *                       no unchanged line between (a comma or semicolon added
+ *                       at its end or an entry added in it aside) fails it
+ *                       once too, the lines named; still gone after that, they
+ *                       are the note `- lines gone | <path> | ...`. A failed
+ *                       check, `BLOCKED` and `LOST` each send the coder once
+ *                       more; the second in a row holds the task. A check that
+ *                       fails only on paths of `asked`, each for the first
+ *                       time, sends the coder too and counts as none of them.
  *                       `STOPPED` holds the task at once, with the reason
  *                       `stopped by the user` and no second try: every task
  *                       running after it is skipped and the independent tasks

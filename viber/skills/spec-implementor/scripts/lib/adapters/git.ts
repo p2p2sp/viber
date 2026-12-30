@@ -58,7 +58,8 @@ export const gitCommand: Git = {
       if (fs.existsSync(`${dir}/index`)) fs.copyFileSync(`${dir}/index`, index);
       else git(root, ["read-tree", "HEAD"], env);
       git(root, ["add", "-A", "--", ...keep], env);
-      return git(root, ["diff", "--cached", "HEAD", "--", ...keep], env).out;
+      // The patch is parsed (lostLines): the user's color, external diff and textconv settings would change its form.
+      return git(root, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--cached", "HEAD", "--", ...keep], env).out;
     } catch {
       return "";
     } finally {

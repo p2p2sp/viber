@@ -78,7 +78,7 @@ export function blockers(task: Task): number[] {
 }
 
 /** The files the task marks `~`: it only adds its own entries to them. */
-const addedFiles = (task: Task): Set<string> =>
+export const addedFiles = (task: Task): Set<string> =>
   new Set(fileEntries(task.fields.get("Files")?.value ?? "").entries.filter((entry) => entry.kind === "add").map((entry) => entry.path));
 
 /** The files the task and another one both mark `~`, which may change at once. */

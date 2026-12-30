@@ -260,6 +260,15 @@ describe("a dirty glob match of Files that nothing names", () => {
     assert.ok(!paths.includes("src/gen/c.ts"));
   });
 
+  it("asks after a lost coder too, and counts the ask as no failed return", () => {
+    const { ctx } = globRun(["src/gen/a.ts"]);
+    taskEvent(ctx, 1, "T1.coder.1", "LOST", "");
+    taskEvent(ctx, 1, "T1.coder.2", "DONE", "");
+    assert.equal(runOf(ctx, 1).open, "T1.coder.3");
+    taskEvent(ctx, 1, "T1.coder.3", "LOST", "");
+    assert.equal(runOf(ctx, 1).state, "held");
+  });
+
   it("asks for a file a command deleted, which the tree no longer lists", () => {
     const { ctx } = globRun(["src/gen/a.ts", "src/gen/b.ts", "src/gen/c.ts"]);
     ctx.git.dirtyPaths.push("src/gen/moved.ts");
@@ -551,6 +560,22 @@ describe("lostLines", () => {
     assert.deepEqual(lostLines(patch("+a")), []);
     assert.deepEqual(lostLines(""), []);
   });
+
+  it("counts no line an entry was added in, but one whose value changed", () => {
+    assert.deepEqual(lostLines(patch("-export { a, b };", "+export { a, b, c };")), []);
+    assert.deepEqual(lostLines(patch("-export { a, c };", "+export { a, b, c };")), []);
+    assert.deepEqual(lostLines(patch('-  title: "Save",', '+  title: "Save all",')), ['  title: "Save",']);
+    assert.deepEqual(lostLines(patch("-export { a, b };", "+export { a, c, d };")), ["export { a, b };"]);
+  });
+
+  it("counts no last line without a newline that got a comma", () => {
+    assert.deepEqual(lostLines(patch("-b: 2", "\\ No newline at end of file", "+b: 2,", "+c: 3", "\\ No newline at end of file")), []);
+  });
+
+  it("names a line whose text is added in another place only, in the same hunk too", () => {
+    assert.deepEqual(lostLines(patch('-  title: "Save",', " },", '+  title: "Save",')), ['  title: "Save",']);
+    assert.deepEqual(lostLines(patch('-  title: "Save",', " x", "@@ -40 +39,2 @@", '+  title: "Save",')), ['  title: "Save",']);
+  });
 });
 
 describe("a file two tasks mark ~", () => {
@@ -571,11 +596,22 @@ describe("a file two tasks mark ~", () => {
     assert.deepEqual(lines, [[`shared: ${PL}`], [`shared: ${PL}`], []]);
   });
 
-  it("reported by a task that does not name it is left to the tasks that do", () => {
+  it("reported by a task that does not name it is that task's too, and its reviewer is told it is shared", () => {
     const ctx = sharing();
+    ctx.out.length = 0;
+    taskEvent(ctx, 3, "T3.coder.1", "DONE", PL);
+    assert.deepEqual(runOf(ctx, 3).extra, [PL]);
+    assert.ok(!runOf(ctx, 3).notes.some((note) => note.startsWith("- conflict")));
+    assert.equal(ctx.out[0].id, "T3.review.2");
+    assert.ok(ctx.out[0].lines.includes(`shared: ${PL}`));
+  });
+
+  it("reported by a task that does not name it is left to an unfinished one that changes it otherwise", () => {
+    const ctx = sharing();
+    ctx.tasks[1].fields.get("Files")!.value = `src/b.ts, ${PL}`;
     taskEvent(ctx, 3, "T3.coder.1", "DONE", PL);
     assert.deepEqual(runOf(ctx, 3).extra, []);
-    assert.ok(runOf(ctx, 3).notes.includes(`- conflict | ${PL} | in Files of T1, left out of the commit of T3`));
+    assert.ok(runOf(ctx, 3).notes.includes(`- conflict | ${PL} | in Files of T2, left out of the commit of T3`));
   });
 
   const LOST = "--- a/web/pl.ts\n+++ b/web/pl.ts\n@@ -1,2 +1,2 @@\n-  a: 1,\n-  b: 2\n+  b: 2,\n+  c: 3\n";
@@ -591,6 +627,27 @@ describe("a file two tasks mark ~", () => {
     taskEvent(ctx, 1, "T1.coder.2", "DONE", "");
     assert.equal(runOf(ctx, 1).state, "done");
     assert.ok(runOf(ctx, 1).notes.some((note) => note.startsWith(`- lines gone | ${PL} | 1 `)));
+  });
+
+  it("that lost a line is asked for after a lost coder too, and holds no task", () => {
+    const ctx = sharing();
+    ctx.git.diff = () => LOST;
+    taskEvent(ctx, 1, "T1.coder.1", "LOST", "");
+    taskEvent(ctx, 1, "T1.coder.2", "DONE", "");
+    assert.equal(runOf(ctx, 1).open, "T1.coder.3");
+    taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
+    assert.equal(runOf(ctx, 1).state, "done");
+    assert.ok(runOf(ctx, 1).notes.some((note) => note.startsWith(`- lines gone | ${PL} | 1 `)));
+  });
+
+  it("the user had changed before the build is held to the commit of a task that took it", () => {
+    const ctx = sharing();
+    ctx.state.before = [PL];
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    assert.notEqual(runOf(ctx, 1).sha, null);
+    ctx.git.diff = () => LOST;
+    taskEvent(ctx, 2, "T2.coder.1", "DONE", "");
+    assert.equal(runOf(ctx, 2).open, "T2.coder.2");
   });
 
   it("the user had changed before the build is not held to the last commit", () => {

@@ -4,7 +4,7 @@
  * Every decision is a rule over the state, the tree and the report file.
  */
 
-import { fileEntries, globRegex, isIntegration, modelOf, ownedFiles, sharedFiles } from "../../../planner/scripts/lib/plan-order.ts";
+import { addedFiles, fileEntries, globRegex, isIntegration, modelOf, ownedFiles, sharedFiles } from "../../../planner/scripts/lib/plan-order.ts";
 import { specSections, type Task } from "../../../planner/scripts/lib/plan-parse.ts";
 import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
 import { isAbsolutePath } from "../../../../scripts/lib/session-record.ts";
@@ -88,9 +88,15 @@ function missingProof(ctx: Ctx, task: Task): string | null {
   return provenByExit(task) ? null : "the Verify result is not `all tests pass`";
 }
 
-/** The `shared:` line of a task's coder and reviewer: the files other tasks may add to at once. None without one. */
+/** The files other tasks may add to at once: those the task and another one mark `~`, and those its coder reported that another one marks so. */
+function sharedPaths(ctx: Ctx, task: Task): string[] {
+  const reported = runOf(ctx, task.num).extra.filter((path) => ctx.tasks.some((each) => each.num !== task.num && addedFiles(each).has(path)));
+  return [...new Set([...sharedFiles(task, ctx.tasks), ...reported])];
+}
+
+/** The `shared:` line of a task's coder and reviewer. None without such a file. */
 function sharedLine(ctx: Ctx, task: Task): string[] {
-  const paths = sharedFiles(task, ctx.tasks);
+  const paths = sharedPaths(ctx, task);
   return paths.length === 0 ? [] : [`shared: ${paths.join(", ")}`];
 }
 
@@ -162,35 +168,66 @@ export function readFiles(ctx: OwnTree, value: string): { paths: string[]; bad: 
   return { paths, bad };
 }
 
-/** The lines the patch of one file takes out and puts back nowhere; blank ones do not count, nor does a comma or semicolon added at the end of one. */
-export function lostLines(patch: string): string[] {
-  const body = patch.split(/\r?\n/);
-  const hunks = body.slice(body.findIndex((line) => line.startsWith("@@")));
-  const bare = (line: string): string => line.slice(1).trim().replace(/[,;]$/, "");
-  const back = hunks.filter((line) => line.startsWith("+")).map(bare);
-  return hunks.filter((line) => line.startsWith("-") && bare(line) !== "").filter((line) => {
-    const at = back.indexOf(bare(line));
-    if (at >= 0) back.splice(at, 1);
-    return at < 0;
-  }).map((line) => line.slice(1));
+/** Whether `line` is `old` with something put in at one place: `{ a, b, c }` of `{ a, b }`. By whole words and quoted texts, so a changed value is none. */
+function grownFrom(old: string, line: string): boolean {
+  const words = (text: string): string[] => text.match(/"[^"]*"|'[^']*'|`[^`]*`|[\p{L}\p{N}_$]+|\S/gu) ?? [];
+  const [from, to] = [words(old), words(line)];
+  if (to.length <= from.length) return false;
+  let head = 0;
+  while (head < from.length && from[head] === to[head]) head++;
+  return from.slice(head).every((word, at) => word === to[to.length - from.length + head + at]);
 }
 
 /**
+ * The lines the patch of one file takes out and does not put back in the same place, the changed lines with no unchanged
+ * one between them: the same text elsewhere is another entry. Blank ones do not count, nor does a comma or semicolon added at the end of one, nor one that only grew.
+ */
+export function lostLines(patch: string): string[] {
+  const bare = (line: string): string => line.slice(1).trim().replace(/[,;]$/, "");
+  const body = patch.split(/\r?\n/);
+  const places: string[][] = [[]];
+  for (const line of body.slice(body.findIndex((each) => each.startsWith("@@")))) {
+    if (/^[-+]/.test(line)) places[places.length - 1].push(line);
+    // `\ No newline at end of file` stands between a last line and its new form.
+    else if (!line.startsWith("\\")) places.push([]);
+  }
+  return places.flatMap((place) => {
+    const back = place.filter((line) => line.startsWith("+")).map(bare);
+    const missing = (lines: string[], stands: (old: string, line: string) => boolean): string[] =>
+      lines.filter((line) => {
+        const at = back.findIndex((each) => stands(bare(line), each));
+        if (at >= 0) back.splice(at, 1);
+        return at < 0;
+      });
+    const gone = place.filter((line) => line.startsWith("-") && bare(line) !== "");
+    // The unchanged ones first: a grown line must not take the match of one.
+    return missing(missing(gone, (old, line) => old === line), grownFrom).map((line) => line.slice(1));
+  });
+}
+
+/** Whether a task of this run committed the path: HEAD then holds what the user had changed there before the build. */
+const committedHere = (ctx: Ctx, path: string): boolean => ctx.tasks.some((each) => runOf(ctx, each.num).sha !== null && taskPaths(ctx, each).includes(path));
+
+/**
  * Holds the tree to the task's `Files` and reads the coder's `FILES:`. Returns
- * the fix lines of what is wrong, none when the tree passes. A reported path a
+ * the fix lines of what is wrong and, apart, of what is asked once a path, which
+ * is no failed return; none of both when the tree passes. A reported path a
  * glob of the task's own `Files` matches is taken as named; one another
- * unfinished task owns or reported is that task's to commit: noted, never taken.
+ * unfinished task owns or reported is that task's to commit: noted, never taken,
+ * unless the tasks owning it only add to it (`~`): then this one adds to it too.
  * A glob match of `Files` that differs from HEAD, none of `before`, which neither
  * the session record nor `FILES` names is a change the hook did not see (a
  * command's) or a parallel edit: it is sent back once, and one the coder leaves
- * out again stays out of the commit. A `shared:` file, none of `before`, that
- * lost lines of HEAD is sent back once too, whatever tool changed it: its tasks
- * only add to it. Lines still gone after that are noted.
+ * out again stays out of the commit. A `shared:` file that lost lines of HEAD is
+ * sent back once too, whatever tool changed it: its tasks only add to it. One of
+ * `before` is not, until a task of the run committed it. Lines still gone after
+ * that are noted.
  */
-function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
+function treeCheck(ctx: Ctx, task: Task, value: string): { wrong: string[]; asks: string[] } {
   const run = runOf(ctx, task.num);
-  const lines: string[] = [];
-  const item = (where: string, what: string, fix: string) => lines.push(`- Critical | ${where} | Files | ${what} | ${fix}`);
+  const wrong: string[] = [];
+  const asks: string[] = [];
+  const item = (where: string, what: string, fix: string, to = wrong) => to.push(`- Critical | ${where} | Files | ${what} | ${fix}`);
   for (const entry of fileEntries(task.fields.get("Files")?.value ?? "").entries) {
     if (entry.kind === "glob") continue;
     const there = ctx.fs.exists(`${ctx.root}/${entry.path}`);
@@ -209,7 +246,8 @@ function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
       run.extra.push(path);
       continue;
     }
-    const owner = ctx.tasks.find((each) => each.num !== task.num && runOf(ctx, each.num).state !== "done" && (ownedFiles(each, ctx.files()).has(path) || runOf(ctx, each.num).extra.includes(path)));
+    const added = ctx.tasks.some((each) => addedFiles(each).has(path));
+    const owner = ctx.tasks.find((each) => each.num !== task.num && runOf(ctx, each.num).state !== "done" && !addedFiles(each).has(path) && (ownedFiles(each, ctx.files()).has(path) || (!added && runOf(ctx, each.num).extra.includes(path))));
     if (owner === undefined) run.extra.push(path);
     else {
       const where = ownedFiles(owner, ctx.files()).has(path) ? "in Files of" : "reported by";
@@ -217,21 +255,21 @@ function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
       if (!run.notes.includes(note)) run.notes.push(note);
     }
   }
-  for (const path of sharedFiles(task, ctx.tasks)) {
+  for (const path of sharedPaths(ctx, task)) {
+    run.notes = run.notes.filter((note) => !note.startsWith(`- lines gone | ${path} |`));
     // What the user had changed there before the build is no loss of the build.
-    const lost = (ctx.state.before ?? []).includes(path) ? [] : lostLines(ctx.git.diff(ctx.root, [path]));
+    const lost = (ctx.state.before ?? []).includes(path) && !committedHere(ctx, path) ? [] : lostLines(ctx.git.diff(ctx.root, [path]));
     if (lost.length === 0) continue;
     if (run.asked?.includes(path)) {
-      const note = `- lines gone | ${path} | ${lost.length} of the last commit, left so by the coder of T${task.num}`;
-      if (!run.notes.includes(note)) run.notes.push(note);
+      run.notes.push(`- lines gone | ${path} | ${lost.length} of the last commit, still gone when the coder of T${task.num} returned`);
       continue;
     }
     (run.asked ??= []).push(path);
-    item(path, "tasks only add to this file, and these lines of the last commit are gone from it", "put back each one, keeping every other line of the file; leave out only a line that still stands there with an entry of this task added in it");
-    lines.push(...under(lost.join("\n")));
+    item(path, "tasks only add to this file, and these lines of the last commit are gone from it", "put back each one the file still lacks, keeping every other line of it; leave out only a line that still stands there with an entry of this task added in it", asks);
+    asks.push(...under(lost.join("\n")));
   }
   const globs = fileEntries(task.fields.get("Files")?.value ?? "").entries.filter((entry) => entry.kind === "glob").map((entry) => globRegex(entry.path));
-  if (globs.length === 0) return lines;
+  if (globs.length === 0) return { wrong, asks };
   const recorded = new Set(ctx.recorded);
   const asked = run.asked ?? [];
   // The dirty paths, not the tree: a file a command deleted or moved away is a match too.
@@ -239,10 +277,10 @@ function treeCheck(ctx: Ctx, task: Task, value: string): string[] {
     if (!globs.some((glob) => glob.test(path)) || literal.has(path) || recorded.has(path) || run.extra.includes(path) || asked.includes(path)) continue;
     if (run.notes.some((note) => note.startsWith(`- conflict | ${path} |`))) continue;
     asked.push(path);
-    item(path, "a glob of Files matches it, it differs from HEAD and neither the session record nor FILES names it", "name it in FILES when this task changed it, by a command too; leave it out when it did not");
+    item(path, "a glob of Files matches it, it differs from HEAD and neither the session record nor FILES names it", "name it in FILES when this task changed it, by a command too; leave it out when it did not", asks);
   }
   if (asked.length > 0) run.asked = asked;
-  return lines;
+  return { wrong, asks };
 }
 
 /** Sends the task's coder: on the plan's model the first time, on the strongest every time after. */
@@ -412,13 +450,14 @@ function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
   // The user stopped the coder: its task is held at once, with no second try.
   if (word === "STOPPED") return hold(ctx, task, STOPPED_WHY, "");
   if (word !== "DONE") return retry(ctx, task, word === "BLOCKED" ? "coder blocked" : "coder lost");
-  const wrong = treeCheck(ctx, task, files);
-  if (wrong.length > 0) {
+  const { wrong, asks } = treeCheck(ctx, task, files);
+  if (wrong.length + asks.length > 0) {
     // The findings of the round stand until a review clears them: the coder gets them with the tree's.
     const standing = run.previous === null ? "" : (ctx.fs.readText(`${ctx.work}/${run.previous}`) ?? "");
     run.fix = `fix/T${task.num}-check.md`;
-    ctx.fs.writeText(`${ctx.work}/${run.fix}`, `${wrong.join("\n")}\n${standing}`);
-    return retry(ctx, task, "tree check");
+    ctx.fs.writeText(`${ctx.work}/${run.fix}`, `${[...wrong, ...asks].join("\n")}\n${standing}`);
+    // An ask alone is no failure: after a lost or blocked coder it would hold the task unasked.
+    return wrong.length > 0 ? retry(ctx, task, "tree check") : sendCoder(ctx, task);
   }
   run.attempt = 0;
   // The work directory is removed at the end: what the coder settled reaches the outcome here.
