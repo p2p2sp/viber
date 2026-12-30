@@ -6,6 +6,9 @@
 import type { Outdated } from "../../../../scripts/lib/checks.ts";
 import type { Finding } from "../../../../scripts/lib/findings-register.ts";
 import type { Tidy } from "../../../../scripts/lib/spec-years.ts";
+import type { Block } from "../../../../scripts/lib/build-call.ts";
+import type { Fs, Git, Runner } from "../../../full-implementor/scripts/lib/ports.ts";
+import type { Stage } from "./simple-stages.ts";
 
 /** The step in flight; `writers` the memory and rules writers and, once the rules writer returned, the check-writer on the checks reported as outdated and the findings of the review, `checks` that check-writer after the last of them, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
 export type Step = "stage" | "tests" | "review" | "fix" | "writers" | "checks" | "extensions" | "finalize" | "commit" | "end";
@@ -159,3 +162,26 @@ export const freshState = (before: string[], base: string, started: string): Sta
   handed: [],
   end: [],
 });
+
+/** The context one call works in. */
+export interface Ctx {
+  root: string;
+  plan: string;
+  /** The plan's text, read on this call. */
+  text: string;
+  stages: Stage[];
+  /** <root>/.temp/viber/<session-id>/simple */
+  dir: string;
+  /** The review file under <root>/.temp/viber/<session-id>/code-review/. */
+  review: string;
+  state: State;
+  fs: Fs;
+  git: Git;
+  runner: Runner;
+  /** The files of the tree. */
+  files: () => string[];
+  now: () => Date;
+  out: Block[];
+}
+
+export const findingsOf = (state: State): Finding[] => state.findings ?? [];

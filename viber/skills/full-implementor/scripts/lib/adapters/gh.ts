@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import type { Gh } from "../ports.ts";
 
 // The comments of a long-lived issue: the default 1 MB buffer would cut the answer.
-const MAX_BUFFER = 64 * 1024 * 1024;
+const MAX_BUFFER = 256 * 1024 * 1024;
 
 export const ghCommand: Gh = {
   run(root, args) {

@@ -4,16 +4,16 @@
  * stages or commits.
  */
 
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { relative, resolve } from "node:path";
-import { isAbsolutePath } from "../../../../scripts/lib/session-record.ts";
-import { matchingRules, pathsOf, RULES_DIR, VIBER_DIR } from "../../../full-implementor/scripts/lib/build-rules.ts";
+import { isCheckRule, pathsOf, RULES_DIR, VIBER_DIR } from "../../../../scripts/lib/rule-globs.ts";
+import { git, norm, Usage, workDir } from "../../../../scripts/lib/tree-call.ts";
+import { matchingRules } from "../../../full-implementor/scripts/lib/build-rules.ts";
 import { checksOn, configPath } from "../../../full-implementor/scripts/lib/build-config.ts";
-import { changedChecks, checkFile, checkIdOf, checkIds, checkRule, failingChecks, hasRunner, isCheckRule, isProven, loadableChecks, mismatches, regularText, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
-import { globRegex } from "../../../full-planner/scripts/lib/plan-order.ts";
+import { changedChecks, checkFile, checkIdOf, checkIds, checkRule, failingChecks, hasRunner, isProven, loadableChecks, mismatches, regularText, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
 import { withPrompts, type PromptsPort } from "../../../../scripts/lib/prompts.ts";
+import { inside, ownerOf, roomsOf } from "./rules-owner.ts";
 
 // A constant, not configurable: the bytes of one rule.
 const RULE_LIMIT = 2000;
@@ -78,13 +78,6 @@ interface Writer {
   mismatched?: boolean;
 }
 
-class Usage extends Error {}
-
-function git(root: string, args: string[]): { exit: number; out: string } {
-  const done = spawnSync("git", args, { cwd: root, env: { ...process.env, GIT_LITERAL_PATHSPECS: "1" }, encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 256 * 1024 * 1024 });
-  return { exit: done.status ?? 1, out: done.stdout ?? "" };
-}
-
 const read = (root: string, path: string): string | null => {
   try {
     return fs.readFileSync(`${root}/${path}`, "utf-8");
@@ -101,20 +94,13 @@ const hashOf = (root: string, path: string): string | null => {
 const tracked = (root: string): string[] => git(root, ["ls-files", "-z"]).out.split("\0").filter((name) => name !== "");
 /** False only for a file tracked and equal to HEAD: untracked, ignored, staged, changed or a failed git count as dirty. */
 function dirty(root: string, path: string): boolean {
-  if (git(root, ["ls-files", "--error-unmatch", "--", path]).exit !== 0) return true;
+  if (git(root, ["--literal-pathspecs", "ls-files", "--error-unmatch", "--", path]).exit !== 0) return true;
   if (git(root, ["cat-file", "-e", `HEAD:${path}`]).exit !== 0) return true;
-  const status = git(root, ["status", "--porcelain", "-z", "--", path]);
+  const status = git(root, ["--literal-pathspecs", "status", "--porcelain", "-z", "--", path]);
   return status.exit !== 0 || status.out !== "";
 }
 const label = (dir: string): string => (dir === "" ? "." : dir);
 const abs = (root: string, path: string): string => (path === "" ? root : `${root}/${path}`);
-/** The argument, resolved against base, as a repo-relative path, "" for the root; refused outside the repository. */
-function norm(root: string, base: string, arg: string): string {
-  const rel = relative(root, resolve(base, arg)).replaceAll("\\", "/");
-  if (rel === ".." || rel.startsWith("../") || isAbsolutePath(rel)) throw new Usage(`outside the repository: ${arg}`);
-  return rel;
-}
-
 /** The `.md` files at and below the repo-relative directory, sorted. */
 function mdFiles(root: string, dir: string): string[] {
   const abs = `${root}/${dir}`.replace(/\/$/, "");
@@ -131,18 +117,6 @@ const viberRules = (root: string): string[] => mdFiles(root, VIBER_DIR).filter((
 
 const own = (root: string): string[] => mdFiles(root, RULES_DIR).filter((path) => !path.startsWith(VIBER_DIR));
 
-/** True when the repo-relative path lies in the directory, "" for the root. */
-const inside = (path: string, dir: string): boolean => dir === "" || path.startsWith(`${dir}/`);
-
-/** The index of the innermost target holding the file; -1 when none does. */
-function holderOf(file: string, dirs: string[]): number {
-  let best = -1;
-  dirs.forEach((dir, i) => {
-    if (inside(file, dir) && (best < 0 || dir.length > dirs[best].length)) best = i;
-  });
-  return best;
-}
-
 /** Per target, what the name of every file its editor creates opens with. The editors write one flat directory at the same time: two equal names lose a file. The dot ends the prefix, as no slug holds one. */
 function namesOf(dirs: string[]): string[] {
   const slugs: string[] = [];
@@ -157,24 +131,6 @@ function namesOf(dirs: string[]): string[] {
   return slugs.map((slug) => `${slug}.`);
 }
 
-/** The index of the target holding the most files the globs match, a file counted for the innermost target alone, the first on a tie; -1 when none holds one. */
-function ownerOf(globs: string[], files: string[], dirs: string[]): number {
-  const patterns = globs.map(globRegex);
-  const holders = files.filter((file) => patterns.some((pattern) => pattern.test(file))).map((file) => holderOf(file, dirs));
-  let best = -1;
-  let most = 0;
-  dirs.forEach((_, i) => {
-    const count = holders.filter((holder) => holder === i).length;
-    if (count > most) [best, most] = [i, count];
-  });
-  return best;
-}
-
-function workOf(id: string | undefined): string {
-  if (id === undefined || !/^[\w.-]+$/.test(id) || /^\.+$/.test(id)) throw new Usage(`bad id: ${id ?? "none"}`);
-  return `.temp/viber/${id}/rules`;
-}
-
 function loadState(root: string, work: string): State {
   const text = read(root, `${work}/state.json`);
   if (text === null) throw new Usage(`no ${work}/state.json: run prepare first`);
@@ -182,7 +138,7 @@ function loadState(root: string, work: string): State {
 }
 
 function prepare(root: string, cwd: string, args: string[]): string[] {
-  const work = workOf(args[0]);
+  const work = workDir(args[0], "rules");
   const mode = args[1];
   if (mode !== "update" && mode !== "rewrite") throw new Usage(`mode must be update or rewrite: ${mode ?? "none"}`);
   const cut = args.indexOf("--adopt");
@@ -259,9 +215,7 @@ function write(root: string, work: string, mode: string, dirs: string[], owner: 
   const total = after.reduce((sum, path) => sum + sizeOf(root, path), 0);
   const free = DIR_LIMIT - total;
   const owned = dirs.map((_, i) => after.filter((path) => owner.get(path) === i).reduce((sum, path) => sum + sizeOf(root, path), 0));
-  const ownedAll = owned.reduce((sum, size) => sum + size, 0);
-  // Over the limit, the excess is split by the bytes each target owns: a target owning none gets 0.
-  const rooms = owned.map((size) => (free >= 0 ? Math.floor(free / dirs.length) : ownedAll === 0 ? 0 : -Math.ceil((-free * size) / ownedAll)));
+  const rooms = roomsOf(free, owned);
   const others = own(root);
   const names = namesOf(dirs);
   const state: State = { targets: [], files: {}, dead: deadLines };
@@ -303,7 +257,7 @@ const repoRelative = (root: string, path: string): string => relative(root, reso
 const claimsOf = (root: string, state: State): string[][] => noted(root, state, "file:").map((lines) => lines.map((line) => repoRelative(root, line.split("|")[0])));
 
 function check(root: string, args: string[]): string[] {
-  const work = workOf(args[0]);
+  const work = workDir(args[0], "rules");
   const state = loadState(root, work);
   const files = tracked(root);
   const dirs = state.targets.map((target) => target.dir);
@@ -350,7 +304,7 @@ function check(root: string, args: string[]): string[] {
 }
 
 function request(root: string, args: string[]): string[] {
-  const work = workOf(args[0]);
+  const work = workDir(args[0], "rules");
   if (args.length > 1) throw new Usage("request takes the id only: the description goes to the check-writer");
   if (!hasRunner(root)) return [`REFUSED: the runner of the checks, ${RUNNER}, is not installed: run /viber:setup, then ask again`];
   fs.rmSync(`${root}/${work}`, { recursive: true, force: true });
@@ -387,7 +341,7 @@ function brief(root: string, work: string, state: State, extra: string[]): strin
 }
 
 function turn(root: string, args: string[]): string[] {
-  const work = workOf(args[0]);
+  const work = workDir(args[0], "rules");
   const state = loadState(root, work);
   // A second copy of the checks would hold what the writer changed.
   if (state.checks !== undefined) return state.checks.result === undefined ? sentTo(root, state.checks, false) : ["DONE"];
@@ -472,7 +426,7 @@ function cuts(root: string, work: string, state: State): string[] {
 }
 
 function prove(root: string, args: string[]): string[] {
-  const work = workOf(args[0]);
+  const work = workDir(args[0], "rules");
   const state = loadState(root, work);
   const checks = state.checks;
   if (checks === undefined) throw new Usage(`no check-writer in ${work}/state.json: run request or turn first`);
@@ -554,7 +508,7 @@ function checkSections(root: string, state: State): [string, string[]][] {
 }
 
 function report(root: string, args: string[]): string[] {
-  const work = workOf(args[0]);
+  const work = workDir(args[0], "rules");
   const state = loadState(root, work);
   const sections: [string, string[]][] = [
     ["Proposed checks", noted(root, state, "check:").flat()],

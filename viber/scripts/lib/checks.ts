@@ -4,9 +4,8 @@
  * its rule file, a copy of the checks and their rule files and the way back to
  * that copy, the way back to HEAD of what a coder of a
  * build changed there, a coder's reports of outdated checks and the rulings of
- * the check-writer on them, the checks themselves, loaded and run on single
- * files for the SubagentStop hook, and which viber rule is the rule file of a
- * check. The copy never asks git: it holds the user's
+ * the check-writer on them, and the checks themselves, loaded and run on single
+ * files for the SubagentStop hook. The copy never asks git: it holds the user's
  * uncommitted and git-ignored files too.
  */
 
@@ -14,9 +13,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { dirname, posix } from "node:path";
 import { pathToFileURL } from "node:url";
-// build-rules.ts imports this file too: neither may use the other while it loads.
-import { pathsOf } from "../../skills/full-implementor/scripts/lib/build-rules.ts";
 import type { Git, Runner } from "../../skills/full-implementor/scripts/lib/ports.ts";
+import { isCheckRule, pathsOf, VIBER_DIR } from "./rule-globs.ts";
 
 /** Repo-relative, as every path here. */
 export const CHECKS_DIR = ".claude/checks";
@@ -24,13 +22,8 @@ export const RUNNER = `${CHECKS_DIR}/run.test.mts`;
 /** Holds the files of the checks alone, apart from the runner and the register. */
 const DEFS_DIR = `${CHECKS_DIR}/defs`;
 
-const RULES = ".claude/rules/viber";
-
 /** The rule file of a check. */
-export const checkRule = (id: string): string => `${RULES}/check-${id}.md`;
-
-/** True for the rule file of a check, `.claude/rules/viber/check-<id>.md`. Its name alone tells: one a removed check left behind counts too. */
-export const isCheckRule = (path: string): boolean => /^\.claude\/rules\/viber\/check-[^/]+\.md$/.test(path);
+export const checkRule = (id: string): string => `${VIBER_DIR}check-${id}.md`;
 
 export const hasRunner = (root: string): boolean => fs.statSync(`${root}/${RUNNER}`, { throwIfNoEntry: false })?.isFile() ?? false;
 
@@ -156,7 +149,7 @@ function same(one: string, other: string): boolean {
 /** The two places of a pair, repo-relative, and where a copy at `to` keeps each. The rule files stand beside `to`, not in it: no name inside is free of the user's own. */
 const places = (to: string): { dir: string; copy: string; holds: (path: string) => boolean }[] => [
   { dir: CHECKS_DIR, copy: to, holds: () => true },
-  { dir: RULES, copy: `${to}-rules`, holds: (path) => isCheckRule(`${RULES}/${path}`) },
+  { dir: VIBER_DIR.slice(0, -1), copy: `${to}-rules`, holds: (path) => isCheckRule(`${VIBER_DIR}${path}`) },
 ];
 
 /** Copies every file of the checks directory into the absolute directory `to` and the rule file of every check into `<to>-rules`, both emptied first. */
@@ -211,7 +204,7 @@ const ORDER_LIMIT = 150;
 
 /** The id of the check a path belongs to, its own file or its rule file; null for any other path. */
 export function checkIdOf(path: string): string | null {
-  if (isCheckRule(path)) return path.slice(`${RULES}/check-`.length, -".md".length);
+  if (isCheckRule(path)) return path.slice(`${VIBER_DIR}check-`.length, -".md".length);
   return /^\.claude\/checks\/defs\/([^/]+)\.mts$/.exec(path)?.[1] ?? null;
 }
 

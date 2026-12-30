@@ -10,7 +10,7 @@
 
 import { baseOf, entryFiles, idsField, idsOf, mapEntries } from "./plan-check.ts";
 import { parsePlan } from "./plan-parse.ts";
-import { blocksOf, BUILT, headingsOf, LATER_HEADING } from "../../../../scripts/lib/phase-dir.ts";
+import { blocksOf, BUILT, headingsOf, LATER_HEADING, PHASE_HEADING_RE } from "../../../../scripts/lib/phase-dir.ts";
 
 // An id in the text, with the bare number behind it that the build reads as the end of a range (`R2-4`, `R2 to 4`: NAMED_RE of build-cut.ts), though it may be a quantity (`R2 to 4 attempts`).
 const NAMED_RE = /\b([RD]\d+)\b(?:[`*]*\s*(?:[-\u2013\u2014]|to|through)\s*[`*]*(\d+)\b)?/g;
@@ -98,8 +98,8 @@ function phasesOf(text: string): { shared: string; phases: Phase[] } {
   const shared: string[] = [];
   const phases: { title: string; body: string[] }[] = [];
   for (const [index, line] of lines.entries()) {
-    const phase = inside[index] ? null : /^### P\d+ - (.*\S)$/.exec(line);
-    if (phase) phases.push({ title: phase[1].endsWith(BUILT) ? phase[1].slice(0, -BUILT.length) : phase[1], body: [] });
+    const title = !inside[index] && PHASE_HEADING_RE.test(line) ? line.slice(line.indexOf(" - ") + 3) : null;
+    if (title !== null) phases.push({ title: title.endsWith(BUILT) ? title.slice(0, -BUILT.length) : title, body: [] });
     else (phases.length === 0 ? shared : phases[phases.length - 1].body).push(line);
   }
   const block = (lines: string[]): string => lines.join("\n").replace(/^\n+|\n+$/g, "");

@@ -153,6 +153,19 @@ export function extensionSteps(yaml: string | null): Extensions {
   return { steps, bad };
 }
 
+/** The first step from the one numbered `ext` on that has an agent to run, its number and those agents, none once no step is left, and the notes on the names passed over: no agent name, or no agent file by `exists`. */
+export function nextExtensions(yaml: string | null, ext: number, exists: (name: string) => boolean): { ext: number; names: string[]; notes: string[] } {
+  const { steps, bad } = extensionSteps(yaml);
+  const notes = ext === 0 && bad.length > 0 ? [`- extensions | no agent name, not run | ${bad.join(", ")}`] : [];
+  for (; ext < steps.length; ext++) {
+    const names = steps[ext].filter(exists);
+    const missing = steps[ext].filter((name) => !names.includes(name));
+    if (missing.length > 0) notes.push(`- extensions | no .claude/agents file, not run | ${missing.join(", ")}`);
+    if (names.length > 0) return { ext, names, notes };
+  }
+  return { ext, names: [], notes };
+}
+
 /**
  * `build.specifications`: the directory under docs/ holding the changes. No
  * file, no `build:`, no key, or a value that is empty, `.`, `..` or holds a

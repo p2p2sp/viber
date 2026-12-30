@@ -6,7 +6,8 @@
  */
 
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
-import { isStepRule, VIBER_DIR } from "./build-rules.ts";
+import { VIBER_DIR } from "../../../../scripts/lib/rule-globs.ts";
+import { isStepRule } from "./build-rules.ts";
 import { recordedSince } from "./build-record.ts";
 import { ownDirty, rel, type Ctx, type OwnTree } from "./build-state.ts";
 

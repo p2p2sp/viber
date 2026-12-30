@@ -8,7 +8,7 @@
 
 import { firstUnbuilt, gapsPhase, oldPhases, openRun, phaseDirFor, phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
-import { changeDir } from "../../../../scripts/lib/spec-years.ts";
+import { changeDir, newChange } from "../../../../scripts/lib/spec-years.ts";
 import { phasesOf } from "../../../full-implementor/scripts/lib/build-state.ts";
 import { repoPath } from "./simple-commit.ts";
 
@@ -29,15 +29,12 @@ export interface PhaseInput {
   goals: string[];
 }
 
-const pad = (n: number): string => String(n).padStart(2, "0");
-
-/** The change directory's name, by the rule of the intent skill's spec-paths.sh: the local time to the second, `_`, a slug of the first four words of `goal`. */
+/** The change directory's name, by newChange, as the intent skill's spec-paths.sh names one: its slug is that of the first four words of `goal`. */
 export function changeName(goal: string, at: Date): string {
-  const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}-${pad(at.getMinutes())}-${pad(at.getSeconds())}`;
   // Diacritics fold to their ASCII letter (`ł` has no decomposition, so by name): the slug stays the `[a-z0-9-]` of spec-paths.sh.
   const folded = goal.toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/\p{M}+/gu, "");
   const words = folded.split(/[^a-z0-9]+/).filter((word) => word !== "");
-  return `${stamp}_${words.length === 0 ? "change" : words.slice(0, 4).join("-")}`;
+  return newChange(words.length === 0 ? "change" : words.slice(0, 4).join("-"), at);
 }
 
 /** What lies below the `## Phases` heading of a plan, leading blank lines cut, ending in a newline; null with no such section. */

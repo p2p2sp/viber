@@ -4,19 +4,19 @@
  * lives in the header of ../simple.ts.
  */
 
-import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, failingWithout, isCheckRule, isGuarded, isProven, keptCheckFile, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
-import { classesIn, MAX_NEW_CHECKS, recurrencesIn, REGISTER, withClasses, withFindings, withoutClasses, type Finding } from "../../../../scripts/lib/findings-register.ts";
+import { CHECKS_DIR, isGuarded, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, undoneSentence } from "../../../../scripts/lib/checks.ts";
+import { withFindings } from "../../../../scripts/lib/findings-register.ts";
 import { blocksOf, headingsOf, MOCKUP, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
-import { aside, givePrompts, printed, refuse, said, type Block, type Result } from "../../../../scripts/lib/build-call.ts";
-import { closeRecord, isAbsolutePath, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
+import { aside, givePrompts, printed, refuse, said, type Result } from "../../../../scripts/lib/build-call.ts";
+import { isIssueLink } from "../../../../scripts/lib/issue-link.ts";
+import { closeRecord, isAbsolutePath, isSafeId, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { applyTidy, changeDir, planTidy, tidyLines } from "../../../../scripts/lib/spec-years.ts";
 import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../full-implementor/scripts/lib/build-close.ts";
-import { checksOn, configPath, extensionSteps, rulesOn, specificationsOf } from "../../../full-implementor/scripts/lib/build-config.ts";
+import { configPath, extensionSteps, nextExtensions, rulesOn, specificationsOf } from "../../../full-implementor/scripts/lib/build-config.ts";
 import { hintLines } from "../../../full-implementor/scripts/lib/build-hint.ts";
 import { growthOf, memoryPaths, rulesPaths } from "../../../full-implementor/scripts/lib/build-growth.ts";
-import { fixText } from "../../../full-implementor/scripts/lib/build-findings.ts";
 import { matchingRules } from "../../../full-implementor/scripts/lib/build-rules.ts";
 import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "../../../full-implementor/scripts/lib/build-writers.ts";
 import { markBuilt, nextPhase, phaseCount, phaseLeftLine, timeLines, under, UNFINISHED_LINE, type OwnTree } from "../../../full-implementor/scripts/lib/build-state.ts";
@@ -26,10 +26,11 @@ import { changePaths, commitLine, covers, leftLines, listable, pathsOf, runDirty
 import { FIXED_AND_RAN, FIXED_IN_PART, FIX_RUN_GOAL, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import { applyOutdated, applyReport, fixResults, outcomeLines, type Lists } from "./simple-report.ts";
 import { listOf, TESTS_STOP } from "./simple-list.ts";
+import { CHECKS_NOTE, CHECKS_STOP, checksBack, settlesChecks, startChecks } from "./simple-checks.ts";
 import { changeName, phasePlace } from "./simple-phases.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "./simple-review.ts";
 import { cutStage, parseStages, unclosedBlock, type Stage } from "./simple-stages.ts";
-import { freshState, type ChecksStep, type State } from "./simple-state.ts";
+import { findingsOf, freshState, type Ctx, type State } from "./simple-state.ts";
 
 const CODER = "viber:simple-coder";
 const TESTS_GOAL = `goal: ${TEST_RUN_GOAL}`;
@@ -46,26 +47,6 @@ interface Ports {
   tree: Tree;
   /** The clock of the outcome's stamp; the system clock when left out. */
   now?: () => Date;
-}
-
-interface Ctx {
-  root: string;
-  plan: string;
-  /** The plan's text, read on this call. */
-  text: string;
-  stages: Stage[];
-  /** <root>/.temp/viber/<session-id>/simple */
-  dir: string;
-  /** The review file under <root>/.temp/viber/<session-id>/code-review/. */
-  review: string;
-  state: State;
-  fs: Fs;
-  git: Git;
-  runner: Runner;
-  /** The files of the tree. */
-  files: () => string[];
-  now: () => Date;
-  out: Block[];
 }
 
 /** The level of the review: the first argument of code-review, else it reuses the level the user typed last. */
@@ -171,9 +152,6 @@ function plannedOf(ctx: Ctx, dirty: string[]): string[] {
   return pathsOf(ctx.root, entries.join(",")).filter((path) => dirty.includes(path));
 }
 
-/** The head of the notes on checks among `state.notes`: END words those the user needs as sentences, the outcome takes them as they are. */
-const CHECKS_NOTE = "- checks | ";
-
 /**
  * The checks a coder may change: those that differed from HEAD at `start` and those the plan names by their full path,
  * in a `Files:` line or anywhere in its text (a stage has a `Files:` line only when its files were settled). A glob or a
@@ -235,7 +213,7 @@ export function issueOf(text: string): string | null {
 /** The plan's `Issue:` value when the whole of it is one issue reference (`#<n>` or a link to a GitHub issue), else null: several issues and free text are no issue for the hint. */
 export function hintIssueOf(text: string): string | null {
   const issue = issueOf(text);
-  return issue !== null && (/^#\d+$/.test(issue) || /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+$/.test(issue)) ? issue : null;
+  return issue !== null && (/^#\d+$/.test(issue) || isIssueLink(issue)) ? issue : null;
 }
 
 /** The value of the plan's `<key>:` line among its facts (above the first `## ` heading, outside a code block), the line optionally bulleted (`- `, `* `), one surrounding pair of backticks, quotes or angle brackets taken off, `\` turned to `/`; null with none. */
@@ -325,40 +303,35 @@ function extensions(ctx: Ctx): void {
   const { state } = ctx;
   state.step = "extensions";
   state.open = "";
-  const { steps, bad } = extensionSteps(ctx.fs.readText(configPath(ctx.root)));
-  if (state.ext === 0 && bad.length > 0) state.notes.push(`- extensions | no agent name, not run | ${bad.join(", ")}`);
-  for (; state.ext < steps.length; state.ext++) {
-    const names = steps[state.ext].filter((name) => ctx.fs.exists(`${ctx.root}/.claude/agents/${name}.md`));
-    const missing = steps[state.ext].filter((name) => !names.includes(name));
-    if (missing.length > 0) state.notes.push(`- extensions | no .claude/agents file, not run | ${missing.join(", ")}`);
-    if (names.length === 0) continue;
-    writeOutcome(ctx);
-    // Made anew for each step: what the writers and the steps before it wrote is listed, the outcome, the mockup and the phases file, the run's own files, are not.
-    const own = [state.outcome, ...(state.mockup === undefined ? [] : [state.mockup]), ...(state.phases == null ? [] : [state.phases])];
-    const listed = changeList(ctx).filter((line) => !own.some((path) => line.endsWith(`\t${path}`)));
-    ctx.fs.writeText(`${ctx.dir}/ext-changes.md`, listed.map((line) => `${line}\n`).join(""));
-    for (const name of names) {
-      state.seq += 1;
-      const id = `ext.${name}.${state.seq}`;
-      state.waiting.push(id);
-      ctx.out.push({
-        agent: name,
-        id,
-        model: "",
-        lines: [`spec: ${ctx.plan}`, `plan: ${ctx.plan}`, `outcome: ${ctx.root}/${state.outcome}`, `notes: ${deviationsFile(ctx)}`, `changes: ${ctx.dir}/ext-changes.md`, `out: ${ctx.dir}/ext/${name}`],
-      });
-    }
-    return;
+  const next = nextExtensions(ctx.fs.readText(configPath(ctx.root)), state.ext, (name) => ctx.fs.exists(`${ctx.root}/.claude/agents/${name}.md`));
+  state.ext = next.ext;
+  state.notes.push(...next.notes);
+  if (next.names.length === 0) return finalize(ctx);
+  writeOutcome(ctx);
+  // Made anew for each step: what the writers and the steps before it wrote is listed, the outcome, the mockup and the phases file, the run's own files, are not.
+  const own = [state.outcome, ...(state.mockup === undefined ? [] : [state.mockup]), ...(state.phases == null ? [] : [state.phases])];
+  const listed = changeList(ctx).filter((line) => !own.some((path) => line.endsWith(`\t${path}`)));
+  ctx.fs.writeText(`${ctx.dir}/ext-changes.md`, listed.map((line) => `${line}\n`).join(""));
+  for (const name of next.names) {
+    state.seq += 1;
+    const id = `ext.${name}.${state.seq}`;
+    state.waiting.push(id);
+    ctx.out.push({
+      agent: name,
+      id,
+      model: "",
+      lines: [`spec: ${ctx.plan}`, `plan: ${ctx.plan}`, `outcome: ${ctx.root}/${state.outcome}`, `notes: ${deviationsFile(ctx)}`, `changes: ${ctx.dir}/ext-changes.md`, `out: ${ctx.dir}/ext/${name}`],
+    });
   }
-  finalize(ctx);
 }
 
-/** Adds a line to the `## Notes` section of an outcome's text: the section is made at the end when it has none. */
+/** Adds a line to the `## Notes` section of an outcome's text: the section is made at the end when it has none. A heading inside a code block is none. */
 export function addNote(text: string, note: string): string {
   const lines = text.split("\n");
-  const heading = lines.findIndex((line) => /^## Notes\s*$/.test(line));
+  const { inside } = blocksOf(lines);
+  const heading = lines.findIndex((line, i) => !inside[i] && /^## Notes\s*$/.test(line));
   if (heading >= 0) {
-    let stop = lines.findIndex((line, i) => i > heading && line.startsWith("## "));
+    let stop = lines.findIndex((line, i) => i > heading && !inside[i] && line.startsWith("## "));
     if (stop < 0) stop = lines.length;
     while (stop > heading + 1 && lines[stop - 1].trim() === "") stop--;
     lines.splice(stop, 0, note);
@@ -579,7 +552,7 @@ function writers(ctx: Ctx): void {
   state.mark = { record: state.record === undefined ? 0 : recordLength(ctx.fs, ctx.root, state.record), changed: lines(ctx.fs.readText(changedFile(ctx))).length };
   if (state.listed.length > 0) sendWriter(ctx, MEMORY);
   if (rulesOn(ctx.fs.readText(configPath(ctx.root))) && matchingRules(ctx, state.listed.join("\n")).length > 0) sendWriter(ctx, RULES);
-  if (!isAwaited(ctx, "rules.")) startChecks(ctx);
+  if (!isAwaited(ctx, "rules.")) startChecks(ctx, buildName(ctx), () => changeList(ctx));
   writersOver(ctx);
 }
 
@@ -597,7 +570,7 @@ function writersEvent(ctx: Ctx, id: string, word: string, value: string): void {
   if (id.startsWith("checks.")) (state.checks ??= { red: false, files: [], record: 0 }).back = { word, files: value };
   else {
     writerEvent(ctx, id, word, value);
-    if (id.startsWith("rules.") && !isAwaited(ctx, "rules.")) startChecks(ctx);
+    if (id.startsWith("rules.") && !isAwaited(ctx, "rules.")) startChecks(ctx, buildName(ctx), () => changeList(ctx));
   }
   writersOver(ctx);
 }
@@ -673,30 +646,8 @@ function readWriter(ctx: Ctx, writer: Writer, word: string, value: string): void
   else note(`- ${name} | the writer returned ${word}`);
 }
 
-/** Both files of a check: its own and its rule file. */
-const filesOfCheck = (id: string): string[] => [checkFile(id), checkRule(id)];
-
-/** Both files of the check a path belongs to; the path alone when it belongs to none. */
-const pairOf = (path: string): string[] => {
-  const id = checkIdOf(path);
-  return id === null ? [path] : filesOfCheck(id);
-};
-
-/** The copy of the checks and, beside it, of their rule files as they were before the check-writer. */
-const checksCopy = (ctx: Ctx): string => `${ctx.dir}/checks-before`;
-/** The check-writer's note: its rulings, the classes it names and what it did about those that recur. */
-const checksNote = (ctx: Ctx): string => `${ctx.dir}/checks.md`;
-
-const findingsOf = (ctx: Ctx): Finding[] => ctx.state.findings ?? [];
-
 /** The run as the register names it: `<change>-<P dir>`, as a Full build. */
 const buildName = (ctx: Ctx): string => phaseDirOfRun(ctx).split("/").slice(-2).join("-");
-
-/** True when the check-writer has work in this run: a report of an outdated check or a finding of the review, the runner installed and `build.checks` on. */
-const settlesChecks = (ctx: Ctx): boolean => ((ctx.state.outdated ?? []).length > 0 || findingsOf(ctx).length > 0) && ctx.fs.exists(`${ctx.root}/${RUNNER}`) && checksOn(ctx.fs.readText(configPath(ctx.root)));
-
-/** The reports whose check existed before the check-writer: an id naming no check, or the runner, is nobody's to settle. Read from the copy, which its removals leave whole. */
-const reportsToSettle = (ctx: Ctx): Outdated[] => (ctx.state.outdated ?? []).filter(({ check }) => ctx.fs.exists(keptCheckFile(checksCopy(ctx), check)));
 
 /** The place after the memory and rules writers: the check-writer's return is judged, one still at work awaited alone, one not sent yet sent; without one, the extensions. */
 function checks(ctx: Ctx): void {
@@ -709,164 +660,15 @@ function checks(ctx: Ctx): void {
     delete state.checks.back;
     return checksEvent(ctx, back.word, back.files);
   }
-  if (state.open === "" && !startChecks(ctx)) extensions(ctx);
+  if (state.open === "" && !startChecks(ctx, buildName(ctx), () => changeList(ctx))) extensions(ctx);
 }
 
-/** Copies the checks and sends the check-writer with the reports of outdated checks and the findings of the review; false with no report it may rule on and no finding. */
-function startChecks(ctx: Ctx): boolean {
-  const { state, runner, root } = ctx;
-  if (!settlesChecks(ctx)) return false;
-  runner.save(root, checksCopy(ctx));
-  const findings = findingsOf(ctx);
-  if (reportsToSettle(ctx).length === 0 && findings.length === 0) return false;
-  state.checks = { red: false, files: [], record: state.record === undefined ? 0 : recordLength(ctx.fs, root, state.record) };
-  ctx.fs.writeText(`${ctx.dir}/checks-changes.md`, changeList(ctx).map((line) => `${line}\n`).join(""));
-  if (findings.length > 0) ctx.fs.writeText(`${ctx.dir}/checks-findings.md`, fixText(findings.map(({ text }) => text)));
-  const brief = [
-    `root: ${root}`,
-    `runner: ${root}/${RUNNER}`,
-    `spec: ${ctx.plan}`,
-    `changes: ${ctx.dir}/checks-changes.md`,
-    ...reportsToSettle(ctx).map(({ check, reason }) => `outdated: ${check} | ${reason}`),
-    // The plan's path names no build: the writer is told which lines of the register are of another one.
-    ...(findings.length > 0 ? [`findings: ${ctx.dir}/checks-findings.md`, `register: ${root}/${REGISTER}`, `build: ${buildName(ctx)}`] : []),
-    `note: ${checksNote(ctx)}`,
-  ];
-  ctx.fs.writeText(`${ctx.dir}/checks-brief.md`, `${brief.join("\n")}\n`);
-  sendCheckWriter(ctx);
-  return true;
-}
-
-/** Sends the check-writer, awaited in `waiting` beside the other writers; `red`, the log of its red run, makes it the one correction attempt. */
-function sendCheckWriter(ctx: Ctx, red?: string): void {
-  const { state } = ctx;
-  state.seq += 1;
-  const id = `checks.${state.seq}`;
-  if (state.step === "writers") state.waiting.push(id);
-  else state.open = id;
-  ctx.out.push({ agent: "viber:check-writer", id, model: "", lines: [`brief: ${ctx.dir}/checks-brief.md`, ...(red === undefined ? [] : [`red: ${red}`])] });
-}
-
-/**
- * Takes the lines of `caught`, the classes a check now catches, out of the register and writes one for each other class
- * the check-writer's note names, dated by `start`; its path when the text changed.
- */
-function register(ctx: Ctx, caught: string[]): string[] {
-  const path = `${ctx.root}/${REGISTER}`;
-  const old = ctx.fs.readText(path);
-  const named = findingsOf(ctx).length === 0 ? [] : classesIn(ctx.fs.readText(checksNote(ctx)) ?? "", ctx.root);
-  const rest = old === null ? null : withoutClasses(old, caught);
-  const text = withClasses(rest, named.filter(({ name }) => !caught.includes(name)), (ctx.state.started ?? ctx.now().toISOString()).slice(0, 10), buildName(ctx));
-  if (text === (old ?? "")) return [];
-  ctx.fs.writeText(path, text);
-  return [REGISTER];
-}
-
-/**
- * The return of the check-writer, by the rules of the Full flow (`checksEvent`, build-close.ts). A check and its rule
- * file are one: claimed, put back, undone and committed together. Whatever its word but `STOPPED`, the script runs the
- * checks itself and verifies the pair of each check the writer settled, a mismatch being red as a failing check is:
- * proven, the rulings stand and its files wait for the commit after the finalizer; red, it is sent back once; red
- * again, its files go back to the copy and only a ruling that changed nothing (`kept`) stands. A new check stands only for a class the register holds from another build, at most MAX_NEW_CHECKS of
- * them; with neither a report nor such a check no file of it stands and nothing is to prove. The register, the script's
- * alone, is written last, red or not: a line of a class found needs no proof, one leaves it only with the proven check.
- */
+/** The return of the check-writer, judged by simple-checks.ts: awaited once more after a red run, else the extensions follow. */
 function checksEvent(ctx: Ctx, word: string, value: string): void {
-  const { root, runner, state } = ctx;
-  const step: ChecksStep = state.checks ?? { red: false, files: [], record: 0 };
-  state.checks = step;
-  const named = pathsOf(root, value).filter((path) => path !== "none");
-  const inStep = (path: string): boolean => path.startsWith(`${CHECKS_DIR}/`) || isCheckRule(path);
-  const outside = named.filter((path) => !inStep(path));
-  if (outside.length > 0) state.notes.push(`${CHECKS_NOTE}not committed, outside what this step may write | ${outside.join(", ")}`);
-  step.files = [...new Set([...step.files, ...named.filter(inStep)])];
-
-  const reports = reportsToSettle(ctx);
-  const note = ctx.fs.readText(checksNote(ctx)) ?? "";
-  // Its files: recorded since the step was entered, named by a return, or a check it rules on, which it may remove through Bash; with either file of a pair the other. A parallel edit of the user is none.
-  const recorded = state.record === undefined ? [] : recordedPaths(ctx.fs, root, state.record, step.record);
-  const claimed = new Set([...recorded, ...step.files, ...reports.map(({ check }) => checkFile(check))].flatMap(pairOf));
-  const mine = (): string[] => runner.changed(root, checksCopy(ctx)).filter((path) => claimed.has(path));
-  const putBack = (paths: string[]): string[] => paths.flatMap((path) => runner.restore(root, checksCopy(ctx), path));
-
-  if (word === "STOPPED") {
-    state.stops = [...(state.stops ?? []), CHECKS_STOP];
-    putBack(mine());
-    return extensions(ctx);
-  }
-  if (word !== "DONE") state.notes.push(`${CHECKS_NOTE}the writer returned ${word}`);
-
-  // The register goes back first: what recurs is read from the script's own lines, never from one the writer wrote.
-  putBack(mine().filter((path) => path === REGISTER));
-  const recurring = findingsOf(ctx).length === 0 ? [] : recurrencesIn(note, ctx.fs.readText(`${root}/${REGISTER}`) ?? "", buildName(ctx));
-  const standing = recurring.flatMap((each) => ("check" in each && ctx.fs.exists(`${root}/${checkFile(each.check)}`) ? [each] : []));
-  // The copy tells a new check, not the word of the note.
-  const created = [...new Set(standing.map(({ check }) => check).filter((id) => !ctx.fs.exists(keptCheckFile(checksCopy(ctx), id))))];
-  for (const path of created.flatMap(filesOfCheck)) claimed.add(path);
-  const added = created.slice(0, MAX_NEW_CHECKS);
-  const over = created.slice(MAX_NEW_CHECKS);
-  const uncaught = (name: string, reason: string): void => void state.notes.push(`${CHECKS_NOTE}no check for a recurring problem | ${name} | ${reason}`);
-  // Noted now: after a red run the second return finds the file gone.
-  for (const { name, check } of standing.filter((each) => over.includes(each.check))) uncaught(name, `${check} taken back, a build adds at most ${MAX_NEW_CHECKS}`);
-
-  // A ruling the tree contradicts is none.
-  const rulings = new Map([...rulingsIn(note)].filter(([id, { kind }]) => ctx.fs.exists(`${root}/${checkFile(id)}`) === (kind !== "removed")));
-  const kindOf = (id: string): string | undefined => rulings.get(id)?.kind;
-  // A check, or its rule file, it changed without ruling so, one it says it kept included, or added for no class that recurs goes back before the run; so does the runner, which proves nothing once changed.
-  const settledIds = [...reports.map(({ check }) => check).filter((id) => kindOf(id) === "corrected" || kindOf(id) === "removed"), ...added];
-  const settled = settledIds.flatMap(filesOfCheck);
-  const idle = reports.length === 0 && added.length === 0;
-  const unasked = mine().filter((path) => path !== RUNNER && (idle || ((path.endsWith(".mts") || isCheckRule(path)) && !settled.includes(path))));
-  // The note was written for the changed text: what is back proves nothing about a class, after a red run neither.
-  step.reverted = [...new Set([...(step.reverted ?? []), ...unasked.filter((path) => path.endsWith(".mts") && ctx.fs.exists(`${checksCopy(ctx)}/${path.slice(CHECKS_DIR.length + 1)}`))])];
-  putBack([RUNNER, ...unasked]);
-
-  const run = runner.run(root);
-  // Only the pairs it settled: a mismatch on any other check stood before it, or went back above.
-  const wrong = runner.mismatches(root, settledIds);
-  const output = `${run.output}${wrong.map((line) => `${line}\n`).join("")}`;
-  const failing = failingChecks(output);
-  // A check kept although violated is no red result, nor is one no report is about that is red without its work too: red before it, or by a writer beside it.
-  const ruledOn = reports.map(({ check }) => check);
-  const excused = ruledOn.filter((id) => kindOf(id) === "kept");
-  if (!idle && failing.some((id) => !ruledOn.includes(id))) excused.push(...failingWithout(runner, root, checksCopy(ctx), mine()).filter((id) => !ruledOn.includes(id)));
-  const proven = idle || (wrong.length === 0 && isProven(run, excused));
-  if (!proven && !step.red) {
-    step.red = true;
-    const log = `${ctx.dir}/checks-red.log`;
-    ctx.fs.writeText(log, output);
-    state.notes.push(`${CHECKS_NOTE}red after the check-writer, dispatched once more`);
-    return sendCheckWriter(ctx, log);
-  }
-  if (!proven) {
-    step.undone = putBack(mine());
-    state.notes.push(undoneNote(step.undone, failing.filter((id) => !excused.includes(id))));
-  }
-  for (const report of reports) {
-    const ruling = rulings.get(report.check);
-    if (ruling === undefined || (!proven && ruling.kind !== "kept")) continue;
-    report.ruling = ruling.kind === "kept" && failing.includes(report.check) ? { ...ruling, violated: true } : ruling;
-  }
-  // A check that stands takes its class off the register: a new one kept, or one that was there, not put back, and catches it.
-  const reverted = (step.reverted ?? []).filter((path) => !settled.includes(path));
-  const takenBack = standing.filter(({ check }) => reverted.includes(checkFile(check)));
-  for (const { name, check } of takenBack) uncaught(name, `the change to ${check} taken back, a check that was there changes only when reported as outdated`);
-  const caught = proven ? standing.filter((each) => !over.includes(each.check) && !takenBack.includes(each)) : [];
-  for (const { name, check, known } of caught) {
-    state.notes.push(added.includes(check) ? `${CHECKS_NOTE}written for a recurring problem | ${check} | ${name} | old violations: ${known ?? "not stated"}` : `${CHECKS_NOTE}a recurring problem is already caught | ${check} | ${name}`);
-  }
-  for (const each of recurring) if ("refused" in each) uncaught(each.name, each.refused);
-  const files = [...new Set([...(proven ? mine() : []), ...register(ctx, caught.map(({ name }) => name))])];
-  if (files.length > 0) {
-    const user = files.filter((path) => state.before.includes(path));
-    // Both files of a pair or neither: one beside a file of the user stays out with it.
-    const beside = files.filter((path) => !state.before.includes(path) && pairOf(path).some((each) => state.before.includes(each)));
-    if (user.length > 0) state.notes.push(`${CHECKS_NOTE}not committed, the user's file before the run | ${user.join(", ")}`);
-    if (beside.length > 0) state.notes.push(`${CHECKS_NOTE}not committed, the other file of its pair is the user's before the run | ${beside.join(", ")}`);
-    step.accepted = files.filter((path) => !user.includes(path) && !beside.includes(path));
-    // The run's paths from here on, one removed through Bash too: END names one left uncommitted.
-    addChanged(ctx, files.join(","));
-  }
+  const files = checksBack(ctx, buildName(ctx), word, value);
+  if (files === null) return;
+  // The run's paths from here on, one removed through Bash too: END names one left uncommitted.
+  if (files.length > 0) addChanged(ctx, files.join(","));
   extensions(ctx);
 }
 
@@ -875,7 +677,6 @@ const FIX_STOP = "- fix | stopped by the user";
 const LEFT_RESULTS = ["not fixed, left by the coder", "not fixed, disputed by the coder"];
 /** The outcome's line over the findings of one result, as the Full flow words it. */
 const reviewLine = (result: string): string => `- code review | ${result}:`;
-const CHECKS_STOP = `${CHECKS_NOTE}stopped by the user`;
 
 const SUBJECT = { tests: TESTS_COMMIT, fix: "The fix of the findings is", commit: "The writers' files are" };
 
@@ -975,7 +776,7 @@ function advance(ctx: Ctx): void {
 }
 
 /** The findings of the review the fix is about, as list items: the `important` ones kept on its return. */
-const importantOf = (ctx: Ctx): string[] => findingsOf(ctx).map(({ text }) => text).filter((text) => text.startsWith("- important |"));
+const importantOf = (ctx: Ctx): string[] => findingsOf(ctx.state).map(({ text }) => text).filter((text) => text.startsWith("- important |"));
 
 /** Notes findings for the outcome under one result; none, no line. */
 function noteReview(state: State, result: string, findings: string[]): void {
@@ -1001,7 +802,7 @@ function closeFix(ctx: Ctx, report: string | null): void {
   noteReview(state, LEFT_RESULTS[1], disputed);
   if (notes.length > 0) (state.reviewed ??= []).push(...notes);
   if (unfixed.length > 0) state.unfixed = unfixed;
-  if (disputed.length > 0) state.findings = findingsOf(ctx).filter(({ text }) => !disputed.includes(text));
+  if (disputed.length > 0) state.findings = findingsOf(ctx.state).filter(({ text }) => !disputed.includes(text));
   if (state.testsFailed === undefined) return;
   delete state.testsFailed;
   state.tested = !(state.stops ?? []).includes(TESTS_STOP);
@@ -1065,7 +866,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
     const report = ctx.fs.readText(ctx.review);
     const found = reviewFindings(report);
     const kept = findingTexts(found, "important", "pre_existing");
-    if (kept.length > 0) state.findings = withFindings(findingsOf(ctx), "review", kept);
+    if (kept.length > 0) state.findings = withFindings(findingsOf(ctx.state), "review", kept);
     const notes = [...(numbers === null && found.length === 0 ? ["- code review | returned no result"] : []), ...reviewNotes(report, numbers)];
     if (notes.length > 0) state.reviewed = notes;
     state.review = numbers ?? "lost";
@@ -1138,7 +939,7 @@ function begin({ root, dir, review }: Place, text: string, stages: Stage[], reco
   if (drawn !== null && fs.readText(`${root}/${drawn}`) !== mockupText && !fs.writeText(`${root}/${drawn}`, mockupText ?? "")) return refuse(`simple.sh: cannot write ${root}/${drawn}`);
   // The plan's failing test, understanding and mockup are the run's own: left out of `before`, the commit of the test's stage and that of the outcome take them.
   const test = testOf(text);
-  const state = freshState(git.dirty(root, ["."]).map((path) => path.replaceAll("\\", "/")).filter((path) => !path.startsWith(".temp/") && path !== test && path !== place.understanding && path !== drawn), base, at.toISOString());
+  const state = freshState(runDirty(git.dirty(root, ["."])).filter((path) => path !== test && path !== place.understanding && path !== drawn), base, at.toISOString());
   state.record = record;
   state.phaseDir = `${place.change}/${place.dir}`;
   state.phases = place.phases;
@@ -1179,7 +980,7 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   if (starting && argv.length === 3) return refuse("simple.sh: start takes the record id: simple.sh <plan> <session-id> start <record-id>");
   if (starting ? argv.length !== 4 : argv.length !== 4 && argv.length !== 5) return refuse(USAGE);
   const session = argv[1].trim();
-  if (!/^[A-Za-z0-9._-]+$/.test(session) || /^\.+$/.test(session)) return refuse(`simple.sh: ${argv[1]} is no session id`);
+  if (!isSafeId(session)) return refuse(`simple.sh: ${argv[1]} is no session id`);
   const record = starting ? argv[3].trim() : "";
   if (starting && recordFile("/", record) === null) return refuse(`simple.sh: ${argv[3]} is no record id`);
   const cwd = rawCwd.replaceAll("\\", "/").replace(/\/$/, "");

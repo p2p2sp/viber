@@ -13,7 +13,7 @@
  *   argv   : `<issue> <session-id>`. <issue> is <N>, #<N> or
  *            https://<host>/<owner>/<repo>/issues/<N> (a URL's #... fragment or
  *            ?... query is dropped). <session-id> is letters, digits, `.`, `_`
- *            and `-`, neither `.` nor `..`.
+ *            and `-`, not only dots.
  *   cwd    : a bare number is resolved by gh against the repository of the cwd.
  *            Outside a repository the cwd stands for the root of `file`.
  *   env    : PATH must resolve `gh`, `git` and `curl`; gh reads its usual auth
@@ -58,6 +58,7 @@ import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { findImages, hideTokens, imageType, localize, parseIssueRef } from "./lib/issue-images.ts";
 import type { Outcome } from "./lib/issue-images.ts";
+import { isSafeId } from "../../../scripts/lib/session-record.ts";
 
 interface Result {
   stdout: string;
@@ -135,7 +136,7 @@ async function main(argv: string[]): Promise<Result> {
   const ref = parseIssueRef(arg);
   if (ref === null) return fail(2, `not an issue reference: ${arg}`);
   if (ref === "pull") return fail(2, `${arg} is a pull request, not an issue`);
-  if (!/^[A-Za-z0-9._-]+$/.test(session) || /^\.\.?$/.test(session)) return fail(2, `not a session id: ${session}`);
+  if (!isSafeId(session)) return fail(2, `not a session id: ${session}`);
 
   const path = `repos/${ref.slug}/issues/${ref.number}`;
   const got = await api(ref.host, [path]);

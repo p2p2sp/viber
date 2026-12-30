@@ -43,7 +43,8 @@ export interface PhaseFs {
 
 /** A phase directory's name: `P<n>` or `P<n>-<k>`, k >= 2. */
 const PHASE_DIR_RE = /^P([1-9]\d*)(?:-([1-9]\d*))?$/;
-const HEADING_RE = /^### P([1-9]\d*) - \S/;
+/** The `### P<n> - <title>` heading of a phase: the number its group. Matched only on lines outside a code block (blocksOf). */
+export const PHASE_HEADING_RE = /^### P([1-9]\d*) - \S/;
 /** The end of the heading of a phase built. */
 export const BUILT = " (built)";
 /** The name of a change directory: `<stamp>_<slug>`. */
@@ -96,7 +97,7 @@ export function headingsOf(text: string): PhaseHeading[] {
   const lines = text.split("\n").map((line) => line.trimEnd());
   const { inside } = blocksOf(lines);
   return lines.flatMap((line, index) => {
-    const match = inside[index] ? null : HEADING_RE.exec(line);
+    const match = inside[index] ? null : PHASE_HEADING_RE.exec(line);
     if (match === null) return [];
     const built = line.endsWith(BUILT);
     const title = line.slice(line.indexOf(" - ") + 3, built ? -BUILT.length : undefined).trim();

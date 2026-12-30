@@ -7,10 +7,10 @@
 import { fileEntries } from "../../../full-planner/scripts/lib/plan-order.ts";
 import type { Task } from "../../../full-planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
-import { leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+import { inTemp, leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { outdatedNotes, RUNNER, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { withFindings, type Finding } from "../../../../scripts/lib/findings-register.ts";
-import { blocksOf, mockupFileOf, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
+import { blocksOf, BUILT, mockupFileOf, PHASE_HEADING_RE, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import type { Block } from "../../../../scripts/lib/build-call.ts";
 import type { Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
@@ -267,7 +267,7 @@ export function ownDirty(ctx: Pick<OwnTree, "root" | "git" | "state">, paths: st
 
 /** The files that differ from HEAD and are the run's to answer for: none under the run directory or .temp/, not its phases file or mockup, none that differed at the first start. */
 export function leftOf(ctx: Ctx): string[] {
-  return ownDirty(ctx, ["."]).filter((path) => !buildOwn(ctx, path) && !path.startsWith(".temp/"));
+  return ownDirty(ctx, ["."]).filter((path) => !buildOwn(ctx, path) && !inTemp(path));
 }
 
 /**
@@ -378,8 +378,6 @@ export function renderOutcome(ctx: Ctx): string {
 }
 
 const PHASES_RE = /^## Phases[ \t]*$/;
-const PHASE_RE = /^### P\d+ - \S/;
-const BUILT = " (built)";
 
 /**
  * The lines of the `## Phases` section of a plan (`start`, its heading, up to `stop`, the
@@ -408,7 +406,7 @@ export function phasesOf(text: string): string[] | null {
   return lines.slice(range.start, stop);
 }
 
-const unbuilt = (line: string): boolean => PHASE_RE.test(line) && !line.trimEnd().endsWith(BUILT);
+const unbuilt = (line: string): boolean => PHASE_HEADING_RE.test(line) && !line.trimEnd().endsWith(BUILT);
 
 /**
  * Marks a phase built: ` (built)` appended to a `### P<n> - <title>` heading
@@ -443,7 +441,7 @@ export function nextPhase(text: string): string {
 export function phaseCount(text: string): number {
   const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
   const { inside: fenced } = blocksOf(lines);
-  return lines.filter((line, i) => !fenced[i] && PHASE_RE.test(line)).length;
+  return lines.filter((line, i) => !fenced[i] && PHASE_HEADING_RE.test(line)).length;
 }
 
 /** The line END prints before `/viber:intent` for a run that did not close in full: a held or skipped task, a stage not done. */

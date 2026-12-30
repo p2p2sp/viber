@@ -8,7 +8,7 @@
 
 import { PLUGIN, withPrompts } from "../../../../scripts/lib/prompts.ts";
 import type { Fs } from "./ports.ts";
-import { ISSUE_RE, runPlan, verification, type Ports, type Result } from "./plan-run.ts";
+import { isIssue, runPlan, verification, type Ports, type Result } from "./plan-run.ts";
 
 // Failed checks of one kind in a row before the run stops.
 const MAX_CHECKS = 5;
@@ -516,7 +516,7 @@ export function runDrive(argv: string[], cwd: string, ports: Ports): Result {
   const [command, given, ...rest] = argv;
   if (given === undefined || (command === "start" ? rest.length > 1 : rest.length < 1)) return refuse(USAGE);
   const issue = command === "start" && rest.length === 1 ? rest[0].trim() : null;
-  if (issue !== null && !ISSUE_RE.test(issue)) return refuse(`plan.sh: ${issue} is no issue number or issue link`);
+  if (issue !== null && !isIssue(issue)) return refuse(`plan.sh: ${issue} is no issue number or issue link`);
   const opened = runPlan(["at", given], cwd, ports);
   if (opened.exit !== 0) return opened;
   const paths = opened.stdout.split("\n");

@@ -2,7 +2,7 @@
 import type { Check, CheckedFile, Violation } from "../run.test.mts";
 
 /** A regex literal or a startsWith on a `## ` or `### P<n>` heading. */
-const HEADING = /\/\^## |\/\^### \(?P|\.startsWith\((["'`])##(?: |# ?P|# ?\1|#?\1)/;
+const HEADING = /\/\^## |\/\^### \(?P|\bPHASE_HEADING_RE\.(?:test|exec)\(|\.startsWith\((["'`])##(?: |# ?P|# ?\1|#?\1)/;
 const GUARD = /\bblocksOf\(|\binside\b|\bfenced\b/;
 
 /** The text of each declaration at column 0, with the index of its first line. */
@@ -37,7 +37,7 @@ function check(file: CheckedFile): Violation[] {
 
 export default {
   why: "a heading quoted in a code block would open a section of the plan or mark the wrong phase built.",
-  files: ["viber/scripts/lib/phase-dir.ts", "viber/skills/full-planner/scripts/lib/*.ts", "viber/skills/full-implementor/scripts/lib/build-state.ts"],
+  files: ["viber/scripts/lib/phase-dir.ts", "viber/skills/full-planner/scripts/lib/*.ts", "viber/skills/full-implementor/scripts/lib/build-{run,state}.ts", "viber/skills/simple-implementor/scripts/lib/simple-run.ts"],
   bad: [
     {
       path: "viber/skills/full-planner/scripts/lib/x.ts",
@@ -51,8 +51,16 @@ export default {
       path: "viber/skills/full-planner/scripts/lib/x.ts",
       text: 'export function end(lines: string[], start: number): number {\n  return lines.findIndex((line, i) => i > start && line.startsWith("## "));\n}\n',
     },
+    {
+      path: "viber/skills/full-planner/scripts/lib/x.ts",
+      text: 'export function count(lines: string[]): number {\n  return lines.filter((line) => PHASE_HEADING_RE.test(line)).length;\n}\n',
+    },
   ],
   good: [
+    {
+      path: "viber/skills/full-planner/scripts/lib/x.ts",
+      text: 'export function count(lines: string[]): number {\n  const { inside } = blocksOf(lines);\n  return lines.filter((line, i) => !inside[i] && PHASE_HEADING_RE.test(line)).length;\n}\n',
+    },
     {
       path: "viber/skills/full-planner/scripts/lib/x.ts",
       text: 'const PHASE_RE = /^### P\\d+ - \\S/;\nconst unbuilt = (line: string): boolean => PHASE_RE.test(line) && !line.endsWith(" (built)");\n\nexport function next(text: string): string {\n  const lines = text.split("\\n");\n  const { inside } = blocksOf(lines);\n  return lines.find((line, i) => !inside[i] && unbuilt(line)) ?? "";\n}\n',

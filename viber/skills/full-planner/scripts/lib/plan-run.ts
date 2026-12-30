@@ -3,6 +3,7 @@
  * lives in the header of ../plan.ts.
  */
 
+import { isIssueLink } from "../../../../scripts/lib/issue-link.ts";
 import { adrLines, dropRecords } from "./plan-adr.ts";
 import { LARGE_PLAN, checkPlaces, checkPlan, entryFiles, mapEntries } from "./plan-check.ts";
 import { SECTIONS, checkHead, phasesFix } from "./plan-head.ts";
@@ -200,7 +201,7 @@ function overLines(code: string, tests: string, tree: string[]): { text: string;
 const conflictsIn = (code: string): string[] => mapEntries(code).flatMap((line) => /^\s*conflict\s*\|\s*(.*\S)\s*$/.exec(line)?.[1] ?? []).map((rest) => `CONFLICT: ${rest}`);
 
 // A GitHub issue: `#<n>`, `<n>` or the link of an issue; a pull request link is none.
-export const ISSUE_RE = /^(?:#?\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+)$/;
+export const isIssue = (text: string): boolean => /^#?\d+$/.test(text) || isIssueLink(text);
 
 /** One call of plan.ts. Never throws. */
 export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
@@ -302,7 +303,7 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
   if (command === "land" && (args.length === 3 || args.length === 4)) {
     // The issue is no path: taken as given, a bare number written as `#<n>`.
     const issue = args.length === 4 ? rest[3].trim() : null;
-    if (issue !== null && !ISSUE_RE.test(issue)) return refuse(`plan.sh: ${issue} is no issue number or issue link`);
+    if (issue !== null && !isIssue(issue)) return refuse(`plan.sh: ${issue} is no issue number or issue link`);
     const result = checked(args[0], args[1], cwd, ports);
     if ("exit" in result) return result;
     if (result.lines.length > 0) return ok(result.lines, 1);

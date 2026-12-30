@@ -28,7 +28,7 @@ describe("own paths naming a directory", () => {
   });
 
   it("names the paths below a reported directory as the run's in the END lines", () => {
-    assert.deepEqual(leftLines(dirty, [], ["src/gen/"], [], "written by no agent of this run"), [
+    assert.deepEqual(leftLines(dirty, [], ["src/gen/"], []), [
       "Left uncommitted: src/gen/a.ts, src/gen/b.ts",
       "Left uncommitted, written by no agent of this run: src/generated.ts, ok.ts",
     ]);

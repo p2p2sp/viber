@@ -3,10 +3,11 @@
  * spec-paths.sh: nextPhaseDir of viber/scripts/lib/phase-dir.ts, whose header
  * is the rule. With `--phase` before <outcome>: what that phase needs of the
  * phases file (currentPhase there), nothing written.
- *   argv   : [--phase] and the previous phase's outcome.md, absolute or relative to cwd.
+ * With `--new <slug>`: the name of a new change (newChange of spec-years.ts).
+ *   argv   : --new <slug>, or [--phase] and the previous phase's outcome.md, absolute or relative to cwd.
  *   stdout : the phase directory, absolute with `/`; with `--phase` the shared
  *            facts, the current phase and the titles behind it, or
- *            `NO PHASE LEFT`.
+ *            `NO PHASE LEFT`; with `--new` `<stamp>_<slug>`.
  *   writes : <change>/phases.md from the `## Phases` section of an outcome of
  *            the old layout, when the file is missing.
  *   stderr : `spec-paths.sh: <refusal>`.
@@ -16,6 +17,7 @@
 import fs from "node:fs";
 import { resolve } from "node:path";
 import { currentPhase, nextPhaseDir, type PhaseFs } from "../../../scripts/lib/phase-dir.ts";
+import { newChange } from "../../../scripts/lib/spec-years.ts";
 
 const disk: PhaseFs = {
   readText: (path) => {
@@ -37,10 +39,14 @@ const disk: PhaseFs = {
 
 /** Prints the answer or the refusal; returns the exit code. */
 function run(argv: string[]): number {
+  if (argv[0] === "--new" && argv.length === 2) {
+    console.log(newChange(argv[1], new Date()));
+    return 0;
+  }
   const reading = argv[0] === "--phase";
   const args = argv.slice(reading ? 1 : 0);
   if (args.length !== 1 || args[0].trim() === "") {
-    console.error("usage: phase-dir.ts [--phase] <outcome>");
+    console.error("usage: phase-dir.ts --new <slug> | [--phase] <outcome>");
     return 2;
   }
   const outcome = resolve(process.cwd(), args[0]).replaceAll("\\", "/");

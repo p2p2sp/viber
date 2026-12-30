@@ -8,6 +8,7 @@ import { addedFiles, fileEntries, globRegex, isIntegration, modelOf, ownedFiles,
 import { specSections, type Task } from "../../../full-planner/scripts/lib/plan-parse.ts";
 import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
+import { inTemp } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { failedIn, standsIn } from "./build-proof.ts";
 import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, namedOf, runOf, under, type Ctx, type OwnTree } from "./build-state.ts";
@@ -185,7 +186,7 @@ export function readFiles(ctx: OwnTree, value: string): { paths: string[]; bad: 
   for (const raw of value.split(",").map(unquoted)) {
     if (raw === "" || raw === "none") continue;
     const path = reportedPath(ctx, raw);
-    const inside = path !== "" && !isAbsolutePath(path) && !path.split("/").includes("..") && !path.startsWith(".temp/");
+    const inside = path !== "" && !isAbsolutePath(path) && !path.split("/").includes("..") && !inTemp(path);
     // A directory reads as no text and has no size at HEAD; a deleted file has one.
     const file = ctx.fs.exists(`${ctx.root}/${path}`) ? ctx.fs.readText(`${ctx.root}/${path}`) !== null : ctx.git.sizeAtHead(ctx.root, path) !== null;
     if (inside && file) paths.push(path);

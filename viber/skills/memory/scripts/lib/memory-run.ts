@@ -5,50 +5,24 @@
  * index is never touched.
  */
 
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { relative, resolve } from "node:path";
-import { isAbsolutePath } from "../../../../scripts/lib/session-record.ts";
+import { git, norm, Usage, workDir } from "../../../../scripts/lib/tree-call.ts";
 import { configPath, specificationsOf } from "../../../full-implementor/scripts/lib/build-config.ts";
+import { deepest, dirOf, inside, nodeOf, violationsOf, type Violation } from "./memory-budget.ts";
 import { isMemoryFile } from "./memory-file.ts";
-
-class Usage extends Error {}
-
-function git(cwd: string, args: string[]): { exit: number; out: string } {
-  // A large repository lists many paths: the default 1 MB buffer would cut the answer.
-  const done = spawnSync("git", args, { cwd, encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 256 * 1024 * 1024 });
-  return { exit: done.status ?? 1, out: done.stdout ?? "" };
-}
 
 const label = (dir: string): string => (dir === "" ? "." : dir);
 const abs = (root: string, path: string): string => (path === "" ? root : `${root}/${path}`);
-/** True when inner lies strictly below outer; "" is the root, which holds every other directory. */
-const inside = (inner: string, outer: string): boolean => (outer === "" ? inner !== "" : inner.startsWith(`${outer}/`));
 /** A CLAUDE*.md file: the only tracked files an orphan directory may hold. */
 const CLAUDE_FILE = /^CLAUDE.*\.md$/;
-/** The byte budgets of R19: a node or a section, and a chain of the root, the ancestor nodes and the node. */
-const NODE_BUDGET = 3000;
-const CHAIN_BUDGET = 8000;
 /** The byte budget of a root CLAUDE.md the run wrote. */
 const ROOT_BUDGET = 1000;
 /** The work of one agent: a target holding more tracked text files or bytes of its own is split. */
 const SPLIT_FILES = 250;
 const SPLIT_BYTES = 1_000_000;
-/** A check violation: a file over its budget (size, excess in bytes) or a section its node does not name (unlinked). */
-type Violation = { path: string; kind: "size" | "unlinked"; excess: number };
 /** The BACK item of a violation, or with over, its over.txt line. */
 const item = (v: Violation, over: boolean): string =>
   v.kind === "unlinked" ? `unlinked: ${v.path}` : over ? `OVER: ${v.path} ${v.excess} bytes` : `take off: ${v.excess} bytes from ${v.path}`;
-const dirOf = (path: string): string => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
-const nodeOf = (dir: string): string => (dir === "" ? "CLAUDE.md" : `${dir}/CLAUDE.md`);
-/** True when dir is target or lies below it. */
-const within = (dir: string, target: string): boolean => dir === target || inside(dir, target);
-/** The directories above dir, the root "" first, then each prefix of dir; dir is below the root. */
-function above(dir: string): string[] {
-  const parts = dir.split("/");
-  return [""].concat(parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/")));
-}
-
 /** True for a node or section below the root in a target or below one. */
 function nodeBelow(path: string, dirs: string[]): boolean {
   if (!isMemoryFile(path)) return false;
@@ -111,18 +85,6 @@ function orphans(root: string, status: string[]): string[] {
     }
   }
   return lines;
-}
-
-/** The argument, resolved against base, as a repo-relative path, "" for the root; refused outside the repository. */
-function norm(root: string, base: string, arg: string): string {
-  const rel = relative(root, resolve(base, arg)).replaceAll("\\", "/");
-  if (rel === ".." || rel.startsWith("../") || isAbsolutePath(rel)) throw new Usage(`outside the repository: ${arg}`);
-  return rel;
-}
-
-function workOf(id: string | undefined): string {
-  if (id === undefined || !/^[\w.-]+$/.test(id) || /^\.+$/.test(id)) throw new Usage(`bad id: ${id ?? "none"}`);
-  return `.temp/viber/${id}/memory`;
 }
 
 /** The text of a file, or null when it cannot be read. */
@@ -189,7 +151,7 @@ function split(dirs: string[], files: Weighed[]): string[] {
 }
 
 function prepare(root: string, cwd: string, args: string[]): string[] {
-  const work = workOf(args[0]);
+  const work = workDir(args[0], "memory");
   const mode = args[1];
   if (mode !== "update" && mode !== "rewrite") throw new Usage(`mode must be update or rewrite: ${mode ?? "none"}`);
   const dirs = [...new Set(args.slice(2).map((arg) => norm(root, cwd, arg)))];
@@ -249,7 +211,7 @@ function hand(root: string, id: string | undefined, dir: string, line: string): 
   const target = deepest(dir, briefs.map((brief) => brief.dir));
   const k = briefs.findIndex((brief) => brief.dir === target);
   if (k < 0) return;
-  const moved = `${workOf(id)}/moved-${k + 1}.md`;
+  const moved = `${workDir(id, "memory")}/moved-${k + 1}.md`;
   fs.appendFileSync(`${root}/${moved}`, `${line}\n`);
   addLine(briefs[k].brief, `moved: ${moved}`);
 }
@@ -261,7 +223,7 @@ const briefLines = (root: string, id: string | undefined): string[] => briefsOf(
  * `ask:` lines in <work>/asks.txt. Prints them as ASK lines, or the BRIEF lines of the targets when there is none.
  */
 function afterRoot(root: string, args: string[]): string[] {
-  const work = `${root}/${workOf(args[0])}`;
+  const work = `${root}/${workDir(args[0], "memory")}`;
   const briefs = briefsOf(root, args[0]);
   briefs.forEach((_, k) => fs.rmSync(`${work}/moved-${k + 1}.md`, { force: true }));
   const note = noteLines(readOrNull(`${work}/note-root.md`) ?? "");
@@ -282,7 +244,7 @@ function afterRoot(root: string, args: string[]): string[] {
  * and to <work>/kept.txt, `move` hands it to its target as a `user:` line, `delete` drops it. Then the BRIEF lines.
  */
 function answer(root: string, args: string[]): string[] {
-  const work = `${root}/${workOf(args[0])}`;
+  const work = `${root}/${workDir(args[0], "memory")}`;
   briefsOf(root, args[0]);
   const asks = (readOrNull(`${work}/asks.txt`) ?? "").split("\n").filter((line) => line !== "").map((line) => placed(line));
   if (asks.length === 0) throw new Usage("no question open");
@@ -308,7 +270,7 @@ function answer(root: string, args: string[]): string[] {
     const text = readOrNull(file) ?? "";
     fs.writeFileSync(file, `${text}${text === "" || text.endsWith("\n") ? "" : "\n"}${kept.join("")}`);
     fs.appendFileSync(`${work}/kept.txt`, kept.join(""));
-    addLine(`${work}/brief-root.md`, `kept: ${workOf(args[0])}/kept.txt`);
+    addLine(`${work}/brief-root.md`, `kept: ${workDir(args[0], "memory")}/kept.txt`);
   }
   fs.rmSync(`${work}/asks.txt`, { force: true });
   return briefLines(root, args[0]);
@@ -316,7 +278,7 @@ function answer(root: string, args: string[]): string[] {
 
 /** The sections Missing in CLAUDE.md, Orphan nodes and Over budget from the lines prepare, check and the root agent wrote; a section with no line is left out. */
 function report(root: string, args: string[]): string[] {
-  const work = workOf(args[0]);
+  const work = workDir(args[0], "memory");
   const file = `${root}/${work}/orphans.txt`;
   if (!fs.existsSync(file)) throw new Usage(`no prepare for ${args[0]}`);
   const lines = (path: string): string[] => (fs.existsSync(path) ? fs.readFileSync(path, "utf-8").split("\n").filter((line) => line !== "") : []);
@@ -330,7 +292,7 @@ function report(root: string, args: string[]): string[] {
 
 /** The briefs of prepare <id> in order: each absolute brief and note path with its target directory, "" for the root. */
 function briefsOf(root: string, id: string | undefined): { brief: string; note: string; dir: string }[] {
-  const work = workOf(id);
+  const work = workDir(id, "memory");
   const found: { brief: string; note: string; dir: string }[] = [];
   for (let k = 1; fs.existsSync(`${root}/${work}/brief-${k}.md`); k++) {
     const text = fs.readFileSync(`${root}/${work}/brief-${k}.md`, "utf-8");
@@ -345,14 +307,9 @@ function briefsOf(root: string, id: string | undefined): { brief: string; note: 
 
 /** The missing: lines of the note of the mode root brief, in note order; none when the root brief wrote no note. */
 function missingLines(root: string, id: string | undefined): string[] {
-  const note = `${root}/${workOf(id)}/note-root.md`;
+  const note = `${root}/${workDir(id, "memory")}/note-root.md`;
   if (!fs.existsSync(note)) return [];
   return noteLines(fs.readFileSync(note, "utf-8")).filter((line) => line.startsWith("missing: "));
-}
-
-/** The deepest target holding dir, or undefined when no target holds it. */
-function deepest(dir: string, dirs: string[]): string | undefined {
-  return dirs.filter((target) => within(dir, target)).sort((a, b) => b.length - a.length)[0];
 }
 
 /**
@@ -380,10 +337,6 @@ function check(root: string, args: string[]): string[] {
   const size = (path: string): number => fs.statSync(`${root}/${path}`).size;
   const nodes = new Set(present.filter((path) => path === "CLAUDE.md" || path.endsWith("/CLAUDE.md")));
   const sections = present.filter((path) => !nodes.has(path) && isMemoryFile(path));
-  const found = new Map<string, Violation[]>();
-  const flag = (target: string, violation: Violation): void => {
-    found.set(target, [...(found.get(target) ?? []), violation]);
-  };
   // A section is linked when its node holds its file name as a whole word.
   const linked = (path: string): boolean => {
     const node = nodeOf(dirOf(path));
@@ -391,28 +344,8 @@ function check(root: string, args: string[]): string[] {
     const name = path.slice(path.lastIndexOf("/") + 1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return new RegExp(`(^|[^\\w.-])${name}(?![\\w.-])`).test(fs.readFileSync(`${root}/${node}`, "utf-8"));
   };
-  // The files outside the target of an over-budget chain, path -> size.
-  const outsideOver = new Map<string, number>();
-  for (const path of sections) {
-    const target = deepest(dirOf(path), dirs);
-    if (target === undefined) continue;
-    if (size(path) > NODE_BUDGET) flag(target, { path, kind: "size", excess: size(path) - NODE_BUDGET });
-    if (!linked(path)) flag(target, { path, kind: "unlinked", excess: 0 });
-  }
-  for (const path of nodes) {
-    const dir = dirOf(path);
-    const target = dir === "" ? undefined : deepest(dir, dirs);
-    if (target === undefined) continue;
-    const ancestors = above(dir).map(nodeOf).filter((file) => nodes.has(file));
-    const chain = [...ancestors, path].reduce((sum, file) => sum + size(file), 0);
-    const beyond = ancestors.filter((file) => !within(dirOf(file), target));
-    const outside = beyond.reduce((sum, file) => sum + size(file), 0);
-    if (outside > CHAIN_BUDGET) for (const file of beyond) outsideOver.set(file, size(file));
-    const chainExcess = outside <= CHAIN_BUDGET ? chain - CHAIN_BUDGET : 0;
-    const excess = Math.max(size(path) - NODE_BUDGET, chainExcess);
-    if (excess > 0) flag(target, { path, kind: "size", excess });
-  }
-  const work = `${root}/${workOf(args[0])}`;
+  const { found, outsideOver } = violationsOf(dirs, nodes, sections, size, linked);
+  const work = `${root}/${workDir(args[0], "memory")}`;
   const sentFile = `${work}/sent.txt`;
   const sent = new Set(fs.existsSync(sentFile) ? fs.readFileSync(sentFile, "utf-8").split("\n").filter((line) => line !== "") : []);
   const byPath = (a: Violation, b: Violation): number =>
@@ -431,7 +364,7 @@ function check(root: string, args: string[]): string[] {
     return [`BACK: ${brief} | ${list.map((v) => item(v, false)).join(" | ")}`];
   });
   // The root the run wrote: prepare wrote brief-root.md for it; it is keyed in sent.txt by that brief path.
-  const rootKey = `${workOf(args[0])}/brief-root.md`;
+  const rootKey = `${workDir(args[0], "memory")}/brief-root.md`;
   const rootExcess = fs.existsSync(`${root}/${rootKey}`) && fs.existsSync(`${root}/CLAUDE.md`) ? size("CLAUDE.md") - ROOT_BUDGET : 0;
   // The agent is sent back only for its own lines: what the user kept is never cut.
   const ownExcess = rootExcess - (fs.statSync(`${work}/kept.txt`, { throwIfNoEntry: false })?.size ?? 0);

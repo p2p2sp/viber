@@ -58,7 +58,7 @@ export function isAbsolutePath(raw: string): boolean {
 }
 
 /** True for an id that can name a file. */
-function isSafeId(id: string): boolean {
+export function isSafeId(id: string): boolean {
   return ID_RE.test(id) && !/^\.+$/.test(id);
 }
 

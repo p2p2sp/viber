@@ -6,7 +6,7 @@
  */
 
 import type { Plan, Section } from "./plan-parse.ts";
-import { blocksOf } from "../../../../scripts/lib/phase-dir.ts";
+import { blocksOf, PHASE_HEADING_RE } from "../../../../scripts/lib/phase-dir.ts";
 
 /** The sections a plan may hold above `## Order` and `## Tasks`, in their order. */
 export const SECTIONS = ["Requirements", "Out of scope", "Must not change", "Decisions", "Contracts", "Constraints", "Tests", "Root cause", "Assumed", "Code"];
@@ -129,7 +129,7 @@ export function phasesFix(text: string, name: string): string[] {
   let phases = 0;
   lines.forEach((line, index) => {
     if (!inside[index] && line.startsWith("###")) {
-      const phase = /^### P(\d+) - \S/.exec(line);
+      const phase = PHASE_HEADING_RE.exec(line);
       if (phase === null) return say(index + 1, "phase heading must be '### P<n> - <title>'");
       if (Number(phase[1]) !== phases + 1) say(index + 1, `expected P${phases + 1}, found P${phase[1]}: number from 1 without gaps`);
       phases = Number(phase[1]);

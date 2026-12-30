@@ -7,7 +7,8 @@
 
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
 
-const inTemp = (path: string): boolean => path === ".temp" || path.startsWith(".temp/");
+/** True for a path of the plugin's own work directory, never a file of the run. */
+export const inTemp = (path: string): boolean => path === ".temp" || path.startsWith(".temp/");
 
 /**
  * The paths of a return's FILES value: `\` turned to `/`, a leading `./` cut, an absolute path below the root made
@@ -54,10 +55,10 @@ export function changePaths(dirty: string[], before: string[], own: string[]): s
 /**
  * The END lines naming what still differs from HEAD: the run's own files (`reported`: recorded by the hook or named by
  * a `FILES:` value; `own`: handed to a commit or named by the plan), the reported ones that differed before the run
- * too, and the rest, under `label`. A file of `before` none reported is the user's and is never named. An entry
+ * too, and the rest. A file of `before` none reported is the user's and is never named. An entry
  * naming a directory covers every path below it.
  */
-export function leftLines(dirty: string[], before: string[], reported: string[], own: string[], label = "written by no agent of this run"): string[] {
+export function leftLines(dirty: string[], before: string[], reported: string[], own: string[]): string[] {
   const mixed = dirty.filter((path) => before.includes(path) && covers(reported, path));
   const run = dirty.filter((path) => !before.includes(path));
   const mine = run.filter((path) => covers(reported, path) || covers(own, path));
@@ -65,7 +66,7 @@ export function leftLines(dirty: string[], before: string[], reported: string[],
   const out: string[] = [];
   if (mine.length > 0) out.push(`Left uncommitted: ${mine.join(", ")}`);
   if (mixed.length > 0) out.push(`Left uncommitted, changed before the run too: ${mixed.join(", ")}`);
-  if (stray.length > 0) out.push(`Left uncommitted, ${label}: ${stray.join(", ")}`);
+  if (stray.length > 0) out.push(`Left uncommitted, written by no agent of this run: ${stray.join(", ")}`);
   return out;
 }
 

@@ -8,7 +8,8 @@
  */
 
 import { CHECKS_DIR, isGuarded, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
-import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
+import { isIssueLink } from "../../../../scripts/lib/issue-link.ts";
+import { closeRecord, isSafeId, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
 import { withPrompts } from "../../../../scripts/lib/prompts.ts";
 import { FIX_RUN_GOAL, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
@@ -68,7 +69,7 @@ interface State {
 }
 
 /** One issue as `done` takes it: `#<n>` or a link to a GitHub issue. */
-const ISSUE = /^(#\d+|https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+)$/;
+const isIssue = (arg: string): boolean => /^#\d+$/.test(arg) || isIssueLink(arg);
 
 /** Stands for the `mockup:` line the caller adds: it chooses the prompts, its path is the caller's. */
 const MOCKUP_LINE = "mockup: -";
@@ -116,7 +117,7 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   const word = argv[1] ?? "";
   if (!["start", "review", "done", "committed"].includes(word) || (word === "start" ? argv.length < 3 || argv.length > (argv[3] === "MOCKUP" ? 5 : 4) : word !== "done" && argv.length > (word === "review" ? 3 : 2))) return refuse(USAGE);
   const session = argv[0].trim();
-  if (!/^[A-Za-z0-9._-]+$/.test(session) || /^\.+$/.test(session)) return refuse(`direct.sh: ${argv[0]} is no session id`);
+  if (!isSafeId(session)) return refuse(`direct.sh: ${argv[0]} is no session id`);
   const record = word === "start" ? argv[2].trim() : "";
   if (word === "start" && recordFile("/", record) === null) return refuse(`direct.sh: ${argv[2]} is no session id`);
   const root = tree.root(rawCwd.replaceAll("\\", "/").replace(/\/$/, ""));
@@ -188,13 +189,13 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
     close();
     const own = [...state.reported, ...(state.recorded ?? []), ...kept];
     const checks = restoreSentences(state.checks ?? [], runDirty(git.dirty(root, [CHECKS_DIR])));
-    return print("END", ...time, ...review, ...checks, ...outdatedSentences(outdated), made, ...leftLines(dirty(), before, own, state.paths, "written by no agent of this run"), ...hint());
+    return print("END", ...time, ...review, ...checks, ...outdatedSentences(outdated), made, ...leftLines(dirty(), before, own, state.paths), ...hint());
   };
 
   if (word === "committed") return end(state.paths.length === 0 ? "Nothing to commit." : commitLine("The change is", state.head, git.head(root)));
   state.reported = pathsOf(root, argv[2] ?? "");
   state.blocked = rest.includes("BLOCKED");
-  state.issues = rest.filter((arg) => ISSUE.test(arg));
+  state.issues = rest.filter(isIssue);
   state.recorded = state.record === undefined ? [] : recordedPaths(fs, root, state.record);
   // Before the change is read: a restored check no longer differs from HEAD, so it is in no commit.
   const named = argv.slice(2).filter((arg) => arg.startsWith(NAMED)).map((arg) => arg.slice(NAMED.length));

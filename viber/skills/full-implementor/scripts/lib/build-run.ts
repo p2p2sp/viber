@@ -10,7 +10,8 @@ import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { phasesLine } from "../../../full-planner/scripts/lib/plan-split.ts";
 import { isAbsolutePath, recordFile, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { aside, givePrompts, printed, refuse, said, type Result } from "../../../../scripts/lib/build-call.ts";
-import { MOCKUP, mockupFileOf } from "../../../../scripts/lib/phase-dir.ts";
+import { isIssueLink } from "../../../../scripts/lib/issue-link.ts";
+import { blocksOf, MOCKUP, mockupFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { landRecords, recordTargets } from "./build-adr.ts";
 import { BaseUnreadable, closeEvent, closeStep, finishClose, pendingClose } from "./build-close.ts";
 import { beginRecord, readRecord } from "./build-record.ts";
@@ -48,8 +49,13 @@ export function planArgument(arg: string): string {
   return fields.length === 0 ? arg : fields[fields.length - 1][1];
 }
 
-/** The part of a landed plan above its first section: the title and the lines naming the paths of the run. A section may quote such a line. */
-const headOf = (landed: string): string => landed.split(/^## /m, 1)[0];
+/** The part of a landed plan above its first section, a heading inside a code block being none: the title and the lines naming the paths of the run. A section may quote such a line. */
+function headOf(landed: string): string {
+  const lines = landed.split("\n");
+  const { inside } = blocksOf(lines);
+  const section = lines.findIndex((line, i) => !inside[i] && line.startsWith("## "));
+  return section < 0 ? landed : lines.slice(0, section).join("\n");
+}
 
 /** The file whose directory is the run's: the `Intent:` line of a plan's head, or the `Spec:` line of a plan of an older version (`old`), whose requirements lie in that spec; null with neither. */
 function runLine(head: string): { path: string; old: boolean } | null {
@@ -97,7 +103,7 @@ function namedRun(given: string, cwd: string, root: string, fs: Fs): Named | Res
   if (run === null) return refuse(`build.sh: ${arg} holds no 'Intent: <path>' line: it is no landed plan`);
   // The run's issue, as plan.sh land writes it: `#<n>` or an issue link; anything else, a pull request link included, is none.
   const issueLine = /^Issue:[ \t]*(\S.*?)\s*$/m.exec(head)?.[1] ?? "";
-  const issue = /^#?\d+$/.test(issueLine) ? issueLine.replace(/^#/, "") : /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+$/.test(issueLine) ? issueLine : null;
+  const issue = /^#?\d+$/.test(issueLine) ? issueLine.replace(/^#/, "") : isIssueLink(issueLine) ? issueLine : null;
   const source = isAbsolutePath(run.path) ? run.path.replaceAll("\\", "/") : `${root}/${run.path.replace(/^\.\//, "")}`;
   const specDir = source.slice(0, source.lastIndexOf("/"));
   // A run closed at its end lost its work directory and kept its outcome.

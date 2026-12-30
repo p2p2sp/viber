@@ -7,7 +7,8 @@
 # is given, its copy as the one mockup of the change, beside the phase
 # directories, so every phase reads the same file and it is committed once, and
 # the phases file --next migrates.
-#   <slug>   : a new change, `<stamp>_<slug>`, its first phase `P1`.
+#   <slug>   : a new change, `<stamp>_<slug>` (newChange of
+#              viber/scripts/lib/spec-years.ts), its first phase `P1`.
 #              `--split`: the change has phases, `phases:` is printed too.
 #   --next   : the next phase of the change whose previous phase wrote
 #              <outcome> (`<change>/<P dir>/outcome.md`): its directory is
@@ -42,7 +43,7 @@
 #            `spec-paths.sh: cannot read the outcome: <outcome>`.
 #   exit  : 0 ok, 1 the copy failed or --next refused, 2 bad usage or an
 #           unreadable <mockup>
-# Dependencies: bash 3.2+, date, awk, mkdir, cp, node 22.18+ (--next, --phase); git when
+# Dependencies: bash 3.2+, awk, mkdir, cp, node 22.18+; git when
 # the working directory is a repository.
 
 set -u
@@ -101,8 +102,7 @@ else
       END { print (value != "" && value != "." && value != ".." && value !~ /[\/\\]/) ? value : dir }
     ' "$root/.claude/viber.yml")"
   fi
-  # Stamp down to the second: two changes on one topic never share a directory.
-  name="$(date +%Y-%m-%d-%H-%M-%S)_$slug"
+  name="$(node "${0%[/\\]*}/phase-dir.ts" --new "$slug")" || exit $?
   change_dir="$root/docs/$specifications/${name%%-*}/$name"
   phase_dir="$change_dir/P1"
 fi

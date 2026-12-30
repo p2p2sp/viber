@@ -36,6 +36,12 @@ interface Ports {
   git: Pick<Git, "dirty">;
 }
 
+const pad = (n: number): string => String(n).padStart(2, "0");
+
+/** The name of a new change: the local time `at` to the second, so two changes on one topic never share a directory, `_`, the slug. */
+export const newChange = (slug: string, at: Date): string =>
+  `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}-${pad(at.getMinutes())}-${pad(at.getSeconds())}_${slug}`;
+
 /** The directory of the change `name` (`<stamp>_<slug>`) under docs/<specs>/. */
 export const changeDir = (specs: string, name: string): string => `docs/${specs}/${name.slice(0, 4)}/${name}`;
 
