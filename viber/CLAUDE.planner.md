@@ -39,7 +39,7 @@
 
 ## ADR records
 
-- Record shape (`# `, `Status:`, `Rejected:`, `superseded by docs/adr/<name>`, `Addendum (`): `adr`, `plan-adr.ts`, `memory-editor`.
+- Record shape (`# `, `Status:`, `Rejected:`, `superseded by docs/adr/<name>`, `Addendum (`): `adr`, `architect` skill, `plan-adr.ts`, `memory-editor`.
 - `ADR:`, `also:`, `CHANGE:`: `plan-adr.ts`, `plan-drive.ts`, header.
-- `docs/adr`: `adr`, `lens-code.md`, `plan-check.ts`, `plan-adr.ts`, `build-adr.ts`, `memory-run.ts`.
+- `docs/adr`: `adr`, `architect` skill and agent, `lens-code.md`, `plan-check.ts`, `plan-adr.ts`, `build-adr.ts`, `memory-run.ts`.
 - A script, not `adr`, reports and drops staged records: the agent's return stays fixed.

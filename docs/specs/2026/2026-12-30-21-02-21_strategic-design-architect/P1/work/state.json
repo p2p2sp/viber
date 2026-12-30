@@ -114,7 +114,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "63a14a661f19a0194248ef96cbefb2a02e4e92ef",
       "fix": "fix/T5-1.md",
       "previous": "fix/T5-1.md",
       "report": "review/T5-4.md",
@@ -190,31 +190,41 @@
       "ended": "2026-12-30T20:23:32.087Z"
     },
     "8": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 1,
-      "open": "T8.coder.1",
+      "open": null,
       "after": [
         7
       ],
-      "extra": [],
+      "extra": [
+        "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/blocked/T8.md.1.log",
+        "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T8.md"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
       "report": null,
       "why": "",
-      "notes": [],
-      "started": "2026-12-30T20:23:32.546Z"
+      "notes": [
+        "- decision | where a rejection comes from, the AskUserQuestion options carry no reason | a rejection is a typed answer that names one candidate and gives the user's reason against it; the None option and a typed answer with no reason end as None (DoD.2)",
+        "- decision | \"not now\" versus a lasting reason | a reason about timing, priority or capacity is no lasting reason; any other reason that holds beyond this change asks the one question (DoD.1, R34)",
+        "- decision | a rejection naming no candidate, or several | a typed answer naming no candidate is asked again under the existing rule, so no record is written for \"none of them, because ...\"; the Rejected line needs one candidate",
+        "- decision | allowed-tools for the record | Read and Glob scoped to ./docs/adr/** (the records are read for shape and language), Write scoped to ./docs/adr/*.md (DoD.4)",
+        "- decision | STAMP source | the STAMP printed by the step 1 scope.sh start call is reused for the file name and the date; no second scope.sh call"
+      ],
+      "started": "2026-12-30T20:23:32.546Z",
+      "ended": "2026-12-30T20:25:13.059Z"
     },
     "9": {
-      "state": "todo",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 2,
+      "open": "T9.review.2",
       "after": [
         5
       ],
@@ -222,9 +232,12 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T9-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- review | sent | TDD: none (integration)"
+      ],
+      "started": "2026-12-30T20:24:05.260Z"
     }
   },
   "close": {

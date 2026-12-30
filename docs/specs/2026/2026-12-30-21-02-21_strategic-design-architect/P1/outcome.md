@@ -6,11 +6,11 @@
 - T2 - Add the Design step to the intent interview: done 3bbf7b0
 - T3 - Force the full path after a structural choice: done 04185c1
 - T4 - Start intent from a chosen architecture candidate: done 6f97529
-- T5 - Add the script that reads the history for a review: done
+- T5 - Add the script that reads the history for a review: done 63a14a6
 - T6 - Add the architect agent that reviews module depth: done 3bb188f
 - T7 - Add the user-only skill /viber:architect: done 97b8c23
-- T8 - Offer an ADR for a candidate rejected for good: coder
-- T9 - Test the review history script on a real repository: todo
+- T8 - Offer an ADR for a candidate rejected for good: done
+- T9 - Test the review history script on a real repository: review
 
 ## Notes
 
@@ -60,3 +60,15 @@
 - decision | out dir and report of the review | `.temp/viber/<session-id>/architect` (start's out dir), report `report.md` in it, repository-relative as intent receives it
 - decision | R33 ADR of a rejected candidate | not built: outside T7's Covers; the skill writes nothing for candidates not chosen (DoD.6)
 - decision | `scope:` line of the agent | `${CLAUDE_SKILL_DIR}/scripts/scope.sh`, absolute since the harness substitutes the skill directory
+
+### T8
+
+- decision | where a rejection comes from, the AskUserQuestion options carry no reason | a rejection is a typed answer that names one candidate and gives the user's reason against it; the None option and a typed answer with no reason end as None (DoD.2)
+- decision | "not now" versus a lasting reason | a reason about timing, priority or capacity is no lasting reason; any other reason that holds beyond this change asks the one question (DoD.1, R34)
+- decision | a rejection naming no candidate, or several | a typed answer naming no candidate is asked again under the existing rule, so no record is written for "none of them, because ..."; the Rejected line needs one candidate
+- decision | allowed-tools for the record | Read and Glob scoped to ./docs/adr/** (the records are read for shape and language), Write scoped to ./docs/adr/*.md (DoD.4)
+- decision | STAMP source | the STAMP printed by the step 1 scope.sh start call is reused for the file name and the date; no second scope.sh call
+
+### T9
+
+- review | sent | TDD: none (integration)

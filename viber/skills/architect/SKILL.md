@@ -2,7 +2,7 @@
 name: architect
 description: Reviews the code under a path for modules worth deepening, then offers the candidates to pick one to plan with intent, or none. User-only: use when an architecture review of a path or of the repository is wanted.
 argument-hint: "[path]"
-allowed-tools: Agent, AskUserQuestion, Skill(viber:intent *), Bash(${CLAUDE_SKILL_DIR}/scripts/scope.sh:*)
+allowed-tools: Agent, AskUserQuestion, Skill(viber:intent *), Bash(${CLAUDE_SKILL_DIR}/scripts/scope.sh:*), Read(./docs/adr/**), Glob(./docs/adr/**), Write(./docs/adr/*.md)
 user-invocable: true
 disable-model-invocation: true
 ---
@@ -20,7 +20,7 @@ Run once, as one literal Bash line, every argument double-quoted, the path only 
 `"${CLAUDE_SKILL_DIR}/scripts/scope.sh" start "<out dir>" ["<path>"]`
 
 - `STOP=no-path`: say in one line that the path `<path>` does not exist and that nothing was reviewed. End.
-- Otherwise the output holds `HISTORY=yes` or `HISTORY=no`, and with `HISTORY=yes` also `FILES=<files.txt>`. Keep both values for step 2.
+- Otherwise the output holds `HISTORY=yes` or `HISTORY=no`, and with `HISTORY=yes` also `FILES=<files.txt>`. Keep both values for step 2, and `STAMP=` for step 3a.
 
 ## 2. Review
 
@@ -44,10 +44,34 @@ One `AskUserQuestion` call, in the conversation's language. Its question lists e
 
 - Options: the first 3 candidates, each labelled by its title and described by its strength and files, then `None`. Four options at most.
 - A candidate past the third is not an option: the user types its number or its title as the free answer.
-- `None`, or no answer: say that no candidate was chosen and that nothing is recorded. End.
+- `None`, or no answer: say that no candidate was chosen and that nothing is recorded. End. An option carries no reason, so it never reaches step 3a.
 - A typed answer that names no candidate: ask once more with the same question. A second answer that names none ends as `None`.
+- A typed answer that names a candidate and rejects it, with the user's reason in it: step 3a, with that candidate and that reason. A rejection with no reason ends as `None` does.
 
-Record nothing about the candidates that were not chosen. Write no file for them.
+Record nothing about the candidates that were not chosen, bar the record of step 3a. Write no file for them, bar that record.
+
+## 3a. Rejection
+
+- The reason means "not now" (later, no time, no priority, no capacity): no lasting reason. Say that nothing is recorded. End.
+- Otherwise the reason is lasting when it holds beyond this change: a fact of the code, the data, a contract or the team that the candidate would break. One `AskUserQuestion` call, in the conversation's language: whether to record the rejection of the candidate as an ADR, so that later reviews leave it out. Options: `Yes`, `No`.
+- `No`, or no answer: say that nothing is recorded. End.
+- `Yes`: `Glob` `docs/adr/*.md`, then `Read` the three records with the latest names, for their shape and language. None: the conversation's language and the shape below.
+- Write `docs/adr/<STAMP>-<slug>.md`. `<slug>` is two to five lowercase words joined by hyphens, naming the kept structure. `<date>` is the first eight digits of `STAMP` as `yyyy-mm-dd`. Content:
+
+```
+# <the decision: the structure the user keeps>
+
+Status: accepted (<date>)
+
+<1-3 sentences: context, the kept structure as the decision, why>
+
+Rejected: <candidate title> - <the user's reason>
+
+Consequences: <one not visible in the code; leave the line out otherwise>
+```
+
+- Name no candidate number, no path of the review report and no requirement: the record outlives the review. Write it in the language of the records read, the labels as above.
+- Say in one line that the record was written, with its path. End.
 
 ## 4. Intent
 
