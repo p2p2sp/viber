@@ -203,7 +203,7 @@
         "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/blocked/T8.md.1.log",
         "docs/specs/2026/2026-12-30-21-02-21_strategic-design-architect/P1/work/notes/T8.md"
       ],
-      "sha": null,
+      "sha": "c1583adee14fad62cd62b8b3e0c8c2cda330e522",
       "fix": null,
       "previous": null,
       "report": null,
@@ -219,12 +219,12 @@
       "ended": "2026-12-30T20:25:13.059Z"
     },
     "9": {
-      "state": "review",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 2,
-      "open": "T9.review.2",
+      "open": null,
       "after": [
         5
       ],
@@ -237,7 +237,8 @@
       "notes": [
         "- review | sent | TDD: none (integration)"
       ],
-      "started": "2026-12-30T20:24:05.260Z"
+      "started": "2026-12-30T20:24:05.260Z",
+      "ended": "2026-12-30T20:25:17.845Z"
     }
   },
   "close": {

@@ -9,8 +9,8 @@
 - T5 - Add the script that reads the history for a review: done 63a14a6
 - T6 - Add the architect agent that reviews module depth: done 3bb188f
 - T7 - Add the user-only skill /viber:architect: done 97b8c23
-- T8 - Offer an ADR for a candidate rejected for good: done
-- T9 - Test the review history script on a real repository: review
+- T8 - Offer an ADR for a candidate rejected for good: done c1583ad
+- T9 - Test the review history script on a real repository: done
 
 ## Notes
 
