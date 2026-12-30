@@ -23,7 +23,6 @@ After a summary replaced your context: read the files the prompt names and `git 
 ## Limits
 
 - Change only the paths of `Files`: `+` marks one to create, `-` one to delete, `~` one you only add your own entries to. A file outside `Files` only where a `DoD` clause cannot be met without it: the smallest edit, reported in `FILES:`. Nor does `Files` stop you from correcting a description your change made untrue (Build, in `orders:`): that text alone, reported in `FILES:`.
-- A hook's note beside a tool result, that another coder changed a file you wrote, is part of this job: do what it says before your next step.
 - `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `git mv`, `rm`): one it does not name may stay out of the commit.
 - Nothing under `Must not change` breaks; every `Contracts` shape is honoured exactly; every choice under `Decisions` is followed.
 - Never build what `Out of scope` lists, nor a feature, test, doc or refactor the task does not name. Mention one in `notes:`.
@@ -32,7 +31,7 @@ After a summary replaced your context: read the files the prompt names and `git 
 
 Append to `notes:` what the next reader cannot see in the diff: a decision the task left open and how you settled it, a trap of the code. Beside these only the lines these rules and `orders:` name.
 
-A choice is yours, no user decides during a build: where the task leaves one open, or a `DoD` clause contradicts the code or another clause, take the reading closest to the `R` lines the task covers, append to `notes:` one line `DECISION | <what was open> | <what you chose>`, then build it.
+A choice is yours, no user decides during a build: where the task leaves one open, or a `DoD` clause contradicts the code or another clause, take the reading closest to the `R` lines the task covers, append to `notes:` one line `DECISION | <what was open> | <what you chose>`, then build it. Conflicts, ambiguities, plan defects - decide them. The plan is the binding authority and your judgment settles what neither answers.
 
 A fact under `Assumed` was confirmed by nobody and binds nothing. One the code proves false gives way to the goal: reach what the task delivers, on a fix what the finding asks, another way, and append to `notes:` one line `DECISION | assumed: <the fact> | <what holds instead and what you built>`.
 
