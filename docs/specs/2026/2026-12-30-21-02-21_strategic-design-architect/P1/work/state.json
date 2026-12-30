@@ -242,10 +242,8 @@
     }
   },
   "close": {
-    "step": "writers",
-    "open": [
-      "checks.7"
-    ],
+    "step": "checks",
+    "open": [],
     "seq": 7,
     "round": 0,
     "overruns": {
@@ -286,7 +284,11 @@
     "end": [],
     "checks": {
       "red": false,
-      "files": []
+      "files": [],
+      "reverted": [],
+      "accepted": [
+        ".claude/checks/findings.md"
+      ]
     }
   },
   "before": [],
