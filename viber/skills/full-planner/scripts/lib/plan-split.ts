@@ -1,7 +1,8 @@
 /*
  * plan-split.ts - what each R weighs in a code map, and the split of a plan
  * draft its maps or its tasks proved too large: the plan writer moves the R's
- * of a later phase out of Requirements into `phases.md` of the change, this
+ * of a later phase out of Requirements into a new phase of the slice it holds, this
+ * writes that phase into `phases.md` of the change,
  * closes the gaps in the ids, cuts the tasks written before and cuts the code
  * map to the R's that stay, so the run goes on with no second mapping of the
  * code. The contract lives in the header of ../plan.ts.
@@ -9,9 +10,8 @@
 
 import { baseOf, entryFiles, idsField, idsOf, mapEntries } from "./plan-check.ts";
 import { parsePlan } from "./plan-parse.ts";
-import { blocksOf } from "../../../../scripts/lib/phase-dir.ts";
+import { blocksOf, BUILT, headingsOf, LATER_HEADING } from "../../../../scripts/lib/phase-dir.ts";
 
-const BUILT = " (built)";
 // An id in the text, with the bare number behind it that the build reads as the end of a range (`R2-4`, `R2 to 4`: NAMED_RE of build-cut.ts), though it may be a quantity (`R2 to 4 attempts`).
 const NAMED_RE = /\b([RD]\d+)\b(?:[`*]*\s*(?:[-\u2013\u2014]|to|through)\s*[`*]*(\d+)\b)?/g;
 
@@ -77,7 +77,6 @@ export function sizeLines(map: string, tree: string[], maxEntries: number, maxRe
 
 interface Phase {
   title: string;
-  built: boolean;
   body: string;
 }
 
@@ -97,41 +96,57 @@ function phasesOf(text: string): { shared: string; phases: Phase[] } {
   const lines = text.split("\n").map((line) => bare(line).trimEnd());
   const { inside } = blocksOf(lines);
   const shared: string[] = [];
-  const phases: { title: string; built: boolean; body: string[] }[] = [];
+  const phases: { title: string; body: string[] }[] = [];
   for (const [index, line] of lines.entries()) {
     const phase = inside[index] ? null : /^### P\d+ - (.*\S)$/.exec(line);
-    if (phase) phases.push({ title: phase[1].endsWith(BUILT) ? phase[1].slice(0, -BUILT.length) : phase[1], built: phase[1].endsWith(BUILT), body: [] });
+    if (phase) phases.push({ title: phase[1].endsWith(BUILT) ? phase[1].slice(0, -BUILT.length) : phase[1], body: [] });
     else (phases.length === 0 ? shared : phases[phases.length - 1].body).push(line);
   }
   const block = (lines: string[]): string => lines.join("\n").replace(/^\n+|\n+$/g, "");
   return { shared: block(shared), phases: phases.map((phase) => ({ ...phase, body: block(phase.body) })) };
 }
 
+/** A slice without its list of later titles, wherever the writer put the new phase: below the list or above it. */
+function withoutLater(slice: string): string {
+  const lines = slice.split(/\r?\n/);
+  const { inside } = blocksOf(lines);
+  let listed = false;
+  return lines
+    .filter((line, index) => {
+      if (!inside[index] && /^#{1,3} /.test(line)) listed = line.trimEnd() === LATER_HEADING;
+      return !listed;
+    })
+    .join("\n");
+}
+
 /**
- * The `FIX:` lines of a split that lost or changed what the phases file held
- * before it (`before`, the file as `sizes` saw it): the shared facts and
- * every phase but the current one stay as they were, a phase behind it only
- * renumbered, and one new unbuilt phase comes right after it. The current
- * phase may change but stays unbuilt. No phases file before, or one with no
- * unbuilt phase, had no split to lose.
+ * The phases file with a split written into it: the phases of `slice`, the
+ * current one and the new one the writer put below it, take the place of the
+ * current phase of `before` (the file as `sizes` saw it), or follow its last
+ * phase when all are built; the phases behind are numbered on, no other line
+ * changes. No phases file before (null): the slice is the file. `fix` when the
+ * slice holds no such two phases or lost a shared fact.
  */
-function phaseFix(before: string | null, after: string): string[] {
-  const old = before === null ? null : phasesOf(before);
-  const current = old === null ? -1 : old.phases.findIndex((phase) => !phase.built);
-  if (old === null || current < 0) return [];
-  const now = phasesOf(after);
-  const restore = "restore it as it was before the split";
-  if (now.phases.length !== old.phases.length + 1) return [`FIX: the phases file holds ${now.phases.length} phases: it keeps the ${old.phases.length} it had before the split, P${current + 1} the current one, and gains one new phase right after it`];
+function joinSplit(before: string | null, slice: string): { text: string } | { fix: string[] } {
+  const own = phasesOf(withoutLater(slice));
   const fix: string[] = [];
-  if (now.shared !== old.shared) fix.push(`FIX: the shared facts of the phases file changed: restore them as they were before the split`);
-  const same = (a: Phase, b: Phase): boolean => a.title === b.title && a.built === b.built && a.body === b.body;
-  const name = (phase: Phase, num: number): string => `'P${num} - ${phase.title}${phase.built ? BUILT : ""}'`;
-  old.phases.forEach((phase, index) => {
-    if (index < current && !same(now.phases[index], phase)) fix.push(`FIX: P${index + 1} must stay ${name(phase, index + 1)}: ${restore}`);
-    if (index > current && !same(now.phases[index + 1], phase)) fix.push(`FIX: P${index + 2} must be ${name(phase, index + 1)}, renumbered only: ${restore}`);
-  });
-  for (const at of [current, current + 1]) if (now.phases[at].built) fix.push(`FIX: P${at + 1} is not built: take ' (built)' off its heading`);
-  return fix;
+  if (blocksOf(slice.split("\n").map(bare)).open !== null) fix.push("FIX: the phases file holds a code block never closed");
+  if (own.phases.length !== 2) fix.push(`FIX: the phases file holds ${own.phases.length} phases: it holds the current one and, right below it, one new '### P<n> - <title>' with the R's taken out of Requirements`);
+  if (before !== null && own.shared !== phasesOf(before).shared) fix.push("FIX: the shared facts of the phases file changed: restore them as they were before the split");
+  if (fix.length > 0) return { fix };
+
+  const eol = before?.includes("\r\n") ? "\r\n" : "\n";
+  const lines = (before ?? own.shared).trimEnd().split(/\r?\n/);
+  const headings = headingsOf(lines.join("\n"));
+  const at = headings.findIndex((heading) => !heading.built);
+  const first = at < 0 ? headings.length + 1 : headings[at].phase;
+  const end = at < 0 ? lines.length : headings[at].line;
+  const behind = at < 0 ? [] : headings.slice(at + 1);
+  for (const { phase, line } of behind) lines[line] = lines[line].replace(/^### P\d+/, `### P${phase + 1}`);
+  const head = lines.slice(0, end).join("\n").trimEnd();
+  const blocks = own.phases.map(({ title, body }, index) => `### P${first + index} - ${title}${body === "" ? "" : `\n\n${body}`}`);
+  const rest = behind.length === 0 ? "" : lines.slice(behind[0].line).join("\n");
+  return { text: `${[head, ...blocks, rest].filter((part) => part !== "").join("\n\n")}\n`.replaceAll("\n", eol) };
 }
 
 export interface Split {
@@ -141,6 +156,8 @@ export interface Split {
   now: string;
   /** The phases after it. */
   later: string[];
+  /** The new text of the phases file. */
+  phases: string;
 }
 
 /**
@@ -150,17 +167,17 @@ export interface Split {
  * its ids field (its path and its text are the code's), a code block left as
  * it is (its ids are the shape's own text); `## Tasks` with all
  * below it goes, void once the R's change; a map entry keeps the R's the draft still holds and goes when it
- * holds none. `phasesText` is the phases file of the change, `before` that
- * file as `sizes` saw it (null: none then); neither is written. `fix` instead,
+ * holds none. `slice` is what the writer was handed of the phases file, the
+ * new phase in it, `before` the whole file as `sizes` saw it (null: none
+ * then): joinSplit makes the new one of both. `fix` instead,
  * nothing changed, when the split is not one: no R left, an id declared twice,
- * no phase after the current one (the first heading not ending in ` (built)`),
- * the phases file lost or changed against `before` (phaseFix), a bare
+ * a slice joinSplit refuses, a bare
  * number behind an id that may end a range whose ids change, or a line
  * naming an id that went (an R the map knows or below the highest kept, a D
  * below the highest kept).
  * Running it on its own result changes nothing.
  */
-export function splitDraft(draftText: string, mapText: string, phasesText: string, before: string | null): Split | { fix: string[] } {
+export function splitDraft(draftText: string, mapText: string, slice: string, before: string | null): Split | { fix: string[] } {
   const plan = parsePlan(draftText);
   const all = draftText.split("\n");
   const lines = plan.tasksLine === 0 ? all : all.slice(0, plan.tasksLine - 1);
@@ -177,20 +194,11 @@ export function splitDraft(draftText: string, mapText: string, phasesText: strin
     const item = section === "Requirements" ? /^- (R\d+): /.exec(line) : section === "Decisions" ? /^- (D\d+): /.exec(line) : null;
     if (item) declared[item[1][0] as "R" | "D"].push(item[1]);
   });
-  const headings: string[] = [];
-  const phasesLines = phasesText.split("\n").map(bare);
-  const { inside } = blocksOf(phasesLines);
-  for (const [index, line] of phasesLines.entries()) {
-    const phase = inside[index] ? null : /^### (P\d+ - .*\S)\s*$/.exec(line);
-    if (phase) headings.push(phase[1]);
-  }
-
   const fix: string[] = [];
   if (declared.R.length === 0) fix.push("FIX: Requirements holds no '- R<n>: ' item: the current phase keeps the R's it builds");
   for (const id of [...declared.R, ...declared.D].filter((each, index, all) => all.indexOf(each) !== index)) fix.push(`FIX: ${id} is declared twice`);
-  const now = headings.findIndex((phase) => !phase.endsWith(BUILT));
-  if (now < 0 || now === headings.length - 1) fix.push("FIX: the phases file holds no phase after the current one: the R's taken out of Requirements go there, under a new '### P<n> - <title>' heading");
-  else fix.push(...phaseFix(before, phasesText));
+  const joined = joinSplit(before, slice);
+  if ("fix" in joined) fix.push(...joined.fix);
 
   const to = new Map<string, string>();
   declared.R.forEach((id, index) => to.set(id, `R${index + 1}`));
@@ -222,7 +230,7 @@ export function splitDraft(draftText: string, mapText: string, phasesText: strin
     fields[at] = renumber(fields[at], index);
     return [`${fields.join("|")}${raw.endsWith("\r") ? "\r" : ""}`];
   });
-  if (fix.length > 0) return { fix };
+  if ("fix" in joined || fix.length > 0) return { fix };
 
   const map = mapText.split("\n").flatMap((raw) => {
     const line = bare(raw);
@@ -240,5 +248,6 @@ export function splitDraft(draftText: string, mapText: string, phasesText: strin
   });
 
   const draft = plan.tasksLine === 0 ? kept.join("\n") : `${kept.join("\n").trimEnd()}\n`;
-  return { draft, map: map.join("\n"), now: headings[now], later: headings.slice(now + 1) };
+  const [now, ...later] = headingsOf(joined.text).filter((heading) => !heading.built).map(({ phase, title }) => `P${phase} - ${title}`);
+  return { draft, map: map.join("\n"), now, later, phases: joined.text };
 }

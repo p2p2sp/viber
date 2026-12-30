@@ -35,15 +35,19 @@ const SPLIT_DRAFT = [
   "- D2: for R3",
   "",
 ].join("\n");
+// The phases file before the split, its slice as the writer left it, and what the script makes of both.
+const PHASES_BEFORE = "Shared: R9 stays as written.\n\n### P1 - one (built)\n\n### P2 - two\n\n- a\n- b\n";
+const SPLIT_SLICE = "Shared: R9 stays as written.\n\n### P2 - two\n\n- a\n\n### P3 - three\n\n- b\n";
 const SPLIT_PHASES = "Shared: R9 stays as written.\n\n### P1 - one (built)\n\n### P2 - two\n\n- a\n\n### P3 - three\n\n- b\n";
 const MAP = "src/a.ts | x | R1 | read\nsrc/b.ts | y | R2\nsrc/c.ts | z | R2 R3\n# src/d.ts | no entry\nconflict | src/e.ts | does it | R3\n";
 
-// The draft `sizes` saved before the writer split it; with no phases file saved beside it, the split is held to nothing.
+// The draft and the phases file `sizes` saved before the writer split them, and the slice the writer works in.
 const BEFORE = `${ROOT}/.temp/viber/chg-P2/split-before.md`;
 const PHASES_SAVED = `${ROOT}/.temp/viber/chg-P2/split-before-phases.md`;
+const SLICE = `${ROOT}/.temp/viber/chg-P2/phase.md`;
 
 function run(argv: string[], initial: Record<string, string>, tree: string[] = [], absent: string[] = []): { stdout: string; exit: number; files: Map<string, string>; written: string[] } {
-  const files = new Map(Object.entries({ [BEFORE]: "# S\n", [PHASES]: SPLIT_PHASES, [INTENT]: "An interview.", ...initial }));
+  const files = new Map(Object.entries({ [BEFORE]: "# S\n", [PHASES]: PHASES_BEFORE, [PHASES_SAVED]: PHASES_BEFORE, [SLICE]: SPLIT_SLICE, [INTENT]: "An interview.", ...initial }));
   for (const path of absent) files.delete(path);
   const written: string[] = [];
   const result = runPlan(argv, ROOT, {
@@ -81,12 +85,15 @@ describe("plan.sh sizes", () => {
   it("saves the draft and the phases file of the change for the split", () => {
     const sized = run(["sizes", CODE, DRAFT, INTENT], { [CODE]: MAP, [DRAFT]: SPLIT_DRAFT });
     assert.equal(sized.files.get(BEFORE), SPLIT_DRAFT);
-    assert.equal(sized.files.get(PHASES_SAVED), SPLIT_PHASES);
+    assert.equal(sized.files.get(PHASES_SAVED), PHASES_BEFORE);
+    // Cut anew for the writer: the built phase stays out.
+    assert.equal(sized.files.get(SLICE), "Shared: R9 stays as written.\n\n### P2 - two\n\n- a\n- b\n");
   });
 
   it("drops a phases file saved earlier when the change has none", () => {
     const sized = run(["sizes", CODE, DRAFT, INTENT], { [CODE]: MAP, [DRAFT]: SPLIT_DRAFT, [PHASES_SAVED]: "old" }, [], [PHASES]);
     assert.equal(sized.files.has(PHASES_SAVED), false);
+    assert.equal(sized.files.has(SLICE), false);
   });
 });
 
@@ -98,7 +105,7 @@ describe("plan.sh split", () => {
     const draft = split.files.get(DRAFT) ?? "";
     assert.match(draft, /\n- R1: a\n- R2: c, as in R1\n/);
     assert.match(draft, /\n- D1: for R2\n/);
-    // The phases file is never written: no id of it follows.
+    // Changed on purpose: the script writes the new phase into the phases file, no id of it follows.
     assert.equal(split.files.get(PHASES), SPLIT_PHASES);
     assert.equal(split.files.get(CODE), "src/a.ts | x | R1 | read\nsrc/c.ts | z | R2\n# src/d.ts | no entry\nconflict | src/e.ts | does it | R2\n");
   });
@@ -145,9 +152,9 @@ describe("plan.sh split", () => {
   });
 
   it("refuses a split that put the moved R in no later phase", () => {
-    const split = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: SPLIT_DRAFT, [PHASES]: SPLIT_PHASES.replace("### P3 - three\n\n- b\n", ""), [CODE]: MAP, [TESTS]: "" });
+    const split = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: SPLIT_DRAFT, [SLICE]: SPLIT_SLICE.replace("### P3 - three\n\n- b\n", ""), [CODE]: MAP, [TESTS]: "" });
     assert.equal(split.exit, 1);
-    assert.match(split.stdout, /^FIX: the phases file holds no phase after the current one/);
+    assert.match(split.stdout, /^FIX: the phases file holds 1 phases: it holds the current one and, right below it, one new /);
     assert.deepEqual(split.written, []);
   });
 
@@ -162,14 +169,14 @@ describe("plan.sh split", () => {
   });
 
   it("counts no phase in a block that holds a shorter fence", () => {
-    const phases = SPLIT_PHASES.replace("### P3 - three\n\n- b\n", "````md\n```\n### P3 - fenced\n````\n");
-    const split = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: SPLIT_DRAFT, [PHASES]: phases, [CODE]: MAP, [TESTS]: "" });
-    assert.match(split.stdout, /^FIX: the phases file holds no phase after the current one/);
+    const slice = SPLIT_SLICE.replace("### P3 - three\n\n- b\n", "````md\n```\n### P3 - fenced\n````\n");
+    const split = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: SPLIT_DRAFT, [SLICE]: slice, [CODE]: MAP, [TESTS]: "" });
+    assert.match(split.stdout, /^FIX: the phases file holds 1 phases: it holds the current one and, right below it, one new /);
   });
 
-  it("refuses a split of a change with no phases file", () => {
-    const missing = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: SPLIT_DRAFT, [CODE]: MAP, [TESTS]: "" }, [], [PHASES]);
-    assert.equal(missing.stdout, `FIX: cannot read the phases file ${PHASES}: write the phases there, the R's taken out of Requirements in a new phase\n`);
+  it("refuses a split whose writer wrote no phases file", () => {
+    const missing = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: SPLIT_DRAFT, [CODE]: MAP, [TESTS]: "" }, [], [PHASES, PHASES_SAVED, SLICE]);
+    assert.equal(missing.stdout, `FIX: cannot read the phases file ${SLICE}: write the phases there, the R's taken out of Requirements in a new phase\n`);
     assert.deepEqual(missing.written, []);
   });
 
@@ -182,38 +189,47 @@ describe("plan.sh split", () => {
     assert.ok(draft.endsWith("\n## Contracts\n\n```\n## Tasks\n```\n\n- R2 returns it\n"));
   });
 
-  describe("against the phases file before the split", () => {
-    const PHASES_BEFORE = "Shared: s.\n\n### P1 - one (built)\n\n- z\n\n### P2 - two\n\n- a\n- b\n\n### P3 - later\n\n- c\n";
-    const after = "Shared: s.\n\n### P1 - one (built)\n\n- z\n\n### P2 - two kept\n\n- a\n\n### P3 - new\n\n- b\n\n### P4 - later\n\n- c\n";
-    const split = (phases: string) => run(["split", DRAFT, INTENT, CODE, TESTS], { [PHASES_SAVED]: PHASES_BEFORE, [PHASES]: phases, [DRAFT]: SPLIT_DRAFT, [CODE]: MAP, [TESTS]: "" });
+  // Changed on purpose: the writer holds the slice alone, the script writes the new phase into the file `sizes` saved.
+  describe("into the phases file before the split", () => {
+    const before = "Shared: s.\n\n### P1 - one (built)\n\n- z\n\n### P2 - two\n\n- a\n- b\n\n### P3 - later\n\n- c\n\n### P4 - last\n";
+    const LATER = "## Later phases, titles only\n\n- P3 - later\n- P4 - last\n";
+    const kept = "Shared: s.\n\n### P2 - two kept\n\n- a\n";
+    const after = "Shared: s.\n\n### P1 - one (built)\n\n- z\n\n### P2 - two kept\n\n- a\n\n### P3 - new\n\n- b\n\n### P4 - later\n\n- c\n\n### P5 - last\n";
+    const split = (slice: string, whole: string | null = before) => run(["split", DRAFT, INTENT, CODE, TESTS], { ...(whole === null ? {} : { [PHASES_SAVED]: whole, [PHASES]: whole }), [SLICE]: slice, [DRAFT]: SPLIT_DRAFT, [CODE]: MAP, [TESTS]: "" }, [], whole === null ? [PHASES, PHASES_SAVED] : []);
 
-    it("passes the built phase and a later one kept, renumbered behind the new one", () => {
-      const passed = split(after);
-      assert.equal(passed.exit, 0);
-      assert.equal(passed.stdout, "PASS\nNOW: P2 - two kept\nLATER: P3 - new\nLATER: P4 - later\n");
+    it("puts the new phase behind the current one and numbers the later ones on, above the list of titles or below it", () => {
+      for (const slice of [`${kept}\n### P3 - new\n\n- b\n\n${LATER}`, `${kept}\n${LATER}\n### P3 - new\n\n- b\n`]) {
+        const passed = split(slice);
+        assert.equal(passed.stdout, "PASS\nNOW: P2 - two kept\nLATER: P3 - new\nLATER: P4 - later\nLATER: P5 - last\n");
+        assert.equal(passed.files.get(PHASES), after);
+      }
     });
 
-    it("refuses a later phase the split lost", () => {
-      const lost = split(after.replace("\n### P4 - later\n\n- c\n", ""));
-      assert.equal(lost.stdout, "FIX: the phases file holds 3 phases: it keeps the 3 it had before the split, P2 the current one, and gains one new phase right after it\n");
-      assert.deepEqual(lost.written, []);
+    it("keeps the line ends of the file", () => {
+      assert.equal(split(`${kept}\n### P3 - new\n\n- b\n`, before.replaceAll("\n", "\r\n")).files.get(PHASES), after.replaceAll("\n", "\r\n"));
     });
 
-    it("refuses a built phase whose mark went, a later phase and shared facts changed", () => {
-      const changed = split(after.replace("P1 - one (built)", "P1 - one").replace("- c\n", "- d\n").replace("Shared: s.", "Shared: t."));
-      assert.equal(
-        changed.stdout,
-        [
-          "FIX: the shared facts of the phases file changed: restore them as they were before the split",
-          "FIX: P1 must stay 'P1 - one (built)': restore it as it was before the split",
-          "FIX: P4 must be 'P3 - later', renumbered only: restore it as it was before the split",
-          "",
-        ].join("\n"),
-      );
+    it("makes the file of a change that had none", () => {
+      const made = "### P1 - kept\n\n- a\n\n### P2 - new\n\n- b\n";
+      const passed = split(made, null);
+      assert.equal(passed.stdout, "PASS\nNOW: P1 - kept\nLATER: P2 - new\n");
+      assert.equal(passed.files.get(PHASES), made);
+    });
+
+    it("follows the last phase when all are built", () => {
+      const passed = split("### P2 - kept\n\n- a\n\n### P3 - new\n\n- b\n", "### P1 - one (built)\n");
+      assert.equal(passed.files.get(PHASES), "### P1 - one (built)\n\n### P2 - kept\n\n- a\n\n### P3 - new\n\n- b\n");
+    });
+
+    it("refuses shared facts changed and a code block never closed, nothing written", () => {
+      const changed = split(`${kept.replace("Shared: s.", "Shared: t.")}\n### P3 - new\n\n- b\n`);
+      assert.equal(changed.stdout, "FIX: the shared facts of the phases file changed: restore them as they were before the split\n");
+      assert.deepEqual(changed.written, []);
+      assert.match(split(`${kept}\n### P3 - new\n\n\`\`\`\n- b\n`).stdout, /^FIX: the phases file holds a code block never closed\n/);
     });
 
     it("is refused with no draft saved by sizes", () => {
-      const files = { [DRAFT]: SPLIT_DRAFT, [INTENT]: "An interview.", [PHASES]: after, [CODE]: MAP, [TESTS]: "" };
+      const files = { [DRAFT]: SPLIT_DRAFT, [INTENT]: "An interview.", [SLICE]: SPLIT_SLICE, [CODE]: MAP, [TESTS]: "" };
       const refused = runPlan(["split", DRAFT, INTENT, CODE, TESTS], ROOT, {
         fs: { readText: (path) => (files as Record<string, string>)[path] ?? null, writeText: () => true, list: () => [], remove: () => {} },
         tree: { root: () => ROOT, files: () => [] },
@@ -284,7 +300,7 @@ describe("sub-items in the maps", () => {
   });
 
   it("renumbers a sub-item with its R", () => {
-    const split = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: PLACES_DRAFT, [PHASES]: "### P1 - one\n\n### P2 - two\n\n- b\n", [CODE]: PLACES_MAP, [TESTS]: "" });
+    const split = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: PLACES_DRAFT, [CODE]: PLACES_MAP, [TESTS]: "" });
     assert.equal(split.exit, 0);
     assert.match(split.files.get(DRAFT) ?? "", /- R2: every place:\n  - R2\.1: the list\n  - R2\.2: the feed/);
     assert.equal(split.files.get(CODE), "src/a.ts | x | R1\nsrc/c.ts | z | R2.1, R2.2\nconflict | src/d.ts | does it | R2.2\n");

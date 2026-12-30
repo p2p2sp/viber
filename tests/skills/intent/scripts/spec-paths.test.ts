@@ -46,6 +46,32 @@ describe("spec-paths.sh, a new change", () => {
   });
 });
 
+describe("spec-paths.sh --phase", () => {
+  const CHANGE = "docs/specs/2026-01-01-00-00-00_a";
+  const SLICE = ["Shared.", "", "### P2 - two", "", "- b", "", "## Later phases, titles only", "", "- P3 - three"];
+
+  it("prints the shared facts, the current phase and the titles behind it, a run still open or not", () => {
+    dir = tempDir(true);
+    writeFiles(dir, { [`${CHANGE}/P1/outcome.md`]: "o", [`${CHANGE}/P1/work/state.json`]: "{}", [`${CHANGE}/phases.md`]: "Shared.\n\n### P1 - one (built)\n\n- a\n\n### P2 - two\n\n- b\n\n### P3 - three\n\n- c\n" });
+    assert.deepEqual(run(["--phase", `${CHANGE}/P1/outcome.md`]), { lines: SLICE, stderr: "", status: 0 });
+  });
+
+  it("reads the section of an old outcome and writes nothing", () => {
+    dir = tempDir(true);
+    writeFiles(dir, { [`${CHANGE}/outcome.md`]: "# O\n\n## Phases\n\nShared.\n\n### P1 - one (built)\n\n### P2 - two\n\n- b\n\n### P3 - three\n" });
+    assert.deepEqual(run(["--phase", `${CHANGE}/outcome.md`]).lines, SLICE);
+    assert.equal(fs.existsSync(`${dir}/${CHANGE}/phases.md`), false);
+  });
+
+  it("says when no phase is left, and refuses an outcome it cannot read", () => {
+    dir = tempDir(true);
+    writeFiles(dir, { [`${CHANGE}/P1/outcome.md`]: "o", [`${CHANGE}/phases.md`]: "### P1 - one (built)\n" });
+    assert.deepEqual(run(["--phase", `${CHANGE}/P1/outcome.md`]).lines, ["NO PHASE LEFT"]);
+    assert.equal(run(["--phase", `${CHANGE}/P9/outcome.md`]).status, 1);
+    assert.equal(run(["--phase"]).status, 2);
+  });
+});
+
 describe("spec-paths.sh --next", () => {
   const CHANGE = "docs/specs/2026-01-01-00-00-00_a";
 

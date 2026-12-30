@@ -50,7 +50,7 @@ More than 10 required behaviours settled (edge cases count) and no outcome path 
 
 ## Next phase
 
-Invoked with the path of an `outcome.md`: before the first round, read `${CLAUDE_SKILL_DIR}/references/next-phase.md` whole and follow it.
+Invoked with the path of an `outcome.md`: before the first round, read `${CLAUDE_SKILL_DIR}/references/next-phase.md` whole and follow it. Its `<spec-paths.sh>` is `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh"`, run as one literal Bash line.
 
 ## Done
 

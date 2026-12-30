@@ -206,14 +206,15 @@ describe("plan.sh paths", () => {
   it("removes the draft and the staged records, and keeps the maps", () => {
     const removed: string[] = [];
     assert.equal(paths(INTENT, removed).stdout.split("\n")[0], `draft: ${ROOT}/.temp/viber/run1/plan-draft.md`);
-    assert.deepEqual(removed, [`${ROOT}/.temp/viber/run1/adr`, `${ROOT}/.temp/viber/run1/plan-draft.md`]);
+    assert.deepEqual(removed, [`${ROOT}/.temp/viber/run1/adr`, `${ROOT}/.temp/viber/run1/plan-draft.md`, `${ROOT}/.temp/viber/run1/phase.md`]);
   });
 
   // A phase directory names no run alone: every change has a P1.
-  it("keys the work directory by the change and its phase, and names the phases file repo-relative", () => {
+  it("keys the work directory by the change and its phase, and names the slice of the phases file in it", () => {
     const lines = paths(`${ROOT}/docs/specs/2026_x/P2-2/intent.md`).stdout.split("\n");
     assert.equal(lines[0], `draft: ${ROOT}/.temp/viber/2026_x-P2-2/plan-draft.md`);
-    assert.equal(lines[4], "phases: docs/specs/2026_x/phases.md");
+    // Changed on purpose: the agents read the slice, never the whole phases file.
+    assert.equal(lines[4], `phases: ${ROOT}/.temp/viber/2026_x-P2-2/phase.md`);
   });
 
   it("refuses a spec of an older version and removes nothing", () => {
@@ -238,7 +239,7 @@ describe("plan.sh head", () => {
   };
 
   it("passes a draft with no tasks yet, naming the record directory only when it holds a decision", () => {
-    assert.deepEqual(head(`# T\n\n${HEAD}`), { lines: ["PASS"], exit: 0, removed: [`${WORK}/adr`] });
+    assert.deepEqual(head(`# T\n\n${HEAD}`), { lines: ["PASS"], exit: 0, removed: [`${WORK}/phase.md`, `${WORK}/adr`] });
     assert.deepEqual(head(`# T\n\n${HEAD}\n## Decisions\n\n- D1: y\n`).lines, ["PASS", `adr: ${WORK}/adr`, "stamp: 20261229080503"]);
   });
 

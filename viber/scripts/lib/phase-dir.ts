@@ -26,6 +26,11 @@
  *             `### P1 - ... (built)` first).
  *   dir     : `P<n>`, or `P<n>-<k>` with the lowest free k >= 2 while `P<n>`
  *             exists.
+ *
+ * A phases file grows with every split and keeps its built phases, so no agent
+ * is handed it whole: phaseSlice cuts out what the current phase needs, for the
+ * plan writer and its reviewer (plan-run.ts) and for the interview
+ * (currentPhase, through spec-paths.sh --phase).
  */
 
 /** The file system as the choice reads it: absolute paths with `/`. */
@@ -117,6 +122,24 @@ function changeOf(dir: string): string {
 /** The number of the first heading of a phases file not marked built; null with none. */
 export const firstUnbuilt = (text: string): number | null => headingsOf(text).find((heading) => !heading.built)?.phase ?? null;
 
+/** The heading of a slice above the titles of the phases behind the current one. */
+export const LATER_HEADING = "## Later phases, titles only";
+
+/** What the current phase needs of a phases file: the shared facts, the first phase not marked built whole, the titles of those behind it. With every phase built: the shared facts alone. */
+export function phaseSlice(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const headings = headingsOf(text);
+  const at = headings.findIndex((heading) => !heading.built);
+  const block = (from: number, to?: number): string => lines.slice(from, to).join("\n").replace(/^\n+|\s+$/g, "");
+  const later = at < 0 ? [] : headings.slice(at + 1);
+  const parts = [
+    block(0, headings[0]?.line),
+    at < 0 ? "" : block(headings[at].line, headings[at + 1]?.line),
+    later.length === 0 ? "" : [LATER_HEADING, "", ...later.map(({ phase, title }) => `- P${phase} - ${title}`)].join("\n"),
+  ];
+  return `${parts.filter((part) => part !== "").join("\n\n")}\n`;
+}
+
 export type NextPhase = { kind: "dir"; change: string; dir: string; phases: string; migrate: string | null } | { kind: "refused"; message: string };
 
 /** The number of the phase of gaps a plan of an earlier version (`Gaps of:`) appends to a phases file holding `text`: the highest heading plus one, 2 with none (`### P1 - ... (built)` written first). */
@@ -159,18 +182,33 @@ export function phaseDirFor(change: string, text: string, fs: PhaseFs): string {
   return phaseDirName(phase, attempt);
 }
 
-/** The directory of the next phase of the change whose previous phase wrote `outcome` (absolute, `/`). */
-export function nextPhaseDir(outcome: string, fs: PhaseFs): NextPhase {
+/** The change whose phase wrote `outcome` (absolute, `/`) and its phases: `read` the text of its phases file, `migrate` the `## Phases` section standing in for a missing one in the old layout; null for no readable outcome of a change. */
+function changeAt(outcome: string, fs: PhaseFs): { old: boolean; change: string; phases: string; read: string | null; migrate: string | null } | null {
   const parts = outcome.split("/");
   const old = parts.length >= 2 && phaseDirOf(parts[parts.length - 2]) === null && CHANGE_RE.test(parts[parts.length - 2]);
   const change = parts.slice(0, old ? -1 : -2).join("/");
   const outcomeText = fs.readText(outcome);
-  if ((!old && (parts.length < 3 || phaseDirOf(parts[parts.length - 2]) === null)) || outcomeText === null) return { kind: "refused", message: `cannot read the outcome: ${outcome}` };
-  const open = old && fs.exists(`${change}/work`) ? outcome : openRun(change, fs);
-  if (open !== null) return { kind: "refused", message: `the run is still open: ${open}` };
+  if ((!old && (parts.length < 3 || phaseDirOf(parts[parts.length - 2]) === null)) || outcomeText === null) return null;
   const phases = `${change}/phases.md`;
   const read = fs.readText(phases);
-  const migrate = read === null && old ? oldPhases(outcomeText) : null;
+  return { old, change, phases, read, migrate: read === null && old ? oldPhases(outcomeText) : null };
+}
+
+/** The slice of the phase to interview next in the change whose previous phase wrote `outcome` (absolute, `/`): `text` null when none is left. A run still open does not refuse it. */
+export function currentPhase(outcome: string, fs: PhaseFs): { text: string | null } | { message: string } {
+  const found = changeAt(outcome, fs);
+  if (found === null) return { message: `cannot read the outcome: ${outcome}` };
+  const text = found.read ?? found.migrate ?? "";
+  return { text: firstUnbuilt(text) === null ? null : phaseSlice(text) };
+}
+
+/** The directory of the next phase of the change whose previous phase wrote `outcome` (absolute, `/`). */
+export function nextPhaseDir(outcome: string, fs: PhaseFs): NextPhase {
+  const found = changeAt(outcome, fs);
+  if (found === null) return { kind: "refused", message: `cannot read the outcome: ${outcome}` };
+  const { old, change, phases, read, migrate } = found;
+  const open = old && fs.exists(`${change}/work`) ? outcome : openRun(change, fs);
+  if (open !== null) return { kind: "refused", message: `the run is still open: ${open}` };
   const dir = phaseDirFor(change, read ?? migrate ?? "", fs);
   return { kind: "dir", change, dir, phases, migrate };
 }

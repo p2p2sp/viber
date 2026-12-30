@@ -64,6 +64,7 @@ export interface Drive {
   codeMap: string;
   testsMap: string;
   review: string;
+  /** The slice of the phases file the agents read; absent on disk for a change with none. */
   phases: string;
   /** The plan file of plan mode; null before it. */
   plan: string | null;
@@ -331,6 +332,7 @@ function review(ctx: Ctx, changed: string): void {
     `plan: ${state.plan}`,
     `intent: ${ctx.intent}`,
     `code-map: ${state.codeMap}`,
+    ...(ctx.ports.fs.readText(state.phases) === null ? [] : [`phases: ${state.phases}`]),
     `report: ${ctx.dir}/plan-review.md`,
     ...(state.reviews === 0 ? [] : [`changed: ${changed}`]),
     ...under("answers", state.answers),

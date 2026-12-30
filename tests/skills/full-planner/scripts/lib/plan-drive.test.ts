@@ -70,7 +70,7 @@ function planning(issue?: string) {
 describe("a plan with nothing to ask", () => {
   it("goes writer, maps, writer, plan mode, landing, review, exit", () => {
     const run = planning("#7");
-    assert.match(run.out(), new RegExp(`^DISPATCH: viber:plan-writer \\| id: writer\\.1\\nprompts: ${DIR}/prompts/writer\\.1\\.md\\nintent: ${INTENT}\\nphases: docs/specs/change/phases\\.md\\ntemplate: .*/full-planner/references/plan-template\\.md\\ndraft: ${DRAFT}\\n$`));
+    assert.match(run.out(), new RegExp(`^DISPATCH: viber:plan-writer \\| id: writer\\.1\\nprompts: ${DIR}/prompts/writer\\.1\\.md\\nintent: ${INTENT}\\nphases: ${DIR}/phase\\.md\\ntemplate: .*/full-planner/references/plan-template\\.md\\ndraft: ${DRAFT}\\n$`));
     assert.match(run.writer(HEAD), /^DISPATCH: viber:plan-mapper \| id: code-map\.2\ndraft: .*\nlens: .*lens-code\.md\nmap: .*map-code\.md\n\nDISPATCH: viber:plan-mapper \| id: tests-map\.3\n/);
     assert.match(run.maps(), new RegExp(`^DISPATCH: viber:plan-writer[^]*code-map: ${CODE}\\ntests-map: ${TESTS}\\n$`));
     assert.match(run.writer(HEAD + TASKS), /^PLAN MODE \| id: plan-mode\.\d+\n$/);
@@ -267,10 +267,14 @@ describe("a map past its limit", () => {
     run.writer(TWO);
     run.maps(BIG);
     assert.match(run.next(run.idOf("ask"), "Split the plan"), /viber:plan-writer[^]*\nsplit:\nOVER: [^]*\nBUDGET: [^]*\nSIZE: R1 /);
-    run.files.set(`${CHANGE}/phases.md`, "### P1 - a\n\n- x\n\n### P2 - b\n\n- y\n");
+    run.files.set(`${DIR}/phase.md`, "### P1 - a\n\n- x\n\n### P2 - b\n\n- y\n");
     const out = run.writer(HEAD);
     assert.match(out, /^SAY\nPlanned now: P1 - a\. Waiting in the phases file: P2 - b\.\n\nRECORD\nThe plan is split: phase "P2 - b" holds what was put off\.\n\nDISPATCH: viber:plan-writer[^]*code-map: /);
     assert.doesNotMatch(run.files.get(CODE) ?? "", /R2/);
+    assert.equal(run.files.get(`${CHANGE}/phases.md`), "### P1 - a\n\n- x\n\n### P2 - b\n\n- y\n");
+    assert.equal(run.files.get(`${DIR}/phase.md`), "### P1 - a\n\n- x\n\n## Later phases, titles only\n\n- P2 - b\n");
+    run.writer(HEAD + TASKS);
+    assert.match(run.next(run.idOf("plan-mode"), PLAN), new RegExp(`viber:full-plan-reviewer[^]*\\nphases: ${DIR}/phase\\.md\\n`));
   });
 
   it("a writer replacing one that took no fix of the split is handed the lines of the split again", () => {

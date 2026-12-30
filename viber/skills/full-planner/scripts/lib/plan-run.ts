@@ -10,7 +10,7 @@ import { blockers, isIntegration, modelOf, orderOf, wavesOf } from "./plan-order
 import { parsePlan, specIds, specPlaces, type Plan, type Section, type Task } from "./plan-parse.ts";
 import { heaviest, sizeLines, splitDraft, type Heaviest } from "./plan-split.ts";
 import type { Clock, Fs, Tree } from "./ports.ts";
-import { phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
+import { phaseDirOf, phaseSlice } from "../../../../scripts/lib/phase-dir.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
 
 // A map is an index the writer reads whole: past these it fills the context it was meant to spare.
@@ -84,6 +84,17 @@ function phasesBeforeOf(intent: string, root: string): string {
 
 /** Where the phases file of a change stands: `phases.md` beside the phase directory holding the file. */
 const phasesBeside = (file: string): string => `${file.split("/").slice(0, -2).join("/")}/phases.md`;
+
+/** What the writer and the reviewer read of that file: its slice of the current phase (phaseSlice). */
+const sliceOf = (intent: string, root: string): string => `${workDir(intent, root)}/phase.md`;
+
+/** Cuts the slice anew, removes it for a change with no phases file; the refusal when it cannot be written, else null. */
+function cutSlice(intent: string, root: string, fs: Fs): Result | null {
+  const [slice, phases] = [sliceOf(intent, root), fs.readText(phasesBeside(intent))];
+  if (phases === null) fs.remove(slice);
+  else if (!fs.writeText(slice, phaseSlice(phases))) return refuse(`plan.sh: cannot write ${slice}`);
+  return null;
+}
 
 /** A path relative to the root, as a committed line names it; as given outside the root. */
 const inRoot = (path: string, root: string): string => relativeTo(root, path) ?? path;
@@ -195,8 +206,10 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     if (command === "paths") {
       ports.fs.remove(`${dir}/adr`);
       ports.fs.remove(`${dir}/plan-draft.md`);
+      const failed = cutSlice(args[0], root, ports.fs);
+      if (failed !== null) return failed;
     }
-    return ok([...(command === "at" ? [`intent: ${args[0]}`] : []), `draft: ${dir}/plan-draft.md`, `code-map: ${dir}/map-code.md`, `tests-map: ${dir}/map-tests.md`, `review: ${dir}/plan-review.md`, `phases: ${inRoot(phasesBeside(args[0]), root)}`]);
+    return ok([...(command === "at" ? [`intent: ${args[0]}`] : []), `draft: ${dir}/plan-draft.md`, `code-map: ${dir}/map-code.md`, `tests-map: ${dir}/map-tests.md`, `review: ${dir}/plan-review.md`, `phases: ${sliceOf(args[0], root)}`]);
   }
 
   if (command === "head" && args.length === 2) {
@@ -205,6 +218,9 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     if (ports.fs.readText(args[1]) === null) return refuse(`plan.sh: cannot read ${args[1]}`);
     const root = ports.tree.root(cwd);
     const phases = ports.fs.readText(phasesBeside(args[1]));
+    // A split or a corrected heading changed the file since the slice was cut.
+    const failed = cutSlice(args[1], root, ports.fs);
+    if (failed !== null) return failed;
     const head = checkHead(parsePlan(text));
     const lines = [...head.open, ...head.fix, ...(phases === null ? [] : phasesFix(phases, inRoot(phasesBeside(args[1]), root)))];
     if (lines.length > 0) return ok(lines, 1);
@@ -228,7 +244,7 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
   if (command === "sizes" && args.length === 3) {
     const [code, draft, intent] = args.map((path) => ports.fs.readText(path));
     if (code === null || draft === null || intent === null) return refuse(`plan.sh: cannot read ${args.find((_, index) => [code, draft, intent][index] === null)}`);
-    // The draft and the phases file before the writer splits it: `split` holds the phases file to that copy.
+    // The draft and the phases file before the writer splits it: `split` writes the new phase into that copy, so a second call writes the same.
     const root = ports.tree.root(cwd);
     const saved = beforeOf(args[2], root);
     if (!ports.fs.writeText(saved, draft)) return refuse(`plan.sh: cannot write ${saved}`);
@@ -236,6 +252,8 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     const phases = ports.fs.readText(phasesBeside(args[2]));
     if (phases === null) ports.fs.remove(savedPhases);
     else if (!ports.fs.writeText(savedPhases, phases)) return refuse(`plan.sh: cannot write ${savedPhases}`);
+    const failed = cutSlice(args[2], root, ports.fs);
+    if (failed !== null) return failed;
     const lines = sizeLines(code, ports.tree.files(root), MAX_CODE_MAP, MAX_READ, MAX_MAP_FILES);
     return lines.length === 0 ? { stdout: "", stderr: "", exit: 0 } : ok(lines);
   }
@@ -245,13 +263,15 @@ export function runPlan(argv: string[], rawCwd: string, ports: Ports): Result {
     if (draft === null || intent === null || code === null || tests === null) return refuse(`plan.sh: cannot read ${args.find((_, index) => [draft, intent, code, tests][index] === null)}`);
     const root = ports.tree.root(cwd);
     if (ports.fs.readText(beforeOf(args[1], root)) === null) return refuse(`plan.sh: no draft saved by 'plan.sh sizes' for ${args[1]}: run it before the split`);
-    const phasesPath = phasesBeside(args[1]);
-    const phases = ports.fs.readText(phasesPath);
-    if (phases === null) return ok([`FIX: cannot read the phases file ${phasesPath}: write the phases there, the R's taken out of Requirements in a new phase`], 1);
-    const split = splitDraft(draft, code, phases, ports.fs.readText(phasesBeforeOf(args[1], root)));
+    const slicePath = sliceOf(args[1], root);
+    const slice = ports.fs.readText(slicePath);
+    if (slice === null) return ok([`FIX: cannot read the phases file ${slicePath}: write the phases there, the R's taken out of Requirements in a new phase`], 1);
+    const split = splitDraft(draft, code, slice, ports.fs.readText(phasesBeforeOf(args[1], root)));
     if ("fix" in split) return ok(split.fix, 1);
     if (split.draft !== draft && !ports.fs.writeText(args[0], split.draft)) return refuse(`plan.sh: cannot write ${args[0]}`);
     if (split.map !== code && !ports.fs.writeText(args[2], split.map)) return refuse(`plan.sh: cannot write ${args[2]}`);
+    const phasesPath = phasesBeside(args[1]);
+    if (split.phases !== ports.fs.readText(phasesPath) && !ports.fs.writeText(phasesPath, split.phases)) return refuse(`plan.sh: cannot write ${phasesPath}`);
     const over = overLines(split.map, tests, ports.tree.files(root));
     const held = over.filter((line) => !line.lone);
     if (held.length > 0) return ok(over.map((line) => `OVER: ${line.text}`), 1);

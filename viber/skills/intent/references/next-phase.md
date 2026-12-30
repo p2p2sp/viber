@@ -1,9 +1,9 @@
 # Next phase
 
-Read the `outcome.md` before the first round. Its `Phases: <path>` line names the change's phases file (`phases.md` of the change), a split already settled: read that file too. No such line: the file is `phases.md` in the directory above the outcome's `P<n>` directory; for an outcome in no `P<n>` directory (the old layout) the `phases.md` beside it, else its own `## Phases` section.
+Read the `outcome.md` before the first round, then run `<spec-paths.sh> --phase "<outcome path>"`. It prints what this phase needs of the change's phases file, a split already settled: the shared facts, the current phase `### P<n> - <title>` and the titles of the later ones. Never read the phases file (`phases.md`) itself, it holds every built phase too: Grep it for one term when a line relies on an earlier phase.
 
-- The current phase is the first `### P<n> - <title>` heading of the phases file without ` (built)`. None left, or no phases file: say every phase is built and stop, whatever the outcome notes.
-- Its lines and the shared facts of the phases file are settled: never ask them again. Ask only what they leave open, and what the built phases changed in the code (have `Explore` check each fact a line relies on) that a line no longer fits.
+- `NO PHASE LEFT`: say every phase is built and stop, whatever the outcome notes.
+- The lines of the current phase and the shared facts are settled: never ask them again. Ask only what they leave open, and what the built phases changed in the code (have `Explore` check each fact a line relies on) that a line no longer fits.
 - The current phase has no lines (an unfinished build of a change never split): the `intent.md` beside the outcome (`understanding.md` in an older one) holds what is settled. Read it and take it as the phase's lines.
 - Never propose a new split. The understanding states the current phase only, its settled lines included, and names the outcome path; never list the other phases or the shared facts. Nothing is copied: the plan names the phases file by a `Phases:` line.
 - The phase `Fix what the builds left unresolved`: each line `- <kind> | <detail> | from <P dir>` is a problem a build left, settled as work to do. Read its full text in `<P dir>/outcome.md` of the change (the change's own `outcome.md` when `<P dir>` is no `P<n>` directory), ask only what needs a decision, and state each problem in the understanding with what its fix needs from that text.

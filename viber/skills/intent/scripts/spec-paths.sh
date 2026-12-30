@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # spec-paths.sh <slug> [--split] [<mockup>]
 # spec-paths.sh --next <outcome> [<mockup>]
+# spec-paths.sh --phase <outcome>
 #
 # Names the files of one phase of a change. Creates nothing but, when <mockup>
 # is given, its copy as the one mockup of the change, beside the phase
@@ -15,6 +16,11 @@
 #              outcome of the old layout (`<stamp>_<slug>/outcome.md`): that
 #              directory is the change, its `## Phases` section written to
 #              its missing phases.md.
+#   --phase  : names no file, writes nothing: prints what the next phase of that
+#              change needs of its phases file, which holds every built phase
+#              too: the shared facts, the first phase without ` (built)`, the
+#              titles of those behind it; `NO PHASE LEFT` with none. A run
+#              still open does not refuse it.
 #   reads  : <root>/.claude/viber.yml, `build.specifications`, a direct
 #            child of `build:`: the directory under docs/ holding the changes.
 #            No file, no key, or a value that is empty, `.`, `..` or holds a
@@ -36,18 +42,23 @@
 #            `spec-paths.sh: cannot read the outcome: <outcome>`.
 #   exit  : 0 ok, 1 the copy failed or --next refused, 2 bad usage or an
 #           unreadable <mockup>
-# Dependencies: bash 3.2+, date, awk, mkdir, cp, node 22.18+ (--next); git when
+# Dependencies: bash 3.2+, date, awk, mkdir, cp, node 22.18+ (--next, --phase); git when
 # the working directory is a repository.
 
 set -u
 
 usage() {
-  echo "usage: spec-paths.sh <slug> [--split] [<mockup>] | spec-paths.sh --next <outcome> [<mockup>]   (slug: lowercase words and digits joined by single hyphens)" >&2
+  echo "usage: spec-paths.sh <slug> [--split] [<mockup>] | spec-paths.sh --next <outcome> [<mockup>] | spec-paths.sh --phase <outcome>   (slug: lowercase words and digits joined by single hyphens)" >&2
   exit 2
 }
 
 slug_re='^[a-z0-9]+(-[a-z0-9]+)*$'
 next="" split=""
+if [ "${1:-}" = "--phase" ]; then
+  [ $# -eq 2 ] && [ -n "$2" ] || usage
+  node "${0%[/\\]*}/phase-dir.ts" --phase "$2"
+  exit $?
+fi
 if [ "${1:-}" = "--next" ]; then
   [ $# -ge 2 ] && [ -n "$2" ] || usage
   next="$2"

@@ -32,8 +32,9 @@
  *            untracked, ignored left out), for `check` and
  *            `land` the names in <work>/adr, for `head`, `land`, `sizes` and
  *            `split` the phases file of the change (`phases.md` beside the
- *            phase directory of <intent>), for `split`
- *            <work>/split-before.md and <work>/split-before-phases.md,
+ *            phase directory of <intent>; `paths` too), for `split`
+ *            <work>/split-before.md, <work>/split-before-phases.md and
+ *            <work>/phase.md,
  *            <work> being <root>/.temp/viber/<change>-<P dir> for an <intent>
  *            in a phase directory (`<change>/P<n>[-<k>]/intent.md`), else
  *            <root>/.temp/viber/<the name of its directory>.
@@ -41,7 +42,12 @@
  *            <work>/split-before.md, a copy of <draft>, and
  *            <work>/split-before-phases.md, a copy of the phases file of the
  *            change (removed when it has none); `split`
- *            <draft> and <code map>, in place, never the phases file; `paths` removes
+ *            <draft> and <code map>, in place, and the phases file of the
+ *            change; `paths`, `head` and `sizes` <work>/phase.md, the slice of
+ *            that file (phaseSlice of scripts/lib/phase-dir.ts of the plugin:
+ *            the shared facts, the current phase, the titles behind it), the
+ *            only part of it an agent is handed, removed when the change has
+ *            no phases file; `paths` removes
  *            <work>/adr and <work>/plan-draft.md, `head` on `PASS`
  *            <work>/adr; `drop` removes the named
  *            files of <adr dir>.
@@ -96,9 +102,8 @@
  *             lines again.
  *     at    : `intent: <intent>`, then the lines of `paths`, nothing removed.
  *     paths : `draft:`, `code-map:`, `tests-map:`, `review:`, each an absolute
- *             path under <work>/, then `phases: <path>`: `phases.md` of the
- *             change, there or not, relative to the work tree root. Creates
- *             nothing; removes <work>/adr and the draft, void once the phase
+ *             path under <work>/, then `phases: <work>/phase.md`, the
+ *             slice, there or not. Creates nothing but the slice; removes <work>/adr and the draft, void once the phase
  *             is planned anew: call it once per run, never after a rework of
  *             the requirements, which the draft holds. An <intent> not named
  *             `intent.md`: refused, exit 2.
@@ -158,14 +163,18 @@
  *             the sum of the sizes over the entries of the map, rounded down,
  *             never under the limit. Nothing on a map naming no R. Saves
  *             <draft> and the phases file of the change as they are, before
- *             the writer splits the draft, for `split`.
+ *             the writer splits the draft, for `split`, and cuts the slice anew.
  *             The ids of an entry are its last field that is nothing but
  *             `R<n>` and `R<n>.<k>` ids, separated by blanks or commas; a
  *             sub-item counts for its R, here and in `split`.
  *     split : makes whole a draft from which the plan writer moved R's into a
- *             later phase of the phases file of the change
- *             (`### P<n> - <title>` headings outside code blocks, the shared
- *             facts above the first). The R and D items still declared
+ *             new phase of the slice <work>/phase.md, right below the current
+ *             one (`### P<n> - <title>` headings outside code blocks, the shared
+ *             facts above the first). Both phases take the place of the
+ *             current one in the phases file saved by `sizes` (behind its
+ *             last phase when all are built; the slice is the file when there
+ *             was none), numbered here, the phases behind numbered on, no
+ *             other line changed. The R and D items still declared
  *             are numbered from 1 in their order, every `R<n>`/`D<n>` above
  *             the tasks following (of a `## Code` line only
  *             those of its ids field, of a code block none). `## Tasks` and all below it are
@@ -176,16 +185,11 @@
  *             line per phase after it, then one `WHOLE: <the text of that OVER: line>` line
  *             per limit the cut maps are still past that one kept R breaks
  *             alone; or, past any other limit, the `OVER:` lines of `maps`,
- *             both files written all the same. Or `FIX:`
+ *             the files written all the same. Or `FIX:`
  *             lines, nothing written: a bare number behind an id (`R2-4`, `R2 to
- *             4`) may end a range whose ids change, the change has no readable phases file, Requirements holds no R item, an id is
- *             declared twice, the phases file holds no phase after the current
- *             one, the phases file lost or changed what it held when `sizes`
- *             saved it (its shared facts, a phase other than the
- *             current one, a phase behind it only renumbered; one new
- *             unbuilt phase right after the current one, which stays
- *             unbuilt; nothing held with no saved phases file or one with no
- *             unbuilt phase), or `line <n>` of the draft names an id that went
+ *             4`) may end a range whose ids change, the slice is missing, Requirements holds no R item, an id is
+ *             declared twice, the slice holds other than two phases, a
+ *             code block never closed or shared facts that changed, or `line <n>` of the draft names an id that went
  *             (an R the map still names or below the highest declared, a D
  *             below the highest declared). No saved draft: refused, exit 2.
  *             A second call changes nothing.
