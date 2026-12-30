@@ -369,6 +369,7 @@ if [ -n "$target" ]; then
   if [ "$target" = "$default" ]; then closes=yes; else closes=no; fi
 fi
 
+# Free text goes through printf: the echo of sh rewrites a backslash in it.
 echo "STATUS=ready"
 echo "REPO=$repo"
 echo "BRANCH=$branch"
@@ -382,17 +383,17 @@ printf '%s\n' "$issues" | while IFS= read -r n; do
 done
 if [ "$issue_count" -ge 2 ]; then
   printf '%s' "$issue_titles" | while IFS= read -r t; do
-    echo "ISSUE_TITLE=$t"
+    printf '%s\n' "ISSUE_TITLE=$t"
   done
 else
-  echo "ISSUE_TITLE=$issue_title"
+  printf '%s\n' "ISSUE_TITLE=$issue_title"
 fi
 echo "TEMPLATE=$template"
 printf '%s\n' "$commits" | while IFS= read -r c; do
   [ -n "$c" ] || continue
-  echo "COMMIT=$c"
+  printf '%s\n' "COMMIT=$c"
 done
-echo "TITLE=$title"
+printf '%s\n' "TITLE=$title"
 if [ "$closes" = yes ]; then footer_word=Closes; else footer_word=Refs; fi
 printf '%s\n' "$issues" | while IFS= read -r n; do
   [ -n "$n" ] || continue

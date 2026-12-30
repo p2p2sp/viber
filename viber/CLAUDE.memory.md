@@ -1,7 +1,7 @@
 # Memory and rules: change together
 
 - Memory brief lines, `back:` lines, script lines, answer words, note and moved-file labels, `STATUS: DONE`: header of `memory.ts`, `memory-run.ts`, memory skill, `memory-editor`, `references/memory-root.md`.
-- Rules brief lines `room:`, `take off:`, `no paths:`, line `OVER:`, `checks: on`, note lines `check:`, `checkable:`, `linter:`, `text:`, `cut:` and the cut file lines `rule:`, `check:`, `covered:`, `STATUS: DONE`: header of `rules.ts`, `rules-run.ts`, rules skill, `rules-editor`.
+- Rules brief lines `name:`, `other:`, `room:`, `take off:`, `no paths:`, line `OVER:`, `checks: on`, note lines `check:`, `checkable:`, `linter:`, `text:`, `cut:` and the cut file lines `rule:`, `check:`, `covered:`, `STATUS: DONE`: header of `rules.ts`, `rules-run.ts`, rules skill, `rules-editor`.
 - Check brief lines `root:`, `runner:`, `candidate:`, `no rule file:`, `note:`, prompt lines `request:`, `red:`, note lines `added:`, `corrected:`, `removed:`, `refused:`, `linter:`, `covers:`, `rule file:`, lines `REFUSED:`, `BACK:`, `CUT:`, `STATUS: DONE`: header of `rules.ts`, `rules-run.ts`, rules skill, `check-writer`.
 - The rule file of a check, `.claude/rules/viber/check-<id>.md` (`paths:` equal to `files`, one line of at most 150 bytes, no reason), and its mismatch line `check <id> fails: <what>`: `mismatches`, `ORDER_LIMIT` (`scripts/lib/checks.ts`), `check-pairs.ts`, `check-writer`, `task-coder`, `simple-coder`, header of `rules.ts`, README.
 - The contract of a check: `Check` in the setup template `run.test.mts`, `check-writer`.

@@ -52,7 +52,7 @@ Since `8b21d022` every task review with a `Critical` finding leaves one line in 
 Read it with:
 
 ```
-grep -h "Critical by kind" docs/specs/*/outcome.md
+grep -rh --include=outcome.md "Critical by kind" docs/specs
 ```
 
 Sum the counts per kind over all builds. Count the reviewed tasks too (every task but `TDD: none (no-runtime)`), to see how many reviews found nothing.

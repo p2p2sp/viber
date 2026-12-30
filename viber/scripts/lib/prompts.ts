@@ -1,10 +1,10 @@
 /*
- * orders.ts - the orders of one dispatch: the parts of an agent's instructions
- * that hold for it, put together in one file its prompt names on `orders:`. The
+ * prompts.ts - the prompts of one dispatch: the parts of an agent's instructions
+ * that hold for it, put together in one file its prompt names on `prompts:`. The
  * agent's own prompt keeps what holds on every dispatch, so no agent reads a
  * rule of a mode it is not in, nor decides which mode that is.
  *
- * The parts are markdown files of the plugin, orders/<agent>/<part>.md, and the
+ * The parts are markdown files of the plugin, prompts/<agent>/<part>.md, and the
  * references of the plugin an agent would else open one by one. `{{plugin}}`
  * in a part is the plugin's directory.
  */
@@ -15,8 +15,8 @@ import { RUNNER } from "./checks.ts";
 
 export const PLUGIN = fileURLToPath(new URL("../..", import.meta.url)).replaceAll("\\", "/").replace(/\/$/, "");
 
-/** What the orders read of the run and where they are written. */
-export interface OrdersPort {
+/** What the prompts read of the run and where they are written. */
+export interface PromptsPort {
   readText(path: string): string | null;
   writeText(path: string, text: string): boolean;
   exists(path: string): boolean;
@@ -27,7 +27,7 @@ type Labels = Map<string, string>;
 const TESTING = "references/testing-strategy.md";
 const INTEGRATION = "references/integration-tests.md";
 const TEST_RUN = "references/test-run.md";
-const own = (agent: string, ...names: string[]): string[] => names.map((name) => `orders/${agent}/${name}.md`);
+const own = (agent: string, ...names: string[]): string[] => names.map((name) => `prompts/${agent}/${name}.md`);
 const shared = (...names: string[]): string[] => own("shared", ...names);
 const when = (holds: boolean, ...parts: string[]): string[] => (holds ? parts : []);
 
@@ -54,7 +54,7 @@ function traits(task: string): { proving: boolean; tested: boolean; integration:
   };
 }
 
-function taskCoder(labels: Labels, port: OrdersPort, checks: boolean): string[] {
+function taskCoder(labels: Labels, port: PromptsPort, checks: boolean): string[] {
   const mine = (...names: string[]): string[] => own("task-coder", ...names);
   const fixing = labels.has("fix");
   const judging = labels.has("judge");
@@ -80,7 +80,7 @@ function taskCoder(labels: Labels, port: OrdersPort, checks: boolean): string[] 
   ];
 }
 
-function simpleCoder(labels: Labels, port: OrdersPort, checks: boolean): string[] {
+function simpleCoder(labels: Labels, port: PromptsPort, checks: boolean): string[] {
   const mine = (...names: string[]): string[] => own("simple-coder", ...names);
   const final = labels.has("before");
   const reported = labels.has("report");
@@ -103,7 +103,7 @@ function simpleCoder(labels: Labels, port: OrdersPort, checks: boolean): string[
   ];
 }
 
-function taskReviewer(labels: Labels, port: OrdersPort): string[] {
+function taskReviewer(labels: Labels, port: PromptsPort): string[] {
   const mine = (...names: string[]): string[] => own("task-reviewer", ...names);
   const { proving, tested, integration, writesIntegration, interfaces, mockup, ui } = traits(port.readText(labels.get("task") ?? "") ?? "");
   const [judged, how] = labels.has("ran") ? [mine("verify-log"), []] : [mine("verify"), [TEST_RUN]];
@@ -124,7 +124,7 @@ function taskReviewer(labels: Labels, port: OrdersPort): string[] {
   ];
 }
 
-function checkWriter(labels: Labels, port: OrdersPort): string[] {
+function checkWriter(labels: Labels, port: PromptsPort): string[] {
   const mine = (...names: string[]): string[] => own("check-writer", ...names);
   const brief = port.readText(labels.get("brief") ?? "") ?? "";
   const holds = (label: string): boolean => new RegExp(`^${label}:`, "m").test(brief);
@@ -155,8 +155,8 @@ function planWriter(labels: Labels): string[] {
   return [...step, ...rounds.flatMap((label) => mine(label))];
 }
 
-/** The parts of the orders of a dispatch, as plugin-relative paths; none for an agent whose prompt is whole. */
-export function partsOf(agent: string, lines: string[], port: OrdersPort, checks: boolean): string[] {
+/** The parts of the prompts of a dispatch, as plugin-relative paths; none for an agent whose prompt is whole. */
+export function partsOf(agent: string, lines: string[], port: PromptsPort, checks: boolean): string[] {
   const labels: Labels = new Map(lines.flatMap((line): [string, string][] => {
     const label = /^([a-z][a-z -]*):[ \t]*(.*)$/.exec(line);
     return label === null ? [] : [[label[1], label[2]]];
@@ -186,12 +186,12 @@ export function partsOf(agent: string, lines: string[], port: OrdersPort, checks
 const partText = (part: string): string => readFileSync(`${PLUGIN}/${part}`, "utf8").replaceAll("{{plugin}}", PLUGIN).trim();
 
 /**
- * The body lines of a dispatch with its `orders:` line first, the file written to `file`; the lines as they are for an
- * agent with no orders. `root` is the host project's: with the runner of the checks installed there, the rules on checks hold.
+ * The body lines of a dispatch with its `prompts:` line first, the file written to `file`; the lines as they are for an
+ * agent with no prompts. `root` is the host project's: with the runner of the checks installed there, the rules on checks hold.
  */
-export function withOrders(agent: string, lines: string[], file: string, root: string, port: OrdersPort): string[] {
+export function withPrompts(agent: string, lines: string[], file: string, root: string, port: PromptsPort): string[] {
   const parts = partsOf(agent, lines, port, port.exists(`${root}/${RUNNER}`));
   if (parts.length === 0) return lines;
   if (!port.writeText(file, `${parts.map(partText).join("\n\n")}\n`)) throw new Error(`cannot write ${file}`);
-  return [`orders: ${file}`, ...lines];
+  return [`prompts: ${file}`, ...lines];
 }

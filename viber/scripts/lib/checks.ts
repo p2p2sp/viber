@@ -21,6 +21,8 @@ import type { Git } from "../../skills/spec-implementor/scripts/lib/ports.ts";
 /** Repo-relative, as every path here. */
 export const CHECKS_DIR = ".claude/checks";
 export const RUNNER = `${CHECKS_DIR}/run.test.mts`;
+/** Holds the files of the checks alone, apart from the runner and the register. */
+const DEFS_DIR = `${CHECKS_DIR}/defs`;
 
 const RULES = ".claude/rules/viber";
 
@@ -82,9 +84,9 @@ export function headText(root: string, path: string): string | null {
   return done.status === 0 ? done.stdout : null;
 }
 
-/** The ids of the checks of the host project, sorted. */
+/** The ids of the checks of the host project, sorted; none before the first check creates their directory. */
 export const checkIds = (root: string): string[] =>
-  fs.readdirSync(`${root}/${CHECKS_DIR}`).filter((name) => name.endsWith(".mts") && `${CHECKS_DIR}/${name}` !== RUNNER).sort().map((name) => name.slice(0, -".mts".length));
+  (fs.existsSync(`${root}/${DEFS_DIR}`) ? fs.readdirSync(`${root}/${DEFS_DIR}`) : []).filter((name) => name.endsWith(".mts")).sort().map((name) => name.slice(0, -".mts".length));
 
 /** What the file of a check exports by default; rejects when the file does not load. */
 export const importCheck = async (root: string, id: string): Promise<unknown> => (await import(pathToFileURL(`${root}/${checkFile(id)}`).href)).default;
@@ -207,10 +209,10 @@ export function restoreChecks(root: string, from: string, only?: string): string
 // A constant, not configurable: the bytes of the one line of a check's rule file.
 const ORDER_LIMIT = 150;
 
-/** The id of the check a path belongs to, its own file or its rule file; null for any other path and the runner. */
+/** The id of the check a path belongs to, its own file or its rule file; null for any other path. */
 export function checkIdOf(path: string): string | null {
-  const id = isCheckRule(path) ? path.slice(`${RULES}/check-`.length, -".md".length) : (/^\.claude\/checks\/([^/]+)\.mts$/.exec(path)?.[1] ?? null);
-  return id === null || checkFile(id) === RUNNER ? null : id;
+  if (isCheckRule(path)) return path.slice(`${RULES}/check-`.length, -".md".length);
+  return /^\.claude\/checks\/defs\/([^/]+)\.mts$/.exec(path)?.[1] ?? null;
 }
 
 // Written to a pipe of its own: a check may print to stdout as it loads.
@@ -248,7 +250,7 @@ const globsIn = (rule: string): string => JSON.stringify([...new Set(pathsOf(rul
  * not one line of at most 150 bytes. A check that is gone with its rule file is no mismatch.
  */
 export function mismatches(root: string, ids: string[]): string[] {
-  const asked = [...new Set(ids)].filter((id) => checkFile(id) !== RUNNER).sort();
+  const asked = [...new Set(ids)].sort();
   const standing = asked.filter((id) => fs.existsSync(`${root}/${checkFile(id)}`));
   const files = filesOf(root, standing);
   return asked.flatMap((id) => {
@@ -318,7 +320,10 @@ export interface Ruling {
 }
 
 /** The file of a check. */
-export const checkFile = (id: string): string => `${CHECKS_DIR}/${id}.mts`;
+export const checkFile = (id: string): string => `${DEFS_DIR}/${id}.mts`;
+
+/** The file of a check in the copy saveChecks made at `copy`. */
+export const keptCheckFile = (copy: string, id: string): string => `${copy}/${checkFile(id).slice(CHECKS_DIR.length + 1)}`;
 
 // The id as a coder may write it: bare, quoted, as the path of its file or as the test name `check <id> in <path>`.
 const OUTDATED = /^\s*(?:-\s*)?OUTDATED\s*\|\s*[`'"]?(?:check\s+)?(?:[^\s|]*[\\/])?(\w[\w.-]*?)(?:\.mts)?[`'"]?(?:\s+in\s[^|]*)?\s*\|\s*(.*\S)/;

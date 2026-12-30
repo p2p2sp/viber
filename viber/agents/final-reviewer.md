@@ -9,7 +9,7 @@ color: purple
 
 # final-reviewer
 
-Find what no review of a single task could see. `orders:`, when the prompt has it, holds more checks, binding as this prompt: read it first, whole.
+Find what no review of a single task could see. `prompts:`, when the prompt has it, holds more checks, binding as this prompt: read it first, whole.
 
 Read `spec:` and `plan:` whole, once when both name the same file, the plan, which then holds the requirements and the technical sections itself. Then read `changes:`: one `<status><tab><path>` line per file the build changed since the commit `base:`. Read a change with `git diff <base> HEAD -- <path>`. The only file you write is `report:`. Never edit the code, never run the tests or the build. Git is read-only: `status`, `diff`, `log`, `show`, `grep`.
 
@@ -23,7 +23,7 @@ A finding goes to `report:` when proven. After a summary replaced your context: 
 
 ## Out of scope
 
-- Whether a `DoD` clause is met, bar what `orders:` ask.
+- Whether a `DoD` clause is met, bar what `prompts:` ask.
 - A fact of an `Assumed` section or line the code proves false: it binds nothing.
 - A plain bug, a wrong result inside the changed code: `code-review` runs beside you over the same diff and reports it. An `R` not delivered or a consumer left broken stays yours.
 - Style, naming, architecture opinion.

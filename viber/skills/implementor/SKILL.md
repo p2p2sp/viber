@@ -18,7 +18,7 @@ Build what the conversation settled, in this session, through sub-agents: you sp
 
 It is all the sub-agent will know. Carry these lines:
 
-- `orders:` the path `start` printed on its `orders:` line.
+- `prompts:` the path `start` printed on its `prompts:` line.
 - `goal:` the goal of the stage, with the files the conversation named for it.
 - `decisions:` every settled decision that binds it.
 - `assumed:` every fact the understanding lists under `Assumed` that touches it, never among `decisions:`.

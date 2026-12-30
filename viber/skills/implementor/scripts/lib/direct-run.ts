@@ -9,7 +9,7 @@
 
 import { CHECKS_DIR, isGuarded, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { closeRecord, openRecord, recordedPaths, recordFile } from "../../../../scripts/lib/session-record.ts";
-import { withOrders } from "../../../../scripts/lib/orders.ts";
+import { withPrompts } from "../../../../scripts/lib/prompts.ts";
 import { TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, leftLines, pathsOf, repoPath, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
@@ -118,7 +118,7 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
   const stateFile = `${root}/.temp/viber/${session}/direct/state.json`;
   const reviewFile = `${root}/.temp/viber/${session}/direct/code-review.md`;
   const dirty = (): string[] => runDirty(git.dirty(root, ["."]));
-  const coder = (step: string, lines: string[]): string[] => withOrders("viber:simple-coder", lines, `${root}/.temp/viber/${session}/direct/orders/${step}.md`, root, fs);
+  const coder = (step: string, lines: string[]): string[] => withPrompts("viber:simple-coder", lines, `${root}/.temp/viber/${session}/direct/prompts/${step}.md`, root, fs);
   const save = (state: State): boolean => fs.writeText(stateFile, `${JSON.stringify(state, null, 2)}\n`);
   const unsaved = (): Result => refuse(`direct.sh: cannot write ${stateFile}`);
 

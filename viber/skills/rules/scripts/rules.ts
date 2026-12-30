@@ -42,7 +42,8 @@
  *                 file is deleted, or kept when it has uncommitted changes.
  *                 Both modes, no agent.
  *              2. Assignment: every other rule of viber/ goes to the target
- *                 holding the most files its `paths:` match, a tie to the first
+ *                 holding the most files its `paths:` match, a file in nested
+ *                 targets counted for the innermost alone, a tie to the first
  *                 target named; a rule with no `paths:` goes to the first
  *                 target. A rule matching no file of any target is not
  *                 assigned and not touched.
@@ -79,6 +80,13 @@
  *                adopt: <path>              first target only, one per adopted
  *                                           file with no `paths:` (never in an
  *                                           `own:` line of the first target)
+ *                name: <prefix>             only with several targets: what the
+ *                                           name of every file the agent creates
+ *                                           or moves in opens with, `<slug>.`,
+ *                                           different per target, as the agents
+ *                                           write viber/ at the same time
+ *                other: <path>              one per target nested in this one:
+ *                                           its agent covers it
  *                checks: on                 only with the runner
  *                                           .claude/checks/run.test.mts installed
  *                                           and `build.checks` of
@@ -148,8 +156,8 @@
  *                runner: <the runner>
  *                note: <work>/check-note.md   the note file the agent writes
  *              Prints `BRIEF: <work>/check-brief.md`: one check-writer. Then
- *              `ORDERS: <work>/check-orders.md`, here and after the `BRIEF:` of
- *              `turn`: what its prompt names on `orders:` (scripts/lib/orders.ts
+ *              `PROMPTS: <work>/check-prompts.md`, here and after the `BRIEF:` of
+ *              `turn`: what its prompt names on `prompts:` (scripts/lib/prompts.ts
  *              of the plugin), written anew for a `BACK:`.
  *            prove <id>
  *              Run after each return of the check-writer: puts the runner back
@@ -178,7 +186,7 @@
  *              skill sends that agent back with it, and only then does a rule
  *              lose text: a refused or restored check cuts nothing.
  *              First red: prints
- *                BACK: <brief> | red: <log> | orders: <file>
+ *                BACK: <brief> | red: <log> | prompts: <file>
  *              The skill sends the agent back once with it.
  *              Second red: puts every file of .claude/checks/ and the rule file
  *              of every check back to its copy, an added one deleted, any other

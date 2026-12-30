@@ -411,3 +411,21 @@ test("--target with a missing or empty value ends with exit 2 and nothing on std
     removeDir(bin);
   }
 });
+
+test("a backslash in an issue title or a commit subject is printed as it stands", () => {
+  const yaml = group(type("feature", "feature/{issue}-{slug}", "develop"));
+  const title = "Escape \\n in C:\\code";
+  // The substituted gh prints the title with printf, as the real one prints it raw.
+  const { dir, bin } = setup("feature/12-x", yaml, { 12: { state: "OPEN", title } }, "fix \\t and \\c here");
+  try {
+    const gh = fs.readFileSync(`${bin}/gh`, "utf-8");
+    fs.writeFileSync(`${bin}/gh`, gh.replace(`echo '${title}'`, () => `printf '%s\\n' '${title}'`));
+    const lines = facts(dir, bin);
+    assert.ok(lines.includes(`ISSUE_TITLE=${title}`));
+    assert.ok(lines.includes(`TITLE=[12] ${title}`));
+    assert.ok(lines.some((line) => line.startsWith("COMMIT=") && line.endsWith(" fix \\t and \\c here")));
+  } finally {
+    removeDir(dir);
+    removeDir(bin);
+  }
+});

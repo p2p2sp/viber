@@ -9,13 +9,13 @@
 
 ## Prompts
 
-- What a script can decide never stands in a prompt, nor that a script decides it: the script hands the agent the instruction that holds. An agent's rules that hold in one mode only are parts in `orders/<agent>/`, chosen by `scripts/lib/orders.ts` from the labels of the dispatch; its own prompt keeps what always holds.
-- Orders travel by path: the skill copies a dispatch word for word, so text in the body is paid twice.
+- What a script can decide never stands in a prompt, nor that a script decides it: the script hands the agent the instruction that holds. An agent's rules that hold in one mode only are parts in `prompts/<agent>/`, chosen by `scripts/lib/prompts.ts` from the labels of the dispatch; its own prompt keeps what always holds.
+- Prompts travel by path: the skill copies a dispatch word for word, so text in the body is paid twice.
 - A script never runs a command an agent hands it (a test wrapper): it would pass the user's `deny` rules by.
 - A dispatch label or a return line changes in the agent and its skill together.
 - A skill never reads its sub-agents' output: files travel by path, agents return fixed lines (`STATUS:`, `VERDICT:`). One exception, `simple-plan` on `VERDICT: FAIL`: that flow has no writer agent, and in plan mode only the session can edit the plan and knows what the conversation settled.
 - No user decides during a build: an implementor skill never asks, a coder settles what is open and records it, a step that cannot finish is closed by the script.
-- A new agent names `autoCompactWindow`: 500000 for a coder or `plan-reviewer`, 400000 for any other and for `skills/extension/templates/agent.md`.
+- A new agent names `autoCompactWindow`: 500000 for a coder, `e2e-writer` or `plan-reviewer`, 400000 for any other and for `skills/extension/templates/agent.md`.
 - An agent of long work keeps its state in files, written when made, and says what it reads again after a summary.
 - A new prompt that reads code to plan or audit it says a file under a git-ignored directory is no part of it.
 - Skill descriptions and `hooks/content/manifest.md` load into every session: keep them minimal.
@@ -46,13 +46,13 @@
 - `write-record.sh` stays synchronous: with `async: true` a commit may read the record before the last write lands.
 - It keeps the session's record, only while a build holds it open, and beside it one per `agent_id` of a coder, build or not, only with the runner of the checks installed: elsewhere `.temp/` may not be ignored. Commits read the session's: an agent a coder starts has its own record, so the coder's misses its files.
 - Its id is `${CLAUDE_SESSION_ID}`: the manifest's `<session-id>` is not the session's id.
-- Its `#` lines are no entries. They tell which coder wrote an entry, when it started and what it was told: from them the hook notes to a coder, beside its own write, that another changed a file of its (`noteFor`, `task-coder`: without the rule there coders ignored the note). Rejected: `SendMessage` (a coder must know the others and remember to write), a watch in each coder (a running one makes its return `INTERIM`).
+- Its `#` lines are no entries. They tell which coder wrote an entry, when it started and what it was told: from them the hook notes to a coder, beside its own write, that another changed a file of its (`noteFor`: its text alone says what to do, no prompt holds a rule on it). Rejected: `SendMessage` (a coder must know the others and remember to write), a watch in each coder (a running one makes its return `INTERIM`).
 - It sees no change made through Bash: `task-coder` and `simple-coder` name those in `FILES:`.
 
 ## Change together
 
 - `LANDED:` line of `plan.sh`: `hooks/scripts/lib/plan-gate.ts`, `plan-run.ts`, `plan-drive.ts`.
-- Labels of a dispatch that choose its orders: `scripts/lib/orders.ts`, the script that sends it.
+- Labels of a dispatch that choose its prompts: `scripts/lib/prompts.ts`, the script that sends it.
 - Findings keys `file`, `line`, `severity`, `summary`, `failure_scenario`: `pr-review` skill, `scripts/lib/pr-review.ts`.
 - Marker `<!-- viber:pr-feedback <key> -->`: `pr-reply.sh`, `pr-threads.sh`.
 - Shape of `pr-feedback/<N>/review.md`: `pr-feedback` skill, `pr-reply.sh`.

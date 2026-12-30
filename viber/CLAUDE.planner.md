@@ -1,6 +1,6 @@
 # Planner: change together
 
-`header` is that of `plan.ts`, `lib` is `skills/planner/scripts/lib/`, `skill` the planner's, `template` is `plan-template.md`. `plan-writer` and `plan-reviewer` are the agent and its parts in `orders/`.
+`header` is that of `plan.ts`, `lib` is `skills/planner/scripts/lib/`, `skill` the planner's, `template` is `plan-template.md`. `plan-writer` and `plan-reviewer` are the agent and its parts in `prompts/`.
 
 ## Intent file, phases, sections
 
@@ -26,10 +26,10 @@
 
 - 30 files a task: `MAX_TASK_FILES` (`plan-check.ts`), header, template, `plan-writer`, `plan-reviewer`. How a task past it is cut: `plan-writer`, `plan-reviewer`.
 - `TDD:` values: template, `plan-reviewer`, `task-coder`, `task-reviewer`, `plan-check.ts`, `modelOf` (`plan-order.ts`), `build-tasks.ts`, header.
-- `Consumes`, `Produces`, `## Built beside`: template, `plan-writer`, `plan-reviewer`, `plan-check.ts`, `build-cut.ts`, `orders.ts`, `task-coder`, `task-reviewer`, headers of `plan.ts` and `build.ts`.
-- Integration tests are tasks of their own, `TDD: none (integration)`, last in the plan: each run starts the whole stack, so one such task runs at a time (`dispatchReady`, `orderOf`). Before, most backend tasks were integration ones and waited for each other. `plan-check.ts`, `plan-writer`, template, `plan-reviewer`, `orders.ts`, `exceptionOf` (`build-tasks.ts`), headers.
+- `Consumes`, `Produces`, `## Built beside`: template, `plan-writer`, `plan-reviewer`, `plan-check.ts`, `build-cut.ts`, `prompts.ts`, `task-coder`, `task-reviewer`, headers of `plan.ts` and `build.ts`.
+- Integration tests are tasks of their own, `TDD: none (integration)`, last in the plan: each run starts the whole stack, so one such task runs at a time (`dispatchReady`, `orderOf`). Before, most backend tasks were integration ones and waited for each other. `plan-check.ts`, `plan-writer`, template, `plan-reviewer`, `prompts.ts`, `exceptionOf` (`build-tasks.ts`), headers.
 - What `plan-reviewer` fails a plan for and what never fails it alone: the form of a task (`Files`, cut, `TDD`, `Tests`, `Hard`, `UI`) costs a round and the coder settles it, a lost behaviour nobody does.
-- `UI: yes`: template, `plan-reviewer`, `plan-check.ts`, `modelOf` (`plan-order.ts`), `build-tasks.ts`, `build-cut.ts`, `orders.ts`, header.
+- `UI: yes`: template, `plan-reviewer`, `plan-check.ts`, `modelOf` (`plan-order.ts`), `build-tasks.ts`, `build-cut.ts`, `prompts.ts`, header.
 - Blocks, ids, questions and the order of the steps: `plan-drive.ts`, header, skill; option labels are compared in English.
 - Writer rounds through `SendMessage`: `plan-drive.ts`, skill, `plan-writer`. A dispatch without `code-map:` writes the requirements and cuts the tasks, one with it writes the tasks.
 - `globRegex` (`plan-order.ts`) also matches rule `paths:` (`build-rules.ts`, `rules-run.ts`).

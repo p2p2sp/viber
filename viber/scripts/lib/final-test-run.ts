@@ -22,8 +22,8 @@ import { RUNNER } from "./checks.ts";
 /** Runs all checks of the project from its root: the same command locally, in a build and in CI. */
 export const CHECKS_COMMAND = `node --test ${RUNNER}`;
 
-/** The goal of the Simple and Direct flows' test run, after `goal: `. What it runs stands in the coder's orders (orders/simple-coder/final.md, run-checks.md). */
-export const TEST_RUN_GOAL = "do the final test run of your orders and repair what the change broke";
+/** The goal of the Simple and Direct flows' test run, after `goal: `. What it runs stands in the coder's prompts (prompts/simple-coder/final.md, run-checks.md). */
+export const TEST_RUN_GOAL = "do the final test run your prompt file sets and repair what the change broke";
 
 /** The END sentence once the step `tests` closed, the same whether or not `changed:` names a test file. */
 export const TESTS_DONE = "The final test run is done: the test files the change touched ran and what the change broke was fixed.";

@@ -104,6 +104,7 @@ export function fakeGh(answer: (args: string[]) => Partial<GhDone> = () => ({}))
  */
 export function fakeRunner(fs: FakeFs): Runner {
   const dir = (root: string): string => `${root}/.claude/checks/`;
+  const defs = (root: string): string => `${dir(root)}defs/`;
   const ruleOf = (id: string): string => `.claude/rules/viber/check-${id}.md`;
   const below = (at: string): Map<string, string> => new Map([...fs.files].filter(([path]) => path.startsWith(at)).map(([path, text]) => [path.slice(at.length), text]));
   /** Both files of every check by repo-relative path, those of the tree or of the copy: the copy keeps the rule files beside it. */
@@ -121,12 +122,12 @@ export function fakeRunner(fs: FakeFs): Runner {
   return {
     run: (root) => {
       if (fs.files.get(`${dir(root)}run.test.mts`) === "broken") return { green: false, output: "SyntaxError\n" };
-      const failing = [...below(dir(root))].filter(([, text]) => text.includes("violated")).map(([path]) => `check ${path.replace(/\.mts$/, "")} fails\n`);
+      const failing = [...below(defs(root))].filter(([, text]) => text.includes("violated")).map(([path]) => `check ${path.replace(/\.mts$/, "")} fails\n`);
       return { green: failing.length === 0, output: failing.join("") };
     },
     mismatches: (root, ids) =>
       [...new Set(ids)].sort().flatMap((id) => {
-        const [check, rule] = [fs.files.get(`${dir(root)}${id}.mts`), fs.files.get(`${root}/${ruleOf(id)}`)];
+        const [check, rule] = [fs.files.get(`${defs(root)}${id}.mts`), fs.files.get(`${root}/${ruleOf(id)}`)];
         const wrong: string[] = [];
         if (check === undefined) {
           if (rule !== undefined) wrong.push("its rule file stands without the check");

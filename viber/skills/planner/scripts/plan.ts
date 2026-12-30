@@ -47,8 +47,8 @@
  *            files of <adr dir>.
  *   stdout :
  *     run   : `start` and `next` (lib/plan-drive.ts) print blocks, a blank line
- *             between two, and keep the run in <work>/planner.json, the orders
- *             of its agents in <work>/orders/ (scripts/lib/orders.ts of the
+ *             between two, and keep the run in <work>/planner.json, the prompts
+ *             of its agents in <work>/prompts/ (scripts/lib/prompts.ts of the
  *             plugin). `start` runs `paths` and sends the writer. `next` takes
  *             what the block <id> was answered with, one argument a line: the
  *             lines of an agent's return (none it must hold, `DRAFT:`, `MAP:`,

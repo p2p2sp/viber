@@ -1,5 +1,6 @@
 /*
- * The patch of the git adapter, which build-tasks.ts parses, under git settings of the user that change its form.
+ * The git adapter: the patch and the log, which build-tasks.ts parses, under git settings of the user that change
+ * their form, and a deletion a command already staged.
  */
 
 import assert from "node:assert/strict";
@@ -23,6 +24,61 @@ describe("diff", () => {
     it(`is a plain patch with ${key}=${value}`, () => {
       spawnSync("git", ["config", key, value], { cwd: dir });
       assert.deepEqual(lostLines(gitCommand.diff(dir, ["pl.ts"])), ["a: 1,"]);
+    });
+  }
+});
+
+describe("a deletion already staged", () => {
+  let dir = "";
+  const git = (...args: string[]): string => spawnSync("git", args, { cwd: dir, encoding: "utf-8" }).stdout;
+  beforeEach(() => {
+    dir = tempDir(true);
+    for (const [key, value] of [["user.name", "t"], ["user.email", "t@t"], ["commit.gpgsign", "false"], ["diff.renames", "true"]]) git("config", key, value);
+    writeFiles(dir, { "old.ts": "a: 1,\n", "other.ts": "x\n" });
+    commitAll(dir);
+  });
+  afterEach(() => removeDir(dir));
+
+  it("of git mv is in the patch and in the commit", () => {
+    git("mv", "old.ts", "new.ts");
+    assert.match(gitCommand.diff(dir, ["old.ts", "new.ts"]), /^rename from old\.ts$/m);
+    assert.equal(gitCommand.commit(dir, "move", ["old.ts", "new.ts"]).kind, "done");
+    assert.equal(git("ls-tree", "--name-only", "HEAD"), "new.ts\nother.ts\n");
+    assert.equal(git("status", "--porcelain"), "");
+  });
+
+  it("of git rm alone is committed, and what else changed stays out", () => {
+    git("rm", "-q", "old.ts");
+    writeFiles(dir, { "other.ts": "y\n" });
+    const patch = gitCommand.diff(dir, ["old.ts"]);
+    assert.deepEqual(lostLines(patch), ["a: 1,"]);
+    assert.doesNotMatch(patch, /other\.ts/);
+    assert.equal(gitCommand.commit(dir, "drop", ["old.ts"]).kind, "done");
+    assert.equal(git("ls-tree", "--name-only", "HEAD"), "other.ts\n");
+    assert.equal(git("status", "--porcelain"), " M other.ts\n");
+  });
+
+  it("does not bring in a path nothing holds", () => {
+    assert.deepEqual(gitCommand.commit(dir, "none", ["gone.ts"]), { kind: "none" });
+  });
+});
+
+describe("log", () => {
+  let dir = "";
+  beforeEach(() => {
+    dir = tempDir(true);
+    writeFiles(dir, { "a.ts": "1\n" });
+    commitAll(dir);
+  });
+  afterEach(() => removeDir(dir));
+
+  for (const [key, value] of [["log.decorate", "short"], ["color.ui", "always"]]) {
+    it(`is \`<short sha> <subject>\` with ${key}=${value}`, () => {
+      const base = gitCommand.head(dir) ?? "";
+      writeFiles(dir, { "a.ts": "2\n" });
+      commitAll(dir);
+      spawnSync("git", ["config", key, value], { cwd: dir });
+      assert.match(gitCommand.log(dir, base) ?? "", /^[0-9a-f]+ x$/);
     });
   }
 });

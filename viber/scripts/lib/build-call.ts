@@ -1,11 +1,11 @@
 /*
  * build-call.ts - what one call of the Full and of the Simple flow share: the
  * answer to a word that moves nothing on (`stop`, an interim return), the
- * orders of each dispatch and the printed blocks. What a return does to the
+ * prompts of each dispatch and the printed blocks. What a return does to the
  * run is each flow's own: build-run.ts, simple-run.ts.
  */
 
-import { withOrders, type OrdersPort } from "./orders.ts";
+import { withPrompts, type PromptsPort } from "./prompts.ts";
 import { stopLines } from "./stop.ts";
 
 export interface Result {
@@ -36,9 +36,9 @@ export function aside(words: string[], open: string[], list: string[]): Result |
   return words[0] !== "start" && words[1].trim().toUpperCase() === "INTERIM" ? said(["WAIT"]) : null;
 }
 
-/** Gives each dispatch its orders, written to `<dir>/<id>.md`. */
-export function giveOrders(blocks: Block[], dir: string, root: string, port: OrdersPort): void {
-  for (const block of blocks) if (block.kind !== "skill") block.lines = withOrders(block.agent, block.lines, `${dir}/${block.id}.md`, root, port);
+/** Gives each dispatch its prompts, written to `<dir>/<id>.md`. */
+export function givePrompts(blocks: Block[], dir: string, root: string, port: PromptsPort): void {
+  for (const block of blocks) if (block.kind !== "skill") block.lines = withPrompts(block.agent, block.lines, `${dir}/${block.id}.md`, root, port);
 }
 
 /** The task-list entries the call changed, then its dispatches and skills or `WAIT`. */

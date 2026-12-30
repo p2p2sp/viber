@@ -22,11 +22,18 @@ function git(root: string, args: string[], env: NodeJS.ProcessEnv = literal()): 
 
 const listed = (out: string): string[] => out.split("\0").filter((name) => name !== "");
 
-/** The paths git can stage: one the index holds, or an untracked one no ignore rule covers. `git add` fails on any other. */
-function stageable(root: string, paths: string[]): string[] {
-  if (paths.length === 0) return [];
+/** The paths at or below which one of the files lies. */
+const holding = (paths: string[], files: string[]): string[] => paths.filter((path) => files.some((file) => file === path || file.startsWith(`${path}/`)));
+
+/**
+ * `add`: the paths git can stage, one the index holds or an untracked one no ignore rule covers; `git add` fails on any other.
+ * `keep`: these and the paths only HEAD holds, whose deletion is staged already (`git mv`, `git rm`).
+ */
+function stageable(root: string, paths: string[]): { add: string[]; keep: string[] } {
+  if (paths.length === 0) return { add: [], keep: [] };
   const known = [...listed(git(root, ["ls-files", "-z", "--", ...paths]).out), ...listed(git(root, ["ls-files", "-z", "--others", "--exclude-standard", "--", ...paths]).out)];
-  return paths.filter((path) => known.some((file) => file === path || file.startsWith(`${path}/`)));
+  const head = listed(git(root, ["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", ...paths]).out);
+  return { add: holding(paths, known), keep: holding(paths, [...known, ...head]) };
 }
 
 function write(call: { op: "stage" | "commit"; root: string; paths: string[]; message?: string }): { exit: number; output: string } {
@@ -48,7 +55,7 @@ export const gitCommand: Git = {
     return listed(git(root, ["ls-files", "-z", "--", path]).out).length > 0;
   },
   diff(root, paths) {
-    const keep = stageable(root, paths);
+    const { add, keep } = stageable(root, paths);
     const dir = git(root, ["rev-parse", "--absolute-git-dir"]).out.trim();
     if (keep.length === 0 || dir === "") return "";
     // A copy of the index takes the task's files, new ones included; the real one stays as the user left it.
@@ -57,7 +64,8 @@ export const gitCommand: Git = {
     try {
       if (fs.existsSync(`${dir}/index`)) fs.copyFileSync(`${dir}/index`, index);
       else git(root, ["read-tree", "HEAD"], env);
-      git(root, ["add", "-A", "--", ...keep], env);
+      // With no path `git add -A` would take the whole tree.
+      if (add.length > 0) git(root, ["add", "-A", "--", ...add], env);
       // The patch is parsed (lostLines): the user's color, external diff and textconv settings would change its form.
       return git(root, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--cached", "HEAD", "--", ...keep], env).out;
     } catch {
@@ -107,13 +115,14 @@ export const gitCommand: Git = {
     return lines.join("\n");
   },
   log(root, base) {
-    const done = git(root, ["log", "--oneline", `${base}..HEAD`]);
+    // The lines are parsed: --oneline would follow the user's decoration, color and signature settings.
+    const done = git(root, ["log", "--no-show-signature", "--format=%h %s", `${base}..HEAD`]);
     return done.exit === 0 ? done.out.trim() : null;
   },
   commit(root, message, paths): Committed {
-    const keep = stageable(root, paths);
+    const { add, keep } = stageable(root, paths);
     if (keep.length === 0) return { kind: "none" };
-    const staged = write({ op: "stage", root, paths: keep });
+    const staged = write({ op: "stage", root, paths: add });
     if (staged.exit !== 0) return { kind: "refused", output: staged.output };
     if (git(root, ["diff", "--cached", "--quiet", "HEAD", "--", ...keep]).exit === 0) return { kind: "none" };
     const before = gitCommand.head(root);

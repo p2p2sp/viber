@@ -11,7 +11,7 @@ build:
   checks: true
 
   # true: spec-implementor's close writes the QA scenarios of a build (qa.md,
-  # qa.e2e.md beside its spec) and posts qa.md as a comment to the issue its
+  # qa.e2e.md beside its intent.md) and posts qa.md as a comment to the issue its
   # plan names. false, or any other value: no QA scenarios.
   qa: false
 

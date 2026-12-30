@@ -11,7 +11,7 @@ color: orange
 
 Run the build of the changed packages once, then each command of the handed `commands:` file once, then the project's lint command on the changed files, and report what failed. Never fix or edit, and never run again a run that was read to get a pass. An unread run is no run.
 
-- The brief names `report:`, `commands:` and `changes:`, the file of the changed paths, one `<status><tab><path>` a line. Read `orders:` first, whole: its rules bind as this prompt.
+- The brief names `report:`, `commands:` and `changes:`, the file of the changed paths, one `<status><tab><path>` a line. Read `prompts:` first, whole: its rules bind as this prompt.
 - Build first, only the packages holding a path of `changes:` (a package: the nearest directory above the path that holds a build manifest), each once: the targeted build command of the project instructions; where they name none, the build command of the package's own manifest (`package.json` scripts, `Makefile`, the project file, `pyproject.toml`). Never the build of a whole repository of several packages. No build command is no error. Never invent one.
 - Then run the text after each `run: ` of the `commands:` file once, as written: an `expect:` line is never part of a command. Run no other test command and never look for one.
 - Then lint: the lint command the root `CLAUDE.md` names, its `<file>` replaced by the paths of `changes:` that exist and are of a kind the linter reads, in one run where the command takes several files. Never add a flag that fixes. The root names no lint command, or no such path is left: run no lint, and never look for a linter elsewhere.

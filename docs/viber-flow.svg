@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 2980" width="1640" height="2980" role="img" aria-labelledby="svgTitle svgDesc">
   <title id="svgTitle">viber - from an idea to committed code</title>
-  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis, which leads to the short path. The interview ends in one of three paths. The full path plans straight from the confirmed interview, intent.md: the plan-writer agent writes the requirements, two plan-mapper agents map the code and the tests, the plan-writer adds the tasks and the plan-reviewer compares the plan with intent.md. It stops at the gate where you approve the plan. The short path writes a short plan, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the memory and rules writers and the check-writer. The direct path builds in the same session through implementor, and code-review reviews its change before the final coder. The short and the direct path leave the change uncommitted. After the full path's gate, spec-implementor relays between a script and the agents: task-coder, task-reviewer (skipped for a task its tests prove) and one commit per task, tasks in parallel where they share no file, a task past its fix rounds held while the rest goes on. The build closes with the final review, where final-reviewer and code-review run together, the final test run with all checks and the lint of the changed files, the memory, rules and QA writers together, the check-writer, the project's own extension agents, the finalizer and the close of the run in its phase directory, where the problems left unresolved become a phase of phases.md for the next intent run, as they do on the short path, followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
+  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis, which leads to the short path. The interview ends in one of three paths. The full path plans straight from the confirmed interview, intent.md: the plan-writer agent writes the requirements, two plan-mapper agents map the code and the tests, the plan-writer adds the tasks and the plan-reviewer compares the plan with intent.md. It stops at the gate where you approve the plan. The short path writes a short plan, which the simple-reviewer agent checks against the code, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the final test run, a code review, the memory and rules writers, the check-writer, the extension agents and the finalizer. The direct path builds in the same session through implementor, and code-review reviews its change before the final coder. The short path commits step by step, each stage on its own, the direct path once at the end. After the full path's gate, spec-implementor relays between a script and the agents: task-coder, task-reviewer (skipped for a task its tests prove) and one commit per task, tasks in parallel where they share no file or only add entries to it, a task past its fix rounds held while the rest goes on. The build closes with the final review, where final-reviewer and code-review run together, the final test run with all checks and the lint of the changed files, the memory, rules and QA writers together, the check-writer, the project's own extension agents, the finalizer and the close of the run in its phase directory, where the problems left unresolved become a phase of phases.md for the next intent run, as they do on the short path, followed later by the e2e pass that turns the QA scenarios into Playwright tests.</desc>
 
   <style>
     :root {
@@ -101,7 +101,7 @@
   <text x="1551" y="134" class="badge-t" text-anchor="middle">skill</text>
   <text x="66" y="154" class="mono-t">/setup</text>
   <text x="160" y="142" class="desc">once per project - seeds .claude/viber.yml (the switches below) and the .gitignore rules, merges the recommended permissions</text>
-  <text x="160" y="164" class="desc">into .claude/settings.json, checks the gh CLI and that CLAUDE.md names your build and test commands</text>
+  <text x="160" y="164" class="desc">into .claude/settings.json, checks the gh CLI and that CLAUDE.md names your build and test commands; offers the runner of your checks with its GitHub workflow and the branch types your merged pull requests show</text>
 
   <!-- ============ ENTRY PILLS ============ -->
   <rect x="40" y="212" width="600" height="48" rx="24" class="pill"/>
@@ -140,15 +140,15 @@
   <text x="64" y="486" class="desc">Asks in rounds of at most 5 questions, each with options and a recommendation.</text>
   <text x="64" y="504" class="desc">Looks the facts up in your code itself; the decisions stay yours.</text>
   <text x="64" y="522" class="desc">Ends in a shared understanding that you confirm, saved as intent.md.</text>
-  <text x="64" y="548" class="desc-s">with it you pick the path: the full one, a short plan, or a build right away</text>
+  <text x="64" y="548" class="desc-s">you pick the path: full, short plan or build now · with <tspan class="sw">branching</tspan> also a new branch</text>
   <text x="64" y="568" class="desc-s">a UI change with no mockup yet: it offers /ui-prototype first</text>
 
   <!-- ============ ENTRY: BUG ============ -->
   <path d="M1385 260 L1385 426" class="link l-f" marker-end="url(#ar-f)"/>
   <path d="M1385 260 L1385 426" class="flow l-f"/>
 
-  <rect x="1170" y="430" width="430" height="130" rx="10" class="node"/>
-  <rect x="1170" y="430" width="4" height="130" rx="2" fill="var(--fix)"/>
+  <rect x="1170" y="430" width="430" height="152" rx="10" class="node"/>
+  <rect x="1170" y="430" width="4" height="152" rx="2" fill="var(--fix)"/>
   <rect x="1522" y="440" width="58" height="16" rx="8" class="badge"/>
   <text x="1551" y="452" class="badge-t" text-anchor="middle">skill</text>
   <text x="1194" y="460" class="mono-t">/fixer</text>
@@ -156,6 +156,7 @@
   <text x="1194" y="504" class="desc">Proves it with one failing test, left red in your tree.</text>
   <text x="1194" y="522" class="desc">Never fixes it itself.</text>
   <text x="1194" y="546" class="desc-s">then hands the fix to a short plan, which you approve</text>
+  <text x="1194" y="566" class="desc-s">with <tspan class="sw">branching</tspan> it asks first whether to create a new branch</text>
 
   <!-- ============ THE THREE PATHS OUT OF THE INTERVIEW ============ -->
   <path d="M200 582 L200 672" class="link l-i" marker-end="url(#ar-i)"/>
@@ -170,8 +171,8 @@
   <path d="M600 582 L600 588 Q600 606 618 606 L1282 606 Q1300 606 1300 624 L1300 672" class="flow l-i"/>
   <text x="1040" y="598" class="lbl" text-anchor="middle">Short plan → Build</text>
 
-  <path d="M1430 560 L1430 672" class="link l-f" marker-end="url(#ar-f)"/>
-  <path d="M1430 560 L1430 672" class="flow l-f"/>
+  <path d="M1430 582 L1430 672" class="link l-f" marker-end="url(#ar-f)"/>
+  <path d="M1430 582 L1430 672" class="flow l-f"/>
   <text x="1442" y="640" class="lbl">Short plan → Build</text>
 
 
@@ -210,7 +211,7 @@
   <text x="591" y="1102" class="badge-t" text-anchor="middle">agent</text>
   <text x="64" y="1110" class="mono-t">plan-reviewer</text>
   <text x="64" y="1132" class="desc">Compares the whole plan with intent.md, before you see it.</text>
-  <text x="64" y="1152" class="desc-s">critical problems only · a sixth FAIL comes back to you</text>
+  <text x="64" y="1152" class="desc-s">critical problems only · a third FAIL comes back to you</text>
 
   <path d="M640 1124 L662 1124 Q680 1124 680 1106 L680 982 Q680 964 662 964 L644 964" class="link l-i" marker-end="url(#ar-i)"/>
   <path d="M640 1124 L662 1124 Q680 1124 680 1106 L680 982 Q680 964 662 964 L644 964" class="flow l-i"/>
@@ -249,8 +250,8 @@
   <text x="724" y="930" class="desc">The final coder fixes its important findings.</text>
   <text x="724" y="950" class="desc-s">skipped when the change is only docs or data</text>
 
-  <path d="M915 960 L915 1106" class="link l-b" marker-end="url(#ar-b)"/>
-  <path d="M915 960 L915 1106" class="flow l-b"/>
+  <path d="M915 960 L915 1226" class="link l-o" marker-end="url(#ar-o)"/>
+  <path d="M915 960 L915 1226" class="flow l-o"/>
 
   <!-- ============ SHORT PATH ============ -->
   <rect x="1170" y="676" width="370" height="100" rx="10" class="node"/>
@@ -261,35 +262,46 @@
   <text x="1194" y="732" class="desc">Writes what was settled, one fact per line,</text>
   <text x="1194" y="750" class="desc">then numbered stages, for a fresh context.</text>
 
-  <path d="M1355 776 L1355 812" class="link l-a" marker-end="url(#ar-a)"/>
-  <path d="M1355 776 L1355 812" class="flow l-a"/>
+  <path d="M1355 776 L1355 800" class="link l-n" marker-end="url(#ar-n)"/>
+  <path d="M1355 776 L1355 800" class="flow l-n"/>
 
-  <rect x="1170" y="816" width="370" height="56" rx="28" class="ring-a"/>
-  <rect x="1174" y="820" width="362" height="48" rx="24" class="gate"/>
-  <text x="1355" y="841" class="title" text-anchor="middle">GATE - you approve the plan</text>
-  <text x="1355" y="858" class="desc-s" text-anchor="middle">accepting it clears the context</text>
+  <rect x="1170" y="804" width="370" height="88" rx="10" class="node agent"/>
+  <rect x="1462" y="814" width="58" height="16" rx="8" class="badge"/>
+  <text x="1491" y="826" class="badge-t" text-anchor="middle">agent</text>
+  <text x="1194" y="834" class="mono-t">simple-reviewer</text>
+  <text x="1194" y="856" class="desc">Checks the short plan against your code, once.</text>
+  <text x="1194" y="876" class="desc-s">proven errors are fixed, what stays unfixed is told to you</text>
 
-  <path d="M1355 872 L1355 908" class="link l-b" marker-end="url(#ar-b)"/>
-  <path d="M1355 872 L1355 908" class="flow l-b"/>
+  <path d="M1355 892 L1355 920" class="link l-a" marker-end="url(#ar-a)"/>
+  <path d="M1355 892 L1355 920" class="flow l-a"/>
 
-  <rect x="1170" y="912" width="430" height="168" rx="10" class="node"/>
-  <rect x="1170" y="912" width="4" height="168" rx="2" fill="var(--build)"/>
-  <rect x="1522" y="922" width="58" height="16" rx="8" class="badge"/>
-  <text x="1551" y="934" class="badge-t" text-anchor="middle">skill</text>
-  <text x="1194" y="942" class="mono-t">simple-implementor</text>
-  <text x="1194" y="968" class="desc">A script runs the stages one at a time, one simple-coder</text>
-  <text x="1194" y="986" class="desc">agent each, then one final test run.</text>
-  <text x="1194" y="1004" class="desc">A code review follows, its important findings fixed once.</text>
-  <text x="1194" y="1028" class="desc-s">a failed stage is tried once more, then the run stops</text>
-  <text x="1194" y="1046" class="desc-s">then the memory, rules and check writers update the project</text>
-  <text x="1194" y="1064" class="desc-s">problems left unresolved become a phase of phases.md</text>
+  <rect x="1170" y="924" width="370" height="56" rx="28" class="ring-a"/>
+  <rect x="1174" y="928" width="362" height="48" rx="24" class="gate"/>
+  <text x="1355" y="949" class="title" text-anchor="middle">GATE - you approve the plan</text>
+  <text x="1355" y="966" class="desc-s" text-anchor="middle">accepting it clears the context</text>
 
-  <path d="M1385 1080 L1385 1106" class="link l-b" marker-end="url(#ar-b)"/>
-  <path d="M1385 1080 L1385 1106" class="flow l-b"/>
+  <path d="M1355 980 L1355 1008" class="link l-b" marker-end="url(#ar-b)"/>
+  <path d="M1355 980 L1355 1008" class="flow l-b"/>
 
-  <rect x="700" y="1110" width="900" height="58" rx="10" class="done"/>
-  <text x="1150" y="1134" class="ok-t" text-anchor="middle">the change stays uncommitted in your work tree</text>
-  <text x="1150" y="1154" class="desc-s" text-anchor="middle">you look at it first · /commit commits it when you say so</text>
+  <rect x="1170" y="1012" width="430" height="190" rx="10" class="node"/>
+  <rect x="1170" y="1012" width="4" height="190" rx="2" fill="var(--build)"/>
+  <rect x="1522" y="1022" width="58" height="16" rx="8" class="badge"/>
+  <text x="1551" y="1034" class="badge-t" text-anchor="middle">skill</text>
+  <text x="1194" y="1042" class="mono-t">simple-implementor</text>
+  <text x="1194" y="1068" class="desc">A script runs the stages one at a time, one simple-coder</text>
+  <text x="1194" y="1086" class="desc">agent each, then one final test run.</text>
+  <text x="1194" y="1104" class="desc">A code review follows, its important findings fixed once.</text>
+  <text x="1194" y="1128" class="desc-s">a failed stage is tried once more, then the run stops</text>
+  <text x="1194" y="1146" class="desc-s">then the memory, rules and check writers update the project</text>
+  <text x="1194" y="1164" class="desc-s">then your extensions run and the finalizer sums up the outcome</text>
+  <text x="1194" y="1182" class="desc-s">problems left unresolved become a phase of phases.md</text>
+
+  <path d="M1385 1202 L1385 1226" class="link l-o" marker-end="url(#ar-o)"/>
+  <path d="M1385 1202 L1385 1226" class="flow l-o"/>
+
+  <rect x="700" y="1230" width="900" height="58" rx="10" class="done"/>
+  <text x="1150" y="1254" class="ok-t" text-anchor="middle">commit - the short path step by step, the direct path once at the end</text>
+  <text x="1150" y="1274" class="desc-s" text-anchor="middle">only the files of the build · a file you had changed before it stays uncommitted and is named</text>
 
   <!-- ============ BUILD ============ -->
   <path d="M340 1272 L340 1296 Q340 1314 358 1314 L802 1314 Q820 1314 820 1332 L820 1352" class="link l-b" marker-end="url(#ar-b)"/>
@@ -309,7 +321,7 @@
   <text x="534" y="1464" class="mono-t">spec-implementor</text>
   <text x="534" y="1490" class="desc">Only relays: a script decides every step, the skill sends the agents it names.</text>
   <text x="534" y="1508" class="desc">A task starts once every task it runs after is done.</text>
-  <text x="534" y="1530" class="desc-s">up to 5 agents at once · tasks that share a file run in turn</text>
+  <text x="534" y="1530" class="desc-s">up to 5 agents at once · tasks that share a file run in turn, unless each only adds entries to it</text>
   <text x="534" y="1548" class="desc-s">the run's state is committed as it goes: an interrupted build resumes, on any machine</text>
   <text x="534" y="1570" class="mono">docs/specs/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/work/</text>
 
@@ -331,7 +343,7 @@
 
   <path d="M820 1744 L820 1772" class="link l-b" marker-end="url(#ar-b)"/>
   <path d="M820 1744 L820 1772" class="flow l-b"/>
-  <text x="832" y="1763" class="lbl">skipped for a task its tests prove, or with no runtime code</text>
+  <text x="832" y="1763" class="lbl">skipped when tests prove it, or no runtime code</text>
 
   <rect x="560" y="1776" width="520" height="100" rx="10" class="node agent"/>
   <rect x="1002" y="1786" width="58" height="16" rx="8" class="badge"/>
@@ -381,12 +393,12 @@
   <text x="584" y="2066" class="mono-t">final-reviewer</text>
   <text x="584" y="2088" class="desc">Reviews the whole build for what no single task shows:</text>
   <text x="584" y="2106" class="desc">a requirement nothing delivers, a consumer left broken.</text>
-  <text x="584" y="2128" class="desc-s">Critical and important findings are fixed once, in a commit of their own</text>
+  <text x="584" y="2128" class="desc-s">Critical and Minor findings, the Minor ones of the tasks too, are fixed once</text>
 
   <rect x="1120" y="2036" width="440" height="104" rx="10" class="node"/>
   <rect x="1120" y="2036" width="4" height="104" rx="2" fill="var(--build)"/>
-  <rect x="1502" y="2046" width="58" height="16" rx="8" class="badge"/>
-  <text x="1531" y="2058" class="badge-t" text-anchor="middle">skill</text>
+  <rect x="1482" y="2046" width="58" height="16" rx="8" class="badge"/>
+  <text x="1511" y="2058" class="badge-t" text-anchor="middle">skill</text>
   <text x="1144" y="2066" class="mono-t">code-review</text>
   <text x="1144" y="2088" class="desc">Reviews the whole diff for bugs, at level high.</text>
   <text x="1144" y="2106" class="desc">Runs at once with final-reviewer, not stoppable.</text>
@@ -402,7 +414,7 @@
   <rect x="1002" y="2178" width="58" height="16" rx="8" class="badge"/>
   <text x="1031" y="2190" class="badge-t" text-anchor="middle">agent</text>
   <text x="584" y="2198" class="mono-t">final-tester</text>
-  <text x="584" y="2220" class="desc">Runs your build, each Verify command, all checks, then the lint.</text>
+  <text x="584" y="2220" class="desc">Builds what changed, runs each Verify command, all checks, the lint.</text>
   <text x="584" y="2240" class="desc-s">a failure goes to a repair coder, at most 2 rounds</text>
 
   <path d="M820 2254 L820 2280" class="link l-n"/>

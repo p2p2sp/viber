@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { afterEach, beforeEach, test } from "node:test";
-import { changedChecks, isOutdated, isProven, mismatches, outdatedSentences, restoreChecks, restoreNotes, restoreSentences, restoreToHead, rulingsIn, saveChecks, withOutdated } from "../../../viber/scripts/lib/checks.ts";
+import { changedChecks, checkIdOf, checkIds, isOutdated, isProven, mismatches, outdatedSentences, restoreChecks, restoreNotes, restoreSentences, restoreToHead, rulingsIn, saveChecks, withOutdated } from "../../../viber/scripts/lib/checks.ts";
 import { fakeGit } from "../../fake-ports.ts";
 import { removeDir, tempDir, writeFiles } from "../../temp-repo.ts";
 
@@ -19,17 +19,27 @@ afterEach(() => removeDir(dir));
 
 const readCheck = (name: string): string => fs.readFileSync(`${dir}/.claude/checks/${name}`, "utf-8");
 
+test("only the files of the defs directory are checks, and without it there is none", () => {
+  writeFiles(dir, { ".claude/checks/run.test.mts": "", ".claude/checks/findings.md": "" });
+  assert.deepEqual(checkIds(dir), []);
+
+  writeFiles(dir, { ".claude/checks/defs/b.mts": "", ".claude/checks/defs/a.mts": "", ".claude/checks/defs/data.json": "" });
+  assert.deepEqual(checkIds(dir), ["a", "b"]);
+  assert.equal(checkIdOf(".claude/checks/defs/a.mts"), "a");
+  assert.equal(checkIdOf(".claude/checks/run.test.mts"), null);
+});
+
 test("a restore undoes a change, a deletion and an addition, and names only those files", () => {
-  writeFiles(dir, { ".claude/checks/changed.mts": "1", ".claude/checks/deep/deleted.json": "2", ".claude/checks/same.mts": "3" });
+  writeFiles(dir, { ".claude/checks/defs/changed.mts": "1", ".claude/checks/deep/deleted.json": "2", ".claude/checks/defs/same.mts": "3" });
   saveChecks(dir, `${dir}/copy`);
   fs.rmSync(`${dir}/.claude/checks/deep`, { recursive: true });
-  writeFiles(dir, { ".claude/checks/changed.mts": "x", ".claude/checks/added.mts": "x" });
+  writeFiles(dir, { ".claude/checks/defs/changed.mts": "x", ".claude/checks/defs/added.mts": "x" });
 
-  assert.deepEqual(restoreChecks(dir, `${dir}/copy`), [".claude/checks/added.mts", ".claude/checks/changed.mts", ".claude/checks/deep/deleted.json"]);
-  assert.equal(readCheck("changed.mts"), "1");
+  assert.deepEqual(restoreChecks(dir, `${dir}/copy`), [".claude/checks/deep/deleted.json", ".claude/checks/defs/added.mts", ".claude/checks/defs/changed.mts"]);
+  assert.equal(readCheck("defs/changed.mts"), "1");
   assert.equal(readCheck("deep/deleted.json"), "2");
-  assert.equal(readCheck("same.mts"), "3");
-  assert.equal(fs.existsSync(`${dir}/.claude/checks/added.mts`), false);
+  assert.equal(readCheck("defs/same.mts"), "3");
+  assert.equal(fs.existsSync(`${dir}/.claude/checks/defs/added.mts`), false);
 });
 
 test("a restore puts a directory back where a file was added in its place", () => {
@@ -73,32 +83,32 @@ for (const kind of ["relative", "absolute"]) {
 }
 
 test("a restore limited to one path leaves the others", () => {
-  writeFiles(dir, { ".claude/checks/one.mts": "1", ".claude/checks/two.mts": "2" });
+  writeFiles(dir, { ".claude/checks/defs/one.mts": "1", ".claude/checks/defs/two.mts": "2" });
   saveChecks(dir, `${dir}/copy`);
-  writeFiles(dir, { ".claude/checks/one.mts": "x", ".claude/checks/two.mts": "x" });
+  writeFiles(dir, { ".claude/checks/defs/one.mts": "x", ".claude/checks/defs/two.mts": "x" });
 
-  assert.deepEqual(restoreChecks(dir, `${dir}/copy`, ".claude/checks/one.mts"), [".claude/checks/one.mts"]);
-  assert.equal(readCheck("one.mts"), "1");
-  assert.equal(readCheck("two.mts"), "x");
+  assert.deepEqual(restoreChecks(dir, `${dir}/copy`, ".claude/checks/defs/one.mts"), [".claude/checks/defs/one.mts"]);
+  assert.equal(readCheck("defs/one.mts"), "1");
+  assert.equal(readCheck("defs/two.mts"), "x");
 });
 
 test("a restore to HEAD leaves the exempt files and goes on past one git refuses", () => {
-  const git = fakeGit([".claude/checks/a.mts", ".claude/checks/mine.mts", ".claude/checks/z.mts", ".claude/checks-old/b.mts"]);
-  git.restore = (_root, paths) => !paths.includes(".claude/checks/a.mts");
+  const git = fakeGit([".claude/checks/defs/a.mts", ".claude/checks/defs/mine.mts", ".claude/checks/defs/z.mts", ".claude/checks-old/b.mts"]);
+  git.restore = (_root, paths) => !paths.includes(".claude/checks/defs/a.mts");
 
-  assert.deepEqual(restoreToHead(git, "/r", [".claude/checks/mine.mts"]), { restored: [".claude/checks/z.mts"], refused: [".claude/checks/a.mts"] });
+  assert.deepEqual(restoreToHead(git, "/r", [".claude/checks/defs/mine.mts"]), { restored: [".claude/checks/defs/z.mts"], refused: [".claude/checks/defs/a.mts"] });
 });
 
 test("the summary names each restored file once, and a refused one only while it still differs from HEAD", () => {
   const notes = [
-    ...restoreNotes({ restored: [".claude/checks/a.mts"], refused: [".claude/checks/b.mts", ".claude/checks/c.mts"] }),
+    ...restoreNotes({ restored: [".claude/checks/defs/a.mts"], refused: [".claude/checks/defs/b.mts", ".claude/checks/defs/c.mts"] }),
     "- decision | x | y",
-    ...restoreNotes({ restored: [".claude/checks/a.mts", ".claude/checks/b.mts"], refused: [] }),
+    ...restoreNotes({ restored: [".claude/checks/defs/a.mts", ".claude/checks/defs/b.mts"], refused: [] }),
   ];
 
-  assert.deepEqual(restoreSentences(notes, [".claude/checks/c.mts"]), [
-    "Changes of a coder to checks restored to HEAD: .claude/checks/a.mts, .claude/checks/b.mts.",
-    "Changes of a coder to checks git could not restore: .claude/checks/c.mts.",
+  assert.deepEqual(restoreSentences(notes, [".claude/checks/defs/c.mts"]), [
+    "Changes of a coder to checks restored to HEAD: .claude/checks/defs/a.mts, .claude/checks/defs/b.mts.",
+    "Changes of a coder to checks git could not restore: .claude/checks/defs/c.mts.",
   ]);
   assert.deepEqual(restoreSentences(["- decision | x | y"], []), []);
 });
@@ -107,7 +117,7 @@ test("a report names its check by id, path or test name; the first one of a chec
   const text = [
     "DECISION | x | y",
     "OUTDATED | no-foo | R1 orders foo",
-    "- OUTDATED | `.claude/checks/no-bar.mts` | R2 | allows bar ",
+    "- OUTDATED | `.claude/checks/defs/no-bar.mts` | R2 | allows bar ",
     "OUTDATED | check no-baz in src/a.ts | R3 orders baz",
     "OUTDATED | no-foo | said again",
     "OUTDATED | no-reason |",
@@ -135,11 +145,11 @@ test("the summary of a report holds the name, the reason and a command whose des
 });
 
 test("a copy that is gone changes nothing on a restore", () => {
-  writeFiles(dir, { ".claude/checks/one.mts": "1" });
+  writeFiles(dir, { ".claude/checks/defs/one.mts": "1" });
 
   assert.deepEqual(changedChecks(dir, `${dir}/gone`), []);
   assert.deepEqual(restoreChecks(dir, `${dir}/gone`), []);
-  assert.equal(readCheck("one.mts"), "1");
+  assert.equal(readCheck("defs/one.mts"), "1");
 });
 
 test("the rulings of a note: each kind, the last line of a check standing, a line lacking its reason none", () => {
@@ -171,22 +181,22 @@ const RULES = ".claude/rules/viber";
 const pairRule = (paths: string[], body = "Never write TODO.\n"): string => `---\npaths:\n${paths.map((glob) => `  - "${glob}"\n`).join("")}---\n${body}`;
 
 test("a restore puts both files of a pair back and leaves every other viber rule", () => {
-  writeFiles(dir, { ".claude/checks/changed.mts": "1", [`${RULES}/check-changed.md`]: "1", ".claude/checks/removed.mts": "2", [`${RULES}/check-removed.md`]: "2", [`${RULES}/topic.md`]: "3" });
+  writeFiles(dir, { ".claude/checks/defs/changed.mts": "1", [`${RULES}/check-changed.md`]: "1", ".claude/checks/defs/removed.mts": "2", [`${RULES}/check-removed.md`]: "2", [`${RULES}/topic.md`]: "3" });
   saveChecks(dir, `${dir}/copy`);
-  for (const path of [".claude/checks/removed.mts", `${RULES}/check-removed.md`]) fs.rmSync(`${dir}/${path}`);
-  writeFiles(dir, { ".claude/checks/changed.mts": "x", [`${RULES}/check-changed.md`]: "x", ".claude/checks/added.mts": "x", [`${RULES}/check-added.md`]: "x", [`${RULES}/topic.md`]: "x", [`${RULES}/new.md`]: "x" });
+  for (const path of [".claude/checks/defs/removed.mts", `${RULES}/check-removed.md`]) fs.rmSync(`${dir}/${path}`);
+  writeFiles(dir, { ".claude/checks/defs/changed.mts": "x", [`${RULES}/check-changed.md`]: "x", ".claude/checks/defs/added.mts": "x", [`${RULES}/check-added.md`]: "x", [`${RULES}/topic.md`]: "x", [`${RULES}/new.md`]: "x" });
 
   const undone = ["added", "changed", "removed"];
-  assert.deepEqual(restoreChecks(dir, `${dir}/copy`), [...undone.map((id) => `.claude/checks/${id}.mts`), ...undone.map((id) => `${RULES}/check-${id}.md`)]);
-  assert.deepEqual(fs.readdirSync(`${dir}/.claude/checks`).sort(), ["changed.mts", "removed.mts"]);
+  assert.deepEqual(restoreChecks(dir, `${dir}/copy`), [...undone.map((id) => `.claude/checks/defs/${id}.mts`), ...undone.map((id) => `${RULES}/check-${id}.md`)]);
+  assert.deepEqual(fs.readdirSync(`${dir}/.claude/checks/defs`).sort(), ["changed.mts", "removed.mts"]);
   assert.deepEqual(fs.readdirSync(`${dir}/${RULES}`).sort(), ["check-changed.md", "check-removed.md", "new.md", "topic.md"]);
   for (const [name, content] of [["check-changed", "1"], ["check-removed", "2"], ["topic", "x"], ["new", "x"]]) assert.equal(fs.readFileSync(`${dir}/${RULES}/${name}.md`, "utf-8"), content);
 });
 
 test("a restore from a copy made without rule files deletes no rule file", () => {
-  writeFiles(dir, { "copy/one.mts": "1", ".claude/checks/one.mts": "x", [`${RULES}/check-one.md`]: "x" });
+  writeFiles(dir, { "copy/defs/one.mts": "1", ".claude/checks/defs/one.mts": "x", [`${RULES}/check-one.md`]: "x" });
 
-  assert.deepEqual(restoreChecks(dir, `${dir}/copy`), [".claude/checks/one.mts"]);
+  assert.deepEqual(restoreChecks(dir, `${dir}/copy`), [".claude/checks/defs/one.mts"]);
 });
 
 const GLOBS = ["src/**/*.{ts,tsx}", ".github/*.yml"];
@@ -202,7 +212,7 @@ for (const [what, rule, expected] of [
   ["a line of 151 bytes", pairRule(GLOBS, `${EXACT}!\n`), /one line of at most 150 bytes/],
 ] as Array<[string, string | null, RegExp]>) {
   test(`a check with ${what} does not match its rule file`, () => {
-    writeFiles(dir, { ".claude/checks/no-todo.mts": `console.log("loaded");\nexport default { files: ${JSON.stringify(GLOBS)} };\n`, ...(rule === null ? {} : { [`${RULES}/check-no-todo.md`]: rule }) });
+    writeFiles(dir, { ".claude/checks/defs/no-todo.mts": `console.log("loaded");\nexport default { files: ${JSON.stringify(GLOBS)} };\n`, ...(rule === null ? {} : { [`${RULES}/check-no-todo.md`]: rule }) });
     const found = mismatches(dir, ["no-todo"]);
     assert.equal(found.length, 1);
     assert.match(found[0], /^check no-todo fails: /);
@@ -211,14 +221,14 @@ for (const [what, rule, expected] of [
 }
 
 test("a rule file whose check is gone is a mismatch, a pair gone as a whole is none", () => {
-  writeFiles(dir, { ".claude/checks/other.mts": "", [`${RULES}/check-left.md`]: pairRule(GLOBS) });
+  writeFiles(dir, { ".claude/checks/defs/other.mts": "", [`${RULES}/check-left.md`]: pairRule(GLOBS) });
 
   assert.deepEqual(mismatches(dir, ["left", "gone"]), [`check left fails: its rule file ${RULES}/check-left.md stands without the check`]);
 });
 
 test("a pair with the globs of the check and one line of 150 bytes matches", () => {
   assert.equal(Buffer.byteLength(EXACT), 150);
-  writeFiles(dir, { ".claude/checks/no-todo.mts": `export default { files: ${JSON.stringify(GLOBS)} };\n`, [`${RULES}/check-no-todo.md`]: pairRule(GLOBS, `${EXACT}\n`) });
+  writeFiles(dir, { ".claude/checks/defs/no-todo.mts": `export default { files: ${JSON.stringify(GLOBS)} };\n`, [`${RULES}/check-no-todo.md`]: pairRule(GLOBS, `${EXACT}\n`) });
 
   assert.deepEqual(mismatches(dir, ["no-todo"]), []);
 });

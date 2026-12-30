@@ -56,40 +56,40 @@ test("a repository with no check passes", () => {
   assertPasses({ "src/a.ts": "// TODO\n" });
 });
 
-test("every check beside the runner runs, and the run passes when all hold", () => {
-  const { status, output } = run({ ".claude/checks/one.mts": todoCheck(), ".claude/checks/two.mts": todoCheck(), "src/a.ts": "// done\n" });
+test("every check in the defs directory runs, and the run passes when all hold", () => {
+  const { status, output } = run({ ".claude/checks/defs/one.mts": todoCheck(), ".claude/checks/defs/two.mts": todoCheck(), "src/a.ts": "// done\n" });
   assert.equal(status, 0, output);
   assert.match(output, /\bone\b/);
   assert.match(output, /\btwo\b/);
 });
 
 test("one failing check fails the run although another holds", () => {
-  assertFails({ ".claude/checks/holds.mts": todoCheck({ files: `["lib/*.ts"]` }), ".claude/checks/no-todo.mts": todoCheck(), "src/a.ts": "// TODO\n" }, ["check no-todo fails"]);
+  assertFails({ ".claude/checks/defs/holds.mts": todoCheck({ files: `["lib/*.ts"]` }), ".claude/checks/defs/no-todo.mts": todoCheck(), "src/a.ts": "// TODO\n" }, ["check no-todo fails"]);
 });
 
 test("an undetected bad example fails the run and is named", () => {
   const bad = `[{ path: "src/bad.ts", text: "// TODO" }, { path: "src/missed.ts", text: "// todo" }]`;
-  assertFails({ ".claude/checks/no-todo.mts": todoCheck({ bad }) }, ["check no-todo fails", "bad[1] (src/missed.ts) is not detected"]);
+  assertFails({ ".claude/checks/defs/no-todo.mts": todoCheck({ bad }) }, ["check no-todo fails", "bad[1] (src/missed.ts) is not detected"]);
 });
 
 test("a caught good example fails the run and is named", () => {
   const good = `[{ path: "src/good.ts", text: "// done" }, { path: "src/caught.ts", text: "// no TODO" }]`;
-  assertFails({ ".claude/checks/no-todo.mts": todoCheck({ good }) }, ["check no-todo fails", "good[1] (src/caught.ts) is caught"]);
+  assertFails({ ".claude/checks/defs/no-todo.mts": todoCheck({ good }) }, ["check no-todo fails", "good[1] (src/caught.ts) is caught"]);
 });
 
 test("a violation in a file absent from known fails the run with the why, the file, the line and the message", () => {
-  const files = { ".claude/checks/no-todo.mts": todoCheck({ known: `{ "src/old.ts": 1 }` }), "src/old.ts": "// TODO\n", "src/new.ts": "\n// TODO\n" };
+  const files = { ".claude/checks/defs/no-todo.mts": todoCheck({ known: `{ "src/old.ts": 1 }` }), "src/old.ts": "// TODO\n", "src/new.ts": "\n// TODO\n" };
   assertFails(files, ["check no-todo fails", "a todo is lost once merged", "src/new.ts:2 todo left"]);
 });
 
 test("more violations than the number in known fail the run", () => {
-  const files = { ".claude/checks/no-todo.mts": todoCheck({ known: `{ "src/old.ts": 1 }` }), "src/old.ts": "// TODO\n// TODO\n" };
+  const files = { ".claude/checks/defs/no-todo.mts": todoCheck({ known: `{ "src/old.ts": 1 }` }), "src/old.ts": "// TODO\n// TODO\n" };
   assertFails(files, ["check no-todo fails", "src/old.ts holds 2 violation(s), 1 known", "src/old.ts:2 todo left"]);
 });
 
 test("as many violations as the number in known, or fewer, pass", () => {
   assertPasses({
-    ".claude/checks/no-todo.mts": todoCheck({ known: `{ "src/same.ts": 1, "src/fewer.ts": 2, "src/gone.ts": 3 }` }),
+    ".claude/checks/defs/no-todo.mts": todoCheck({ known: `{ "src/same.ts": 1, "src/fewer.ts": 2, "src/gone.ts": 3 }` }),
     "src/same.ts": "// TODO\n",
     "src/fewer.ts": "// TODO\n",
   });
@@ -98,7 +98,7 @@ test("as many violations as the number in known, or fewer, pass", () => {
 test("a check gets exactly the files its globs match, committed or not, git-ignored ones left out", () => {
   // It catches every file of the repository, so the output lists what it got.
   const check = `(file) => file.path === "good" ? [] : [{ line: 1, message: "got <" + file.path + ">" }]`;
-  const checks = { ".claude/checks/all.mts": todoCheck({ files: `["src/**/*.ts", "docs/*.md"]`, good: `[{ path: "good", text: "" }]`, check }) };
+  const checks = { ".claude/checks/defs/all.mts": todoCheck({ files: `["src/**/*.ts", "docs/*.md"]`, good: `[{ path: "good", text: "" }]`, check }) };
   const files = { ".gitignore": "ignored.ts\n", "src/a.ts": "", "src/deep/b.ts": "", "src/ignored.ts": "", "src/c.js": "", "docs/d.md": "", "docs/deep/e.md": "", "f.ts": "" };
   for (const commit of [false, true]) {
     const { output } = run({ ...checks, ...files }, commit);
@@ -116,8 +116,8 @@ test("a later check sees the file list and the texts of the first one", () => {
     return file.text.includes("TODO") ? [{ line: 1, message: "todo left" }] : [];
   }`;
   assertPasses({
-    ".claude/checks/1-changes.mts": `import { writeFileSync } from "node:fs";\n${todoCheck({ check: changes })}`,
-    ".claude/checks/2-reads.mts": todoCheck(),
+    ".claude/checks/defs/1-changes.mts": `import { writeFileSync } from "node:fs";\n${todoCheck({ check: changes })}`,
+    ".claude/checks/defs/2-reads.mts": todoCheck(),
     "src/a.ts": "// done\n",
   });
 });
@@ -133,15 +133,15 @@ for (const [field, source] of [
   ["check", `() => [{ message: "no line" }]`],
 ]) {
   test(`a check whose ${field} is ${source} fails the run, the check and the field named`, () => {
-    assertFails({ ".claude/checks/off.mts": todoCheck({ [field]: source }) }, ["check off fails", `field \`${field}\``]);
+    assertFails({ ".claude/checks/defs/off.mts": todoCheck({ [field]: source }) }, ["check off fails", `field \`${field}\``]);
   });
 }
 
 test("a module with no default export fails the run and is named", () => {
-  assertFails({ ".claude/checks/off.mts": "export const why = 1;\n" }, ["check off fails", "default export"]);
+  assertFails({ ".claude/checks/defs/off.mts": "export const why = 1;\n" }, ["check off fails", "default export"]);
 });
 
 test("the runner and a typed check run in a commonjs host", () => {
-  const check = `import type { Check } from "./run.test.mts";\n${todoCheck().replace("export default", "const check: Check =")}export default check;\n`;
-  assertPasses({ "package.json": `{ "type": "commonjs" }\n`, ".claude/checks/no-todo.mts": check, "src/a.ts": "// done\n" });
+  const check = `import type { Check } from "../run.test.mts";\n${todoCheck().replace("export default", "const check: Check =")}export default check;\n`;
+  assertPasses({ "package.json": `{ "type": "commonjs" }\n`, ".claude/checks/defs/no-todo.mts": check, "src/a.ts": "// done\n" });
 });

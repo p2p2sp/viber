@@ -4,10 +4,10 @@
  * lives in the header of ../simple.ts.
  */
 
-import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isGuarded, isProven, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
+import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isGuarded, isProven, keptCheckFile, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { classesIn, MAX_NEW_CHECKS, recurrencesIn, REGISTER, withClasses, withFindings, withoutClasses, type Finding } from "../../../../scripts/lib/findings-register.ts";
 import { blocksOf, headingsOf, MOCKUP, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
-import { aside, giveOrders, printed, refuse, said, type Block, type Result } from "../../../../scripts/lib/build-call.ts";
+import { aside, givePrompts, printed, refuse, said, type Block, type Result } from "../../../../scripts/lib/build-call.ts";
 import { closeRecord, isAbsolutePath, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
@@ -671,7 +671,7 @@ const buildName = (ctx: Ctx): string => phaseDirOfRun(ctx).split("/").slice(-2).
 const settlesChecks = (ctx: Ctx): boolean => ((ctx.state.outdated ?? []).length > 0 || findingsOf(ctx).length > 0) && ctx.fs.exists(`${ctx.root}/${RUNNER}`) && checksOn(ctx.fs.readText(configPath(ctx.root)));
 
 /** The reports whose check existed before the check-writer: an id naming no check, or the runner, is nobody's to settle. Read from the copy, which its removals leave whole. */
-const reportsToSettle = (ctx: Ctx): Outdated[] => (ctx.state.outdated ?? []).filter(({ check }) => checkFile(check) !== RUNNER && ctx.fs.exists(`${checksCopy(ctx)}/${check}.mts`));
+const reportsToSettle = (ctx: Ctx): Outdated[] => (ctx.state.outdated ?? []).filter(({ check }) => ctx.fs.exists(keptCheckFile(checksCopy(ctx), check)));
 
 /**
  * The place after the memory and rules writers, alone: the script runs the runner on each return, which must see no other
@@ -762,9 +762,9 @@ function checksEvent(ctx: Ctx, word: string, value: string): void {
   // The register goes back first: what recurs is read from the script's own lines, never from one the writer wrote.
   putBack(mine().filter((path) => path === REGISTER));
   const recurring = findingsOf(ctx).length === 0 ? [] : recurrencesIn(note, ctx.fs.readText(`${root}/${REGISTER}`) ?? "", buildName(ctx));
-  const standing = recurring.flatMap((each) => ("check" in each && checkFile(each.check) !== RUNNER && ctx.fs.exists(`${root}/${checkFile(each.check)}`) ? [each] : []));
+  const standing = recurring.flatMap((each) => ("check" in each && ctx.fs.exists(`${root}/${checkFile(each.check)}`) ? [each] : []));
   // The copy tells a new check, not the word of the note.
-  const created = [...new Set(standing.map(({ check }) => check).filter((id) => !ctx.fs.exists(`${checksCopy(ctx)}/${id}.mts`)))];
+  const created = [...new Set(standing.map(({ check }) => check).filter((id) => !ctx.fs.exists(keptCheckFile(checksCopy(ctx), id))))];
   for (const path of created.flatMap(filesOfCheck)) claimed.add(path);
   const added = created.slice(0, MAX_NEW_CHECKS);
   const over = created.slice(MAX_NEW_CHECKS);
@@ -1141,7 +1141,7 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
     if (state.step === "writers" || state.step === "extensions" ? state.waiting.includes(id) : state.step !== "end" && id === state.open) event(ctx, id, argv[3].trim().toUpperCase(), argv[4] ?? "");
   }
 
-  giveOrders(ctx.out, `${dir}/orders`, root, fs);
+  givePrompts(ctx.out, `${dir}/prompts`, root, fs);
   if (!fs.writeText(place.stateFile, `${JSON.stringify(state, null, 2)}\n`)) return refuse(`simple.sh: cannot write ${place.stateFile}`);
   if (state.step === "end") return said(["END", ...state.end]);
   return printed(ctx.out, listOf(state, stages, rules, settlesChecks(ctx), extended).filter((line) => !before.includes(line)));

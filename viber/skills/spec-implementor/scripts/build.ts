@@ -172,9 +172,9 @@
  *                      noted in the outcome.
  *            <root>/.temp/viber/<name>/record.json : `{"record": "<id>"}`,
  *                      the record id of the last `start`.
- *            <root>/.temp/viber/<name>/orders/<id>.md : the orders of a dispatch
- *                      (scripts/lib/orders.ts), the first line of its body,
- *                      `orders: <path>`: the parts of its agent's instructions that
+ *            <root>/.temp/viber/<name>/prompts/<id>.md : the prompts of a dispatch
+ *                      (scripts/lib/prompts.ts), the first line of its body,
+ *                      `prompts: <path>`: the parts of its agent's instructions that
  *                      hold for it, by its labels, its task file and whether the
  *                      runner of the checks is installed. None for an agent whose prompt is whole.
  *            <root>/.temp/viber/<name>/lock/ : held for the length of

@@ -1309,7 +1309,7 @@ describe("final tester", () => {
       },
       {
         name: "checks without the runner add no command",
-        files: { [`${ROOT}/.claude/checks/no-foo.mts`]: "" },
+        files: { [`${ROOT}/.claude/checks/defs/no-foo.mts`]: "" },
         verify: "tsc --noEmit => exit 0",
         expected: "run: tsc --noEmit\nexpect: exit 0\n",
       },
@@ -2018,8 +2018,8 @@ describe("the files a writer's step takes (R14)", () => {
 });
 
 describe("the changes of a coder of the close to checks", () => {
-  const EDITED = ".claude/checks/edited.mts";
-  const USER = ".claude/checks/user.mts";
+  const EDITED = ".claude/checks/defs/edited.mts";
+  const USER = ".claude/checks/defs/user.mts";
   const REFUSED = `- checks | git could not restore it to HEAD, the change is left in the tree | ${EDITED}`;
 
   /** The coder of `step` awaited; it changed src/a.ts and a check, the record holding both since its dispatch. */
@@ -2135,7 +2135,7 @@ describe("a check reported as outdated", () => {
   });
 
   it("with build.checks: false: END and the outcome give its name, the reason and the command, the check is untouched and the phase built", () => {
-    const CHECK = `${ROOT}/.claude/checks/no-foo.mts`;
+    const CHECK = `${ROOT}/.claude/checks/defs/no-foo.mts`;
     const ctx = at("finalize", { [`${ROOT}/.claude/viber.yml`]: "build:\n  checks: false\n", [CHECK]: "check" });
     ctx.state.close.tests = "PASS";
     ctx.state.outdated = KEPT;
@@ -2161,8 +2161,8 @@ describe("a check reported as outdated", () => {
 
 describe("the check-writer on the checks reported as outdated", () => {
   const RUNNER = ".claude/checks/run.test.mts";
-  const FOO = ".claude/checks/no-foo.mts";
-  const BAR = ".claude/checks/no-bar.mts";
+  const FOO = ".claude/checks/defs/no-foo.mts";
+  const BAR = ".claude/checks/defs/no-bar.mts";
   const NOTE = `${WORK}/checks.md`;
   const YAML = `${ROOT}/.claude/viber.yml`;
   const at = (path: string): string => `${ROOT}/${path}`;
@@ -2552,7 +2552,7 @@ describe("the check-writer on the checks reported as outdated", () => {
 
     describe("a class that recurs", () => {
       const lineOf = (name: string, build = "old-P1"): string => `- ${name} | a.ts | 2026-01-01 | ${build}`;
-      const checkOf = (id: string): string => `.claude/checks/${id}.mts`;
+      const checkOf = (id: string): string => `.claude/checks/defs/${id}.mts`;
       const HELD = ["a", "b", "c"].map((name) => lineOf(name)).join("\n") + "\n";
 
       /** One return of the writer with the new checks `made` (id to text) in the tree, the rule file of each beside it and not named; no-foo is left alone. */

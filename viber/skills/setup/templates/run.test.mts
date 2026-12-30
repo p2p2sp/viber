@@ -3,12 +3,12 @@
  *
  *   node --test .claude/checks/run.test.mts
  *
- * A check is a file .claude/checks/<id>.mts whose default export is a `Check`.
+ * A check is a file .claude/checks/defs/<id>.mts whose default export is a `Check`.
  * Node 22.18+ runs it directly: erasable TypeScript only, and imports only of
- * `node:` modules and of the files of this directory.
+ * `node:` modules and of the files of .claude/checks/.
  */
 import { execFileSync } from "node:child_process";
-import { lstatSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { test } from "node:test";
 
@@ -38,9 +38,8 @@ export interface Check {
   check(file: CheckedFile): Violation[];
 }
 
-const CHECKS = import.meta.dirname;
-const ROOT = join(CHECKS, "..", "..");
-const RUNNER = "run.test.mts";
+const ROOT = join(import.meta.dirname, "..", "..");
+const DEFS = join(import.meta.dirname, "defs");
 
 const slashed = (path: string): string => path.replaceAll("\\", "/");
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -128,12 +127,15 @@ function fail(id: string, problems: string[], why?: string): never {
 
 const paths = listFiles();
 
-for (const name of readdirSync(CHECKS).filter((entry) => entry.endsWith(".mts") && entry !== RUNNER).sort()) {
+// The first check creates the directory.
+const names = existsSync(DEFS) ? readdirSync(DEFS).filter((entry) => entry.endsWith(".mts")).sort() : [];
+
+for (const name of names) {
   const id = name.slice(0, -".mts".length);
   test(id, async () => {
     let found: unknown;
     try {
-      found = (await import(new URL(encodeURIComponent(name), import.meta.url).href)).default;
+      found = (await import(new URL(`defs/${encodeURIComponent(name)}`, import.meta.url).href)).default;
     } catch (error) {
       fail(id, [`cannot be loaded: ${error instanceof Error ? error.message : String(error)}`]);
     }

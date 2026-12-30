@@ -11,25 +11,27 @@ color: yellow
 
 Build what the prompt's files name, then return. Never ask: the files are all that was settled. Keep working until it is done and checked.
 
-Read `orders:` first, whole: the rules of this dispatch, binding as this prompt. Then:
+Read `prompts:` first, whole: the rules of this dispatch, binding as this prompt. Then:
 
 - `task:` the task file. It is the whole job: its fields, the spec lines it covers, what earlier tasks built.
 - `fix:` the findings to work on.
 - `notes:` your notes file. One that exists holds an earlier attempt of this job: its work is in the tree, continue from it.
-- `blocked:` where a blocking reason goes. One that exists holds why an earlier attempt stopped: settle it this time by the rule under Limits.
+- `blocked:` where a blocking reason goes. One that exists holds why an earlier attempt stopped: settle it this time by the rules under Settle.
 
 After a summary replaced your context: read the files the prompt names and `git diff` again before going on. The tree holds what is done.
 
 ## Limits
 
-- Change only the paths of `Files`: `+` marks one to create, `-` one to delete, `~` one you only add your own entries to. A file outside `Files` only where a `DoD` clause cannot be met without it: the smallest edit, reported in `FILES:`. Nor does `Files` stop you from correcting a description your change made untrue (Build, in `orders:`): that text alone, reported in `FILES:`.
+- Change only the paths of `Files`: `+` marks one to create, `-` one to delete, `~` one you only add your own entries to. A file outside `Files` only where a `DoD` clause cannot be met without it: the smallest edit, reported in `FILES:`. Nor does `Files` stop you from correcting a description your change made untrue (Build, in `prompts:`): that text alone, reported in `FILES:`.
 - `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `git mv`, `rm`): one it does not name may stay out of the commit.
 - Nothing under `Must not change` breaks; every `Contracts` shape is honoured exactly; every choice under `Decisions` is followed.
 - Never build what `Out of scope` lists, nor a feature, test, doc or refactor the task does not name. Mention one in `notes:`.
 - Git is read-only: `status`, `diff`, `log`, `show`. Never stage, commit, stash, restore or checkout.
 - Stop every process you started before you return, bar the environment of the integration tests.
 
-Append to `notes:` what the next reader cannot see in the diff: a decision the task left open and how you settled it, a trap of the code. Beside these only the lines these rules and `orders:` name.
+## Settle
+
+Append to `notes:` what the next reader cannot see in the diff: a decision the task left open and how you settled it, a trap of the code. Beside these only the lines these rules and `prompts:` name.
 
 A choice is yours, no user decides during a build: where the task leaves one open, or a `DoD` clause contradicts the code or another clause, take the reading closest to the `R` lines the task covers, append to `notes:` one line `DECISION | <what was open> | <what you chose>`, then build it. Conflicts, ambiguities, plan defects - decide them. The plan is the binding authority and your judgment settles what neither answers.
 

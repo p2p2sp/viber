@@ -13,7 +13,7 @@ import { matchingRules, pathsOf, RULES_DIR, VIBER_DIR } from "../../../spec-impl
 import { checksOn, configPath } from "../../../spec-implementor/scripts/lib/build-config.ts";
 import { changedChecks, checkFile, checkIdOf, checkIds, checkRule, failingChecks, hasRunner, isCheckRule, isProven, loadableChecks, mismatches, regularText, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
 import { globRegex } from "../../../planner/scripts/lib/plan-order.ts";
-import { withOrders, type OrdersPort } from "../../../../scripts/lib/orders.ts";
+import { withPrompts, type PromptsPort } from "../../../../scripts/lib/prompts.ts";
 
 // A constant, not configurable: the bytes of one rule.
 const RULE_LIMIT = 2000;
@@ -131,14 +131,40 @@ const viberRules = (root: string): string[] => mdFiles(root, VIBER_DIR).filter((
 
 const own = (root: string): string[] => mdFiles(root, RULES_DIR).filter((path) => !path.startsWith(VIBER_DIR));
 
-/** The index of the target holding the most files the globs match, the first on a tie; -1 when none holds one. */
+/** True when the repo-relative path lies in the directory, "" for the root. */
+const inside = (path: string, dir: string): boolean => dir === "" || path.startsWith(`${dir}/`);
+
+/** The index of the innermost target holding the file; -1 when none does. */
+function holderOf(file: string, dirs: string[]): number {
+  let best = -1;
+  dirs.forEach((dir, i) => {
+    if (inside(file, dir) && (best < 0 || dir.length > dirs[best].length)) best = i;
+  });
+  return best;
+}
+
+/** Per target, what the name of every file its editor creates opens with. The editors write one flat directory at the same time: two equal names lose a file. The dot ends the prefix, as no slug holds one. */
+function namesOf(dirs: string[]): string[] {
+  const slugs: string[] = [];
+  for (const dir of dirs) {
+    let base = dir.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "root";
+    // check-<id>.md is the rule file of a check.
+    if (/^check(-|$)/.test(base)) base = `dir-${base}`;
+    let slug = base;
+    for (let n = 2; slugs.includes(slug); n++) slug = `${base}-${n}`;
+    slugs.push(slug);
+  }
+  return slugs.map((slug) => `${slug}.`);
+}
+
+/** The index of the target holding the most files the globs match, a file counted for the innermost target alone, the first on a tie; -1 when none holds one. */
 function ownerOf(globs: string[], files: string[], dirs: string[]): number {
   const patterns = globs.map(globRegex);
-  const hits = files.filter((file) => patterns.some((pattern) => pattern.test(file)));
+  const holders = files.filter((file) => patterns.some((pattern) => pattern.test(file))).map((file) => holderOf(file, dirs));
   let best = -1;
   let most = 0;
-  dirs.forEach((dir, i) => {
-    const count = hits.filter((file) => dir === "" || file.startsWith(`${dir}/`)).length;
+  dirs.forEach((_, i) => {
+    const count = holders.filter((holder) => holder === i).length;
     if (count > most) [best, most] = [i, count];
   });
   return best;
@@ -237,6 +263,7 @@ function write(root: string, work: string, mode: string, dirs: string[], owner: 
   // Over the limit, the excess is split by the bytes each target owns: a target owning none gets 0.
   const rooms = owned.map((size) => (free >= 0 ? Math.floor(free / dirs.length) : ownedAll === 0 ? 0 : -Math.ceil((-free * size) / ownedAll)));
   const others = own(root);
+  const names = namesOf(dirs);
   const state: State = { targets: [], files: {}, dead: deadLines };
   if (hasRunner(root) && checksOn(read(root, configPath(root).slice(root.length + 1)))) state.turns = true;
   if (mode === "update") state.update = true;
@@ -247,6 +274,8 @@ function write(root: string, work: string, mode: string, dirs: string[], owner: 
     const lines = [`mode: ${mode}`, `target: ${abs(root, dir)}`, ...target.rules.map((path) => `rule: ${abs(root, path)}`), `rule limit: ${RULE_LIMIT} bytes`, `room: ${target.room} bytes`];
     lines.push(...others.filter((path) => i > 0 || !adopt.includes(path)).map((path) => `own: ${abs(root, path)}`));
     if (i === 0) lines.push(...adopt.map((path) => `adopt: ${abs(root, path)}`));
+    if (dirs.length > 1) lines.push(`name: ${names[i]}`);
+    lines.push(...dirs.filter((other) => other !== dir && inside(other, dir)).map((other) => `other: ${abs(root, other)}`));
     if (state.turns) lines.push("checks: on");
     lines.push(`note: ${abs(root, target.note)}`);
     fs.mkdirSync(`${root}/${work}`, { recursive: true });
@@ -328,7 +357,7 @@ function request(root: string, args: string[]): string[] {
   return brief(root, work, { targets: [], files: {}, dead: [] }, []);
 }
 
-const PORT: OrdersPort = {
+const PORT: PromptsPort = {
   readText: (path) => (fs.existsSync(path) ? fs.readFileSync(path, "utf8") : null),
   writeText: (path, text) => {
     fs.writeFileSync(path, text);
@@ -337,15 +366,15 @@ const PORT: OrdersPort = {
   exists: (path) => fs.existsSync(path),
 };
 
-/** Writes the orders of the check-writer beside its brief and returns their path; `asked`: it is handed a `request:`. */
-function orders(root: string, checks: Writer, asked: boolean, red?: string): string {
-  const file = abs(root, checks.brief.replace(/brief\.md$/, "orders.md"));
-  withOrders("viber:check-writer", [`brief: ${abs(root, checks.brief)}`, ...(asked ? ["request: -"] : []), ...(red === undefined ? [] : [`red: ${red}`])], file, root, PORT);
+/** Writes the prompts of the check-writer beside its brief and returns their path; `asked`: it is handed a `request:`. */
+function prompts(root: string, checks: Writer, asked: boolean, red?: string): string {
+  const file = abs(root, checks.brief.replace(/brief\.md$/, "prompts.md"));
+  withPrompts("viber:check-writer", [`brief: ${abs(root, checks.brief)}`, ...(asked ? ["request: -"] : []), ...(red === undefined ? [] : [`red: ${red}`])], file, root, PORT);
   return file;
 }
 
 /** The lines naming what the check-writer is handed. */
-const sentTo = (root: string, checks: Writer, asked: boolean): string[] => [`BRIEF: ${abs(root, checks.brief)}`, `ORDERS: ${orders(root, checks, asked)}`];
+const sentTo = (root: string, checks: Writer, asked: boolean): string[] => [`BRIEF: ${abs(root, checks.brief)}`, `PROMPTS: ${prompts(root, checks, asked)}`];
 
 /** Copies the checks and their rule files, runs the checks to tell those red before the writer, writes the brief of the check-writer with the extra lines, and state.json; returns the BRIEF line. */
 function brief(root: string, work: string, state: State, extra: string[]): string[] {
@@ -422,7 +451,7 @@ function covered(root: string, state: State): Map<number, Cover> {
   const others = [answers(root, checks, "refused:"), answers(root, checks, "linter:")];
   for (const [n, cover] of coversOf(root, checks)) {
     const path = checkFile(cover.id);
-    if (!others.some((answer) => answer.has(n)) && path !== RUNNER && fs.existsSync(`${root}/${path}`)) out.set(n, cover);
+    if (!others.some((answer) => answer.has(n)) && fs.existsSync(`${root}/${path}`)) out.set(n, cover);
   }
   return out;
 }
@@ -467,7 +496,7 @@ function prove(root: string, args: string[]): string[] {
     checks.failed = [...new Set([...failingChecks(run.output).filter((id) => !excused.includes(id)), ...failingChecks(wrong.join("\n"))])];
   } else {
     checks.sent = true;
-    out = [`BACK: ${abs(root, checks.brief)} | red: ${abs(root, checks.log)} | orders: ${orders(root, checks, state.candidates === undefined && state.unpaired === undefined, abs(root, checks.log))}`];
+    out = [`BACK: ${abs(root, checks.brief)} | red: ${abs(root, checks.log)} | prompts: ${prompts(root, checks, state.candidates === undefined && state.unpaired === undefined, abs(root, checks.log))}`];
   }
   fs.writeFileSync(`${root}/${work}/state.json`, `${JSON.stringify(state, null, 2)}\n`);
   return [...cuts(root, work, state), ...out];

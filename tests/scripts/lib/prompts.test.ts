@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { partsOf, PLUGIN, withOrders } from "../../../viber/scripts/lib/orders.ts";
+import { partsOf, PLUGIN, withPrompts } from "../../../viber/scripts/lib/prompts.ts";
 import { fakeFs } from "../../fake-ports.ts";
 
-const names = (parts: string[]): string[] => parts.map((part) => part.replace(/^orders\/|\.md$/g, ""));
+const names = (parts: string[]): string[] => parts.map((part) => part.replace(/^prompts\/|\.md$/g, ""));
 const parts = (agent: string, lines: string[], files: Record<string, string> = {}, checks = false): string[] => names(partsOf(`viber:${agent}`, lines, fakeFs(files), checks));
 const task = (fields: string): Record<string, string> => ({ "/t.md": `# T1 - a\n${fields}\nDoD:\n- DoD.1: x\n` });
 
-describe("the orders of a task coder", () => {
+describe("the prompts of a task coder", () => {
   it("hold the build and TDD rules of its task and nothing on fixes, a mockup or checks", () => {
     const found = parts("task-coder", ["task: /t.md", "notes: /n", "blocked: /b"], task("TDD: optional\nTests: unit"));
     assert.deepEqual(found, ["task-coder/build", "task-coder/pairs", "task-coder/tdd", "references/tdd", "references/testing-strategy", "task-coder/runs-task", "references/test-run"]);
@@ -53,7 +53,7 @@ describe("the orders of a task coder", () => {
   });
 });
 
-describe("the orders of a simple coder", () => {
+describe("the prompts of a simple coder", () => {
   const STAGE = ["stage: /s.md", "changed: /c", "blocked: /b", "report: /r"];
   it("of a stage hold no final test run, of the test run no stage", () => {
     assert.ok(parts("simple-coder", STAGE).includes("simple-coder/stage"));
@@ -129,20 +129,20 @@ it("the plan writer gets its step, a message to it the added lines' rules alone"
   assert.deepEqual(parts("plan-writer", ["answers:", "a -> b"]), ["plan-writer/answers"]);
 });
 
-it("an agent with no orders keeps its lines, any other names the file first", () => {
+it("an agent with no prompts keeps its lines, any other names the file first", () => {
   const fs = fakeFs({ "/t.md": "TDD: none (no-runtime)\n" });
-  assert.deepEqual(withOrders("viber:finalizer", ["plan: /p"], "/o.md", "/r", fs), ["plan: /p"]);
-  assert.deepEqual(withOrders("viber:task-coder", ["task: /t.md"], "/o.md", "/r", fs), ["orders: /o.md", "task: /t.md"]);
+  assert.deepEqual(withPrompts("viber:finalizer", ["plan: /p"], "/o.md", "/r", fs), ["plan: /p"]);
+  assert.deepEqual(withPrompts("viber:task-coder", ["task: /t.md"], "/o.md", "/r", fs), ["prompts: /o.md", "task: /t.md"]);
   assert.match(fs.files.get("/o.md") ?? "", /^## Build\n/);
 });
 
 it("every part is there, is reached by the module and leaves no placeholder", () => {
-  const source = readFileSync(`${PLUGIN}/scripts/lib/orders.ts`, "utf8");
-  for (const agent of readdirSync(`${PLUGIN}/orders`)) {
-    for (const file of readdirSync(`${PLUGIN}/orders/${agent}`)) {
+  const source = readFileSync(`${PLUGIN}/scripts/lib/prompts.ts`, "utf8");
+  for (const agent of readdirSync(`${PLUGIN}/prompts`)) {
+    for (const file of readdirSync(`${PLUGIN}/prompts/${agent}`)) {
       const name = file.replace(/\.md$/, "");
       assert.ok(source.includes(`"${name}"`), `${agent}/${name} is used nowhere`);
-      assert.doesNotMatch(readFileSync(`${PLUGIN}/orders/${agent}/${file}`, "utf8").replaceAll("{{plugin}}", ""), /\{\{|CLAUDE_PLUGIN_ROOT/);
+      assert.doesNotMatch(readFileSync(`${PLUGIN}/prompts/${agent}/${file}`, "utf8").replaceAll("{{plugin}}", ""), /\{\{|CLAUDE_PLUGIN_ROOT/);
     }
   }
   for (const match of source.matchAll(/"((?:references|skills)\/[\w/-]+\.md)"/g)) assert.ok(existsSync(`${PLUGIN}/${match[1]}`), match[1]);

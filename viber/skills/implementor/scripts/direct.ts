@@ -94,8 +94,8 @@
  *                      `reviewLost` (`done` was handed `LOST`),
  *                      the paths handed to the commit skill, HEAD at that
  *                      moment and `started` (the time of `start`).
- *            <dir>/orders/stage.md, final.md : the orders of the stage coders
- *                      and of the final coder (scripts/lib/orders.ts).
+ *            <dir>/prompts/stage.md, final.md : the prompts of the stage coders
+ *                      and of the final coder (scripts/lib/prompts.ts).
  *            <dir>/code-review.md : the result of the code review, written by
  *                      that skill in the format of simple-review.ts of the
  *                      simple-implementor skill; `review` removes the one an
@@ -109,7 +109,7 @@
  *                      cannot restore stays in the tree and is never handed to
  *                      the commit skill.
  *            git    : nothing: the commit skill commits.
- *   stdout : `start`: the line `STARTED`, then `orders: <dir>/orders/stage.md`.
+ *   stdout : `start`: the line `STARTED`, then `prompts: <dir>/prompts/stage.md`.
  *            `review`: the line `SKIPPED` when every changed file is
  *            documentation or data (`.md`, `.txt`, `.json`, `.yml`, `.yaml`,
  *            `.toml`, `.csv`, `.svg` or an image) or none changed, else:
@@ -117,7 +117,7 @@
  *              <one line: the arguments of the skill, verbatim>
  *            and after either, a blank line between, `DISPATCH:
  *            viber:simple-coder` with the first lines of the final coder's prompt:
- *            `orders:`, `goal:`, `findings:` (not after `SKIPPED`) and `before:`
+ *            `prompts:`, `goal:`, `findings:` (not after `SKIPPED`) and `before:`
  *            (<dir>/state.json); the caller adds `changed:`, `decisions:` and
  *            `outdated:`.
  *            The line of the review: the level `low`, the changed files, the path of the

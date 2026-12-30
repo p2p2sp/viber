@@ -7,7 +7,7 @@
  * first commits what the tasks left in the tree; the end strips every run of its work files and commits its phase directory where it lies, a run with a held or skipped task too.
  */
 
-import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isOutdated, isProven, keptSentences, outdatedSentences, restoreSentences, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
+import { checkFile, checkIdOf, checkRule, CHECKS_DIR, failingChecks, isCheckRule, isOutdated, isProven, keptCheckFile, keptSentences, outdatedSentences, restoreSentences, rulingsIn, RUNNER, undoneNote, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { classesIn, MAX_NEW_CHECKS, namesBuild, recurrencesIn, REGISTER, withClasses, withoutClasses } from "../../../../scripts/lib/findings-register.ts";
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, MEMORY as MEMORY_SUBJECT, QA, RULES as RULES_SUBJECT } from "../../../../scripts/lib/step-subjects.ts";
@@ -863,7 +863,7 @@ const checksLog = (ctx: Ctx): string => `${ctx.root}/.temp/viber/${ctx.name}/che
 const unruled = (ctx: Ctx): Outdated[] =>
   (ctx.state.outdated ?? []).filter(
     ({ check, ruling }) =>
-      ruling === undefined && checkFile(check) !== RUNNER && (ctx.fs.exists(`${ctx.root}/${checkFile(check)}`) || (ctx.state.close.checks !== undefined && ctx.fs.exists(`${checksCopy(ctx)}/${check}.mts`))),
+      ruling === undefined && (ctx.fs.exists(`${ctx.root}/${checkFile(check)}`) || (ctx.state.close.checks !== undefined && ctx.fs.exists(keptCheckFile(checksCopy(ctx), check)))),
   );
 
 /** Sends the check-writer; `red` hands it the log of the red run. */
@@ -948,9 +948,9 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): v
   // The register goes back first: what recurs is read from the script's own lines, never from one the writer wrote.
   putBack(mine().filter((path) => path === REGISTER));
   const recurring = (ctx.state.findings ?? []).length === 0 ? [] : recurrencesIn(checksNote, ctx.fs.readText(`${root}/${REGISTER}`) ?? "", ctx.name);
-  const standing = recurring.flatMap((each) => ("check" in each && checkFile(each.check) !== RUNNER && ctx.fs.exists(`${root}/${checkFile(each.check)}`) ? [each] : []));
+  const standing = recurring.flatMap((each) => ("check" in each && ctx.fs.exists(`${root}/${checkFile(each.check)}`) ? [each] : []));
   // The copy tells a new check, not the word of the note: one an interrupted try of the writer left is new too.
-  const created = [...new Set(standing.map(({ check }) => check).filter((id) => !ctx.fs.exists(`${copy}/${id}.mts`)))];
+  const created = [...new Set(standing.map(({ check }) => check).filter((id) => !ctx.fs.exists(keptCheckFile(copy, id))))];
   for (const path of created.flatMap(filesOfCheck)) claimed.add(path);
   const added = created.slice(0, MAX_NEW_CHECKS);
   const over = created.slice(MAX_NEW_CHECKS);

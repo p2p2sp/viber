@@ -70,7 +70,7 @@ function planning(issue?: string) {
 describe("a plan with nothing to ask", () => {
   it("goes writer, maps, writer, plan mode, landing, review, exit", () => {
     const run = planning("#7");
-    assert.match(run.out(), new RegExp(`^DISPATCH: viber:plan-writer \\| id: writer\\.1\\norders: ${DIR}/orders/writer\\.1\\.md\\nintent: ${INTENT}\\nphases: docs/specs/change/phases\\.md\\ntemplate: .*/planner/references/plan-template\\.md\\ndraft: ${DRAFT}\\n$`));
+    assert.match(run.out(), new RegExp(`^DISPATCH: viber:plan-writer \\| id: writer\\.1\\nprompts: ${DIR}/prompts/writer\\.1\\.md\\nintent: ${INTENT}\\nphases: docs/specs/change/phases\\.md\\ntemplate: .*/planner/references/plan-template\\.md\\ndraft: ${DRAFT}\\n$`));
     assert.match(run.writer(HEAD), /^DISPATCH: viber:plan-mapper \| id: code-map\.2\ndraft: .*\nlens: .*lens-code\.md\nmap: .*map-code\.md\n\nDISPATCH: viber:plan-mapper \| id: tests-map\.3\n/);
     assert.match(run.maps(), new RegExp(`^DISPATCH: viber:plan-writer[^]*code-map: ${CODE}\\ntests-map: ${TESTS}\\n$`));
     assert.match(run.writer(HEAD + TASKS), /^PLAN MODE \| id: plan-mode\.\d+\n$/);
@@ -86,7 +86,7 @@ describe("a check that fails", () => {
   it("is a message to the writer at work, twice, then a new writer", () => {
     const run = planning();
     const broken = "# T\n\n## Requirements\n\n- R1: x\n";
-    assert.match(run.writer(broken), /^MESSAGE: viber:plan-writer \| id: writer\.2\norders: .*\nfix:\nFIX: mandatory section 'Out of scope' is missing\n$/);
+    assert.match(run.writer(broken), /^MESSAGE: viber:plan-writer \| id: writer\.2\nprompts: .*\nfix:\nFIX: mandatory section 'Out of scope' is missing\n$/);
     assert.match(run.writer(broken), /^MESSAGE: /);
     assert.match(run.writer(broken), /^DISPATCH: viber:plan-writer[^]*\nintent: [^]*\nfix:\n/);
     run.writer(broken);

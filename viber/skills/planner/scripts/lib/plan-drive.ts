@@ -6,7 +6,7 @@
  * may fail, when the user is asked. The contract lives in the header of ../plan.ts.
  */
 
-import { PLUGIN, withOrders } from "../../../../scripts/lib/orders.ts";
+import { PLUGIN, withPrompts } from "../../../../scripts/lib/prompts.ts";
 import type { Fs } from "./ports.ts";
 import { ISSUE_RE, runPlan, type Ports, type Result } from "./plan-run.ts";
 
@@ -37,7 +37,7 @@ interface Question {
 
 interface Sent {
   agent: string;
-  /** The body without its `orders:` line. */
+  /** The body without its `prompts:` line. */
   lines: string[];
   /** A message to the writer at work, which knows the lines it was given first. */
   message: boolean;
@@ -122,7 +122,7 @@ const nextId = (ctx: Ctx, name: string): string => `${name}.${++ctx.state.seq}`;
 function dispatch(ctx: Ctx, name: string, agent: string, lines: string[], message = false, again = false): void {
   const id = nextId(ctx, name);
   ctx.state.open[id] = { agent, lines, message, again };
-  const body = withOrders(agent, lines, `${ctx.dir}/orders/${id}.md`, ctx.root, { ...ctx.ports.fs, exists: (path) => ctx.ports.fs.readText(path) !== null });
+  const body = withPrompts(agent, lines, `${ctx.dir}/prompts/${id}.md`, ctx.root, { ...ctx.ports.fs, exists: (path) => ctx.ports.fs.readText(path) !== null });
   ctx.out.push([message ? `MESSAGE: ${agent} | id: ${id}` : `DISPATCH: ${agent} | id: ${id}`, ...body]);
 }
 
@@ -523,7 +523,7 @@ function driven({ command, given, rest, issue, paths, intent, draft, dir }: Call
   const fs: Fs = ports.fs;
   let state: Drive | null = null;
   if (command === "start") {
-    fs.remove(`${dir}/orders`);
+    fs.remove(`${dir}/prompts`);
     state = {
       issue,
       seq: 0,

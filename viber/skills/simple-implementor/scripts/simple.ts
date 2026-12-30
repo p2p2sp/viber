@@ -59,9 +59,9 @@
  *                           that cannot be written: exit 2, no build runs.
  *            stop, and INTERIM as <WORD> : as in build.ts of the
  *                           spec-implementor skill (scripts/lib/stop.ts).
- *            orders       : the first line of the body of a coder and of the
- *                           check-writer, `orders: <dir>/orders/<id>.md`
- *                           (scripts/lib/orders.ts), as in build.ts too.
+ *            prompts      : the first line of the body of a coder and of the
+ *                           check-writer, `prompts: <dir>/prompts/<id>.md`
+ *                           (scripts/lib/prompts.ts), as in build.ts too.
  *            start        : opens the run at stage 1, always: no resume, an
  *                           earlier state and work files of the session, and
  *                           its review file, are removed first. With a
@@ -381,7 +381,7 @@
  *              changed: <dir>/changed.md
  *              blocked: <dir>/blocked/tests.md
  *              deviations: <dir>/deviations.md
- *              goal: do the final test run of your orders and repair what the change broke
+ *              goal: do the final test run your prompt file sets and repair what the change broke
  *              base: <HEAD at `start`>
  *              before: <dir>/before.md
  *              [outdated: <check id>, ...]
@@ -400,7 +400,7 @@
  *              deviations: <dir>/deviations.md
  *              [mockup: <root>/<change>/prototype.html]
  *              findings: <review file>
- *              goal: fix every important finding, then do the final test run of your orders and repair what the change broke
+ *              goal: fix every important finding, then do the final test run your prompt file sets and repair what the change broke
  *              base: <HEAD at `start`>
  *              before: <dir>/before.md
  *              [outdated: <check id>, ...]

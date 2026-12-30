@@ -13,8 +13,8 @@ import { commitAll, REPO, removeDir, runEntry, tempDir, writeFiles } from "../..
 const RUNNER = ".claude/checks/run.test.mts";
 const TEMPLATE = fs.readFileSync(`${REPO}/viber/skills/setup/templates/run.test.mts`, "utf-8");
 const WORK = ".temp/viber/r1/rules";
-const OLD = ".claude/checks/old.mts";
-const NEW = ".claude/checks/new.mts";
+const OLD = ".claude/checks/defs/old.mts";
+const NEW = ".claude/checks/defs/new.mts";
 
 const CHECK_RULE = ".claude/rules/viber/check-old.md";
 const checkRule = (paths: string, line = "Never write OLD."): string => `---\npaths:\n  - "${paths}"\n---\n${line}\n`;
@@ -55,7 +55,7 @@ test("without the runner a request names /viber:setup, prints no brief and write
 
 test("a request briefs the check-writer although build.checks is false", () => {
   writeFiles(dir, { ".claude/viber.yml": "build:\n  checks: false\n" });
-  assert.deepEqual(rules("request", "r1"), [`BRIEF: ${dir}/${WORK}/check-brief.md`, `ORDERS: ${dir}/${WORK}/check-orders.md`]);
+  assert.deepEqual(rules("request", "r1"), [`BRIEF: ${dir}/${WORK}/check-brief.md`, `PROMPTS: ${dir}/${WORK}/check-prompts.md`]);
   assert.ok(text(`${WORK}/check-brief.md`).includes(`note: ${dir}/${WORK}/check-note.md\n`));
 });
 
@@ -77,7 +77,7 @@ for (const [what, change, expected, line] of [
 test("a first red run sends the writer back with the runner's output, and a green one after it keeps the check", () => {
   rules("request", "r1");
   writeFiles(dir, { [NEW]: checkOf("TODO") });
-  assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log | orders: ${dir}/${WORK}/check-orders.md`]);
+  assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log | prompts: ${dir}/${WORK}/check-prompts.md`]);
   assert.match(text(`${WORK}/checks-1.log`), /check new fails[^]*src\/a\.ts:1 no TODO/);
   assert.equal(text(NEW), checkOf("TODO"));
 
@@ -88,7 +88,7 @@ test("a first red run sends the writer back with the runner's output, and a gree
 
 test("a second red run restores the checks as they were before the writer, uncommitted changes included, and the report says so", () => {
   const mine = `// mine\n${checkOf("OLD")}`;
-  const draft = ".claude/checks/draft.mts";
+  const draft = ".claude/checks/defs/draft.mts";
   writeFiles(dir, { [OLD]: mine, [draft]: checkOf("DRAFT") });
   rules("request", "r1");
   fs.rmSync(`${dir}/${draft}`);
@@ -146,7 +146,7 @@ for (const mode of ["update", "rewrite"]) {
   test(`${mode} hands the checkable rules to one check-writer, and only a rule whose check stands is cut`, () => {
     edited(mode);
     assert.ok(text(`${WORK}/brief-1.md`).includes("\nchecks: on\n"));
-    assert.deepEqual(rules("turn", "r1"), [`BRIEF: ${dir}/${WORK}/check-brief.md`, `ORDERS: ${dir}/${WORK}/check-orders.md`]);
+    assert.deepEqual(rules("turn", "r1"), [`BRIEF: ${dir}/${WORK}/check-brief.md`, `PROMPTS: ${dir}/${WORK}/check-prompts.md`]);
     const candidates = text(`${WORK}/check-brief.md`).split("\n").filter((line) => line.startsWith("candidate:"));
     assert.deepEqual(candidates, LINES.slice(0, 3).map((line, i) => `candidate: ${i + 1} | ${dir}/${RULE} | ${line}`));
 
@@ -172,7 +172,7 @@ for (const mode of ["update", "rewrite"]) {
     rules("turn", "r1");
     writeFiles(dir, { [NEW]: checkOf("TODO") });
     note("added: new | known: 0", "covers: 1 | new | all");
-    assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log | orders: ${dir}/${WORK}/check-orders.md`]);
+    assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log | prompts: ${dir}/${WORK}/check-prompts.md`]);
     assert.deepEqual(rules("prove", "r1"), ["DONE"]);
     assert.equal(fs.existsSync(`${dir}/${NEW}`), false);
     assert.equal(text(RULE), ruleText(LINES));
@@ -287,7 +287,7 @@ for (const [mode, start] of [
     start();
     writeFiles(dir, { ...mismatched, [OLD]: checkOf("OLDER"), [CHECK_RULE]: checkRule("src/*.ts", "Never write OLDER.") });
     note("added: new | known: 1", "corrected: old | known: 0", ...(mode === "turn" ? ["covers: 1 | new | all"] : []));
-    assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log | orders: ${dir}/${WORK}/check-orders.md`]);
+    assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log | prompts: ${dir}/${WORK}/check-prompts.md`]);
     assert.match(text(`${WORK}/checks-1.log`), /^check new fails: the `paths:` of \.claude\/rules\/viber\/check-new\.md differ/m);
     assert.equal(text(NEW_RULE), mismatched[NEW_RULE]);
 
@@ -316,7 +316,7 @@ test("a rule file the writer left behind when it removed the check sends it back
 });
 
 test("a check the run is not about sends nobody back for its rule file and undoes nothing", () => {
-  writeFiles(dir, { ".claude/checks/third.mts": checkOf("THIRD"), ".claude/rules/viber/check-third.md": checkRule("lib/*.ts") });
+  writeFiles(dir, { ".claude/checks/defs/third.mts": checkOf("THIRD"), ".claude/rules/viber/check-third.md": checkRule("lib/*.ts") });
   commitAll(dir);
   rules("request", "r1");
   writeFiles(dir, { [NEW]: checkOf("NEW"), [NEW_RULE]: PAIR });
@@ -330,7 +330,7 @@ test("an existing check covering a candidate cuts the rule only once it has its 
   edited("rewrite");
   rules("turn", "r1");
   note("covers: 1 | old | all", "refused: 2 - guesses intent", "refused: 3 - guesses intent");
-  assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log | orders: ${dir}/${WORK}/check-orders.md`]);
+  assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log | prompts: ${dir}/${WORK}/check-prompts.md`]);
   assert.equal(fs.existsSync(`${dir}/${WORK}/cut-1.md`), false);
 
   writeFiles(dir, { [CHECK_RULE]: PAIR });
@@ -343,14 +343,14 @@ const missingIn = (): string[] => text(`${WORK}/check-brief.md`).split("\n").fil
 /** Two checks with no rule file, old and third, beside one that has its own. */
 function unpaired(): void {
   fs.rmSync(`${dir}/${CHECK_RULE}`);
-  writeFiles(dir, { ".claude/checks/third.mts": checkOf("THIRD"), [NEW]: checkOf("NEW"), [NEW_RULE]: PAIR });
+  writeFiles(dir, { ".claude/checks/defs/third.mts": checkOf("THIRD"), [NEW]: checkOf("NEW"), [NEW_RULE]: PAIR });
   commitAll(dir);
 }
 
 test("after update turn briefs each check with no rule file although no editor named a candidate", () => {
   unpaired();
   rules("prepare", "r1", "update");
-  assert.deepEqual(rules("turn", "r1"), [`BRIEF: ${dir}/${WORK}/check-brief.md`, `ORDERS: ${dir}/${WORK}/check-orders.md`]);
+  assert.deepEqual(rules("turn", "r1"), [`BRIEF: ${dir}/${WORK}/check-brief.md`, `PROMPTS: ${dir}/${WORK}/check-prompts.md`]);
   assert.deepEqual(missingIn(), ["no rule file: old", "no rule file: third"]);
 });
 
@@ -365,7 +365,7 @@ test("after update turn briefs the checks with no rule file beside the candidate
 test("after rewrite turn briefs the candidates and no check with no rule file", () => {
   unpaired();
   edited("rewrite");
-  assert.deepEqual(rules("turn", "r1"), [`BRIEF: ${dir}/${WORK}/check-brief.md`, `ORDERS: ${dir}/${WORK}/check-orders.md`]);
+  assert.deepEqual(rules("turn", "r1"), [`BRIEF: ${dir}/${WORK}/check-brief.md`, `PROMPTS: ${dir}/${WORK}/check-prompts.md`]);
   assert.deepEqual(missingIn(), []);
 });
 
@@ -388,7 +388,7 @@ test("prove accepts the added rule files with their checks unchanged, after send
   const third = ".claude/rules/viber/check-third.md";
   writeFiles(dir, { [CHECK_RULE]: PAIR });
   note("rule file: old");
-  assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log | orders: ${dir}/${WORK}/check-orders.md`]);
+  assert.deepEqual(rules("prove", "r1"), [`BACK: ${dir}/${WORK}/check-brief.md | red: ${dir}/${WORK}/checks-1.log | prompts: ${dir}/${WORK}/check-prompts.md`]);
   assert.match(text(`${WORK}/checks-1.log`), /^check third fails: it has no rule file/m);
 
   writeFiles(dir, { [third]: checkRule("src/*.ts", "Never write THIRD.") });
@@ -401,7 +401,7 @@ test("prove accepts the added rule files with their checks unchanged, after send
 test("a check red before the run neither sends the writer of missing rule files back nor undoes them", () => {
   unpaired();
   // third is itself one of the checks with no rule file, red is another.
-  writeFiles(dir, { ".claude/checks/red.mts": checkOf("TODO"), ".claude/rules/viber/check-red.md": PAIR, "src/b.ts": "THIRD\n" });
+  writeFiles(dir, { ".claude/checks/defs/red.mts": checkOf("TODO"), ".claude/rules/viber/check-red.md": PAIR, "src/b.ts": "THIRD\n" });
   commitAll(dir);
   rules("prepare", "r1", "update");
   rules("turn", "r1");
@@ -426,7 +426,7 @@ test("a check red before the run and still red after the writer corrected it is 
 
 test("a check with no rule file that does not load is named in the report and holds the others back no more", () => {
   unpaired();
-  writeFiles(dir, { ".claude/checks/broken.mts": "export default {" });
+  writeFiles(dir, { ".claude/checks/defs/broken.mts": "export default {" });
   commitAll(dir);
   rules("prepare", "r1", "update");
   rules("turn", "r1");
@@ -437,4 +437,25 @@ test("a check with no rule file that does not load is named in the report and ho
   const report = rules("report", "r1");
   const at = report.indexOf("## Checks left with no rule file");
   assert.deepEqual(report.slice(at, at + 2), ["## Checks left with no rule file", "- broken: the check does not load"]);
+});
+
+const briefOf = (k: number, label: string): string[] =>
+  text(`${WORK}/brief-${k}.md`)
+    .split("\n")
+    .filter((line) => line.startsWith(`${label}: `))
+    .map((line) => line.slice(label.length + 2));
+
+test("each of several editors gets its own file names, none that of a check's rule file, and the nested targets to leave alone", () => {
+  writeFiles(dir, { "a/b/x.ts": "", "a-b/x.ts": "", "check/x.ts": "" });
+  rules("prepare", "r1", "update", ".", "a", "a/b", "a-b", "check");
+  assert.deepEqual([1, 2, 3, 4, 5].flatMap((k) => briefOf(k, "name")), ["root.", "a.", "a-b.", "a-b-2.", "dir-check."]);
+  assert.deepEqual([1, 2, 3, 4, 5].map((k) => briefOf(k, "other")), [[`${dir}/a`, `${dir}/a/b`, `${dir}/a-b`, `${dir}/check`], [`${dir}/a/b`], [], [], []]);
+});
+
+test("with the root among the targets a rule goes to the innermost target holding most of its files", () => {
+  const rule = (paths: string): string => `---\npaths:\n  - "${paths}"\n---\n- Keep it.\n`;
+  writeFiles(dir, { "lib/b.ts": "", ".claude/rules/viber/src.md": rule("src/*.ts"), ".claude/rules/viber/lib.md": rule("lib/*.ts") });
+  commitAll(dir);
+  rules("prepare", "r1", "update", ".", "src");
+  assert.deepEqual([1, 2].map((k) => briefOf(k, "rule")), [[`${dir}/.claude/rules/viber/lib.md`], [`${dir}/.claude/rules/viber/src.md`]]);
 });

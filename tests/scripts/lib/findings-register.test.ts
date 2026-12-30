@@ -55,7 +55,7 @@ test("a class recurs only with a line of another build: one of this build, one t
 
 test("the note's recurring lines: the check with its old violations, or the reason of a refusal; the last line of a class stands", () => {
   const register = ["a", "b", "c", "d"].map((name) => line(name)).join("\n");
-  const note = "recurring: a | refused | early\n- recurring: `a` | written | `.claude/checks/no-a.mts` | known: 3\nrecurring: b | covered | no-b\nrecurring: c | refused | seen only by running | code\nrecurring: d | postponed\n";
+  const note = "recurring: a | refused | early\n- recurring: `a` | written | `.claude/checks/defs/no-a.mts` | known: 3\nrecurring: b | covered | no-b\nrecurring: c | refused | seen only by running | code\nrecurring: d | postponed\n";
   assert.deepEqual(recurrencesIn(note, register, "two-P1"), [
     { name: "a", check: "no-a", known: 3 },
     { name: "b", check: "no-b" },

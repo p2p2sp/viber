@@ -9,7 +9,7 @@ import { parsePlan } from "../../../planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../planner/scripts/lib/ports.ts";
 import { phasesLine } from "../../../planner/scripts/lib/plan-split.ts";
 import { isAbsolutePath, recordFile, relativeTo } from "../../../../scripts/lib/session-record.ts";
-import { aside, giveOrders, printed, refuse, said, type Result } from "../../../../scripts/lib/build-call.ts";
+import { aside, givePrompts, printed, refuse, said, type Result } from "../../../../scripts/lib/build-call.ts";
 import { MOCKUP, mockupFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { landRecords, recordTargets } from "./build-adr.ts";
 import { BaseUnreadable, closeEvent, closeStep } from "./build-close.ts";
@@ -263,7 +263,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
     // Timed once, as the run ends: a later call on a run kept outside the repository prints the same lines.
     if (!wasEnd && ctx.state.close.step === "end") ctx.state.close.end.unshift(...buildTimeLine(ctx.state.started, now()));
 
-    giveOrders(ctx.out, `${root}/.temp/viber/${name}/orders`, root, fs);
+    givePrompts(ctx.out, `${root}/.temp/viber/${name}/prompts`, root, fs);
 
     // A run closed inside the repository has lost its work directory: a write would bring it back.
     const closed = ctx.state.close.step === "end" && inRepo(ctx);

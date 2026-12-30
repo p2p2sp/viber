@@ -1,0 +1,16 @@
+---
+paths:
+  - "viber/skills/setup/templates/viber.yml"
+  - "viber/skills/spec-implementor/scripts/lib/build-config.ts"
+  - "viber/scripts/lib/branching-rules.ts"
+  - "viber/skills/intent/scripts/spec-paths.sh"
+  - "viber/skills/setup/scripts/lib/branching-detect.ts"
+  - "viber/skills/extension/scripts/extension.ts"
+  - "viber/hooks/scripts/session-start.sh"
+---
+
+- Read `.claude/viber.yml` in `.ts` only through `linesOf` (`build-config.ts`): a second line grammar reads the same file otherwise.
+- A missing file, group or key and an invalid value give the documented default, never an error.
+- `directories.specifications` is parsed twice, by `directoriesOf` and by the awk of `spec-paths.sh`: change both, or the flows write to different directories.
+- Change a user's file by inserting text, every other byte kept, never by parsing and writing it back: it holds the user's comments, and setup compares it with the template byte for byte.
+- With a new, renamed or moved key raise `schema:` in the template: `session-start.sh` tells users to align their file by that number alone.

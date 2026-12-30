@@ -19,7 +19,7 @@ const OUTCOME = "docs/specs/2026-11-28-15-04-05_first/P1/outcome.md";
 const PROTO = "docs/specs/2026-11-28-15-04-05_first/prototype.html";
 const PHASES = "docs/specs/2026-11-28-15-04-05_first/phases.md";
 // Changed on purpose: the goal asks for all checks too, where their runner is installed, and for the lint of the changed files, where the root CLAUDE.md names a command.
-const GOAL = "do the final test run of your orders and repair what the change broke";
+const GOAL = "do the final test run your prompt file sets and repair what the change broke";
 const LEFT_LINE = "Phase P1/P2 is built. Left to build: P2/P2 - Fix what the builds left unresolved. Run:";
 /** The supplementary phase `P<n>` holding these lines, as the end appends it. */
 const left = (n: number, ...lines: string[]): string => `\n### P${n} - Fix what the builds left unresolved\n\n${lines.map((line) => `- ${line}\n`).join("")}`;
@@ -372,7 +372,7 @@ describe("runSimple", () => {
         "pending | Finalize",
         "",
         "DISPATCH: viber:simple-coder | id: stage1.1",
-        `orders: ${DIR}/orders/stage1.1.md`,
+        `prompts: ${DIR}/prompts/stage1.1.md`,
         // Changed on purpose: a stage's coder is handed its cut of the plan, not the plan.
         `stage: ${DIR}/stages/stage1.md`,
         `changed: ${DIR}/changed.md`,
@@ -463,7 +463,7 @@ describe("runSimple", () => {
     // Changed on purpose: the final test run is the touched test files again, handed the commit the run started from and the file of the user's own paths.
     // Changed on purpose: the final test run is handed the report file of its own.
     // Changed on purpose: it and the fix are handed the plan too, to tell a check broken on purpose from a mistake.
-    assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\norders: .*\\nplan: .*\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL.replace(/[.()]/g, "\\$&")}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\nreport: ${DIR}/report/tests\\.3\\.md\\n$`));
+    assert.match(call("stage2.2", "DONE").stdout, new RegExp(`DISPATCH: viber:simple-coder \\| id: tests\\.3\\nprompts: .*\\nplan: .*\\nchanged: .*\\nblocked: .*/blocked/tests\\.md\\ndeviations: .*\\ngoal: ${GOAL.replace(/[.()]/g, "\\$&")}\\nbase: base000\\nbefore: ${DIR}/before\\.md\\nreport: ${DIR}/report/tests\\.3\\.md\\n$`));
     assert.equal(
       call("tests.3", "DONE").stdout,
       // Changed on purpose: the request spells out the format of the result file.
@@ -473,7 +473,7 @@ describe("runSimple", () => {
     assert.equal(
       call("review.4", "FOUND", "5 2").stdout,
       // Changed on purpose: the fix has an entry of its own and a report file.
-      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\norders: ${DIR}/orders/fix.5.md\nplan: ${PLAN}\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every important finding, then ${GOAL}\nbase: base000\nbefore: ${DIR}/before.md\nreport: ${DIR}/report/fix.5.md\n`,
+      `TASKS\ncompleted | Code review\nin_progress | Fix review findings\n\nDISPATCH: viber:simple-coder | id: fix.5\nprompts: ${DIR}/prompts/fix.5.md\nplan: ${PLAN}\nchanged: ${DIR}/changed.md\nblocked: ${DIR}/blocked/fix.md\ndeviations: ${DIR}/deviations.md\nfindings: ${REVIEW}\ngoal: fix every important finding, then ${GOAL}\nbase: base000\nbefore: ${DIR}/before.md\nreport: ${DIR}/report/fix.5.md\n`,
     );
     // Changed on purpose: every completed run ends with the finalizer of its outcome, then the commit of that outcome.
     assert.equal(
@@ -556,7 +556,7 @@ describe("runSimple", () => {
     const { fs, call } = run();
     call("start", "r1");
     // Changed on purpose: a stage's block ends on its report file, for the outdated checks.
-    assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\norders: .*\nstage: .*\/stages\/stage1\.md\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\nreport: .*\/report\/stage1\.2\.md\n$/);
+    assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nprompts: .*\nstage: .*\/stages\/stage1\.md\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\nreport: .*\/report\/stage1\.2\.md\n$/);
     fs.writeText(`${DIR}/blocked/stage1.md`, "The API is missing.\n\nNo way around it.\n");
     const out = call("stage1.2", "LOST").stdout;
     assert.match(out, /DISPATCH: viber:finalizer \| id: finalize\.3\n/);
@@ -1259,8 +1259,8 @@ describe("runSimple, what the run leaves unresolved", () => {
 
 describe("runSimple, a coder's changes to checks", () => {
   const C = ".claude/checks";
-  const EDITED = `${C}/edited.mts`;
-  const NEW = `${C}/new.mts`;
+  const EDITED = `${C}/defs/edited.mts`;
+  const NEW = `${C}/defs/new.mts`;
   const NOTES = `- checks | restored to HEAD | ${EDITED}\n- checks | restored to HEAD | ${NEW}\n`;
   const RESTORED = `Changes of a coder to checks restored to HEAD: ${EDITED}, ${NEW}.`;
 
@@ -1321,10 +1321,10 @@ describe("runSimple, a coder's changes to checks", () => {
   }
 
   it("a file that differed before the run is left", () => {
-    const { git, call, write } = started(undefined, [`${C}/user.mts`]);
+    const { git, call, write } = started(undefined, [`${C}/defs/user.mts`]);
     write(EDITED);
     call("stage1.1", "DONE");
-    assert.deepEqual(git.dirtyPaths, [`${C}/user.mts`]);
+    assert.deepEqual(git.dirtyPaths, [`${C}/defs/user.mts`]);
   });
 
   for (const [how, plan] of [
@@ -1347,7 +1347,7 @@ describe("runSimple, a coder's changes to checks", () => {
   }
 
   it("a glob, a directory or a longer path in the plan names no file", () => {
-    const { git, call, write } = started(`Not ${EDITED}.bak or lib/${EDITED}.\n\n## 1. First\nFiles: ${C}/*.mts, ${C}/\n`);
+    const { git, call, write } = started(`Not ${EDITED}.bak or lib/${EDITED}.\n\n## 1. First\nFiles: ${C}/defs/*.mts, ${C}/\n`);
     write(EDITED);
     call("stage1.1", "DONE");
     assert.deepEqual(git.dirtyPaths, []);
@@ -1390,7 +1390,7 @@ describe("runSimple, a coder's changes to checks", () => {
 });
 
 describe("runSimple, a check reported as outdated", () => {
-  const CHECK = `${ROOT}/.claude/checks/no-foo.mts`;
+  const CHECK = `${ROOT}/.claude/checks/defs/no-foo.mts`;
   const LINE = "OUTDATED | no-foo | the plan orders foo\n";
   const KEPT = [{ check: "no-foo", reason: "the plan orders foo" }];
   const COMMAND = '/viber:rules check "The check no-foo is outdated, correct or remove it: the plan orders foo"';

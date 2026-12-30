@@ -38,6 +38,9 @@ jobs:
       - name: Run tests
         run: node --test "tests/**/*.test.ts"
 
+      - name: Run checks
+        run: node --test .claude/checks/run.test.mts
+
       - name: Compute version
         id: version
         env:
