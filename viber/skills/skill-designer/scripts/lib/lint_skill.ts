@@ -37,7 +37,7 @@ const newlines = (text: string): number => text.split("\n").length - 1;
 const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 const dirName = (path: string): string => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) || "/" : ".");
 /** The value of the first `<key>:` line of the frontmatter, quotes dropped. */
-const valueOf = (frontmatter: string[], key: string): string => (frontmatter.find((line) => line.startsWith(`${key}:`)) ?? "").slice(key.length + 1).trimStart().replace(/["']/g, "");
+const keyValue = (frontmatter: string[], key: string): string => (frontmatter.find((line) => line.startsWith(`${key}:`)) ?? "").slice(key.length + 1).trimStart().replace(/["']/g, "");
 
 /** The description of a frontmatter: its own line, or a block scalar continued on the indented lines below. */
 function descriptionOf(frontmatter: string[]): string {
@@ -177,7 +177,7 @@ export function runLintSkill(argv: string[], ports: { fs: Fs }): LintSkillResult
   }
 
   if (frontmatter !== null) {
-    const name = valueOf(frontmatter, "name");
+    const name = keyValue(frontmatter, "name");
     if (name === "") {
       fail(`${main}: frontmatter missing name`);
     } else {
@@ -198,7 +198,7 @@ export function runLintSkill(argv: string[], ports: { fs: Fs }): LintSkillResult
       if (words < 15) warn(`${main}: description has ${words} words, add what it does and when to trigger`);
       if (words > 120) warn(`${main}: description has ${words} words, metadata should stay around 100`);
       // A skill hidden from the user is entered by its caller's own instruction, so it needs no when-to-use cue.
-      if (valueOf(frontmatter, "user-invocable").replaceAll(" ", "") !== "false" && !WHEN_CUE.test(description)) warn(`${main}: description has no explicit when-to-use cue`);
+      if (keyValue(frontmatter, "user-invocable").replaceAll(" ", "") !== "false" && !WHEN_CUE.test(description)) warn(`${main}: description has no explicit when-to-use cue`);
       if (FIRST_PERSON.test(description) || SECOND_PERSON.test(description)) warn(`${main}: description uses I or you, write it in the third person`);
     }
   }

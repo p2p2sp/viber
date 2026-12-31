@@ -192,14 +192,14 @@ export function main(argv: string[]): number {
       const items = JSON.parse(fs.readFileSync(argv[1], "utf-8")) as unknown[];
       for (const item of items) {
         const rec = item as Record<string, unknown>;
-        const rawType = Object.hasOwn(rec, "type") ? rec["type"] : "normal";
+        const rawType = Object.hasOwn(rec, "type") ? rec.type : "normal";
         const ptype = pyStr(rawType).toLowerCase();
         if (!Object.hasOwn(THRESHOLDS, ptype)) {
           throw new ValueError(`Unknown type ${pyReprStr(ptype)} (use normal|large|ui)`);
         }
-        const label = Object.hasOwn(rec, "label") ? rec["label"] : "";
-        const fg = rec["fg"];
-        const bg = rec["bg"];
+        const label = Object.hasOwn(rec, "label") ? rec.label : "";
+        const fg = rec.fg;
+        const bg = rec.bg;
         if (typeof fg !== "string" || fg.length === 0) {
           throw new ValueError(`Missing or invalid 'fg' in record: ${pyReprStr(pyStr(fg))}`);
         }

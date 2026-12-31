@@ -130,7 +130,10 @@ export function phasesFix(text: string, name: string): string[] {
   lines.forEach((line, index) => {
     if (!inside[index] && line.startsWith("###")) {
       const phase = PHASE_HEADING_RE.exec(line);
-      if (phase === null) return say(index + 1, "phase heading must be '### P<n> - <title>'");
+      if (phase === null) {
+        say(index + 1, "phase heading must be '### P<n> - <title>'");
+        return;
+      }
       if (Number(phase[1]) !== phases + 1) say(index + 1, `expected P${phases + 1}, found P${phase[1]}: number from 1 without gaps`);
       phases = Number(phase[1]);
     }

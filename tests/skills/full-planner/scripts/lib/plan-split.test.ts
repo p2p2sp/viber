@@ -304,7 +304,7 @@ describe("sub-items in the maps", () => {
   it("renumbers a sub-item with its R", () => {
     const split = run(["split", DRAFT, INTENT, CODE, TESTS], { [DRAFT]: PLACES_DRAFT, [CODE]: PLACES_MAP, [TESTS]: "" });
     assert.equal(split.exit, 0);
-    assert.match(split.files.get(DRAFT) ?? "", /- R2: every place:\n  - R2\.1: the list\n  - R2\.2: the feed/);
+    assert.match(split.files.get(DRAFT) ?? "", /- R2: every place:\n {2}- R2\.1: the list\n {2}- R2\.2: the feed/);
     assert.equal(split.files.get(CODE), "src/a.ts | x | R1\nsrc/c.ts | z | R2.1, R2.2\nconflict | src/d.ts | does it | R2.2\n");
   });
 });

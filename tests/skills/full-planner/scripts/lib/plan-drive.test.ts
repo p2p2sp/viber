@@ -29,7 +29,9 @@ function planning(issue?: string, project: Record<string, string> = {}) {
       readText: (path: string) => files.get(path) ?? null,
       writeText: (path: string, text: string) => (files.set(path, text), true),
       list: (dir: string) => [...files.keys()].filter((path) => path.startsWith(`${dir}/`)).map((path) => path.slice(dir.length + 1)),
-      remove: (path: string) => [...files.keys()].filter((each) => each === path || each.startsWith(`${path}/`)).forEach((each) => files.delete(each)),
+      remove: (path: string) => {
+        for (const each of [...files.keys()]) if (each === path || each.startsWith(`${path}/`)) files.delete(each);
+      },
       lock: (dir: string) => !held.includes(dir) && held.push(dir) > 0,
       unlock: (dir: string) => void held.splice(held.indexOf(dir), 1),
     },

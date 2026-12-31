@@ -201,8 +201,8 @@ export function splitDraft(draftText: string, mapText: string, slice: string, be
   if ("fix" in joined) fix.push(...joined.fix);
 
   const to = new Map<string, string>();
-  declared.R.forEach((id, index) => to.set(id, `R${index + 1}`));
-  declared.D.forEach((id, index) => to.set(id, `D${index + 1}`));
+  for (const [index, id] of declared.R.entries()) to.set(id, `R${index + 1}`);
+  for (const [index, id] of declared.D.entries()) to.set(id, `D${index + 1}`);
   const mapped = new Set(mapEntries(mapText).flatMap(idsOf).map(baseOf));
   const highest = { R: Math.max(0, ...declared.R.map(num)), D: Math.max(0, ...declared.D.map(num)) };
   const gone = (id: string): boolean => num(id) < highest[id[0] as "R" | "D"] || mapped.has(id);

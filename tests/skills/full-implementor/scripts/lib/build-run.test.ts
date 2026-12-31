@@ -216,7 +216,7 @@ describe("planArgument", () => {
   });
 
   it("a Windows path in the field is kept whole, its drive colon is no field", () => {
-    assert.equal(planArgument("Spec: docs/s.md Plan: C:\Users\me\plan.md Issue: #7"), "C:\Users\me\plan.md");
+    assert.equal(planArgument("Spec: docs/s.md Plan: C:\\Users\\me\\plan.md Issue: #7"), "C:\\Users\\me\\plan.md");
     assert.equal(planArgument("Spec: docs/s.md\r\nPlan: C:/plans/my plan.md\r\nIssue: #7"), "C:/plans/my plan.md");
   });
 

@@ -23,6 +23,12 @@ interface Text {
   text: string;
 }
 type Event = Use | Result | Text;
+interface TranscriptRecord {
+  type?: unknown;
+  isSidechain?: unknown;
+  content?: unknown;
+  message?: { content?: unknown };
+}
 
 // The verdict opens a line, or the <result> element of a background agent's notification, and ends its line.
 const VERDICT_RE = /(?:^|\n|<result>)[ \t]*[*_`]*VERDICT:[*_`]*[ \t]+[*_`]*(PASS|FAIL)[*_`]*[ \t]*(?:\r?\n|$|<)/g;
@@ -42,7 +48,7 @@ function flat(content: unknown): string {
 function eventsOf(lines: string[]): Event[] {
   const events: Event[] = [];
   for (const line of lines) {
-    let record: any;
+    let record: TranscriptRecord | null;
     try {
       record = JSON.parse(line);
     } catch {

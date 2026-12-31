@@ -124,7 +124,7 @@ function lastSeq(text: string | null): number {
 }
 
 const starting = (lines: string[], label: string): string[] => lines.filter((line) => line.startsWith(`${label}:`));
-const valueOf = (lines: string[], label: string): string | null => starting(lines, label)[0]?.slice(label.length + 1).trim() ?? null;
+const labelValue = (lines: string[], label: string): string | null => starting(lines, label)[0]?.slice(label.length + 1).trim() ?? null;
 /** Ends the run: the lines are shown to the user as they are. */
 function stop(ctx: Ctx, ...lines: string[]): void {
   ctx.out.push(["END", ...lines]);
@@ -238,8 +238,8 @@ function checkHead(ctx: Ctx): void {
   if (error !== null) return stop(ctx, error);
   if (lines[0] !== "PASS") return failed(ctx, "head", lines);
   state.fails.head = 0;
-  const dir = valueOf(lines, "adr");
-  state.adr = dir === null ? null : { dir, stamp: valueOf(lines, "stamp") ?? "" };
+  const dir = labelValue(lines, "adr");
+  state.adr = dir === null ? null : { dir, stamp: labelValue(lines, "stamp") ?? "" };
   state.ruled = false;
   if (!state.mapped) {
     map(ctx, "code");
@@ -306,12 +306,12 @@ function check(ctx: Ctx): void {
   const args = [state.draft, ctx.intent];
   const { lines, error } = state.plan === null ? ctx.call("check", ...args) : ctx.call("land", ...args, state.plan, ...(state.issue === null ? [] : [state.issue]));
   if (error !== null) return stop(ctx, error);
-  const landed = valueOf(lines, "LANDED");
+  const landed = labelValue(lines, "LANDED");
   if (landed === null && lines[0] !== "PASS") return failed(ctx, "check", lines);
   state.fails.check = 0;
   if (landed !== null) {
     ctx.out.push([`LANDED: ${landed}`]);
-    return review(ctx, valueOf(lines, "changed") ?? "all");
+    return review(ctx, labelValue(lines, "changed") ?? "all");
   }
   const large = starting(lines, "LARGE");
   if (large.length > 0 && !state.whole && !state.counted) {
@@ -403,7 +403,7 @@ function checkSplit(ctx: Ctx): void {
   state.splits = 0;
   state.over = [];
   const later = starting(lines, "LATER").map((line) => line.replace("LATER: ", ""));
-  ctx.out.push(["SAY", `Planned now: ${valueOf(lines, "NOW")}. Waiting in the phases file: ${later.join("; ")}.`, ...starting(lines, "WHOLE").map((line) => `No split brings this under its limit, it is planned whole: ${line.replace("WHOLE: ", "")}`)]);
+  ctx.out.push(["SAY", `Planned now: ${labelValue(lines, "NOW")}. Waiting in the phases file: ${later.join("; ")}.`, ...starting(lines, "WHOLE").map((line) => `No split brings this under its limit, it is planned whole: ${line.replace("WHOLE: ", "")}`)]);
   record(ctx, `The plan is split: phase "${later[0] ?? ""}" holds what was put off.`);
   checkHead(ctx);
 }
@@ -411,7 +411,7 @@ function checkSplit(ctx: Ctx): void {
 /** The writer is back: its draft goes to the check of the step it was sent in. */
 function writerBack(ctx: Ctx, lines: string[]): void {
   const { state } = ctx;
-  state.draft = valueOf(lines, "DRAFT") ?? state.draft;
+  state.draft = labelValue(lines, "DRAFT") ?? state.draft;
   if (state.stage === "split") return checkSplit(ctx);
   if (state.stage === "head") return checkHead(ctx);
   check(ctx);
@@ -499,9 +499,9 @@ function agentBack(ctx: Ctx, id: string, lines: string[]): void {
     return dispatch(ctx, name, sent.agent, whole, false, !sent.message);
   }
   if (name === "writer") return writerBack(ctx, lines);
-  if (name === "review") return reviewed(ctx, lines.some((line) => line.startsWith("VERDICT: PASS")), valueOf(lines, "REVIEW"));
-  if (name === "code-map") state.codeMap = valueOf(lines, "MAP") ?? state.codeMap;
-  if (name === "tests-map") state.testsMap = valueOf(lines, "MAP") ?? state.testsMap;
+  if (name === "review") return reviewed(ctx, lines.some((line) => line.startsWith("VERDICT: PASS")), labelValue(lines, "REVIEW"));
+  if (name === "code-map") state.codeMap = labelValue(lines, "MAP") ?? state.codeMap;
+  if (name === "tests-map") state.testsMap = labelValue(lines, "MAP") ?? state.testsMap;
   if (Object.keys(state.open).length > 0) return;
   if (state.mapped) return weigh(ctx);
   state.mapped = true;
@@ -520,8 +520,8 @@ export function runDrive(argv: string[], cwd: string, ports: Ports): Result {
   const opened = runPlan(["at", given], cwd, ports);
   if (opened.exit !== 0) return opened;
   const paths = opened.stdout.split("\n");
-  const intent = valueOf(paths, "intent") ?? given;
-  const draft = valueOf(paths, "draft") ?? "";
+  const intent = labelValue(paths, "intent") ?? given;
+  const draft = labelValue(paths, "draft") ?? "";
   const dir = draft.slice(0, draft.lastIndexOf("/"));
   // Two agents may return at once and their calls overlap: each has to read the state the other wrote.
   const lock = `${dir}/planner.lock`;
@@ -560,10 +560,10 @@ function driven({ command, given, rest, issue, paths, intent, draft, dir }: Call
       issue,
       seq: lastSeq(fs.readText(file)),
       draft,
-      codeMap: valueOf(paths, "code-map") ?? "",
-      testsMap: valueOf(paths, "tests-map") ?? "",
-      review: valueOf(paths, "review") ?? "",
-      phases: valueOf(paths, "phases") ?? "",
+      codeMap: labelValue(paths, "code-map") ?? "",
+      testsMap: labelValue(paths, "tests-map") ?? "",
+      review: labelValue(paths, "review") ?? "",
+      phases: labelValue(paths, "phases") ?? "",
       plan: null,
       adr: null,
       ruled: false,

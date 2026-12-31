@@ -714,7 +714,7 @@ describe("runSimple", () => {
     call("start", "r1");
     fs.writeText(`${DIR}/deviations.md`, "project files unchanged | added a reference to X.Contracts\n\n");
     call("stage1.1", "BLOCKED");
-    assert.match(toEnd(call, call("stage1.2", "BLOCKED").stdout), /\nStages done: 0 of 2\.\nSettled by the build, off the plan:\n  project files unchanged \| added a reference to X\.Contracts\nThe writers/);
+    assert.match(toEnd(call, call("stage1.2", "BLOCKED").stdout), /\nStages done: 0 of 2\.\nSettled by the build, off the plan:\n {2}project files unchanged \| added a reference to X\.Contracts\nThe writers/);
   });
 
   it("a return of an id not awaited changes nothing", () => {

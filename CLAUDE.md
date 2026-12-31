@@ -7,7 +7,7 @@ Claude Code plugin (markdown prompts plus scripts) in `viber/`; the repository r
 Run only the targeted commands for the code you change.
 
 - One test file, from the repo root: `node --test <file>`
-- After a change to a `.ts` or `.mts` file: `npx tsc` (once `npm ci` has run)
+- After a change to a `.ts` or `.mts` file: `npx tsc` and `npx biome lint --error-on-warnings <file>` (once `npm ci` has run)
 - CI only, or on the user's request: `node --test "tests/**/*.test.ts"`
 
 ## Traps

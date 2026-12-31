@@ -90,7 +90,7 @@ describe("parallelOf", () => {
   }
 
   it("the template of setup holds the default", () => {
-    assert.match(fs.readFileSync(`${REPO}/viber/skills/setup/templates/viber.yml`, "utf-8"), /^  parallel: 3$/m);
+    assert.match(fs.readFileSync(`${REPO}/viber/skills/setup/templates/viber.yml`, "utf-8"), /^ {2}parallel: 3$/m);
   });
 });
 

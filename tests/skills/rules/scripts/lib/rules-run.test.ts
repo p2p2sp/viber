@@ -62,7 +62,7 @@ test("a request briefs the check-writer although build.checks is false", () => {
 for (const [what, change, expected, line] of [
   ["added", () => writeFiles(dir, { [NEW]: checkOf("TODO", `{ "src/a.ts": 1 }`), [NEW_RULE]: PAIR }), [`?? ${NEW}`, `?? ${NEW_RULE}`], "added: new | known: 1"],
   ["corrected", () => writeFiles(dir, { [OLD]: checkOf("OLDER"), [CHECK_RULE]: checkRule("src/*.ts", "Never write OLDER.") }), [` M ${OLD}`, ` M ${CHECK_RULE}`], "corrected: old | known: 0"],
-  ["removed", () => [OLD, CHECK_RULE].forEach((path) => fs.rmSync(`${dir}/${path}`)), [` D ${OLD}`, ` D ${CHECK_RULE}`], "removed: old - the user asked"],
+  ["removed", () => { for (const path of [OLD, CHECK_RULE]) fs.rmSync(`${dir}/${path}`); }, [` D ${OLD}`, ` D ${CHECK_RULE}`], "removed: old - the user asked"],
 ] as Array<[string, () => void, string[], string]>) {
   test(`a check ${what} together with its rule file on a green runner stays in the work tree, unstaged, and is reported`, () => {
     rules("request", "r1");

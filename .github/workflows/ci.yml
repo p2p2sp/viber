@@ -11,6 +11,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "tsconfig.json"
+      - "biome.json"
 
 permissions:
   contents: read
@@ -42,6 +43,9 @@ jobs:
 
       - name: Typecheck
         run: npx tsc
+
+      - name: Lint
+        run: npx biome lint --error-on-warnings
 
   checks:
     runs-on: ubuntu-latest

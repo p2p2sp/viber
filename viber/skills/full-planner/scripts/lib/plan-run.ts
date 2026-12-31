@@ -150,7 +150,7 @@ function landedText(plan: Plan, facts: string[], tree: string[]): string {
   const out = ["Invoke the viber:full-implementor skill to implement this plan.", "", `# ${plan.title}`, "", ...facts];
   for (const section of plan.sections) out.push("", `## ${section.name}`, "", bodyOf(section));
   out.push("", "## Order", "");
-  waves.forEach((wave, index) => out.push(`- Wave ${index + 1}: ${wave.map((num) => `T${num}`).join(", ")}`));
+  for (const [index, wave] of waves.entries()) out.push(`- Wave ${index + 1}: ${wave.map((num) => `T${num}`).join(", ")}`);
   out.push("", "## Tasks");
   for (const task of plan.tasks) {
     const block = written(task).split("\n");

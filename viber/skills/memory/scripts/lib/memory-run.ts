@@ -234,7 +234,7 @@ const briefLines = (root: string, id: string | undefined): string[] => briefsOf(
 function afterRoot(root: string, args: string[]): string[] {
   const work = `${root}/${workDir(args[0], "memory")}`;
   const briefs = briefsOf(root, args[0]);
-  briefs.forEach((_, k) => fs.rmSync(`${work}/moved-${k + 1}.md`, { force: true }));
+  for (const k of briefs.keys()) fs.rmSync(`${work}/moved-${k + 1}.md`, { force: true });
   const note = noteLines(readOrNull(`${work}/note-root.md`) ?? "");
   const of = (name: string): { dir: string; sentence: string }[] =>
     note.flatMap((line) => {
