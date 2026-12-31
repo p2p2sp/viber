@@ -14,6 +14,7 @@
  *   argv   : <plan> start <record-id>
  *            <plan> <id> <WORD> [<FILES>]
  *            <plan> stop <names>
+ *            <plan> abandon
  *            <plan>  : the landed plan (plan.sh land); a relative path resolves
  *                      against the cwd, then the project root. Its `Intent:` line
  *                      names the `intent.md` whose directory is the run's; a
@@ -88,6 +89,8 @@
  *                      names code-review or the finalizer. Changes nothing.
  *                      With no name (`stop ""`) it interrupts the run (see
  *                      `interrupted` below).
+ *            abandon : ends an open run with no agent (see `abandoned` below),
+ *                      printing `END`.
  *            INTERIM : as <WORD>, an agent that will return again: `WAIT`,
  *                      nothing changes.
  *            A return no step awaits (a repeat, an unknown id) changes nothing
@@ -133,7 +136,8 @@
  *                      `phase` below). With no file it is created, beside the
  *                      phase directory (a run in no phase directory: inside
  *                      it), as `### P1 - <title of the outcome>`, for a run
- *                      with a problem to record.
+ *                      with a problem to record or an abandoned one, whose
+ *                      heading stays unbuilt.
  *            <work>/state.json     : the run between two calls: `base` (HEAD
  *                      at the first start), `before` (the files that differed
  *                      from HEAD then), each task's state (todo, coder,
@@ -269,7 +273,8 @@
  *                      `chore(viber): project checks` and
  *                      `chore(viber): extension <name>` at the close, each
  *                      only when its agent changed a
- *                      file; then `chore(viber): close <change>/P<n>`. When <spec dir>
+ *                      file; then `chore(viber): close <change>/P<n>`, or, for an abandoned run,
+ *                      `chore(viber): abandon <change>/P<n>` alone. When <spec dir>
  *                      lies in the repository, every other commit also takes
  *                      its work/plan.md, outcome.md,
  *                      <work>/state.json (the state as of that commit) and
@@ -686,7 +691,7 @@
  *                       `close` commit. `stop ""` keeps the reason in `interrupted` and
  *                       prints `STOP` with every id awaited, a reviewer,
  *                       code-review and the finalizer included. Until the
- *                       next `start`, which removes the field, no call
+ *                       next `start`, which removes the field, or `abandon`, no call
  *                       dispatches anything, and every return, whatever
  *                       its word, counts as `STOPPED`: a coder's task and one
  *                       in review are held, a step of the close stays the one
@@ -739,6 +744,30 @@
  *                       `failing` runs the tester again; the half-done repair
  *                       it finds good is committed as `fix(viber): post-test
  *                       repair`.
+ *              abandoned : `abandon` on an open run sends no agent. Each task not
+ *                       done reads `held` or `skipped` with `the run was
+ *                       abandoned`, one done whose commit a killed call never
+ *                       made `held (its changes were not committed)`.
+ *                       outcome.md is written anew with `- run | abandoned by
+ *                       the user, its phase is not built` and, with every task
+ *                       done, `- run | not completed from the step "<step>" on`.
+ *                       The phase stays unbuilt (the mark of an end cut off is
+ *                       taken back), what the run leaves unresolved is recorded
+ *                       (see `phase`), a missing phases file is created and
+ *                       <work>/plan.md moves as at `end`. <work> and
+ *                       <root>/.temp/viber/<name> are removed; the `abandon`
+ *                       commit takes the removal, the other files of <spec dir>
+ *                       bar a dirty qa.md, the phases file, the mockup when it
+ *                       differs from HEAD and the moves of an end cut off. Every
+ *                       other file stays as it is, committed or not. A lost
+ *                       state is recovered first (see `recovered`); commits not
+ *                       on the branch refuse nothing, they are named. `END`
+ *                       holds `The run is abandoned. Its code stays and its
+ *                       phase counts as not built.`, those two facts if any,
+ *                       `T<n> - <title>: <state>` for each task, the `Left
+ *                       uncommitted` lines, `Outcome: <path>` and the
+ *                       `/viber:intent` command. Killed in the commit, it is
+ *                       finished by close.json (see `end`).
  *              recovered : a `start` that finds in <work>/state.json no state
  *                       (cut off, a merge conflict), or no such file beside
  *                       <work>/plan.md, takes the newest state the commits of
@@ -1075,7 +1104,7 @@
  *            that matches neither form.
  *   exit   : 0 with blocks on stdout; 2 on bad usage, a `start` with no
  *            usable record id (see argv), an unreadable plan, intent or spec,
- *            an unreadable state on any call but `start`, a `start` on a run
+ *            an unreadable state on any call but `start` and `abandon`, a `start` on a run
  *            whose base or a recorded commit of a done task is not on the
  *            branch (`build.sh: not on this branch: ...`, naming each, nothing
  *            written), a plan with neither an `Intent:` nor a `Spec:` line or no task, an event before

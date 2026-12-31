@@ -11,13 +11,13 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T5 - Resume a Full run at its interrupted final step: done 2d02e71
 - T6 - Finish an interrupted repair of a Full run: done 717f6c0
 - T7 - Recover a Full run from its commits on the branch: done 03edb47
-- T8 - Abandon an interrupted Full run: coder
+- T8 - Abandon an interrupted Full run: done
 - T9 - Keep the state of a Simple run in its work directory: done 35e16a3
 - T10 - Interrupt a Simple run on a stop or an uncompleted stage: done cd1c94c
 - T11 - Send a lost agent of a Simple run again without an attempt: done 7c7ddee
 - T12 - Resume the stages of a Simple run from its work directory: done 7fbd938
-- T13 - Resume a Simple run at its interrupted final step: done
-- T14 - Recover a Simple run from its commits on the branch: todo
+- T13 - Resume a Simple run at its interrupted final step: done 6f8a607
+- T14 - Recover a Simple run from its commits on the branch: coder
 - T15 - Abandon an interrupted Simple run: todo
 - T16 - Refuse an interview on an open run at once: todo
 - T17 - Prove the recovery reads against a real git repository: done 920e2d9
@@ -98,6 +98,16 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - review | sent | a Hard: line
 - Nit | viber/skills/full-implementor/scripts/build.ts:243 | "of a commit that changed <work>/state.json alone" can be read as a commit that changed nothing else; it means only commits that changed that file count
 - Nit | viber/skills/full-implementor/scripts/build.ts:1078 | the exit list does not name the `start` refused with "nor the commits of the run in git to recover it from" (git history unreadable)
+
+### T8
+
+- decision | abandoning a run whose commits are not on the branch, which `start` refuses | it goes through and names them in the outcome and END: a rebased run could otherwise never be ended
+- decision | what the abandoned run left unresolved | recorded in the supplementary phase as at the end, the run's own phase staying unbuilt
+- decision | what the changes of done tasks no commit took become | they stay in the tree and END names them: one abandon commit, taking no code
+- decision | a dirty qa.md in the phase directory | left in the tree and out of the commit: it is half-done work of the QA writer
+- decision | the abandon command repeated once work/plan.md is gone | that path then reads the plan.md beside work/, so the run is refused as closed, or a commit a call was killed in is finished
+- review | Critical by kind | Test 1
+- review | sent | an earlier review found a Critical
 
 ### T9
 

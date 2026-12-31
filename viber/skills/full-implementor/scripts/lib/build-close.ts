@@ -32,7 +32,7 @@ import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { inTemp, isProjectDoc } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "../../../simple-implementor/scripts/lib/simple-review.ts";
-import { buildOwn, commitRun, decisionsOf, endLeftLines, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, mockupRel, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, timeLines, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type OwnTree, type Step } from "./build-state.ts";
+import { buildOwn, commitRun, decisionsOf, endLeftLines, freshTask, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, mockupRel, named, nextPhase, ownCommit, phaseCount, phaseLeftLine, phasesRel, rel, renderOutcome, runLabel, runLeftOf, runOf, settlesChecks, statusOf, timeLines, under, unmarkBuilt, UNFINISHED_LINE, type ChecksStep, type Ctx, type OwnTree, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -321,7 +321,7 @@ function unresolved(ctx: Ctx): Problem[] {
   const kept = close.problems ?? [];
   out.push(...kept);
   out.push(...(close.notStarted ?? []).map((each): Problem => ({ kind: "test", detail: `integration tests did not run | ${each}` })));
-  // Such a run ran no tests.
+  // Such a run ran no tests, or was abandoned.
   if (close.partial || close.tests === "PASS" || close.tests === "SKIP" || kept.some(({ kind }) => kind === "test")) return out;
   if (close.tests === "STOPPED") out.push({ kind: "stopped", detail: "tests" });
   else out.push({ kind: "test", detail: close.tests === "FAIL" ? "the final test run fails, the outcome holds what it reported" : close.tests === "UNKNOWN" ? "the result of the final test run could not be read" : NO_VERDICT });
@@ -379,7 +379,7 @@ function tidy(ctx: Ctx): Tidy {
   return saved ? applyTidy(ctx.root, plan, ctx) : { moves: [], files: [] };
 }
 
-/** What the end still owes once the run's state is gone: its commit, and the lines of END around the one a refusal adds. */
+/** What the end, or the abandoning of a run, still owes once the run's state is gone: its commit, and the lines of END around the one a refusal adds. */
 interface Pending {
   message: string;
   paths: string[];
@@ -1133,6 +1133,71 @@ export function endInterrupted(ctx: Ctx, reason: string[]): string[] {
   endRecord(ctx.fs, ctx.root, ctx.name);
   const states = ctx.tasks.map((task) => `T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
   return interruptedLines({ flow: "full", plan: rel(ctx, `${ctx.work}/plan.md`), reason, states });
+}
+
+const ABANDONED = "the run was abandoned";
+
+/** Settles the state of each task for the outcome of an abandoned run: done with its commit, else held or skipped. */
+function settleTasks(ctx: Ctx): void {
+  const log = (ctx.git.log(ctx.root, ctx.state.base) ?? "").split("\n");
+  for (const task of ctx.tasks) {
+    const run = (ctx.state.tasks[String(task.num)] ??= freshTask([], 0));
+    if (run.state === "done" && run.sha === null && !run.why.includes("no-change")) {
+      run.sha = ownCommit(ctx, task, log);
+      // The call that was to commit it died first.
+      if (run.sha === null) Object.assign(run, { state: "held", why: "its changes were not committed" });
+    } else if (run.state === "coder" || run.state === "review") Object.assign(run, { state: "held", why: ABANDONED });
+    else if (run.state === "todo") Object.assign(run, { state: "skipped", why: ABANDONED });
+  }
+}
+
+/**
+ * Abandons a run with no agent: the outcome tells what was done and what was not, the work directory goes and one commit
+ * takes both, with the phases file, where the phase stays unbuilt. Every other file stays as it is. `told`: sentences on
+ * the state the run was found in. The state is not saved: a call killed before the commit is pending abandons it anew.
+ * Returns the lines of END.
+ */
+export function abandonRun(ctx: Ctx, told: string[]): string[] {
+  const { fs, git, root, specDir, work, state } = ctx;
+  const close = state.close;
+  const dir = rel(ctx, specDir);
+  const phases = (ctx.phases ??= phasesFileOf(specDir));
+  // Read before the states are settled and the record goes: both tell whose a file is.
+  const half = [...Object.values(state.tasks).flatMap((run) => [...(run.claimed ?? []), ...(run.half ?? [])]), ...Object.values(close.half ?? {}).flat()];
+  const left = endLeftLines(ctx, half);
+  settleTasks(ctx);
+  note(ctx, "- run | abandoned by the user, its phase is not built", ...told.map((sentence) => `- run | ${sentence}`));
+  if (ctx.tasks.every((task) => runOf(ctx, task.num).state === "done")) note(ctx, `- run | not completed from the step "${stepName(close.step === "tasks" ? "final-review" : close.step)}" on`);
+  fs.writeText(`${specDir}/outcome.md`, renderOutcome(ctx));
+
+  // An end cut off may have marked the phase built and begun to move the finished changes.
+  const marked = fs.readText(phases);
+  if (marked !== null && close.phase != null) {
+    const text = unmarkBuilt(marked, close.phase);
+    if (text !== marked) fs.writeText(phases, text);
+  }
+  const moved = close.tidy === undefined ? [] : tidyPaths(applyTidy(root, close.tidy, ctx));
+  close.partial = true;
+  recordPhases(ctx);
+
+  const plan = ctx.spec === `${work}/plan.md` ? fs.readText(ctx.spec) : null;
+  if (plan !== null) fs.writeText(`${specDir}/plan.md`, plan);
+  endRecord(fs, root, ctx.name);
+  const states = ctx.tasks.map((task) => `T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
+  const before = ["The run is abandoned. Its code stays and its phase counts as not built.", ...told, ...states, ...left];
+  const after = [`Outcome: ${dir}/outcome.md`, UNFINISHED_LINE, `/viber:intent ${dir}/outcome.md`];
+  if (!inRepo(ctx)) {
+    fs.remove(work);
+    fs.remove(`${root}/.temp/viber/${ctx.name}`);
+    return [...before, ...after];
+  }
+  // Not the directory whole: a half-written qa.md stays out.
+  const own = git.dirty(root, [dir]).filter((path) => path !== `${dir}/qa.md` && !path.startsWith(`${dir}/work/`));
+  const mockup = mockupRel(ctx);
+  const paths = [...new Set([`${dir}/work`, `${dir}/outcome.md`, `${dir}/plan.md`, ...own, ...[phasesRel(ctx)].filter((path) => path !== null), ...(mockup === null ? [] : git.dirty(root, [mockup])), ...moved])];
+  const pending: Pending = { message: `chore(viber): abandon ${runLabel(specDir)}`, paths, before, refused: `Git refused the commit: ${dir} is left uncommitted.`, after };
+  fs.writeText(pendingPath(root, ctx.name), `${JSON.stringify(pending)}\n`);
+  return finishClose(ctx, ctx.name, work, pending);
 }
 
 /** The return of the final reviewer: its Critical and Minor findings go to the fix, ahead of those of the code review. */

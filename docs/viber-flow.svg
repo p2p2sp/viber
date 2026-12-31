@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 2644" width="1640" height="2644" role="img" aria-labelledby="svgTitle svgDesc">
   <title id="svgTitle">viber - from an idea to committed code</title>
-  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis, which leads to the short path. The interview ends in one of three paths. The full path plans straight from the confirmed interview, intent.md: the plan-writer agent writes the requirements, two plan-mapper agents map the code and the tests, the plan-writer adds the tasks and the full-plan-reviewer compares the plan with intent.md. It stops at the gate where you approve the plan. The short path writes a short plan, which the simple-plan-reviewer agent checks against the code, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the final test run and a code review, whose important findings are fixed once. The direct path builds in the same session through direct-implementor, and code-review reviews its change before the final coder. The short path commits step by step, each stage on its own, the direct path once at the end. After the full path's gate, full-implementor relays between a script and the agents: task-coder, task-reviewer (skipped for a task its tests prove) and one commit per task, tasks in parallel where they share no file or only add entries to it, a task past its fix rounds held while the rest goes on. The full path ends its build with the final review, where final-reviewer and code-review run together, then the final test run with all checks and the lint of the changed files. From there the full and the short path share one close: the memory and rules writers together, with the QA writer on the full path only, the check-writer beside them once the rules writer is done, the project's own extension agents, the finalizer and the close of the run in its phase directory, where the problems left unresolved become a phase of phases.md for the next intent run.</desc>
+  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis, which leads to the short path. The interview ends in one of three paths. The full path plans straight from the confirmed interview, intent.md: the plan-writer agent writes the requirements, two plan-mapper agents map the code and the tests, the plan-writer adds the tasks and the full-plan-reviewer compares the plan with intent.md. It stops at the gate where you approve the plan. The short path writes a short plan, which the simple-plan-reviewer agent checks against the code, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the final test run and a code review, whose important findings are fixed once. The direct path builds in the same session through direct-implementor, and code-review reviews its change before the final coder. The short path commits step by step, each stage on its own, the direct path once at the end. After the full path's gate, full-implementor relays between a script and the agents: task-coder, task-reviewer (skipped for a task its tests prove) and one commit per task, tasks in parallel where they share no file or only add entries to it, a task past its fix rounds held while the independent ones go on, after which the run is interrupted: it stays open until one command resumes it or another abandons it, which leaves its phase unbuilt. The full path ends its build with the final review, where final-reviewer and code-review run together, then the final test run with all checks and the lint of the changed files. From there the full and the short path share one close: the memory and rules writers together, with the QA writer on the full path only, the check-writer beside them once the rules writer is done, the project's own extension agents, the finalizer and the close of the run in its phase directory, where the problems left unresolved become a phase of phases.md for the next intent run.</desc>
 
   <style>
     :root {
@@ -225,7 +225,7 @@
   <text x="84" y="1232" class="desc">Only relays: a script decides every step, the skill sends the agents it names.</text>
   <text x="84" y="1250" class="desc">A task starts once every task it runs after is done.</text>
   <text x="84" y="1273" class="desc-s">no new task while 3 coders work · tasks that share a file run in turn, unless each only adds entries to it</text>
-  <text x="84" y="1291" class="desc-s">the run's state is committed as it goes: an interrupted build resumes, on any machine</text>
+  <text x="84" y="1291" class="desc-s">the run's state is committed as it goes: an interrupted build stays open and resumes, on any machine</text>
   <text x="84" y="1314" class="mono">docs/specs/&lt;year&gt;/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/work/</text>
   <rect x="60" y="1358" width="680" height="382" rx="14" class="pane"/>
   <rect x="76" y="1346" width="300" height="24" rx="12" fill="var(--panel)" stroke="var(--border)" stroke-width="1.5"/>
@@ -265,14 +265,14 @@
   <rect x="420" y="1654" width="4" height="72" rx="2" fill="var(--fix)"/>
   <text x="438" y="1676" class="mono-t">held</text>
   <text x="484" y="1676" class="desc">with the tasks running after it</text>
-  <text x="438" y="1696" class="desc-s">the rest goes on, the phase stays unbuilt:</text>
-  <text x="438" y="1714" class="desc-s">/viber:intent retries it in P&lt;n&gt;-2</text>
+  <text x="438" y="1696" class="desc-s">the rest goes on, then the run is interrupted:</text>
+  <text x="438" y="1714" class="desc-s">it stays open · resume it, or abandon it</text>
   <path d="M120 1690 L112 1690 Q94 1690 94 1672 L94 1456 Q94 1438 112 1438 L136 1438" class="link l-o" marker-end="url(#ar-o)"/>
   <path d="M120 1690 L112 1690 Q94 1690 94 1672 L94 1456 Q94 1438 112 1438 L136 1438" class="flow l-o"/>
   <text x="84" y="1564" class="lbl" text-anchor="middle" transform="rotate(-90 84 1564)">next ready task</text>
   <path d="M400 1740 L400 1768" class="link l-n"/>
   <path d="M400 1740 L400 1768" class="flow l-n"/>
-  <text x="412" y="1759" class="lbl">when no task is left to start</text>
+  <text x="412" y="1759" class="lbl">when every task is done</text>
   <path d="M225 1768 L575 1768" class="link l-n"/>
   <path d="M225 1768 L225 1784" class="link l-n" marker-end="url(#ar-n)"/>
   <path d="M575 1768 L575 1784" class="link l-n" marker-end="url(#ar-n)"/>

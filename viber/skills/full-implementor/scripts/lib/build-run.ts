@@ -14,7 +14,7 @@ import { stopsRun } from "../../../../scripts/lib/stop.ts";
 import { isIssueLink } from "../../../../scripts/lib/issue-link.ts";
 import { blocksOf, MOCKUP, mockupFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { landRecords, recordTargets } from "./build-adr.ts";
-import { BaseUnreadable, claimHalf, closeEvent, closeStep, endInterrupted, finishClose, interruptedEvent, pendingClose, resumeClose } from "./build-close.ts";
+import { abandonRun, BaseUnreadable, claimHalf, closeEvent, closeStep, endInterrupted, finishClose, interruptedEvent, pendingClose, resumeClose } from "./build-close.ts";
 import { beginRecord, readRecord } from "./build-record.ts";
 import { cutTask, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
@@ -27,7 +27,7 @@ const LOCK_WAIT_MS = 90_000;
 // The lines of a refused commit's output kept in the outcome: the cause stands at its top.
 const REFUSAL_LINES = 20;
 
-const USAGE = ["usage: build.sh <plan> start <record-id>", "       build.sh <plan> <id> <WORD> [<FILES>]", "       build.sh <plan> stop <names>"].join("\n");
+const USAGE = ["usage: build.sh <plan> start <record-id>", "       build.sh <plan> <id> <WORD> [<FILES>]", "       build.sh <plan> stop <names>", "       build.sh <plan> abandon"].join("\n");
 
 interface Ports {
   fs: Fs;
@@ -97,7 +97,9 @@ function namedRun(given: string, cwd: string, root: string, fs: Fs): Named | Res
   const readable = (arg: string): string | undefined => {
     const slashed = arg.replaceAll("\\", "/");
     const paths = isAbsolutePath(slashed) ? [slashed] : [`${cwd}/${slashed}`, `${root}/${slashed}`];
-    return paths.find((path) => fs.readText(path) !== null);
+    // The commands of an interrupted run name work/plan.md: once the run is closed that plan lies beside the work directory.
+    const kept = paths.filter((path) => path.endsWith("/work/plan.md")).map((path) => path.replace(/work\/plan\.md$/, "plan.md"));
+    return [...paths, ...kept].find((path) => fs.readText(path) !== null);
   };
   const whole = readable(given);
   const arg = whole === undefined ? planArgument(given) : given;
@@ -230,7 +232,8 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
   const { fs, git, gh, runner, tree, now = () => new Date() } = ports;
   const starting = argv[1] === "start";
   if (starting && argv.length === 2) return refuse("build.sh: start takes the record id: build.sh <plan> start <record-id>");
-  if (argv.length < 2 || argv.length > (starting ? 3 : 4) || (!starting && argv.length === 2)) return refuse(USAGE);
+  const abandoning = argv[1] === "abandon";
+  if (argv.length < 2 || argv.length > (starting ? 3 : 4) || (!starting && (argv.length === 2) !== abandoning)) return refuse(USAGE);
   const record = starting ? argv[2].trim() : "";
   if (starting && recordFile("/", record) === null) return refuse(`build.sh: ${argv[2]} is no record id`);
   const cwd = rawCwd.replaceAll("\\", "/").replace(/\/$/, "");
@@ -249,14 +252,14 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
   try {
     const saved = fs.readText(`${work}/state.json`);
     let state = readState(saved);
-    if (!starting && state === null) return refuse(saved === null ? `build.sh: no run of this plan: call 'build.sh <plan> start <record-id>' first` : `build.sh: cannot read ${work}/state.json: call 'build.sh <plan> start <record-id>' to recover the run from its commits`);
-
     const copy = `${work}/plan.md`;
+    // The plan as started is there from the first start on: without a state beside it the state is lost.
+    const lost = (starting || abandoning) && state === null && (saved !== null || fs.readText(copy) !== null);
+    if (!starting && !lost && state === null) return refuse(saved === null ? `build.sh: no run of this plan: call 'build.sh <plan> start <record-id>' first` : `build.sh: cannot read ${work}/state.json: call 'build.sh <plan> start <record-id>' to recover the run from its commits`);
+
     const plan = parsePlan(starting ? landed : (fs.readText(copy) ?? landed));
     if (plan.tasks.length === 0) return refuse(`build.sh: ${arg} holds no task`);
 
-    // The plan as started is there from the first start on: without a state beside it the state is lost.
-    const lost = starting && state === null && (saved !== null || fs.readText(copy) !== null);
     if (lost) {
       // The clock is past every number counted up from an earlier start: the lost state issued none as high.
       state = recoverState({ root, work, tasks: plan.tasks, git }, now().getTime());
@@ -264,8 +267,8 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
     }
     const recovered = lost && state !== null ? recoveredSentence(plan.tasks, state) : null;
     // Before any write: later tasks would be built on code that is not there.
-    const gone = starting && state !== null ? goneCommits({ root, tasks: plan.tasks, git }, state) : [];
-    if (gone.length > 0) return refuse(`build.sh: not on this branch: ${gone.join(", ")}. Check out the branch of the run or fetch its commits (git fetch --unshallow in a shallow clone), then start it again`);
+    const gone = state !== null && (starting || abandoning) ? goneCommits({ root, tasks: plan.tasks, git }, state) : [];
+    if (starting && gone.length > 0) return refuse(`build.sh: not on this branch: ${gone.join(", ")}. Check out the branch of the run or fetch its commits (git fetch --unshallow in a shallow clone), then start it again`);
 
     let listed: string[] | null = null;
     const ctx: Ctx = {
@@ -291,6 +294,14 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       runner,
       tree,
     };
+
+    if (abandoning) {
+      // A run outside the repository keeps its state past its end.
+      if (ctx.state.close.step === "end") return refuse(`build.sh: the run is closed: ${relativeTo(root, `${specDir}/outcome.md`) ?? `${specDir}/outcome.md`}`);
+      if (lost) assumeSent(ctx);
+      const told = [...(lost ? ["The state file of the run could not be used: the done tasks were read from its commits."] : []), ...(gone.length > 0 ? [`Not on this branch: ${gone.join(", ")}.`] : [])];
+      return said(["END", ...abandonRun(ctx, told)]);
+    }
 
     if (starting) {
       if (lost) assumeSent(ctx);

@@ -221,12 +221,12 @@
       "ended": "2026-12-31T21:58:37.757Z"
     },
     "8": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 1,
-      "open": "T8.coder.1",
+      "seq": 4,
+      "open": null,
       "after": [
         1,
         2,
@@ -238,12 +238,21 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T8-1.md",
+      "previous": "fix/T8-1.md",
+      "report": "review/T8-4.md",
       "why": "",
-      "notes": [],
-      "started": "2026-12-31T21:58:38.230Z"
+      "notes": [
+        "- decision | abandoning a run whose commits are not on the branch, which `start` refuses | it goes through and names them in the outcome and END: a rebased run could otherwise never be ended",
+        "- decision | what the abandoned run left unresolved | recorded in the supplementary phase as at the end, the run's own phase staying unbuilt",
+        "- decision | what the changes of done tasks no commit took become | they stay in the tree and END names them: one abandon commit, taking no code",
+        "- decision | a dirty qa.md in the phase directory | left in the tree and out of the commit: it is half-done work of the QA writer",
+        "- decision | the abandon command repeated once work/plan.md is gone | that path then reads the plan.md beside work/, so the run is refused as closed, or a commit a call was killed in is finished",
+        "- review | Critical by kind | Test 1",
+        "- review | sent | an earlier review found a Critical"
+      ],
+      "started": "2026-12-31T21:58:38.230Z",
+      "ended": "2026-12-31T22:05:15.394Z"
     },
     "9": {
       "state": "done",
@@ -377,7 +386,7 @@
         12
       ],
       "extra": [],
-      "sha": null,
+      "sha": "6f8a607bd2724c09c717f536567ed625cf5dc550",
       "fix": "fix/T13-1.md",
       "previous": "fix/T13-1.md",
       "report": "review/T13-4.md",
@@ -397,12 +406,12 @@
       "ended": "2026-12-31T21:59:38.060Z"
     },
     "14": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T14.coder.1",
       "after": [
         7,
         9,
@@ -417,7 +426,8 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [],
+      "started": "2026-12-31T21:59:38.491Z"
     },
     "15": {
       "state": "todo",
@@ -618,6 +628,10 @@
     {
       "review": "T13",
       "text": "- Critical | viber/skills/simple-implementor/scripts/lib/simple-run.ts:341 | Bug | When the final test run repeated on a resume does not finish and the outcome was already written (run interrupted at the finalizer or an extension), outcome.md never tells it: `writeOutcome` returns at `if (state.outcome !== undefined) return;` and the resume keeps `state.outcome` while the file exists (line 1311). The contract in simple.ts:343 says `## Notes` holds the lines \"of a final test run or a fix that did not finish (`- tests | <what did not finish>`, its reason indented under it)\". The finalizer, which reads the outcome for its `Next:`, and the next `/viber:intent <outcome>` get an outcome with no failing test. The same return loses the note of a repeated run the user stopped and its `not repaired` lines | After a repeated final test run bring the outcome up to date before the interrupted step goes on: write it anew, or add the new notes as `extensionEvent` does with `addNote`; add a test\n  Proof, a probe on the `final()` harness of simple-run.test.ts: upTo(\"finalize\"), interrupt, src/a.ts edited, start, tests returns BLOCKED twice, then finalize is sent. END says `The final test run did not finish after a second try.` / `b.test.ts fails`, but outcome.md holds only:\n    ## Notes\n    - code review | not fixed, nit:\n      - nit | src/a.ts:9 | a name\n    - code review | fixed, not reviewed again:\n      - important | src/a.ts:3 | off by one"
+    },
+    {
+      "review": "T8",
+      "text": "- Critical | viber/skills/full-implementor/scripts/lib/build-run.ts:300 | Test | DoD.6 has a decision no test proves: the refusal of `abandon` on a closed run that keeps its state (a run directory outside the repository), `if (ctx.state.close.step === \"end\") return refuse(...)`. With that condition replaced by `false` in memory, the three test files of `Verify` still end `pass 453`, `fail 0`. Without it `abandonRun` rewrites the outcome of the closed run, takes ` (built)` off its phase (`unmarkBuilt(marked, close.phase)`) and removes its work directory. The test \"refuses a start and another abandoning by ...\" covers only a run inside the repository, refused earlier by `namedRun` | Add to build-run.test.ts a unit test: a run whose intent or spec lies outside the root, its saved state at `close.step` `end` and its phase marked built; `abandon` exits 2 with `the run is closed: ...` and the files and commits are unchanged"
     }
   ]
 }

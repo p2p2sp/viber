@@ -10,7 +10,7 @@ import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { inTemp, leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { outdatedNotes, RUNNER, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { withFindings, type Finding } from "../../../../scripts/lib/findings-register.ts";
-import { blocksOf, BUILT, mockupFileOf, PHASE_HEADING_RE, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
+import { blocksOf, BUILT, headingsOf, mockupFileOf, PHASE_HEADING_RE, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import type { Block } from "../../../../scripts/lib/build-call.ts";
 import type { Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { relativeTo } from "../../../../scripts/lib/session-record.ts";
@@ -101,7 +101,7 @@ export interface Close {
   judging?: { unseen: string[]; failing: string[] };
   /** The check-writer, from its first dispatch on. Absent: never sent, or a state saved before it. */
   checks?: ChecksStep;
-  /** Set by earlier versions only, on a run closed with a held or skipped task: its phase is left unbuilt. Still read, for a state saved then. */
+  /** Its phase is left unbuilt: a run being abandoned, never saved, or one an earlier version closed with a held or skipped task, still read for a state saved then. */
   partial: boolean;
   /** What the final review step hands its fix coder, kept until that returns: the Critical and Minor findings of final-reviewer, then the `important` ones of code-review, each gathered as its review returns, then the Minor ones the task reviews left. */
   found: string[];
@@ -429,12 +429,12 @@ export function runLeftOf(ctx: Ctx): string[] {
 /**
  * The lines END names the files left in the tree in (R15), worded by leftLines: the run's own paths, the files of `before`
  * the record holds or a `FILES:` line named, and every other dirty file. None names a file of the run directory, its phases
- * file or a file of .temp/. Nothing is restored, committed or removed.
+ * file or a file of .temp/. `half`: the half-done files of a run that ends unfinished, the run's own too. Nothing is restored, committed or removed.
  */
-export function endLeftLines(ctx: Ctx): string[] {
+export function endLeftLines(ctx: Ctx, half: string[] = []): string[] {
   const dirty = runDirty(ctx.git.dirty(ctx.root, ["."])).filter((path) => !buildOwn(ctx, path));
   const { reported, own } = namedOf(ctx);
-  return leftLines(dirty, ctx.state.before ?? [], reported, own);
+  return leftLines(dirty, ctx.state.before ?? [], [...reported, ...half], own);
 }
 
 /** A task's state in words: `done 1a2b3c4, unreviewed`, `held (review)`. */
@@ -553,6 +553,17 @@ export function markBuilt(text: string, number?: number): { text: string; phase:
   lines[at] = `${lines[at].replace(/\r$/, "").trimEnd()}${BUILT}${cr}`;
   const next = lines.some((_, i) => i !== at && open(i));
   return { text: lines.join("\n"), phase, next };
+}
+
+/** The phases file's text with the headings of phase `number` unbuilt again. */
+export function unmarkBuilt(text: string, number: number): string {
+  const lines = text.split("\n");
+  for (const { phase, built, line } of headingsOf(text)) {
+    if (!built || phase !== number) continue;
+    const cr = lines[line].endsWith("\r") ? "\r" : "";
+    lines[line] = `${lines[line].trimEnd().slice(0, -BUILT.length)}${cr}`;
+  }
+  return lines.join("\n");
 }
 
 /** The first `### P<n> - <title>` heading outside a code block of a phases file that lacks ` (built)`, as `P<n> - <title>`; empty with none. */

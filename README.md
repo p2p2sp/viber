@@ -38,7 +38,7 @@ When the interview settles more than 10 required behaviours, viber proposes spli
 
 ### It runs without you
 
-Approve the plan and walk away. A script decides every step of the build: which task starts, what its coder is handed, whether a review passed, when a task is committed. A task that fails its review gets up to two fix rounds. One that still cannot pass is held, the tasks that depend on it are skipped and the rest of the plan goes on, then the run ends interrupted: it stays open, with no final steps, and names the command that resumes it. No step asks you anything: a coder settles what the plan left open and notes it, every file its agents wrote or reported is committed, bar the half-done work of an interrupted run, and a file you changed meanwhile stays in your work tree, and every other run is closed where it lies, ending on the `/viber:intent` command that goes on from its outcome when something is left. A build closed in full on a branch your `branching:` group knows, from a full or a short plan, ends instead on the `/viber:pr-create` command, with the plan's issue when it names one, ready to run once you have looked at the result. A "Build now" build that no step left `BLOCKED` ends the same way, with every issue the change resolves.
+Approve the plan and walk away. A script decides every step of the build: which task starts, what its coder is handed, whether a review passed, when a task is committed. A task that fails its review gets up to two fix rounds. One that still cannot pass is held, the tasks that depend on it are skipped and the rest of the plan goes on, then the run ends interrupted: it stays open, with no final steps, and names the two commands that go on from there (see below). No step asks you anything: a coder settles what the plan left open and notes it, every file its agents wrote or reported is committed, bar the half-done work of an interrupted run, and a file you changed meanwhile stays in your work tree, and every completed run is closed where it lies, ending on the `/viber:intent` command that goes on from its outcome when something is left. A build closed in full on a branch your `branching:` group knows, from a full or a short plan, ends instead on the `/viber:pr-create` command, with the plan's issue when it names one, ready to run once you have looked at the result. A "Build now" build that no step left `BLOCKED` ends the same way, with every issue the change resolves.
 
 ### It loses no problem a build leaves
 
@@ -86,6 +86,11 @@ The full path, step by step:
 | 5. Learn | Nothing | Updates the project memory and rules, writes the summary and closes the run |
 
 The plan is reviewed before you see it and reports critical problems only, and a hook refuses to leave plan mode on a plan that did not pass. Each task is checked against its own definition of done before its commit. The run's state is committed as the build goes, so an interrupted build picks up in a new session or on another machine.
+
+A full path build is interrupted when a task or a final step cannot be completed, when you stop it, or when its session ends. It stays open and its half-done work stays in your work tree, uncommitted. Unless the session died, it ends by printing two commands, each with the path of the run's `work/plan.md`:
+
+- `/viber:full-implementor "<path>"` resumes it: completed tasks and final steps are not repeated, an uncompleted one goes on from its half-done files. When the run's state file is missing or damaged, the completed tasks are read from the run's commits.
+- `/viber:full-implementor abandon "<path>"` ends it without starting an agent: `outcome.md` lists what was done and what was not, the work directory is removed and both are committed. The code stays as it is and the part counts as not built, so `/viber:intent` with the path of that outcome plans it again.
 
 A bug goes through `/viber:fixer`, which finds the root cause, proves it with one failing test and never fixes it itself: the fix is built from a short plan you approve.
 

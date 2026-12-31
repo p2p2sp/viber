@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { resultSentences } from "../../../../../viber/scripts/lib/final-test-run.ts";
-import { closeEvent, closeStep, notStartedOf } from "../../../../../viber/skills/full-implementor/scripts/lib/build-close.ts";
+import { abandonRun, closeEvent, closeStep, notStartedOf } from "../../../../../viber/skills/full-implementor/scripts/lib/build-close.ts";
 import { runBuild } from "../../../../../viber/skills/full-implementor/scripts/lib/build-run.ts";
 import { freshClose, freshTask, phaseCount, phaseLeftLine, renderOutcome, type Step } from "../../../../../viber/skills/full-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/full-planner/scripts/lib/plan-parse.ts";
@@ -3015,5 +3015,15 @@ describe("a lost agent of a final step", () => {
     assert.ok(call("code-review.2", "STOPPED").startsWith(`END\nThe run is interrupted and stays open.\n${reason("final review")}\n`));
     assert.match(call("start", "s2"), /id: final-review\.4\n[^]*id: code-review\.5\n/);
     assert.match(call("final-review.4", "LOST"), /id: final-review\.6\n/);
+  });
+});
+
+describe("an abandoned run whose end was cut off", () => {
+  it("has its phase unbuilt again and keeps what the run left unresolved in the phases file", () => {
+    const ctx = fakeCtx({ step: "finalize", phases: "### P1 - One (built)\n\n### P2 - Two\n" });
+    ctx.state.close.phase = 1;
+    ctx.state.close.problems = [{ kind: "test", detail: "x fails" }];
+    abandonRun(ctx, []);
+    assert.equal(ctx.fs.readText(PHASES), `### P1 - One\n\n### P2 - Two\n${left(3, "test | x fails | from P1")}`);
   });
 });

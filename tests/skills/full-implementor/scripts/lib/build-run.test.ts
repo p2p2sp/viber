@@ -131,7 +131,7 @@ describe("a decision record whose commit on start was refused", () => {
 
 describe("start and the record id", () => {
   it("R1: the call that starts a build is `<plan> start <record-id>`, the usage and the refusals show it", () => {
-    assert.equal(started(["plan.md"]).result.stderr, "usage: build.sh <plan> start <record-id>\n       build.sh <plan> <id> <WORD> [<FILES>]\n       build.sh <plan> stop <names>\n");
+    assert.equal(started(["plan.md"]).result.stderr, "usage: build.sh <plan> start <record-id>\n       build.sh <plan> <id> <WORD> [<FILES>]\n       build.sh <plan> stop <names>\n       build.sh <plan> abandon\n");
     assert.equal(started(["plan.md", "T1.coder.1", "DONE"]).result.stderr, "build.sh: no run of this plan: call 'build.sh <plan> start <record-id>' first\n");
     assert.equal(started(["plan.md", "start", "s1"]).result.exit, 0);
   });
@@ -1395,6 +1395,139 @@ describe("a run recovered from its commits", () => {
 
     it("start names each that is missing", () => {
       assert.deepEqual(reset((all) => ["base000", first(all), all.stateOf().tasks[2].sha], false), refusal("the commit base000 the run began at, the commit 0000002 of T1 - task 1, the commit 0000003 of T2 - task 2"));
+    });
+  });
+
+  describe("abandoned", () => {
+    const OUTCOME = `${SPEC_DIR}/outcome.md`;
+    const END = "The build did not finish. To go on from its outcome, run:\n/viber:intent docs/specs/run1/P1/outcome.md\n";
+    const PHASE = "### P1 - Outcome: Plan\n";
+
+    /** T1 committed, T2 and T3 at work, T2 with a half-done file, T4 not started. */
+    function open() {
+      const all = run();
+      all.start();
+      all.back(1, "DONE", "src/a.ts");
+      all.git.dirtyPaths.push("src/b.ts", "docs/specs/run1/P1/qa.md");
+      all.fs.writeText(recordOf("s1"), `${all.fs.readText(recordOf("s1"))}${ROOT}/src/b.ts\n`);
+      all.fs.writeText(`${ROOT}/src/b.ts`, "half");
+      return { ...all, made: all.git.commits.length };
+    }
+
+    for (const lost of [false, true])
+      it(`tells the completed and the other tasks in the outcome and commits it with the removed work directory, no agent sent, ${lost ? "its state file unusable" : "its state file whole"}`, () => {
+        const all = open();
+        const sha = all.git.trail[0].sha.slice(0, 7);
+        if (lost) all.fs.writeText(STATE, "{");
+        const out = all.call("abandon");
+        const states = [`T1 - task 1: done ${sha}`, "T2 - task 2: held (the run was abandoned)", "T3 - task 3: held (the run was abandoned)", "T4 - task 4: skipped (the run was abandoned)"];
+        const told = lost ? "The state file of the run could not be used: the done tasks were read from its commits.\n" : "";
+        assert.equal(out, `END\nThe run is abandoned. Its code stays and its phase counts as not built.\n${told}${states.join("\n")}\nLeft uncommitted: src/b.ts\nOutcome: docs/specs/run1/P1/outcome.md\n${END}`);
+        const outcome = all.fs.readText(OUTCOME) ?? "";
+        for (const line of states) assert.ok(outcome.includes(`- ${line}\n`), line);
+        assert.equal(all.fs.exists(WORK), false);
+        assert.deepEqual(all.git.commits.slice(all.made).map(({ message }) => message), ["chore(viber): abandon run1/P1"]);
+        const head = all.git.trail[0].files;
+        assert.equal(head.get("docs/specs/run1/P1/outcome.md"), outcome);
+        assert.deepEqual([...head.keys()].filter((path) => path.startsWith(REL)), []);
+      });
+
+    it("leaves the code and the half-done files as they were, none of them in its commit", () => {
+      const all = open();
+      const code = () => [...all.fs.files].filter(([path]) => path.startsWith(`${ROOT}/src/`));
+      const before = code();
+      all.call("abandon");
+      assert.deepEqual(code(), before);
+      assert.deepEqual(all.git.dirtyPaths, ["src/b.ts", "docs/specs/run1/P1/qa.md"]);
+      assert.deepEqual(all.git.restores, []);
+      assert.equal(all.git.trail[0].files.has("src/b.ts"), false);
+    });
+
+    it("names a file a stopped coder left outside its Files as one of the run", () => {
+      const all = open();
+      all.git.dirtyPaths.push("src/half.ts");
+      all.fs.writeText(recordOf("s1"), `${all.fs.readText(recordOf("s1"))}${ROOT}/src/half.ts\n`);
+      all.call("stop", "");
+      for (const num of [2, 3]) all.call(all.stateOf().tasks[num].open, "STOPPED");
+      assert.match(all.call("abandon"), /^Left uncommitted: src\/b\.ts, src\/half\.ts$/m);
+    });
+
+    it("a completed task whose commit a call died in is told as not completed", () => {
+      const all = open();
+      const { commit } = all.git;
+      all.git.commit = () => {
+        throw new Error("killed");
+      };
+      assert.throws(() => all.back(2, "DONE"), /killed/);
+      all.git.commit = commit;
+      assert.match(all.call("abandon"), /^T2 - task 2: held \(its changes were not committed\)$/m);
+    });
+
+    it("with every task completed the outcome names the step it ends at", () => {
+      const all = run();
+      all.start();
+      for (const num of [1, 2, 3, 4]) all.back(num, "DONE", `src/${"abcd"[num - 1]}.ts`);
+      all.call("abandon");
+      assert.match(all.fs.readText(OUTCOME) ?? "", /^- run \| not completed from the step "final review" on$/m);
+    });
+
+    it("creates the phases file of a change with none, its phase unbuilt, names it in the outcome and commits it", () => {
+      const all = open();
+      all.call("abandon");
+      assert.equal(all.fs.readText(PHASES), PHASE);
+      assert.match(all.fs.readText(OUTCOME) ?? "", /^Phases: docs\/specs\/run1\/phases\.md$/m);
+      assert.equal(all.git.trail[0].files.get("docs/specs/run1/phases.md"), PHASE);
+    });
+
+    for (const name of ["the plan it was started with", "the plan the abandon command names"])
+      it(`refuses a start and another abandoning by ${name}, nothing changed`, () => {
+        const all = open();
+        const plan = name.includes("command") ? `${WORK}/plan.md` : "plan.md";
+        const call = (...args: string[]) => runBuild([plan, ...args], ROOT, { fs: all.fs, git: all.git, gh: fakeGh(), runner: fakeRunner(all.fs), tree: { root: () => ROOT, files: () => [] } });
+        // A run of a plan with a `Spec:` line keeps no plan beside its spec.
+        if (plan !== "plan.md") all.fs.writeText(`${SPEC_DIR}/plan.md`, FOUR);
+        assert.equal(call("abandon").exit, 0);
+        const before = [new Map(all.fs.files), all.git.commits.length];
+        for (const args of [["abandon"], ["start", "s2"]]) assert.deepEqual(call(...args), { stdout: "", stderr: "build.sh: the run is closed: docs/specs/run1/P1/outcome.md\n", exit: 2 });
+        assert.deepEqual([new Map(all.fs.files), all.git.commits.length], before);
+      });
+
+    it("refuses a closed run outside the repository, which keeps its state, nothing changed", () => {
+      const dir = "/elsewhere/run1";
+      const state = { base: "base000", before: [], tasks: { "1": { ...freshTask([], 2), state: "done", sha: "abc1234" } }, close: { ...freshClose(7), step: "end", tests: "PASS", phase: 1 } };
+      const plan = PLAN.replace("docs/specs/run1", dir);
+      const fs = fakeFs({
+        [`${ROOT}/plan.md`]: plan,
+        [`${dir}/phases.md`]: "### P1 - One (built)\n\n### P2 - Two\n",
+        [`${dir}/P1/spec.md`]: `# S\n\nPhases: ${dir}/phases.md\n`,
+        [`${dir}/P1/outcome.md`]: "# Outcome: Run\n",
+        [`${dir}/P1/work/plan.md`]: plan,
+        [`${dir}/P1/work/state.json`]: JSON.stringify(state),
+      });
+      const git = fakeGit([]);
+      const before = new Map(fs.files);
+      const result = runBuild(["plan.md", "abandon"], ROOT, { fs, git, gh: fakeGh(), runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] } });
+      assert.deepEqual(result, { stdout: "", stderr: `build.sh: the run is closed: ${dir}/P1/outcome.md\n`, exit: 2 });
+      assert.deepEqual(fs.files, before);
+      assert.deepEqual(git.commits, []);
+    });
+
+    it("killed in its commit is finished by the next call", () => {
+      const all = open();
+      const { commit } = all.git;
+      all.git.commit = () => {
+        throw new Error("killed");
+      };
+      assert.throws(() => all.call("abandon"), /killed/);
+      all.git.commit = commit;
+      assert.match(all.call("abandon"), /^END\nThe run is abandoned\./);
+      assert.equal(all.git.trail[0].subject, "chore(viber): abandon run1/P1");
+    });
+
+    it("goes through for a run whose commits are not on the branch and names them", () => {
+      const all = open();
+      all.git.gone.push(all.stateOf().tasks[1].sha);
+      assert.match(all.call("abandon"), /^Not on this branch: the commit 0000002 of T1 - task 1\.$/m);
     });
   });
 });
