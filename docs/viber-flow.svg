@@ -161,7 +161,7 @@
   <text x="1271" y="564" class="kicker" text-anchor="middle">SHORT PATH</text>
   <path d="M400 456 L400 588" class="link l-i" marker-end="url(#ar-i)"/>
   <path d="M400 456 L400 588" class="flow l-i"/>
-  <text x="388" y="520" class="lbl" text-anchor="end">Full plan → Build</text>
+  <text x="388" y="520" class="lbl" text-anchor="end">Plan → Build</text>
   <path d="M600 456 L600 500 Q600 518 618 518 L960 518 Q978 518 978 536 L978 1176" class="link l-b" marker-end="url(#ar-b)"/>
   <path d="M600 456 L600 500 Q600 518 618 518 L960 518 Q978 518 978 536 L978 1176" class="flow l-b"/>
   <text x="790" y="536" class="lbl" text-anchor="middle">Build now</text>

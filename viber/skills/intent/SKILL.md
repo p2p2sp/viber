@@ -10,12 +10,6 @@ Run `ExitPlanMode` first, if plan mode is active.
 
 Interview the user until you reach a shared understanding. Map the topic as a design tree: every decision branches into the decisions that hang off it. Until the user confirms that understanding, change nothing and build nothing.
 
-## Architecture candidate
-
-Invoked with `<report path> <title>`: the first word is the repo-relative path of an architect `report.md`, the rest is the title of one of its candidates. Before the first round, read the report whole and find that candidate by its exact title. No candidate of that title: say so to the user in one line and stop.
-
-The candidate's direction is settled: the user chose it in `/viber:architect`. Ask nothing about the direction and never reopen it, not even through Change the understanding. The Design step runs for this interview whatever the conditions of the Design section, as `references/design.md`, The candidate says. The final question is the forced full path (Confirmation).
-
 ## Rounds
 
 The frontier is every decision whose prerequisites are settled: the questions you can ask now without guessing at answers you have not heard yet.
@@ -46,17 +40,6 @@ Format, at most 3 options a question, `---` between questions:
 - A limit (what stays unchanged, what is left out) is a decision. Before putting it to the user, have `Explore` check that every required behaviour can be built within it: each file the change adds or moves has a home that can reference what it needs.
 - A fact you hold from neither the user, a round nor the code (one carried over from an earlier spec or a pattern): state it in the understanding apart from the decisions, under a heading of its own that says, in the conversation's language, that these facts are assumed and unconfirmed. It does not bind the build.
 
-## Design
-
-Once the behaviours are settled and before `Gaps`, judge the change against these conditions, from the behaviours and, where the code is needed, from an `Explore` sub-agent. Any one of them is enough:
-
-- it adds a module;
-- it adds a dependency between modules;
-- it changes the public entry of a module;
-- it touches at least 3 modules.
-
-When one holds, or the interview started from an architecture candidate, read `${CLAUDE_SKILL_DIR}/references/design.md` whole and follow it. When none holds, go on to `Gaps` without any message.
-
 ## Gaps
 
 Once per interview, when the frontier is first empty: look for inputs, states and failures the settled behaviours will meet and neither an answer nor the code settles (empty or oversized data, a repeated or concurrent action, a failing dependency, a missing permission). Ask those a user would really hit as the next round, most harmful first, at most 5: the question names the condition, each option the behaviour the user sees. None: go on.
@@ -79,11 +62,8 @@ The interview ends when the frontier is empty and the gaps were looked for: ever
 
 ## Confirmation
 
-- Forced full path: holds when the Design step's decision is a new module or a prefactoring (`references/design.md`, The decision), and in every interview started from an architecture candidate. Only the rules below switch on it.
-- Prototype: shown only when the change touches the UI and no prototype of it exists, on the forced full path too.
-- Short plan -> Build: hidden on the forced full path.
-- Build now: hidden with parts, in an interview started from an `outcome.md` or on the forced full path.
-- Change the understanding: shown only on the forced full path. It returns to the rounds of the interview; Done then prints the changed understanding and asks for its confirmation again. A changed structure decision sets the Design options anew (`references/design.md`, The question).
+- Prototype: shown only when the change touches the UI and no prototype of it exists.
+- Build now: hidden with parts or in an interview started from an `outcome.md`.
 - The choice covers the current phase only: each later phase takes its own intent run and its own confirmation.
 - A path taken without asking counts as the confirmation.
 
@@ -93,7 +73,7 @@ Format:
 header: "Intent"
 question: "Is the understanding above correct? Which path?"
 options:
-  - label: "Full plan -> Build"
+  - label: "Plan -> Build"
     description: "Full path: requirements and a task plan written and reviewed by agents, build by agents"
   - label: "Short plan -> Build"
     description: "Lighter path: approve a short plan, build in a fresh context"
@@ -103,17 +83,15 @@ options:
     description: "Build an HTML mockup of <the UI part> first, then return to this question"
 ```
 
-On the forced full path the options are only `Full plan -> Build`, `Change the understanding` and, when it applies, `Prototype`. The description of `Full plan -> Build` says, in the conversation's language, why the other paths are missing: the structure decision becomes a decision of the plan, through the ADR gate, and only the full path does that.
-
 Prototype: invoke the `viber:ui-prototype` skill; the path question comes back after it.
 
 Any other path, in this order:
 
 1. Read `${CLAUDE_PLUGIN_ROOT}/skills/branch/references/before-build.md` whole and follow it. Its `<branch.sh>` is `"${CLAUDE_PLUGIN_ROOT}/skills/branch/scripts/branch.sh"`, run as one literal Bash line. It ended on `End`: stop.
 2. Do Intent file.
-3. Full plan -> Build with parts: read `${CLAUDE_SKILL_DIR}/references/phases-file.md` whole and follow it. Otherwise write no phases file.
+3. Plan -> Build with parts: read `${CLAUDE_SKILL_DIR}/references/phases-file.md` whole and follow it. Otherwise write no phases file.
 4. Invoke the skill of the path:
-   - Full plan -> Build: `viber:full-planner` with the path of the `Understanding:` line, nothing else.
+   - Plan -> Build: `viber:full-planner` with the path of the `Understanding:` line, nothing else.
    - Short plan -> Build: `viber:simple-planner`.
    - Build now: `viber:direct-implementor`.
 
@@ -121,7 +99,7 @@ Any other path, in this order:
 
 Ask the user nothing here.
 
-1. Run one of the two. `"<mockup>"` only on Full plan -> Build with a `Mockup: <path>` line in the conversation: the last one's path. A refusal: show it to the user and stop.
+1. Run one of the two. `"<mockup>"` only on Plan -> Build with a `Mockup: <path>` line in the conversation: the last one's path. A refusal: show it to the user and stop.
    - `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh" <slug> [--split] ["<mockup>"]`: the slug 2-4 lowercase words joined by hyphens, `--split` with parts.
    - Started from an `outcome.md`: `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh" --next "<outcome path>" ["<mockup>"]`.
 2. `Write` the confirmed understanding, verbatim as last printed, to the path of its `intent:` line.
