@@ -17,16 +17,9 @@
 - `lostLines` judges the result, so it sees a script's change, which the hook's note misses; it sees no line lost before its task was committed, none in a binary file. It names no culprit: any coder at work may have taken the lines out. Rejected: checking once no other task holds the file (the first commit takes the loss into HEAD), globs in `viber.yml` (no user knows them before the plan).
 - A commit takes a shared file whole, other tasks' lines included: accepted for lists each task only adds to.
 
-## Supplementary phase
-
-- Its phase is found by title, never by number: the full-planner's split renumbers phases.
-- The run's phase is marked built before the problems are appended: else a supplementary build would add to the phase it just built.
-- `Nit` and `pre_existing` never open it (a review always finds something, the change would never end), nor do disputed findings or judged failures.
-
 ## Final test run
 
 - A command of the whole repository is a gate (`build.gates`), never part of a `Verify`: two builds stopped whole on one, by a file of a later task and by an error older than the build, which no coder of one task could clear. Only the final test run tells what the build broke from what was there. Rejected: a `PROJECT.*.md` holding them (prose a planner copies again, and no agent may update it).
 - Of `analysis` only errors naming a changed file count: old ones across the repository would flood every build.
-- No `:` in a test name (`final-tester` writes `-`): `build-close.ts` cuts the name there.
 - `UNKNOWN` is no `FAIL`: a coder cannot repair a run nobody could read.
 - A new agent that runs tests gets `test-run.md` in its prompt.

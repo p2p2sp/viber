@@ -15,7 +15,7 @@
 - What a script can decide never stands in a prompt, nor that a script decides it: the script hands the agent the instruction that holds.
 - Prompts travel by path: the skill copies a dispatch word for word, so text in the body is paid twice.
 - A script never runs a command an agent hands it (a test wrapper, a verification `run`): it would pass the user's `deny` rules by.
-- A skill never reads its sub-agents' output. Exception, `simple-planner` on `VERDICT: FAIL`: that flow has no writer agent, and in plan mode only the session can edit the plan and knows what the conversation settled.
+- A skill never reads its sub-agents' files. Exception, `simple-planner` on `VERDICT: FAIL`: that flow has no writer agent, and in plan mode only the session can edit the plan and knows what the conversation settled.
 - No user decides during a build: an implementor skill never asks, a coder settles what is open and records it, a step that cannot finish is closed by the script.
 - A new agent names `autoCompactWindow`: 500000 for a coder or `full-plan-reviewer`, 400000 for any other and for `skills/extension/templates/agent.md`.
 - An agent of long work keeps its state in files, written when made, and says what it reads again after a summary.
