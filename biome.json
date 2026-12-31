@@ -25,5 +25,67 @@
         "noTemplateCurlyInString": "off"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["viber/**/scripts/lib/*.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/adapters/**"],
+                    "message": "Boundary core-adapters: a file in scripts/lib/ never imports an adapter; take it through a port, the entry script passes it in."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["viber/skills/*/templates/*.mts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["./**", "../**"],
+                    "message": "Boundary template-standalone: a template is copied into other repositories, so it has no relative import."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [".claude/checks/**/*.mts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/viber/**"],
+                    "message": "Boundary checks-plugin: a check never imports the code of the plugin in viber/."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }
