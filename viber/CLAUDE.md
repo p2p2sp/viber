@@ -69,7 +69,7 @@
 - `write-record.sh` starts node only for a payload that names a coder, for an open record and for a payload it cannot read with certainty: most writes of a session are recorded nowhere.
 - `write-record.sh` stays synchronous: with `async: true` a commit may read the record before the last write lands.
 - It keeps the session's record, only while a build holds it open, and beside it one per `agent_id` of a coder, build or not, only with the runner of the checks installed: elsewhere `.temp/` may not be ignored. Commits read the session's: an agent a coder starts has its own record, so the coder's misses its files.
-- Its id is `${CLAUDE_SESSION_ID}`: the manifest's `<session-id>` is not the session's id.
+- Its id is `${CLAUDE_SESSION_ID}`: the hook payload carries the same one. The manifest's `<session-id>` is a time stamp of `session-start.sh`, not the session's id. That script finds it again in the transcript by the text ``<session-id>`: `<17 digits>``: change `manifest.md` and `session-start.sh` together.
 - Its `#` lines are no entries. They tell which coder wrote an entry, when it started and what it was told: from them the hook notes to a coder, beside its own write, that another changed a file of its (`noteFor`: its text alone says what to do, no prompt holds a rule on it). Rejected: `SendMessage` (a coder must know the others and remember to write), a watch in each coder (a running one makes its return `INTERIM`).
 - It sees no change made through Bash: `task-coder` and `simple-coder` name those in `FILES:`.
 

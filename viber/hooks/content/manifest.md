@@ -4,7 +4,7 @@
 - Edit no code before the user approves a plan, unless the user explicitly asks for a direct change.
 - Never create a git branch unless the user explicitly asks.
 - Never edit a root `PROJECT.*.md` unless the user asks for that edit: quote its outdated sentence to the user instead.
-- Put temporary files (test scripts, results, logs) in `.temp/viber/<session-id>/<tool-or-kind>/` at the repository root, never in the session scratchpad. `<session-id>`: the name of the directory holding `scratchpad` in the scratchpad path.
+- Put temporary files (test scripts, results, logs) in `.temp/viber/<session-id>/<tool-or-kind>/` at the repository root, never in the session scratchpad. `<session-id>`: `{{SESSION_ID}}`.
 - Ask every question with options through `AskUserQuestion`, every field in the conversation's language (translate a skill's option names by meaning). Exceptions: a `viber:intent` round and an open question go in prose.
 - Never write an em dash or an en dash, in responses, files, artifacts or code: use a hyphen, comma, colon, parentheses, or split the sentence.
 

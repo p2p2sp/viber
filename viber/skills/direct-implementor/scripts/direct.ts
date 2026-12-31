@@ -14,7 +14,7 @@
  *                 ["OUTDATED | <check id> | <reason>"...] [<issue>...]]
  *            <session-id> committed
  *            every argument double-quoted by the caller.
- *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
+ *            <session-id> : the manifest's, letters, digits, `.`, `_`, `-`.
  *            start        : before the first dispatch. No resume: it replaces
  *                           the state an earlier build of the session kept.
  *            <record-id>  : the session's own id (`${CLAUDE_SESSION_ID}`), the

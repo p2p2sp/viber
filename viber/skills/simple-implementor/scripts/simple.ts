@@ -51,7 +51,7 @@
  *                           the headings binds every stage, one opened by
  *                           `[stage <n>]` or `[stages <n>, <n>-<m>]` those only.
  *                           A code block never closed fails the start.
- *            <session-id> : the session's id, letters, digits, `.`, `_`, `-`.
+ *            <session-id> : the manifest's, letters, digits, `.`, `_`, `-`.
  *            <record-id>  : `${CLAUDE_SESSION_ID}`, the key of the session
  *                           record (viber/scripts/lib/session-record.ts,
  *                           <root>/.temp/viber/records/<record-id>), kept in

@@ -6,7 +6,7 @@
 # into the MAIN session's context (SessionStart never fires for sub-agents).
 #
 # Contract:
-#   stdin  : the hook payload, read and ignored.
+#   stdin  : the hook payload; only "transcript_path" is read.
 #   env    : CLAUDE_PLUGIN_ROOT, the plugin root; unset -> two levels above
 #            this script.
 #            CLAUDE_PROJECT_DIR, a directory of the project; unset -> the cwd.
@@ -26,8 +26,12 @@
 #   lower  -> " - .claude/viber.yml is at schema <n>, this version expects <m>: run /viber:setup to migrate it"
 #   higher -> " - .claude/viber.yml is at schema <n>, newer than this version's <m>: update the viber plugin"
 # Equal numbers, no project file or no readable template -> no note.
-# The manifest is injected VERBATIM: wrapping markers and any preamble live in
-# manifest.md, not here.
+# The manifest is injected as it is, bar `{{SESSION_ID}}`: wrapping markers and
+# any preamble live in manifest.md, not here.
+# {{SESSION_ID}}: names the directory of the session under .temp/viber/. The
+# local time to the millisecond as 17 digits (the last 3 random where `date`
+# knows no %N), never Claude Code's session id. After a compaction the one an
+# earlier injection left in the transcript, so a running build keeps its state.
 # `resume` is excluded by the matcher in hooks.json: the prior injection
 # reloads with the transcript.
 
@@ -47,8 +51,27 @@ escape_for_json() {
   printf '%s' "$s"
 }
 
-# Drain the payload so the writer never hits EPIPE.
-cat >/dev/null 2>&1
+payload="$(cat 2>/dev/null)"
+
+# Prints the id an earlier injection left in the transcript, else a new one.
+session_id() {
+  local path_re='"transcript_path"[[:space:]]*:[[:space:]]*"([^"]+)"' file id="" now
+  if [[ $payload =~ $path_re ]]; then
+    file="${BASH_REMATCH[1]//\\\\//}"
+    # The quotes of a text inside a record are escaped, so only an injection matches.
+    [ -f "$file" ] && id="$(LC_ALL=C grep '"type":"hook_additional_context"' "$file" 2>/dev/null \
+      | LC_ALL=C grep -oE '<session-id>`: `[0-9]{17}`' | tail -n 1 | tr -cd '0-9')"
+  fi
+  if [ -z "$id" ]; then
+    now="$(date +%Y%m%d%H%M%S%N 2>/dev/null)"
+    if [[ $now =~ ^[0-9]{23}$ ]]; then
+      id="${now:0:17}"
+    else
+      id="${now:0:14}$(printf '%03d' "$((RANDOM % 1000))")"
+    fi
+  fi
+  printf '%s' "$id"
+}
 
 version="$(grep -m1 -oE '"version"[[:space:]]*:[[:space:]]*"[^"]*"' "$root/.claude-plugin/plugin.json" 2>/dev/null \
   | sed -E 's/.*"([^"]*)"$/\1/')"
@@ -84,6 +107,7 @@ if [ -n "$expected" ] && [ -n "$actual" ]; then
 fi
 
 manifest="$(cat "$root/hooks/content/manifest.md" 2>/dev/null)"
+manifest="${manifest//"{{SESSION_ID}}"/$(session_id)}"
 
 # `systemMessage` MUST stay top-level: nested in `hookSpecificOutput` it is
 # silently ignored by Claude Code.

@@ -1,6 +1,7 @@
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
-import { removeDir, runShell, tempDir, writeFiles } from "../../temp-repo.ts";
+import { REPO, removeDir, runShell, tempDir, writeFiles } from "../../temp-repo.ts";
 
 let dir = "";
 before(() => {
@@ -30,3 +31,30 @@ for (const [yaml, note] of [
     assert.deepEqual(JSON.parse(done.stdout), { systemMessage: `viber 9.8.7${note}`, hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: 'Say "hi"' } });
   });
 }
+
+/** The manifest the hook injects for the payload. */
+function injected(payload: object): string {
+  const done = spawnSync("bash", [`${REPO}/viber/hooks/scripts/session-start.sh`], {
+    cwd: dir,
+    env: { ...process.env, CLAUDE_PLUGIN_ROOT: `${REPO}/viber`, CLAUDE_PROJECT_DIR: dir },
+    input: JSON.stringify(payload),
+    encoding: "utf-8",
+  });
+  assert.equal(done.status, 0);
+  return JSON.parse(done.stdout).hookSpecificOutput.additionalContext;
+}
+const idOf = (manifest: string): string | undefined => /`<session-id>`: `(\d{17})`/.exec(manifest)?.[1];
+
+it("a new session gets a time stamp as its id, no placeholder left", () => {
+  const manifest = injected({ source: "startup", transcript_path: `${dir}/none.jsonl` });
+  assert.match(idOf(manifest) ?? "", /^20\d{15}$/);
+  assert.ok(!manifest.includes("{{"));
+});
+
+it("after a compaction the id of the earlier injection stays, one quoted in a message does not count", () => {
+  const first = injected({ source: "startup" });
+  const quoted = JSON.stringify({ type: "hook_additional_context", content: ["`<session-id>`: `11111111111111111`"] });
+  const records = [{ attachment: { type: "hook_additional_context", content: [first] } }, { type: "user", message: { content: quoted } }];
+  writeFiles(dir, { "t.jsonl": records.map((record) => `${JSON.stringify(record)}\n`).join("") });
+  assert.equal(idOf(injected({ source: "compact", transcript_path: `${dir}/t.jsonl` })), idOf(first));
+});
