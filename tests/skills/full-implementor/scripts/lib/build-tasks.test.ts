@@ -91,6 +91,21 @@ describe("the tasks running at once", () => {
     dispatchReady(ctx);
     assert.deepEqual(running(ctx), [2, 3]);
   });
+
+  it("a task in review takes no place, and its fix coder starts past the limit, which holds back new tasks alone", () => {
+    const ctx = dispatched({ ...yaml(2), "/r/src/1.ts": "a" });
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", "");
+    assert.equal(runOf(ctx, 1).state, "review");
+    dispatchReady(ctx);
+    assert.deepEqual(running(ctx), [2, 3]);
+    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, "- Critical | src/1.ts:3 | Bug | c | fix\n");
+    taskEvent(ctx, 1, "T1.review.2", "FAIL", "");
+    dispatchReady(ctx);
+    assert.deepEqual(running(ctx), [1, 2, 3]);
+    taskEvent(ctx, 2, "T2.coder.1", "STOPPED", "");
+    dispatchReady(ctx);
+    assert.deepEqual(running(ctx), [1, 3]);
+  });
 });
 
 // T1 sits in review (its reviewer T1.review.2 is open); T2 runs after it.

@@ -563,14 +563,14 @@ function reviewBack(ctx: Ctx, task: Task, word: string): void {
   commitTask(ctx, task, "");
 }
 
-/** Starts every task whose turn has come: all it runs after are done, at most `build.parallel` tasks at once, one integration task at a time. */
+/** Starts every task whose turn has come: all it runs after are done, fewer than `build.parallel` coders at work (a task in review takes no place), one integration task at a time. */
 export function dispatchReady(ctx: Ctx): void {
   const limit = parallelOf(ctx.fs.readText(configPath(ctx.root)));
   for (const task of ctx.tasks) {
     const run = runOf(ctx, task.num);
     if (run.state !== "todo" || !run.after.every((num) => runOf(ctx, num)?.state === "done")) continue;
     const inFlight = flying(ctx);
-    if (inFlight.length >= limit) return;
+    if (inFlight.filter((each) => runOf(ctx, each.num).state === "coder").length >= limit) return;
     // Each run of integration tests starts the whole stack, and two at once break each other on it.
     if (isIntegration(task) && inFlight.some(isIntegration)) continue;
     sendCoder(ctx, task);

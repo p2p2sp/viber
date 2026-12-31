@@ -224,7 +224,7 @@
   <text x="84" y="1210" class="mono-t">full-implementor</text>
   <text x="84" y="1232" class="desc">Only relays: a script decides every step, the skill sends the agents it names.</text>
   <text x="84" y="1250" class="desc">A task starts once every task it runs after is done.</text>
-  <text x="84" y="1273" class="desc-s">up to 5 agents at once · tasks that share a file run in turn, unless each only adds entries to it</text>
+  <text x="84" y="1273" class="desc-s">no new task while 3 coders work · tasks that share a file run in turn, unless each only adds entries to it</text>
   <text x="84" y="1291" class="desc-s">the run's state is committed as it goes: an interrupted build resumes, on any machine</text>
   <text x="84" y="1314" class="mono">docs/specs/&lt;year&gt;/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/work/</text>
   <rect x="60" y="1358" width="680" height="382" rx="14" class="pane"/>

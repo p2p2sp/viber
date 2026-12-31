@@ -15,8 +15,10 @@ build:
   # names. false, or any other value: no QA scenarios.
   qa: false
 
-  # The most tasks full-implementor runs at once, a whole number from 1 up. Any
-  # other value: 3. `Tests: integration` tasks run one at a time either way.
+  # full-implementor starts no new task while this many coders are at work, a
+  # whole number from 1 up. Any other value: 3. Reviewers do not count, and a
+  # fix after a review starts at once, past this number too.
+  # `Tests: integration` tasks run one at a time either way.
   parallel: 3
 
   # The directory under docs/ holding the changes, one directory each, a phase

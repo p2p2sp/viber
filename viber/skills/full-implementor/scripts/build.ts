@@ -386,9 +386,11 @@
  *                       the other and each whose glob matches a literal path
  *                       of an earlier task that a glob of it matches too; a
  *                       file both tasks mark `~` holds neither back),
- *                       at most `build.parallel` tasks at once (3 with no
- *                       such key or no whole number from 1 up), one `Tests:
- *                       integration` task at a time. Its coder runs on its
+ *                       and fewer than `build.parallel` coders are at work (3
+ *                       with no such key or no whole number from 1 up), one
+ *                       `Tests: integration` task at a time. A reviewer takes
+ *                       no place and never waits, nor does a later coder of a
+ *                       started task, which may pass that number. Its coder runs on its
  *                       `Model:`, every later coder of the task on opus.
  *                       The bodies of a coder and a reviewer have the line
  *                       `shared: <path>, <path>` with the files the task
