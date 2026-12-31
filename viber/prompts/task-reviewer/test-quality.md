@@ -1,1 +1,4 @@
-- Test quality: a test of the diff asserting what `Earned` below says never to test, or repeating a case a lower-layer test of the diff proves (`Layer choice`), is a `Critical` of kind `Test`. Of the strategy below only these two sections are checks.
+- Tests to delete: judge each test the diff adds or changes by `Tests to delete` below: name the wrong change of own logic that turns it red, then Grep the tests of that code for one that already does. A finding is a `Critical` of kind `Test`: the reason, its proof (for a duplicate the other test by path and name, for a wrong level the decision and the layer) and the fix of that reason. No proof: no finding.
+- A test the diff only moves, renames or keeps compiling is not judged. One outside the diff is a finding only where a test of the diff makes it a duplicate.
+- A missing test is a finding only with the decision it would prove and the wrong change that stays unseen today. A case that cannot happen, or flips no decision, is none.
+- Of the strategy below only `Layer choice`, `Earned` and `Tests to delete` are checks.
