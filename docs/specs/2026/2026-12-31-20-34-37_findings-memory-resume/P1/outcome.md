@@ -2,6 +2,32 @@
 
 Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 
+## Summary
+
+Delivered: Przerwany build w Full i Simple można wznowić albo porzucić; wszystkie 20 zadań jest gotowych, testy: PASS.
+- R1, R2, R4: „stop” bez nazwy kroku, zatrzymane lub nieukończone po dwóch próbach zadanie albo etap oraz agent utracony dwa razy z rzędu przerywają run; „stop” z nazwą kroku końcowego pomija tylko ten krok.
+- R3: w Full przed przerwaniem budowane są wszystkie zadania niezależne od nieukończonego.
+- R5, R7, R16: przerwany run zostaje otwarty, bez finalizacji; połowiczna praca zostaje w drzewie, a run wypisuje powód, stan zadań oraz polecenia wznowienia i porzucenia.
+- R6, R12: utrata agenta nie zużywa próby, a wznowienie daje nieukończonym zadaniom i etapom dwie nowe.
+- R8, R9, R10, R11: wznowienie nie powtarza gotowej pracy, nowy coder dostaje listę połowicznych plików, a pliki użytkownika spoza planu nie trafiają do commitów.
+- R13, R14, R15: Simple trzyma stan i kopię planu w `work/` i commituje je z etapami, więc run można wznowić w nowej sesji i na innym komputerze.
+- R17, R18: `abandon` kończy run bez agentów; kod zostaje, a faza jest niezbudowana.
+- R19, R20: przerwana naprawa jest kończona w tej samej rundzie, a pliki ukończonych zadań trafiają do commita.
+- R21, R22: przy uszkodzonym lub brakującym `state.json` run odtwarza gotowe zadania i etapy z commitów; `start` odmawia, gdy na branchu brakuje commitów.
+- R23: `/viber:intent` na otwartym runie odmawia od razu i podaje polecenie wznowienia.
+- R24: README i pozostałe opisy opisują nowe zachowanie.
+- R25, R26: run przerwany w krokach końcowych wraca do przerwanego kroku, a po zmianie kodu najpierw powtarza końcowe testy.
+
+Not delivered: none
+
+Spec drift:
+- „A coder's half-done work stays in the working tree, uncommitted, when the run is interrupted.” (R7): plik, którego commit ukończonego zadania lub etapu nie zabrał, a który zmienił też coder nieukończonego, jest przed przerwaniem commitowany w całości.
+- „When commits of the run are missing on the branch, `start` refuses and gives the reason.” (R22): w Simple brak commita końcowych testów lub poprawki znalezisk nie powoduje odmowy; wznowienie traktuje to jako zmianę kodu i powtarza końcowe testy.
+- „A run interrupted during the final steps resumes at the interrupted final step and does not repeat a final step completed before the interruption, except as R26 says.” (R25): w Simple stan kroków końcowych jest commitowany tylko z końcowymi testami i poprawką, więc na innym komputerze run rusza od tego miejsca i może powtórzyć późniejsze, już ukończone kroki.
+- „`/viber:intent` on an open run refuses at once and gives the command that resumes the run.” (R23): gdy `work/` nie ma `plan.md` albo plan nie ma nagłówka zadania ani etapu, odmowa nie podaje polecenia.
+
+Next: nothing
+
 ## Tasks
 
 - T1 - Interrupt a Full run on a stop that names no step: done 6b65fd5

@@ -1,5 +1,0 @@
-DECISION | a code review that never starts would interrupt every resume, yet T3 and T11 have its second loss in a row interrupt the run | the interruption stays; the code review can now be stopped by its name in both flows, which skips it alone and leaves the stop for the supplementary phase
-DECISION | the skills reported a finished review without its numbers, or a finished reviewer without its `VERDICT:` line, as `LOST` | the review is reported `FOUND` with no numbers, the reviewer `SILENT`: both scripts already read the file or report on such a word; `LOST` is left for an agent that did not start or failed
-DECISION | who makes the closing commit of a Simple run whose session ended | the script itself, on `start` and `abandon` alike, as the Full end and an abandoning do; `abandon.json` became `close.json`, which serves both
-- `close.commit` (Full) is finished by the next return too, not only by `start`: another writer's commit in the same session would else overwrite it.
-- `close.json` of a Simple end counts only once a file of `work/` is gone: with the directory whole the call died before its state was saved, and the run is resumed or abandoned from there.

@@ -10,7 +10,7 @@
 - Każda faza aktualizuje `README.md` i opisy, które unieważnia.
 - Założone, niepotwierdzone: reguły z `paths:` docierają także do zwykłych subagentów, w tym coderów. Dokumentacja Claude Code mówi o ładowaniu przy odczycie, zapisie i edycji pasującego pliku, ale nie potwierdza tego wprost dla subagentów.
 
-### P1 - Wznawianie przerwanych buildów w Full i Simple
+### P1 - Wznawianie przerwanych buildów w Full i Simple (built)
 
 - Run przerywa: „stop” użytkownika bez nazwy kroku, zatrzymanie zadania lub etapu, zadanie lub etap nieukończone po dwóch próbach albo agent utracony dwa razy z rzędu. „Stop” z nazwą kroku końcowego (np. `tests`, `qa`) pomija tylko ten krok.
 - Gdy w Full zadanie nie zostanie ukończone, wszystkie niezależne od niego są budowane do końca, także jeszcze nierozpoczęte, a potem run się przerywa. Odrzucone: dokończenie tylko zadań już pracujących. „Stop” bez nazwy przerywa od razu.

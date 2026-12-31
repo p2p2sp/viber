@@ -1,2 +1,0 @@
-- Critical | viber/scripts/lib/run-interruption.ts | Test | analysis unused-exports in viber/scripts/lib/run-interruption.ts: 12:14 abandonCommand unused export | npx knip
-- Critical | tests/fake-ports.ts | Test | analysis unused-exported-types in tests/fake-ports.ts: 47:18 FakeCommit unused exported type | npx knip
