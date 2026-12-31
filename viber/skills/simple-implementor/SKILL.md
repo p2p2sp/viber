@@ -16,16 +16,19 @@ Arguments: $ARGUMENTS
 
 `<plan>` is the path the arguments give, without the quotes around it, also with a `Plan:` line in context. With no argument, and only then, it is the value of the `Plan:` line of the plan in context; no such line either: tell the user to start from `viber:intent` or `viber:fixer`, and stop, before any call. `<session-id>` is the manifest's `<session-id>`.
 
+Arguments opening with the word `abandon`: `<plan>` is the path after it, without its quotes, whatever plan is in context. The `abandon` call below is then the only one, never `start`.
+
 ## Calls
 
 ```
 "${CLAUDE_SKILL_DIR}/scripts/simple.sh" "<plan>" "<session-id>" start "${CLAUDE_SESSION_ID}"
 "${CLAUDE_SKILL_DIR}/scripts/simple.sh" "<plan>" "<session-id>" "<id>" "<WORD>" "<FILES>"
 "${CLAUDE_SKILL_DIR}/scripts/simple.sh" "<plan>" "<session-id>" stop "<names>"
+"${CLAUDE_SKILL_DIR}/scripts/simple.sh" "<plan>" "<session-id>" abandon
 ```
 
 - Run each call as that one line, every argument double-quoted, nothing chained, one call a message with no other tool call beside it.
-- `start`: the first call, once.
+- `start`: the first call, once, bar with `abandon`.
 - After every return of an agent or a skill, one call for it, before any dispatch: `<id>` is the `id:` of the block that sent it.
   - An agent: `<WORD>` is the word after `STATUS:` or `VERDICT:`; with neither line, `INTERIM` when the completion notification says `This agent stopped with background work of its own still running.`, else `LOST`. `<FILES>` is the value of its `FILES:` line, copied whole; drop the argument when there is none.
   - `code-review`: `<WORD>` is `FOUND` and `<FILES>` the two numbers as `<findings> <important>` (e.g. `"5 2"`); `LOST` with no `<FILES>` when it gave no numbers. Its return is its task notification, never the answer of the `Skill` call that started it.

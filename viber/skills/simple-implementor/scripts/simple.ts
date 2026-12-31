@@ -16,6 +16,7 @@
  *   argv   : <plan> <session-id> start <record-id>
  *            <plan> <session-id> <id> <WORD> [<FILES>]
  *            <plan> <session-id> stop <names>
+ *            <plan> <session-id> abandon
  *            every argument double-quoted by the caller.
  *            <plan>       : the plan file (the plan-mode file, outside the
  *                           repository), or on a resume <work>/plan.md; a
@@ -62,6 +63,8 @@
  *            stop, and INTERIM as <WORD> : as in build.ts of the
  *                           full-implementor skill (scripts/lib/stop.ts), a
  *                           stop with no name (`stop ""`) too (see interrupted).
+ *            abandon      : ends the open run of <plan>, a <work>/plan.md,
+ *                           with no agent (see abandoned), printing `END`.
  *            prompts      : the first line of the body of a coder and of the
  *                           check-writer, `prompts: <dir>/prompts/<id>.md`
  *                           (scripts/lib/prompts.ts), as in build.ts too.
@@ -146,7 +149,7 @@
  *                           phase directory (see phase), made on `start`. It
  *                           holds state.json and plan.md, the plan as started,
  *                           and stays while the run is open, an interrupted one
- *                           too. Every commit of a coder step
+ *                           too, until the run closes or is abandoned. Every commit of a coder step
  *                           takes the two; no other file there is handed to a
  *                           commit, listed or named by END. On the finalizer's
  *                           return the state is
@@ -349,7 +352,8 @@
  *                      phase (the <n> of its phase directory) when it lacks
  *                      it, then the problems the run leaves are recorded (see
  *                      problems). With no file one is created, `### P1 -
- *                      <title of the outcome>`, for a run with a problem.
+ *                      <title of the outcome>`, for a run with a problem or an
+ *                      abandoned one, whose heading stays unbuilt.
  *            <root>/<outcome> : <outcome> is <change>/<P dir>/outcome.md
  *                      (see phase); written
  *                      once, before the first extension
@@ -360,7 +364,9 @@
  *                      <change>/phases.md` (repo-relative) when the change
  *                      has a phases file (added on the finalizer's return
  *                      when that creates it), `## Stages` with
- *                      one `- T<n> - <goal>: done` line a stage, `## Notes` with the lines of a stopped
+ *                      one `- T<n> - <goal>: done` line a stage (`not completed`
+ *                      or `todo` too in that of an abandoned run, see
+ *                      abandoned), `## Notes` with the lines of a stopped
  *                      test run, fix or writer (see stopped), of a final test
  *                      run or a fix that did not finish (`- tests | <what did
  *                      not finish>`, its reason indented under it), the failures
@@ -441,8 +447,12 @@
  *                      format is no finding, a missing file holds none. The
  *                      numbers in END come from the review's return, not from
  *                      this file.
- *            git    : the script commits nothing: the commit skill commits the
- *                      paths of each `SKILL: viber:commit` block.
+ *            <root>/.temp/viber/<change name>-<P dir>/abandon.json : what an
+ *                      abandoning still owes, its commit and its END, while
+ *                      that commit is made.
+ *            git    : the commit skill commits the paths of each `SKILL:
+ *                      viber:commit` block; the script commits only an
+ *                      abandoned run, `chore(viber): abandon <change name>/<P dir>`.
  *   stdout : blocks, a blank line between two, after a recovery the line
  *            `SAY: The state file of the run could not be used. ...` before
  *            them (see recovered):
@@ -794,6 +804,31 @@
  *                       still closes, its phase unmarked, on `The build did not
  *                       finish. To go on from its outcome, run:` and
  *                       `/viber:intent <outcome>`.
+ *              abandoned: `abandon` on an open run sends no agent and no
+ *                       skill. A commit awaited that was made completes its
+ *                       step. The outcome is written anew with each stage as
+ *                       `done`, `not completed` or `todo`, its notes headed by
+ *                       `- run | abandoned by the user, its phase is not built`
+ *                       and, with every stage done, `- run | not completed from
+ *                       the step "<step>" on`; at the fix the `important`
+ *                       findings are noted `not fixed, the run was abandoned`.
+ *                       The phase stays unbuilt (the mark of a close cut off is
+ *                       taken back), what the run leaves unresolved is recorded
+ *                       (see problems) and a missing phases file is created.
+ *                       <work>, <store> and the <dir> of its own session are
+ *                       removed; the one commit takes the removal, the outcome,
+ *                       the understanding, the mockup and the phases file by the
+ *                       rule of the closing commit, and the moves of a close cut
+ *                       off. Every other file stays as it is, committed or not. A
+ *                       lost state is recovered first (see recovered); commits
+ *                       not on the branch refuse nothing, they are named. `END`
+ *                       holds `The run is abandoned. Its code stays and its phase
+ *                       counts as not built.`, those two facts if any, `T<n> -
+ *                       <goal>: <state>` for each stage, the `Left uncommitted`
+ *                       lines, `Outcome: <path>` and the `/viber:intent` command.
+ *                       Killed in the commit, it is finished by the next
+ *                       `abandon` or `start` (abandon.json). From then on that
+ *                       plan is gone: both exit 2.
  *              findings: the outcome notes the findings of the review file, each
  *                       indented under its line, in the lines of the Full flow:
  *                       `- code review | <result>:`, <result> being `not fixed,
@@ -1089,8 +1124,9 @@
  *            naming no file or a record that cannot be written, a `start`
  *            whose mockup cannot be read or whose phase is refused (see
  *            phase), a return before `start`, a state that cannot be read
- *            on any call but `start`, or written, a lost one whose commits git
- *            cannot read, or a resume of a run whose base or a recorded commit
+ *            on any call but `start` and `abandon`, or written, a lost one whose
+ *            commits git cannot read, an `abandon` of a plan in no <work>, or a
+ *            resume of a run whose base or a recorded commit
  *            of a completed stage is not on the branch (`simple.sh: not on this
  *            branch: ...`, naming each, nothing written) (stdout empty).
  */

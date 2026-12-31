@@ -423,7 +423,7 @@
       "extra": [
         "viber/skills/simple-implementor/SKILL.md"
       ],
-      "sha": null,
+      "sha": "5b3bbc1e67f61aec2f0bba1d3a1930a0d07f6459",
       "fix": null,
       "previous": null,
       "report": "review/T14-2.md",
@@ -443,11 +443,11 @@
       "ended": "2026-12-31T22:06:59.651Z"
     },
     "15": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         8,
@@ -458,13 +458,24 @@
         13,
         14
       ],
-      "extra": [],
+      "extra": [
+        "docs/viber-flow.svg"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T15-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | abandoning a run whose commits are not on the branch, which `start` refuses | as in Full: it goes through and names them in the outcome and END",
+        "- decision | what the abandoned run left unresolved | recorded in the supplementary phase as at the close, at the fix the `important` findings too, the run's own phase staying unbuilt",
+        "- decision | a stage whose commit was awaited when its session died | done when HEAD moved since, else not completed: its files are in no commit",
+        "- decision | an abandoning killed in its commit | finished from .temp/viber/<change>-<P dir>/abandon.json by the next `abandon` or `start` of that path; every later one exits 2",
+        "- decision | `abandon` with a plan that is no work/plan.md, such as the plan-mode file | exit 2: the commands an interrupted run prints name work/plan.md",
+        "- review | sent | a ## Contracts section"
+      ],
+      "started": "2026-12-31T22:06:59.915Z",
+      "ended": "2026-12-31T22:13:11.484Z"
     },
     "16": {
       "state": "todo",

@@ -2,7 +2,7 @@
  * simple-state.ts - the run of the simple flow between two calls, kept in
  * state.json of its work directory, <phase directory>/work/, beside plan.md, and
  * committed with each coder step. The closing commit takes the removal of that
- * directory: from there on the state lies in <dir>, <root>/.temp/viber/<session-id>/simple/.
+ * directory, that of an abandoned run too: from the closing one on the state lies in <dir>, <root>/.temp/viber/<session-id>/simple/.
  * A state that is lost is read back from those commits.
  */
 

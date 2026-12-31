@@ -17,8 +17,8 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T11 - Send a lost agent of a Simple run again without an attempt: done 7c7ddee
 - T12 - Resume the stages of a Simple run from its work directory: done 7fbd938
 - T13 - Resume a Simple run at its interrupted final step: done 6f8a607
-- T14 - Recover a Simple run from its commits on the branch: done
-- T15 - Abandon an interrupted Simple run: todo
+- T14 - Recover a Simple run from its commits on the branch: done 5b3bbc1
+- T15 - Abandon an interrupted Simple run: done
 - T16 - Refuse an interview on an open run at once: todo
 - T17 - Prove the recovery reads against a real git repository: done 920e2d9
 - T18 - Prove a Full run resumes and is abandoned in a real clone: done f6a331a
@@ -174,6 +174,15 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | how the user hears what was recovered | a `SAY:` line before the blocks, as in Full; simple-implementor/SKILL.md said to wait after a `SAY:`, now it sends the blocks below it
 - review | sent | a Hard: line
 - Nit | viber/skills/simple-implementor/scripts/lib/simple-state.ts:52 | the comment of `before`, "one from a stage commit alone takes what differs then", does not say that a recovery keeps the list of the recovered state (`committed && !lost` in resume)
+
+### T15
+
+- decision | abandoning a run whose commits are not on the branch, which `start` refuses | as in Full: it goes through and names them in the outcome and END
+- decision | what the abandoned run left unresolved | recorded in the supplementary phase as at the close, at the fix the `important` findings too, the run's own phase staying unbuilt
+- decision | a stage whose commit was awaited when its session died | done when HEAD moved since, else not completed: its files are in no commit
+- decision | an abandoning killed in its commit | finished from .temp/viber/<change>-<P dir>/abandon.json by the next `abandon` or `start` of that path; every later one exits 2
+- decision | `abandon` with a plan that is no work/plan.md, such as the plan-mode file | exit 2: the commands an interrupted run prints name work/plan.md
+- review | sent | a ## Contracts section
 
 ### T17
 

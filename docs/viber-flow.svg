@@ -381,8 +381,8 @@
   <text x="1240" y="1210" class="mono-t">simple-implementor</text>
   <text x="1240" y="1232" class="desc">Only relays: a script decides every step,</text>
   <text x="1240" y="1250" class="desc">the skill sends the agents it names.</text>
-  <text x="1240" y="1273" class="desc-s">a stage failed twice ends the run:</text>
-  <text x="1240" y="1291" class="desc-s">no review, no writers, only the finalizer</text>
+  <text x="1240" y="1273" class="desc-s">a stage failed twice interrupts the run:</text>
+  <text x="1240" y="1291" class="desc-s">it stays open · resume it, or abandon it</text>
   <rect x="1216" y="1358" width="364" height="232" rx="14" class="pane"/>
   <rect x="1232" y="1346" width="122" height="24" rx="12" fill="var(--panel)" stroke="var(--border)" stroke-width="1.5"/>
   <text x="1293" y="1362" class="kicker" text-anchor="middle">EVERY STAGE</text>

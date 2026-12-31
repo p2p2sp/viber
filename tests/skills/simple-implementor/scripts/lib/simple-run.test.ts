@@ -4,7 +4,7 @@
  * file, the deviations, the review's numbers, the commit after each coder step,
  * the restore of the checks a coder changed, the checks a coder reports as outdated
  * what END names as left uncommitted, the work directory the run keeps its state in, the
- * resume of an interrupted run from it, and the recovery of one whose state is lost from its commits.
+ * resume of an interrupted run from it, the recovery of one whose state is lost from its commits, and the abandoning of a run.
  */
 
 import assert from "node:assert/strict";
@@ -2515,6 +2515,164 @@ describe("runSimple, a run recovered from its commits", () => {
     lose();
     assert.deepEqual(sent(start()), ["stage3"]);
     assert.ok(!JSON.stringify(stateOf().shas).includes(old));
+  });
+
+  describe("abandoned", () => {
+    const START = "The run is abandoned. Its code stays and its phase counts as not built.\n";
+    const LAST = `Outcome: ${OUTCOME}\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`;
+    const PHASE = "### P1 - Outcome: 2026-11-28-15-04-05_first/P1\n";
+
+    /** `from`: a call of a session by the path the END of an interrupted run names. */
+    function abandoning({ fs, git }: Lost) {
+      const { dirty } = git;
+      // The run's own files outside its work directory differ from HEAD as soon as they are written.
+      git.dirty = (root, paths) => {
+        const own = [OUTCOME, PHASES].filter((path) => paths.includes(".") && fs.exists(`${ROOT}/${path}`) && git.trail[0]?.files.get(path) !== fs.readText(`${ROOT}/${path}`));
+        return [...new Set([...dirty(root, paths), ...own])];
+      };
+      const from = (session: string, ...args: string[]) => runSimple([`${ROOT}/${COPY}`, session, ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
+      const abandon = (session = "s2"): string => {
+        const { stdout, stderr } = from(session, "abandon");
+        assert.equal(stderr, "");
+        return stdout;
+      };
+      return { from, abandon };
+    }
+
+    /** The first stage committed, the second at work with a half-done file. */
+    function open() {
+      const all = lost();
+      all.done("src/a.ts");
+      all.write("src/b.ts");
+      return { ...all, ...abandoning(all), made: all.git.commits.length };
+    }
+
+    /** Every stage done and the run at its review. */
+    function reviewed() {
+      const all = lost();
+      for (const path of ["src/a.ts", "src/b.ts", "src/c.ts"]) all.done(path);
+      all.call(all.stateOf().open, "STOPPED");
+      return { ...all, ...abandoning(all) };
+    }
+
+    for (const lose of [false, true])
+      it(`tells the completed and the other stages in the outcome and commits it with the removed work directory, no agent sent, ${lose ? "its state file unusable" : "its state file whole"}`, () => {
+        const all = open();
+        if (lose) all.fs.writeText(all.file, "{");
+        const states = ["T1 - First: done", "T2 - Second: not completed", "T3 - Third: todo"];
+        const told = lose ? "The state file of the run could not be used: the completed stages were read from its commits.\n" : "";
+        assert.equal(all.abandon(), `END\n${START}${told}${states.join("\n")}\nLeft uncommitted: src/b.ts\n${LAST}`);
+        const outcome = all.fs.readText(`${ROOT}/${OUTCOME}`) ?? "";
+        assert.ok(outcome.includes(`## Stages\n\n${states.map((line) => `- ${line}\n`).join("")}`));
+        assert.ok(outcome.includes("- run | abandoned by the user, its phase is not built\n"));
+        assert.equal(all.fs.exists(`${ROOT}/${WORK}`), false);
+        assert.deepEqual(all.git.commits.slice(all.made).map(({ message }) => message), ["chore(viber): abandon 2026-11-28-15-04-05_first/P1"]);
+        const head = all.git.trail[0].files;
+        assert.equal(head.get(OUTCOME), outcome);
+        assert.deepEqual([...head.keys()].filter((path) => path.startsWith(`${WORK}/`)), []);
+      });
+
+    it("leaves the code and the half-done files as they were, none of them in its commit", () => {
+      const all = open();
+      all.write(".claude/checks/defs/no-foo.mts");
+      const others = () => [...all.fs.files].filter(([path]) => !path.startsWith(`${ROOT}/docs/`) && !path.startsWith(`${ROOT}/.temp/`));
+      const before = others();
+      all.abandon("s1");
+      assert.deepEqual(others(), before);
+      assert.deepEqual(all.git.dirtyPaths, ["mine.ts", "src/b.ts", ".claude/checks/defs/no-foo.mts"]);
+      assert.deepEqual(all.git.restores, []);
+      assert.deepEqual([...all.git.trail[0].files.keys()].filter((path) => !path.startsWith("docs/")), ["src/a.ts"]);
+    });
+
+    it("creates the phases file of a change with none, its phase unbuilt, names it in the outcome and commits it", () => {
+      const all = open();
+      all.abandon();
+      assert.equal(all.fs.readText(`${ROOT}/${PHASES}`), PHASE);
+      assert.ok((all.fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(`\nPhases: ${PHASES}\n`));
+      assert.equal(all.git.trail[0].files.get(PHASES), PHASE);
+    });
+
+    it("has a phase its cut-off close marked built unbuilt again and keeps what the run left unresolved", () => {
+      const all = reviewed();
+      const { fs } = all;
+      let out = all.call(all.stateOf().open, "FOUND", "0 0");
+      while (!out.includes("id: finalize.")) out = all.call(all.stateOf().waiting[0], "NONE");
+      const { writeText } = fs;
+      fs.writeText = (path, text) => {
+        if (path === `${DIR}/state.json`) throw new Error("killed");
+        return writeText(path, text);
+      };
+      assert.throws(() => all.call(all.stateOf().open, "DONE"), /killed/);
+      fs.writeText = writeText;
+      assert.match(fs.readText(`${ROOT}/${PHASES}`) ?? "", /\(built\)/);
+      assert.equal(all.from("s2", "abandon").exit, 0);
+      assert.equal(fs.readText(`${ROOT}/${PHASES}`), `${PHASE}${left(2, "stopped | tests | from P1")}`);
+    });
+
+    it("past the stages the outcome names the step it ends at, and the findings no fix took", () => {
+      const all = reviewed();
+      all.fs.writeText(REVIEW, "- important | src/a.ts:1 | wrong sum\n");
+      assert.match(all.call(all.stateOf().open, "FOUND", "1 1"), /id: fix\./);
+      all.abandon();
+      const outcome = all.fs.readText(`${ROOT}/${OUTCOME}`) ?? "";
+      assert.match(outcome, /^- run \| not completed from the step "fix" on$/m);
+      assert.match(outcome, /^- code review \| not fixed, the run was abandoned:\n {2}- important \| src\/a\.ts:1 \| wrong sum$/m);
+      assert.match(all.fs.readText(`${ROOT}/${PHASES}`) ?? "", /^- important \| .*wrong sum \| from P1$/m);
+    });
+
+    for (const made of [true, false])
+      it(`a stage whose commit was awaited is told as ${made ? "done once git made it" : "not completed while git has not made it"}`, () => {
+        const all = open();
+        const [, paths] = /SKILL: viber:commit \| id: \S+\n(.*)\n/.exec(all.call(all.stateOf().open, "DONE", "src/b.ts")) ?? [];
+        if (made) all.git.commit(ROOT, "feat: some words", paths.split(" "));
+        assert.match(all.abandon(), made ? /^T2 - Second: done$/m : /^T2 - Second: not completed$/m);
+      });
+
+    it("refuses a start and another abandoning by the same path, nothing changed", () => {
+      const all = open();
+      all.abandon("s1");
+      const before = [new Map(all.fs.files), all.git.commits.length];
+      for (const session of ["s1", "s2"])
+        for (const args of [["start", "r2"], ["abandon"]]) assert.deepEqual(all.from(session, ...args), { stdout: "", stderr: `simple.sh: cannot read the plan ${ROOT}/${COPY}\n`, exit: 2 });
+      assert.deepEqual([new Map(all.fs.files), all.git.commits.length], before);
+    });
+
+    for (const args of [["abandon"], ["start", "r2"]])
+      it(`killed in its commit is finished by the next ${args[0]}`, () => {
+        const all = open();
+        const { commit } = all.git;
+        all.git.commit = () => {
+          throw new Error("killed");
+        };
+        assert.throws(() => all.abandon(), /killed/);
+        all.git.commit = commit;
+        assert.ok(all.from("s2", ...args).stdout.startsWith(`END\n${START}`));
+        assert.equal(all.git.trail[0].subject, "chore(viber): abandon 2026-11-28-15-04-05_first/P1");
+        assert.equal(all.from("s2", ...args).exit, 2);
+      });
+
+    it("goes through for a run whose commits are not on the branch and names them", () => {
+      const all = open();
+      all.git.gone.push(all.git.trail[0].sha);
+      assert.match(all.abandon(), /^Not on this branch: the commit 0000001 of T1 - First\.$/m);
+    });
+
+    it("leaves the record of the run its session began after the interruption", () => {
+      const all = open();
+      const id = all.stateOf().open;
+      runSimple([PLAN, "s1", "stop", ""], ROOT, { fs: all.fs, git: all.git, runner: fakeRunner(all.fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
+      runSimple([PLAN, "s1", id, "STOPPED"], ROOT, { fs: all.fs, git: all.git, runner: fakeRunner(all.fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
+      hook(all.fs, "src/other.ts");
+      all.git.dirtyPaths.push("src/other.ts");
+      assert.match(all.abandon(), /^Left uncommitted: src\/b\.ts$/m);
+      assert.equal(all.fs.readText(RECORD), `${ROOT}/src/other.ts\n`);
+    });
+
+    it("refuses a plan that is no run's", () => {
+      const { fs } = run();
+      const { exit, stderr } = runSimple([PLAN, "s1", "abandon"], ROOT, { fs, git: fakeGit(), runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
+      assert.deepEqual([exit, stderr], [2, `simple.sh: ${PLAN} is no work/plan.md of a run\n`]);
+    });
   });
 
   describe("whose commits are not on the branch", () => {
