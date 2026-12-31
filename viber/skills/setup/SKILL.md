@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Prepares a project for viber - seeds .claude/viber.yml and .gitignore, merges the recommended permissions into .claude/settings.json, offers the runner of the checks and its GitHub action, checks the gh CLI and the commands CLAUDE.md names, detects the branching rules from merged pull requests, offers an audit of the static guards (types, lint, boundaries, dead code). User-only.
+description: Prepares a project for viber - seeds .claude/viber.yml and .gitignore, merges the recommended permissions into .claude/settings.json, offers the runner of the checks and its GitHub action, checks the gh CLI and the commands CLAUDE.md names, detects the branching rules from merged pull requests, offers an audit of the static guards (types, lint, boundaries, dead code) and of the CI order. User-only.
 allowed-tools: Agent, Read, AskUserQuestion, Bash(${CLAUDE_SKILL_DIR}/scripts/bootstrap.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/merge-settings.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/reset-file.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/branching.sh:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/migrate.sh:*)
 user-invocable: true
 disable-model-invocation: true
@@ -50,7 +50,7 @@ Never edit `CLAUDE.md`. Act on the preload's `CLAUDE.md:` line:
 
 ## Guardrails
 
-The question: whether an agent should look for the static guards the project lacks (strict types, lint, import boundaries, dead code, their run in CI). It reads the project, looks up current tools on the web and changes nothing. Options `audit` and `skip`.
+The question: whether an agent should look for the static guards the project lacks (strict types, lint, import boundaries, dead code, their run in CI) and whether its GitHub workflows run heavy tests (containers, databases, browsers) only after the fast checks pass. It reads the project, looks up current tools on the web and changes nothing. Options `audit` and `skip`.
 
 - `audit` - after every command above and the `CLAUDE.md:` line are settled, dispatch one `viber:guardrails` with the prompt `report: .temp/viber/<session-id>/setup/guardrails.md`, `<session-id>` the manifest's. Close only once it returned `STATUS:`. Never read the report. The bullets of its section:
   - per `GAP:` line, `**<guard> - <stack>**: <what is missing>. Fix: <the fix>`;

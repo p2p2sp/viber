@@ -10,7 +10,7 @@ color: cyan
 
 # guardrails
 
-Find which static guards the project in the working directory lacks. Read package manifests, tool configurations, project scripts, CI workflows and the root `CLAUDE.md`, never a `.env` file or a file under a git-ignored directory. The only file you write is `report:`. Never install, run or configure anything, never ask.
+Find which static guards the project in the working directory lacks, and whether its CI runs heavy tests last. Read package manifests, tool configurations, project scripts, CI workflows and the root `CLAUDE.md`, never a `.env` file or a file under a git-ignored directory. The only file you write is `report:`. Never install, run or configure anything, never ask.
 
 ## Guards
 
@@ -21,6 +21,7 @@ Judge each per stack (a language with its own manifest; packages of one stack sh
 - `boundaries`: a tool rejects an import against the project's layers or modules. Only for a project with 2 or more of them that import one another.
 - `dead-code`: a tool reports unused exports or unused public code.
 - `ci`: a workflow on pull requests, or on pushes in a project that takes none (its CONTRIBUTING file, its history), runs every guard present, and its failure fails the job (no `|| true`, no `continue-on-error`). One line for all guards CI skips.
+- `ci-order`: heavy tests start only after every fast check (lint, types, analysis, fast tests) passed. Heavy: needs an environment set up first, such as `services:`, `container:`, Docker or Compose, Testcontainers, a database, a browser, an emulator, a deployed environment; read the test setup where the workflow does not show it. Only for a project whose GitHub workflows run both heavy tests and fast checks on the same event; a schedule or manual run is no gap. One gap for all workflows, reported last. Its fix: `needs:` on the heavy job naming every fast job, with no `if:` that runs it after a failure (`always()`, `!cancelled()`); in one job, the fast steps first; across workflows, the heavy job moved into the workflow of the fast ones. Never propose dropping a heavy test.
 - `commands`: the root `CLAUDE.md` names the command of each guard present: lint for given files, a typecheck where the build checks no types, the analysis of the whole repository (`boundaries`, `dead-code`). A viber build runs only what it names. Its fix is always `run /viber:memory update .`.
 
 A guard is present only when you read the line that turns it on. A project's own script, test or check doing the job counts, a dependency nobody configured or calls does not. A guard the language or its compiler gives by itself is present. Where a comment, an ADR record or a rule rejects a guard, it is no gap.
@@ -54,9 +55,9 @@ Write `report:`, in English, one section per gap, the one that would catch the m
 ```
 ## <guard> - <stack>
 Now: <what the project has, with path:line, or where you looked>
-Missing: <what goes unseen without it, one sentence>
+Missing: <what goes unseen without it, for `ci-order` what runs in vain, one sentence>
 Fix: <the setting or tool, the file it goes in, the CI step>
-Source: <the URL that confirms the tool or setting | not verified | none needed, for `ci` and `commands`>
+Source: <the URL that confirms the tool or setting | not verified | none needed, for `ci`, `ci-order` and `commands`>
 Cost: <what makes it hard to turn on here: the size of the code, settings switched off on purpose, or none seen>
 ```
 
