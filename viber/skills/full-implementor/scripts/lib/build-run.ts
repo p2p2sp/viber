@@ -18,8 +18,8 @@ import { BaseUnreadable, claimHalf, closeEvent, closeStep, endInterrupted, finis
 import { beginRecord, readRecord } from "./build-record.ts";
 import { cutTask, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
-import { commitRun, freshClose, freshTask, inRepo, leftOf, mockupRel, phasesRel, rel, runKey, runOf, runLabel, save, under, type Ctx, type State } from "./build-state.ts";
-import { claimAbandoned, dispatchReady, finishCommits, halfDone, taskEvent, tasksInFlight } from "./build-tasks.ts";
+import { commitRun, freshClose, freshTask, goneCommits, inRepo, leftOf, mockupRel, phasesRel, readState, recoverState, rel, runKey, runOf, runLabel, save, under, type Ctx, type State } from "./build-state.ts";
+import { assumeSent, claimAbandoned, dispatchReady, finishCommits, halfDone, taskEvent, tasksInFlight } from "./build-tasks.ts";
 import type { Fs, Gh, Git, Runner } from "./ports.ts";
 
 // A call waits this long for the one before it: a commit whose hooks run the linter holds the lock for a while.
@@ -39,6 +39,14 @@ interface Ports {
 }
 
 const unreadable = (base: string): Result => refuse(`build.sh: cannot read the changes from ${base}: fetch that commit (git fetch --unshallow in a shallow clone), then call again`);
+
+/** What a start says of a run whose state came from its commits: the tasks `state` holds as done. */
+function recoveredSentence(tasks: Ctx["tasks"], state: State): string {
+  const done = tasks.filter((task) => state.tasks[String(task.num)]?.state === "done");
+  if (done.length === 0) return "The state file of the run could not be used, and its commits hold no completed task. Every task is built anew.";
+  const next = done.length === tasks.length ? "The run goes on at its final steps." : "The other tasks are built anew.";
+  return `The state file of the run could not be used. Recovered from its commits: ${done.map((task) => `T${task.num} - ${task.title}`).join(", ")}. ${next}`;
+}
 
 /**
  * The plan path of the first argument: the value of its last `Plan:` field when it holds one (the landed plan's
@@ -107,9 +115,10 @@ function namedRun(given: string, cwd: string, root: string, fs: Fs): Named | Res
   const issue = /^#?\d+$/.test(issueLine) ? issueLine.replace(/^#/, "") : isIssueLink(issueLine) ? issueLine : null;
   const source = isAbsolutePath(run.path) ? run.path.replaceAll("\\", "/") : `${root}/${run.path.replace(/^\.\//, "")}`;
   const specDir = source.slice(0, source.lastIndexOf("/"));
-  // A run closed at its end lost its work directory and kept its outcome.
+  // A run closed at its end lost its work directory and kept its outcome; with the plan as started still there only its state file is lost, unless the end died removing them.
   const outcome = `${specDir}/outcome.md`;
-  if (fs.readText(outcome) !== null && fs.readText(`${specDir}/work/state.json`) === null) return { closed: specDir, refusal: refuse(`build.sh: the run is closed: ${relativeTo(root, outcome) ?? outcome}`) };
+  const ended = (): boolean => fs.readText(`${specDir}/work/plan.md`) === null || pendingClose(fs, root, runKey(specDir)) !== null;
+  if (fs.readText(outcome) !== null && fs.readText(`${specDir}/work/state.json`) === null && ended()) return { closed: specDir, refusal: refuse(`build.sh: the run is closed: ${relativeTo(root, outcome) ?? outcome}`) };
   const sourceText = fs.readText(source);
   if (sourceText === null) return refuse(`build.sh: cannot read the ${run.old ? "spec" : "intent"} ${source}`);
   // The phases file of a split change, as the `Phases:` line of the plan, or of an older plan's spec, names it (absolute, or relative to the root).
@@ -238,17 +247,25 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
   const lock = `${root}/.temp/viber/${name}/lock`;
   if (!fs.lock(lock, LOCK_WAIT_MS)) return refuse(`build.sh: another call holds ${lock}`);
   try {
-    let state: State | null = null;
-    try {
-      state = JSON.parse(fs.readText(`${work}/state.json`) ?? "null");
-    } catch {
-      return refuse(`build.sh: cannot read ${work}/state.json`);
-    }
-    if (!starting && state === null) return refuse(`build.sh: no run of this plan: call 'build.sh <plan> start <record-id>' first`);
+    const saved = fs.readText(`${work}/state.json`);
+    let state = readState(saved);
+    if (!starting && state === null) return refuse(saved === null ? `build.sh: no run of this plan: call 'build.sh <plan> start <record-id>' first` : `build.sh: cannot read ${work}/state.json: call 'build.sh <plan> start <record-id>' to recover the run from its commits`);
 
     const copy = `${work}/plan.md`;
     const plan = parsePlan(starting ? landed : (fs.readText(copy) ?? landed));
     if (plan.tasks.length === 0) return refuse(`build.sh: ${arg} holds no task`);
+
+    // The plan as started is there from the first start on: without a state beside it the state is lost.
+    const lost = starting && state === null && (saved !== null || fs.readText(copy) !== null);
+    if (lost) {
+      // The clock is past every number counted up from an earlier start: the lost state issued none as high.
+      state = recoverState({ root, work, tasks: plan.tasks, git }, now().getTime());
+      if (state === null) return refuse(`build.sh: cannot read ${work}/state.json, nor the commits of the run in git to recover it from`);
+    }
+    const recovered = lost && state !== null ? recoveredSentence(plan.tasks, state) : null;
+    // Before any write: later tasks would be built on code that is not there.
+    const gone = starting && state !== null ? goneCommits({ root, tasks: plan.tasks, git }, state) : [];
+    if (gone.length > 0) return refuse(`build.sh: not on this branch: ${gone.join(", ")}. Check out the branch of the run or fetch its commits (git fetch --unshallow in a shallow clone), then start it again`);
 
     let listed: string[] | null = null;
     const ctx: Ctx = {
@@ -276,6 +293,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
     };
 
     if (starting) {
+      if (lost) assumeSent(ctx);
       // Saved before the record of the session that died is closed: a call killed after that would lose what only it held.
       if (state !== null && [claimAbandoned(ctx), claimHalf(ctx)].includes(true) && !save(ctx)) return refuse(`build.sh: cannot write ${work}/state.json`);
       // Before any other write of the run: a record that cannot be opened leaves no state.
@@ -318,7 +336,8 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
     const closed = ctx.state.close.step === "end" && inRepo(ctx);
     if (!closed && !save(ctx)) return refuse(`build.sh: cannot write ${work}/state.json`);
     if (ctx.out.length === 0 && ctx.state.close.step === "end") return said(["END", ...ctx.state.close.end]);
-    return printed(ctx.out, listOf(ctx).filter((line) => !before.includes(line)));
+    const blocks = printed(ctx.out, listOf(ctx).filter((line) => !before.includes(line)));
+    return recovered === null ? blocks : { ...blocks, stdout: `SAY: ${recovered}\n\n${blocks.stdout}` };
   } catch (error) {
     if (error instanceof BaseUnreadable) return unreadable(error.message);
     throw error;

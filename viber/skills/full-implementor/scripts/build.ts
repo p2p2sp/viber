@@ -40,7 +40,9 @@
  *                      `interrupted` below), and a run interrupted in a step
  *                      of the close goes on there (see `resumed` below).
  *                      On another machine the run resumes from its commits:
- *                      <plan> is then <work>/plan.md.
+ *                      <plan> is then <work>/plan.md. So does one whose
+ *                      state file is lost (see `recovered` below); one whose
+ *                      commits are not on the branch is refused (see exit).
  *                      <record-id> is the session id the skill hands
  *                      (`${CLAUDE_SESSION_ID}`): `start` opens the session
  *                      record of that id (lib/build-record.ts, through
@@ -146,6 +148,7 @@
  *                      `failing` of `close` (see `resumed` below), the
  *                      optional `untaken` and `half` of a task (see `interrupted` below), the
  *                      optional `interrupted` (see `interrupted` below), the
+ *                      optional `issued` (see `recovered` below), the
  *                      optional `outdated` (see `outdated` below) and the
  *                      optional `findings` (see `register` below).
  *            <work>/tasks/T<n>.md  : the cut of a task: its block without
@@ -237,7 +240,9 @@
  *                      commit of each task done with no sha and no
  *                      `no-change` (a call killed in that commit): its sha is
  *                      read from the line of its subject in `git log
- *                      <base>..HEAD`; with none and its paths still differing
+ *                      <base>..HEAD`, of a commit that changed
+ *                      <work>/state.json alone, as every commit of this run
+ *                      does and none of another; with none and its paths still differing
  *                      from HEAD it is committed now, a refusal opening a fix
  *                      round; clean paths leave it as it is. On `start` it
  *                      runs after the work files are cleared: that commit
@@ -303,7 +308,9 @@
  *                      holds the `close` commit and the lines of `END` from
  *                      before the removal until that commit returned: the next
  *                      call of a run killed between makes it and prints `END`.
- *   stdout : blocks, a blank line between two:
+ *   stdout : blocks, a blank line between two, after a recovery the line
+ *            `SAY: The state file of the run could not be used. ...` before
+ *            them (see `recovered` below):
  *              TASKS
  *              <status> | <subject>
  *            first, when the call changed the session's task list (lib/
@@ -732,6 +739,24 @@
  *                       `failing` runs the tester again; the half-done repair
  *                       it finds good is committed as `fix(viber): post-test
  *                       repair`.
+ *              recovered : a `start` that finds in <work>/state.json no state
+ *                       (cut off, a merge conflict), or no such file beside
+ *                       <work>/plan.md, takes the newest state the commits of
+ *                       the run on the branch carry: those that changed
+ *                       <work>/state.json, back to one that removed
+ *                       <work>/plan.md too (an earlier run closed there) and
+ *                       none with another `base`. A task is done when such a
+ *                       commit has its subject and a state that says so, when
+ *                       that newest state holds its commit or says
+ *                       `no-change`; every other starts over. With no such
+ *                       commit every task does, from HEAD as `base`. A task whose turn
+ *                       had come and with changes in its literal `Files`, or
+ *                       written since its coder was sent, is taken as one left
+ *                       at work (see `interrupted`). Ids go on above the time
+ *                       of that `start` in milliseconds (`issued` for the
+ *                       tasks, `close.seq` for the close): what the lost state
+ *                       issued after its last commit is not known. The
+ *                       `SAY:` line names the tasks recovered.
  *              close  : once every task is done. The final review: with
  *                       a change, `viber:final-reviewer` and the `code-review`
  *                       skill (id `code-review.<n>`) start in one printout,
@@ -1049,14 +1074,18 @@
  *   stderr : one line naming the cause when the exit is 2, the usage on a call
  *            that matches neither form.
  *   exit   : 0 with blocks on stdout; 2 on bad usage, a `start` with no
- *            usable record id (see argv), an unreadable plan, intent, spec
- *            or state, a plan with neither an `Intent:` nor a `Spec:` line or no task, an event before
+ *            usable record id (see argv), an unreadable plan, intent or spec,
+ *            an unreadable state on any call but `start`, a `start` on a run
+ *            whose base or a recorded commit of a done task is not on the
+ *            branch (`build.sh: not on this branch: ...`, naming each, nothing
+ *            written), a plan with neither an `Intent:` nor a `Spec:` line or no task, an event before
  *            start, changes from base that git cannot read (a base the
  *            repository lacks: the call writes no state, its stderr line
  *            names the remedy), a lock another call holds past 90 seconds, or
  *            a call on a run already closed: <spec dir> holds outcome.md and
- *            no <work>/state.json, with no close.json left (see `end`), refused with `build.sh: the run is closed:
- *            <repo-relative path of outcome.md>` and nothing written (stdout
+ *            neither <work>/state.json nor <work>/plan.md, with no
+ *            close.json left (see `end`), refused with `build.sh: the run is
+ *            closed: <repo-relative path of outcome.md>` and nothing written (stdout
  *            empty).
  */
 

@@ -1,7 +1,7 @@
 /*
  * build-state.ts - what one run remembers between two calls (state.json), the
- * context one call works in, outcome.md as a function of that state, and the
- * commit that carries both.
+ * context one call works in, outcome.md as a function of that state, the
+ * commit that carries both, and the state read back from those commits.
  */
 
 import { fileEntries } from "../../../full-planner/scripts/lib/plan-order.ts";
@@ -158,6 +158,8 @@ export interface State {
   findings?: Finding[];
   /** The Minor findings of the task reviews no coder was sent, until the final fix coder returns. Kept over a resumed `start` as `outdated` is. Absent: none, or a state saved before it. */
   minor?: string[];
+  /** Set by a recovery, whose lost state may have issued any number of ids: no dispatch of a task takes a number up to this one. Absent: the state was never recovered. */
+  issued?: number;
   /** Why the run is interrupted, as lines of its `END`: it dispatches nothing until the next `start`. Absent: the run goes on, or a state saved before it. */
   interrupted?: string[];
   /** The time of the last `start`, ISO 8601: a resumed run is timed from its resume. A state written before this field has none. */
@@ -251,6 +253,102 @@ export const freshTask = (after: number[], seq: number): TaskRun => ({ state: "t
 export const freshClose = (seq: number): Close => ({ step: "tasks", open: [], seq, round: 0, overruns: { memory: 0, rules: 0 }, ext: 0, tests: "not run", partial: false, found: [], left: [], notes: [], end: [] });
 
 export const runOf = (ctx: Ctx, num: number): TaskRun => ctx.state.tasks[String(num)];
+
+const TASK_STATES = ["todo", "coder", "review", "done", "held", "skipped"] satisfies TaskState[];
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isTaskRun = (value: unknown): boolean =>
+  isObject(value) && TASK_STATES.some((state) => state === value.state) && Number.isInteger(value.seq) && (value.sha === null || typeof value.sha === "string") && typeof value.why === "string" && Array.isArray(value.extra) && Array.isArray(value.notes);
+
+/** The state a state.json holds; null for a text that is none, as one cut off or in a merge conflict. */
+export function readState(text: string | null): State | null {
+  try {
+    const read: unknown = JSON.parse(text ?? "null");
+    if (!isObject(read) || typeof read.base !== "string" || read.base === "" || !isObject(read.tasks) || !isObject(read.close)) return null;
+    const { step, seq, open, notes } = read.close;
+    if (typeof step !== "string" || !Number.isInteger(seq) || !Array.isArray(open) || !Array.isArray(notes)) return null;
+    return Object.values(read.tasks).every(isTaskRun) ? (read as unknown as State) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The part of a run its commits are read by. */
+type Committing = Pick<Ctx, "root" | "work" | "tasks" | "git">;
+
+/** The full shas of the commits on the branch that carry a state of a run in this work directory, the newest first: a commit of any other run may have the same subject. None for a run outside the repository; null when git cannot read them. */
+function runCommits({ root, work, git }: Pick<Ctx, "root" | "work" | "git">): string[] | null {
+  const file = relativeTo(root, `${work}/state.json`);
+  return file === null ? [] : git.history(root, file);
+}
+
+/** The commit of the task among `shas`, by its subject; `log` the lines `<short sha> <subject>` of the branch. */
+const commitOf = (task: Task, shas: string[], log: string[]): string | undefined => {
+  const made = log.filter((line) => line.slice(line.indexOf(" ") + 1) === `T${task.num} - ${task.title}`).map((line) => line.slice(0, line.indexOf(" ")));
+  return shas.find((sha) => made.some((short) => sha.startsWith(short)));
+};
+
+/** The sha of the task's commit of this run on the branch; null with none. For a run outside the repository, whose commits carry no state, the subject alone tells. */
+export function ownCommit(ctx: Ctx, task: Task, log: string[]): string | null {
+  const shas = inRepo(ctx) ? (runCommits(ctx) ?? []) : log.map((line) => line.slice(0, line.indexOf(" ")));
+  return commitOf(task, shas, log) ?? null;
+}
+
+/** The states this run's commits carry, the newest first: up to the end of an earlier run in the same directory, whose commit removed the plan too, and none of a run with another base. Null when git cannot read them. */
+function committedStates(run: Committing): Array<{ sha: string; state: State }> | null {
+  const shas = runCommits(run);
+  if (shas === null) return null;
+  const { root, work, git } = run;
+  const [file, plan] = [`${work}/state.json`, `${work}/plan.md`].map((path) => relativeTo(root, path) ?? path);
+  const found: Array<{ sha: string; state: State }> = [];
+  for (const sha of shas) {
+    const state = readState(git.textAt(root, sha, file));
+    if (state === null && git.textAt(root, sha, plan) === null) break;
+    if (state !== null && (found.length === 0 || state.base === found[0].state.base)) found.push({ sha, state });
+  }
+  return found;
+}
+
+/**
+ * The state of a run whose state file cannot be used, from its commits on the branch: the newest one they carry, each task
+ * with a commit of this run done, one done with neither a commit nor `no-change` begun anew. A state with no base when no
+ * commit carries one. `issued`: a number above any the lost state can have issued. Null when git cannot read the commits.
+ */
+export function recoverState(run: Committing, issued: number): State | null {
+  const { root, tasks, git } = run;
+  const commits = committedStates(run);
+  if (commits === null) return null;
+  const state: State = commits[0]?.state ?? { base: "", tasks: {}, close: freshClose(0) };
+  // With the base gone git reads no log: goneCommits names it.
+  const log = git.onBranch(root, state.base) ? git.log(root, state.base) : "";
+  if (commits.length > 0 && log === null) return null;
+  const doneIn = (each: State, num: number): boolean => each.tasks[String(num)]?.state === "done";
+  for (const task of tasks) {
+    const key = String(task.num);
+    const sha = commitOf(task, commits.filter((each) => doneIn(each.state, task.num)).map((each) => each.sha), (log ?? "").split("\n"));
+    const last = state.tasks[key] ?? freshTask([], 0);
+    if (sha !== undefined) {
+      const done = last.state === "done" ? last : (commits.find((each) => each.sha === sha)?.state.tasks[key] ?? last);
+      // The state in the commit of a task lacks its sha: finishCommits takes it, with what else that commit settles.
+      state.tasks[key] = { ...done, sha: done.sha === null ? null : sha };
+    } else state.tasks[key] = last.state === "done" && last.sha === null && !last.why.includes("no-change") ? { ...last, state: "todo" } : last;
+  }
+  state.issued = Math.max(state.issued ?? 0, issued);
+  state.close.seq = Math.max(state.close.seq, issued);
+  return state;
+}
+
+/** The commits the state records that are not on the branch, in words: the base, then those of the completed tasks. */
+export function goneCommits({ root, tasks, git }: Pick<Ctx, "root" | "tasks" | "git">, state: State): string[] {
+  const gone = state.base === "" || git.onBranch(root, state.base) ? [] : [`the commit ${state.base.slice(0, 7)} the run began at`];
+  for (const [num, { state: at, sha }] of Object.entries(state.tasks)) {
+    if (at !== "done" || sha === null || git.onBranch(root, sha)) continue;
+    const task = tasks.find((each) => String(each.num) === num);
+    gone.push(`the commit ${sha.slice(0, 7)} of T${num}${task === undefined ? "" : ` - ${task.title}`}`);
+  }
+  return gone;
+}
 
 /** A path of the tree as repo-relative, a drive letter compared ignoring case; any other path as it is. */
 export const rel = (ctx: Ctx, path: string): string => relativeTo(ctx.root, path) ?? path;

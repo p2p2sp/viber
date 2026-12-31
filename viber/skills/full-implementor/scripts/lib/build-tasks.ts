@@ -4,7 +4,7 @@
  * Every decision is a rule over the state, the tree and the report file.
  */
 
-import { addedFiles, fileEntries, globRegex, isIntegration, modelOf, ownedFiles, sharedFiles } from "../../../full-planner/scripts/lib/plan-order.ts";
+import { addedFiles, fileEntries, globRegex, isIntegration, modelOf, orderOf, ownedFiles, sharedFiles } from "../../../full-planner/scripts/lib/plan-order.ts";
 import { specSections, type Task } from "../../../full-planner/scripts/lib/plan-parse.ts";
 import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
@@ -13,7 +13,7 @@ import { configPath, parallelOf } from "./build-config.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { failedIn, standsIn } from "./build-proof.ts";
 import { markRecord, recordedSince } from "./build-record.ts";
-import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, namedOf, ownDirty, runLeftOf, runOf, under, wasSent, type Ctx, type OwnTree, type TaskRun } from "./build-state.ts";
+import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, namedOf, ownCommit, ownDirty, runLeftOf, runOf, under, wasSent, type Ctx, type OwnTree, type TaskRun } from "./build-state.ts";
 
 // Coder returns that may fail in a row: the second runs on the strongest model, a third would repeat it.
 const MAX_ATTEMPTS = 2;
@@ -394,6 +394,21 @@ export function claimStrays(ctx: Ctx, task: Task): void {
   if (claimed.length > 0) run.claimed = claimed;
 }
 
+/**
+ * Takes as left at work each task a lost state may have had there: every task it runs after is done, and a literal path of its
+ * `Files`, none of `before`, or one an agent wrote since its coder was sent differs from HEAD.
+ */
+export function assumeSent(ctx: Ctx): void {
+  const { after } = orderOf(ctx.tasks, ctx.files());
+  for (const task of ctx.tasks) {
+    const run = runOf(ctx, task.num);
+    if (run.state === "done" || !(after.get(task.num) ?? []).every((num) => runOf(ctx, num)?.state === "done")) continue;
+    if (ownDirty(ctx, [...literalFiles(task)]).length === 0 && writtenSince(ctx, task).length === 0) continue;
+    if (run.state !== "review") run.state = "coder";
+    run.seq = Math.max(run.seq, 1);
+  }
+}
+
 /** Claims the half-done work of the tasks a session that died left at work; false with none. Read from its record, so before the next one opens. */
 export function claimAbandoned(ctx: Ctx): boolean {
   const known = { ...ctx, tasks: ctx.tasks.filter((task) => runOf(ctx, task.num) !== undefined) };
@@ -547,7 +562,7 @@ function sendCoder(ctx: Ctx, task: Task): void {
   // Timed from its first coder to the commit or the hold: a fix round goes on with the same start.
   run.started ??= ctx.now().toISOString();
   delete run.ended;
-  run.seq++;
+  run.seq = Math.max(run.seq, ctx.state.issued ?? 0) + 1;
   run.open = `T${task.num}.coder.${run.seq}`;
   // A log of an earlier dispatch says nothing of the tree this coder leaves.
   for (const n of LOG_NUMBERS) if (ctx.fs.exists(verifyLog(ctx, task, n))) ctx.fs.remove(verifyLog(ctx, task, n));
@@ -680,7 +695,7 @@ function commitTask(ctx: Ctx, task: Task, mark: string): void {
 /**
  * The commit of a done task the state holds no sha of, `log` being `git log
  * --oneline <base>..HEAD` as lines: its sha is read from the line of its subject
- * (a run resumed from its commits, a commit whose call died after git made it).
+ * that is a commit of this run (a run resumed from its commits, a commit whose call died after git made it).
  * With none and its paths still differing from HEAD, the call that committed it
  * died first: they are committed now. A task done with no change, or whose
  * paths are clean, is left as it is. Returns the numbers of the tasks it gave a
@@ -691,7 +706,7 @@ export function finishCommits(ctx: Ctx, log: string[]): number[] {
   for (const task of ctx.tasks) {
     const run = runOf(ctx, task.num);
     if (run.state !== "done" || run.sha !== null || run.why.includes("no-change")) continue;
-    run.sha = log.find((line) => line.slice(line.indexOf(" ") + 1) === `T${task.num} - ${task.title}`)?.split(" ")[0] ?? null;
+    run.sha = ownCommit(ctx, task, log);
     if (run.sha !== null) {
       taken(ctx, taskPaths(ctx, task));
       finished.push(task.num);

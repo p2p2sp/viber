@@ -9,11 +9,11 @@ import { describe, it } from "node:test";
 import { closeEvent } from "../../../../../viber/skills/full-implementor/scripts/lib/build-close.ts";
 import { planArgument, runBuild } from "../../../../../viber/skills/full-implementor/scripts/lib/build-run.ts";
 import { freshClose, freshTask, type Close } from "../../../../../viber/skills/full-implementor/scripts/lib/build-state.ts";
-import { fakeCtx, fakeFs, fakeGh, fakeGit, fakeRunner, NAME, OWNED, PHASES, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+import { fakeCtx, fakeFs, fakeGh, fakeGit, fakeRunner, keepTrail, NAME, OWNED, PHASES, pushCommit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
 // Changed on purpose: a run is closed in its phase directory, no longer archived: the refusal of an unfinished archive commit is gone.
 describe("runBuild", () => {
-  it("a call on a phase directory holding outcome.md and no work/state.json: the run is closed, nothing is written", () => {
+  it("a call on a phase directory holding outcome.md and no work directory: the run is closed, nothing is written", () => {
     const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${SPEC_DIR}/spec.md`]: "spec", [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n" });
     const before = new Map(fs.files);
     for (const argv of [["plan.md", "start", "s1"], ["plan.md", "T1.coder.1", "DONE"]]) {
@@ -94,6 +94,13 @@ describe("a call killed in the commit of the end", () => {
     assert.deepEqual(git.commits, [{ message: "chore(viber): close run1/P1", paths: ["docs/specs/run1/P1"] }]);
     assert.equal(fs.exists(PENDING), false);
     assert.equal(call("start", "s1").stderr, "build.sh: the run is closed: docs/specs/run1/P1/outcome.md\n");
+  });
+
+  it("is finished too when the call died removing the work directory, the copy of the plan still there", () => {
+    const { fs, call } = killed();
+    fs.writeText(`${WORK}/plan.md`, PLAN);
+    assert.match(call("start", "s1").stdout, /^END\nTasks: 0\./);
+    assert.equal(fs.exists(WORK), false);
   });
 
   it("a refusal then is said in its place", () => {
@@ -1155,5 +1162,239 @@ describe("a run resumed in a final step", () => {
     interrupt();
     const out = start();
     for (const line of ["completed | T1 - one", "completed | Final review", "completed | Final test run", "in_progress | Update project memory", "completed | Write QA scenarios", "pending | Finalize"]) assert.ok(out.includes(`${line}\n`), line);
+  });
+});
+
+describe("a run recovered from its commits", () => {
+  const REL = "docs/specs/run1/P1/work";
+  const block = (num: number, files: string, after = "none"): string => `### T${num} - task ${num}\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: ${after}\nTDD: none (no-runtime)\nTests: none\nDoD:\n- it works (R1)\nVerify: true => all tests pass\n`;
+  const FOUR = `Spec: docs/specs/run1/P1/spec.md\n\n# Plan\n\n## Tasks\n\n${[block(1, "src/a.ts"), block(2, "src/b.ts"), block(3, "src/c.ts"), block(4, "src/d.ts", "T2")].join("\n")}`;
+  const START = "chore(viber): start run1/P1";
+
+  /** A run of four tasks, T4 after T2, on a branch that keeps what each commit holds. */
+  function run() {
+    const paths = ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/half.ts"];
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: FOUR, [`${SPEC_DIR}/spec.md`]: "spec", ...Object.fromEntries(paths.map((path) => [`${ROOT}/${path}`, "x"])) });
+    const git = fakeGit();
+    git.changesText = "M\tsrc/a.ts";
+    keepTrail(git, fs);
+    let clock = Date.UTC(2026, 0, 1);
+    let session = 0;
+    const result = (...args: string[]) => runBuild(["plan.md", ...args], ROOT, { fs, git, gh: fakeGh(), runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => paths }, now: () => new Date((clock += 1000)) });
+    const call = (...args: string[]): string => {
+      const { stdout, stderr } = result(...args);
+      assert.equal(stderr, "");
+      return stdout;
+    };
+    const start = (): string => call("start", `s${++session}`);
+    const stateOf = () => JSON.parse(fs.readText(STATE) ?? "null");
+    /** The return of the agent the task awaits, `files` changed by it. */
+    const back = (num: number, word: string, ...files: string[]): string => {
+      git.dirtyPaths.push(...files);
+      fs.writeText(recordOf(`s${session}`), `${fs.readText(recordOf(`s${session}`))}${files.map((path) => `${ROOT}/${path}\n`).join("")}`);
+      return call(stateOf().tasks[num].open, word);
+    };
+    const lose = (): void => void fs.files.delete(STATE);
+    return { fs, git, result, call, start, stateOf, back, lose };
+  }
+
+  /** The ids a printout dispatches, those of the coders of tasks as `T<n>` alone. */
+  const ids = (out: string): string[] => [...out.matchAll(/^(?:DISPATCH|SKILL): \S+ \| id: (\S+)/gm)].map(([, id]) => id);
+  const sent = (out: string): string[] => ids(out).map((id) => id.replace(/\.coder\.\d+$|\.\d+$/, ""));
+
+  const unusable: Array<[string, (all: ReturnType<typeof run>) => void]> = [
+    ["missing", ({ lose }) => lose()],
+    ["cut off", ({ fs }) => void fs.writeText(STATE, (fs.readText(STATE) ?? "").slice(0, 200))],
+    ["the text of a merge conflict", ({ fs }) => void fs.writeText(STATE, `<<<<<<< HEAD\n${fs.readText(STATE)}=======\n{}\n>>>>>>> other\n`)],
+    ["empty", ({ fs }) => void fs.writeText(STATE, "")],
+    ["JSON that is no state", ({ fs }) => void fs.writeText(STATE, '{ "tasks": { "1": {} } }')],
+    ["committed broken", ({ fs, git }) => (fs.writeText(STATE, "{"), void pushCommit(git, "wip", { [`${REL}/state.json`]: "{" }))],
+    ["removed by a commit", ({ git, lose }) => (lose(), void pushCommit(git, "wip", { [`${REL}/state.json`]: null }))],
+  ];
+  for (const [name, damage] of unusable)
+    it(`with the state file ${name}, start keeps the committed task, sends the others anew and says which it recovered`, () => {
+      const all = run();
+      all.start();
+      all.back(1, "DONE", "src/a.ts");
+      damage(all);
+      const out = all.start();
+      assert.match(out, /^SAY: The state file of the run could not be used\. Recovered from its commits: T1 - task 1\. The other tasks are built anew\.\n\nTASKS\ncompleted \| T1 - task 1\nin_progress \| T2 - task 2\n/);
+      assert.deepEqual(sent(out), ["T2", "T3"]);
+      assert.deepEqual([all.stateOf().base, all.stateOf().tasks[1].state], ["base000", "done"]);
+      assert.ok(all.git.trail.some(({ sha, subject }) => subject === "T1 - task 1" && sha.startsWith(all.stateOf().tasks[1].sha)));
+    });
+
+  it("with no commit of the run every task is built anew, and start says so", () => {
+    const all = run();
+    all.git.commit = () => ({ kind: "refused", output: "no" });
+    all.start();
+    all.lose();
+    const out = all.start();
+    assert.match(out, /^SAY: The state file of the run could not be used, and its commits hold no completed task\. Every task is built anew\.\n/);
+    assert.deepEqual(sent(out), ["T1", "T2", "T3"]);
+  });
+
+  it("with every task committed the run goes on at its final steps", () => {
+    const all = run();
+    all.start();
+    all.back(1, "DONE", "src/a.ts");
+    all.back(2, "DONE", "src/b.ts");
+    all.back(3, "DONE", "src/c.ts");
+    all.back(4, "DONE", "src/d.ts");
+    all.lose();
+    const out = all.start();
+    assert.match(out, /^SAY: [^\n]* Recovered from its commits: T1 - task 1, T2 - task 2, T3 - task 3, T4 - task 4\. The run goes on at its final steps\.\n/);
+    assert.deepEqual(sent(out), ["final-review", "code-review"]);
+  });
+
+  it("a task that needed no change has no commit and is recovered from the state a later commit carries", () => {
+    const all = run();
+    all.start();
+    all.back(1, "DONE");
+    all.back(2, "DONE", "src/b.ts");
+    all.lose();
+    assert.deepEqual(sent(all.start()), ["T3", "T4"]);
+  });
+
+  it("a task a rebase gave a new commit is recovered with that one", () => {
+    const all = run();
+    all.start();
+    all.back(1, "DONE", "src/a.ts");
+    all.back(2, "DONE", "src/b.ts");
+    const old = all.stateOf().tasks[1].sha;
+    all.git.gone.push(old);
+    for (const commit of all.git.trail) if (commit.sha === old) commit.sha = `eeeeeee${"0".repeat(33)}`;
+    all.lose();
+    assert.deepEqual(sent(all.start()), ["T3", "T4"]);
+    assert.match(all.stateOf().tasks[1].sha, /^eeeeeee/);
+  });
+
+  const foreign: Array<[string, (all: ReturnType<typeof run>) => void]> = [
+    ["another run", ({ git }) => void pushCommit(git, "T2 - task 2", { "docs/specs/run2/P1/work/state.json": git.trail[0].files.get(`${REL}/state.json`) ?? "", "src/z.ts": "z" })],
+    ["no run", ({ git }) => void pushCommit(git, "T2 - task 2", { "src/z.ts": "z" })],
+  ];
+  for (const [name, commit] of foreign) {
+    it(`a commit of ${name} with the subject of a task recovers nothing`, () => {
+      const all = run();
+      all.start();
+      all.back(1, "DONE", "src/a.ts");
+      commit(all);
+      all.lose();
+      assert.deepEqual(sent(all.start()), ["T2", "T3"]);
+    });
+
+    it(`a commit of ${name} with the subject of a task whose own commit a call died in is not taken for it`, () => {
+      const all = run();
+      all.start();
+      const { commit: made } = all.git;
+      all.git.commit = () => {
+        throw new Error("killed");
+      };
+      assert.throws(() => all.back(2, "DONE", "src/b.ts"), /killed/);
+      all.git.commit = made;
+      commit(all);
+      all.start();
+      assert.deepEqual(all.git.commits.map(({ message }) => message), [START, "T2 - task 2"]);
+      assert.deepEqual(all.git.dirtyPaths, []);
+    });
+  }
+
+  it("the commits of an earlier run closed in the same directory recover nothing", () => {
+    const all = run();
+    all.start();
+    all.back(1, "DONE", "src/a.ts");
+    pushCommit(all.git, "chore(viber): close run1/P1", Object.fromEntries([...all.git.trail[0].files.keys()].filter((path) => path.startsWith(`${REL}/`)).map((path) => [path, null])));
+    all.fs.remove(WORK);
+    all.fs.remove(`${SPEC_DIR}/outcome.md`);
+    all.start();
+    all.lose();
+    assert.deepEqual(sent(all.start()), ["T1", "T2", "T3"]);
+  });
+
+  it("the commits of an earlier run begun anew in the same directory recover nothing", () => {
+    const all = run();
+    all.start();
+    all.back(1, "DONE", "src/a.ts");
+    all.fs.remove(WORK);
+    all.fs.remove(`${SPEC_DIR}/outcome.md`);
+    all.git.head = () => "base111";
+    all.start();
+    all.back(3, "DONE", "src/c.ts");
+    all.lose();
+    assert.deepEqual(sent(all.start()), ["T1", "T2"]);
+  });
+
+  it("no dispatch after a recovery carries an id issued before it, a second recovery with no commit between them included", () => {
+    const all = run();
+    const issued = ids(all.start());
+    issued.push(...ids(all.back(1, "DONE", "src/a.ts")));
+    for (let time = 0; time < 2; time++) {
+      issued.push(...ids(all.back(2, "BLOCKED")), ...ids(all.back(3, "LOST")));
+      all.lose();
+      issued.push(...ids(all.start()));
+    }
+    for (const num of [2, 3, 4]) issued.push(...ids(all.back(num, "DONE", `src/${"abcd"[num - 1]}.ts`)));
+    all.lose();
+    issued.push(...ids(all.start()));
+    assert.ok(issued.includes("T2.coder.2"));
+    assert.equal(issued.filter((id) => id.startsWith("final-review.")).length, 2);
+    assert.deepEqual(issued, [...new Set(issued)]);
+  });
+
+  it("a coder at work when the state was lost is followed by one told the files it left, a task never sent keeps the model of the plan", () => {
+    const all = run();
+    all.fs.writeText(`${ROOT}/.claude/viber.yml`, "build:\n  parallel: 1\n");
+    all.start();
+    all.back(1, "DONE", "src/a.ts");
+    all.git.dirtyPaths.push("src/b.ts", "src/half.ts");
+    all.fs.writeText(recordOf("s1"), `${all.fs.readText(recordOf("s1"))}${ROOT}/src/b.ts\n${ROOT}/src/half.ts\n`);
+    all.lose();
+    const out = all.start();
+    assert.deepEqual(sent(out), ["T2"]);
+    assert.match(out, /^half-done: src\/b\.ts, src\/half\.ts$/m);
+    const next = all.back(2, "DONE");
+    assert.deepEqual(sent(next), ["T3"]);
+    assert.doesNotMatch(next, /half-done:|effort: high/);
+  });
+
+  it("a directory another machine closed the run in is closed though files git never held are left in it", () => {
+    const all = run();
+    all.fs.writeText(`${SPEC_DIR}/outcome.md`, "# Outcome: Run\n");
+    all.fs.writeText(`${WORK}/blocked/T1.md.1.log`, "exit=0\n");
+    assert.equal(all.result("start", "s1").stderr, "build.sh: the run is closed: docs/specs/run1/P1/outcome.md\n");
+  });
+
+  describe("whose commits are not on the branch", () => {
+    /** T1 and T2 committed, then `gone` taken off the branch. */
+    function reset(gone: (all: ReturnType<typeof run>) => string[], lost: boolean) {
+      const all = run();
+      all.start();
+      all.back(1, "DONE", "src/a.ts");
+      all.back(2, "DONE", "src/b.ts");
+      all.git.gone.push(...gone(all));
+      all.git.trail = all.git.trail.filter(({ sha }) => !all.git.gone.includes(sha));
+      if (lost) all.lose();
+      const before = [new Map(all.fs.files), all.git.commits.length];
+      const { stdout, stderr, exit } = all.result("start", "s2");
+      assert.deepEqual([new Map(all.fs.files), all.git.commits.length], before);
+      return { stdout, stderr, exit };
+    }
+    const refusal = (what: string) => ({ stdout: "", stderr: `build.sh: not on this branch: ${what}. Check out the branch of the run or fetch its commits (git fetch --unshallow in a shallow clone), then start it again\n`, exit: 2 });
+    const first = (all: ReturnType<typeof run>): string => all.stateOf().tasks[1].sha;
+
+    for (const lost of [false, true]) {
+      const how = lost ? "with the state file lost too" : "with its state file";
+      it(`start refuses and names the commit of a completed task, ${how}`, () => {
+        assert.deepEqual(reset((all) => [first(all)], lost), refusal("the commit 0000002 of T1 - task 1"));
+      });
+
+      it(`start refuses and names the commit the run began at, ${how}`, () => {
+        assert.deepEqual(reset(() => ["base000"], lost), refusal("the commit base000 the run began at"));
+      });
+    }
+
+    it("start names each that is missing", () => {
+      assert.deepEqual(reset((all) => ["base000", first(all), all.stateOf().tasks[2].sha], false), refusal("the commit base000 the run began at, the commit 0000002 of T1 - task 1, the commit 0000003 of T2 - task 2"));
+    });
   });
 });

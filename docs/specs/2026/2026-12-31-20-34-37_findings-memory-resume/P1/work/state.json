@@ -166,7 +166,7 @@
         5
       ],
       "extra": [],
-      "sha": null,
+      "sha": "717f6c0dea6688cb38ead49d8e507333eb18a34a",
       "fix": "fix/T6-1.md",
       "previous": "fix/T6-1.md",
       "report": "review/T6-4.md",
@@ -182,11 +182,11 @@
       "ended": "2026-12-31T21:49:23.929Z"
     },
     "7": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
@@ -196,13 +196,29 @@
         5,
         6
       ],
-      "extra": [],
+      "extra": [
+        "viber/skills/full-implementor/SKILL.md"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T7-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | which commits are of this run | those that changed its own work/state.json, back to the one that removed work/plan.md too, with the base of the newest; a run directory outside the repository has none, so nothing of it is recovered",
+        "- decision | a task done with `no-change`, which has no commit | completed when the newest committed state says so: that state is of this run, and building it again repeats a completed task (R11)",
+        "- decision | a task the newest state calls done, with neither a commit nor `no-change` | built anew",
+        "- decision | ids the lost state issued after its last commit, unknown on another machine | numbering goes on above the time of the start in milliseconds (`issued` in state.json, `close.seq`), so ids after a recovery have 13 digits",
+        "- decision | the half-done files of a coder at work when the state was lost | a task whose turn had come, with dirty literal `Files` or files the session record holds since its coder, counts as left at work: its next coder gets them as `half-done:`",
+        "- decision | a recovered state that records commits not on the branch | refused as one with its state file is (R22); a rebased task commit is found by its subject and is no missing one",
+        "- decision | how the user hears what was recovered | a `SAY:` line before the blocks; full-implementor/SKILL.md said to wait after a `SAY:`, now it sends the blocks below it. simple-implementor/SKILL.md still says to wait: T14 needs the same",
+        "- decision | an event other than `start` on an unreadable state file | still exit 2, its line now names `start` as the way to recover",
+        "- review | sent | a Hard: line",
+        "- Nit | viber/skills/full-implementor/scripts/build.ts:243 | \"of a commit that changed <work>/state.json alone\" can be read as a commit that changed nothing else; it means only commits that changed that file count",
+        "- Nit | viber/skills/full-implementor/scripts/build.ts:1078 | the exit list does not name the `start` refused with \"nor the commits of the run in git to recover it from\" (git history unreadable)"
+      ],
+      "started": "2026-12-31T21:49:24.190Z",
+      "ended": "2026-12-31T21:58:37.757Z"
     },
     "8": {
       "state": "todo",
@@ -349,10 +365,10 @@
     "13": {
       "state": "coder",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 1,
-      "open": "T13.coder.1",
+      "seq": 3,
+      "open": "T13.coder.3",
       "after": [
         9,
         10,
@@ -361,11 +377,21 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T13-1.md",
+      "previous": "fix/T13-1.md",
+      "report": "review/T13-2.md",
       "why": "",
-      "notes": [],
+      "notes": [
+        "- decision | the code changed and the fix of the findings was interrupted | the fix is sent at once, with no test run before it: its half-done files are such a change themselves, a tester's commit could take them (DoD.3), and the fix runs the final test run again itself",
+        "- decision | what \"completed\" means for the test run a change is measured against | one that returned DONE: a run the user stopped, or one that failed twice, is not repeated; a fix that did not return DONE leaves the measure at the test run before it, so its commit counts as a change",
+        "- decision | a file an extension wrote | a change of the code, as in Full: the final test run goes once more before the interrupted extension or the finalizer",
+        "- decision | a user's edit of a memory file, a viber rule or a check | no change of the code, as in Full: not told apart from the writers' files",
+        "- decision | an agent's result that comes in after the stop | it counts as not returned, its agent is sent again",
+        "- decision | a file an earlier commit left out and the interrupted repair changed | half-done, kept out of the commit before END (DoD.3); in a stage it still rides along, as T10 has it",
+        "- decision | where the copies the writers are judged against lie | `.temp/viber/<change>-<P dir>/` as in Full, since a new run clears the directory of its session; on another computer they are gone and are made anew from the tree there",
+        "- review | sent | a ## Contracts section",
+        "- review | Critical by kind | Bug 2"
+      ],
       "started": "2026-12-31T21:47:23.703Z"
     },
     "14": {
@@ -578,6 +604,14 @@
     {
       "review": "T6",
       "text": "- Critical | viber/skills/full-implementor/scripts/lib/build-close.ts:246 | DoD.3 | A file the interrupted coder wrote is missing from `half-done:` (DoD.1) and from the commit of the repair (DoD.3) when it already differed from HEAD at that coder's dispatch, though the session record proves the coder wrote it: `writtenBy` drops it with `!ctx.state.close.left.includes(path) && since.includes(path)`. Reached when `final-fix` returns `BLOCKED` with src/a.ts left changed, the tests fail, and `test-fix` edits src/a.ts and src/new.ts before the interruption. Proven with a temporary copy of build-run.test.ts driving that flow, same result for an interruption and for a session that died; the resumed coder returned `DONE` with no `FILES:` | In `writtenBy` drop the `close.left` condition, so every file of `fixable` recorded since the dispatch is kept as half-done (the record mark already limits it to this dispatch), correct its comment, and add a test of this case\n  half-done: src/new.ts\n  commits [{\"message\":\"fix(viber): post-test repair\",\"paths\":[\"src/new.ts\", ...]}] still dirty [ 'src/a.ts' ]"
+    },
+    {
+      "review": "T13",
+      "text": "- Critical | viber/skills/simple-implementor/scripts/lib/simple-run.ts:1298 | Bug | On the resume of a run whose session died in the writers step, a memory file or rule that a coder wrote and committed earlier is taken for the writer's, so a user's own edit of it is restored to HEAD (lost) or committed. Line 1292 first appends `state.handed` to `state.changed` (`writeChanged(ctx, [...new Set([...(state.changed ?? []), ...state.handed.filter(...)])])`), then `keepWritten` reads everything after the old mark as written by the writers: `(state.changed ?? []).slice(state.mark.changed)` (line 1019) and puts it into `state.updated`. This breaks the rule on `writtenBy`: \"A file the user edits in parallel and no agent writes after that entry is never measured, listed as `W`, restored or committed, even when a coder of the run wrote it earlier.\" | Call `keepWritten(ctx)` before the `writeChanged` that adds `state.handed` (or slice the lines `state.changed` held before it), and add a test of a died session with such a user edit\n  Proof, a probe on the harness of simple-writers.test.ts: the stage's coder writes src/CLAUDE.md (hook record only) and it is committed, the memory writer is sent, the user edits src/CLAUDE.md, `start` in s2, the memory writer returns STOPPED:\n    session died:       memory-changes.md holds `W\tsrc/CLAUDE.md`, git restores: [[\"src/CLAUDE.md\"]]\n    interrupted by stop: no `W` line,                                git restores: []"
+    },
+    {
+      "review": "T13",
+      "text": "- Critical | viber/skills/simple-implementor/scripts/lib/simple-run.ts:341 | Bug | When the final test run repeated on a resume does not finish and the outcome was already written (run interrupted at the finalizer or an extension), outcome.md never tells it: `writeOutcome` returns at `if (state.outcome !== undefined) return;` and the resume keeps `state.outcome` while the file exists (line 1311). The contract in simple.ts:343 says `## Notes` holds the lines \"of a final test run or a fix that did not finish (`- tests | <what did not finish>`, its reason indented under it)\". The finalizer, which reads the outcome for its `Next:`, and the next `/viber:intent <outcome>` get an outcome with no failing test. The same return loses the note of a repeated run the user stopped and its `not repaired` lines | After a repeated final test run bring the outcome up to date before the interrupted step goes on: write it anew, or add the new notes as `extensionEvent` does with `addNote`; add a test\n  Proof, a probe on the `final()` harness of simple-run.test.ts: upTo(\"finalize\"), interrupt, src/a.ts edited, start, tests returns BLOCKED twice, then finalize is sent. END says `The final test run did not finish after a second try.` / `b.test.ts fails`, but outcome.md holds only:\n    ## Notes\n    - code review | not fixed, nit:\n      - nit | src/a.ts:9 | a name\n    - code review | fixed, not reviewed again:\n      - important | src/a.ts:3 | off by one"
     }
   ]
 }

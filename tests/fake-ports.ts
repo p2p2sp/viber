@@ -1,7 +1,7 @@
 /*
  * fake-ports.ts - in-memory ports for the lib/ modules of the build: a file
- * system held in a map, git answering from a list of dirty paths and a map of
- * HEAD sizes, gh recording its calls, a runner of checks over the file system. Every call that writes is recorded.
+ * system held in a map, git answering from a list of dirty paths, a map of
+ * HEAD sizes and the commits of `trail`, gh recording its calls, a runner of checks over the file system. Every call that writes is recorded.
  */
 
 import type { Committed, Fs, Gh, GhDone, Git, Runner } from "../viber/skills/full-implementor/scripts/lib/ports.ts";
@@ -43,7 +43,18 @@ export function fakeFs(initial: Record<string, string> = {}): FakeFs {
   };
 }
 
+/** A commit of the branch: its subject and the text of every file in it by repo-relative path. */
+export interface FakeCommit {
+  sha: string;
+  subject: string;
+  files: Map<string, string>;
+}
+
 export interface FakeGit extends Git {
+  /** The commits up to HEAD, the newest first: what `log`, `history` and `textAt` read. */
+  trail: FakeCommit[];
+  /** The shas a reset or a rebase took off the branch. */
+  gone: string[];
   dirtyPaths: string[];
   heads: Map<string, number>;
   commits: Array<{ message: string; paths: string[] }>;
@@ -55,6 +66,8 @@ export interface FakeGit extends Git {
 
 export function fakeGit(dirtyPaths: string[] = [], heads: Record<string, number> = {}): FakeGit {
   const git: FakeGit = {
+    trail: [],
+    gone: [],
     dirtyPaths,
     heads: new Map(Object.entries(heads)),
     commits: [],
@@ -79,13 +92,42 @@ export function fakeGit(dirtyPaths: string[] = [], heads: Record<string, number>
       return git.restoreOk;
     },
     changes: () => git.changesText,
-    log: () => "",
+    log: () => git.trail.map(({ sha, subject }) => `${sha.slice(0, 7)} ${subject}`).join("\n"),
+    onBranch: (_root, sha) => !git.gone.includes(sha),
+    history: (_root, path) => git.trail.filter(({ files }, at) => files.get(path) !== git.trail[at + 1]?.files.get(path)).map(({ sha }) => sha),
+    textAt: (_root, commit, path) => git.trail.find(({ sha }) => sha === commit)?.files.get(path) ?? null,
     commit: (_root, message, paths): Committed => {
       git.commits.push({ message, paths });
       return { kind: "done", sha: "abc1234" };
     },
   };
   return git;
+}
+
+/** Puts a commit on top of the branch of `git`: the files of the one before it with `changed` on them, null for a removed one. Returns its sha. */
+export function pushCommit(git: FakeGit, subject: string, changed: Record<string, string | null>): string {
+  const files = new Map(git.trail[0]?.files);
+  for (const [path, text] of Object.entries(changed)) {
+    if (text === null) files.delete(path);
+    else files.set(path, text);
+  }
+  const sha = `${String(git.trail.length + 1).padStart(7, "0")}${"f".repeat(33)}`;
+  git.trail.unshift({ sha, subject, files });
+  return sha;
+}
+
+/** Makes each commit of `git` one of its branch: it holds the files of `fs` at and below its paths, which then differ from HEAD no more. */
+export function keepTrail(git: FakeGit, fs: FakeFs): void {
+  const { commit } = git;
+  git.commit = (root, message, paths) => {
+    commit(root, message, paths);
+    const taken = (path: string): boolean => paths.some((each) => path === each || path.startsWith(`${each}/`));
+    git.dirtyPaths = git.dirtyPaths.filter((path) => !taken(path));
+    const inTree = [...fs.files].filter(([path]) => path.startsWith(`${root}/`)).map(([path, text]): [string, string] => [path.slice(root.length + 1), text]);
+    const removed = [...(git.trail[0]?.files.keys() ?? [])].map((path): [string, null] => [path, null]);
+    return { kind: "done", sha: pushCommit(git, message, Object.fromEntries([...removed, ...inTree].filter(([path]) => taken(path)))) };
+  };
+  git.sizeAtHead = (_root, path) => git.trail[0]?.files.get(path)?.length ?? null;
 }
 
 export interface FakeGh extends Gh {

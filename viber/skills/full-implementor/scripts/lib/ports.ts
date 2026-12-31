@@ -46,6 +46,12 @@ export interface Git {
   changes(root: string, base: string): string | null;
   /** One `<short sha> <subject>` line per commit after base, the newest first. Null when git cannot read it, as for a base the repository lacks. */
   log(root: string, base: string): string | null;
+  /** True when the commit is HEAD or an ancestor of it; false for one the repository lacks. */
+  onBranch(root: string, sha: string): boolean;
+  /** The full shas of the commits up to HEAD that changed the path, the newest first. Null when git cannot read them. */
+  history(root: string, path: string): string[] | null;
+  /** The text of the file at the path in that commit; null when the commit holds no file there. */
+  textAt(root: string, commit: string, path: string): string | null;
   /** Stages the paths and commits them alone, hooks running as on any commit. A path neither on disk nor in the index nor in HEAD is left out. */
   commit(root: string, message: string, paths: string[]): Committed;
 }

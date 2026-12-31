@@ -9,8 +9,8 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T3 - Send a lost agent of a Full run again without an attempt: done f57102d
 - T4 - Resume the uncompleted tasks of a Full run: done 42f6484
 - T5 - Resume a Full run at its interrupted final step: done 2d02e71
-- T6 - Finish an interrupted repair of a Full run: done
-- T7 - Recover a Full run from its commits on the branch: todo
+- T6 - Finish an interrupted repair of a Full run: done 717f6c0
+- T7 - Recover a Full run from its commits on the branch: done
 - T8 - Abandon an interrupted Full run: todo
 - T9 - Keep the state of a Simple run in its work directory: done 35e16a3
 - T10 - Interrupt a Simple run on a stop or an uncompleted stage: done cd1c94c
@@ -85,6 +85,20 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - review | Critical by kind | DoD 1
 - review | sent | an earlier review found a Critical
 
+### T7
+
+- decision | which commits are of this run | those that changed its own work/state.json, back to the one that removed work/plan.md too, with the base of the newest; a run directory outside the repository has none, so nothing of it is recovered
+- decision | a task done with `no-change`, which has no commit | completed when the newest committed state says so: that state is of this run, and building it again repeats a completed task (R11)
+- decision | a task the newest state calls done, with neither a commit nor `no-change` | built anew
+- decision | ids the lost state issued after its last commit, unknown on another machine | numbering goes on above the time of the start in milliseconds (`issued` in state.json, `close.seq`), so ids after a recovery have 13 digits
+- decision | the half-done files of a coder at work when the state was lost | a task whose turn had come, with dirty literal `Files` or files the session record holds since its coder, counts as left at work: its next coder gets them as `half-done:`
+- decision | a recovered state that records commits not on the branch | refused as one with its state file is (R22); a rebased task commit is found by its subject and is no missing one
+- decision | how the user hears what was recovered | a `SAY:` line before the blocks; full-implementor/SKILL.md said to wait after a `SAY:`, now it sends the blocks below it. simple-implementor/SKILL.md still says to wait: T14 needs the same
+- decision | an event other than `start` on an unreadable state file | still exit 2, its line now names `start` as the way to recover
+- review | sent | a Hard: line
+- Nit | viber/skills/full-implementor/scripts/build.ts:243 | "of a commit that changed <work>/state.json alone" can be read as a commit that changed nothing else; it means only commits that changed that file count
+- Nit | viber/skills/full-implementor/scripts/build.ts:1078 | the exit list does not name the `start` refused with "nor the commits of the run in git to recover it from" (git history unreadable)
+
 ### T9
 
 - decision | which files of the run move to `work/` | only `state.json` and `plan.md`, as the Contracts table says; changed.md, stages/, report/, kept/ and the rest stay in `.temp/viber/<session>/simple/` (`<dir>`), and `<dir>/work.md` names the work directory to later calls and to the check hook
@@ -126,6 +140,18 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - review | Critical by kind | Bug 1
 - review | Critical by kind | Bug 1
 - review | sent | an earlier review found a Critical
+
+### T13
+
+- decision | the code changed and the fix of the findings was interrupted | the fix is sent at once, with no test run before it: its half-done files are such a change themselves, a tester's commit could take them (DoD.3), and the fix runs the final test run again itself
+- decision | what "completed" means for the test run a change is measured against | one that returned DONE: a run the user stopped, or one that failed twice, is not repeated; a fix that did not return DONE leaves the measure at the test run before it, so its commit counts as a change
+- decision | a file an extension wrote | a change of the code, as in Full: the final test run goes once more before the interrupted extension or the finalizer
+- decision | a user's edit of a memory file, a viber rule or a check | no change of the code, as in Full: not told apart from the writers' files
+- decision | an agent's result that comes in after the stop | it counts as not returned, its agent is sent again
+- decision | a file an earlier commit left out and the interrupted repair changed | half-done, kept out of the commit before END (DoD.3); in a stage it still rides along, as T10 has it
+- decision | where the copies the writers are judged against lie | `.temp/viber/<change>-<P dir>/` as in Full, since a new run clears the directory of its session; on another computer they are gone and are made anew from the tree there
+- review | sent | a ## Contracts section
+- review | Critical by kind | Bug 2
 
 ### Close
 

@@ -122,6 +122,19 @@ export const gitCommand: Git = {
     const done = git(root, ["log", "--no-show-signature", "--format=%h %s", `${base}..HEAD`]);
     return done.exit === 0 ? done.out.trim() : null;
   },
+  onBranch(root, sha) {
+    return git(root, ["merge-base", "--is-ancestor", sha, "HEAD"]).exit === 0;
+  },
+  history(root, path) {
+    // Full: the default leaves out a side branch whose change a merge did not keep.
+    const done = git(root, ["log", "--no-show-signature", "--full-history", "--format=%H", "HEAD", "--", path]);
+    return done.exit === 0 ? done.out.split("\n").filter((sha) => sha !== "") : null;
+  },
+  textAt(root, commit, path) {
+    // `./`: read from root, as the pathspecs of the other calls are, wherever root lies in the repository.
+    const done = git(root, ["cat-file", "blob", `${commit}:./${path}`]);
+    return done.exit === 0 ? done.out : null;
+  },
   commit(root, message, paths): Committed {
     const { add, keep } = stageable(root, paths);
     if (keep.length === 0) return { kind: "none" };
