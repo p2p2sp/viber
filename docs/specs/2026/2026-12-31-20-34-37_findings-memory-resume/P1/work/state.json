@@ -604,7 +604,7 @@
     }
   },
   "close": {
-    "step": "writers",
+    "step": "checks",
     "open": [],
     "seq": 9,
     "round": 1,
@@ -653,10 +653,10 @@
     "checks": {
       "red": false,
       "files": [],
-      "back": {
-        "word": "DONE",
-        "files": ""
-      }
+      "reverted": [],
+      "accepted": [
+        ".claude/checks/findings.md"
+      ]
     }
   },
   "before": [],
