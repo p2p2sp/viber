@@ -21,6 +21,8 @@ Build a stage yourself: a coder starts from its prompt alone and reads again wha
 - Stages that can run at once, in one message: the conversation named the files of each, they share none, and no stage needs another's result.
 - A stage resting on much code this conversation has not read: read here, it stays in your context to the end of the build.
 
+A change that fixes a bug: every `viber:simple-coder` dispatch, Finish included, with `effort: "high"`.
+
 A stage of your own:
 
 - Its order is the lines of Stage prompt, unwritten. Read the `prompts:` file whole first: its rules bind you as they bind a coder.

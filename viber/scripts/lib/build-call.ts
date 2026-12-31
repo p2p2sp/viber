@@ -21,6 +21,8 @@ export interface Block {
   id: string;
   /** Empty: the agent's own model. */
   model: string;
+  /** Absent: the agent's own effort. */
+  effort?: "high";
   lines: string[];
 }
 
@@ -44,6 +46,6 @@ export function givePrompts(blocks: Block[], dir: string, root: string, port: Pr
 /** The task-list entries the call changed, then its dispatches and skills or `WAIT`. */
 export function printed(blocks: Block[], list: string[]): Result {
   const tasks = list.length === 0 ? [] : [["TASKS", ...list].join("\n")];
-  const texts = blocks.map((block) => [`${block.kind === "skill" ? "SKILL" : "DISPATCH"}: ${block.agent} | id: ${block.id}${block.model === "" ? "" : ` | model: ${block.model}`}`, ...block.lines].join("\n"));
+  const texts = blocks.map((block) => [`${block.kind === "skill" ? "SKILL" : "DISPATCH"}: ${block.agent} | id: ${block.id}${block.model === "" ? "" : ` | model: ${block.model}`}${block.effort === undefined ? "" : ` | effort: ${block.effort}`}`, ...block.lines].join("\n"));
   return { stdout: `${[...tasks, ...(texts.length === 0 ? ["WAIT"] : texts)].join("\n\n")}\n`, stderr: "", exit: 0 };
 }

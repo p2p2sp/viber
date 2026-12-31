@@ -305,7 +305,7 @@
  *            the check-writer is sent, beside them, `completed` once its work
  *            is judged.
  *            Then
- *              DISPATCH: <agent type> | id: <id> [| model: <model>]
+ *              DISPATCH: <agent type> | id: <id> [| model: <model>] [| effort: high]
  *              <body lines: the agent's prompt, verbatim>
  *            and, with the final reviewer's,
  *              SKILL: code-review | id: <id>
@@ -391,7 +391,9 @@
  *                       `Tests: integration` task at a time. A reviewer takes
  *                       no place and never waits, nor does a later coder of a
  *                       started task, which may pass that number. Its coder runs on its
- *                       `Model:`, every later coder of the task on opus.
+ *                       `Model:`, with `effort: high` only on a `Hard:` line,
+ *                       every later coder of the task on opus at high effort,
+ *                       as are the coders of the close.
  *                       The bodies of a coder and a reviewer have the line
  *                       `shared: <path>, <path>` with the files the task
  *                       and another one both mark `~`, and those its coder

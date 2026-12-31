@@ -342,10 +342,11 @@ function treeCheck(ctx: Ctx, task: Task, value: string): { wrong: string[]; asks
   return { wrong, asks };
 }
 
-/** Sends the task's coder: on the plan's model the first time, on the strongest every time after. */
+/** Sends the task's coder: on the plan's model the first time, at high effort only with a `Hard:` line; on the strongest at high effort every time after. */
 function sendCoder(ctx: Ctx, task: Task): void {
   const run = runOf(ctx, task.num);
   const model = run.seq === 0 ? task.fields.get("Model")?.value || modelOf(task) : "opus";
+  const heavy = run.seq > 0 || task.fields.has("Hard");
   run.state = "coder";
   // Timed from its first coder to the commit or the hold: a fix round goes on with the same start.
   run.started ??= ctx.now().toISOString();
@@ -358,6 +359,7 @@ function sendCoder(ctx: Ctx, task: Task): void {
     agent: "viber:task-coder",
     id: run.open,
     model,
+    ...(heavy ? { effort: "high" as const } : {}),
     lines: [
       `task: ${ctx.work}/tasks/T${task.num}.md`,
       ...(run.fix === null ? [] : [`fix: ${ctx.work}/${run.fix}`]),

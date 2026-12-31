@@ -1747,6 +1747,8 @@ describe("final tester", () => {
       const ctx = fakeCtx({ fs, git, step: "tests" });
       ctx.state.close.open = ["tests.1"];
       closeEvent(ctx, "tests.1", "FAIL", "");
+      const { model, effort } = ctx.out[ctx.out.length - 1];
+      assert.deepEqual([model, effort], ["opus", "high"]);
       closeEvent(ctx, last(ctx), "DONE", "");
       return { ctx, fs };
     };

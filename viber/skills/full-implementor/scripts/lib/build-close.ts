@@ -8,6 +8,7 @@
  * with the finished changes of before the year directories, which it moves there (spec-years.ts).
  */
 
+import type { Block } from "../../../../scripts/lib/build-call.ts";
 import { isCheckPath, judgeChecks } from "../../../../scripts/lib/check-judgement.ts";
 import { checkFile, CHECKS_DIR, isOutdated, keptCheckFile, keptSentences, outdatedSentences, restoreSentences, RUNNER, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { REGISTER } from "../../../../scripts/lib/findings-register.ts";
@@ -107,8 +108,8 @@ function awaited(ctx: Ctx, name: string): string {
   return id;
 }
 
-function send(ctx: Ctx, agent: string, name: string, lines: string[], model = ""): void {
-  ctx.out.push({ agent, id: awaited(ctx, name), model, lines });
+function send(ctx: Ctx, agent: string, name: string, lines: string[], model = "", effort?: Block["effort"]): void {
+  ctx.out.push({ agent, id: awaited(ctx, name), model, ...(effort === undefined ? {} : { effort }), lines });
 }
 
 /**
@@ -531,7 +532,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       // No task file tells this coder of a screen: the mockup of the change and a task with `UI` do.
       const drawn = mockupRel(ctx);
       const look = [...(drawn === null ? [] : [`mockup: ${drawn}`]), ...(ctx.tasks.some((task) => task.fields.has("UI")) ? ["ui: yes"] : [])];
-      send(ctx, "viber:task-coder", "final-fix", [specLine(ctx), `fix: ${work}/fix/final-review.md`, ...look, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus");
+      send(ctx, "viber:task-coder", "final-fix", [specLine(ctx), `fix: ${work}/fix/final-review.md`, ...look, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus", "high");
     },
     back(ctx, word, files) {
       const close = ctx.state.close;
@@ -640,6 +641,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
         "test-fix",
         [specLine(ctx), `fix: ${work}/fix/tests-${close.round}.md`, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `notes: ${work}/notes/test-fix.md`, `blocked: ${work}/blocked/test-fix.md`],
         "opus",
+        "high",
       );
     },
     back(ctx, word, files) {
@@ -676,6 +678,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
         "test-judge",
         [specLine(ctx), `fix: ${work}/fix/tests-judge.md`, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, "judge: only", `notes: ${work}/notes/test-judge.md`, `blocked: ${work}/blocked/test-judge.md`],
         "opus",
+        "high",
       );
     },
     back(ctx, word) {

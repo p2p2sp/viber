@@ -65,6 +65,27 @@ describe("a stopped task coder", () => {
   });
 });
 
+describe("the effort of a task's coder", () => {
+  const sent = (hard: string): Ctx => {
+    const ctx = fakeCtx({ fs: fakeFs({}) });
+    ctx.tasks = parsePlan(`# T\n\n## Tasks\n\n${task(1, "src/a.ts", "none").replace("DoD:", `${hard}DoD:`)}`).tasks;
+    ctx.state.tasks["1"] = freshTask([], 0);
+    dispatchReady(ctx);
+    return ctx;
+  };
+
+  it("the first coder runs on the agent's own effort, at high with a Hard: line", () => {
+    assert.equal(sent("").out[0].effort, undefined);
+    assert.equal(sent("Hard: ordering\n").out[0].effort, "high");
+  });
+
+  it("every later coder runs at high", () => {
+    const ctx = sent("");
+    taskEvent(ctx, 1, "T1.coder.1", "BLOCKED", "");
+    assert.deepEqual([ctx.out[1].id, ctx.out[1].model, ctx.out[1].effort], ["T1.coder.2", "opus", "high"]);
+  });
+});
+
 describe("the tasks running at once", () => {
   /** Seven independent tasks, dispatched under this viber.yml. */
   function dispatched(files: Record<string, string>): Ctx {

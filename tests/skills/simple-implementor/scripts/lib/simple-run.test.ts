@@ -457,6 +457,16 @@ describe("runSimple", () => {
     assert.deepEqual(call("start", "r1"), { stdout: "", stderr: `simple.sh: ${PLAN} holds no stage heading '## <n>. <goal>'\n`, exit: 2 });
   });
 
+  it("every coder of a plan with a Root cause: line runs at high effort, one of any other plan on its own", () => {
+    const { fs, call } = run();
+    assert.match(call("start", "r1").stdout, /DISPATCH: viber:simple-coder \| id: stage1\.1\n/);
+    fs.writeText(PLAN, "Root cause: off by one\n\n## 1. First\n");
+    assert.match(call("start", "r1").stdout, /DISPATCH: viber:simple-coder \| id: stage1\.1 \| effort: high\n/);
+    assert.match(call("stage1.1", "DONE").stdout, /DISPATCH: viber:simple-coder \| id: tests\.2 \| effort: high\n/);
+    assert.match(call("tests.2", "DONE").stdout, /SKILL: code-review \| id: review\.3\n/);
+    assert.match(call("review.3", "FOUND", "1 1").stdout, /DISPATCH: viber:simple-coder \| id: fix\.4 \| effort: high\n/);
+  });
+
   it("stages in order, then the test run, the review, the fix, the end", () => {
     const { git, call } = run();
     call("start", "r1");

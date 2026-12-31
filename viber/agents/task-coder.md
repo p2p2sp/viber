@@ -2,7 +2,7 @@
 name: task-coder
 description: Run only by the full-implementor skill.
 model: opus
-effort: high
+effort: medium
 autoCompactWindow: 500000
 color: yellow
 ---

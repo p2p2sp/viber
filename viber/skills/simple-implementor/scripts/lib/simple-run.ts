@@ -112,7 +112,7 @@ function send(ctx: Ctx): void {
   // Every coder reads what was ordered in the plan, and which checks an earlier one reported: a later one never repairs the ordered code to please them.
   const outdated = (state.outdated ?? []).map((each) => each.check);
   const known = outdated.length === 0 ? [] : [`outdated: ${outdated.join(", ")}`];
-  ctx.out.push({ agent: CODER, id: state.open, model: "", lines: [order, ...body, ...known, `report: ${reportFile(ctx, state.open)}`] });
+  ctx.out.push({ agent: CODER, id: state.open, model: "", ...(isBugfix(ctx.text) ? { effort: "high" as const } : {}), lines: [order, ...body, ...known, `report: ${reportFile(ctx, state.open)}`] });
 }
 
 /** Adds the paths of a return's FILES to the changed file: repo-relative, once each, none under .temp/. */
@@ -234,6 +234,9 @@ function factOf(text: string, key: string): string | null {
 
 /** The plan's `Mockup:` line, as factOf reads it. */
 export const mockupOf = (text: string): string | null => factOf(text, "Mockup");
+
+/** True for the plan of a bug fix: it holds a `Root cause:` line. */
+const isBugfix = (text: string): boolean => factOf(text, "Root cause") !== null;
 
 /** The plan's `Phases:` line (the phases file of a later phase or a run of gaps), as factOf reads it. */
 const phasesLineOf = (text: string): string | null => factOf(text, "Phases");

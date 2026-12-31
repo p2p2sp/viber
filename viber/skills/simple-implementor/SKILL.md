@@ -38,7 +38,7 @@ A call prints blocks, a blank line between two:
 - `TASKS`, then `<status> | <subject>` lines: the task-list entries the call changed.
   - A subject with no entry: `TaskCreate` it, `subject` and `description` both the subject, every such line in one message before any dispatch.
   - Then `TaskUpdate` each line's entry to its `<status>`, in the message sending the dispatches, in one of its own when the call printed none. An entry just created is `pending` already. `TaskList` gives the id of an entry by its subject.
-- `DISPATCH: <agent type> | id: <id>`, with ` | model: <model>` on some, then body lines: a new `Agent` call, `subagent_type` the agent type, `description` the id, `model` only when the block carries it, `prompt` the body lines verbatim and nothing else. Send all blocks the calls since the last dispatch printed in one message.
+- `DISPATCH: <agent type> | id: <id>`, with ` | model: <model>` or ` | effort: <effort>` on some, then body lines: a new `Agent` call, `subagent_type` the agent type, `description` the id, `model` and `effort` each only when the block carries it, `prompt` the body lines verbatim and nothing else. Send all blocks the calls since the last dispatch printed in one message.
 - `SKILL: <skill> | id: <id>`, then one line: invoke that skill with the line as its arguments, verbatim, in the same message as the `DISPATCH` blocks beside it. Never read the file it writes. A call that fails to start it is `LOST`.
 - `STOP`, then ids: one `TaskStop` for each agent sent under these ids, all in one message; then for each, in turn, the call `"<id>" "STOPPED"`.
 - `SAY: <sentence>`: write that one line in the conversation's language, and wait.

@@ -368,8 +368,9 @@
  *            step runs and no dispatch of its own is awaited, one never sent
  *            too. An entry dispatched again stays `in_progress`.
  *            Then one of:
- *              DISPATCH: viber:simple-coder | id: <id>
+ *              DISPATCH: viber:simple-coder | id: <id> [| effort: high]
  *              <body lines: the agent's prompt, verbatim>
+ *            (`effort: high` on every coder of a plan with a `Root cause:` line)
  *            a stage, body:
  *              stage: <dir>/stages/stage<n>.md
  *              changed: <dir>/changed.md
