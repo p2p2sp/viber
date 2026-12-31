@@ -13,18 +13,12 @@
 - `test-judge` exists so one unstable test in the last run does not enter the supplementary phase.
 - A stopped tester is `STOPPED`, not `SKIP`: `facts.md` would read as if there were no tests.
 
-## Writers
-
-- Memory sections count toward the growth limit, else facts move there to pass it.
-- A second overrun is restored, not left: the next build would start on a dirty tree.
-- `rules-writer` empties a file and the script deletes it: with Bash the agent could reach outside its directory.
-
 ## Change together (no test reads the prompts)
 
 - `<test>:` opening the fourth field of a failure (`testOf`, `isJudged`): `final-tester`, `task-coder`.
 - `WAIT |` (`waitsFor`), `busy:`: `task-coder`.
 - `JUDGED |` (`judgedIn`): `task-coder`, `simple-coder`. `DECISION |` (`decisionsOf`): `task-coder`, `memory-writer`.
-- `run:`, `expect:`, `- Not started |`: `final-tester`. `W` lines, `take off:`: `memory-writer`, `rules-writer`.
+- `run:`, `expect:`, `- Not started |`: `final-tester`.
 - `## Summary`: `finalizer`. The next interview reads problems from the supplementary phase (`close.problems`), not from outcome notes: a new way to leave a problem is recorded there too.
 - Id prefixes of the close dispatches: `STOPPABLE` (`scripts/lib/step-subjects.ts`), `KEPT` (`scripts/lib/stop.ts`).
 - The hint sentence of `build-hint.ts`: the `SKILL.md` of the three implementor skills.

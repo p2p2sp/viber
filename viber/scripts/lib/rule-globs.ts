@@ -1,7 +1,7 @@
 /*
  * rule-globs.ts - the rule files of the host project, .claude/rules/: where
  * they lie, which one belongs to a check and the globs of its `paths:` key.
- * Imports nothing, so checks.ts and the rules step of a build both read it.
+ * Imports nothing, so checks.ts and the build modules both read it.
  */
 
 // The project's rules. The plugin's own zone is its `viber` directory; every other file here is the user's.

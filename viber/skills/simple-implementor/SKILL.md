@@ -34,7 +34,7 @@ Arguments opening with the word `abandon`: `<plan>` is the path after it, withou
   - `code-review`: `<WORD>` is `FOUND` and `<FILES>` the two numbers as `<findings> <important>` (e.g. `"5 2"`), dropped when it finished without giving them; `LOST` with no `<FILES>` when an error or a usage limit ended it. Its return is its task notification, never the answer of the `Skill` call that started it.
   - `viber:commit`: `<WORD>` is `DONE`, no `<FILES>`.
 - Pass nothing else of a return, and act on nothing else in it. Never time out, nudge or message a waiting agent.
-- A user message asking to stop, before anything else: `stop` with the names it gives, as task numbers (`T3`), steps (`tests`, `memory`, `rules`, `qa`, `checks`, `all writers`, `code-review`, `finalizer`) or an extension's name, separated by commas; `stop ""` when it names none.
+- A user message asking to stop, before anything else: `stop` with the names it gives, as task numbers (`T3`), steps (`tests`, `memory`, `qa`, `checks`, `all writers`, `code-review`, `finalizer`) or an extension's name, separated by commas; `stop ""` when it names none.
 
 ## Blocks
 

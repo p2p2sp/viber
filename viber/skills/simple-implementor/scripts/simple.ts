@@ -100,10 +100,9 @@
  *                           HEAD; resumed from a commit nothing was sent after,
  *                           it is what differs from HEAD now, bar the run's
  *                           own files. Past the stages it goes on at the
- *                           interrupted step: of the writers or extensions
+ *                           interrupted step: of the extensions
  *                           sent together only those that had not returned
- *                           (`cut`) are sent, a memory or rules writer with
- *                           what it wrote as `W` lines, a check-writer judged
+ *                           (`cut`) are sent, a check-writer judged
  *                           against the copy of the checks from before its
  *                           interrupted try and, interrupted in its
  *                           correction, handed `red:` again; the review file
@@ -256,12 +255,11 @@
  *            phase directories of its change on `start` (the tree's files),
  *            the phases file at the close, the session record, git status, HEAD and HEAD sizes, the names `git diff`
  *            gives from <base> to HEAD, the files below <dir>,
- *            .claude/viber.yml (`build.rules`, `build.checks`, `build.extensions`,
+ *            .claude/viber.yml (`build.checks`, `build.extensions`,
  *            `build.specifications`, as lib/build-config.ts of
  *            full-implementor reads it), whether .claude/agents/<name>.md
- *            exists for each extension, the rule files under
- *            .claude/rules/ and the memory files and rule files the writers
- *            wrote.
+ *            exists for each extension, the runner and the files of the checks
+ *            (see settle).
  *   writes : <dir> is <root>/.temp/viber/<session-id>/simple/, never committed.
  *            <work>/plan.md : the plan, written on the `start` of a new run alone.
  *            <dir>/plan.md : its copy, written on a resume.
@@ -274,14 +272,10 @@
  *                      the tries of the dispatch in flight, the optional
  *                      `justLost` (see lost), `before` (the
  *                      repo-relative paths that differed from HEAD at `start`:
- *                      the user's own files), `base` (HEAD at `start`), `kept`
- *                      (the memory files and files under .claude/rules/viber/
- *                      that differed from HEAD on entering the writers step,
- *                      none of `before` and no rule file of a check: a
- *                      coder of this run changed them and no commit took them) and `gone` (those of `kept`
- *                      absent from disk then), the change list, the
- *                      writers' overrun counters, the extension step in flight
- *                      and the paths the extensions reported, the review's
+ *                      the user's own files), `base` (HEAD at `start`), the
+ *                      change list, the extension step in flight
+ *                      and the paths the extensions reported, `mark` and `updated`
+ *                      (see earlier), the review's
  *                      numbers, the
  *                      paths of the commit awaited and HEAD when it was sent,
  *                      every path a commit block named, the commits' lines,
@@ -312,36 +306,7 @@
  *                      so a resume in another session finds it; removed at
  *                      END. <dir> itself for a state an earlier version
  *                      saved.
- *            <store>/kept/<path> : the content of each `kept` path present on
- *                      entering the writers step, written on that entry.
- *            <dir>/memory-changes.md, <dir>/rules-changes.md : each writer's
- *                      own change list, rewritten on each of its dispatches
- *                      only: first the lines of `git diff --name-status
- *                      <base> HEAD` (what the commits of the run hold, both
- *                      paths of a rename), then one `<status>\t<path>` line a
- *                      repo-relative path, none of those, that differs from
- *                      HEAD on entering the writers step and is the run's:
- *                      not in `before` and recorded by the hook, named by a
- *                      FILES (changed.md, an extension's `WRITTEN`), named by
- *                      the plan or handed to a commit block; or in `before`
- *                      and recorded by the hook or named by a FILES (an entry
- *                      naming a directory covers the paths below it). No
- *                      other dirty path, never one under .temp/; <status> `A` (HEAD lacks it), `D`
- *                      (gone from disk) or `M`. On a retry and after a loss,
- *                      a `W\t<path>` line follows for each of that writer's
- *                      earlier writes (see limits, lost).
- *            <dir>/suggest.md, <dir>/rules.md : not written by the script:
- *                      the memory writer's suggestions for the root CLAUDE.md, the
- *                      sentences of PROJECT.*.md the build made false
- *                      and the rules writer's notes; removed before each of
- *                      that writer's dispatches.
- *            the work tree: a rule file under .claude/rules/viber/ the rules
- *                      writer reported at zero bytes is removed, then that
- *                      directory once empty; a memory file the memory writer
- *                      reported at zero bytes is removed; a writer's files are restored
- *                      on its second overrun, a `kept` one from its entry
- *                      snapshot (removed when `gone`), any other from HEAD.
- *                      Never a file of `before`. A coder's changes to checks
+ *            the work tree: a coder's changes to checks
  *                      are restored to HEAD (see checks), the check-writer's
  *                      to the copy made before it (see settle).
  *            <root>/<change>/phases.md : the phases file (see phase),
@@ -379,8 +344,21 @@
  *                      settle).
  *                      The finalizer inserts
  *                      `## Summary`.
- *            <dir>/outcome-changes.md : the writers' change list, written
- *                      for the finalizer on entering the finalize step.
+ *            <dir>/outcome-changes.md : the change list, taken once the last
+ *                      coder step is over and written for the finalizer on
+ *                      entering the finalize step:
+ *                      first the lines of `git diff --name-status
+ *                      <base> HEAD` (what the commits of the run hold, both
+ *                      paths of a rename), then one `<status>\t<path>` line a
+ *                      repo-relative path, none of those, that differs from
+ *                      HEAD then and is the run's:
+ *                      not in `before` and recorded by the hook, named by a
+ *                      FILES (changed.md, an extension's `WRITTEN`), named by
+ *                      the plan or handed to a commit block; or in `before`
+ *                      and recorded by the hook or named by a FILES (an entry
+ *                      naming a directory covers the paths below it). No
+ *                      other dirty path, never one under .temp/; <status> `A` (HEAD lacks it), `D`
+ *                      (gone from disk) or `M`.
  *            <dir>/checks-brief.md, <dir>/checks-changes.md : the inputs of the
  *                      check-writer, <store>/checks-before/ and
  *                      <store>/checks-before-rules/ the copies of
@@ -392,8 +370,8 @@
  *                      note and the log are copied to <store> on a return
  *                      judged later or red, for a resume.
  *            <dir>/ext-changes.md : the extensions' change list, rewritten
- *                      before each extension step by the rule of the writers'
- *                      lists, read then: what the writers and the steps
+ *                      before each extension step by the rule of
+ *                      outcome-changes.md, read then: what the check-writer and the steps
  *                      before it left in the tree is listed, the outcome,
  *                      the mockup and the phases file are not.
  *            <dir>/ext/<name>/ : not written by the script: the scratch
@@ -416,8 +394,8 @@
  *                      test once (the first entry kept); kept in state.json as
  *                      `judged`.
  *            <dir>/changed.md : one repo-relative path a line: the FILES of
- *                      every awaited coder return so far and of each writer's
- *                      `UPDATED`, each once, `\`
+ *                      every awaited coder return so far and the files
+ *                      of the check-writer that stand, each once, `\`
  *                      turned to `/`, a <root>/ prefix cut, paths under .temp/
  *                      dropped, and so are the checks no coder may change
  *                      (see checks). Written on `start` with the plan's `Test:`
@@ -465,9 +443,8 @@
  *            none with `END`. <status>
  *            is `pending`, `in_progress` or `completed`. The entries, in order: one a stage, subject
  *            `T<n> - <goal>` (of its heading); `Final test run`; `Code
- *            review`, `in_progress` through the fix of its findings too;
- *            `Update project memory`; `Update project rules`, unless
- *            `build.rules` of .claude/viber.yml is `false`; `Settle outdated
+ *            review`; `Fix review findings`, `completed` with the review when
+ *            none needs a fix; `Settle outdated
  *            checks`, only with a report of an outdated check, the
  *            runner installed and `build.checks` on, first printed by the call
  *            that read the first one, `in_progress` from the dispatch of the
@@ -477,9 +454,7 @@
  *            `in_progress` while the finalizer or the commit after it is
  *            awaited, never `completed`. The entry of a stage, of the full
  *            test run and of the review stays `in_progress` through the
- *            commit of its step. A writer's entry is `completed` once the writers
- *            step runs and no dispatch of its own is awaited, one never sent
- *            too. An entry dispatched again stays `in_progress`.
+ *            commit of its step. An entry dispatched again stays `in_progress`.
  *            Then one of:
  *              DISPATCH: viber:simple-coder | id: <id> [| effort: high]
  *              <body lines: the agent's prompt, verbatim>
@@ -533,24 +508,7 @@
  *              before: <dir>/before.md
  *              [outdated: <check id>, ...]
  *              report: <dir>/report/<id>.md
- *            or the writers, one block each, both in one printout when both
- *            are sent:
- *              DISPATCH: viber:memory-writer | id: memory.<seq>
- *              spec: <plan>
- *              changes: <dir>/memory-changes.md
- *              deviations: <dir>/deviations.md
- *              suggest: <dir>/suggest.md
- *              [over: <n> bytes in <path>], one a memory file past 3000 bytes
- *              [take off: <n> bytes]
- *              DISPATCH: viber:rules-writer | id: rules.<seq>
- *              spec: <plan>
- *              changes: <dir>/rules-changes.md
- *              rules notes: <dir>/rules.md
- *              [take off: <n> bytes]
- *            `take off:` only on the retry after a first overrun, a retry
- *            lost and sent again included;
- *            or the check-writer, in the printout of the memory writer when no
- *            rules writer is sent, `red:` only on its one correction attempt:
+ *            or the check-writer, `red:` only on its one correction attempt:
  *              DISPATCH: viber:check-writer | id: checks.<seq>
  *              brief: <dir>/checks-brief.md
  *              [red: <dir>/checks-red.log]
@@ -595,7 +553,7 @@
  *              <one line: the arguments of the skill, verbatim>
  *            its line: the paths of one commit, separated by spaces;
  *            or the single line `WAIT` (nothing to send: a return not
- *            awaited, or one writer returned and another is awaited, or an
+ *            awaited, or an
  *            extension returned and another of its step is awaited);
  *            or `END` followed by plain lines the caller shows the user, each
  *            path as it is, in this order:
@@ -641,35 +599,6 @@
  *              `The fix of the findings did not finish after a second try.`
  *              and its reason as above (`The first try of the fix of the
  *              findings did not finish.` when the user stopped the second);
- *              the writers' lines, in the order their returns came, <name>
- *              `memory` or `rules`:
- *                `- memory | suggested for the root CLAUDE.md and the
- *                project documents:` then each non-blank line of
- *                suggest.md indented by two spaces, on each return that
- *                found it;
- *                `- rules | notes:` then each non-blank line of rules.md
- *                indented by two spaces, likewise;
- *                `- <name> | <n> bytes over the limit, the writer dispatched
- *                once more`;
- *                `- <name> | <n> bytes over the limit after the retry, the
- *                <nodes|rules> are restored to HEAD, any changed before the
- *                writers ran left as they are` when no `kept` file is
- *                restored, else `..., the <nodes|rules> are restored to
- *                HEAD, those a coder of this run changed to their state
- *                before the writers, any changed before the run left as they
- *                are`; then `- <name> | restore to HEAD failed, the
- *                <nodes|rules> are left in the tree` when git failed, and
- *                `- <name> | restore to the state before the writers failed,
- *                the <nodes|rules> are left in the tree` when a snapshot
- *                could not be written back;
- *                `- <name> | updated | <paths>`: the reported paths it may
- *                write, none of `before`;
- *                `- <name> | left in the tree, outside what this step may
- *                write | <paths>`: each reported path it may not write, or
- *                that is no file of the repository or lies under .temp/;
- *                `- <name> | nothing to update` (`NONE`);
- *                `- <name> | stopped by the user` (`STOPPED`, see stopped);
- *                `- <name> | the writer returned <WORD>` (any other word);
  *              the extensions' lines, <name> the entry:
  *                `- extensions | no agent name, not run | <entries>`;
  *                `- extensions | no .claude/agents file, not run | <names>`;
@@ -737,20 +666,19 @@
  *              repository: no hint. No `gh` call is made for it. A run with
  *              the `/viber:intent` line has no hint.
  *            <id> is `stage<n>.<seq>`, `tests.<seq>`, `review.<seq>`,
- *            `fix.<seq>`, `memory.<seq>`, `rules.<seq>`, `checks.<seq>`, `ext.<name>.<seq>`, `finalize.<seq>` or `commit.<seq>`,
+ *            `fix.<seq>`, `checks.<seq>`, `ext.<name>.<seq>`, `finalize.<seq>` or `commit.<seq>`,
  *            <seq> rising with every block of the run.
  *            The rules behind the blocks:
  *              order  : the stages one at a time in plan order, never two
  *                       together; after the last stage's `DONE` the final test
  *                       run; after it, `DONE` or not, the review; with
  *                       <important> above 0 or an `important` finding in its
- *                       file the fix, else the writers; after the fix, `DONE`
- *                       or not, the writers; beside them, once the rules writer
- *                       is done, the check-writer (see
+ *                       file the fix; then, after the fix `DONE`
+ *                       or not, the check-writer (see
  *                       settle), then the extensions; after
  *                       them the finalizer, any
  *                       return of it but `LOST` taken as done; after it the commit of
- *                       the writers' and extensions' files and the outcome. Each
+ *                       the check-writer's and extensions' files and the outcome. Each
  *                       stage, the final test run and the fix is followed by
  *                       its own commit before the next step. Never a second
  *                       review.
@@ -767,9 +695,7 @@
  *              lost   : an agent that returns `LOST`, any but a commit, is
  *                       sent again under a new id, at the cost of no try,
  *                       alone: the others of its step go on. What it wrote
- *                       stays in the tree; the review file is removed first, a
- *                       memory or rules writer gets its earlier writes as `W`
- *                       lines and, lost on its retry, `take off:` anew. A
+ *                       stays in the tree; the review file is removed first. A
  *                       second `LOST` in a row of the same agent, any other
  *                       return of it between starting the count anew,
  *                       interrupts the run at its step, `STOP` with the ids
@@ -863,33 +789,24 @@
  *                       final test run that did not finish, with its reason,
  *                       unless a fix returned DONE after it, and a fix that did
  *                       not, the first try of either too when the user stopped
- *                       the second; `stopped`, the final test run, the review, a
- *                       writer, the check-writer or an extension the user stopped. Never a
+ *                       the second; `stopped`, the final test run, the review,
+ *                       the check-writer or an extension the user stopped. Never a
  *                       disputed finding or a judged failure.
  *              stopped: a stage coder's `STOPPED` interrupts the run at once,
  *                       no second try (see interrupted). The `STOPPED` of the
  *                       final test run or of the fix is no step that did not
  *                       finish: no second try, what it left in the tree is
- *                       committed, the next step follows (the review, the
- *                       writers), the run closes in full, and the line
+ *                       committed, the next step follows, the run closes in full, and the line
  *                       `- tests | stopped by the user` or `- fix | stopped
  *                       by the user` stands under END and under `## Notes` of
  *                       the outcome; END holds no test sentence for a stopped
  *                       test run and says `The findings were not fixed.` for a
  *                       stopped fix. The `STOPPED` of the review sends no fix:
- *                       its file is not read, the writers follow and the line
+ *                       its file is not read, the next step follows and the line
  *                       `- code review | stopped by the user` stands at both
- *                       places. The `STOPPED` of the memory or the rules
- *                       writer is no step that did not finish either: its
- *                       files are restored (a `kept` one to its entry
- *                       snapshot, any other to HEAD, none of `before`), so
- *                       none of them is in the writers' commit, its notes file
- *                       is not read, the line `- memory | stopped by the user`
- *                       or `- rules | stopped by the user` stands under END
- *                       and under `## Notes` of the outcome, the other writer
- *                       is handled as ever, the step after the writers follows
- *                       the last return, and the run closes in full. The
- *                       check-writer's `STOPPED` likewise (see settle). The `STOPPED` of
+ *                       places. The
+ *                       check-writer's `STOPPED` puts its files back (see
+ *                       settle), the next step follows. The `STOPPED` of
  *                       an extension is no step that did not finish either:
  *                       only its out: directory <dir>/ext/<name> is removed
  *                       (the files it reported stay in the tree, none of them
@@ -931,9 +848,7 @@
  *                       is | <id> | <reason> | <command>`: with `build.checks:
  *                       false`, without the runner and after the writer was stopped or its change
  *                       undone. The report is no problem.
- *              settle : once the rules writer returned for the last time (it
- *                       shares .claude/rules/viber/), together with the memory
- *                       writer when none is sent:
+ *              settle : once the last coder step is over,
  *                       with a report of a check that exists,
  *                       .claude/checks/run.test.mts installed and
  *                       `build.checks` not `false`, the script copies
@@ -950,10 +865,7 @@
  *                       differ from the copy and the
  *                       session record holds since it was sent, its
  *                       FILES names or a report is about, with either file of a
- *                       pair the other. A return that comes while the memory
- *                       writer is at work is kept in the optional `checks.back`
- *                       and handled after it: the runner must see no other
- *                       writer at work. On each return but
+ *                       pair the other. On each return but
  *                       `STOPPED`, whatever the word, the script puts back the
  *                       runner and both files of each check of its files not
  *                       ruled corrected or removed, one it added included: a
@@ -980,8 +892,7 @@
  *                       old violations: <n> | <reason>`, `- checks | removed |
  *                       <id> | <reason>`, `- checks | kept | <id> | <reason>`
  *                       (`kept although violated`). None of these is a problem.
- *                       `STOPPED` puts its files back and, as for the other
- *                       writers, is a problem: `- checks | stopped by the user`
+ *                       `STOPPED` puts its files back and is a problem: `- checks | stopped by the user`
  *                       under END and `## Notes`.
  *              kept findings : on the review's return, its word neither `LOST` nor
  *                       `STOPPED`, the findings of its file other than `nit` are
@@ -990,18 +901,22 @@
  *              review : `FOUND` with two numbers records them; any other
  *                       word but `LOST` and `STOPPED` (see stopped) or a value
  *                       that is not two numbers is a review that gave no
- *                       numbers: no fix, the writers.
- *              writers: after the last code-changing step (the fix, or the
- *                       review when no fix runs or it gave no numbers),
- *                       before their commit. The
- *                       memory writer when the change list is not empty; the
- *                       rules writer when
- *                       `build.rules` of .claude/viber.yml is not `false` and
- *                       a listed path matches a `paths:` glob of a rule under
- *                       .claude/rules/, the rule files of checks
- *                       (.claude/rules/viber/check-<id>.md) not asked.
- *                       The check-writer follows the rules writer (see settle).
- *                       They return in any order; the extensions follow the last.
+ *                       numbers: no fix, the next step.
+ *              earlier: a state an earlier version saved is completed. It
+ *                       may await a memory or a rules writer at the step
+ *                       `writers`, a check-writer beside it: any return of
+ *                       the two counts alike, no note, no second dispatch,
+ *                       and a resume sends neither. The return of
+ *                       that check-writer is kept in the optional
+ *                       `checks.back` and handled after them: the runner must
+ *                       see no other writer at work. The files they wrote stay
+ *                       in the tree, in no commit, `END` names them; a closing
+ *                       commit that version asked for is asked for again, or
+ *                       made by another session, without them. `mark` is where
+ *                       the session record and changed.md stood once the last
+ *                       coder step was over, `updated` the memory and rule
+ *                       files written since: no commit of a repeated final
+ *                       test run takes them.
  *              extensions: the entries of `build.extensions` of
  *                       .claude/viber.yml, as the build of full-implementor
  *                       runs them: the entries run together, as one step, but
@@ -1016,31 +931,6 @@
  *                       `NONE` records nothing; any other word but `LOST` is noted and
  *                       the run goes on. No step, or none left: the
  *                       finalizer.
- *              protect: `before` is never the writers': never measured,
- *                       listed as `W`, restored or removed. The writer's
- *                       files are only those an agent of the run wrote: the
- *                       hook recorded them or a FILES (changed.md, which takes
- *                       a writer's `UPDATED` too, an extension's `WRITTEN`)
- *                       named them; a memory or rules file the user edits in
- *                       parallel and no agent of the run writes is never
- *                       measured, listed as `W`, restored or committed.
- *                       `kept` is taken as before, whoever changed its files.
- *              limits : on each return, the net growth in bytes since
- *                       entering the writers step of the writer's files, none
- *                       of `before`: the memory files (300) or the files under
- *                       .claude/rules/viber/ (200), the rule files of checks
- *                       not counted; a `kept` file counts
- *                       against its entry snapshot, any other against HEAD.
- *                       A first overrun sends that writer once more, on its
- *                       own counter, with `take off: <n> bytes` and the files
- *                       it changed as `W` lines (a `kept` one only when it
- *                       differs from its snapshot); a second restores those,
- *                       a `kept` one to its snapshot, any other from HEAD.
- *              may    : the memory writer may write memory files; the rules
- *                       writer files under .claude/rules/viber/ that exist
- *                       at HEAD, never the rule file of a check. Any other
- *                       reported path is left in the
- *                       tree and noted.
  *              commits: one block at a time, each only when it holds a
  *                       path. After the `DONE` of a stage, of the final test
  *                       run and of the fix, and after either of these two that
@@ -1056,11 +946,8 @@
  *                       a run's path an earlier commit did not take rides
  *                       along;
  *                       the next step follows its return, or the `DONE` at
- *                       once when it holds no path. After the finalizer: the
- *                       files a writer changed since entering the writers
- *                       step and may write, none of `before`, an agent of the
- *                       run wrote (see protect), then the
- *                       check-writer's (see settle), then the paths
+ *                       once when it holds no path. After the finalizer: the files of the
+ *                       check-writer (see settle), then the paths
  *                       the extensions reported that differ from HEAD, then
  *                       the outcome, the mockup and the
  *                       understanding, each when it differs from HEAD, then the phases

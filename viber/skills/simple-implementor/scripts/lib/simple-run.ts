@@ -17,13 +17,11 @@ import { closeRecord, isAbsolutePath, isSafeId, openRecord, recordedPaths, recor
 import { applyTidy, changeDir, planTidy, tidyLines, tidyPaths } from "../../../../scripts/lib/spec-years.ts";
 import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
-import { finishClose, removeEmptied } from "../../../full-implementor/scripts/lib/build-close.ts";
-import { configPath, extensionSteps, gatesLine, nextExtensions, rulesOn, specificationsOf } from "../../../full-implementor/scripts/lib/build-config.ts";
+import { finishClose } from "../../../full-implementor/scripts/lib/build-close.ts";
+import { configPath, extensionSteps, gatesLine, nextExtensions, specificationsOf } from "../../../full-implementor/scripts/lib/build-config.ts";
 import { hintLines } from "../../../full-implementor/scripts/lib/build-hint.ts";
-import { growthOf, memoryPaths, overLines, rulesPaths } from "../../../full-implementor/scripts/lib/build-growth.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
-import { isStepRule, matchingRules } from "../../../full-implementor/scripts/lib/build-rules.ts";
-import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "../../../full-implementor/scripts/lib/build-writers.ts";
+import { isStepRule } from "../../../full-implementor/scripts/lib/build-rules.ts";
 import { markBuilt, nextPhase, phaseCount, phaseLeftLine, timeLines, under, unmarkBuilt, UNFINISHED_LINE, type OwnTree } from "../../../full-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../full-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git, Runner } from "../../../full-implementor/scripts/lib/ports.ts";
@@ -84,7 +82,7 @@ function hashOf(ctx: Ctx, path: string): string {
 
 const hashesOf = (ctx: Ctx, paths: string[]): Record<string, string> => Object.fromEntries(paths.map((path) => [path, hashOf(ctx, path)]));
 
-/** True for a path whose change calls for the final test run again: none of the run's own files, nor one of the kinds the memory, the rules and the check-writer write. */
+/** True for a path whose change calls for the final test run again: none of the run's own files, no memory file, no rule of the plugin and no check. */
 function isCode(ctx: Ctx, path: string): boolean {
   const { phases, mockup, tidy } = ctx.state;
   const dir = phaseDirOfRun(ctx);
@@ -190,18 +188,6 @@ const writtenOf = (ctx: Ctx): string[] => [...lines(ctx.fs.readText(changedFile(
 
 /** The paths an agent of the run wrote: recorded by the hook, or named by a FILES: line (changed.md, the extensions' `WRITTEN`). */
 const reportedOf = (ctx: Ctx): string[] => [...writtenOf(ctx), ...ctx.state.written];
-
-/**
- * The paths an agent wrote since entering the writers step: recorded by the hook or named in changed.md after the mark, named
- * by a writer's `UPDATED` or an extension's `WRITTEN`. With no mark (a state of an earlier version), every path of `reportedOf`.
- */
-function sinceWritersOf(ctx: Ctx): string[] {
-  const { state } = ctx;
-  if (state.mark === undefined) return reportedOf(ctx);
-  const changed = lines(ctx.fs.readText(changedFile(ctx))).slice(state.mark.changed);
-  const recorded = state.record === undefined ? [] : recordedPaths(ctx.fs, ctx.root, state.record, state.mark.record);
-  return [...changed, ...recorded, ...(state.updated ?? []), ...state.written];
-}
 
 /** The plan's own paths among `dirty`: a `Files:` entry of a stage sent so far, or the `Test:` path, equal to the path; a directory or glob entry names none. */
 function plannedOf(ctx: Ctx, dirty: string[]): string[] {
@@ -384,7 +370,7 @@ function extensions(ctx: Ctx): void {
 function sendExtensions(ctx: Ctx, names: string[]): void {
   const { state } = ctx;
   writeOutcome(ctx);
-  // Made anew for each step: what the writers and the steps before it wrote is listed, the outcome, the mockup and the phases file, the run's own files, are not.
+  // Made anew for each step: what the check-writer and the steps before it wrote is listed, the outcome, the mockup and the phases file, the run's own files, are not.
   const own = [state.outcome, ...(state.mockup === undefined ? [] : [state.mockup]), ...(state.phases == null ? [] : [state.phases])];
   const listed = changeList(ctx).filter((line) => !own.some((path) => line.endsWith(`\t${path}`)));
   ctx.fs.writeText(`${ctx.dir}/ext-changes.md`, listed.map((line) => `${line}\n`).join(""));
@@ -449,7 +435,7 @@ function extensionEvent(ctx: Ctx, id: string, word: string, value: string): void
 /** The place after the extensions, or, in a state of an earlier version, after a stage that did not finish: the outcome is written, unless an extension had it written, and the finalizer sent to sum it up. */
 function finalize(ctx: Ctx): void {
   const { state } = ctx;
-  // No writer ran on a run that did not finish: the change list is made here.
+  // A run that did not finish skipped the step that makes the change list.
   if (state.failed !== undefined) state.listed = changeList(ctx);
   state.step = "finalize";
   writeOutcome(ctx);
@@ -478,7 +464,7 @@ function unresolved(state: State): Problem[] {
  * The finalizer's return, whatever it says. A run with every stage done has its phase (the `P<n>` of its phase directory)
  * marked built in the phases file, one with a stage that did not finish leaves it; then what the run leaves unresolved is
  * recorded there (unresolved-phase.ts), a file created where there is none, the outcome then naming it. A phase left or a
- * stage that did not finish sets the `/viber:intent` line. Then the commit of the writers' and extensions' files, the
+ * stage that did not finish sets the `/viber:intent` line. Then the commit of the check-writer's and extensions' files, the
  * outcome and the phases file. Twice in a row it writes nothing more.
  */
 function finalizeEvent(ctx: Ctx): void {
@@ -504,13 +490,13 @@ function finalizeEvent(ctx: Ctx): void {
   state.next = !finished || next !== "";
   if (!finished) state.lead = UNFINISHED_LINE;
   else if (next !== "") state.lead = phaseLeftLine(built ? `P${number}` : "", next, phaseCount(text ?? ""));
-  commitWriters(ctx);
+  commitClose(ctx);
 }
 
 /** The lines under END, `dirty` what differs from HEAD then: `before` those of a stage that did not finish, then what ran, `after` what is left uncommitted, the table of the stages' times closed by the build time, last the line of the next intent run or the pull request hint of a run closed in full. The commits stand between. */
 function endLines(ctx: Ctx, dirty: string[]): { before: string[]; after: string[] } {
   const { state } = ctx;
-  const left = leftLines(dirty, state.before, writtenOf(ctx), [...state.handed, ...plannedOf(ctx, dirty)]);
+  const left = leftLines(dirty, state.before, [...writtenOf(ctx), ...(state.updated ?? [])], [...state.handed, ...plannedOf(ctx, dirty)]);
   // A phase left, or a stage that did not finish: the line saying why, then the command that goes on from the outcome, last.
   // A state saved without `lead` (by a version before it): the line follows `failed`, never the unfinished one for a run closed in full.
   const lead = state.lead ?? (state.failed !== undefined ? UNFINISHED_LINE : phaseLeftLine("", "", 0));
@@ -536,75 +522,8 @@ function finish(ctx: Ctx): void {
   state.open = "";
 }
 
-/** A limited writer as this flow runs it. */
-interface Writer extends LimitedWriter {
-  /** The paths it may write that differ from HEAD, none of `before`. */
-  paths: (tree: OwnTree) => string[];
-  brief: (ctx: Ctx) => string[];
-}
-
-const MEMORY: Writer = {
-  ...MEMORY_WRITER,
-  paths: memoryPaths,
-  brief: (ctx) => [`spec: ${ctx.plan}`, `changes: ${ctx.dir}/memory-changes.md`, `deviations: ${deviationsFile(ctx)}`, `suggest: ${ctx.dir}/suggest.md`, ...overLines(treeOf(ctx), ctx.state.listed.flatMap((line) => line.split("\t").slice(1)))],
-};
-
-const RULES: Writer = {
-  ...RULES_WRITER,
-  paths: rulesPaths,
-  brief: (ctx) => [`spec: ${ctx.plan}`, `changes: ${ctx.dir}/rules-changes.md`, `rules notes: ${ctx.dir}/rules.md`],
-};
-
-/** The run as the reused build modules read it, `state.before` among it, so ownDirty leaves the user's files out of every measure, `W` list and restore. */
+/** The run as the reused build modules read it. */
 const treeOf = (ctx: Ctx): OwnTree => ({ root: ctx.root, fs: ctx.fs, git: ctx.git, state: { before: ctx.state.before } });
-
-const snapshotOf = (ctx: Ctx, path: string): string => `${storeOf(ctx)}/kept/${path}`;
-const goneAtEntry = (ctx: Ctx, path: string): boolean => (ctx.state.gone ?? []).includes(path);
-
-/** A `kept` path's text on entering the writers step, null when it was absent. */
-const entryText = (ctx: Ctx, path: string): string | null => (goneAtEntry(ctx, path) ? null : ctx.fs.readText(snapshotOf(ctx, path)));
-
-/** True when a writer changed the path: a `kept` one against its entry snapshot, any other against HEAD. */
-const touched = (ctx: Ctx, path: string): boolean => !ctx.state.kept.includes(path) || ctx.fs.readText(`${ctx.root}/${path}`) !== entryText(ctx, path);
-
-/**
- * The writer's files that changed since entering the writers step, none of `before`, and that an agent wrote since then:
- * the hook recorded it or a FILES: line named it (a writer's `UPDATED`, an extension's `WRITTEN`). A file the user edits
- * in parallel and no agent writes after that entry is never measured, listed as `W`, restored or committed, even when a
- * coder of the run wrote it earlier.
- */
-function writtenBy(ctx: Ctx, writer: Writer): string[] {
-  const dirty = writer.paths(treeOf(ctx)).map((path) => path.replaceAll("\\", "/"));
-  const run = sinceWritersOf(ctx);
-  return [...new Set([...dirty, ...ctx.state.kept.filter(writer.owns)])].filter((path) => !ctx.state.before.includes(path) && covers(run, path) && touched(ctx, path));
-}
-
-/** The net growth of the paths since entering the writers step: against HEAD, less what each `kept` one had grown from HEAD by then. */
-function growthSinceEntry(ctx: Ctx, paths: string[]): number {
-  let atEntry = 0;
-  for (const path of paths.filter((each) => ctx.state.kept.includes(each))) {
-    atEntry += Buffer.byteLength(entryText(ctx, path) ?? "", "utf8") - (ctx.git.sizeAtHead(ctx.root, path) ?? 0);
-  }
-  return growthOf(treeOf(ctx), paths) - atEntry;
-}
-
-/** Sends a writer; `over`, the bytes of a first overrun, makes it the retry, `written` its earlier writes, listed as `W`. Its own list file, so a retry never rewrites the other's input. */
-function sendWriter(ctx: Ctx, writer: Writer, over = 0, written: string[] = []): void {
-  const { state } = ctx;
-  ctx.fs.writeText(`${ctx.dir}/${writer.name}-changes.md`, [...state.listed, ...written.map((path) => `W\t${path}`)].map((line) => `${line}\n`).join(""));
-  ctx.fs.remove(`${ctx.dir}/${writer.notes}`);
-  state.seq += 1;
-  const id = `${writer.name}.${state.seq}`;
-  state.waiting.push(id);
-  ctx.out.push({ agent: writer.agent, id, model: "", lines: [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])] });
-}
-
-/** Sends a lost writer again, what it and an earlier try wrote listed as `W`; one lost on its retry is told anew what to take off. */
-function resendWriter(ctx: Ctx, writer: Writer): void {
-  const written = writtenBy(ctx, writer);
-  const over = ctx.state.overruns[writer.name] > 0 ? Math.max(0, growthSinceEntry(ctx, written) - writer.limit) : 0;
-  sendWriter(ctx, writer, over, written);
-}
 
 /**
  * The change list of the run, `<status>\t<path>` lines: what its commits hold, then the run's paths that still differ
@@ -629,144 +548,52 @@ const markNow = (ctx: Ctx): { record: number; changed: number } => ({
   changed: lines(ctx.fs.readText(changedFile(ctx))).length,
 });
 
-/**
- * The place between the last code-changing step and the end: sends the memory writer when the change list is not
- * empty and the rules writer when `build.rules` is not `false` and a changed path matches a rule; without a rules writer
- * the check-writer beside them.
- */
-function writers(ctx: Ctx): void {
+/** The place after the last code-changing step: the change list of the run is taken, then the check-writer is sent, else the extensions. */
+function closeCode(ctx: Ctx): void {
+  ctx.state.listed = changeList(ctx);
+  ctx.state.mark = markNow(ctx);
+  checks(ctx);
+}
+
+/** The ids of the writers an earlier version sent beside the check-writer: a state it saved may still await one or hold its files. Nothing of theirs is sent, committed or restored any more. */
+const RETIRED = /^(memory|rules)\./;
+
+/** The return of a writer of RETIRED, whatever its word: the files it names stay in the tree, the run's for END to name. */
+function retiredBack(ctx: Ctx, id: string, value: string): void {
   const { state } = ctx;
-  state.step = "writers";
-  state.open = "";
-  // What a coder of this run changed and no commit took is still dirty: snapshotted, so each writer is measured and restored from here.
-  const tree = treeOf(ctx);
-  state.kept = [...new Set([...memoryPaths(tree), ...rulesPaths(tree)].map((path) => path.replaceAll("\\", "/")))];
-  state.gone = [];
-  for (const path of state.kept) {
-    const text = ctx.fs.readText(`${ctx.root}/${path}`);
-    if (text === null) state.gone.push(path);
-    else ctx.fs.writeText(snapshotOf(ctx, path), text);
-  }
-  state.listed = changeList(ctx);
-  state.mark = markNow(ctx);
-  if (state.listed.length > 0) sendWriter(ctx, MEMORY);
-  if (rulesOn(ctx.fs.readText(configPath(ctx.root))) && matchingRules(ctx, state.listed.join("\n")).length > 0) sendWriter(ctx, RULES);
-  if (!isAwaited(ctx, "rules.")) startChecks(ctx, () => changeList(ctx));
+  state.waiting = state.waiting.filter((each) => each !== id);
+  addChanged(ctx, value);
+  state.updated = [...new Set([...(state.updated ?? []), ...pathsOf(ctx.root, value)])];
   writersOver(ctx);
 }
 
-/** Goes on with the writers a resume found broken off, `names`; what the others returned stands, a return of the check-writer still to be judged only with the copy of the checks. */
-function resumeWriters(ctx: Ctx, names: string[]): void {
-  const { state, fs } = ctx;
-  const dirty = treeDirty(ctx);
-  // On another computer no snapshot is left: what the tree holds there is the state before the writers.
-  state.kept = state.kept.filter((path) => {
-    if (goneAtEntry(ctx, path) || fs.exists(snapshotOf(ctx, path))) return true;
-    const text = dirty.includes(path) ? fs.readText(`${ctx.root}/${path}`) : null;
-    return text !== null && fs.writeText(snapshotOf(ctx, path), text);
-  });
-  for (const writer of [MEMORY, RULES]) if (names.includes(writer.name)) resendWriter(ctx, writer);
-  const unjudged = state.checks?.back !== undefined && !hasChecksCopy(ctx);
-  if (unjudged) delete state.checks?.back;
-  if (unjudged || names.includes("checks")) startChecks(ctx, () => changeList(ctx));
-  writersOver(ctx);
-}
+/** The paths of a closing commit an earlier version asked for, without the files of its writers of RETIRED: one an extension reported or the move of the finished changes corrected stays. */
+const withoutRetired = ({ written, tidy }: State, paths: string[]): string[] => paths.filter((path) => (!isMemoryFile(path) && !isStepRule(path)) || written.includes(path) || tidy?.files.includes(path) === true);
 
-const isAwaited = (ctx: Ctx, prefix: string): boolean => ctx.state.waiting.some((id) => id.startsWith(prefix));
+/** Goes on with the step `writers` of an earlier version: a return of the check-writer still to be judged is, only with the copy of the checks, else it is sent. */
+function resumeWriters(ctx: Ctx): void {
+  if (ctx.state.checks?.back !== undefined && !hasChecksCopy(ctx)) delete ctx.state.checks.back;
+  checks(ctx);
+}
 
 /** The step `checks` once no writer but the check-writer is awaited: the runner, which judges its work, must see no other writer at work. */
 function writersOver(ctx: Ctx): void {
   if (ctx.state.waiting.every((id) => id.startsWith("checks."))) checks(ctx);
 }
 
-/** The return of a writer of the step, the check-writer's kept until the others are done. The last return of the rules writer, which shares .claude/rules/viber/ with it, starts the check-writer. */
-function writersEvent(ctx: Ctx, id: string, word: string, value: string): void {
+/** The return of the check-writer in the step `writers` of an earlier version, kept until the writer beside it is back. */
+function checksBeside(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
   state.waiting = state.waiting.filter((each) => each !== id);
-  if (id.startsWith("checks.")) {
-    (state.checks ??= { red: false, files: [], record: 0 }).back = { word, files: value };
-    keepChecksReturn(ctx);
-  } else {
-    writerEvent(ctx, id, word, value);
-    if (id.startsWith("rules.") && !isAwaited(ctx, "rules.")) startChecks(ctx, () => changeList(ctx));
-  }
+  (state.checks ??= { red: false, files: [], record: 0 }).back = { word, files: value };
+  keepChecksReturn(ctx);
   writersOver(ctx);
-}
-
-/** Puts the writer's files back: a `kept` one to its entry snapshot (removed when `gone`), any other to HEAD; a failure is noted. */
-function restoreWriter(ctx: Ctx, writer: Writer, paths: string[]): void {
-  const { state } = ctx;
-  const kept = paths.filter((path) => state.kept.includes(path));
-  const head = paths.filter((path) => !state.kept.includes(path));
-  if (head.length > 0 && !ctx.git.restore(ctx.root, head)) state.notes.push(`- ${writer.name} | restore to HEAD failed, the ${writer.what} are left in the tree`);
-  let failed = false;
-  for (const path of kept) {
-    const text = entryText(ctx, path);
-    if (goneAtEntry(ctx, path)) ctx.fs.remove(`${ctx.root}/${path}`);
-    else if (text === null || !ctx.fs.writeText(`${ctx.root}/${path}`, text)) failed = true;
-  }
-  if (failed) state.notes.push(`- ${writer.name} | restore to the state before the writers failed, the ${writer.what} are left in the tree`);
-}
-
-/** The return of the memory or the rules writer. Over its limit, it is sent back once, on its own counter; a second overrun restores its files, a `kept` one to its entry snapshot, any other to HEAD. */
-function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
-  const { state } = ctx;
-  const writer = id.startsWith("memory.") ? MEMORY : RULES;
-  const name = writer.name;
-  const note = (...noted: string[]): void => void state.notes.push(...noted);
-  if (word === "STOPPED") {
-    // The user stopped it: its notes are not read, its files go back, the note stands in END and in the outcome, the run goes on.
-    const stop = `- ${name} | stopped by the user`;
-    state.stops = [...(state.stops ?? []), stop];
-    note(stop);
-    restoreWriter(ctx, writer, writtenBy(ctx, writer));
-    return;
-  }
-  const noted = under(ctx.fs.readText(`${ctx.dir}/${writer.notes}`) ?? "");
-  if (noted.length > 0) note(writer.header, ...noted);
-  // The files it reported are the run's, as a coder's: measured, restored and committed even when the hook recorded none.
-  if (word === "UPDATED") {
-    addChanged(ctx, value);
-    state.updated = [...new Set([...(state.updated ?? []), ...pathsOf(ctx.root, value)])];
-  }
-  const paths = writtenBy(ctx, writer);
-  const within = withinLimit(writer, growthSinceEntry(ctx, paths), state.overruns, {
-    note,
-    retry: (over) => sendWriter(ctx, writer, over, paths),
-    restore: (over) => {
-      note(
-        paths.some((path) => state.kept.includes(path))
-          ? `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, those a coder of this run changed to their state before the writers, any changed before the run left as they are`
-          : `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, any changed before the writers ran left as they are`,
-      );
-      restoreWriter(ctx, writer, paths);
-    },
-  });
-  if (within) readWriter(ctx, writer, word, value);
-}
-
-/** The word of a writer within its limit: what it wrote is noted for the commit after the finalizer. */
-function readWriter(ctx: Ctx, writer: Writer, word: string, value: string): void {
-  const { state } = ctx;
-  const name = writer.name;
-  const note = (line: string): void => void state.notes.push(line);
-  if (word === "UPDATED") {
-    const tree = treeOf(ctx);
-    const files = readFiles(tree, value);
-    const own = files.paths.filter((path) => !state.before.includes(path));
-    removeEmptied(tree, own);
-    const mine = own.filter((path) => writer.may(tree, path));
-    const left = [...files.bad, ...own.filter((path) => !writer.may(tree, path))];
-    if (mine.length > 0) note(`- ${name} | updated | ${mine.join(", ")}`);
-    if (left.length > 0) note(`- ${name} | left in the tree, outside what this step may write | ${left.join(", ")}`);
-  } else if (word === "NONE") note(`- ${name} | nothing to update`);
-  else note(`- ${name} | the writer returned ${word}`);
 }
 
 /** The name of the run: `<change>-<P dir>`, as a Full build. */
 const buildName = (ctx: Ctx): string => phaseDirOfRun(ctx).split("/").slice(-2).join("-");
 
-/** The place after the memory and rules writers: the check-writer's return is judged, one still at work awaited alone, one not sent yet sent; without one, the extensions. */
+/** The step of the check-writer: one not sent yet is sent, one sent beside the writers of an earlier version awaited alone or its kept return judged; without one, the extensions. */
 function checks(ctx: Ctx): void {
   const { state } = ctx;
   state.step = "checks";
@@ -868,15 +695,15 @@ function tidy(ctx: Ctx, written: string[], dirty: string[]): string[] {
   return [...new Set([...written, ...state.tidy.files].filter((path) => !path.startsWith(`${top}/`))), top];
 }
 
-/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work, of the outcome with the mockup and intent.md, of the changes moved to the directory of their year, and of the removal of the work directory. No such file: the end. */
-function commitWriters(ctx: Ctx): void {
+/** The place between the finalizer and the end: the commit of the files the extensions reported that differ from HEAD, of the check-writer's proven work, of the outcome with the mockup and intent.md, of the changes moved to the directory of their year, and of the removal of the work directory. No such file: the end. */
+function commitClose(ctx: Ctx): void {
   const dirty = treeDirty(ctx);
   const outcome = outcomeFiles(ctx, dirty);
   const extended = ctx.state.written.filter((path) => dirty.includes(path) && !isProjectDoc(path));
   const settled = (ctx.state.checks?.accepted ?? []).filter((path) => dirty.includes(path));
   // Gone from disk once the state is saved, so before the block is printed.
   const removed = workFiles(ctx).filter((path) => ctx.git.sizeAtHead(ctx.root, path) !== null);
-  const written = [...new Set([...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...settled, ...extended, ...outcome, ...removed])].filter(listable);
+  const written = [...new Set([...settled, ...extended, ...outcome, ...removed])].filter(listable);
   const paths = tidy(ctx, written, dirty);
   ctx.state.step = "commit";
   if (paths.length === 0) return finish(ctx);
@@ -926,7 +753,7 @@ function commitEvent(ctx: Ctx): void {
   else advance(ctx);
 }
 
-/** A coder step is closed, its commit returned or not needed: the next stage, the final test run, the review, after the fix the writers, or after a repeated final test run the step the run was interrupted at; on an interrupted run none is sent. */
+/** A coder step is closed, its commit returned or not needed: the next stage, the final test run, the review, after the fix the last steps, or after a repeated final test run the step the run was interrupted at; on an interrupted run none is sent. */
 function advance(ctx: Ctx): void {
   const { state } = ctx;
   const timed = state.step === "stage" ? state.times?.[state.stage] : undefined;
@@ -947,8 +774,8 @@ function goOn(ctx: Ctx): void {
   else if (state.step === "extensions" && names.length > 0) sendExtensions(ctx, names.map((name) => name.slice("ext.".length)));
   else if (state.step === "extensions") extensions(ctx);
   else if (state.step === "finalize") finalize(ctx);
-  else if (names.length > 0) resumeWriters(ctx, names);
-  else writers(ctx);
+  else if (names.length > 0) resumeWriters(ctx);
+  else closeCode(ctx);
 }
 
 /** Records the coder step as done and moves the run to the one after it. */
@@ -962,7 +789,7 @@ function closeCoderStep(ctx: Ctx): void {
     state.tested = !(state.stops ?? []).includes(TESTS_STOP) && state.testsFailed === undefined;
     state.step = state.resume ?? "review";
     if (state.resume !== undefined && state.mark !== undefined) {
-      // What the repeated run changed is a coder's, no writer's, and the agents after it are told of it.
+      // What the repeated run changed is a coder's, and the agents after it are told of it.
       state.mark = markNow(ctx);
       const known = state.listed.flatMap((line) => line.split("\t").slice(1));
       const own = closingFiles(state);
@@ -1054,7 +881,7 @@ function cutOff(state: State, id: string): void {
   state.cut = [...new Set([...(state.cut ?? []), nameOf(id)])];
 }
 
-/** Keeps what the writers and the check-writer wrote, read from the session record before it closes: a resume measures, restores, commits and judges by it. */
+/** Keeps the memory and rule files written since the last code-changing step and what the check-writer wrote, read from the session record before it closes: a repeated final test run commits none of them, and the check-writer is judged by its own. */
 function keepWritten(ctx: Ctx): void {
   const { state, fs, root } = ctx;
   if (state.mark === undefined || isCoderStep(state)) return;
@@ -1081,7 +908,7 @@ function settle(ctx: Ctx): void {
 
 /**
  * What the coder of the step in flight left differing from HEAD, that step not completed: the paths it named, the hook recorded
- * or the stage's own `Files:` name, and those told to it as half-done. None of `before`, none a completed step left, and none of the writers beside a repeated final test run. None for a
+ * or the stage's own `Files:` name, and those told to it as half-done. None of `before`, none a completed step left, and none of the later steps beside a repeated final test run. None for a
  * step never sent.
  */
 function halfDone(ctx: Ctx): string[] {
@@ -1167,9 +994,7 @@ function stepName(ctx: Ctx, name: string): string {
 
 /** Sends the lost agent `name`, its id without the number, once more, the others of its step left alone. */
 function resend(ctx: Ctx, name: string): void {
-  if (name === "memory") resendWriter(ctx, MEMORY);
-  else if (name === "rules") resendWriter(ctx, RULES);
-  else if (name === "checks") sendCheckWriter(ctx);
+  if (name === "checks") sendCheckWriter(ctx);
   else if (name === "finalize") finalize(ctx);
   else if (name.startsWith("ext.")) sendExtension(ctx, name.slice("ext.".length));
   else {
@@ -1203,8 +1028,9 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
   if (state.commit !== undefined) return commitEvent(ctx);
   if (state.interrupted !== undefined) return interruptedEvent(ctx, id, value);
+  if (RETIRED.test(id)) return retiredBack(ctx, id, value);
   if (lostEvent(ctx, id, word, value)) return;
-  if (state.step === "writers") return writersEvent(ctx, id, word, value);
+  if (state.step === "writers") return checksBeside(ctx, id, word, value);
   if (state.step === "checks") return checksEvent(ctx, word, value);
   if (state.step === "extensions") return extensionEvent(ctx, id, word, value);
   if (state.step === "finalize") return finalizeEvent(ctx);
@@ -1212,7 +1038,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
     if (word === "STOPPED") {
       // Whatever its file holds may be half of its findings.
       noteStop(state, REVIEW_STOP);
-      return writers(ctx);
+      return closeCode(ctx);
     }
     const read = word === "FOUND" ? /^(\d+)\s+(\d+)$/.exec(value.trim()) : null;
     const numbers = read === null ? null : { count: Number(read[1]), important: Number(read[2]) };
@@ -1232,7 +1058,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
       return;
     }
     if (numbers === null) leaveFindings(ctx, "not fixed, the review returned no numbers");
-    writers(ctx);
+    closeCode(ctx);
     return;
   }
   const report = takeCoder(ctx, id, value);
@@ -1401,7 +1227,7 @@ function resume(ctx: Ctx, work: string, record: string, lost: boolean): Result |
   const told = !lost && endedInterrupted(state);
   // Its END closed the record: the session may have begun another run on it since.
   if (told) delete state.record;
-  // Before the commits' paths join changed.md, where they would pass for the writers'.
+  // Before the commits' paths join changed.md, where they would pass for files written since the mark.
   if (!told) keepWritten(ctx);
   const own = [state.mockup, state.phases, state.understanding, testOf(ctx.text)];
   writeChanged(ctx, [...new Set([...(state.changed ?? []), ...state.handed.filter((path) => !inWork(ctx, path) && !own.includes(path))])]);
@@ -1422,7 +1248,7 @@ function resume(ctx: Ctx, work: string, record: string, lost: boolean): Result |
   if (isCoderStep(state) && (lost || (!awaited && state.open !== ""))) takeCoder(ctx, state.open, "");
   const dirty = treeDirty(ctx);
   state.half = told ? (state.half ?? []).filter((path) => dirty.includes(path)) : between && !lost ? [] : halfDone(ctx);
-  state.before = committed && !lost ? dirty.filter((path) => ![...own, ...(state.untaken ?? []), ...closingFiles(state), ...state.kept].includes(path)) : state.before.filter((path) => dirty.includes(path));
+  state.before = committed && !lost ? dirty.filter((path) => ![...own, ...(state.untaken ?? []), ...closingFiles(state)].includes(path)) : state.before.filter((path) => dirty.includes(path));
   const changed = [...new Set([...(state.changed ?? []), ...state.half])];
   state.changed = changed;
   if (state.mark !== undefined) state.mark = { record: 0, changed: changed.length };
@@ -1477,10 +1303,13 @@ function owedOf(fs: Fs, root: string, work: string): Owed | null {
 /** Removes the work directory and the run's files under .temp/, commits what the end or the abandoning owes and returns the lines under END. */
 function finishOwed({ root, dir }: Place, work: string, owed: Owed, { fs, git }: Pick<Ports, "fs" | "git">): string[] {
   const { session } = owed;
+  const closing = session !== undefined && workOf(`${root}/${session.dir}`, fs.readText) === work ? readState(fs.readText(`${root}/${session.dir}/state.json`)) : null;
+  const paths = closing === null ? owed.paths : withoutRetired(closing, owed.paths);
+  const left = runDirty(git.dirty(root, ["."])).filter((path) => owed.paths.includes(path) && !paths.includes(path));
   // That session may have begun another run on its record since.
   if (session?.record !== undefined && workOf(`${root}/${session.dir}`, fs.readText) === work) closeRecord(fs, root, session.record);
   if (workOf(dir, fs.readText) === work) fs.remove(dir);
-  return finishClose({ root, fs, git }, labelOf(work).replace("/", "-"), `${root}/${work}`, owed);
+  return finishClose({ root, fs, git }, labelOf(work).replace("/", "-"), `${root}/${work}`, { ...owed, paths, after: [...(left.length > 0 ? [`Left uncommitted: ${left.join(", ")}`] : []), ...owed.after] });
 }
 
 /**
@@ -1545,6 +1374,7 @@ function savedState({ root, dir }: Place, fs: Fs): State | Result {
     return refuse(`simple.sh: cannot read ${stateFile}`);
   }
   if (state === null) return refuse(`simple.sh: no run of this session: call 'simple.sh <plan> <session-id> start <record-id>' first`);
+  if (state.step === "commit" && state.commit !== undefined) state.commit = withoutRetired(state, state.commit);
   // A run started by an earlier version keeps its mockup under <dir>: moved to the change, where every later step reads it.
   const old = state.mockup === undefined && state.phaseDir !== undefined ? fs.readText(`${dir}/${MOCKUP}`) : null;
   if (old !== null) {
@@ -1607,9 +1437,8 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   if (abandoning && opened !== null) return said(["END", ...abandonRun(ctx, place, opened, lost, gone)]);
   // A start lists every entry: the session holds none of them.
   const yaml = fs.readText(configPath(root));
-  const rules = rulesOn(yaml);
   const extended = extensionSteps(yaml).steps.length > 0;
-  const before = starting ? [] : listOf(state, stages, rules, settlesChecks(ctx), extended);
+  const before = starting ? [] : listOf(state, stages, settlesChecks(ctx), extended);
   // Once the closing commit is asked for every step is over: there is nothing left to interrupt.
   const stopping = argv[2] === "stop" && stopsRun(argv[3]) && state.step !== "commit" && state.step !== "end";
   if (stopping) state.interrupted ??= ["The user stopped the run."];
@@ -1631,6 +1460,6 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   givePrompts(ctx.out, `${dir}/prompts`, root, fs);
   if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${stateFileOf(root, dir, fs.readText)}`);
   if (state.step === "end") return said(["END", ...state.end]);
-  const blocks = printed(ctx.out, listOf(state, stages, rules, settlesChecks(ctx), extended).filter((line) => !before.includes(line)));
+  const blocks = printed(ctx.out, listOf(state, stages, settlesChecks(ctx), extended).filter((line) => !before.includes(line)));
   return lost ? { ...blocks, stdout: `SAY: ${recoveredSentence(stages, state)}\n\n${blocks.stdout}` } : blocks;
 }

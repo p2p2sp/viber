@@ -1,25 +1,26 @@
 /*
- * runSimple at its close: the gates of the memory and rules writers, the change
- * list they are handed, their returns in either order, the limits with their
- * send-back and restore, their losses, the protected files, the commit of the writers' files,
- * the check-writer on the checks reported as outdated, and the END lines.
+ * runSimple at its close: no memory and no rules writer, the change list it
+ * hands on, the states an earlier version saved with those writers, and the
+ * check-writer on the checks reported as outdated.
  */
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { runSimple } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-run.ts";
-import { fakeFs, fakeGit, fakeRunner, ROOT, stageTimes } from "../../../../fake-ports.ts";
+import { fakeFs, fakeGit, fakeRunner, ROOT } from "../../../../fake-ports.ts";
 
 const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
+const YAML = `${ROOT}/.claude/viber.yml`;
 const RULE = ".claude/rules/viber/src.md";
 const RULE_TEXT = '---\npaths:\n  - "src/**"\n---\n\n# Src\n';
-const CHECK_RULE = ".claude/rules/viber/check-no-foo.md";
 const OUTCOME = "docs/specs/2026/2026-11-28-15-04-05_only/P1/outcome.md";
+const WORK = `${ROOT}/${OUTCOME.replace("outcome.md", "work")}`;
+const STATE = `${WORK}/state.json`;
 
 /**
- * A one-stage run with `before` dirty at start; `close` returns the review with no finding above nit, so the writers step is
- * entered. With `made` each commit of a coder step is made; without, HEAD stays and the coder's files are still dirty there.
+ * A one-stage run with `before` dirty at start; `close` returns the review with no finding above nit, so the last
+ * steps are entered. With `made` each commit of a coder step is made; without, HEAD stays and the coder's files are still dirty there.
  */
 function run(opts: { before?: string[]; files?: string[]; disk?: Record<string, string> } = {}) {
   const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n", ...opts.disk });
@@ -62,140 +63,45 @@ function run(opts: { before?: string[]; files?: string[]; disk?: Record<string, 
   return { fs, git, call, write, edit, commits, close, end };
 }
 
-const bothRules = { files: [RULE], disk: { [`${ROOT}/${RULE}`]: RULE_TEXT } };
+/** The state file as an earlier version left it: the fields it alone wrote, `more` over them. */
+function age(fs: ReturnType<typeof fakeFs>, more: object = {}, file = STATE): void {
+  fs.writeText(file, JSON.stringify({ ...JSON.parse(fs.readText(file) ?? ""), kept: [], gone: [], overruns: { memory: 0, rules: 0 }, ...more }));
+}
 
-describe("runSimple writers", () => {
-  it("no change at the close: no writer sent, straight to the outcome and END", () => {
-    const { close, end } = run({ before: ["mine.ts"] });
-    const out = close();
-    assert.doesNotMatch(out, /memory-writer|rules-writer|in_progress \| Update/);
-    assert.match(out, /DISPATCH: viber:finalizer/);
-    assert.match(end(out), /^END\n/);
+/** The calls of session s2 that take the run on. */
+const session2 = ({ fs, git }: Pick<ReturnType<typeof run>, "fs" | "git">) => (...args: string[]): string =>
+  runSimple([`${WORK}/plan.md`, "s2", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [RULE] }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
+
+const EXT = { [`${ROOT}/.claude/agents/ext-a.md`]: "agent", [YAML]: "build:\n  extensions:\n    ext-a:\n" };
+
+describe("runSimple after the last coder step", () => {
+  it("a changed file a rule matches: no memory and no rules writer and no entry for either, the extensions at once", () => {
+    const { fs, call, close } = run({ files: [RULE], disk: { [`${ROOT}/${RULE}`]: RULE_TEXT, ...EXT } });
+    const out = close("src/a.ts", ["src/a.ts"]);
+    assert.equal(out.split("\n\n")[0], "TASKS\ncompleted | Code review\ncompleted | Fix review findings\nin_progress | Run extensions");
+    assert.deepEqual(out.match(/DISPATCH: .*/g), ["DISPATCH: ext-a | id: ext.ext-a.5"]);
+    assert.equal(fs.readText(`${DIR}/ext-changes.md`), "A\tsrc/a.ts\n");
+    assert.match(call("ext.ext-a.5", "NONE").stdout, /DISPATCH: viber:finalizer/);
+    assert.equal(fs.readText(`${DIR}/outcome-changes.md`), "A\tsrc/a.ts\n");
   });
 
-  it("a stop naming nothing while both writers run: both to stop, END once each came back, their files left in the tree", () => {
-    const { git, call, write, close } = run(bothRules);
-    assert.match(close("src/a.ts", ["src/a.ts"]), /id: memory\.5\n[^]*id: rules\.6\n/);
-    write("src/CLAUDE.md", "m");
-    assert.equal(call("stop", "").stdout, "STOP\nmemory.5\nrules.6\n");
-    assert.equal(call("rules.6", "STOPPED").stdout, "WAIT\n");
-    assert.match(call("memory.5", "UPDATED", "src/CLAUDE.md").stdout, /^END\nThe run is interrupted and stays open\.\nThe user stopped the run\.\nT1 - Only: done\n/);
-    assert.deepEqual(git.restores, []);
-    assert.ok(git.dirtyPaths.includes("src/CLAUDE.md"));
-  });
-
-  it("a lost writer is sent again alone, its earlier writes as W; a second loss in a row stops the other and interrupts the run", () => {
-    const { fs, call, write, close } = run(bothRules);
-    close("src/a.ts", ["src/a.ts"]);
-    write("src/CLAUDE.md", "m");
-    const again = call("memory.5", "LOST").stdout;
-    assert.match(again, /^DISPATCH: viber:memory-writer \| id: memory\.7\n/);
-    assert.doesNotMatch(again, /rules-writer|take off/);
-    assert.equal(fs.readText(`${DIR}/memory-changes.md`)?.split("\n").at(-2), "W\tsrc/CLAUDE.md");
-    assert.equal(call("memory.7", "LOST").stdout, "STOP\nrules.6\n");
-    assert.match(call("rules.6", "STOPPED").stdout, /^END\nThe run is interrupted and stays open\.\nThe step "memory" was not completed: its agent was lost twice in a row\.\nT1 - Only: done\n/);
-  });
-
-  /** The calls of session s2 that take the run on. */
-  const session2 = ({ fs, git }: ReturnType<typeof run>) => (...args: string[]): string =>
-    runSimple([`${ROOT}/${OUTCOME.replace("outcome.md", "work/plan.md")}`, "s2", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [RULE] }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
-
-  for (const died of [false, true])
-    it(`one writer had returned, ${died ? "its session died" : "the run was interrupted"}: the resume sends the other alone, told what the interrupted one wrote, and the commit takes the files of both`, () => {
-      const each = run(bothRules);
-      const { fs, git, call, write, close } = each;
-      close("src/a.ts", ["src/a.ts"]);
-      git.changesText = "";
-      git.heads.set(RULE, RULE_TEXT.length);
-      write(RULE, `${RULE_TEXT}- r\n`);
-      call("rules.6", "UPDATED", RULE);
-      write("src/CLAUDE.md", "m");
-      // Edited by the user: no agent wrote it.
-      each.edit("lib/CLAUDE.md", "u");
-      if (!died) {
-        call("stop", "");
-        call("memory.5", "STOPPED");
-      }
-      const again = session2(each);
-      const out = again("start", "r2");
-      assert.deepEqual(out.match(/DISPATCH: .*/g), ["DISPATCH: viber:memory-writer | id: memory.7"]);
-      assert.match(out, /\nin_progress \| Update project memory\ncompleted \| Update project rules\n/);
-      assert.deepEqual(fs.readText(`${ROOT}/.temp/viber/s2/simple/memory-changes.md`)?.split("\n").filter((line) => line.startsWith("W\t")), ["W\tsrc/CLAUDE.md"]);
-      assert.match(again("memory.7", "NONE"), /id: finalize\.8\n/);
-      assert.equal(again("finalize.8", "DONE").trim().split("\n").at(-1)?.split(" ").slice(0, 2).join(" "), `src/CLAUDE.md ${RULE}`);
+  for (const value of ["true", "false", "nonsense"])
+    it(`build.rules: ${value} changes nothing`, () => {
+      const files = { [`${ROOT}/${RULE}`]: RULE_TEXT };
+      const plain = run({ files: [RULE], disk: files }).close("src/a.ts", ["src/a.ts"]);
+      const { close } = run({ files: [RULE], disk: { ...files, [YAML]: `build:\n  rules: ${value}\n` } });
+      assert.equal(close("src/a.ts", ["src/a.ts"]), plain);
+      assert.match(plain, /DISPATCH: viber:finalizer \| id: finalize\.5\n/);
     });
 
-  it("a memory file a coder changed goes back to its text before the writers when the resumed writer is stopped", () => {
-    const each = run();
-    const { fs, call, write, close } = each;
-    close("src/a.ts", ["src/a.ts", "src/CLAUDE.md"], "by the coder", false);
-    write("src/CLAUDE.md", "half");
-    call(/memory\.\d+/.exec(call("stop", "").stdout)?.[0] ?? "", "STOPPED");
-    const again = session2(each);
-    const id = /id: (memory\.\d+)\n/.exec(again("start", "r2"))?.[1] ?? "";
-    again(id, "STOPPED");
-    assert.equal(fs.readText(`${ROOT}/src/CLAUDE.md`), "by the coder");
-  });
-
-  it("the user's edit of a memory file a coder committed is not the writer's after a session that died: the resumed writer stopped, it stays", () => {
-    const each = run();
-    const { fs, git, edit, close } = each;
-    close("", ["src/CLAUDE.md"]);
-    edit("src/CLAUDE.md", "by the user");
-    const again = session2(each);
-    const id = /id: (memory\.\d+)\n/.exec(again("start", "r2"))?.[1] ?? "";
-    assert.match(again(id, "STOPPED"), /DISPATCH: viber:finalizer/);
-    assert.deepEqual(git.restores, []);
-    assert.doesNotMatch(fs.readText(`${ROOT}/.temp/viber/s2/simple/memory-changes.md`) ?? "", /^W\t/m);
-  });
-
-  it("one loss each of two writers interrupts nothing, the second in a row of one does though the other returned between", () => {
-    const { call, close } = run(bothRules);
-    close("src/a.ts", ["src/a.ts"]);
-    call("memory.5", "LOST");
-    assert.match(call("rules.6", "LOST").stdout, /^DISPATCH: viber:rules-writer \| id: rules\.8\n/);
-    assert.equal(call("memory.7", "NONE").stdout.includes("DISPATCH"), false);
-    assert.match(call("rules.8", "LOST").stdout, /^END\n(.*\n)The step "rules" was not completed/);
-  });
-
-  it("a writer's overrun between two losses starts the count anew, and one lost on its retry is told again what to take off", () => {
-    const { call, write, close } = run();
-    close("src/a.ts", ["src/a.ts"]);
-    call("memory.5", "LOST");
-    write("src/CLAUDE.md", "m".repeat(700));
-    assert.match(call("memory.6", "UPDATED", "src/CLAUDE.md").stdout, /id: memory\.7\n[^]*\ntake off: 400 bytes\n$/);
-    write("src/CLAUDE.md", "m".repeat(500));
-    assert.match(call("memory.7", "LOST").stdout, /id: memory\.8\n[^]*\ntake off: 200 bytes\n$/);
-  });
-
-  it("the change list: not in before, or in before and reported in FILES; .temp/ dropped; only the memory writer without a matching rule", () => {
+  it("the change list: not in before, or in before and reported in FILES; .temp/ dropped", () => {
     const { fs, git, close } = run({ before: ["mine.ts", "both.ts"] });
     git.heads.set("both.ts", 3);
-    const out = close("both.ts", ["both.ts", "src/a.ts", ".temp/viber/s1/x.md"]);
-    assert.equal(
-      out,
-      [
-        "TASKS",
-        "completed | Code review",
-        // Changed on purpose: the fix has an entry of its own, completed when no finding needs it.
-        "completed | Fix review findings",
-        // Changed on purpose: an entry a writer, the rules one completed when no rule matches.
-        "in_progress | Update project memory",
-        "completed | Update project rules",
-        "",
-        // Changed on purpose: the stage's commit takes the file no coder reported, so the ids move by one.
-        "DISPATCH: viber:memory-writer | id: memory.5",
-        `spec: ${PLAN}`,
-        `changes: ${DIR}/memory-changes.md`,
-        `deviations: ${DIR}/deviations.md`,
-        `suggest: ${DIR}/suggest.md`,
-        "",
-      ].join("\n"),
-    );
-    assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tsrc/a.ts\nM\tboth.ts\n");
+    close("both.ts", ["both.ts", "src/a.ts", ".temp/viber/s1/x.md"]);
+    assert.equal(fs.readText(`${DIR}/outcome-changes.md`), "A\tsrc/a.ts\nM\tboth.ts\n");
   });
 
-  // Changed on purpose: the stages are committed before the writers run, so their list opens with what those commits hold.
+  // Changed on purpose: the stages are committed before the list is taken, so it opens with what those commits hold.
   it("the change list opens with what the commits of the run hold, then the run's paths that still differ from HEAD, no other dirty path", () => {
     const { fs, call, write, edit, commits } = run();
     call("start", "r1");
@@ -209,263 +115,153 @@ describe("runSimple writers", () => {
     const review = call(/id: (tests\.\d+)/.exec(tests)![1], "DONE").stdout;
     call(/id: (commit\.\d+)/.exec(review)![1], "DONE");
     call("review.5", "FOUND", "1 0");
-    assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tsrc/a.ts\nA\tsrc/b.ts\nA\tsrc/c.ts\n");
+    assert.equal(fs.readText(`${DIR}/outcome-changes.md`), "A\tsrc/a.ts\nA\tsrc/b.ts\nA\tsrc/c.ts\n");
   });
+});
 
-  it("a memory file the user edits in parallel and no agent of the run writes is never measured, listed as W, restored or committed", () => {
-    const { fs, git, call, write, edit, close, end } = run();
-    close("src/a.ts", ["src/a.ts"]);
-    edit("docs/CLAUDE.md", "u".repeat(900));
-    write("src/CLAUDE.md", "m".repeat(400));
-    const back = call("memory.5", "UPDATED", "src/CLAUDE.md").stdout;
-    // 400 bytes of the writer's own node, 100 over the limit of 300: the user's 900 bytes count nothing.
-    assert.match(back, /take off: 100 bytes\n$/);
-    assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tsrc/a.ts\nW\tsrc/CLAUDE.md\n");
-    const out = end(call("memory.6", "UPDATED", "src/CLAUDE.md").stdout);
-    assert.deepEqual(git.restores, [["src/CLAUDE.md"]]);
-    assert.equal(fs.readText(`${ROOT}/docs/CLAUDE.md`), "u".repeat(900));
-    assert.match(out, /\nLeft uncommitted, written by no agent of this run: docs\/CLAUDE\.md\n(\|.*\n)+\| Total time \| 0 s \|\n$/);
-  });
+describe("runSimple, a state an earlier version saved", () => {
+  const NODE = "src/CLAUDE.md";
 
-  it("a node a coder wrote and the stage committed, edited by the user while the writer runs, is never measured or committed", () => {
-    const { fs, call, edit, close } = run();
-    close("src/CLAUDE.md", ["src/CLAUDE.md"]);
-    edit("src/CLAUDE.md", "u".repeat(900));
-    // 900 bytes of the user's would be 600 over the limit: the writer is not sent back and the node stays out of its commit.
-    assert.match(call("memory.5", "NONE").stdout, /DISPATCH: viber:finalizer \| id: finalize\.6\n/);
-    assert.equal(call("finalize.6", "DONE").stdout, `SKILL: viber:commit | id: commit.7\n${OUTCOME}\n`);
-    assert.equal(fs.readText(`${ROOT}/src/CLAUDE.md`), "u".repeat(900));
-  });
+  /** A run with the memory writer awaited as memory.5 and the rules writer as rules.6, each file of theirs in the tree. */
+  function awaiting(files: Record<string, string> = {}) {
+    const each = run({ files: [RULE], disk: { [`${ROOT}/${RULE}`]: RULE_TEXT, ...files } });
+    each.git.heads.set(RULE, RULE_TEXT.length);
+    each.close("src/a.ts", ["src/a.ts"]);
+    each.git.changesText = "";
+    age(each.fs, { step: "writers", open: "", seq: 6, waiting: ["memory.5", "rules.6"], outcome: undefined });
+    each.write(NODE, "m");
+    each.write(RULE, "");
+    return each;
+  }
 
-  it("a node the writer reported and the hook did not record is the run's: measured and committed", () => {
-    const { call, edit, close } = run();
-    close("src/a.ts", ["src/a.ts"]);
-    edit("src/CLAUDE.md", "m");
-    assert.match(call("memory.5", "UPDATED", "src/CLAUDE.md").stdout, /DISPATCH: viber:finalizer \| id: finalize\.6\n/);
-    assert.equal(call("finalize.6", "DONE").stdout, `SKILL: viber:commit | id: commit.7\nsrc/CLAUDE.md ${OUTCOME}\n`);
-  });
+  /** The run from the finalizer in `out` on: the paths of its closing commit and END. */
+  function closed(call: (...args: string[]) => string, out: string): { paths: string; end: string } {
+    const [, id, paths] = /^SKILL: viber:commit \| id: (commit\.\d+)\n(.*)\n$/.exec(call(/id: (finalize\.\d+)\n/.exec(out)![1], "DONE"))!;
+    return { paths, end: call(id, "DONE") };
+  }
 
-  it("build.rules: false: no rules writer though a rule matches", () => {
-    const { close } = run({ files: [RULE], disk: { [`${ROOT}/${RULE}`]: RULE_TEXT, [`${ROOT}/.claude/viber.yml`]: "build:\n  rules: false\n" } });
-    const out = close("src/a.ts", ["src/a.ts"]);
-    assert.match(out, /memory-writer/);
-    assert.doesNotMatch(out, /rules-writer|Update project rules/);
-  });
-
-  it("only the rule file of a check matches: no rules writer", () => {
-    const { close } = run({ files: [CHECK_RULE], disk: { [`${ROOT}/${CHECK_RULE}`]: RULE_TEXT } });
-    const out = close("src/a.ts", ["src/a.ts"]);
-    assert.match(out, /memory-writer/);
-    assert.doesNotMatch(out, /DISPATCH: viber:rules-writer/);
-  });
-
-  it("the rule file of a check the rules writer names is left out of the commit of the writers' files", () => {
-    const { git, call, write, close, end } = run(bothRules);
-    git.heads.set(RULE, RULE_TEXT.length);
-    git.heads.set(CHECK_RULE, 10);
-    close("src/a.ts", ["src/a.ts"]);
-    call("memory.5", "NONE");
-    write(RULE, "r");
-    write(CHECK_RULE, "changed");
-    call("rules.6", "UPDATED", `${RULE}, ${CHECK_RULE}`);
-    const commit = call("finalize.7", "DONE").stdout;
-    assert.equal(commit, `SKILL: viber:commit | id: commit.8\n${RULE} ${OUTCOME}\n`);
-    assert.ok(end(commit).includes(`- rules | left in the tree, outside what this step may write | ${CHECK_RULE}\n`));
-  });
-
-  it("the growth of the rule file of a check counts nothing, that of any other viber rule does", () => {
-    const { fs, call, write, close } = run(bothRules);
-    close("src/a.ts", ["src/a.ts"]);
-    write(CHECK_RULE, "c".repeat(5000));
-    write(RULE, "r".repeat(300));
-    assert.match(call("rules.6", "UPDATED", `${RULE}, ${CHECK_RULE}`).stdout, /take off: 100 bytes\n/);
-    assert.equal(fs.readText(`${DIR}/rules-changes.md`), `A\tsrc/a.ts\nW\t${RULE}\n`);
-  });
-
-  it("both in one printout; rules first, then memory: WAIT, then the outcome", () => {
-    const { fs, call, close } = run(bothRules);
-    const out = close("src/a.ts", ["src/a.ts"]);
-    assert.match(out, /DISPATCH: viber:memory-writer \| id: memory\.5\n.*\n.*\n.*\n.*\n\nDISPATCH: viber:rules-writer \| id: rules\.6\n/);
-    assert.match(out, new RegExp(`id: rules\\.6\\nspec: ${PLAN}\\nchanges: ${DIR}/rules-changes\\.md\\nrules notes: ${DIR}/rules\\.md\\n$`));
-    assert.equal(fs.readText(`${DIR}/rules-changes.md`), "A\tsrc/a.ts\n");
-    // Changed on purpose: each writer has its own entry, completed on its return.
-    assert.equal(call("rules.6", "NONE").stdout, "TASKS\ncompleted | Update project rules\n\nWAIT\n");
-    // Changed on purpose: no writer's file, the outcome alone is committed at the close.
-    const last = call("memory.5", "NONE").stdout;
-    assert.match(last, /DISPATCH: viber:finalizer \| id: finalize\.7\n/);
-    assert.equal(call("finalize.7", "DONE").stdout, `SKILL: viber:commit | id: commit.8\n${OUTCOME}\n`);
-    assert.match(call("commit.8", "DONE").stdout, /^END\n(.*\n)*- memory \| nothing to update\nStage 1 is committed: 1111111\.\nThe writers' files are not committed\.\n(\|.*\n)+\| Total time \| 0 s \|\n$/);
-  });
-
-  it("memory first, then rules: WAIT, then the commit of the writers' files", () => {
-    const { call, write, close } = run(bothRules);
-    close("src/a.ts", ["src/a.ts"]);
-    write("src/CLAUDE.md", "m");
-    // Changed on purpose: each writer has its own entry, completed on its return.
-    assert.equal(call("memory.5", "UPDATED", "src/CLAUDE.md").stdout, "TASKS\ncompleted | Update project memory\n\nWAIT\n");
-    assert.equal(call("memory.5", "UPDATED", "src/CLAUDE.md").stdout, "WAIT\n");
-    // Changed on purpose: the finalizer writes the outcome before the close commits the writers' files and the outcome, the stage being committed already.
-    assert.match(call("rules.6", "NONE").stdout, /^TASKS\ncompleted \| Update project rules\nin_progress \| Finalize\n\nDISPATCH: viber:finalizer \| id: finalize\.7\n/);
-    assert.equal(call("finalize.7", "DONE").stdout, `SKILL: viber:commit | id: commit.8\nsrc/CLAUDE.md ${OUTCOME}\n`);
-  });
-
-  it("an overrun sends the writer once more with take off and W lines; a second restores its own files only", () => {
-    const { fs, git, call, write, close, end } = run({ before: ["docs/CLAUDE.md"] });
-    fs.writeText(`${ROOT}/docs/CLAUDE.md`, "u".repeat(900));
-    close("lib/CLAUDE.md", ["lib/CLAUDE.md"]);
-    // Changed on purpose: a coder's memory file is now measured from its entry, so the writer leaves it alone here.
-    write("src/CLAUDE.md", "m".repeat(700));
-    const back = call("memory.5", "UPDATED", "src/CLAUDE.md").stdout;
-    // Changed on purpose: the limit is 300 bytes, so 700 bytes of growth is 400 over.
-    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.6\n.*\n.*\n.*\n.*\ntake off: 400 bytes\n$/);
-    assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tlib/CLAUDE.md\nW\tsrc/CLAUDE.md\n");
-    write("src/CLAUDE.md", "m".repeat(650));
-    const out = end(call("memory.6", "UPDATED", "src/CLAUDE.md").stdout);
-    assert.deepEqual(git.restores, [["src/CLAUDE.md"]]);
-    // Changed on purpose: the commits' lines follow the writers' ones, the stage's commit first; the excesses are against 300 bytes.
-    assert.match(out, /\n- memory \| 400 bytes over the limit, the writer dispatched once more\n- memory \| 350 bytes over the limit after the retry, the nodes are restored to HEAD, any changed before the writers ran left as they are\nStage 1 is committed: 1111111\.\n/);
-  });
-
-  // Changed on purpose: only `before` is protected; a coder's file the writer did not touch counts nothing, but is the writer's to report.
-  it("the user's files are never measured nor reported as the writer's; an untouched coder's file counts nothing", () => {
-    const { fs, git, call, write, close, end } = run({ before: ["docs/CLAUDE.md"] });
-    fs.writeText(`${ROOT}/docs/CLAUDE.md`, "u".repeat(900));
-    // No commit of the coder steps is made: the coder's node is still dirty on entering the writers step.
-    close("lib/CLAUDE.md", ["lib/CLAUDE.md"], "c".repeat(900), false);
-    write("src/CLAUDE.md", "m".repeat(100));
-    call("memory.6", "UPDATED", "src/CLAUDE.md, lib/CLAUDE.md, docs/CLAUDE.md");
-    const sent = call("finalize.7", "DONE").stdout;
+  const untouched = ({ fs, git }: ReturnType<typeof run>) => {
     assert.deepEqual(git.restores, []);
-    // Changed on purpose: the writers' commit holds the writer's node and the outcome alone: not the coder's untouched one, not the user's.
-    assert.match(sent, /^SKILL: viber:commit \| id: commit\.8\nsrc\/CLAUDE\.md docs\/specs\/2026\/2026-11-28-15-04-05_only\/P1\/outcome\.md\n$/);
-    const out = end(sent);
-    // Changed on purpose: the writer's FILES named the user's file, so END names it as changed before the run too; it is still never committed.
-    assert.match(
-      out,
-      /\n- memory \| updated \| src\/CLAUDE\.md, lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the final test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md, src\/CLAUDE\.md\nLeft uncommitted, changed before the run too: docs\/CLAUDE\.md\n(\|.*\n)+\| Total time \| 0 s \|\n$/,
-    );
+    assert.deepEqual([NODE, RULE].map((path) => fs.readText(`${ROOT}/${path}`)), ["m", ""]);
+  };
+
+  for (const word of ["UPDATED", "NONE", "LOST", "STOPPED"])
+    it(`awaiting both writers, each back with ${word}: nothing is sent for them, their files stay in the tree, in no commit and named by END`, () => {
+      const each = awaiting();
+      const call = (...args: string[]) => each.call(...args).stdout;
+      assert.equal(call("rules.6", word, RULE), "WAIT\n");
+      const out = call("memory.5", word, NODE);
+      assert.deepEqual(out.match(/DISPATCH: .*/g), ["DISPATCH: viber:finalizer | id: finalize.7"]);
+      const { paths, end } = closed(call, out);
+      assert.equal(paths, OUTCOME);
+      assert.match(end, new RegExp(`^END\n[^]*\nLeft uncommitted: ${NODE}, ${RULE}\n`));
+      assert.ok(!end.includes("/viber:intent"));
+      untouched(each);
+    });
+
+  for (const died of [false, true])
+    it(`awaiting both writers, ${died ? "its session died" : "interrupted"}: the resume sends neither, the run ends with their files in no commit`, () => {
+      const each = awaiting();
+      if (!died) {
+        assert.equal(each.call("stop", "").stdout, "STOP\nmemory.5\nrules.6\n");
+        each.call("memory.5", "STOPPED");
+        assert.match(each.call("rules.6", "STOPPED").stdout, /^END\nThe run is interrupted/);
+      }
+      const again = session2(each);
+      const out = again("start", "r2");
+      assert.deepEqual(out.match(/DISPATCH: \S+/g), ["DISPATCH: viber:finalizer"]);
+      const { paths, end } = closed(again, out);
+      assert.equal(paths, OUTCOME);
+      assert.match(end, new RegExp(`^END\n[^]*\nLeft uncommitted: ${NODE}, ${RULE}\n`));
+      untouched(each);
+    });
+
+  it("the final test run repeated on that resume commits its repair and none of the files of the writers", () => {
+    const each = awaiting();
+    each.edit("src/b.ts", "edited");
+    const state = JSON.parse(each.fs.readText(STATE) ?? "");
+    age(each.fs, { testedOn: { head: each.git.head(ROOT), dirty: {} }, changed: [...state.changed, NODE], updated: [NODE] });
+    const again = session2(each);
+    const tests = /id: (tests\.\d+)\n/.exec(again("start", "r2"))![1];
+    each.edit("src/a.ts", "repaired");
+    const asked = again(tests, "DONE", "src/a.ts").trimEnd().split("\n");
+    assert.deepEqual(asked.at(-1)?.split(" ").filter((path) => !path.startsWith("docs/")), ["src/a.ts"]);
+    assert.match(again(/id: (commit\.\d+)/.exec(asked.join("\n"))![1], "DONE"), /DISPATCH: viber:finalizer/);
   });
 
-  it("a coder's memory file grows from its size on entering the writers step, not from HEAD", () => {
-    const { call, write, close, end } = run();
-    close("lib/CLAUDE.md", ["lib/CLAUDE.md"], "k".repeat(900), false);
-    // Changed on purpose: 200 bytes of growth stays under the limit of 300; 500 would be an overrun.
-    write("lib/CLAUDE.md", "k".repeat(1100));
-    const out = end(call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout);
-    // Changed on purpose: a node both a coder and the writer changed is the writers' commit.
-    assert.match(out, /\n- memory \| updated \| lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the final test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md\n(\|.*\n)+\| Total time \| 0 s \|\n$/);
+  it("past the writers with the files they named, one an extension reported among them: that one alone is committed", () => {
+    const each = awaiting(EXT);
+    age(each.fs, { step: "extensions", waiting: ["ext.ext-a.7"], updated: [NODE, RULE] });
+    const call = (...args: string[]) => each.call(...args).stdout;
+    const { paths } = closed(call, call("ext.ext-a.7", "WRITTEN", NODE));
+    assert.equal(paths, `${NODE} ${OUTCOME}`);
   });
 
-  it("over the limit only through a coder's file: sent back with take off and that file as W", () => {
-    const { fs, call, write, close } = run();
-    close("lib/CLAUDE.md", ["lib/CLAUDE.md"], "k".repeat(900), false);
-    write("lib/CLAUDE.md", "k".repeat(1600));
-    const back = call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout;
-    // Changed on purpose: 700 bytes of growth from the entry size is 400 over the limit of 300.
-    assert.match(back, /^DISPATCH: viber:memory-writer \| id: memory\.7\n.*\n.*\n.*\n.*\ntake off: 400 bytes\n$/);
-    assert.equal(fs.readText(`${DIR}/memory-changes.md`), "A\tlib/CLAUDE.md\nW\tlib/CLAUDE.md\n");
+  /** The closing commit of an earlier version awaited as commit.8, the files of the writers in it; its state and what it owes as that version wrote them. */
+  function committing() {
+    const each = awaiting();
+    each.call("memory.5", "NONE");
+    each.git.heads.set(STATE.slice(ROOT.length + 1), 1);
+    const out = each.call("rules.6", "NONE").stdout;
+    each.call(/id: (finalize\.\d+)\n/.exec(out)![1], "DONE");
+    const paths = [NODE, RULE, OUTCOME, STATE.slice(ROOT.length + 1)];
+    age(each.fs, { commit: paths }, `${DIR}/state.json`);
+    const file = `${ROOT}/.temp/viber/${OUTCOME.split("/").slice(-3, -1).join("-")}/close.json`;
+    each.fs.writeText(file, JSON.stringify({ ...JSON.parse(each.fs.readText(file) ?? ""), paths }));
+    return each;
+  }
+
+  it("its closing commit asked for once more is without the files of the writers", () => {
+    const { call } = committing();
+    assert.equal(call("commit.8", "DONE").stdout, `SKILL: viber:commit | id: commit.8\n${OUTCOME} ${STATE.slice(ROOT.length + 1)}\n`);
   });
 
-  it("a second overrun puts a coder's file back to its entry content and the others back to HEAD; before untouched", () => {
-    const { fs, git, call, write, close, end } = run({ before: ["docs/CLAUDE.md"] });
-    fs.writeText(`${ROOT}/docs/CLAUDE.md`, "u".repeat(900));
-    close("lib/CLAUDE.md", ["lib/CLAUDE.md"], "k".repeat(900), false);
-    // Changed on purpose: 400 bytes from the coder's entry size and 300 of the writer's own are 700 together, 400 over the limit of 300.
-    write("lib/CLAUDE.md", "k".repeat(1300));
-    write("src/CLAUDE.md", "m".repeat(300));
-    call("memory.6", "UPDATED", "lib/CLAUDE.md, src/CLAUDE.md");
-    const out = end(call("memory.7", "UPDATED", "lib/CLAUDE.md, src/CLAUDE.md").stdout);
-    assert.deepEqual(git.restores, [["src/CLAUDE.md"]]);
-    assert.equal(fs.readText(`${ROOT}/lib/CLAUDE.md`), "k".repeat(900));
-    assert.equal(fs.readText(`${ROOT}/docs/CLAUDE.md`), "u".repeat(900));
-    assert.ok(!fs.removed.includes(`${ROOT}/docs/CLAUDE.md`));
-    assert.match(
-      out,
-      /\n- memory \| 400 bytes over the limit after the retry, the nodes are restored to HEAD, those a coder of this run changed to their state before the writers, any changed before the run left as they are\nStage 1 is not committed\.\n/,
-    );
+  it("its closing commit made by another session is without the files of the writers, which END names", () => {
+    const each = committing();
+    const end = session2(each)("start", "r2");
+    assert.deepEqual(each.git.commits.map(({ paths }) => paths), [[OUTCOME, STATE.slice(ROOT.length + 1)]]);
+    assert.match(end, new RegExp(`^END\n[^]*\nLeft uncommitted: ${NODE}, ${RULE}\n`));
   });
 
-  it("a coder's file absent on entering the writers step is removed on restore", () => {
-    const { fs, git, call, write } = run();
-    git.heads.set("lib/CLAUDE.md", 50);
-    call("start", "r1");
-    git.dirtyPaths.push("lib/CLAUDE.md");
-    // No commit of the coder steps is made: the deletion is still in the tree on entering the writers step.
-    call("stage1.1", "DONE", "lib/CLAUDE.md");
-    call("commit.2", "DONE");
-    call("tests.3", "DONE");
-    call("commit.4", "DONE");
-    call("review.5", "FOUND", "1 0");
-    // Changed on purpose: the file counts whole against the limit of 300, so 700 bytes is 400 over.
-    write("lib/CLAUDE.md", "w".repeat(700));
-    assert.match(call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout, /take off: 400 bytes\n$/);
-    call("memory.7", "UPDATED", "lib/CLAUDE.md");
-    assert.deepEqual(git.restores, []);
-    assert.equal(fs.readText(`${ROOT}/lib/CLAUDE.md`), null);
-    assert.ok(fs.removed.includes(`${ROOT}/lib/CLAUDE.md`));
+  it("interrupted while the commit of the fix was awaited: the resume goes on after the fix", () => {
+    const each = run();
+    for (const args of [["start", "r1"], ["stage1.1", "DONE"], ["tests.2", "DONE"], ["review.3", "FOUND", "1 1"]]) each.call(...args);
+    each.write("src/a.ts", "fixed");
+    assert.match(each.call("fix.4", "DONE").stdout, /id: commit\.5\n/);
+    each.call("stop", "");
+    each.call("commit.5", "DONE");
+    age(each.fs, { step: "writers" });
+    assert.deepEqual(session2(each)("start", "r2").match(/DISPATCH: \S+/g), ["DISPATCH: viber:finalizer"]);
   });
 
-  it("END: suggestions and rule notes under their headers, a path outside what the writer may write noted, an emptied rule removed, the stage's commit and the writers' one", () => {
-    const { fs, git, call, write, close } = run(bothRules);
-    git.heads.set(RULE, RULE_TEXT.length);
-    close("src/a.ts", ["src/a.ts"]);
-    fs.writeText(`${DIR}/suggest.md`, "- Add the parser.\n");
-    write("src/CLAUDE.md", "m");
-    call("memory.5", "UPDATED", "src/CLAUDE.md, src/a.ts");
-    fs.writeText(`${DIR}/rules.md`, `- ${RULE} | stale\n`);
-    write(RULE, "");
-    // Changed on purpose: one commit at the close, the writers' files, the removed rule among them, and the outcome; the stage has its own.
-    call("rules.6", "UPDATED", RULE);
-    assert.equal(call("finalize.7", "DONE").stdout, `SKILL: viber:commit | id: commit.8\nsrc/CLAUDE.md ${RULE} ${OUTCOME}\n`);
-    assert.ok(fs.removed.includes(`${ROOT}/${RULE}`));
-    git.dirtyPaths = [];
-    git.head = () => "2222222bbbb";
-    assert.equal(
-      call("commit.8", "DONE").stdout,
-      [
-        "END",
-        "Stages done: 1 of 1.",
-        // Changed on purpose: the sentence after the final test run.
-        "The final test run is done: the test files the change touched ran and what the change broke was fixed.",
-        `Review findings: 1, important: 0. Review file: ${ROOT}/.temp/viber/s1/code-review/review.md`,
-        "No finding needed a fix.",
-        "- memory | suggested for the root CLAUDE.md and the project documents:",
-        "  - Add the parser.",
-        "- memory | updated | src/CLAUDE.md",
-        "- memory | left in the tree, outside what this step may write | src/a.ts",
-        "- rules | notes:",
-        `  - ${RULE} | stale`,
-        `- rules | updated | ${RULE}`,
-        "Stage 1 is committed: 1111111.",
-        "The writers' files are committed: 2222222.",
-        // Changed on purpose: the build time and the stages' times close END.
-        ...stageTimes("1. Only | 0 s"),
-        "",
-      ].join("\n"),
-    );
-  });
-
-  it("END: the hint closes the lines after the commits of the stage and of the writers", () => {
-    const yaml = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{slug}\n      target: main\n";
-    const { fs, git, call, write, close } = run({ disk: { [`${ROOT}/.claude/viber.yml`]: yaml } });
-    git.branchName = "feature/thing";
-    fs.writeText(PLAN, "Issue: 7\n\n## 1. Only\n");
-    close("src/a.ts", ["src/a.ts"]);
-    write("src/CLAUDE.md", "m");
-    call("memory.5", "UPDATED", "src/CLAUDE.md");
-    assert.match(call("finalize.6", "DONE").stdout, /id: commit\.7\n/);
-    git.dirtyPaths = [];
-    git.head = () => "2222222bbbb";
-    const end = call("commit.7", "DONE").stdout.trimEnd().split("\n");
-    assert.deepEqual(end.slice(-7), ["The writers' files are committed: 2222222.", ...stageTimes("1. Only | 0 s"), "The branch feature/thing is ready for a pull request. Run:", "/viber:pr-create #7"]);
-  });
+  for (const step of ["stage", "tests", "review", "fix", "extensions", "finalize", "commit"])
+    it(`at the step ${step}, awaited or resumed: it is read and completed`, () => {
+      for (const resumed of [false, true]) {
+        const each = run({ disk: EXT });
+        const word = (id: string): string[] => (id.startsWith("review.") ? [id, "FOUND", "1 1"] : [id, "DONE"]);
+        const idOf = (out: string): string => /(?:DISPATCH|SKILL): .* \| id: (\S+)\n/.exec(out)?.[1] ?? "";
+        let call = (...args: string[]) => each.call(...args).stdout;
+        let out = call("start", "r1");
+        const stateFile = () => (each.fs.exists(`${DIR}/state.json`) ? `${DIR}/state.json` : STATE);
+        while (JSON.parse(each.fs.readText(stateFile()) ?? "").step !== step) out = call(...word(idOf(out)));
+        age(each.fs, {}, stateFile());
+        if (resumed) {
+          call = session2(each);
+          out = call("start", "r2");
+        }
+        while (!out.startsWith("END\n")) {
+          assert.notEqual(idOf(out), "", out);
+          out = call(...word(idOf(out)));
+        }
+        assert.match(out, /^END\nStages done: 1 of 1\.\n/);
+      }
+    });
 });
 
 describe("runSimple, the check-writer on the checks reported as outdated", () => {
   const RUNNER = ".claude/checks/run.test.mts";
   const FOO = ".claude/checks/defs/no-foo.mts";
   const BAR = ".claude/checks/defs/no-bar.mts";
-  const YAML = `${ROOT}/.claude/viber.yml`;
   const LEFT = "The check no-foo is outdated and was left as it is";
   const at = (path: string): string => `${ROOT}/${path}`;
   const ruleFile = (id: string): string => `.claude/rules/viber/check-${id}.md`;
@@ -531,27 +327,21 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     assert.match(back(run, "checks.4", "allows foo", "ruled: no-foo | corrected | known: 0 | a\n"), /^TASKS\ncompleted \| Settle outdated checks\nin_progress \| Finalize\n\nDISPATCH: viber:finalizer/);
   });
 
-  describe("beside the memory writer", () => {
-    /** The writers awaited, memory as `memory.4`; the extension `ext-a` follows them. */
-    function beside(files: Record<string, string> = {}) {
-      const run = atReview({ [YAML]: "build:\n  extensions:\n    ext-a:\n", [at(".claude/agents/ext-a.md")]: "agent", ...files });
+  describe("beside the memory writer of an earlier version", () => {
+    /** That writer awaited as `memory.4`, the check-writer as `checks.5`; the extension `ext-a` follows them. */
+    function beside() {
+      const run = atReview({ ...EXT, [at(".claude/rules/viber/a.md")]: "---\npaths:\n  - lib/**\n---\nA rule.\n" });
       run.git.changesText = "M\tlib/x.ts\n";
-      return { ...run, out: run.call("review.3", "FOUND", "0 0") };
+      const out = run.call("review.3", "FOUND", "0 0");
+      assert.deepEqual(out.match(/DISPATCH: .*/g), ["DISPATCH: viber:check-writer | id: checks.4"]);
+      age(run.fs, { step: "writers", open: "", seq: 5, waiting: ["memory.4", "checks.5"] });
+      return { ...run, out };
     }
 
-    it("without a rules writer is sent with it, awaited alone once memory is back, before the extensions", () => {
+    it("awaited alone once memory is back, before the extensions", () => {
       const run = beside();
-      assert.match(run.out, /\nin_progress \| Settle outdated checks\n(.*\n)*DISPATCH: viber:memory-writer \| id: memory\.4\n(.*\n)*DISPATCH: viber:check-writer \| id: checks\.5\n/);
-      const next = run.call("memory.4", "NONE");
-      assert.doesNotMatch(next, /DISPATCH/);
+      assert.equal(run.call("memory.4", "NONE"), "WAIT\n");
       assert.match(back(run, "checks.5", "allows foo", "ruled: no-foo | corrected | known: 0 | a\n"), /DISPATCH: ext-a /);
-    });
-
-    it("with a rules writer is sent on its return, memory still at work", () => {
-      const run = beside({ [at(".claude/rules/viber/a.md")]: "---\npaths:\n  - lib/**\n---\nA rule.\n" });
-      assert.match(run.out, /DISPATCH: viber:rules-writer \| id: rules\.5\n/);
-      assert.doesNotMatch(run.out, /check-writer/);
-      assert.match(run.call("rules.5", "NONE"), /\nin_progress \| Settle outdated checks\n\nDISPATCH: viber:check-writer \| id: checks\.6\n/);
     });
 
     it("back before memory: kept, judged on its return", () => {
@@ -561,13 +351,18 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
       assert.ok(outcome(run).includes("- checks | corrected | no-foo | old violations: 0 | a\n"));
     });
 
-    it("stopped before memory is back: its files go back after it", () => {
+    it("lost there it is sent again and awaited", () => {
       const run = beside();
-      run.fs.writeText(at(FOO), "allows foo");
-      run.call("checks.5", "STOPPED");
-      assert.match(run.call("memory.4", "NONE"), /DISPATCH: ext-a /);
-      assert.equal(run.fs.readText(at(FOO)), "violated");
-      assert.ok(outcome(run).includes("- checks | stopped by the user\n"));
+      assert.match(run.call("checks.5", "LOST"), /^DISPATCH: viber:check-writer \| id: checks\.6\n/);
+      assert.equal(run.call("memory.4", "NONE"), "WAIT\n");
+      assert.match(back(run, "checks.6", "allows foo", "ruled: no-foo | corrected | known: 0 | a\n"), /DISPATCH: ext-a /);
+    });
+
+    it("not sent yet, the rules writer still awaited: it is sent on that return", () => {
+      const run = beside();
+      const { checks: _sent, ...state } = JSON.parse(run.fs.readText(STATE) ?? "");
+      run.fs.writeText(STATE, JSON.stringify({ ...state, waiting: ["rules.5"] }));
+      assert.deepEqual(run.call("rules.5", "LOST").match(/DISPATCH: .*/g), ["DISPATCH: viber:check-writer | id: checks.6"]);
     });
   });
 
@@ -603,9 +398,6 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
   describe("on a resume in another session", () => {
     const DIR2 = `${ROOT}/.temp/viber/s2/simple`;
     const RULED = "ruled: no-foo | corrected | known: 0 | a\n";
-
-    const session2 = ({ fs, git }: ReturnType<typeof atReview>) => (...args: string[]): string =>
-      runSimple([at(OUTCOME.replace("outcome.md", "work/plan.md")), "s2", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
 
     it("the check-writer is judged against the checks from before its interrupted try, though another run cleared that session's directory", () => {
       const run = sent();
@@ -645,29 +437,26 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
       assert.equal(run.fs.readText(at(FOO)), "violated");
     });
 
-    /** Interrupted beside the memory writer once the check-writer had returned. */
+    /** Interrupted beside the memory writer of an earlier version once the check-writer had returned. */
     function returned() {
-      const run = atReview();
-      run.git.changesText = "M\tlib/x.ts\n";
-      const out = run.call("review.3", "FOUND", "0 0");
-      run.git.changesText = "";
-      back({ ...run, out }, "checks.5", "allows foo", RULED);
+      const run = sent();
+      age(run.fs, { step: "writers", open: "", seq: 5, waiting: ["checks.4", "memory.5"] });
+      assert.equal(back(run, "checks.4", "allows foo", RULED), "WAIT\n");
       run.call("stop", "");
-      run.call("memory.4", "STOPPED");
+      run.call("memory.5", "STOPPED");
       return { ...run, again: session2(run) };
     }
 
-    it("returned beside the interrupted memory writer it is not sent again and is judged after that one", () => {
+    it("returned beside the interrupted memory writer it is judged at once, neither is sent again", () => {
       const run = returned();
-      assert.deepEqual(run.again("start", "r2").match(/DISPATCH: .*/g), ["DISPATCH: viber:memory-writer | id: memory.6"]);
-      assert.match(run.again("memory.6", "NONE"), /id: finalize\.7\n/);
+      assert.deepEqual(run.again("start", "r2").match(/DISPATCH: \S+/g), ["DISPATCH: viber:finalizer"]);
       assert.ok(outcome(run).includes("- checks | corrected | no-foo | old violations: 0 | a\n"));
     });
 
-    it("returned, and the copy of the checks gone with .temp/, it is sent again", () => {
+    it("returned, and the copy of the checks gone with .temp/, it alone is sent again", () => {
       const run = returned();
       run.fs.remove(`${ROOT}/.temp`);
-      assert.deepEqual(run.again("start", "r2").match(/DISPATCH: \S+/g), ["DISPATCH: viber:memory-writer", "DISPATCH: viber:check-writer"]);
+      assert.deepEqual(run.again("start", "r2").match(/DISPATCH: \S+/g), ["DISPATCH: viber:check-writer"]);
     });
   });
 
@@ -840,7 +629,6 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     const WRONG = "- important | src/a.ts:3 | no await\n  Fix: await it.\n";
     const NEW = ".claude/checks/defs/no-a.mts";
     const NEW_RULE = ".claude/rules/viber/check-no-a.md";
-    const STATE = at(OUTCOME.replace("outcome.md", "work/state.json"));
 
     /** A run past the fix of an `important` finding, `report` what its stage wrote. */
     function fixed(report: string, files: Record<string, string> = {}) {

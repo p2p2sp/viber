@@ -7,12 +7,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, it } from "node:test";
 import { REPO } from "../../../../temp-repo.ts";
-import { checksOn, extensionMap, extensionSteps, gatesLine, gatesOf, parallelOf, qaOn, rulesOn, specificationsOf, verificationKinds, VERIFICATION_RUNNER } from "../../../../../viber/skills/full-implementor/scripts/lib/build-config.ts";
+import { checksOn, extensionMap, extensionSteps, gatesLine, gatesOf, parallelOf, qaOn, specificationsOf, verificationKinds, VERIFICATION_RUNNER } from "../../../../../viber/skills/full-implementor/scripts/lib/build-config.ts";
 
 const SAMPLE = [
   "# viber config",
   "build:",
-  "  rules: FALSE",
+  "  checks: FALSE",
   "  qa: True  # on",
   '  specifications: "done"   # quoted',
   "  extensions:",
@@ -25,21 +25,21 @@ const SAMPLE = [
 /** The sample with the line starting with `from` replaced by `to`. */
 const swap = (from: string, to: string): string => SAMPLE.split("\n").map((line) => (line.startsWith(from) ? to : line)).join("\n");
 
-describe("buildValue through rulesOn and qaOn", () => {
+describe("buildValue through checksOn and qaOn", () => {
   it("reads the sample, the value lowercased", () => {
-    assert.equal(rulesOn(SAMPLE), false);
+    assert.equal(checksOn(SAMPLE), false);
     assert.equal(qaOn(SAMPLE), true);
   });
 
-  it("no file, no key: rules on, QA off", () => {
-    assert.equal(rulesOn(null), true);
+  it("no file, no key: checks on, QA off", () => {
+    assert.equal(checksOn(null), true);
     assert.equal(qaOn(null), false);
-    assert.equal(rulesOn("build:\n  other: x\n"), true);
+    assert.equal(checksOn("build:\n  other: x\n"), true);
     assert.equal(qaOn("build:\n  other: x\n"), false);
   });
 
-  it("rulesOn is off only on false, qaOn on only on true", () => {
-    assert.equal(rulesOn(swap("  rules:", "  rules: no")), true);
+  it("checksOn is off only on false, qaOn on only on true", () => {
+    assert.equal(checksOn(swap("  checks:", "  checks: no")), true);
     assert.equal(qaOn(swap("  qa:", "  qa: yes")), false);
   });
 
@@ -50,11 +50,6 @@ describe("buildValue through rulesOn and qaOn", () => {
   // Changed on purpose: the surrounding quotes are stripped, so `qa: "true"` turns QA on.
   it('qa: "true" turns QA on', () => {
     assert.equal(qaOn(swap("  qa:", '  qa: "true"')), true);
-  });
-
-  // Changed on purpose: `rules: "false"` turns the rules writer off.
-  it('rules: "false" turns the rules writer off', () => {
-    assert.equal(rulesOn(swap("  rules:", '  rules: "false"')), false);
   });
 });
 
@@ -210,11 +205,11 @@ describe("specificationsOf", () => {
 });
 
 describe("the shared line rules", () => {
-  const TEXT = ["# head", "", "build:   # c", "  qa: 'true'   # c", "  # rules: false", "  rules: 'false", "", "  specifications: \"r\" # c"].join("\n");
+  const TEXT = ["# head", "", "build:   # c", "  qa: 'true'   # c", "  # checks: false", "  checks: 'false", "", "  specifications: \"r\" # c"].join("\n");
 
   it("cut the trailing comment, skip empty and comment lines, strip only matching quotes", () => {
     assert.equal(qaOn(TEXT), true);
-    assert.equal(rulesOn(TEXT), true);
+    assert.equal(checksOn(TEXT), true);
     assert.equal(specificationsOf(TEXT), "r");
   });
 

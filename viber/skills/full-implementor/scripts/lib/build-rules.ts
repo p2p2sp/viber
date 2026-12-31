@@ -1,15 +1,14 @@
 /*
- * build-rules.ts - which project rules a build touched: a file under
- * .claude/rules/ whose `paths:` globs match a path the build changed, the rule
- * files of checks left out. The rules step asks only that; the rules writer
- * judges whether the rule is false.
+ * build-rules.ts - which files under .claude/rules/ are project rules, the
+ * rule files of checks left out, and which of them have `paths:` globs that
+ * match a path of a change list.
  */
 
 import { isCheckRule, pathsOf, RULES_DIR, VIBER_DIR } from "../../../../scripts/lib/rule-globs.ts";
 import { globRegex } from "../../../full-planner/scripts/lib/plan-order.ts";
 import type { Fs } from "./ports.ts";
 
-/** True for a path the rules step answers for: one under VIBER_DIR but the rule file of a check, which stands and falls with its check. */
+/** True for a project rule of the plugin: a path under VIBER_DIR but the rule file of a check, which stands and falls with its check. */
 export const isStepRule = (path: string): boolean => path.startsWith(VIBER_DIR) && !isCheckRule(path);
 
 /** What matchingRules reads: the root, the files of the tree and the text of one. */

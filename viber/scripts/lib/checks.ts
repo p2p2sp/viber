@@ -366,7 +366,7 @@ export function isProven(run: { green: boolean; output: string }, excused: strin
 
 /**
  * The checks red without the check-writer's work: its `files` go back to `copy` for one run, then return as they were. Asked
- * after its work, not before: the memory and QA writers beside it may break a check meanwhile.
+ * after its work, not before: the QA writer beside it may break a check meanwhile.
  */
 export function failingWithout(runner: Runner, root: string, copy: string, files: string[]): string[] {
   const work = `${copy}-work`;

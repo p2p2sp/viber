@@ -36,7 +36,7 @@
         1
       ],
       "extra": [],
-      "sha": null,
+      "sha": "16f52b2c9222e32e0722af13df70ce54697f59d2",
       "fix": null,
       "previous": null,
       "report": "review/T2-2.md",
@@ -51,23 +51,35 @@
       "ended": "2026-12-31T23:50:01.699Z"
     },
     "3": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
         2
       ],
-      "extra": [],
+      "extra": [
+        "viber/scripts/lib/checks.ts",
+        "viber/scripts/lib/rule-globs.ts"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T3-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | what the return of an old memory or rules writer does | as in the Full flow: every word alike, a loss or a stop included, no note, no second dispatch, its files stay in the tree and END names them",
+        "- decision | an old state whose closing commit was asked for with files of those writers | the commit asked for again, or made by another session, leaves them out, unless an extension reported them or the move of the finished changes corrected them",
+        "- decision | `stop rules` while an old state awaits `rules.<n>` | it stops nothing: `KEPT` in stop.ts holds the prefix",
+        "- decision | build-growth.ts holds nothing on growth any more | kept under its name with `qaPaths` alone, as Files names it to change and not to delete",
+        "- decision | viber/agents/memory-writer.md and its lines in full-implementor/CLAUDE.md describe a writer no build sends now, the subject `MEMORY` too | left to T9, whose Files name that agent and step-subjects.ts; the comments of the viber.yml template (R57.3) to T5",
+        "- review | sent | a ## Contracts section"
+      ],
+      "started": "2026-12-31T23:50:01.950Z",
+      "ended": "2026-12-31T23:58:42.385Z"
     },
     "4": {
       "state": "todo",

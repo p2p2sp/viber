@@ -1,6 +1,6 @@
 /*
- * runSimple at its close with `build.extensions`: the step between the writers
- * and the finalizer, its briefs and change list, the steps in order, the
+ * runSimple at its close with `build.extensions`: the step between the last
+ * coder step and the finalizer, its briefs and change list, the steps in order, the
  * ones of a step together, the entries not run, the returns, and the files the
  * commit after the finalizer takes.
  */
@@ -15,7 +15,7 @@ const DIR = `${ROOT}/.temp/viber/s1/simple`;
 const OUTCOME = "docs/specs/2026/2026-11-28-15-04-05_only/P1/outcome.md";
 const agent = (name: string): Record<string, string> => ({ [`${ROOT}/.claude/agents/${name}.md`]: "agent\n" });
 
-/** A one-stage run with nothing dirty at start unless `before`; `close` runs it up to the return of the review, which finds nothing to fix and no change, so no writer is sent. */
+/** A one-stage run with nothing dirty at start unless `before`; `close` runs it up to the return of the review, which finds nothing to fix. */
 function run(yaml: string, disk: Record<string, string> = {}, before: string[] = []) {
   const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n", [`${ROOT}/.claude/viber.yml`]: yaml, ...disk });
   const git = fakeGit([...before]);
@@ -36,14 +36,14 @@ function run(yaml: string, disk: Record<string, string> = {}, before: string[] =
 const brief = (name: string): string[] => [`spec: ${PLAN}`, `plan: ${PLAN}`, `outcome: ${ROOT}/${OUTCOME}`, `notes: ${DIR}/deviations.md`, `changes: ${DIR}/ext-changes.md`, `out: ${DIR}/ext/${name}`];
 
 describe("runSimple extensions", () => {
-  it("one extension: sent after the writers with the build's brief, the outcome written first; its file rides in the commit after the finalizer", () => {
+  it("one extension: sent after the review with the build's brief, the outcome written first; its file rides in the commit after the finalizer", () => {
     const { fs, git, call, write } = run("build:\n  extensions:\n    help-builder:\n", agent("help-builder"));
-    assert.match(call("start", "r1"), /\npending \| Update project rules\npending \| Run extensions\npending \| Finalize\n/);
+    assert.match(call("start", "r1"), /\npending \| Fix review findings\npending \| Run extensions\npending \| Finalize\n/);
     call("stage1.1", "DONE");
     call("tests.2", "DONE");
     assert.equal(
       call("review.3", "FOUND", "0 0"),
-      ["TASKS", "completed | Code review", "completed | Fix review findings", "completed | Update project memory", "completed | Update project rules", "in_progress | Run extensions", "", "DISPATCH: help-builder | id: ext.help-builder.4", ...brief("help-builder"), ""].join("\n"),
+      ["TASKS", "completed | Code review", "completed | Fix review findings", "in_progress | Run extensions", "", "DISPATCH: help-builder | id: ext.help-builder.4", ...brief("help-builder"), ""].join("\n"),
     );
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^# Outcome: /);
     write("docs/help.md");

@@ -71,7 +71,7 @@ export function startChecks(ctx: Ctx, changes: () => string[]): boolean {
   return true;
 }
 
-/** Sends the check-writer, awaited in `waiting` beside the other writers; after a red run it is handed the log, the one correction attempt. */
+/** Sends the check-writer, awaited in `waiting` beside the writers of an earlier version; after a red run it is handed the log, the one correction attempt. */
 export function sendCheckWriter(ctx: Ctx): void {
   const { state } = ctx;
   state.seq += 1;

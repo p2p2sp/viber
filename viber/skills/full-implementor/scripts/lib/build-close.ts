@@ -22,7 +22,7 @@ import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
 import { claimStrays, CODER_LOST, committedHere, readFiles, restoreCoderChecks, REVIEWER_LOST, taskEvent, untakenPaths, withoutChecks } from "./build-tasks.ts";
-import { writerPaths } from "./build-growth.ts";
+import { qaPaths } from "./build-growth.ts";
 import { isStepRule } from "./build-rules.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { inTemp, isProjectDoc } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
@@ -244,14 +244,6 @@ export function finishCloseCommit(ctx: Ctx): void {
   if (close.step !== "final-fix" && close.step !== "test-fix") return;
   dropHalf(ctx, close.step);
   close.step = "tests";
-}
-
-/** Removes each of `paths` of length 0 that is a memory file or lies under VIBER_DIR, never the rule file of a check, then VIBER_DIR once no entry is left. Runs before the commit, so the removal is committed. */
-export function removeEmptied(ctx: Pick<OwnTree, "root" | "fs">, paths: string[]): void {
-  for (const path of paths) {
-    if ((isStepRule(path) || isMemoryFile(path)) && ctx.fs.readText(`${ctx.root}/${path}`) === "") ctx.fs.remove(`${ctx.root}/${path}`);
-  }
-  ctx.fs.removeEmptyDir(`${ctx.root}/${VIBER_DIR.slice(0, -1)}`);
 }
 
 /** What the finalizer cannot derive from the files it reads: the state of each task, the test verdict, the commits. */
@@ -1211,7 +1203,7 @@ function qaEvent(ctx: Ctx, word: string, value: string): void {
   if (word === "STOPPED") {
     // The user stopped it: whatever it reported is ignored, nothing is committed or posted, `qa.md`, unless one of `before`, is restored to HEAD.
     stopped(ctx, "qa");
-    if (!ctx.git.restore(ctx.root, writerPaths(ctx, "qa", files.paths))) note(ctx, "- qa | restore to HEAD failed, the files are left in the tree");
+    if (!ctx.git.restore(ctx.root, qaPaths(ctx, files.paths))) note(ctx, "- qa | restore to HEAD failed, the files are left in the tree");
   } else if (word === "WRITTEN") {
     // Of the run directory only the scenario file: another writer's work in flight never rides along.
     commitFiles(ctx, QA_LABEL, "docs(viber): qa scenarios", files, [LIST.qa], (path) => path === qa);

@@ -13,7 +13,7 @@ import type { Block } from "../../../../scripts/lib/build-call.ts";
 import type { Fs, Git, Runner } from "../../../full-implementor/scripts/lib/ports.ts";
 import type { Stage } from "./simple-stages.ts";
 
-/** The step in flight; `writers` the memory and rules writers and, once the rules writer returned, the check-writer on the checks reported as outdated, `checks` that check-writer after the last of them, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
+/** The step in flight; `writers` the place after the last coder step, saved there by an interruption or, with the memory and rules writers and the check-writer awaited, by an earlier version, `checks` the check-writer on the checks reported as outdated, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the check-writer's and extensions' files and the outcome, `end` once END was printed. */
 type Step = (typeof STEPS)[number];
 const STEPS = ["stage", "tests", "review", "fix", "writers", "checks", "extensions", "finalize", "commit", "end"] as const;
 
@@ -23,7 +23,7 @@ interface ChecksStep {
   red: boolean;
   /** Written by earlier versions only (the checks red before its work): no longer read or written, kept for a state saved then. */
   failing?: string[];
-  /** Its return that came while another writer was at work, judged after the last of them, a resume between included. Absent: none waits, or a state saved by an earlier version. */
+  /** Its return that came while a memory or rules writer of an earlier version was at work, judged after the last of them, a resume between included. Absent: none waits. */
   back?: { word: string; files: string };
   /** The files under .claude/checks/ and the rule files of checks its returns named. */
   files: string[];
@@ -39,7 +39,7 @@ export interface State {
   step: Step;
   /** The index of the stage in flight; the stage count once every stage is done. */
   stage: number;
-  /** The id awaited; a return of any other id changes nothing. Empty at `writers` and `extensions`, which await `waiting`. */
+  /** The id awaited; a return of any other id changes nothing. Empty at `extensions` and at `writers`, which await `waiting`. */
   open: string;
   /** The sequence number of the last id issued. */
   seq: number;
@@ -49,7 +49,7 @@ export interface State {
   justLost?: string[];
   /** The repo-relative paths that differed from HEAD at `start`: the user's own files. A resume drops those that no longer do; one from a stage commit alone takes what differs then. */
   before: string[];
-  /** HEAD at `start`: the review reads the change from it, the writers' change list too. */
+  /** HEAD at `start`: the review reads the change from it, the change list too. */
   base: string;
   /** True once the final test run returned `DONE`. */
   tested: boolean;
@@ -57,7 +57,7 @@ export interface State {
   review: { count: number; important: number; notNit?: undefined } | { count: number; notNit: number; important?: undefined } | "lost" | null;
   /** True once the fix of the findings returned `DONE`. */
   fixed: boolean;
-  /** The ids of the memory and rules writers awaited, of the check-writer beside them, or of the extensions of the step in flight, in any order. */
+  /** The ids of the extensions of the step in flight awaited, in any order; at `writers`, those of the writers an earlier version sent. */
   waiting: string[];
   /** The agents of `waiting` an interruption broke off, as their ids without the number: a resume sends these alone. Absent: none, or a state saved by an earlier version. */
   cut?: string[];
@@ -70,25 +70,16 @@ export interface State {
   /** The paths the extensions reported with `WRITTEN`, none of `before`: the commit after the finalizer takes those that differ from HEAD. */
   written: string[];
   /**
-   * The memory files and files under .claude/rules/viber/ that differed from HEAD on entering `writers`, none of `before`: a coder
-   * of this run changed them and no commit took them. Each is snapshotted at <store>/kept/<path> on that entry; a writer is measured and restored against it.
-   */
-  kept: string[];
-  /** The paths of `kept` absent from disk on entering `writers`: no snapshot, restored by removal. */
-  gone?: string[];
-  /**
-   * The entries of the session record and the lines of changed.md on entering `writers`: a writer's file is one a later entry or
-   * line names, so an earlier write of the path by a coder never makes a parallel edit of it the writer's. Absent before `writers`
-   * and in a state saved by an earlier version: every entry counts. Moved on by an interruption and a resume, `updated` then holding what came before.
+   * The entries of the session record and the lines of changed.md once the last coder step was over: a later entry or line is
+   * no coder's. Absent before and in a state saved by an earlier version. Moved on by an interruption and a resume, `updated`
+   * then holding what came before.
    */
   mark?: { record: number; changed: number };
-  /** The paths the memory and rules writers named in `FILES:` of an `UPDATED`, and the files of their kinds the record held at an interruption. Absent before the first one. */
+  /** The memory and rule files the record held since `mark` at an interruption, and the files a memory or rules writer of an earlier version named: in no commit of a repeated final test run. Absent: none. */
   updated?: string[];
-  /** The change list handed to the writers, `<status>\t<path>` lines, set on entering `writers`: empty when no writer was sent. */
+  /** The change list of the run handed to the finalizer, `<status>\t<path>` lines, taken once the last coder step was over. */
   listed: string[];
-  /** The overrun dispatches of each writer: a second overrun restores its files. */
-  overruns: { memory: number; rules: number };
-  /** The writers' and extensions' lines under END. */
+  /** The check-writer's and extensions' lines under END. */
   notes: string[];
   /** The paths of the commit awaited: that of the step in flight, a coder's or `commit`. Absent while none is awaited. */
   commit?: string[];
@@ -158,7 +149,7 @@ export interface State {
   tidy?: Tidy;
   /** The lines under END. */
   end: string[];
-  /** The repo-relative directory under .temp/viber/ keyed by the run, not the session: the copies the writers are judged against, which another session resumes with. Absent in a state saved by an earlier version: they lie in <dir>. */
+  /** The repo-relative directory under .temp/viber/ keyed by the run, not the session: the copy the check-writer is judged against, which another session resumes with. Absent in a state saved by an earlier version: they lie in <dir>. */
   store?: string;
   /** The time of `start`, ISO 8601. */
   started?: string;
@@ -183,10 +174,7 @@ export const freshState = (before: string[], base: string, started: string): Sta
   waiting: [],
   ext: 0,
   written: [],
-  kept: [],
-  gone: [],
   listed: [],
-  overruns: { memory: 0, rules: 0 },
   notes: [],
   committed: [],
   handed: [],
@@ -200,8 +188,8 @@ export function readState(text: string | null): State | null {
   try {
     const read: unknown = JSON.parse(text ?? "null");
     if (!isObject(read) || !STEPS.some((step) => step === read.step) || typeof read.base !== "string" || read.base === "" || typeof read.open !== "string") return null;
-    const whole = [read.stage, read.seq, read.tries].every((count) => Number.isInteger(count) && Number(count) >= 0) && isObject(read.overruns);
-    const lists = [read.before, read.waiting, read.written, read.kept, read.listed, read.notes, read.committed, read.handed, read.end];
+    const whole = [read.stage, read.seq, read.tries].every((count) => Number.isInteger(count) && Number(count) >= 0);
+    const lists = [read.before, read.waiting, read.written, read.listed, read.notes, read.committed, read.handed, read.end];
     return whole && lists.every(Array.isArray) ? (read as unknown as State) : null;
   } catch {
     return null;

@@ -6,9 +6,9 @@
 
 import { STOPPABLE } from "./step-subjects.ts";
 
-const WRITERS = ["memory", "rules", "qa", "checks"];
-/** Never stopped by name: the close needs its return, or it is no agent. */
-const KEPT = /^(finalize|commit)\./;
+const WRITERS = ["memory", "qa", "checks"];
+/** Never stopped by name: the close needs its return, it is no agent, or it is a rules writer an earlier version sent. */
+const KEPT = /^(finalize|commit|rules)\./;
 /** The names in the user's words, `all writers` as the writers it stands for. */
 const namesIn = (words: string): string[] =>
   words

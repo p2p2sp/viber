@@ -5,8 +5,8 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 ## Tasks
 
 - T1 - Builds create no new checks and keep no findings registry: done 1080217
-- T2 - Full builds no longer save memory and rules: done
-- T3 - Simple builds no longer save memory and rules: todo
+- T2 - Full builds no longer save memory and rules: done 16f52b2
+- T3 - Simple builds no longer save memory and rules: done
 - T4 - Let /viber:rules create checks whatever build.checks says: todo
 - T5 - Bring viber.yml to schema 8 with build.memory: todo
 - T6 - Remove the findings registry of users in /viber:setup: todo
@@ -33,6 +33,15 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | what the return of an old memory or rules writer does, a stop or a loss included | every word is ignored: no note, no problem, no second dispatch, its files stay in the tree
 - decision | an old state awaiting the rules writer has no check-writer sent yet | it is sent once the QA writer is back, in the step `checks`, not beside it
 - decision | README, diagram, SKILL.md, CLAUDE.checks.md and other descriptions still name the memory and rules writers | left to T3, whose Files and DoD.8 name them and under which they stay true of the Simple flow until then
+- review | sent | a ## Contracts section
+
+### T3
+
+- decision | what the return of an old memory or rules writer does | as in the Full flow: every word alike, a loss or a stop included, no note, no second dispatch, its files stay in the tree and END names them
+- decision | an old state whose closing commit was asked for with files of those writers | the commit asked for again, or made by another session, leaves them out, unless an extension reported them or the move of the finished changes corrected them
+- decision | `stop rules` while an old state awaits `rules.<n>` | it stops nothing: `KEPT` in stop.ts holds the prefix
+- decision | build-growth.ts holds nothing on growth any more | kept under its name with `qaPaths` alone, as Files names it to change and not to delete
+- decision | viber/agents/memory-writer.md and its lines in full-implementor/CLAUDE.md describe a writer no build sends now, the subject `MEMORY` too | left to T9, whose Files name that agent and step-subjects.ts; the comments of the viber.yml template (R57.3) to T5
 - review | sent | a ## Contracts section
 
 ### Close

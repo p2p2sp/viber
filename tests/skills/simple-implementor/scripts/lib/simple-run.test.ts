@@ -109,8 +109,7 @@ describe("runSimple, the pull request hint at the end", () => {
     call("stage1.1", "DONE", "src/a.ts");
     call("tests.2", "DONE");
     git.dirtyPaths.push("src/a.ts");
-    call("review.3", "FOUND", "0 0");
-    const end = toEnd(call, call("memory.4", "NONE").stdout).trimEnd().split("\n");
+    const end = toEnd(call, call("review.3", "FOUND", "0 0").stdout).trimEnd().split("\n");
     assert.ok(end.some((line) => line.startsWith("Left uncommitted")));
     assert.deepEqual(end.slice(-2), [SENTENCE("feature/12-thing"), "/viber:pr-create"]);
   });
@@ -390,9 +389,6 @@ describe("runSimple", () => {
         "pending | Final test run",
         "pending | Code review",
         "pending | Fix review findings",
-        // Changed on purpose: the writers' entries are listed from the start.
-        "pending | Update project memory",
-        "pending | Update project rules",
         // Changed on purpose: one entry for the finalizer and the commit after it, as in the build.
         "pending | Finalize",
         "",
@@ -516,8 +512,6 @@ describe("runSimple", () => {
       [
         "TASKS",
         "completed | Fix review findings",
-        "completed | Update project memory",
-        "completed | Update project rules",
         "in_progress | Finalize",
         "",
         "DISPATCH: viber:finalizer | id: finalize.6",
@@ -653,7 +647,7 @@ describe("runSimple", () => {
     assert.match(call("tests.4", "STOPPED").stdout, /SKILL: code-review \| id: review\.5\n/);
   });
 
-  it("fix STOPPED: no second try, what it left is committed, the writers follow, the note stands under ## Notes, END says the findings were not fixed, the run closes in full", () => {
+  it("fix STOPPED: no second try, what it left is committed, the next step follows, the note stands under ## Notes, END says the findings were not fixed, the run closes in full", () => {
     const { fs, git, call } = run();
     fs.writeText(PLAN, "Facts.\n\n## Phases\n\n### P1 - One\n\n## 1. First\n");
     call("start", "r1");
@@ -666,9 +660,9 @@ describe("runSimple", () => {
     made(git, ["src/f.ts"], "4444444ddd");
     git.changesText = "A\tsrc/f.ts";
     const next = call("commit.5", "DONE").stdout;
-    assert.match(next, /DISPATCH: viber:memory-writer \| id: memory\.6\n/);
+    assert.match(next, /DISPATCH: viber:finalizer \| id: finalize\.6\n/);
     assert.doesNotMatch(next, /simple-coder/);
-    const end = toEnd(call, call("memory.6", "NONE").stdout);
+    const end = toEnd(call, next);
     const outcome = fs.readText(`${ROOT}/${OUTCOME}`) ?? "";
     assert.match(outcome, /## Notes\n\n- fix \| stopped by the user\n/);
     assert.doesNotMatch(outcome, /## Unfinished/);
@@ -679,7 +673,7 @@ describe("runSimple", () => {
     assert.match(end, /The fix of the findings is committed: 4444444\./);
   });
 
-  it("fix STOPPED with nothing left in the tree: the writers at once", () => {
+  it("fix STOPPED with nothing left in the tree: the next step at once", () => {
     const { call } = run();
     call("start", "r1");
     call("stage1.1", "DONE");
@@ -726,7 +720,6 @@ describe("runSimple", () => {
   // Changed on purpose: every coder step is committed on its own, before the next step.
   it("each stage is committed before the next: the run's files (reported, recorded by the hook, named by the plan), none changed before the run; a path a commit did not take rides along", () => {
     const { fs, git, call } = run();
-    fs.writeText(`${ROOT}/.claude/viber.yml`, "build:\n  rules: false\n");
     call("start", "r1");
     git.dirtyPaths.push("src/a.ts", "my file.ts", "stray.log", "src/gen.ts", "a.ts");
     hook(fs, "src/gen.ts");
@@ -744,9 +737,8 @@ describe("runSimple", () => {
     made(git, ["src/b.ts"], "2222222bbbb");
     assert.match(call("commit.6", "DONE").stdout, /^TASKS\ncompleted \| Final test run\nin_progress \| Code review\n\nSKILL: code-review \| id: review\.7\n/);
     git.changesText = "A\tsrc/a.ts\nA\tsrc/b.ts";
-    assert.match(call("review.7", "FOUND", "0 0").stdout, /DISPATCH: viber:memory-writer \| id: memory\.8\n/);
     assert.equal(
-      toEnd(call, call("memory.8", "NONE").stdout),
+      toEnd(call, call("review.7", "FOUND", "0 0").stdout),
       [
         "END",
         "Stages done: 2 of 2.",
@@ -754,7 +746,6 @@ describe("runSimple", () => {
         "The final test run is done: the test files the change touched ran and what the change broke was fixed.",
         `Review findings: 0, important: 0. Review file: ${REVIEW}`,
         "No finding needed a fix.",
-        "- memory | nothing to update",
         "Stage 1 is committed: 1111111.",
         "Stage 2 is not committed.",
         "The fixes of the final test run are committed: 2222222.",
@@ -1139,15 +1130,15 @@ describe("runSimple, what the run leaves unresolved", () => {
     assert.ok(end.includes("\nThe important findings were fixed, bar those the outcome notes as not fixed, and the final test run ran once more.\n"));
   });
 
-  it("a fix returning no DONE twice: every important finding and its reason are left, the writers follow, the phase is built", () => {
+  it("a fix returning no DONE twice: every important finding and its reason are left, the next step follows, the phase is built", () => {
     const { fs, git, call } = atReview();
     call("review.3", "FOUND", "4 2");
     fs.writeText(`${DIR}/blocked/fix.md`, "b.test.ts fails\n");
     call("fix.4", "BLOCKED");
     git.changesText = "A\tsrc/a.ts";
     const out = call("fix.5", "BLOCKED").stdout;
-    assert.match(out, /DISPATCH: viber:memory-writer \| id: memory\.6\n/);
-    const end = toEnd(call, call("memory.6", "NONE").stdout);
+    assert.match(out, /DISPATCH: viber:finalizer \| id: finalize\.6\n/);
+    const end = toEnd(call, out);
     const { outcome, phases } = texts(fs);
     assert.ok(outcome.includes(`${KEPT}- code review | not fixed, the coder returned BLOCKED:\n  - important | src/a.ts:3`));
     assert.ok(outcome.includes("- tests | The fix of the findings did not finish after a second try.\n  b.test.ts fails\n"));
@@ -1179,7 +1170,7 @@ describe("runSimple, what the run leaves unresolved", () => {
     assert.equal(texts(fs).phases, built());
   });
 
-  it("a review the user stopped: nothing of its file is read, the writers follow, the stop is left", () => {
+  it("a review the user stopped: nothing of its file is read, the next step follows, the stop is left", () => {
     const { fs, call } = atReview();
     const out = call("review.3", "STOPPED").stdout;
     assert.match(out, /DISPATCH: viber:finalizer /);
@@ -1391,8 +1382,7 @@ describe("runSimple, a coder's changes to checks", () => {
     git.dirtyPaths = [EDITED];
     call("commit.2", "DONE");
     call("tests.3", "DONE");
-    call("review.4", "FOUND");
-    const end = toEnd(call, call("memory.5", "NONE").stdout);
+    const end = toEnd(call, call("review.4", "FOUND").stdout);
     assert.ok(end.includes(`Changes of a coder to checks git could not restore: ${EDITED}.\n`));
     assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(`- checks | git could not restore it to HEAD, the change is left in the tree | ${EDITED}\n`));
   });
@@ -1467,110 +1457,6 @@ describe("runSimple, a check reported as outdated", () => {
   });
 });
 
-describe("runSimple, a writer the user stopped", () => {
-  const ONLY = "docs/specs/2026/2026-11-28-15-04-05_only/P1/outcome.md";
-  const RULE = ".claude/rules/viber/src.md";
-  const RULE_TEXT = '---\npaths:\n  - "src/**"\n---\n\n# Src\n';
-
-  /** A one-stage run with `docs/CLAUDE.md` the user's own file, brought to the writers step: the memory writer is memory.5, the rules writer rules.6. A restore drops the paths from the dirty ones, as git does. */
-  function atWriters(plan = "Facts.\n\n## Phases\n\n### P1 - One\n\n## 1. Only\n") {
-    const fs = fakeFs({ [PLAN]: plan, [`${ROOT}/${RULE}`]: RULE_TEXT, [`${ROOT}/docs/CLAUDE.md`]: "user" });
-    const git = fakeGit(["docs/CLAUDE.md"], { [RULE]: RULE_TEXT.length });
-    git.restore = (_root, paths) => {
-      git.restores.push(paths);
-      git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.includes(path));
-      return true;
-    };
-    const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [RULE] }, now: NOW });
-    const record = `${ROOT}/.temp/viber/records/r1`;
-    /** An agent of the run writes the file: the hook records it. The user's edit is the same with `recorded` false. */
-    const write = (path: string, text: string, recorded = true) => {
-      fs.writeText(`${ROOT}/${path}`, text);
-      if (!git.dirtyPaths.includes(path)) git.dirtyPaths.push(path);
-      // Changed on purpose: the writers' steps take only the files an agent of the run wrote, so a writer's write is recorded as the hook does.
-      if (recorded) fs.writeText(record, `${fs.readText(record) ?? ""}${ROOT}/${path}\n`);
-    };
-    call("start", "r1");
-    write("src/a.ts", "a");
-    call("stage1.1", "DONE", "src/a.ts");
-    git.dirtyPaths = git.dirtyPaths.filter((path) => path !== "src/a.ts");
-    git.head = () => "1111111aaaa";
-    git.changesText = "A\tsrc/a.ts\n";
-    call("commit.2", "DONE");
-    call("tests.3", "DONE");
-    const out = call("review.4", "FOUND", "1 0").stdout;
-    assert.match(out, /id: memory\.5\n[^]*id: rules\.6\n/);
-    return { fs, git, call, write };
-  }
-
-  it("a stopped memory writer: its files back to HEAD, the user's file left, none in the writers' commit, the note under ## Notes, the rules writer still awaited, the run closes in full", () => {
-    const { fs, git, call, write } = atWriters();
-    write("src/CLAUDE.md", "m");
-    write("docs/CLAUDE.md", "user, edited", false);
-    assert.equal(call("memory.5", "STOPPED", "src/CLAUDE.md").stdout, "TASKS\ncompleted | Update project memory\n\nWAIT\n");
-    assert.deepEqual(git.restores, [["src/CLAUDE.md"]]);
-    assert.ok(git.dirtyPaths.includes("docs/CLAUDE.md"));
-    assert.equal(fs.readText(`${ROOT}/docs/CLAUDE.md`), "user, edited");
-    const sent = call("rules.6", "NONE").stdout;
-    assert.match(sent, /DISPATCH: viber:finalizer \| id: finalize\.7\n/);
-    assert.match(fs.readText(`${ROOT}/${ONLY}`) ?? "", /## Notes\n\n- memory \| stopped by the user\n/);
-    assert.doesNotMatch(fs.readText(`${ROOT}/${ONLY}`) ?? "", /## Unfinished/);
-    // Nothing of the writer is left to commit: the outcome alone.
-    assert.equal(call("finalize.7", "DONE").stdout, `SKILL: viber:commit | id: commit.8\n${ONLY}\n`);
-    const end = toEnd(call, `SKILL: viber:commit | id: commit.8\n`);
-    assert.match(end, /\n- memory \| stopped by the user\n/);
-    // Changed on purpose: a stopped writer is recorded in the supplementary phase, on which END ends.
-    assert.ok(end.trimEnd().endsWith(`${LEFT_LINE}\n/viber:intent ${ONLY}`));
-    // Changed on purpose: the phase is marked in the change's phases.md.
-    assert.match(fs.readText(`${ROOT}/${ONLY.replace("P1/outcome.md", "phases.md")}`) ?? "", /### P1 - One \(built\)/);
-  });
-
-  it("a stopped rules writer: its files back to HEAD, the memory writer's file kept and committed, the note under ## Notes", () => {
-    const { fs, git, call, write } = atWriters();
-    write("src/CLAUDE.md", "m");
-    write(RULE, `${RULE_TEXT}more\n`);
-    call("memory.5", "UPDATED", "src/CLAUDE.md");
-    const sent = call("rules.6", "STOPPED", RULE).stdout;
-    assert.deepEqual(git.restores, [[RULE]]);
-    assert.match(sent, /DISPATCH: viber:finalizer \| id: finalize\.7\n/);
-    assert.match(fs.readText(`${ROOT}/${ONLY}`) ?? "", /## Notes\n\n- rules \| stopped by the user\n/);
-    assert.equal(call("finalize.7", "DONE").stdout, `SKILL: viber:commit | id: commit.8\nsrc/CLAUDE.md ${ONLY}\n`);
-    assert.match(toEnd(call, "id: commit.8\n"), /\n- memory \| updated \| src\/CLAUDE\.md\n- rules \| stopped by the user\n/);
-  });
-
-  it("a stopped writer with extensions: they follow once the other writer returned", () => {
-    const { fs, call, write } = atWriters();
-    fs.writeText(`${ROOT}/.claude/viber.yml`, "build:\n  extensions:\n    ext-a:\n");
-    fs.writeText(`${ROOT}/.claude/agents/ext-a.md`, "agent");
-    write("src/CLAUDE.md", "m");
-    assert.equal(call("rules.6", "STOPPED").stdout, "TASKS\ncompleted | Update project rules\n\nWAIT\n");
-    assert.match(call("memory.5", "UPDATED", "src/CLAUDE.md").stdout, /DISPATCH: ext-a \| id: ext\.ext-a\.7\n/);
-    assert.match(fs.readText(`${ROOT}/${ONLY}`) ?? "", /## Notes\n\n- rules \| stopped by the user\n/);
-  });
-
-  it("a stopped memory writer puts a coder's node back to its state before the writers, not to HEAD", () => {
-    const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n" });
-    const git = fakeGit(["docs/CLAUDE.md"]);
-    const call = (...args: string[]) => runSimple([PLAN, "s1", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
-    call("start", "r1");
-    fs.writeText(`${ROOT}/lib/CLAUDE.md`, "coder");
-    git.dirtyPaths.push("lib/CLAUDE.md");
-    // HEAD does not move: the coder's node is still dirty on entering the writers step.
-    call("stage1.1", "DONE", "lib/CLAUDE.md");
-    call("commit.2", "DONE");
-    call("tests.3", "DONE");
-    call("commit.4", "DONE");
-    git.changesText = "A\tlib/CLAUDE.md\n";
-    assert.match(call("review.5", "FOUND", "1 0").stdout, /id: memory\.6\n/);
-    fs.writeText(`${ROOT}/lib/CLAUDE.md`, "coder and writer");
-    // Changed on purpose: only a write after entering the writers step makes a node the writer's, so the hook records the writer's write.
-    fs.writeText(`${ROOT}/.temp/viber/records/r1`, `${fs.readText(`${ROOT}/.temp/viber/records/r1`) ?? ""}${ROOT}/lib/CLAUDE.md\n`);
-    call("memory.6", "STOPPED", "lib/CLAUDE.md");
-    assert.equal(fs.readText(`${ROOT}/lib/CLAUDE.md`), "coder");
-    assert.deepEqual(git.restores, []);
-  });
-});
-
 describe("runSimple, the work directory of the run", () => {
   const STATE = `${ROOT}/${WORK}/state.json`;
   const COPY = `${ROOT}/${WORK}/plan.md`;
@@ -1630,7 +1516,7 @@ describe("runSimple, the work directory of the run", () => {
     call("stage2.3", "DONE");
     call("tests.4", "DONE");
     const out = call("review.5", "FOUND", "0 0").stdout;
-    const end = toEnd(call, /id: memory/.test(out) ? call("memory.6", "NONE").stdout : out);
+    const end = toEnd(call, out);
     assert.match(end, /^END\n/);
     assert.ok(!end.includes(`${WORK}/`));
   });
@@ -2078,7 +1964,7 @@ describe("runSimple, a run resumed from its work directory", () => {
     again("tests.5", "DONE");
     git.dirtyPaths.push(OUTCOME);
     const out = again("review.6", "FOUND", "0 0").stdout;
-    const end = toEnd(again, /id: memory/.test(out) ? again("memory.7", "NONE").stdout : out);
+    const end = toEnd(again, out);
     assert.match(end, /^END\nStages done: 2 of 2\.\n/);
     assert.equal(fs.exists(`${ROOT}/${COPY}`), false);
   });
@@ -2137,7 +2023,11 @@ describe("runSimple, a run resumed at a final step", () => {
       return call("start", `r${session}`);
     };
     /** Runs up to the dispatch of `step`: the stage and, before `finalize`, the fix commit a file each. */
-    const upTo = (step: "tests" | "review" | "fix" | "memory" | "finalize"): string => {
+    const upTo = (step: "tests" | "review" | "fix" | "ext.help" | "finalize"): string => {
+      if (step === "ext.help") {
+        fs.writeText(YAML_PATH, "build:\n  extensions:\n    help:\n");
+        fs.writeText(`${ROOT}/.claude/agents/help.md`, "agent");
+      }
       call("start", "r1");
       record("src/a.ts", "a");
       let out = back("stage1", "DONE");
@@ -2148,8 +2038,7 @@ describe("runSimple, a run resumed at a final step", () => {
       out = back("review", "FOUND", "2 1");
       if (step === "fix") return out;
       record("src/a.ts", "fixed");
-      out = back("fix", "DONE");
-      return step === "memory" ? out : back("memory", "NONE");
+      return back("fix", "DONE");
     };
     return { fs, git, made, call, commit, back, write, record, interrupt, start, upTo };
   }
@@ -2157,7 +2046,7 @@ describe("runSimple, a run resumed at a final step", () => {
   const sent = (out: string): string[] => [...out.matchAll(/^(?:DISPATCH|SKILL): .* \| id: (\S+)\.\d+$/gm)].map(([, name]) => name);
   const half = (out: string): string[] => (/^half-done: (.*)$/m.exec(out)?.[1] ?? "").split(", ").filter((path) => path !== "").sort();
 
-  for (const step of ["tests", "review", "fix", "memory", "finalize"] as const)
+  for (const step of ["tests", "review", "fix", "ext.help", "finalize"] as const)
     for (const how of ["stopped", "left by a session that died"])
       it(`${how} at ${step}: that step alone is sent, none before it`, () => {
         const { upTo, interrupt, start } = final();
@@ -2190,7 +2079,7 @@ describe("runSimple, a run resumed at a final step", () => {
       interrupt();
       start();
       assert.deepEqual(sent(back(step, "BLOCKED")), [step]);
-      assert.deepEqual(sent(back(step, "BLOCKED")), [step === "tests" ? "review" : "memory"]);
+      assert.deepEqual(sent(back(step, "BLOCKED")), [step === "tests" ? "review" : "finalize"]);
     });
   }
 
@@ -2227,7 +2116,7 @@ describe("runSimple, a run resumed at a final step", () => {
     ["an uncommitted edit", ({ write }) => write("src/a.ts", "edited")],
     ["a further edit of a file that differed then", ({ write }) => write("mine.ts", "u2")],
   ] as Array<[string, (run: Final) => void]>)
-    for (const step of ["review", "memory", "finalize"] as const)
+    for (const step of ["review", "ext.help", "finalize"] as const)
       it(`${name} after the last test run, interrupted at ${step}: the final test run is sent once, then that step`, () => {
         const run = final();
         run.upTo(step);
@@ -2259,7 +2148,7 @@ describe("runSimple, a run resumed at a final step", () => {
     upTo("fix");
     record("src/a.ts", "broken");
     back("fix", "BLOCKED");
-    assert.deepEqual(sent(back("fix", "BLOCKED")), ["memory"]);
+    assert.deepEqual(sent(back("fix", "BLOCKED")), ["finalize"]);
     interrupt();
     assert.deepEqual(sent(start()), ["tests"]);
   });
@@ -2273,9 +2162,9 @@ describe("runSimple, a run resumed at a final step", () => {
     assert.deepEqual(sent(start()), ["review"]);
   });
 
-  it("the repeated final test run, interrupted too, commits its repair and none of the files of the writers", () => {
+  it("the repeated final test run, interrupted too, commits its repair and none of the files of the extension", () => {
     const { upTo, record, write, back, interrupt, start, made } = final();
-    upTo("memory");
+    upTo("ext.help");
     record("src/CLAUDE.md", "m");
     interrupt();
     write("src/b.ts", "edited");
@@ -2285,16 +2174,16 @@ describe("runSimple, a run resumed at a final step", () => {
     const again = start();
     assert.deepEqual([sent(again), half(again)], [["tests"], ["src/a.ts"]]);
     const out = back("tests", "DONE");
-    assert.deepEqual(sent(out), ["memory"]);
+    assert.deepEqual(sent(out), ["ext.help"]);
     assert.deepEqual(made.at(-1)?.filter((path) => path.startsWith("src/")), ["src/a.ts"]);
-    back("memory", "UPDATED", "src/CLAUDE.md");
+    back("ext.help", "WRITTEN", "src/CLAUDE.md");
     back("finalize", "DONE");
     assert.ok(made.at(-1)?.includes("src/CLAUDE.md"));
   });
 
   it("a session that died while the repeated final test run was committed: the run goes on at the interrupted step and its files stay its own", () => {
     const { upTo, record, write, back, call, commit, interrupt, start, made } = final();
-    upTo("memory");
+    upTo("ext.help");
     record("src/CLAUDE.md", "m");
     interrupt();
     write("src/b.ts", "edited");
@@ -2302,8 +2191,8 @@ describe("runSimple, a run resumed at a final step", () => {
     record("src/a.ts", "repaired");
     const asked = call(id, "DONE").trim().split("\n").at(-1) ?? "";
     commit(...asked.split(" "));
-    assert.deepEqual(sent(start()), ["memory"]);
-    back("memory", "NONE");
+    assert.deepEqual(sent(start()), ["ext.help"]);
+    back("ext.help", "WRITTEN", "src/CLAUDE.md");
     back("finalize", "DONE");
     assert.ok(made.at(-1)?.includes("src/CLAUDE.md"));
   });
@@ -2324,18 +2213,17 @@ describe("runSimple, a run resumed at a final step", () => {
 
   it("the start lists the steps completed before the interruption as completed, a repeated final test run in progress", () => {
     const list = (step: "review" | "finalize", edited: boolean): string[] => {
-      const { fs, upTo, interrupt, write, start } = final();
-      fs.writeText(YAML_PATH, "build:\n  rules: false\n");
+      const { upTo, interrupt, write, start } = final();
       upTo(step);
       interrupt();
       if (edited) write("src/a.ts", "edited");
       return start().split("\n\n")[0].split("\n").slice(1).map((line) => line.split(" | ")[0]);
     };
     const [done, now, todo] = ["completed", "in_progress", "pending"];
-    // The stage, the final test run, the review, the fix, the memory writer, the finalizer.
-    assert.deepEqual(list("review", false), [done, done, now, todo, todo, todo]);
-    assert.deepEqual(list("finalize", false), [done, done, done, done, done, now]);
-    assert.deepEqual(list("finalize", true), [done, now, done, done, done, todo]);
+    // The stage, the final test run, the review, the fix, the finalizer.
+    assert.deepEqual(list("review", false), [done, done, now, todo, todo]);
+    assert.deepEqual(list("finalize", false), [done, done, done, done, now]);
+    assert.deepEqual(list("finalize", true), [done, now, done, done, todo]);
   });
 });
 
