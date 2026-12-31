@@ -47,7 +47,7 @@ export interface State {
   tries: number;
   /** The agents whose last return was `LOST`, as their ids without the number: a second one in a row interrupts the run. Absent or empty: none, or a state saved by an earlier version. */
   justLost?: string[];
-  /** The repo-relative paths that differed from HEAD at `start`: the user's own files. */
+  /** The repo-relative paths that differed from HEAD at `start`: the user's own files. A resume drops those that no longer do; one from a stage commit alone takes what differs then. */
   before: string[];
   /** HEAD at `start`: the review reads the change from it, the writers' change list too. */
   base: string;
@@ -98,7 +98,7 @@ export interface State {
   phases?: string | null;
   /** The repo-relative intent.md of the run, in its phase directory: committed with the outcome. Absent with none. */
   understanding?: string;
-  /** The repo-relative mockup of the change, `<change>/prototype.html`: committed with the outcome. Absent with none. */
+  /** The repo-relative mockup of the change, `<change>/prototype.html`: committed with the first stage, a later change of it with the next commit. Absent with none. */
   mockup?: string;
   /** The repo-relative path of the outcome, set when it is written: before the first extension sent, else on entering `finalize`. */
   outcome?: string;
@@ -112,6 +112,12 @@ export interface State {
   settled?: true;
   /** The paths of the last commit of a coder step that still differed from HEAD on its return: the next commit takes them, or that of an interruption. Absent: no such commit returned, or a state saved by an earlier version. */
   untaken?: string[];
+  /** The files an interrupted coder of the step in flight left differing from HEAD, taken when the run is interrupted and on its resume: each coder of that step is told them, its commit takes them. Dropped once the step is closed. Absent: none, or a state saved by an earlier version. */
+  half?: string[];
+  /** The lines of changed.md, for a resume that finds nothing under .temp/. Absent in a state saved by an earlier version: `handed` stands in. */
+  changed?: string[];
+  /** The lines deviations.md held on each return of a coder, once each, for a resume as `changed`. Absent: none, or a state saved by an earlier version. */
+  deviations?: string[];
   /** Set by earlier versions only, still read for a run they were closing: the lines of a stage, the final test run or the fix that did not finish, what did not, then its reason. They head END and the outcome's `## Unfinished`. */
   failed?: string[];
   /** The lines of a final test run that did not finish, what did not, then its reason: a `test` problem of the supplementary phase. A fix that returns `DONE` drops them, it ran the tests again. */
@@ -144,7 +150,7 @@ export interface State {
   started?: string;
   /** The times of the stages, by their index: `started` when its first coder was sent, `ended` once the stage was closed, its second try and its commit included, both ISO 8601. Absent: a state saved by an earlier version. */
   times?: { started: string; ended?: string }[];
-  /** The session id keying the record of written files (`${CLAUDE_SESSION_ID}`). Absent in a state of an older version: no record. */
+  /** The session id keying the record of written files (`${CLAUDE_SESSION_ID}`), that of the last start or resume. Absent in a state of an older version: no record. */
   record?: string;
 }
 
@@ -172,6 +178,9 @@ export const freshState = (before: string[], base: string, started: string): Sta
   handed: [],
   end: [],
 });
+
+/** The copy of the plan of a resumed run: its calls name the one in the work directory, which the closing commit removes. */
+export const planCopyOf = (dir: string): string => `${dir}/plan.md`;
 
 const pointerOf = (dir: string): string => `${dir}/work.md`;
 

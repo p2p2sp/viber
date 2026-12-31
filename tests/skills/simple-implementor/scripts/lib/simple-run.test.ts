@@ -3,7 +3,8 @@
  * lost agents, the interruption of a run, stale ids, the changed
  * file, the deviations, the review's numbers, the commit after each coder step,
  * the restore of the checks a coder changed, the checks a coder reports as outdated
- * what END names as left uncommitted, and the work directory the run keeps its state in.
+ * what END names as left uncommitted, the work directory the run keeps its state in, and the
+ * resume of an interrupted run from it.
  */
 
 import assert from "node:assert/strict";
@@ -1867,6 +1868,182 @@ describe("runSimple, an interrupted run", () => {
     assert.match(toEnd(call, call("review.4", "FOUND", "0 0").stdout), /^END\nStages done: 2 of 2\.\n/);
     assert.match(fs.readText(`${ROOT}/${PHASES}`) ?? "", /### P1 - One \(built\)/);
     assert.equal(fs.exists(`${ROOT}/${WORK}`), false);
+  });
+});
+
+describe("runSimple, a run resumed from its work directory", () => {
+  const COPY = `${WORK}/plan.md`;
+  const DIR2 = `${ROOT}/.temp/viber/s2/simple`;
+
+  /** The calls of another session with the path of the resume command, on the files and git given. */
+  const session2 = (fs: FakeFs, git: FakeGit) => (...args: string[]) => runSimple([COPY, "s2", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
+
+  /** The commit skill made a commit of the paths: they no longer differ from HEAD. */
+  function made(git: FakeGit, sha: string, paths: string): void {
+    git.head = () => sha;
+    git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.split(" ").includes(path));
+  }
+
+  /** A run whose first stage changed src/a.ts, its commit asked for as commit.2; `plan` its plan. */
+  function committing(plan: string) {
+    const ran = run();
+    ran.fs.writeText(PLAN, plan);
+    ran.fs.writeText(`${ROOT}/m.html`, "<p>");
+    ran.call("start", "r1");
+    ran.git.dirtyPaths.push("src/a.ts");
+    return ran;
+  }
+
+  const TWO = "## 1. First\n\n## 2. Second\nFiles: src/plan.ts\n";
+
+  /** That run with its first stage committed, awaiting stage2.3. */
+  function second(plan = TWO) {
+    const ran = committing(plan);
+    ran.call("stage1.1", "DONE", "src/a.ts");
+    made(ran.git, "1111111aaaa", "src/a.ts");
+    assert.match(ran.call("commit.2", "DONE").stdout, /id: stage2\.3\n/);
+    return { ...ran, again: session2(ran.fs, ran.git) };
+  }
+
+  /** The checkout of the first stage's commit on another computer: the files that commit holds, nothing else. */
+  function clone(plan = TWO) {
+    const { fs, git, call } = committing(plan);
+    git.dirtyPaths.push(...(plan.includes("Mockup:") ? [PROTO] : []));
+    const paths = call("stage1.1", "DONE", "src/a.ts").stdout.trim().split("\n").at(-1) ?? "";
+    const held = Object.fromEntries(paths.split(" ").flatMap((path) => (fs.exists(`${ROOT}/${path}`) ? [[`${ROOT}/${path}`, fs.readText(`${ROOT}/${path}`) ?? ""]] : [])));
+    const there = { fs: fakeFs(held), git: fakeGit() };
+    there.git.head = () => "1111111aaaa";
+    return { ...there, paths, again: session2(there.fs, there.git) };
+  }
+
+  it("goes on in another session at the uncompleted stage, the completed one neither sent nor committed again", () => {
+    const { call, git, again } = second();
+    call("stop", "");
+    call("stage2.3", "STOPPED");
+    const out = again("start", "r2").stdout;
+    assert.match(out, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n/);
+    assert.deepEqual(out.match(/(?:DISPATCH|SKILL): .*/g), ["DISPATCH: viber:simple-coder | id: stage2.4"]);
+    git.dirtyPaths.push("src/b.ts");
+    assert.equal(again("stage2.4", "DONE", "src/b.ts").stdout, `SKILL: viber:commit | id: commit.5\nsrc/b.ts ${WORK_FILES}\n`);
+  });
+
+  it("goes on from the files of a stage commit alone: that stage is completed, the later coders are told its files", () => {
+    const { fs, again } = clone();
+    const out = again("start", "r2").stdout;
+    assert.deepEqual(out.match(/(?:DISPATCH|SKILL): .*/g), ["DISPATCH: viber:simple-coder | id: stage2.3"]);
+    assert.ok(out.includes(`\nchanged: ${DIR2}/changed.md\n`));
+    assert.deepEqual(fs.readText(`${DIR2}/changed.md`)?.split("\n").filter((line) => line !== ""), ["src/a.ts"]);
+    assert.match(again("stage2.3", "DONE").stdout, /id: tests\.4\n/);
+    assert.match(fs.readText(`${DIR2}/changed.md`) ?? "", /^src\/a\.ts$/m);
+  });
+
+  it("the commit of the first stage takes the mockup, so a resume from its files hands on one that exists", () => {
+    const { fs, paths, again } = clone(`Mockup: m.html\n\n${TWO}`);
+    assert.ok(paths.split(" ").includes(PROTO));
+    assert.ok(again("start", "r2").stdout.includes(`\nmockup: ${ROOT}/${PROTO}\n`));
+    assert.equal(fs.readText(`${ROOT}/${PROTO}`), "<p>");
+  });
+
+  it("on another computer a file changed there is the user's, one changed only where the run began is not", () => {
+    const { git, again } = clone();
+    git.dirtyPaths.push("theirs.ts");
+    assert.doesNotMatch(again("start", "r2").stdout, /half-done:/);
+    git.dirtyPaths.push("mine.ts");
+    assert.equal(again("stage2.3", "DONE", "theirs.ts, mine.ts").stdout, `SKILL: viber:commit | id: commit.4\nmine.ts ${WORK_FILES}\n`);
+  });
+
+  it("the coder of the uncompleted stage is told the files the interrupted one left, reported, recorded or planned, on its second try too, the next step is not", () => {
+    const { fs, git, call, again } = second();
+    git.dirtyPaths.push("src/said.ts", "src/hooked.ts", "src/plan.ts", "notes.txt");
+    hook(fs, "src/hooked.ts", "mine.ts", "src/clean.ts");
+    call("stop", "T2");
+    call("stage2.3", "STOPPED", "src/said.ts");
+    // Changed by the user once the run was interrupted: no coder left it.
+    git.dirtyPaths.push("src/a.ts");
+    const half = (out: string): string[] => (/^half-done: (.*)$/m.exec(out)?.[1] ?? "").split(", ").filter((path) => path !== "").sort();
+    const left = ["src/hooked.ts", "src/plan.ts", "src/said.ts"];
+    const out = again("start", "r2").stdout;
+    assert.deepEqual(half(out), left);
+    assert.match(fs.readText(`${DIR2}/prompts/stage2.4.md`) ?? "", /^## Half-done files$/m);
+    assert.deepEqual(half(again("stage2.4", "BLOCKED").stdout), left);
+    again("stage2.5", "DONE");
+    assert.doesNotMatch(again("commit.6", "DONE").stdout, /half-done:/);
+  });
+
+  it("with no file left there is neither a half-done line nor its instruction", () => {
+    const { fs, call, again } = second();
+    call("stop", "");
+    call("stage2.3", "STOPPED");
+    const out = again("start", "r2").stdout;
+    assert.match(out, /id: stage2\.4\n/);
+    assert.doesNotMatch(out, /half-done:/);
+    assert.doesNotMatch(fs.readText(`${DIR2}/prompts/stage2.4.md`) ?? "?", /half-done/i);
+  });
+
+  it("a session that died with no END: the files its record holds are told, over a second death too", () => {
+    const { fs, git, again } = second();
+    git.dirtyPaths.push("src/hooked.ts");
+    hook(fs, "src/hooked.ts");
+    assert.match(again("start", "r2").stdout, /^half-done: src\/hooked\.ts$/m);
+    assert.match(again("start", "r3").stdout, /^half-done: src\/hooked\.ts$/m);
+  });
+
+  it("a session that died with no END, resumed where another run left its files: nothing of that run is taken over", () => {
+    const { fs, again } = second();
+    fs.writeText(`${DIR2}/work.md`, "docs/specs/2026/2026-11-01-10-00-00_other/P1/work\n");
+    fs.writeText(`${DIR2}/deviations.md`, "OTHER RUN: used Redis instead of Postgres\n");
+    fs.writeText(`${DIR2}/report/stage2.3.md`, "OUTDATED | no-redis | R9 orders it\n");
+    const told = /^outdated: .*$/m.exec(again("start", "r2").stdout);
+    assert.deepEqual([told, fs.readText(`${DIR2}/deviations.md`)], [null, null]);
+  });
+
+  it("goes back to an earlier session after the later one died: the deviations of both are kept", () => {
+    const { fs, git, call, again } = second();
+    fs.writeText(`${DIR}/deviations.md`, "FROM S1\n");
+    call("stop", "");
+    call("stage2.3", "STOPPED");
+    again("start", "r2");
+    fs.writeText(`${DIR2}/deviations.md`, "FROM S1\nFROM S2\n");
+    again("stage2.4", "BLOCKED");
+    runSimple([COPY, "s1", "start", "r3"], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
+    assert.equal(fs.readText(`${DIR}/deviations.md`), "FROM S1\nFROM S2\n");
+  });
+
+  it("the resumed stage is not completed only after two more failed attempts", () => {
+    const { call, again } = second();
+    call("stage2.3", "BLOCKED");
+    call("stage2.4", "BLOCKED");
+    assert.match(again("start", "r2").stdout, /id: stage2\.5\n/);
+    assert.match(again("stage2.5", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: stage2\.6\n/);
+    assert.match(again("stage2.6", "BLOCKED").stdout, /^END\n[^]*Stage 2 did not finish after a second try\.\n/);
+  });
+
+  it("the commit of the resumed stage takes its half-done files, unreported and changed by the user since, and no file of the user", () => {
+    const { fs, git, call, again } = second();
+    git.dirtyPaths.push("src/hooked.ts", "notes.txt");
+    hook(fs, "src/hooked.ts");
+    fs.writeText(`${ROOT}/src/hooked.ts`, "half");
+    call("stop", "");
+    call("stage2.3", "STOPPED");
+    fs.writeText(`${ROOT}/src/hooked.ts`, "half, corrected");
+    again("start", "r2");
+    git.dirtyPaths.push("src/new.ts");
+    assert.equal(again("stage2.4", "DONE", "src/new.ts").stdout, `SKILL: viber:commit | id: commit.5\nsrc/hooked.ts src/new.ts ${WORK_FILES}\n`);
+    assert.equal(fs.readText(`${ROOT}/src/hooked.ts`), "half, corrected");
+  });
+
+  it("goes on to its END though the closing commit removed the plan the calls name", () => {
+    const { fs, git, call, again } = second();
+    call("stop", "");
+    call("stage2.3", "STOPPED");
+    again("start", "r2");
+    again("stage2.4", "DONE");
+    again("tests.5", "DONE");
+    git.dirtyPaths.push(OUTCOME);
+    const out = again("review.6", "FOUND", "0 0").stdout;
+    const end = toEnd(again, /id: memory/.test(out) ? again("memory.7", "NONE").stdout : out);
+    assert.match(end, /^END\nStages done: 2 of 2\.\n/);
+    assert.equal(fs.exists(`${ROOT}/${COPY}`), false);
   });
 });
 

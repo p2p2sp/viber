@@ -12,7 +12,9 @@ Run `ExitPlanMode` first, if plan mode is active.
 
 Build the plan by relaying between `simple.sh` and the agents and skills it names. `Agent`, `Skill`, `TaskStop`, `simple.sh` and the task-list tools (`TaskCreate`, `TaskUpdate`, `TaskList`) are your only tools: never read or write a file, never run git, never ask the user.
 
-`<plan>` is the value of the `Plan:` line of the plan in context. No `Plan:` line in context: tell the user to start from `viber:intent` or `viber:fixer`, and stop, before any call. `<session-id>` is the manifest's `<session-id>`.
+Arguments: $ARGUMENTS
+
+`<plan>` is the path the arguments give, without the quotes around it, also with a `Plan:` line in context. With no argument, and only then, it is the value of the `Plan:` line of the plan in context; no such line either: tell the user to start from `viber:intent` or `viber:fixer`, and stop, before any call. `<session-id>` is the manifest's `<session-id>`.
 
 ## Calls
 

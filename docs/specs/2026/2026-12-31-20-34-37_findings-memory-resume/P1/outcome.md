@@ -8,14 +8,14 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T2 - Interrupt a Full run once its independent tasks are built: done 760426f
 - T3 - Send a lost agent of a Full run again without an attempt: done f57102d
 - T4 - Resume the uncompleted tasks of a Full run: done 42f6484
-- T5 - Resume a Full run at its interrupted final step: done
-- T6 - Finish an interrupted repair of a Full run: todo
+- T5 - Resume a Full run at its interrupted final step: done 2d02e71
+- T6 - Finish an interrupted repair of a Full run: coder
 - T7 - Recover a Full run from its commits on the branch: todo
 - T8 - Abandon an interrupted Full run: todo
 - T9 - Keep the state of a Simple run in its work directory: done 35e16a3
 - T10 - Interrupt a Simple run on a stop or an uncompleted stage: done cd1c94c
 - T11 - Send a lost agent of a Simple run again without an attempt: done 7c7ddee
-- T12 - Resume the stages of a Simple run from its work directory: coder
+- T12 - Resume the stages of a Simple run from its work directory: done
 - T13 - Resume a Simple run at its interrupted final step: todo
 - T14 - Recover a Simple run from its commits on the branch: todo
 - T15 - Abandon an interrupted Simple run: todo
@@ -115,8 +115,9 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | deviations of the completed stages | kept in the state beside `changed`: with .temp/ empty the writers and END would lose them
 - decision | a resumed run whose state cannot be read | exit 2 with `simple.sh: cannot read <file>`, until T14 recovers it
 - decision | viber/agents/simple-coder.md in `Files` | not changed: `half-done:` is explained by the part prompts/simple-coder/half-done.md alone, as in Full
-- review | sent | a ## Contracts section
 - review | Critical by kind | Bug 1
+- review | Critical by kind | Bug 1
+- review | sent | an earlier review found a Critical
 
 ### Close
 

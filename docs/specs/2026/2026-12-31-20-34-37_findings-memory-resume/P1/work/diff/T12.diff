@@ -1,0 +1,705 @@
+diff --git a/tests/scripts/lib/prompts.test.ts b/tests/scripts/lib/prompts.test.ts
+index f32bf79d..7b8378b1 100644
+--- a/tests/scripts/lib/prompts.test.ts
++++ b/tests/scripts/lib/prompts.test.ts
+@@ -93,6 +93,11 @@ describe("the prompts of a simple coder", () => {
+     assert.ok(final.includes("simple-coder/final") && !final.includes("simple-coder/stage") && !final.includes("simple-coder/findings"));
+   });
+ 
++  it("hold the order to go on from half-done files only on a dispatch that names some", () => {
++    assert.ok(parts("simple-coder", [...STAGE, "half-done: src/a.ts, src/b.ts"]).includes("simple-coder/half-done"));
++    assert.ok(!parts("simple-coder", STAGE).includes("simple-coder/half-done"));
++  });
++
+   it("hold the integration rules by the title of the stage file, not by its path or its other lines", () => {
+     const has = (path: string, text: string): boolean => parts("simple-coder", [`stage: ${path}`], { [path]: text }).includes("references/integration-tests");
+     assert.ok(has("/s.md", "# Stage 2 - Write the integration test of the orders query\n"));
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+index 42c5bc15..b3fc1645 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+@@ -3,7 +3,8 @@
+  * lost agents, the interruption of a run, stale ids, the changed
+  * file, the deviations, the review's numbers, the commit after each coder step,
+  * the restore of the checks a coder changed, the checks a coder reports as outdated
+- * what END names as left uncommitted, and the work directory the run keeps its state in.
++ * what END names as left uncommitted, the work directory the run keeps its state in, and the
++ * resume of an interrupted run from it.
+  */
+ 
+ import assert from "node:assert/strict";
+@@ -1870,6 +1871,182 @@ describe("runSimple, an interrupted run", () => {
+   });
+ });
+ 
++describe("runSimple, a run resumed from its work directory", () => {
++  const COPY = `${WORK}/plan.md`;
++  const DIR2 = `${ROOT}/.temp/viber/s2/simple`;
++
++  /** The calls of another session with the path of the resume command, on the files and git given. */
++  const session2 = (fs: FakeFs, git: FakeGit) => (...args: string[]) => runSimple([COPY, "s2", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
++
++  /** The commit skill made a commit of the paths: they no longer differ from HEAD. */
++  function made(git: FakeGit, sha: string, paths: string): void {
++    git.head = () => sha;
++    git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.split(" ").includes(path));
++  }
++
++  /** A run whose first stage changed src/a.ts, its commit asked for as commit.2; `plan` its plan. */
++  function committing(plan: string) {
++    const ran = run();
++    ran.fs.writeText(PLAN, plan);
++    ran.fs.writeText(`${ROOT}/m.html`, "<p>");
++    ran.call("start", "r1");
++    ran.git.dirtyPaths.push("src/a.ts");
++    return ran;
++  }
++
++  const TWO = "## 1. First\n\n## 2. Second\nFiles: src/plan.ts\n";
++
++  /** That run with its first stage committed, awaiting stage2.3. */
++  function second(plan = TWO) {
++    const ran = committing(plan);
++    ran.call("stage1.1", "DONE", "src/a.ts");
++    made(ran.git, "1111111aaaa", "src/a.ts");
++    assert.match(ran.call("commit.2", "DONE").stdout, /id: stage2\.3\n/);
++    return { ...ran, again: session2(ran.fs, ran.git) };
++  }
++
++  /** The checkout of the first stage's commit on another computer: the files that commit holds, nothing else. */
++  function clone(plan = TWO) {
++    const { fs, git, call } = committing(plan);
++    git.dirtyPaths.push(...(plan.includes("Mockup:") ? [PROTO] : []));
++    const paths = call("stage1.1", "DONE", "src/a.ts").stdout.trim().split("\n").at(-1) ?? "";
++    const held = Object.fromEntries(paths.split(" ").flatMap((path) => (fs.exists(`${ROOT}/${path}`) ? [[`${ROOT}/${path}`, fs.readText(`${ROOT}/${path}`) ?? ""]] : [])));
++    const there = { fs: fakeFs(held), git: fakeGit() };
++    there.git.head = () => "1111111aaaa";
++    return { ...there, paths, again: session2(there.fs, there.git) };
++  }
++
++  it("goes on in another session at the uncompleted stage, the completed one neither sent nor committed again", () => {
++    const { call, git, again } = second();
++    call("stop", "");
++    call("stage2.3", "STOPPED");
++    const out = again("start", "r2").stdout;
++    assert.match(out, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n/);
++    assert.deepEqual(out.match(/(?:DISPATCH|SKILL): .*/g), ["DISPATCH: viber:simple-coder | id: stage2.4"]);
++    git.dirtyPaths.push("src/b.ts");
++    assert.equal(again("stage2.4", "DONE", "src/b.ts").stdout, `SKILL: viber:commit | id: commit.5\nsrc/b.ts ${WORK_FILES}\n`);
++  });
++
++  it("goes on from the files of a stage commit alone: that stage is completed, the later coders are told its files", () => {
++    const { fs, again } = clone();
++    const out = again("start", "r2").stdout;
++    assert.deepEqual(out.match(/(?:DISPATCH|SKILL): .*/g), ["DISPATCH: viber:simple-coder | id: stage2.3"]);
++    assert.ok(out.includes(`\nchanged: ${DIR2}/changed.md\n`));
++    assert.deepEqual(fs.readText(`${DIR2}/changed.md`)?.split("\n").filter((line) => line !== ""), ["src/a.ts"]);
++    assert.match(again("stage2.3", "DONE").stdout, /id: tests\.4\n/);
++    assert.match(fs.readText(`${DIR2}/changed.md`) ?? "", /^src\/a\.ts$/m);
++  });
++
++  it("the commit of the first stage takes the mockup, so a resume from its files hands on one that exists", () => {
++    const { fs, paths, again } = clone(`Mockup: m.html\n\n${TWO}`);
++    assert.ok(paths.split(" ").includes(PROTO));
++    assert.ok(again("start", "r2").stdout.includes(`\nmockup: ${ROOT}/${PROTO}\n`));
++    assert.equal(fs.readText(`${ROOT}/${PROTO}`), "<p>");
++  });
++
++  it("on another computer a file changed there is the user's, one changed only where the run began is not", () => {
++    const { git, again } = clone();
++    git.dirtyPaths.push("theirs.ts");
++    assert.doesNotMatch(again("start", "r2").stdout, /half-done:/);
++    git.dirtyPaths.push("mine.ts");
++    assert.equal(again("stage2.3", "DONE", "theirs.ts, mine.ts").stdout, `SKILL: viber:commit | id: commit.4\nmine.ts ${WORK_FILES}\n`);
++  });
++
++  it("the coder of the uncompleted stage is told the files the interrupted one left, reported, recorded or planned, on its second try too, the next step is not", () => {
++    const { fs, git, call, again } = second();
++    git.dirtyPaths.push("src/said.ts", "src/hooked.ts", "src/plan.ts", "notes.txt");
++    hook(fs, "src/hooked.ts", "mine.ts", "src/clean.ts");
++    call("stop", "T2");
++    call("stage2.3", "STOPPED", "src/said.ts");
++    // Changed by the user once the run was interrupted: no coder left it.
++    git.dirtyPaths.push("src/a.ts");
++    const half = (out: string): string[] => (/^half-done: (.*)$/m.exec(out)?.[1] ?? "").split(", ").filter((path) => path !== "").sort();
++    const left = ["src/hooked.ts", "src/plan.ts", "src/said.ts"];
++    const out = again("start", "r2").stdout;
++    assert.deepEqual(half(out), left);
++    assert.match(fs.readText(`${DIR2}/prompts/stage2.4.md`) ?? "", /^## Half-done files$/m);
++    assert.deepEqual(half(again("stage2.4", "BLOCKED").stdout), left);
++    again("stage2.5", "DONE");
++    assert.doesNotMatch(again("commit.6", "DONE").stdout, /half-done:/);
++  });
++
++  it("with no file left there is neither a half-done line nor its instruction", () => {
++    const { fs, call, again } = second();
++    call("stop", "");
++    call("stage2.3", "STOPPED");
++    const out = again("start", "r2").stdout;
++    assert.match(out, /id: stage2\.4\n/);
++    assert.doesNotMatch(out, /half-done:/);
++    assert.doesNotMatch(fs.readText(`${DIR2}/prompts/stage2.4.md`) ?? "?", /half-done/i);
++  });
++
++  it("a session that died with no END: the files its record holds are told, over a second death too", () => {
++    const { fs, git, again } = second();
++    git.dirtyPaths.push("src/hooked.ts");
++    hook(fs, "src/hooked.ts");
++    assert.match(again("start", "r2").stdout, /^half-done: src\/hooked\.ts$/m);
++    assert.match(again("start", "r3").stdout, /^half-done: src\/hooked\.ts$/m);
++  });
++
++  it("a session that died with no END, resumed where another run left its files: nothing of that run is taken over", () => {
++    const { fs, again } = second();
++    fs.writeText(`${DIR2}/work.md`, "docs/specs/2026/2026-11-01-10-00-00_other/P1/work\n");
++    fs.writeText(`${DIR2}/deviations.md`, "OTHER RUN: used Redis instead of Postgres\n");
++    fs.writeText(`${DIR2}/report/stage2.3.md`, "OUTDATED | no-redis | R9 orders it\n");
++    const told = /^outdated: .*$/m.exec(again("start", "r2").stdout);
++    assert.deepEqual([told, fs.readText(`${DIR2}/deviations.md`)], [null, null]);
++  });
++
++  it("goes back to an earlier session after the later one died: the deviations of both are kept", () => {
++    const { fs, git, call, again } = second();
++    fs.writeText(`${DIR}/deviations.md`, "FROM S1\n");
++    call("stop", "");
++    call("stage2.3", "STOPPED");
++    again("start", "r2");
++    fs.writeText(`${DIR2}/deviations.md`, "FROM S1\nFROM S2\n");
++    again("stage2.4", "BLOCKED");
++    runSimple([COPY, "s1", "start", "r3"], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
++    assert.equal(fs.readText(`${DIR}/deviations.md`), "FROM S1\nFROM S2\n");
++  });
++
++  it("the resumed stage is not completed only after two more failed attempts", () => {
++    const { call, again } = second();
++    call("stage2.3", "BLOCKED");
++    call("stage2.4", "BLOCKED");
++    assert.match(again("start", "r2").stdout, /id: stage2\.5\n/);
++    assert.match(again("stage2.5", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: stage2\.6\n/);
++    assert.match(again("stage2.6", "BLOCKED").stdout, /^END\n[^]*Stage 2 did not finish after a second try\.\n/);
++  });
++
++  it("the commit of the resumed stage takes its half-done files, unreported and changed by the user since, and no file of the user", () => {
++    const { fs, git, call, again } = second();
++    git.dirtyPaths.push("src/hooked.ts", "notes.txt");
++    hook(fs, "src/hooked.ts");
++    fs.writeText(`${ROOT}/src/hooked.ts`, "half");
++    call("stop", "");
++    call("stage2.3", "STOPPED");
++    fs.writeText(`${ROOT}/src/hooked.ts`, "half, corrected");
++    again("start", "r2");
++    git.dirtyPaths.push("src/new.ts");
++    assert.equal(again("stage2.4", "DONE", "src/new.ts").stdout, `SKILL: viber:commit | id: commit.5\nsrc/hooked.ts src/new.ts ${WORK_FILES}\n`);
++    assert.equal(fs.readText(`${ROOT}/src/hooked.ts`), "half, corrected");
++  });
++
++  it("goes on to its END though the closing commit removed the plan the calls name", () => {
++    const { fs, git, call, again } = second();
++    call("stop", "");
++    call("stage2.3", "STOPPED");
++    again("start", "r2");
++    again("stage2.4", "DONE");
++    again("tests.5", "DONE");
++    git.dirtyPaths.push(OUTCOME);
++    const out = again("review.6", "FOUND", "0 0").stdout;
++    const end = toEnd(again, /id: memory/.test(out) ? again("memory.7", "NONE").stdout : out);
++    assert.match(end, /^END\nStages done: 2 of 2\.\n/);
++    assert.equal(fs.exists(`${ROOT}/${COPY}`), false);
++  });
++});
++
+ describe("mockupOf", () => {
+   it("takes off a bullet and one pair of backticks, quotes or angle brackets", () => {
+     for (const line of ["Mockup: a/m.html", "- Mockup: a/m.html", "* Mockup: a/m.html", "Mockup: `a/m.html`", 'Mockup: "a/m.html"', "Mockup: 'a/m.html'", "Mockup: <a/m.html>", "- Mockup: `a\\m.html`"]) {
+diff --git a/viber/prompts/simple-coder/half-done.md b/viber/prompts/simple-coder/half-done.md
+new file mode 100644
+index 00000000..1a97714a
+--- /dev/null
++++ b/viber/prompts/simple-coder/half-done.md
+@@ -0,0 +1,3 @@
++## Half-done files
++
++An earlier coder of this work was interrupted and left it unfinished in the files of `half-done:`. Before any change read each one and its `git diff HEAD`, a new file whole, then continue from what stands there: never start over, never put a file back to HEAD. The user may have corrected them since: keep what is right. The commit of this work takes each of them as you leave it: finish it, or take out by an edit what does not belong to this work.
+diff --git a/viber/scripts/lib/prompts.ts b/viber/scripts/lib/prompts.ts
+index 039fe1b7..fe578395 100644
+--- a/viber/scripts/lib/prompts.ts
++++ b/viber/scripts/lib/prompts.ts
+@@ -113,6 +113,7 @@ function simpleCoder(labels: Labels, port: PromptsPort, checks: boolean): string
+   const stage = port.readText(labels.get("stage") ?? "")?.split("\n", 1)[0];
+   return [
+     ...mine(final ? "final" : "stage"),
++    ...when(labels.has("half-done"), ...mine("half-done")),
+     ...when(labels.has("findings"), ...mine("findings", reported ? "findings-report" : "findings-return")),
+     ...when(final, ...mine("judgement", reported ? "judged-report" : "judged-return")),
+     ...when(final && labels.has("gates"), ...shared("gates")),
+diff --git a/viber/skills/simple-implementor/SKILL.md b/viber/skills/simple-implementor/SKILL.md
+index b5b4d5c4..7e75bbde 100644
+--- a/viber/skills/simple-implementor/SKILL.md
++++ b/viber/skills/simple-implementor/SKILL.md
+@@ -12,7 +12,9 @@ Run `ExitPlanMode` first, if plan mode is active.
+ 
+ Build the plan by relaying between `simple.sh` and the agents and skills it names. `Agent`, `Skill`, `TaskStop`, `simple.sh` and the task-list tools (`TaskCreate`, `TaskUpdate`, `TaskList`) are your only tools: never read or write a file, never run git, never ask the user.
+ 
+-`<plan>` is the value of the `Plan:` line of the plan in context. No `Plan:` line in context: tell the user to start from `viber:intent` or `viber:fixer`, and stop, before any call. `<session-id>` is the manifest's `<session-id>`.
++Arguments: $ARGUMENTS
++
++`<plan>` is the path the arguments give, without the quotes around it, also with a `Plan:` line in context. With no argument, and only then, it is the value of the `Plan:` line of the plan in context; no such line either: tell the user to start from `viber:intent` or `viber:fixer`, and stop, before any call. `<session-id>` is the manifest's `<session-id>`.
+ 
+ ## Calls
+ 
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-run.ts b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+index 2d22cd1c..06a2ae33 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-run.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+@@ -32,7 +32,7 @@ import { CHECKS_NOTE, CHECKS_STOP, checksBack, sendCheckWriter, settlesChecks, s
+ import { changeName, phasePlace } from "./simple-phases.ts";
+ import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "./simple-review.ts";
+ import { cutStage, parseStages, unclosedBlock, type Stage } from "./simple-stages.ts";
+-import { findingsOf, freshState, isClosing, nameWork, stateFileOf, workOf, type Ctx, type State } from "./simple-state.ts";
++import { findingsOf, freshState, isClosing, nameWork, planCopyOf, stateFileOf, workOf, type Ctx, type State } from "./simple-state.ts";
+ 
+ const CODER = "viber:simple-coder";
+ const TESTS_GOAL = `goal: ${TEST_RUN_GOAL}`;
+@@ -79,6 +79,9 @@ const reportFile = (ctx: Ctx, id: string): string => `${ctx.dir}/report/${id}.md
+ /** The lists of the final test run and the fix, as the reports gathered them so far. */
+ const listsOf = (state: State): Lists => ({ judged: state.judged ?? [] });
+ 
++/** True at a step a coder works on. */
++const isCoderStep = ({ step }: State): boolean => step === "stage" || step === "tests" || step === "fix";
++
+ /** The blocked file of the step in flight: each dispatch of one step shares it, so the second coder reads the first one's reason. */
+ function blockedFile(ctx: Ctx): string {
+   const { step, stage } = ctx.state;
+@@ -127,14 +130,21 @@ function send(ctx: Ctx): void {
+   // Every coder reads what was ordered in the plan, and which checks an earlier one reported: a later one never repairs the ordered code to please them.
+   const outdated = (state.outdated ?? []).map((each) => each.check);
+   const known = outdated.length === 0 ? [] : [`outdated: ${outdated.join(", ")}`];
+-  ctx.out.push({ agent: CODER, id: state.open, model: "", ...(isBugfix(ctx.text) ? { effort: "high" as const } : {}), lines: [order, ...body, ...known, `report: ${reportFile(ctx, state.open)}`] });
++  const half = (state.half ?? []).length === 0 ? [] : [`half-done: ${state.half?.join(", ")}`];
++  ctx.out.push({ agent: CODER, id: state.open, model: "", ...(isBugfix(ctx.text) ? { effort: "high" as const } : {}), lines: [order, ...body, ...known, ...half, `report: ${reportFile(ctx, state.open)}`] });
+ }
+ 
+ /** Adds the paths of a return's FILES to the changed file: repo-relative, once each, none under .temp/. */
+ function addChanged(ctx: Ctx, files: string): void {
+   const known = lines(ctx.fs.readText(changedFile(ctx)));
+   for (const path of pathsOf(ctx.root, files)) if (!known.includes(path)) known.push(path);
+-  ctx.fs.writeText(changedFile(ctx), known.map((path) => `${path}\n`).join(""));
++  writeChanged(ctx, known);
++}
++
++/** Writes the changed file; the state keeps its lines, for a resume where .temp/ holds nothing. */
++function writeChanged(ctx: Ctx, paths: string[]): void {
++  ctx.state.changed = paths;
++  ctx.fs.writeText(changedFile(ctx), paths.map((path) => `${path}\n`).join(""));
+ }
+ 
+ /** The paths the session record holds; none for a state saved with no record id. */
+@@ -161,9 +171,9 @@ function sinceWritersOf(ctx: Ctx): string[] {
+ /** The plan's own paths among `dirty`: a `Files:` entry of a stage sent so far, or the `Test:` path, equal to the path; a directory or glob entry names none. */
+ function plannedOf(ctx: Ctx, dirty: string[]): string[] {
+   const test = testOf(ctx.text);
+-  // The phases file `start` wrote, or the close marks, is the run's too.
+-  const phases = ctx.state.phases ?? null;
+-  const entries = [...ctx.stages.slice(0, ctx.state.stage + 1).flatMap((stage) => stage.files), ...(test === null ? [] : [test]), ...(phases === null ? [] : [phases])];
++  // The phases file `start` wrote, or the close marks, and the mockup it kept are the run's too: a resume elsewhere has only what the commits hold.
++  const own = [ctx.state.phases, ctx.state.mockup].filter((path) => path != null);
++  const entries = [...ctx.stages.slice(0, ctx.state.stage + 1).flatMap((stage) => stage.files), ...(test === null ? [] : [test]), ...own];
+   return pathsOf(ctx.root, entries.join(",")).filter((path) => dirty.includes(path));
+ }
+ 
+@@ -820,6 +830,7 @@ function advance(ctx: Ctx): void {
+ 
+ /** Records the coder step as done and moves the run to the one after it. */
+ function closeCoderStep({ state, stages }: Ctx): void {
++  delete state.half;
+   if (state.step === "fix") {
+     state.fixed = !(state.stops ?? []).includes(FIX_STOP) && state.fixFailed === undefined;
+     state.step = "writers";
+@@ -893,7 +904,7 @@ function interrupt(state: State, reason: string[]): void {
+ /** The return of an agent of an interrupted run, whatever its word: it was stopped, and a result that came in meanwhile would call for a commit or another agent. The run stays at its step, what the agent changed in the tree. */
+ function interruptedEvent(ctx: Ctx, id: string, value: string): void {
+   const { state } = ctx;
+-  if (state.step === "stage" || state.step === "tests" || state.step === "fix") takeCoder(ctx, id, value);
++  if (isCoderStep(state)) takeCoder(ctx, id, value);
+   state.waiting = state.waiting.filter((each) => each !== id);
+   state.open = "";
+ }
+@@ -911,13 +922,31 @@ function settle(ctx: Ctx): void {
+   sendCommit(ctx, [...left, ...workFiles(ctx)]);
+ }
+ 
++/**
++ * What the coder of the step in flight left differing from HEAD, that step not completed: the paths it named, the hook recorded
++ * or the stage's own `Files:` name, and those told to it as half-done. None of `before`, and none a completed step left. None for a
++ * step never sent.
++ */
++function halfDone(ctx: Ctx): string[] {
++  const { state, root, stages } = ctx;
++  if (!isCoderStep(state) || (state.step === "stage" && state.times?.[state.stage] === undefined)) return [];
++  const planned = state.step === "stage" ? pathsOf(root, stages[state.stage].files.join(",")) : [];
++  const written = [...writtenOf(ctx), ...(state.half ?? [])];
++  const others = [...state.before, ...(state.untaken ?? [])];
++  return withoutChecks(ctx, treeDirty(ctx)).filter((path) => !others.includes(path) && !isProjectDoc(path) && (planned.includes(path) || covers(written, path)));
++}
++
+ /** The answer to a call on an interrupted run: the agents to stop, `WAIT` until each came back, the commit of settle, then END. The run stays open: no step follows, its work directory and its phase are left as they are. */
+ function interruptedAnswer(ctx: Ctx, reason: string[], stopping: boolean): Result {
+   const { root, dir, state, fs } = ctx;
+   const open = awaitedIds(state);
+   // A resumed run counts the losses anew.
+   delete state.justLost;
+-  if (open.length === 0) settle(ctx);
++  if (open.length === 0) {
++    // Taken before END closes the record: a stopped coder names no files.
++    state.half = halfDone(ctx);
++    settle(ctx);
++  }
+   if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${stateFileOf(root, dir, fs.readText)}`);
+   if (ctx.out.length > 0) return printed(ctx.out, []);
+   if (open.length > 0) return said(stopping ? ["STOP", ...open] : ["WAIT"]);
+@@ -954,6 +983,8 @@ function takeCoder(ctx: Ctx, id: string, value: string): string | null {
+   const { state } = ctx;
+   addChanged(ctx, restoreCoderChecks(ctx, value));
+   const report = ctx.fs.readText(reportFile(ctx, id));
++  const broken = lines(ctx.fs.readText(deviationsFile(ctx)));
++  if (broken.length > 0) state.deviations = [...new Set([...(state.deviations ?? []), ...broken])];
+   const outdated = applyOutdated(state.outdated ?? [], report);
+   if (outdated.length > 0) state.outdated = outdated;
+   if (state.step === "tests" || state.step === "fix") state.judged = applyReport(listsOf(state), report).judged;
+@@ -990,7 +1021,7 @@ function lostEvent(ctx: Ctx, id: string, word: string, value: string): boolean {
+   const others = lost.filter((each) => each !== name);
+   state.justLost = word === "LOST" ? [...others, name] : others;
+   if (word !== "LOST") return false;
+-  if (state.step === "stage" || state.step === "tests" || state.step === "fix") takeCoder(ctx, id, value);
++  if (isCoderStep(state)) takeCoder(ctx, id, value);
+   state.waiting = state.waiting.filter((each) => each !== id);
+   if (lost.includes(name)) interrupt(state, [`${stepName(ctx, name)} was not completed: its agent was lost twice in a row.`]);
+   else resend(ctx, name);
+@@ -1072,13 +1103,13 @@ function begin({ root, dir, review }: Place, text: string, stages: Stage[], reco
+   const specifications = specificationsOf(fs.readText(configPath(root)));
+   const place = phasePlace({ phases: phasesLineOf(text), gapsOf: gapsOf(text), understanding: understandingOf(text), text, goals: stages.map((stage) => stage.goal) }, root, specifications, changeName(stages[0].goal, at), phaseFs);
+   if (place.kind === "refused") return refuse(place.message);
+-  // No resume: a start clears what an earlier run of this session left.
++  // A new run: it clears what an earlier one of this session left.
+   fs.remove(dir);
+   fs.remove(review);
+   // One mockup a change, beside its phase directories: a later phase naming it finds it there, another one replaces it.
+   const drawn = mockupText === null ? null : `${place.change}/${MOCKUP}`;
+   if (drawn !== null && fs.readText(`${root}/${drawn}`) !== mockupText && !fs.writeText(`${root}/${drawn}`, mockupText ?? "")) return refuse(`simple.sh: cannot write ${root}/${drawn}`);
+-  // The plan's failing test, understanding and mockup are the run's own: left out of `before`, the commit of the test's stage and that of the outcome take them.
++  // The plan's failing test, understanding and mockup are the run's own: left out of `before`, the commit of the test's stage takes the test, that of the first stage the mockup, that of the outcome the understanding.
+   const test = testOf(text);
+   const state = freshState(runDirty(git.dirty(root, ["."])).filter((path) => path !== test && path !== place.understanding && path !== drawn), base, at.toISOString());
+   state.record = record;
+@@ -1089,6 +1120,7 @@ function begin({ root, dir, review }: Place, text: string, stages: Stage[], reco
+   // Written after `before` is read: the phases file the run writes is the run's, taken by the commit of the first stage.
+   if (place.write !== null && place.phases !== null && !fs.writeText(`${root}/${place.phases}`, place.write)) return refuse(`simple.sh: cannot write ${root}/${place.phases}`);
+   // The plan's failing test heads the changed list: the final test run runs it whether or not a stage edits it.
++  if (test !== null) state.changed = [test];
+   if (!fs.writeText(`${dir}/changed.md`, test === null ? "" : `${test}\n`)) return refuse(`simple.sh: cannot write ${dir}/changed.md`);
+   if (!fs.writeText(`${dir}/before.md`, state.before.map((path) => `${path}\n`).join(""))) return refuse(`simple.sh: cannot write ${dir}/before.md`);
+   // Begun anew: a record a run left open with no END counts for nothing.
+@@ -1099,8 +1131,79 @@ function begin({ root, dir, review }: Place, text: string, stages: Stage[], reco
+   return state;
+ }
+ 
++/** The repo-relative work directory whose plan.md the path names, that of a run in a phase directory; null for any other plan. */
++function workOfPlan(root: string, plan: string): string | null {
++  const [, phaseDir] = /^(.+)\/work\/plan\.md$/.exec(relativeTo(root, plan) ?? "") ?? [];
++  return phaseDir === undefined || phaseDirOf(phaseDir.split("/").pop() ?? "") === null ? null : `${phaseDir}/work`;
++}
++
++/** The state of the run whose work directory a start names; the refusal of one that cannot be read. */
++function openedState(root: string, work: string, { fs, git }: Ports): State | Result {
++  const file = `${root}/${work}/state.json`;
++  if (git.head(root) === null) return refuse(`simple.sh: ${root} is no git repository with a commit`);
++  try {
++    const state: State | null = JSON.parse(fs.readText(file) ?? "null");
++    if (state !== null) return state;
++  } catch {
++    // Refused below, as a missing one.
++  }
++  return refuse(`simple.sh: cannot read ${file}`);
++}
++
++/**
++ * Takes the run of a work directory on in this session, whose <dir> and record begin anew: a commit awaited is settled, so
++ * its step is completed; what the interrupted coder left is kept in `half`; the step not completed is sent with two new
++ * tries. Returns the refusal of a file that cannot be written, else null.
++ */
++function resume(ctx: Ctx, work: string, record: string): Result | null {
++  const { root, dir, state, fs, git } = ctx;
++  const cannot = (path: string): Result => refuse(`simple.sh: cannot write ${path}`);
++  state.phaseDir = work.slice(0, -"/work".length);
++  // An earlier run of this session left its reports and deviations there.
++  if (workOf(dir, fs.readText) !== work) fs.remove(dir);
++  const own = [state.mockup, state.phases, state.understanding, testOf(ctx.text)];
++  writeChanged(ctx, [...new Set([...(state.changed ?? []), ...state.handed.filter((path) => !inWork(ctx, path) && !own.includes(path))])]);
++  // Left by a run that ended: later changes are the user's.
++  const told = state.interrupted !== undefined && state.half !== undefined && (state.settled === true || awaitedIds(state).length === 0);
++  // The commit of a completed step was awaited: nothing was sent since, and once it is made all that differs from HEAD is the user's.
++  const between = state.commit !== undefined && state.settled !== true;
++  const committed = between && git.head(root) !== state.head;
++  if (state.commit !== undefined) {
++    // Held, so that closing the step sends nothing yet.
++    state.interrupted ??= [];
++    commitEvent(ctx);
++  } else if (isCoderStep(state) && state.open !== "") takeCoder(ctx, state.open, "");
++  const dirty = treeDirty(ctx);
++  state.half = told ? (state.half ?? []).filter((path) => dirty.includes(path)) : between ? [] : halfDone(ctx);
++  state.before = committed ? dirty.filter((path) => !own.includes(path) && !(state.untaken ?? []).includes(path)) : state.before.filter((path) => dirty.includes(path));
++  const changed = [...new Set([...(state.changed ?? []), ...state.half])];
++  state.changed = changed;
++  state.open = "";
++  state.waiting = [];
++  state.tries = 0;
++  delete state.justLost;
++  // Saved before the record of the earlier session goes: only that held what a coder with no return wrote.
++  if (!saveState(ctx)) return cannot(`${root}/${work}/state.json`);
++  fs.remove(dir);
++  if (state.step === "review") fs.remove(ctx.review);
++  if (!nameWork(dir, work, fs) || !fs.writeText(planCopyOf(dir), ctx.text)) return cannot(planCopyOf(dir));
++  writeChanged(ctx, changed);
++  if (!fs.writeText(beforeFile(ctx), state.before.map((path) => `${path}\n`).join(""))) return cannot(beforeFile(ctx));
++  if (state.deviations !== undefined) fs.writeText(deviationsFile(ctx), state.deviations.map((line) => `${line}\n`).join(""));
++  if (state.record !== undefined) closeRecord(fs, root, state.record);
++  if (!openRecord(fs, root, record)) return cannot(recordFile(root, record) ?? record);
++  state.record = record;
++  delete state.interrupted;
++  delete state.settled;
++  if (isCoderStep(state) || state.step === "review") send(ctx);
++  else if (state.step === "extensions") extensions(ctx);
++  else if (state.step === "finalize") finalize(ctx);
++  else writers(ctx);
++  return null;
++}
++
+ /** The state of the session's run; the refusal of one that cannot be read or was never started. */
+-function resume({ root, dir }: Place, fs: Fs): State | Result {
++function savedState({ root, dir }: Place, fs: Fs): State | Result {
+   const stateFile = stateFileOf(root, dir, fs.readText);
+   let state: State | null = null;
+   try {
+@@ -1139,19 +1242,23 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result
+   const root = tree.root(cwd);
+ 
+   const slashed = argv[0].replaceAll("\\", "/");
+-  const plan = isAbsolutePath(slashed) ? slashed : `${cwd}/${slashed}`;
+-  const text = fs.readText(plan);
++  const places = isAbsolutePath(slashed) ? [slashed] : [`${cwd}/${slashed}`, `${root}/${slashed}`];
++  const plan = places.find((path) => fs.readText(path) !== null) ?? places[places.length - 1];
++  const dir = `${root}/.temp/viber/${session}/simple`;
++  const named = workOfPlan(root, plan);
++  // The calls of a resumed run name the plan its closing commit removes.
++  const text = fs.readText(plan) ?? (!starting && named !== null && named === workOf(dir, fs.readText) ? fs.readText(planCopyOf(dir)) : null);
+   if (text === null) return refuse(`simple.sh: cannot read the plan ${argv[0]}`);
+   if (starting && unclosedBlock(text)) return refuse(`simple.sh: ${argv[0]} holds a code block that is never closed`);
+   const stages = parseStages(text);
+   if (stages.length === 0) return refuse(`simple.sh: ${argv[0]} holds no stage heading '## <n>. <goal>'`);
+ 
+-  const dir = `${root}/.temp/viber/${session}/simple`;
+   const place: Place = { root, dir, review: `${root}/.temp/viber/${session}/code-review/review.md` };
+-  const state = starting ? begin(place, text, stages, record, now(), ports) : resume(place, fs);
++  const opened = starting ? named : null;
++  const state = !starting ? savedState(place, fs) : opened === null ? begin(place, text, stages, record, now(), ports) : openedState(root, opened, ports);
+   if ("exit" in state) return state;
+ 
+-  const ctx: Ctx = { root, plan, text, stages, dir, work: workOf(dir, fs.readText), review: place.review, state, fs, git, runner, files: () => tree.files(root), now, out: [] };
++  const ctx: Ctx = { root, plan, text, stages, dir, work: opened ?? workOf(dir, fs.readText), review: place.review, state, fs, git, runner, files: () => tree.files(root), now, out: [] };
+   // A start lists every entry: the session holds none of them.
+   const yaml = fs.readText(configPath(root));
+   const rules = rulesOn(yaml);
+@@ -1163,7 +1270,10 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result
+   const answer = stopping ? null : aside(argv.slice(2), awaitedIds(state), before);
+   if (answer !== null) return answer;
+   if (ctx.work === null && state.step !== "commit" && state.step !== "end") moveToWork(ctx);
+-  if (starting) send(ctx);
++  if (opened !== null) {
++    const refused = resume(ctx, opened, record);
++    if (refused !== null) return refused;
++  } else if (starting) send(ctx);
+   const running = state.interrupted === undefined;
+   if (!starting && !stopping) {
+     const id = argv[2].trim();
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-state.ts b/viber/skills/simple-implementor/scripts/lib/simple-state.ts
+index e6a05e20..979b1468 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-state.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-state.ts
+@@ -47,7 +47,7 @@ export interface State {
+   tries: number;
+   /** The agents whose last return was `LOST`, as their ids without the number: a second one in a row interrupts the run. Absent or empty: none, or a state saved by an earlier version. */
+   justLost?: string[];
+-  /** The repo-relative paths that differed from HEAD at `start`: the user's own files. */
++  /** The repo-relative paths that differed from HEAD at `start`: the user's own files. A resume drops those that no longer do; one from a stage commit alone takes what differs then. */
+   before: string[];
+   /** HEAD at `start`: the review reads the change from it, the writers' change list too. */
+   base: string;
+@@ -98,7 +98,7 @@ export interface State {
+   phases?: string | null;
+   /** The repo-relative intent.md of the run, in its phase directory: committed with the outcome. Absent with none. */
+   understanding?: string;
+-  /** The repo-relative mockup of the change, `<change>/prototype.html`: committed with the outcome. Absent with none. */
++  /** The repo-relative mockup of the change, `<change>/prototype.html`: committed with the first stage, a later change of it with the next commit. Absent with none. */
+   mockup?: string;
+   /** The repo-relative path of the outcome, set when it is written: before the first extension sent, else on entering `finalize`. */
+   outcome?: string;
+@@ -112,6 +112,12 @@ export interface State {
+   settled?: true;
+   /** The paths of the last commit of a coder step that still differed from HEAD on its return: the next commit takes them, or that of an interruption. Absent: no such commit returned, or a state saved by an earlier version. */
+   untaken?: string[];
++  /** The files an interrupted coder of the step in flight left differing from HEAD, taken when the run is interrupted and on its resume: each coder of that step is told them, its commit takes them. Dropped once the step is closed. Absent: none, or a state saved by an earlier version. */
++  half?: string[];
++  /** The lines of changed.md, for a resume that finds nothing under .temp/. Absent in a state saved by an earlier version: `handed` stands in. */
++  changed?: string[];
++  /** The lines deviations.md held on each return of a coder, once each, for a resume as `changed`. Absent: none, or a state saved by an earlier version. */
++  deviations?: string[];
+   /** Set by earlier versions only, still read for a run they were closing: the lines of a stage, the final test run or the fix that did not finish, what did not, then its reason. They head END and the outcome's `## Unfinished`. */
+   failed?: string[];
+   /** The lines of a final test run that did not finish, what did not, then its reason: a `test` problem of the supplementary phase. A fix that returns `DONE` drops them, it ran the tests again. */
+@@ -144,7 +150,7 @@ export interface State {
+   started?: string;
+   /** The times of the stages, by their index: `started` when its first coder was sent, `ended` once the stage was closed, its second try and its commit included, both ISO 8601. Absent: a state saved by an earlier version. */
+   times?: { started: string; ended?: string }[];
+-  /** The session id keying the record of written files (`${CLAUDE_SESSION_ID}`). Absent in a state of an older version: no record. */
++  /** The session id keying the record of written files (`${CLAUDE_SESSION_ID}`), that of the last start or resume. Absent in a state of an older version: no record. */
+   record?: string;
+ }
+ 
+@@ -173,6 +179,9 @@ export const freshState = (before: string[], base: string, started: string): Sta
+   end: [],
+ });
+ 
++/** The copy of the plan of a resumed run: its calls name the one in the work directory, which the closing commit removes. */
++export const planCopyOf = (dir: string): string => `${dir}/plan.md`;
++
+ const pointerOf = (dir: string): string => `${dir}/work.md`;
+ 
+ /** Names the run's work directory, repo-relative, to every later call of the session and to the check hook. */
+diff --git a/viber/skills/simple-implementor/scripts/simple.ts b/viber/skills/simple-implementor/scripts/simple.ts
+index 766fb080..f469b2ef 100644
+--- a/viber/skills/simple-implementor/scripts/simple.ts
++++ b/viber/skills/simple-implementor/scripts/simple.ts
+@@ -18,8 +18,9 @@
+  *            <plan> <session-id> stop <names>
+  *            every argument double-quoted by the caller.
+  *            <plan>       : the plan file (the plan-mode file, outside the
+- *                           repository); a relative path resolves against the
+- *                           cwd. Read on every call. Its format: free lines (the
++ *                           repository), or on a resume <work>/plan.md; a
++ *                           relative path resolves against the cwd, else the
++ *                           repository root. Read on every call. Its format: free lines (the
+  *                           settled facts; a `Plan:` line among them is not
+  *                           read, an `Issue: <#n, n or link>` line is, a
+  *                           `Mockup: <path>` line is (the HTML mockup of the
+@@ -64,7 +65,9 @@
+  *            prompts      : the first line of the body of a coder and of the
+  *                           check-writer, `prompts: <dir>/prompts/<id>.md`
+  *                           (scripts/lib/prompts.ts), as in build.ts too.
+- *            start        : opens the run at stage 1, always: no resume;
++ *            start        : with <plan> the plan.md of a work directory
++ *                           resumes its run (see resume); with any other plan
++ *                           opens a new run at stage 1:
+  *                           <dir> of an earlier run of the session and its
+  *                           review file are removed first, its work directory
+  *                           is left. With a
+@@ -78,6 +81,26 @@
+  *                           phase); a refusal there fails the start with its
+  *                           line and no build runs. It opens the record
+  *                           anew; every END closes it.
++ *            resume       : takes the run of <work>/state.json on in this
++ *                           session, whatever session or computer began it, under
++ *                           ids that go on. A commit awaited closes its step:
++ *                           with the files of a stage commit alone that stage
++ *                           is completed. The step not completed is sent anew
++ *                           with two new tries, the ones before it are not.
++ *                           Its coder is told in `half-done:` what the
++ *                           interrupted one left differing from HEAD: the paths
++ *                           it named, the hook recorded (the record of a session
++ *                           that died with no END too) or the stage's
++ *                           `Files:` name, none of `before` and none an earlier
++ *                           commit left out; its commit takes them as they
++ *                           stand. `before` drops what no longer differs from
++ *                           HEAD; resumed from a commit nothing was sent after,
++ *                           it is what differs from HEAD now. <dir> is made anew:
++ *                           changed.md and deviations.md from the state,
++ *                           work.md, before.md and plan.md, the copy the calls
++ *                           read once the closing commit removed <work>. The
++ *                           record of the earlier session is closed. A state
++ *                           that cannot be read: exit 2.
+  *            work         : <work>, the work directory of the run, `work/` in its
+  *                           phase directory (see phase), made on `start`. It
+  *                           holds state.json and plan.md, the plan as started,
+@@ -97,7 +120,8 @@
+  *                           when its text differs (another mockup replaces
+  *                           the earlier one); a plan naming that file writes
+  *                           nothing. Left out of `before`, committed with the
+- *                           outcome when it differs from HEAD.
++ *                           first stage, later with the next commit, when it
++ *                           differs from HEAD.
+  *            cut          : what the coder of a stage reads instead of the
+  *                           plan, <dir>/stages/stage<n>.md, written on each of
+  *                           its dispatches (lib/simple-stages.ts): the title
+@@ -193,7 +217,8 @@
+  *            .claude/rules/ and the memory files and rule files the writers
+  *            wrote.
+  *   writes : <dir> is <root>/.temp/viber/<session-id>/simple/, never committed.
+- *            <work>/plan.md : the plan, written on `start` alone.
++ *            <work>/plan.md : the plan, written on the `start` of a new run alone.
++ *            <dir>/plan.md : its copy, written on a resume.
+  *            <dir>/work.md : the repo-relative path of <work>, written on `start`:
+  *                      by it the later calls of the session and the check hook
+  *                      (viber/hooks/scripts/check-gate.ts) find the state.
+@@ -215,7 +240,8 @@
+  *                      paths of the commit awaited and HEAD when it was sent,
+  *                      every path a commit block named, the commits' lines,
+  *                      the END lines, the optional `interrupted`, `settled`
+- *                      and `untaken` (see interrupted),
++ *                      and `untaken` (see interrupted), `half`, `changed` and
++ *                      `deviations` (see resume),
+  *                      the optional `testsFailed` and `fixFailed` (the lines
+  *                      of a final test run and of a fix that did not finish),
+  *                      `reviewed` (the outcome's lines of the review) and
+@@ -340,7 +366,9 @@
+  *                      turned to `/`, a <root>/ prefix cut, paths under .temp/
+  *                      dropped, and so are the checks no coder may change
+  *                      (see checks). Written on `start` with the plan's `Test:`
+- *                      path alone, empty with none.
++ *                      path alone, empty with none; on a resume with its lines
++ *                      so far, the paths of the commits asked for and the
++ *                      half-done files.
+  *            <dir>/blocked/<key>.md : not written by the script: the file a
+  *                      coder appends its reason to on `BLOCKED`. <key> is
+  *                      `stage<n>`, `tests` or `fix`; every dispatch of one
+@@ -398,8 +426,11 @@
+  *              deviations: <dir>/deviations.md
+  *              [mockup: <root>/<change>/prototype.html]
+  *              [outdated: <check id>, ...]
++ *              [half-done: <path>, <path>, ...]
+  *              report: <dir>/report/<id>.md
+- *            (`mockup:` only for a stage with a `Screen:` line, or for every
++ *            (`half-done:` on every dispatch of the step a resume goes on at,
++ *            the final test run and the fix too, only with such a file;
++ *            `mockup:` only for a stage with a `Screen:` line, or for every
+  *            stage of a plan with no such line)
+  *            the final test run, body (never a `mockup:` line), every dispatch
+  *            of it, a second try included:
+@@ -959,7 +990,7 @@
+  *                       covers the paths below it), and those equal to a
+  *                       `Files:` entry of a stage sent so far or to the
+  *                       `Test:` path (a directory or glob entry names none),
+- *                       and the phases file; never a check no coder may
++ *                       and the phases file and the mockup; never a check no coder may
+  *                       change (see checks); with them, never alone, the
+  *                       two files of <work> (see work);
+  *                       a run's path an earlier commit did not take rides
+@@ -971,8 +1002,8 @@
+  *                       run wrote (see protect), then the check-writer's and the
+  *                       register (see settle, register), then the paths
+  *                       the extensions reported that differ from HEAD, then
+- *                       the outcome, the mockup, the
+- *                       understanding when it differs from HEAD, then the phases
++ *                       the outcome, the mockup and the
++ *                       understanding, each when it differs from HEAD, then the phases
+  *                       file, one the end created too, when it differs from
+  *                       HEAD and is none of `before`, then the removal of the files of <work> HEAD holds,
+  *                       then the changes of years. The finalizer's return

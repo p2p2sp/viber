@@ -18,8 +18,9 @@
  *            <plan> <session-id> stop <names>
  *            every argument double-quoted by the caller.
  *            <plan>       : the plan file (the plan-mode file, outside the
- *                           repository); a relative path resolves against the
- *                           cwd. Read on every call. Its format: free lines (the
+ *                           repository), or on a resume <work>/plan.md; a
+ *                           relative path resolves against the cwd, else the
+ *                           repository root. Read on every call. Its format: free lines (the
  *                           settled facts; a `Plan:` line among them is not
  *                           read, an `Issue: <#n, n or link>` line is, a
  *                           `Mockup: <path>` line is (the HTML mockup of the
@@ -64,7 +65,9 @@
  *            prompts      : the first line of the body of a coder and of the
  *                           check-writer, `prompts: <dir>/prompts/<id>.md`
  *                           (scripts/lib/prompts.ts), as in build.ts too.
- *            start        : opens the run at stage 1, always: no resume;
+ *            start        : with <plan> the plan.md of a work directory
+ *                           resumes its run (see resume); with any other plan
+ *                           opens a new run at stage 1:
  *                           <dir> of an earlier run of the session and its
  *                           review file are removed first, its work directory
  *                           is left. With a
@@ -78,6 +81,26 @@
  *                           phase); a refusal there fails the start with its
  *                           line and no build runs. It opens the record
  *                           anew; every END closes it.
+ *            resume       : takes the run of <work>/state.json on in this
+ *                           session, whatever session or computer began it, under
+ *                           ids that go on. A commit awaited closes its step:
+ *                           with the files of a stage commit alone that stage
+ *                           is completed. The step not completed is sent anew
+ *                           with two new tries, the ones before it are not.
+ *                           Its coder is told in `half-done:` what the
+ *                           interrupted one left differing from HEAD: the paths
+ *                           it named, the hook recorded (the record of a session
+ *                           that died with no END too) or the stage's
+ *                           `Files:` name, none of `before` and none an earlier
+ *                           commit left out; its commit takes them as they
+ *                           stand. `before` drops what no longer differs from
+ *                           HEAD; resumed from a commit nothing was sent after,
+ *                           it is what differs from HEAD now. <dir> is made anew:
+ *                           changed.md and deviations.md from the state,
+ *                           work.md, before.md and plan.md, the copy the calls
+ *                           read once the closing commit removed <work>. The
+ *                           record of the earlier session is closed. A state
+ *                           that cannot be read: exit 2.
  *            work         : <work>, the work directory of the run, `work/` in its
  *                           phase directory (see phase), made on `start`. It
  *                           holds state.json and plan.md, the plan as started,
@@ -97,7 +120,8 @@
  *                           when its text differs (another mockup replaces
  *                           the earlier one); a plan naming that file writes
  *                           nothing. Left out of `before`, committed with the
- *                           outcome when it differs from HEAD.
+ *                           first stage, later with the next commit, when it
+ *                           differs from HEAD.
  *            cut          : what the coder of a stage reads instead of the
  *                           plan, <dir>/stages/stage<n>.md, written on each of
  *                           its dispatches (lib/simple-stages.ts): the title
@@ -193,7 +217,8 @@
  *            .claude/rules/ and the memory files and rule files the writers
  *            wrote.
  *   writes : <dir> is <root>/.temp/viber/<session-id>/simple/, never committed.
- *            <work>/plan.md : the plan, written on `start` alone.
+ *            <work>/plan.md : the plan, written on the `start` of a new run alone.
+ *            <dir>/plan.md : its copy, written on a resume.
  *            <dir>/work.md : the repo-relative path of <work>, written on `start`:
  *                      by it the later calls of the session and the check hook
  *                      (viber/hooks/scripts/check-gate.ts) find the state.
@@ -215,7 +240,8 @@
  *                      paths of the commit awaited and HEAD when it was sent,
  *                      every path a commit block named, the commits' lines,
  *                      the END lines, the optional `interrupted`, `settled`
- *                      and `untaken` (see interrupted),
+ *                      and `untaken` (see interrupted), `half`, `changed` and
+ *                      `deviations` (see resume),
  *                      the optional `testsFailed` and `fixFailed` (the lines
  *                      of a final test run and of a fix that did not finish),
  *                      `reviewed` (the outcome's lines of the review) and
@@ -340,7 +366,9 @@
  *                      turned to `/`, a <root>/ prefix cut, paths under .temp/
  *                      dropped, and so are the checks no coder may change
  *                      (see checks). Written on `start` with the plan's `Test:`
- *                      path alone, empty with none.
+ *                      path alone, empty with none; on a resume with its lines
+ *                      so far, the paths of the commits asked for and the
+ *                      half-done files.
  *            <dir>/blocked/<key>.md : not written by the script: the file a
  *                      coder appends its reason to on `BLOCKED`. <key> is
  *                      `stage<n>`, `tests` or `fix`; every dispatch of one
@@ -398,8 +426,11 @@
  *              deviations: <dir>/deviations.md
  *              [mockup: <root>/<change>/prototype.html]
  *              [outdated: <check id>, ...]
+ *              [half-done: <path>, <path>, ...]
  *              report: <dir>/report/<id>.md
- *            (`mockup:` only for a stage with a `Screen:` line, or for every
+ *            (`half-done:` on every dispatch of the step a resume goes on at,
+ *            the final test run and the fix too, only with such a file;
+ *            `mockup:` only for a stage with a `Screen:` line, or for every
  *            stage of a plan with no such line)
  *            the final test run, body (never a `mockup:` line), every dispatch
  *            of it, a second try included:
@@ -959,7 +990,7 @@
  *                       covers the paths below it), and those equal to a
  *                       `Files:` entry of a stage sent so far or to the
  *                       `Test:` path (a directory or glob entry names none),
- *                       and the phases file; never a check no coder may
+ *                       and the phases file and the mockup; never a check no coder may
  *                       change (see checks); with them, never alone, the
  *                       two files of <work> (see work);
  *                       a run's path an earlier commit did not take rides
@@ -971,8 +1002,8 @@
  *                       run wrote (see protect), then the check-writer's and the
  *                       register (see settle, register), then the paths
  *                       the extensions reported that differ from HEAD, then
- *                       the outcome, the mockup, the
- *                       understanding when it differs from HEAD, then the phases
+ *                       the outcome, the mockup and the
+ *                       understanding, each when it differs from HEAD, then the phases
  *                       file, one the end created too, when it differs from
  *                       HEAD and is none of `before`, then the removal of the files of <work> HEAD holds,
  *                       then the changes of years. The finalizer's return

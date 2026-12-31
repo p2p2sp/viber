@@ -93,6 +93,11 @@ describe("the prompts of a simple coder", () => {
     assert.ok(final.includes("simple-coder/final") && !final.includes("simple-coder/stage") && !final.includes("simple-coder/findings"));
   });
 
+  it("hold the order to go on from half-done files only on a dispatch that names some", () => {
+    assert.ok(parts("simple-coder", [...STAGE, "half-done: src/a.ts, src/b.ts"]).includes("simple-coder/half-done"));
+    assert.ok(!parts("simple-coder", STAGE).includes("simple-coder/half-done"));
+  });
+
   it("hold the integration rules by the title of the stage file, not by its path or its other lines", () => {
     const has = (path: string, text: string): boolean => parts("simple-coder", [`stage: ${path}`], { [path]: text }).includes("references/integration-tests");
     assert.ok(has("/s.md", "# Stage 2 - Write the integration test of the orders query\n"));

@@ -132,7 +132,7 @@
         4
       ],
       "extra": [],
-      "sha": null,
+      "sha": "2d02e71f5847ca6d2c4d1724e4e44c60000917ab",
       "fix": "fix/T5-1.md",
       "previous": "fix/T5-1.md",
       "report": "review/T5-4.md",
@@ -152,12 +152,12 @@
       "ended": "2026-12-31T21:45:26.138Z"
     },
     "6": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T6.coder.1",
       "after": [
         1,
         2,
@@ -171,7 +171,8 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [],
+      "started": "2026-12-31T21:45:26.524Z"
     },
     "7": {
       "state": "todo",
@@ -306,12 +307,12 @@
       "ended": "2026-12-31T21:33:10.229Z"
     },
     "12": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
-      "round": 1,
+      "round": 2,
       "lost": 0,
-      "seq": 3,
-      "open": "T12.coder.3",
+      "seq": 6,
+      "open": null,
       "after": [
         4,
         9,
@@ -320,9 +321,9 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": "fix/T12-1.md",
-      "previous": "fix/T12-1.md",
-      "report": "review/T12-2.md",
+      "fix": "fix/T12-2.md",
+      "previous": "fix/T12-2.md",
+      "report": "review/T12-6.md",
       "why": "",
       "notes": [
         "- decision | a run whose session died with no END | counts as interrupted, as in Full: what its record holds is read and saved before that record is closed",
@@ -331,10 +332,12 @@
         "- decision | deviations of the completed stages | kept in the state beside `changed`: with .temp/ empty the writers and END would lose them",
         "- decision | a resumed run whose state cannot be read | exit 2 with `simple.sh: cannot read <file>`, until T14 recovers it",
         "- decision | viber/agents/simple-coder.md in `Files` | not changed: `half-done:` is explained by the part prompts/simple-coder/half-done.md alone, as in Full",
-        "- review | sent | a ## Contracts section",
-        "- review | Critical by kind | Bug 1"
+        "- review | Critical by kind | Bug 1",
+        "- review | Critical by kind | Bug 1",
+        "- review | sent | an earlier review found a Critical"
       ],
-      "started": "2026-12-31T21:35:12.824Z"
+      "started": "2026-12-31T21:35:12.824Z",
+      "ended": "2026-12-31T21:47:23.436Z"
     },
     "13": {
       "state": "todo",
@@ -559,6 +562,10 @@
     {
       "review": "T12",
       "text": "- Critical | viber/skills/simple-implementor/scripts/lib/simple-run.ts:1163 | Bug | Resuming a run whose session died with an agent out (no END) takes in the leftovers of another run. `resume` calls `takeCoder(ctx, state.open, \"\")` before `fs.remove(dir)`, and `takeCoder` reads `deviationsFile(ctx)` and `reportFile(ctx, id)` under the `<dir>` of the resuming session. That is not the dead session's directory: it still holds the files of an earlier Simple run of the resuming session, since END leaves `<dir>` in place. The foreign deviations are saved in the committed state, written back to deviations.md, handed to every later coder and the writers, and printed by END as `Settled by the build, off the plan:`. A foreign report under the same id (`stage2.3.md`, `tests.3.md`) is read the same way into `outdated` and `judged`. | Read the report and the deviations only when `<dir>` belongs to the run being resumed (its work.md names `work`); otherwise clear `<dir>` before `takeCoder`. Add a unit test: session s2 holds a deviations.md of another run, then resumes a dead run of s1.\n  Reproduced with the fakes of the tests: s1 awaits stage2.3 and dies; `.temp/viber/s2/simple/deviations.md` holds `OTHER RUN: used Redis instead of Postgres`; `<work>/plan.md s2 start r2` gives:\n  deviations.md: OTHER RUN: used Redis instead of Postgres\n  state: [ 'OTHER RUN: used Redis instead of Postgres' ]\n  Without that leftover file: deviations.md null, state undefined. A separate one-stage run taken to END still has its deviations.md in `<dir>` afterwards."
+    },
+    {
+      "review": "T12",
+      "text": "- Critical | viber/skills/simple-implementor/scripts/lib/simple-run.ts:1163 | Bug | The fix of the leftovers in `<dir>` clears it only when it names another run: `if (workOf(dir, fs.readText) !== work) fs.remove(dir);`. A `<dir>` of the same run, left by an earlier session of it, is still read as current: `takeCoder(ctx, state.open, \"\")` then runs `if (broken.length > 0) state.deviations = broken;`, so the older deviations.md replaces the newer lines saved in the state. A run begun in s1, resumed in s2, whose session dies with a coder out, then resumed in s1 loses every deviation recorded in s2: the later coders, the writers and END no longer get them. | In `takeCoder` add the lines of the file to those of the state, once each (`[...new Set([...(state.deviations ?? []), ...broken])]`), instead of replacing them. Add a unit test: s1 -> s2 -> s1 with s2 dead, the deviations saved by s2 are still in deviations.md.\n  Reproduced with the fakes of the tests: s1's deviations.md holds `FROM S1`; s2 resumes, its coder leaves `FROM S1`, `FROM S2` and returns BLOCKED, stage2.5 is out; `<work>/plan.md s1 start r3` gives:\n  state saved by s2: [\"FROM S1\",\"FROM S2\"]\n  id: stage2.6 s1 deviations after resume: \"FROM S1\\n\"\n  state: [\"FROM S1\"]"
     }
   ]
 }

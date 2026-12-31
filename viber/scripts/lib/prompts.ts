@@ -113,6 +113,7 @@ function simpleCoder(labels: Labels, port: PromptsPort, checks: boolean): string
   const stage = port.readText(labels.get("stage") ?? "")?.split("\n", 1)[0];
   return [
     ...mine(final ? "final" : "stage"),
+    ...when(labels.has("half-done"), ...mine("half-done")),
     ...when(labels.has("findings"), ...mine("findings", reported ? "findings-report" : "findings-return")),
     ...when(final, ...mine("judgement", reported ? "judged-report" : "judged-return")),
     ...when(final && labels.has("gates"), ...shared("gates")),
