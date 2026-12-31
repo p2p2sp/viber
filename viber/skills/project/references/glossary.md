@@ -65,7 +65,7 @@ Put the conflicts first, each with the places it was found. Then show the remain
 - Relations between modules, events and data flow, why a context is separate: ARCHITECTURE.
 - What a role may do: SECURITY.
 - Tone and wording of the interface: DESIGN.
-- Casing, prefixes, file names: `.claude/rules/`.
+- Casing, prefixes, file names: a linter, else a rule of the user's own in `.claude/rules/`, outside `viber/`.
 - Why a name was chosen or changed: `docs/adr/`.
 
 ## Check

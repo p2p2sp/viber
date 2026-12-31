@@ -10,11 +10,11 @@
 
 ## Boundaries
 
-- {{X never depends on Y, or X reaches Y only through Z}}: {{what breaks, or the ADR}}. {{the check that enforces it, or that none does}}.
+- {{X never depends on Y, or X reaches Y only through Z}}: {{what breaks, or the ADR}}. {{the check that enforces it, if any}}.
 
 ## Invariants
 
-- {{what always or never holds across the system}}: {{what breaks, or the ADR}}. {{the check that enforces it, or that none does}}.
+- {{what always or never holds across the system}}: {{what breaks, or the ADR}}. {{the check that enforces it, if any}}.
 
 ## Data Flow
 

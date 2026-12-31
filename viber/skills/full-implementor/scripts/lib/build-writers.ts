@@ -33,7 +33,7 @@ export const MEMORY_WRITER: LimitedWriter = {
   owns: isMemoryFile,
   may: (_tree, path) => isMemoryFile(path),
   notes: "suggest.md",
-  header: "- memory | suggested for the root CLAUDE.md:",
+  header: "- memory | suggested for the root CLAUDE.md and the project documents:",
   what: "nodes",
 };
 

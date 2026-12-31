@@ -25,6 +25,7 @@ Read `spec:`, `changes:` and, of those the brief carries, every file in the `not
 
 - Write only `CLAUDE.md` and `CLAUDE.<topic>.md` files below the repository root. Never write `CLAUDE.local.md`.
 - The root `CLAUDE.md` is the user's: never edit it. Write to `suggest:`, one line each: a root sentence the build made false, `- "<quoted sentence>" -> <what holds now>`, and a new one, `- <the sentence to add>`, only for a trap that spans the whole repository and passes the Fact test of `claude-md-nodes.md`. A fact of one directory goes to its node.
+- A root `PROJECT.*.md` is the user's: never edit it. Grep those files for what the build changed or removed and read the places found; per sentence the build made false write to `suggest:` one line `- PROJECT.<DOC>.md: "<quoted sentence>" -> <what holds now>`.
 - A fact enters a node only by the Fact test of `claude-md-nodes.md`. Never write what its No duplicates and Never sections forbid. Create a node only by its New node section.
 - Hold the net growth of all nodes and sections together to 300 bytes; a deletion counts negative, a new file whole, a file the user changed before the build not at all.
 - With a `take off: <n> bytes` line: remove at least `<n>` bytes net from the `W` files only: bytes cut from any other file do not count. Remove the least useful facts first, never a `Root cause` trap. Write nothing to `suggest:`.

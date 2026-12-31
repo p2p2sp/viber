@@ -52,7 +52,7 @@ Code but no tests: say so, and ask for the strategy the first tests will follow.
 ## Belongs elsewhere
 
 - Commands, environment variables, setup steps to run tests: `CLAUDE.md`.
-- One rule on test code (naming, assertion style, structure, imports): `.claude/rules/`.
+- One rule on test code (naming, assertion style, structure, imports): a linter, else a rule of the user's own in `.claude/rules/`, outside `viber/`.
 - Which paths are critical, their targets, load and failure goals: RELIABILITY. Name the path here at most.
 - What an authorization or isolation test must prove: SECURITY.
 - Modules, external systems, dependency rules: ARCHITECTURE.

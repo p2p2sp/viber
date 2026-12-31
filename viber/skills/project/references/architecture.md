@@ -43,7 +43,7 @@ Skip a question the kind of repository makes empty: a library with no stored dat
 
 - Ask first: which parts run separately, which data the system owns, which external systems and technologies are already fixed and by whom. Then propose 2 module layouts for this product, each with what it makes hard later, and let the user choose. Skip questions 2 and 4.
 - `Modules`: at most 6, under the names the code will take. Never a module for a need nobody has named.
-- `Boundaries` and `Invariants`: only rules the first code must already follow. End each with the check to set up, or that none is planned.
+- `Boundaries` and `Invariants`: only rules the first code must already follow. End each with the check to set up, if one is planned.
 - `Stack`, required: each technology chosen, with its reason, since no manifest shows it yet. Once manifests exist, an update cuts it to the limit in `Sections`.
 - The `Check` by `Grep` and the one against the code do not apply.
 
@@ -53,7 +53,7 @@ Name modules, types and files as code names, findable by search. No links, line 
 
 - `Overview`, required: at most 4 sentences. What the system does in one, its kind and the parts that run separately, the one idea that explains its structure.
 - `Modules`, required: the map, at most 12 lines, coarse units only, each with why it is separate. More units: group them by layer or domain. Never a directory listing, a unit whose name says it all, or how a module works inside. A single-module repository: its main internal parts.
-- `Boundaries`, required: at most 15 lines, the most often endangered first. Each: the forbidden or only allowed direction between named modules, or the single way across, then what breaks, then the check that enforces it or that none does. A tolerated exception stands in the line of its rule, with whether new code may repeat it. A reason recorded in an ADR: its file name in place of the reason.
+- `Boundaries`, required: at most 15 lines, the most often endangered first. Each: the forbidden or only allowed direction between named modules, or the single way across, then what breaks, then the check that enforces it, if any: never that none does, a later build may add one. A tolerated exception stands in the line of its rule, with whether new code may repeat it. A reason recorded in an ADR: its file name in place of the reason.
 - `Invariants`, required: at most 10 lines, same format. What holds across the system and is no dependency between modules, absences first.
 - `Data Flow`, optional: at most 5 flows that cross three or more modules, or whose order matters, each as one chain of module names. Then at most 8 lines of data whose writer or authoritative copy is not obvious.
 - `External Systems`, optional: at most 10 lines, only systems outside the repository that it calls or that call it. Each: what for, and the only module that talks to it. A library is none.
@@ -70,7 +70,7 @@ The user confirms that a required section has nothing to hold: write that as one
 - Timeouts, retries, fallback when an external system fails, targets, what to log or measure: RELIABILITY. The entry every module logs through stays here.
 - Components and tokens of the interface: DESIGN.
 - Test levels and what to mock: TESTING.
-- Commands and traps: `CLAUDE.md`. Style and naming inside a file: `.claude/rules/`.
+- Commands and traps: `CLAUDE.md`. Style and naming inside a file: a linter, else a rule of the user's own in `.claude/rules/`, outside `viber/`.
 - Alternatives weighed and the history of a decision: `docs/adr/`.
 - Planned changes and technical debt: the issue tracker. In an existing project a target structure is no architecture until the code follows it.
 
@@ -78,7 +78,7 @@ The user confirms that a required section has nothing to hold: write that as one
 
 - `Modules` has at most 12 lines and no directory listing.
 - Each line of `Boundaries` and `Invariants` names something a reviewer could point to in a diff as a violation.
-- Each of those lines says what breaks, or names an ADR, and whether a check enforces it.
+- Each of those lines says what breaks, or names an ADR; none says that no check enforces it.
 - Each module named anywhere stands in `Modules` or is found by `Grep` under that exact name.
 - No rule is contradicted by the code without its exception being named.
 - Each line in `Modules` says why the module is separate, beyond what its name tells.

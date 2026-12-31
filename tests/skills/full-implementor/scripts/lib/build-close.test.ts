@@ -100,7 +100,7 @@ describe("memory writer", () => {
     closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
     assert.deepEqual(ctx.state.close.overruns, { memory: 1, rules: 0 });
     // Changed on purpose: the memory limit is 300 bytes, so 700 bytes of growth is 400 over.
-    assert.deepEqual(ctx.state.close.notes, ["- memory | suggested for the root CLAUDE.md:", "  - add X", "- memory | 400 bytes over the limit, the writer dispatched once more"]);
+    assert.deepEqual(ctx.state.close.notes, ["- memory | suggested for the root CLAUDE.md and the project documents:", "  - add X", "- memory | 400 bytes over the limit, the writer dispatched once more"]);
     assert.deepEqual(ctx.out, [
       {
         agent: "viber:memory-writer",

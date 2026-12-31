@@ -54,7 +54,7 @@ Aim for under 60 lines.
 ## Belongs elsewhere
 
 - Authorization, isolation, secrets, accepted risks: SECURITY. Dependency rules and boundaries: ARCHITECTURE. Required test levels, mocking, coverage: TESTING. Retries, timeouts, failure behaviour: RELIABILITY. Naming of domain terms: GLOSSARY. Look and copy of the interface: DESIGN. If the document does not exist yet, tell the user which one to create, and leave the rule out.
-- Code style and patterns to write by: `.claude/rules/` or the linter.
+- Code style and patterns to write by: a linter, else a rule of the user's own in `.claude/rules/`, outside `viber/`.
 - Approvals, reviewers, review turnaround, branch and merge rules: `CONTRIBUTING.md`, `CODEOWNERS`.
 - Commands: `CLAUDE.md`.
 - `REVIEW.md` is the file Claude Code's own review reads; it does not read `PROJECT.REVIEW.md`. After writing, tell the user that a root `REVIEW.md` with `@PROJECT.REVIEW.md` alone on a line includes it, once both are merged to a protected default branch. If `REVIEW.md` exists, name the rules it now duplicates. Never write or change it.

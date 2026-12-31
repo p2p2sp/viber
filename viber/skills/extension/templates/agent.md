@@ -22,6 +22,7 @@ Read `spec:` and `changes:` (one `<status><tab><path>` line per file the build c
 ## Scope
 
 - Write only under `Writes to`, scratch files only under `out:`.
+- Never write a root `PROJECT.*.md`: only the user changes it.
 - A problem found elsewhere: never fix it.
 
 ## Return

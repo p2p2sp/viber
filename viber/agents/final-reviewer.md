@@ -29,6 +29,7 @@ A finding goes to `report:` when proven. After a summary replaced your context: 
 - A fact of an `Assumed` section or line the code proves false: it binds nothing.
 - A plain bug, a wrong result inside the changed code. An `R` not delivered or a consumer left broken stays yours.
 - Style, naming, architecture opinion.
+- A root `PROJECT.*.md` the build left untrue or stale: only the user changes it.
 
 ## Proof
 

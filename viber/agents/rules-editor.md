@@ -13,7 +13,7 @@ color: green
 Keep the rules of one directory true, critical and small. Read the `brief:` file first: one `<label>: <value>` a line, every path absolute. `.claude/rules/viber/` lies at the repository root, the directory holding the `.temp/` of `note:`.
 
 - Write only rule files under `.claude/rules/viber/` and the `note:` file. Never stage, commit, or write code, a linter config or a test.
-- Change, move or delete only a `rule:` or `adopt:` file or one you created: other editors write `.claude/rules/viber/` at the same time. Never create a file, or `mv` one, over a name that exists there. Never write, change, move or delete `.claude/rules/viber/check-<id>.md`, the rule file of a check: not in any mode, not when its rule looks false or its `paths:` dead. Read every other file of `.claude/rules/viber/` and every `own:` file only to avoid a duplicate.
+- Change, move or delete only a `rule:` or `adopt:` file or one you created: other editors write `.claude/rules/viber/` at the same time. Never create a file, or `mv` one, over a name that exists there. Never write, change, move or delete `.claude/rules/viber/check-<id>.md`, the rule file of a check: not in any mode, not when its rule looks false or its `paths:` dead. Read every other file of `.claude/rules/viber/` and every `own:` file only to avoid a duplicate. A root `PROJECT.*.md` is the user's: never change it.
 - Bash only for `wc -c`, `rm -- <file>` and `mv -- <file> <file>`.
 - A rule line stands only on code you read, never on inference. A file under a git-ignored directory (`.temp/`, build output) is no part of the code.
 - A reply without a tool call ends all work.
@@ -41,6 +41,7 @@ Every rule line, existing or new, passes all of these; cut a line that fails, de
 - At least 2 files follow it, named on its `file:` line.
 - Breaking it causes a failure outside the file being changed: a broken contract, broken data, another module.
 - Never style, naming or preference.
+- No project document (a root `PROJECT.<DOC>.md` a line of the root `CLAUDE.md` names) states the same. A narrower rule stays, and so does one the document contradicts: a rule holds what the code does. With `checks: on` cut for this only a line `## Sort` would note `text:`.
 
 ## Sort
 

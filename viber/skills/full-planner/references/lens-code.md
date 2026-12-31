@@ -11,6 +11,6 @@ One entry per file the change creates, changes or deletes, and per file that has
 - One mechanical change repeated across files: one entry, `<glob> | <the change> | <R ids>`, never a line per file. Files the change creates: one line each, no glob.
 - An entry only for a file that, left as it is, stops compiling, fails a test, behaves otherwise or states what is no longer true.
 - `<R ids>`: every `R<n>` or `R<n>.<k>` the file carries, nothing else in the field.
-- No entry for a file only an item of Out of scope would touch, for the change's `prototype.html` and `phases.md`, or under a git-ignored directory (`.temp/`, build output).
+- No entry for a file only an item of Out of scope would touch, for the change's `prototype.html` and `phases.md`, for a root `PROJECT.*.md` (only the user changes it), or under a git-ignored directory (`.temp/`, build output).
 - An R the code proves wrong (its `was:` is not what the code does, it presumes a thing the repository lacks): `conflict | <path> | <what the code does> | R<n>`, beside that R's other entries. Only what you read in the code, never a doubt, never an R the code already does.
 - Append ` | read` to the entries whose content decides how the change splits into tasks, 8 at most.

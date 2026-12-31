@@ -7,8 +7,11 @@ NEVER write into a node or a section what the repository already holds, and cut 
 - Code, in any form: copied, shortened, paraphrased or retold in words.
 - What a comment or a script header explains, however non-obvious: the comment is its one place.
 - What follows from reading the code, a test, a prompt or a configuration, also from several files together.
+- What a project document states: a root `PROJECT.<DOC>.md` a line of the root `CLAUDE.md` names. Where the code contradicts it, it is no duplicate: the memory holds what the code does, by the Fact test.
 
 A plan, a specification or an ADR record is a source of facts, no duplicate of one.
+
+A root `PROJECT.*.md` is the user's: never edit it.
 
 Before you write or keep a sentence, look for it: Grep its distinctive names, open the places found, read the code and the comments there. Never judge from memory. In doubt whether the repository shows it: do not write it, cut it.
 

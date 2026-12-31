@@ -335,7 +335,7 @@ describe("runSimple writers", () => {
         "The final test run is done: the test files the change touched ran and what the change broke was fixed.",
         `Review findings: 1, important: 0. Review file: ${ROOT}/.temp/viber/s1/code-review/review.md`,
         "No finding needed a fix.",
-        "- memory | suggested for the root CLAUDE.md:",
+        "- memory | suggested for the root CLAUDE.md and the project documents:",
         "  - Add the parser.",
         "- memory | updated | src/CLAUDE.md",
         "- memory | left in the tree, outside what this step may write | src/a.ts",

@@ -26,6 +26,7 @@ One document a run: `PROJECT.<DOC>.md` in the repository root. Arguments: $ARGUM
 ## Interview
 
 - existing: gather first what the reference's `Read first` names. Never ask what the repository answers: state the finding and let the user correct it.
+- existing: read also the `CLAUDE.md` files and `.claude/rules/` files on the document's subject. They hold what the code does now, not what was decided: offer a fact of theirs as a question.
 - new: read the documents there are, `PROJECT.*.md` first, and any notes the user names. Nothing describes the idea yet: ask for it in prose, in the user's own words, before any other question. Then propose: for each open decision 2 or 3 options that fit this idea, each with what it costs. The user may leave one open.
 - At most 4 questions a round, the ones that change the most first. Options, with your recommendation first, go through `AskUserQuestion`; an open question goes in prose and ends the turn. Offer a rule you inferred as a question, never as settled.
 - Challenge a vague, generic or contradictory answer once, with a concrete counter-proposal.
@@ -46,5 +47,7 @@ Fill `${CLAUDE_SKILL_DIR}/templates/PROJECT.<DOC>.md` and write it to the reposi
 
 - agents: propose for the root `CLAUDE.md` the one line `` - <when to read it, from the reference>: read `PROJECT.<DOC>.md`. `` and add it once the user agrees, creating the file if missing. Never an `@` import. The line exists: leave it.
 - descriptive: a `CLAUDE.md` line names the file: propose its removal, remove it once the user agrees.
+
+agents: name each sentence of a `CLAUDE.md` below the root or of `.claude/rules/viber/` (bar `check-*.md`) the document now states too, and that `/viber:memory update` and `/viber:rules update` cut it. Never edit those files.
 
 End on the path written and its `Not settled` lines. Never stage or commit.

@@ -228,7 +228,8 @@
  *                      line follows for each of that writer's earlier writes
  *                      (see limits).
  *            <dir>/suggest.md, <dir>/rules.md : not written by the script:
- *                      the memory writer's suggestions for the root CLAUDE.md
+ *                      the memory writer's suggestions for the root CLAUDE.md, the
+ *                      sentences of PROJECT.*.md the build made false
  *                      and the rules writer's notes; removed before each of
  *                      that writer's dispatches.
  *            the work tree: a rule file under .claude/rules/viber/ the rules
@@ -521,9 +522,10 @@
  *              findings did not finish.` when the user stopped the second);
  *              the writers' lines, in the order their returns came, <name>
  *              `memory` or `rules`:
- *                `- memory | suggested for the root CLAUDE.md:` then each
- *                non-blank line of suggest.md indented by two spaces, on each
- *                return that found it;
+ *                `- memory | suggested for the root CLAUDE.md and the
+ *                project documents:` then each non-blank line of
+ *                suggest.md indented by two spaces, on each return that
+ *                found it;
  *                `- rules | notes:` then each non-blank line of rules.md
  *                indented by two spaces, likewise;
  *                `- <name> | <n> bytes over the limit, the writer dispatched

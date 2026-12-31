@@ -24,6 +24,7 @@ Build a stage yourself: a coder starts from its prompt alone and reads again wha
 A stage of your own:
 
 - Its order is the lines of Stage prompt, unwritten. Read the `prompts:` file whole first: its rules bind you as they bind a coder.
+- Never change a root `PROJECT.*.md`, the user's own document, also when it is untrue or the goal or a finding asks for it: that part stays undone, named in a `DEVIATION:` line.
 - It ends on the lines of a return, kept for the later stage prompts, Finish and Calls: `FILES` (every file you or a command of yours created, changed or deleted), `CHECK`, `OUTDATED |`, `DEVIATION:`.
 
 ## Stage prompt
