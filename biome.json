@@ -28,7 +28,7 @@
   },
   "overrides": [
     {
-      "includes": ["viber/**/scripts/lib/*.ts"],
+      "includes": ["viber/**/scripts/lib/**/*.ts", "!viber/**/scripts/lib/adapters/**"],
       "linter": {
         "rules": {
           "style": {
