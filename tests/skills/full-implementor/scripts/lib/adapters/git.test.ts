@@ -1,6 +1,6 @@
 /*
  * The git adapter: the patch and the log, which build-tasks.ts parses, under git settings of the user that change
- * their form, and a deletion a command already staged.
+ * their form, a deletion a command already staged, and the reads a recovery of a run rests on.
  */
 
 import assert from "node:assert/strict";
@@ -145,5 +145,31 @@ describe("the state of the work tree", () => {
     writeFiles(dir, { "z.ts": "z\n" });
     commitAll(dir);
     assert.equal(gitCommand.changes(dir, base), "R100\told.ts\tmoved.ts\nA\tz.ts");
+  });
+});
+
+describe("the commits of a run", () => {
+  let dir = "";
+  beforeEach(() => {
+    dir = tempDir(true);
+  });
+  afterEach(() => removeDir(dir));
+
+  it("on the branch are told from one a reset took off it, listed for a file newest first, each with the text it had", () => {
+    const committed = (path: string, text: string): string => {
+      writeFiles(dir, { [path]: text });
+      commitAll(dir);
+      return git(dir, "rev-parse", "HEAD").trim();
+    };
+    const first = committed("run/state.json", "one\n");
+    const second = committed("run/state.json", "two\n");
+    const other = committed("a.ts", "a\n");
+    const lost = committed("run/state.json", "lost\n");
+    git(dir, "reset", "-q", "--hard", other);
+
+    assert.equal(git(dir, "cat-file", "-t", lost), "commit\n");
+    assert.deepEqual([first, other, lost].map((sha) => gitCommand.onBranch(dir, sha)), [true, true, false]);
+    assert.deepEqual(gitCommand.history(dir, "run/state.json"), [second, first]);
+    assert.equal(gitCommand.textAt(dir, first, "run/state.json"), "one\n");
   });
 });

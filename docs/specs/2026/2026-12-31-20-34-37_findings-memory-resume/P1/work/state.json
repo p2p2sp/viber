@@ -199,7 +199,7 @@
       "extra": [
         "viber/skills/full-implementor/SKILL.md"
       ],
-      "sha": null,
+      "sha": "03edb47dfaa8346ee966727f46720b732db3c9fd",
       "fix": null,
       "previous": null,
       "report": "review/T7-2.md",
@@ -221,12 +221,12 @@
       "ended": "2026-12-31T21:58:37.757Z"
     },
     "8": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T8.coder.1",
       "after": [
         1,
         2,
@@ -242,7 +242,8 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [],
+      "started": "2026-12-31T21:58:38.230Z"
     },
     "9": {
       "state": "done",
@@ -363,12 +364,12 @@
       "ended": "2026-12-31T21:47:23.436Z"
     },
     "13": {
-      "state": "coder",
+      "state": "review",
       "attempt": 0,
       "round": 1,
       "lost": 0,
-      "seq": 3,
-      "open": "T13.coder.3",
+      "seq": 4,
+      "open": "T13.review.4",
       "after": [
         9,
         10,
@@ -379,7 +380,7 @@
       "sha": null,
       "fix": "fix/T13-1.md",
       "previous": "fix/T13-1.md",
-      "report": "review/T13-2.md",
+      "report": "review/T13-4.md",
       "why": "",
       "notes": [
         "- decision | the code changed and the fix of the findings was interrupted | the fix is sent at once, with no test run before it: its half-done files are such a change themselves, a tester's commit could take them (DoD.3), and the fix runs the final test run again itself",
@@ -389,8 +390,8 @@
         "- decision | an agent's result that comes in after the stop | it counts as not returned, its agent is sent again",
         "- decision | a file an earlier commit left out and the interrupted repair changed | half-done, kept out of the commit before END (DoD.3); in a stage it still rides along, as T10 has it",
         "- decision | where the copies the writers are judged against lie | `.temp/viber/<change>-<P dir>/` as in Full, since a new run clears the directory of its session; on another computer they are gone and are made anew from the tree there",
-        "- review | sent | a ## Contracts section",
-        "- review | Critical by kind | Bug 2"
+        "- review | Critical by kind | Bug 2",
+        "- review | sent | an earlier review found a Critical"
       ],
       "started": "2026-12-31T21:47:23.703Z"
     },
@@ -467,11 +468,11 @@
       "notes": []
     },
     "17": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         7
@@ -480,9 +481,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T17-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- review | sent | TDD: none (integration)"
+      ],
+      "started": "2026-12-31T21:58:38.231Z",
+      "ended": "2026-12-31T21:59:30.194Z"
     },
     "18": {
       "state": "todo",

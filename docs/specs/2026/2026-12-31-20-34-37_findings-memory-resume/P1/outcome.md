@@ -10,17 +10,17 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T4 - Resume the uncompleted tasks of a Full run: done 42f6484
 - T5 - Resume a Full run at its interrupted final step: done 2d02e71
 - T6 - Finish an interrupted repair of a Full run: done 717f6c0
-- T7 - Recover a Full run from its commits on the branch: done
-- T8 - Abandon an interrupted Full run: todo
+- T7 - Recover a Full run from its commits on the branch: done 03edb47
+- T8 - Abandon an interrupted Full run: coder
 - T9 - Keep the state of a Simple run in its work directory: done 35e16a3
 - T10 - Interrupt a Simple run on a stop or an uncompleted stage: done cd1c94c
 - T11 - Send a lost agent of a Simple run again without an attempt: done 7c7ddee
 - T12 - Resume the stages of a Simple run from its work directory: done 7fbd938
-- T13 - Resume a Simple run at its interrupted final step: coder
+- T13 - Resume a Simple run at its interrupted final step: review
 - T14 - Recover a Simple run from its commits on the branch: todo
 - T15 - Abandon an interrupted Simple run: todo
 - T16 - Refuse an interview on an open run at once: todo
-- T17 - Prove the recovery reads against a real git repository: todo
+- T17 - Prove the recovery reads against a real git repository: done
 - T18 - Prove a Full run resumes and is abandoned in a real clone: todo
 - T19 - Prove a Simple run resumes and is abandoned in a real clone: todo
 - T20 - Prove the open-run refusal through spec-paths.sh: todo
@@ -150,8 +150,12 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | an agent's result that comes in after the stop | it counts as not returned, its agent is sent again
 - decision | a file an earlier commit left out and the interrupted repair changed | half-done, kept out of the commit before END (DoD.3); in a stage it still rides along, as T10 has it
 - decision | where the copies the writers are judged against lie | `.temp/viber/<change>-<P dir>/` as in Full, since a new run clears the directory of its session; on another computer they are gone and are made anew from the tree there
-- review | sent | a ## Contracts section
 - review | Critical by kind | Bug 2
+- review | sent | an earlier review found a Critical
+
+### T17
+
+- review | sent | TDD: none (integration)
 
 ### Close
 
