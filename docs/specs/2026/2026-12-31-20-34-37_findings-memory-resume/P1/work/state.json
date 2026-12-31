@@ -38,7 +38,7 @@
         "README.md",
         "viber/CLAUDE.build.md"
       ],
-      "sha": null,
+      "sha": "760426f6e08e9ae563dab3f944856ff27d45163b",
       "fix": "fix/T2-2.md",
       "previous": "fix/T2-2.md",
       "report": "review/T2-6.md",
@@ -58,23 +58,35 @@
       "ended": "2026-12-31T21:23:04.855Z"
     },
     "3": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
         2
       ],
-      "extra": [],
+      "extra": [
+        "viber/skills/full-implementor/scripts/lib/build-run.ts",
+        "viber/skills/full-implementor/CLAUDE.md"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T3-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | a `LOST` return whose report file holds findings | counted as a loss, the file is not read: it may be half-written",
+        "- decision | an agent of a joint step lost twice while others of the step are at work | the run is interrupted at once: the call prints `STOP` with the ids still awaited, as `stop \"\"` does, `END` follows the last of them",
+        "- decision | the model of a coder sent again after a loss | opus at high effort, as every later coder of a task",
+        "- decision | the repair round of a test-fix coder lost twice | given back: a resume enters the tests again, which open the round anew",
+        "- decision | a count of losses over a resume | starts anew, for a task and for the close",
+        "- review | sent | the red log does not show the test of DoD.3 failing"
+      ],
+      "started": "2026-12-31T21:23:05.283Z",
+      "ended": "2026-12-31T21:28:21.218Z"
     },
     "4": {
       "state": "todo",
@@ -215,12 +227,12 @@
       "ended": "2026-12-31T21:11:03.146Z"
     },
     "10": {
-      "state": "todo",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 2,
+      "open": "T10.review.2",
       "after": [
         1,
         2,
@@ -230,9 +242,18 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T10-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | `stop \"\"` once the closing commit is asked for | stops nothing (`SAY: Nothing stopped.`): every step is over, the phase marked and the work directory gone, as in Full at its `end`",
+        "- decision | \"no further dispatch\" of DoD.1 against the commit of DoD.5 | no agent is sent, but one `viber:commit` block may precede END, asked for once an interruption; END follows it even when git did not make it",
+        "- decision | a file a completed stage's commit did not take that the interrupted coder changed too | committed whole: commits go per file and R20 says always, as Full does",
+        "- decision | the files a stopped writer or extension of the close changed | left in the tree, not restored as after a stop by name, as in Full",
+        "- decision | a run an earlier version saved while closing it with an unfinished stage (`failed`) | still closes as that version did, its work directory removed with the closing commit; nothing sets `failed` any more",
+        "- decision | the END of an interrupted run | only the lines of `interruptedLines`: no deviations, commit lines, `Left uncommitted` or time table, as in Full; the state keeps them for the close of the resumed run",
+        "- review | sent | a ## Contracts section"
+      ],
+      "started": "2026-12-31T21:23:05.284Z"
     },
     "11": {
       "state": "todo",

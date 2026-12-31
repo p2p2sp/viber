@@ -9,10 +9,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { resultSentences } from "../../../../../viber/scripts/lib/final-test-run.ts";
 import { closeEvent, closeStep, notStartedOf } from "../../../../../viber/skills/full-implementor/scripts/lib/build-close.ts";
-import { freshClose, freshTask, phaseCount, phaseLeftLine, renderOutcome } from "../../../../../viber/skills/full-implementor/scripts/lib/build-state.ts";
+import { runBuild } from "../../../../../viber/skills/full-implementor/scripts/lib/build-run.ts";
+import { freshClose, freshTask, phaseCount, phaseLeftLine, renderOutcome, type Step } from "../../../../../viber/skills/full-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/full-planner/scripts/lib/plan-parse.ts";
 import { listOf } from "../../../../../viber/skills/full-implementor/scripts/lib/build-list.ts";
-import { fakeCtx, fakeFs, fakeGit, OWNED, PHASES, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+import { fakeCtx, fakeFs, fakeGh, fakeGit, fakeRunner, OWNED, PHASES, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
 // Changed on purpose: the plan as started lies in the work directory of the phase directory P1 of the change.
 const RUN_FILES = ["docs/specs/run1/P1/work/plan.md", "docs/specs/run1/P1/outcome.md", "docs/specs/run1/P1/work/state.json", "docs/specs/run1/P1/work/tasks"];
@@ -1128,13 +1129,13 @@ describe("final review and code review together", () => {
   });
 
   it("a final reviewer with no report is noted, not sent again, and the code review's findings are fixed", () => {
-    const { ctx, agents } = run([["final-review", "LOST"], ["code-review", "FOUND", "3 1"]], { [CODE]: CODE_REPORT });
+    const { ctx, agents } = run([["final-review", "FAIL"], ["code-review", "FOUND", "3 1"]], { [CODE]: CODE_REPORT });
     assert.deepEqual(ctx.state.close.notes, ["- final review | returned no report", ...KEPT_NOTE]);
     assert.deepEqual(agents, ["viber:task-coder"]);
     assert.equal(ctx.fs.readText(FIX), `${IMPORTANT}\n`);
   });
 
-  for (const [label, word, value] of [["lost", "LOST", ""], ["naming findings its file does not hold", "FOUND", "2 1"]] as const) {
+  for (const [label, word, value] of [["giving no numbers", "FOUND", ""], ["naming findings its file does not hold", "FOUND", "2 1"]] as const) {
     it(`a code review ${label} is noted, not started again, and the final reviewer's findings are fixed`, () => {
       const { ctx, agents } = run([["code-review", word, value], ["final-review", "FAIL"]], { [FINAL]: `${CRITICAL}\n` });
       assert.deepEqual(ctx.state.close.notes, ["- code review | returned no result"]);
@@ -2916,5 +2917,103 @@ describe("the check-writer on the checks reported as outdated", () => {
     ctx.state.close.step = "finalize";
     ctx.state.close.open = ["finalize.1"];
     assert.ok(closed(ctx).some((line) => line.startsWith("The check no-foo is outdated and was left as it is")));
+  });
+});
+
+describe("a lost agent of a final step", () => {
+  const reason = (step: string): string => `The step "${step}" was not completed: its agent was lost twice in a row.`;
+
+  /** A close at `step` awaiting `open`. */
+  function at(step: Step, open: string[], files: Record<string, string> = {}, dirty: string[] = []) {
+    const git = fakeGit(dirty);
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs: fakeFs(files), git, step });
+    ctx.state.close.open = open;
+    ctx.state.close.seq = open.length;
+    return ctx;
+  }
+
+  for (const [step, name, agent, told] of [
+    ["final-review", "final-review", "viber:final-reviewer", "final review"],
+    ["final-review", "code-review", "code-review", "code-review"],
+    ["final-fix", "final-fix", "viber:task-coder", "final-fix"],
+    ["tests", "tests", "viber:final-tester", "tests"],
+    ["test-fix", "test-fix", "viber:task-coder", "test-fix"],
+    ["test-judge", "test-judge", "viber:task-coder", "test-judge"],
+    ["writers", "memory", "viber:memory-writer", "memory"],
+    ["writers", "rules", "viber:rules-writer", "rules"],
+    ["writers", "qa", "viber:qa-writer", "qa"],
+    ["writers", "checks", "viber:check-writer", "checks"],
+    ["checks", "checks", "viber:check-writer", "checks"],
+    ["extensions", "ext.docs", "docs", "extension docs"],
+    ["finalize", "finalize", "viber:finalizer", "finalize"],
+  ] as const) {
+    it(`${name} in the step ${step} is sent again alone after its first loss, its second in a row interrupts the run there`, () => {
+      const ctx = at(step, [`${name}.1`]);
+      closeEvent(ctx, `${name}.1`, "LOST", "");
+      assert.deepEqual(ctx.out.map((block) => [block.agent, block.id]), [[agent, `${name}.2`]]);
+      assert.equal(ctx.state.interrupted, undefined);
+      ctx.out.length = 0;
+      closeEvent(ctx, `${name}.2`, "LOST", "");
+      closeStep(ctx);
+      assert.deepEqual(ctx.state.interrupted, [reason(told)]);
+      assert.deepEqual([ctx.state.close.step, ctx.state.close.open, ctx.out], [step, [], []]);
+    });
+  }
+
+  it("the file a lost final reviewer left is not read as the report of the next one", () => {
+    const ctx = at("final-review", ["final-review.1"], { [`${WORK}/review/final.md`]: "- Critical | x | y | z | w\n" });
+    closeEvent(ctx, "final-review.1", "LOST", "");
+    closeEvent(ctx, "final-review.2", "PASS", "");
+    assert.equal(ctx.state.close.step, "tests");
+  });
+
+  for (const [step, message] of [["final-fix", "fix(viber): final review"], ["test-fix", "fix(viber): post-test repair"]] as const) {
+    it(`${step}: what the lost coder wrote is in the commit of the next one`, () => {
+      const record = `${ROOT}/.temp/viber/records/s1`;
+      const ctx = at(step, [`${step}.1`], { [`${ROOT}/.temp/viber/run1-P1/record.json`]: JSON.stringify({ record: "s1", marks: { [step]: 0 } }), [record]: `${OWNED}${ROOT}/src/half.ts\n` }, ["src/half.ts"]);
+      closeEvent(ctx, `${step}.1`, "LOST", "");
+      closeEvent(ctx, `${step}.2`, "DONE", "");
+      assert.ok(ctx.git.commits.find((commit) => commit.message === message)?.paths.includes("src/half.ts"));
+    });
+  }
+
+  it("a writer lost on its retry over the limit is told again what to take off", () => {
+    const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(700) }, ["lib/CLAUDE.md"], {});
+    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
+    closeEvent(ctx, "memory.3", "LOST", "");
+    assert.deepEqual(ctx.out.map((block) => [block.id, block.lines.at(-1)]), [["memory.3", "take off: 400 bytes"], ["memory.4", "take off: 400 bytes"]]);
+    assert.equal(ctx.fs.readText(`${WORK}/memory-changes.md`), "M\tlib/x.ts\nW\tlib/CLAUDE.md\n");
+  });
+
+  it("another return between two losses starts the count anew", () => {
+    const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(700) }, ["lib/CLAUDE.md"], {});
+    closeEvent(ctx, "memory.1", "LOST", "");
+    closeEvent(ctx, "memory.3", "UPDATED", "lib/CLAUDE.md");
+    closeEvent(ctx, "memory.4", "LOST", "");
+    assert.equal(ctx.state.interrupted, undefined);
+    assert.deepEqual(ctx.state.close.open, ["qa.2", "memory.5"]);
+  });
+
+  it("a repair coder lost twice in a row leaves the resumed run its repair round", () => {
+    const ctx = at("test-fix", ["test-fix.1"]);
+    ctx.state.close.round = 1;
+    closeEvent(ctx, "test-fix.1", "LOST", "");
+    closeEvent(ctx, "test-fix.2", "LOST", "");
+    assert.equal(ctx.state.close.round, 0);
+  });
+
+  it("lost twice beside another agent: that one is stopped, the run ends with the loss as its reason, and a resumed one counts anew", () => {
+    const plan = "Spec: docs/specs/run1/P1/spec.md\n\n# Plan\n\n## Tasks\n\n### T1 - one\nDelivers: x\nCovers: R1\nFiles: src/a.ts\nBlocked-by: none\nTDD: none (shape)\nTests: none\nDoD:\n- it works (R1)\nVerify: true\n";
+    const state = { base: "base000", before: [], tasks: { "1": { ...freshTask([], 2), state: "done", sha: "abc1234" } }, close: { ...freshClose(2), step: "final-review", open: ["final-review.1", "code-review.2"] } };
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: plan, [`${SPEC_DIR}/spec.md`]: "spec", [`${WORK}/state.json`]: JSON.stringify(state) });
+    const git = fakeGit();
+    git.changesText = "M\tlib/x.ts";
+    const call = (...args: string[]) => runBuild(["plan.md", ...args], ROOT, { fs, git, gh: fakeGh(), runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] } }).stdout;
+    assert.match(call("final-review.1", "LOST"), /^DISPATCH: viber:final-reviewer \| id: final-review\.3\n/);
+    assert.equal(call("final-review.3", "LOST"), "STOP\ncode-review.2\n");
+    assert.ok(call("code-review.2", "STOPPED").startsWith(`END\nThe run is interrupted and stays open.\n${reason("final review")}\n`));
+    assert.match(call("start", "s2"), /id: final-review\.4\n[^]*id: code-review\.5\n/);
+    assert.match(call("final-review.4", "LOST"), /id: final-review\.6\n/);
   });
 });

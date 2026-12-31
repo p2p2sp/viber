@@ -303,7 +303,11 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
 
     dispatchReady(ctx);
     if (ctx.out.length === 0 && !tasksInFlight(ctx)) closeStep(ctx);
-    if (ctx.state.interrupted !== undefined) return save(ctx) ? interruptedEnd(ctx, ctx.state.interrupted) : refuse(`build.sh: cannot write ${work}/state.json`);
+    if (ctx.state.interrupted !== undefined) {
+      if (!save(ctx)) return refuse(`build.sh: cannot write ${work}/state.json`);
+      const open = awaitedIds(ctx);
+      return open.length === 0 ? interruptedEnd(ctx, ctx.state.interrupted) : said(["STOP", ...open]);
+    }
 
     givePrompts(ctx.out, `${root}/.temp/viber/${name}/prompts`, root, fs);
 

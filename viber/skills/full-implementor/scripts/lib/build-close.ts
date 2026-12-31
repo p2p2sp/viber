@@ -23,7 +23,7 @@ import { configPath, extensionSteps, gatesLine, nextExtensions, qaOn, rulesOn, s
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
-import { claimStrays, committedHere, readFiles, restoreCoderChecks, taskEvent, untakenPaths, withoutChecks } from "./build-tasks.ts";
+import { claimStrays, CODER_LOST, committedHere, readFiles, restoreCoderChecks, REVIEWER_LOST, taskEvent, untakenPaths, withoutChecks } from "./build-tasks.ts";
 import { growthOf, overLines, writerPaths } from "./build-growth.ts";
 import { isStepRule, matchingRules } from "./build-rules.ts";
 import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "./build-writers.ts";
@@ -121,6 +121,7 @@ function sendCodeReview(ctx: Ctx): void {
   const own = [inRepo(ctx) ? `${rel(ctx, ctx.specDir)}/` : null, phasesRel(ctx), mockupRel(ctx)].filter((path) => path !== null);
   const except = own.length === 0 ? "" : `, leaving out ${own.join(" and ")}`;
   const line = `${REVIEW_LEVEL} ${REVIEW_KINDS} review the whole diff that git diff ${ctx.state.base} HEAD prints${except}, write the result to one markdown file at ${ctx.work}/${CODE_REVIEW}, ${REVIEW_FORMAT}, and return only the number of findings and the number of them that are important`;
+  ctx.fs.remove(`${ctx.work}/${CODE_REVIEW}`);
   ctx.out.push({ kind: "skill", agent: "code-review", id: awaited(ctx, "code-review"), model: "", lines: [line] });
 }
 
@@ -170,11 +171,19 @@ const RULES: Limited = {
   hook: (ctx, paths) => removeEmptied(ctx, paths),
 };
 
-/** Sends a limited writer; `over`, the bytes of a first overrun, makes it the retry, its earlier writes (the record since the entry of the step and `named`) listed as `W`, none of `before`. */
-function sendLimited(ctx: Ctx, writer: Limited, over = 0, named: string[] = []): void {
-  changes(ctx, LIST[writer.name], over > 0 ? writer.paths(ctx, named) : []);
+/** Sends a limited writer; `over`, the bytes of a first overrun, makes it the retry, `earlier` the writes of its earlier try, listed as `W`. */
+function sendLimited(ctx: Ctx, writer: Limited, over = 0, earlier: string[] = []): void {
+  changes(ctx, LIST[writer.name], earlier);
   ctx.fs.remove(`${ctx.work}/${writer.notes}`);
   send(ctx, writer.agent, writer.name, [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])]);
+}
+
+/** Sends a lost limited writer again, what it and an earlier try wrote listed as `W`; one lost on its retry is told anew what to take off. */
+function resendLimited(ctx: Ctx, writer: Limited): void {
+  const list = ctx.fs.readText(`${ctx.work}/${LIST[writer.name]}`) ?? "";
+  const earlier = writer.paths(ctx, list.split("\n").flatMap((line) => (line.startsWith("W\t") ? [line.slice(2)] : [])));
+  const retried = (ctx.state.close.overruns?.[writer.name] ?? 0) > 0;
+  sendLimited(ctx, writer, retried ? Math.max(0, growthOf(ctx, earlier) - writer.limit) : 0, earlier);
 }
 
 // The file of the tasks' `Verify` commands with their declared results and of the command of the checks, handed to the tester.
@@ -446,6 +455,52 @@ function provenLines(ctx: Ctx): string[] {
   return proven.length === 0 ? [] : [`proven: ${proven.map((task) => `T${task.num}`).join(", ")}`, `notes: ${ctx.work}/notes`];
 }
 
+function sendFinalReviewer(ctx: Ctx): void {
+  const report = `${ctx.work}/review/final.md`;
+  ctx.fs.remove(report);
+  send(ctx, "viber:final-reviewer", "final-review", [specLine(ctx), planLine(ctx), `base: ${ctx.state.base}`, `changes: ${ctx.work}/changes.md`, ...provenLines(ctx), `report: ${report}`]);
+}
+
+function sendFinalFix(ctx: Ctx): void {
+  const work = ctx.work;
+  // No task file tells this coder of a screen: the mockup of the change and a task with `UI` do.
+  const drawn = mockupRel(ctx);
+  const look = [...(drawn === null ? [] : [`mockup: ${drawn}`]), ...(ctx.tasks.some((task) => task.fields.has("UI")) ? ["ui: yes"] : [])];
+  send(ctx, "viber:task-coder", "final-fix", [specLine(ctx), `fix: ${work}/fix/final-review.md`, ...look, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus", "high");
+}
+
+function sendTestFix(ctx: Ctx): void {
+  const work = ctx.work;
+  changes(ctx);
+  // No list of failures from before the run exists: the coder tells them apart by the diff from base.
+  send(
+    ctx,
+    "viber:task-coder",
+    "test-fix",
+    [specLine(ctx), `fix: ${work}/fix/tests-${ctx.state.close.round}.md`, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `notes: ${work}/notes/test-fix.md`, `blocked: ${work}/blocked/test-fix.md`],
+    "opus",
+    "high",
+  );
+}
+
+function sendQa(ctx: Ctx): void {
+  changes(ctx, LIST.qa);
+  send(ctx, "viber:qa-writer", "qa", [specLine(ctx), `notes: ${ctx.work}/notes`, `changes: ${ctx.work}/${LIST.qa}`, `out: ${ctx.specDir}`]);
+}
+
+function sendExtension(ctx: Ctx, name: string): void {
+  const work = ctx.work;
+  send(ctx, name, `ext.${name}`, [specLine(ctx), planLine(ctx), `outcome: ${ctx.specDir}/outcome.md`, `notes: ${work}/notes`, `changes: ${work}/changes.md`, `out: ${work}/ext/${name}`]);
+}
+
+/** Sends the lost one of the writers again, the others at work left alone. */
+function resendWriter(ctx: Ctx, name: string): void {
+  if (name === "memory") resendLimited(ctx, MEMORY);
+  else if (name === "rules") resendLimited(ctx, RULES);
+  else if (name === "qa") sendQa(ctx);
+  else sendCheckWriter(ctx, ctx.state.close.checks?.red ?? false);
+}
+
 /** An entry of the session's task list. */
 export interface ListEntry {
   subject: string;
@@ -464,6 +519,8 @@ export interface CloseStep {
   coder?: true;
   /** Sends its agents, or moves on when it has nothing to do. */
   enter(ctx: Ctx): void;
+  /** Sends its lost agent `name`, the id without its number, once more. Absent: the step is entered again. */
+  resend?(ctx: Ctx, name: string): void;
   /** The return of its dispatch `id`, no longer awaited: `STOPPED` when the user stopped the agent. */
   back?(ctx: Ctx, word: string, files: string, id: string): void;
 }
@@ -495,16 +552,15 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
     entries: [{ subject: FINAL_REVIEW }],
     enter(ctx) {
       const close = ctx.state.close;
-      const work = ctx.work;
       // A resumed step starts both reviews afresh: what an earlier try found or noted is gone.
       close.found = [];
       close.notes = withoutReviews(close.notes);
       forget(ctx, ({ kind }) => kind === "Critical" || kind === "important" || kind === "Minor");
       if (changes(ctx) === "") return enter(ctx, "tests");
-      for (const file of ["review/final.md", CODE_REVIEW]) ctx.fs.remove(`${work}/${file}`);
-      send(ctx, "viber:final-reviewer", "final-review", [specLine(ctx), planLine(ctx), `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, ...provenLines(ctx), `report: ${work}/review/final.md`]);
+      sendFinalReviewer(ctx);
       sendCodeReview(ctx);
     },
+    resend: (ctx, name) => (name === "code-review" ? sendCodeReview(ctx) : sendFinalReviewer(ctx)),
     back(ctx, word, files, id) {
       const close = ctx.state.close;
       const work = ctx.work;
@@ -522,15 +578,12 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
     within: "final-review",
     coder: true,
     enter(ctx) {
-      const close = ctx.state.close;
-      const work = ctx.work;
-      close.left = leftOf(ctx);
+      ctx.state.close.left = leftOf(ctx);
       markRecord(ctx.fs, ctx.root, ctx.name, "final-fix");
-      // No task file tells this coder of a screen: the mockup of the change and a task with `UI` do.
-      const drawn = mockupRel(ctx);
-      const look = [...(drawn === null ? [] : [`mockup: ${drawn}`]), ...(ctx.tasks.some((task) => task.fields.has("UI")) ? ["ui: yes"] : [])];
-      send(ctx, "viber:task-coder", "final-fix", [specLine(ctx), `fix: ${work}/fix/final-review.md`, ...look, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus", "high");
+      sendFinalFix(ctx);
     },
+    // Never entered again: a new mark would leave what the lost coder wrote out of the commit.
+    resend: sendFinalFix,
     back(ctx, word, files) {
       const close = ctx.state.close;
       const work = ctx.work;
@@ -626,21 +679,11 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
     within: "tests",
     coder: true,
     enter(ctx) {
-      const close = ctx.state.close;
-      const work = ctx.work;
-      changes(ctx);
-      close.left = leftOf(ctx);
+      ctx.state.close.left = leftOf(ctx);
       markRecord(ctx.fs, ctx.root, ctx.name, "test-fix");
-      // No list of failures from before the run exists: the coder tells them apart by the diff from base.
-      send(
-        ctx,
-        "viber:task-coder",
-        "test-fix",
-        [specLine(ctx), `fix: ${work}/fix/tests-${close.round}.md`, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `notes: ${work}/notes/test-fix.md`, `blocked: ${work}/blocked/test-fix.md`],
-        "opus",
-        "high",
-      );
+      sendTestFix(ctx);
     },
+    resend: sendTestFix,
     back(ctx, word, files) {
       const close = ctx.state.close;
       const work = ctx.work;
@@ -712,7 +755,6 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
     ],
     enter(ctx) {
       const close = ctx.state.close;
-      const work = ctx.work;
       // Entered afresh, a resume too: the writes of an earlier try stay in the tree and count toward the limits; the files of `before` never count.
       close.overruns = { memory: 0, rules: 0 };
       // The check-writer is sent again too: a return an earlier try kept is not judged.
@@ -724,13 +766,11 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       // No change: no memory writer. `build.rules: false` or no matching rule: no rules writer. `build.qa` other than `true`: no QA writer.
       if (listed !== "") sendLimited(ctx, MEMORY);
       if (rulesOn(yaml) && matchingRules(ctx, listed).length > 0) sendLimited(ctx, RULES);
-      if (qaOn(yaml)) {
-        changes(ctx, LIST.qa);
-        send(ctx, "viber:qa-writer", "qa", [specLine(ctx), `notes: ${work}/notes`, `changes: ${work}/${LIST.qa}`, `out: ${ctx.specDir}`]);
-      }
+      if (qaOn(yaml)) sendQa(ctx);
       if (!isAwaited(ctx, "rules.")) startChecks(ctx);
       writersOver(ctx);
     },
+    resend: resendWriter,
     back: writersBack,
   },
   checks: {
@@ -750,6 +790,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       // Sent beside the other writers and still at work, else sent now: a resume, or nothing to send.
       if (!isAwaited(ctx, "checks.") && !startChecks(ctx)) enter(ctx, "extensions");
     },
+    resend: resendWriter,
     back(ctx, word, files) {
       checksEvent(ctx, ctx.state.close.checks ?? { red: false, files: [] }, word, files);
     },
@@ -758,16 +799,14 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
     entries: [{ subject: EXTENSIONS, on: (ctx) => extensionSteps(ctx.fs.readText(configPath(ctx.root))).steps.length > 0 }],
     enter(ctx) {
       const close = ctx.state.close;
-      const work = ctx.work;
       const next = nextExtensions(ctx.fs.readText(configPath(ctx.root)), close.ext, (name) => ctx.fs.exists(`${ctx.root}/.claude/agents/${name}.md`));
       close.ext = next.ext;
       note(ctx, ...next.notes);
       if (next.names.length === 0) return enter(ctx, "finalize");
       changes(ctx);
-      for (const name of next.names) {
-        send(ctx, name, `ext.${name}`, [specLine(ctx), planLine(ctx), `outcome: ${ctx.specDir}/outcome.md`, `notes: ${work}/notes`, `changes: ${work}/changes.md`, `out: ${work}/ext/${name}`]);
-      }
+      for (const name of next.names) sendExtension(ctx, name);
     },
+    resend: (ctx, name) => sendExtension(ctx, name.slice("ext.".length)),
     back(ctx, word, files, id) {
       const close = ctx.state.close;
       const work = ctx.work;
@@ -797,8 +836,8 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
     back: (ctx) => enter(ctx, "end"),
   },
   // The steps of a state written before the joint step: resumed from its start.
-  memory: { enter: (ctx) => enter(ctx, "writers"), back: writersBack },
-  rules: { enter: (ctx) => enter(ctx, "writers"), back: writersBack },
+  memory: { enter: (ctx) => enter(ctx, "writers"), resend: resendWriter, back: writersBack },
+  rules: { enter: (ctx) => enter(ctx, "writers"), resend: resendWriter, back: writersBack },
   end: { enter: end },
 };
 
@@ -809,7 +848,7 @@ function enter(ctx: Ctx, step: Step): void {
 }
 
 /** Why a task is held, as END says it. */
-const causeOf = (why: string): string => ({ review: "its review still fails after the fix rounds", "tree check": "the tree does not match its Files after its coder" })[why] ?? why;
+const causeOf = (why: string): string => ({ review: "its review still fails after the fix rounds", "tree check": "the tree does not match its Files after its coder", [CODER_LOST]: "its coder was lost twice in a row", [REVIEWER_LOST]: "its reviewer was lost twice in a row" })[why] ?? why;
 
 /**
  * Moves the close on. Entering it, what the tasks left in the tree of the run's own paths (R10: a path their commits did
@@ -817,7 +856,9 @@ const causeOf = (why: string): string => ({ review: "its review still fails afte
  */
 export function closeStep(ctx: Ctx): void {
   const close = ctx.state.close;
-  if (close.open.length > 0 || close.step === "end") return;
+  if (ctx.state.interrupted !== undefined || close.open.length > 0 || close.step === "end") return;
+  // Only a resumed run gets here past the tasks: its agents are sent anew.
+  delete close.justLost;
   if (close.step !== "tasks") return enter(ctx, close.step);
   if (ctx.tasks.some((task) => runOf(ctx, task.num).state !== "done")) {
     // A skipped task is told by the held one it runs after, and in the states of END.
@@ -852,7 +893,24 @@ function returned(ctx: Ctx, id: string, value: string): string | null {
 /** The return of the close dispatch `id`. One the close does not await changes nothing. */
 export function closeEvent(ctx: Ctx, id: string, word: string, value: string): void {
   const files = returned(ctx, id, value);
-  if (files !== null) CLOSE_STEPS[ctx.state.close.step].back?.(ctx, word, files, id);
+  if (files === null) return;
+  const close = ctx.state.close;
+  const step = CLOSE_STEPS[close.step];
+  const name = id.slice(0, id.lastIndexOf("."));
+  const lost = close.justLost ?? [];
+  const others = lost.filter((each) => each !== name);
+  if (word !== "LOST") {
+    if (others.length > 0) close.justLost = others;
+    else delete close.justLost;
+    return step.back?.(ctx, word, files, id);
+  }
+  if (!lost.includes(name)) {
+    close.justLost = [...lost, name];
+    return step.resend === undefined ? step.enter(ctx) : step.resend(ctx, name);
+  }
+  // A resume enters the tests again, which open the round anew: the loss uses up none.
+  if (close.step === "test-fix" && close.round > 0) close.round--;
+  ctx.state.interrupted = [`The step "${stepName(name)}" was not completed: its agent was lost twice in a row.`];
 }
 
 /**
@@ -902,7 +960,7 @@ function finalReviewEvent(ctx: Ctx, word: string): void {
   keepFindings(ctx, "final", found.critical);
 }
 
-/** The return of the code review, `FOUND` with `<findings> <important>` or `LOST`: its `important` findings go to the fix, they and the `pre_existing` ones to the register, each `pre_existing` and `nit` to the outcome as not fixed. The file decides, the word only helps. */
+/** The return of the code review, `FOUND` with `<findings> <important>` or another word: its `important` findings go to the fix, they and the `pre_existing` ones to the register, each `pre_existing` and `nit` to the outcome as not fixed. The file decides, the word only helps. */
 function codeReviewEvent(ctx: Ctx, word: string, value: string): void {
   const report = ctx.fs.readText(`${ctx.work}/${CODE_REVIEW}`);
   const found = reviewFindings(report);
@@ -952,7 +1010,7 @@ function limitedEvent(ctx: Ctx, writer: Limited, word: string, value: string): v
   const paths = writer.paths(ctx, readFiles(ctx, value).paths);
   const within = withinLimit(writer, growthOf(ctx, paths), close.overruns, {
     note: (line) => note(ctx, line),
-    retry: (over) => sendLimited(ctx, writer, over, readFiles(ctx, value).paths),
+    retry: (over) => sendLimited(ctx, writer, over, paths),
     restore: (over) => {
       note(ctx, `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, any the user changed before the run left as they are`);
       if (!ctx.git.restore(ctx.root, paths)) note(ctx, `- ${name} | restore to HEAD failed, the ${writer.what} are left in the tree`);

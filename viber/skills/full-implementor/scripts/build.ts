@@ -447,8 +447,9 @@
  *                       at its end or an entry added in it aside) fails it
  *                       once too, the lines named; still gone after that, they
  *                       are the note `- lines gone | <path> | ...`. A failed
- *                       check, `BLOCKED` and `LOST` each send the coder once
- *                       more; the second in a row holds the task. A
+ *                       check and `BLOCKED` each send the coder once
+ *                       more; the second in a row holds the task (`LOST` is
+ *                       none of them, see `lost`). A
  *                       `BLOCKED` whose reason has a line `WAIT | <path>`
  *                       for a file of another task counts as none, once a
  *                       path: the task goes back to `todo` and starts again
@@ -641,11 +642,23 @@
  *                       the note `- review | Critical by kind | <kind> <count>,
  *                       ...` of its Critical findings the round before did not
  *                       hold (`DoD.<k>`, `R<n>` and `D<n>` under `DoD`, `R`
- *                       and `D`). No report twice:
+ *                       and `D`). No report twice, the reviewer not lost:
  *                       the task is committed `unreviewed`. `STOPPED`
  *                       commits it `unreviewed` at once, whatever a report
  *                       holds and with no second review: the tasks running
  *                       after it start.
+ *              lost   : an agent that returns `LOST` is sent again under a new
+ *                       id, at the cost of no attempt, alone: the others of its
+ *                       step go on. What it wrote stays in the tree and is that
+ *                       of the next one, a report it left is not read. A second
+ *                       `LOST` in a row of the same agent, any other return of
+ *                       it between starting the count anew, holds its task,
+ *                       never committed `unreviewed`; in the close it keeps `The
+ *                       step "<step>" was not completed: its agent was lost
+ *                       twice in a row.` in `interrupted` and prints `STOP`
+ *                       with the ids still awaited, `END` with none. Kept in the
+ *                       optional `justLost` of a task and of `close`, dropped by
+ *                       a `start`.
  *              fix    : a failed review, or a commit a hook refused (its
  *                       output is the finding), opens a fix round, at most 2 a
  *                       task. Past them the task is held.
@@ -710,7 +723,7 @@
  *                       one `final-fix` coder, handed the mockup of the change
  *                       (`mockup:`) and, with a task carrying `UI`, the UI
  *                       rules (`ui: yes`); with none the tests follow. A
- *                       review with no result is not sent again and leaves the
+ *                       review with no result, its agent not lost, is not sent again and leaves the
  *                       findings of the other: `- final review | returned no
  *                       report`, `- code review | returned no result` (no
  *                       finding to read and no `FOUND` with 0 important).

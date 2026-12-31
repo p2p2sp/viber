@@ -13,19 +13,22 @@ import { configPath, parallelOf } from "./build-config.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { failedIn, standsIn } from "./build-proof.ts";
 import { markRecord, recordedSince } from "./build-record.ts";
-import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, namedOf, ownDirty, runLeftOf, runOf, under, wasSent, type Ctx, type OwnTree } from "./build-state.ts";
+import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, namedOf, ownDirty, runLeftOf, runOf, under, wasSent, type Ctx, type OwnTree, type TaskRun } from "./build-state.ts";
 
 // Coder returns that may fail in a row: the second runs on the strongest model, a third would repeat it.
 const MAX_ATTEMPTS = 2;
 // Fix rounds after a failed review or a refused commit: findings standing after two are not the coder's to settle.
 const MAX_ROUNDS = 2;
-// Reviews that may return nothing before the task is committed unreviewed.
+// Reviews that may say nothing, their agent not lost, before the task is committed unreviewed.
 const MAX_LOST = 2;
 // The highest `Verify` log of one coder looked for: a gap in its numbers must hide no later log.
 const MAX_LOGS = 50;
 
 // The reason a task is held when the user stopped its coder.
 const STOPPED_WHY = "stopped by the user";
+// The reasons a task is held when its agent was lost twice in a row.
+export const CODER_LOST = "coder lost";
+export const REVIEWER_LOST = "reviewer lost";
 
 /** The file every coder reads before it edits outside its `Files`: beside the lock, so no commit and no tree check meets it. */
 const busyPath = (ctx: Ctx): string => `${ctx.root}/.temp/viber/${ctx.name}/busy.md`;
@@ -567,12 +570,26 @@ function hold(ctx: Ctx, task: Task, why: string, standing: string): void {
   }
 }
 
+/** Holds the task after its coder, with what that one was handed to fix. */
+function holdCoder(ctx: Ctx, task: Task, why: string): void {
+  const { fix } = runOf(ctx, task.num);
+  hold(ctx, task, why, fix === null ? "" : (ctx.fs.readText(`${ctx.work}/${fix}`) ?? ""));
+}
+
 /** One more failed coder return: the coder again, or the task held at the limit. */
 function retry(ctx: Ctx, task: Task, why: string): void {
   const run = runOf(ctx, task.num);
   run.attempt++;
-  if (run.attempt >= MAX_ATTEMPTS) hold(ctx, task, why, run.fix === null ? "" : (ctx.fs.readText(`${ctx.work}/${run.fix}`) ?? ""));
+  if (run.attempt >= MAX_ATTEMPTS) holdCoder(ctx, task, why);
   else sendCoder(ctx, task);
+}
+
+/** Whether this return makes two lost agents of the task in a row; keeps it for the next one. */
+function lostAgain(run: TaskRun, word: string): boolean {
+  const before = run.justLost;
+  delete run.justLost;
+  if (word === "LOST" && !before) run.justLost = true;
+  return word === "LOST" && before === true;
 }
 
 /** Opens a fix round on the findings, or holds the task when its rounds are spent. */
@@ -666,6 +683,7 @@ function settleReview(ctx: Ctx, task: Task): void {
 
 function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
   const run = runOf(ctx, task.num);
+  const again = lostAgain(run, word);
   // Whatever the word: a held task's change to a check would stay in the tree of the others.
   const files = restoreCoderChecks(ctx, run.notes, value);
   // Whatever the word too: the report outlives a held task.
@@ -677,7 +695,8 @@ function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
   // The user stopped the coder: its task is held at once, with no second try.
   if (word === "STOPPED") return hold(ctx, task, STOPPED_WHY, "");
   if (word === "BLOCKED" && waitsFor(ctx, task)) return;
-  if (word !== "DONE") return retry(ctx, task, word === "BLOCKED" ? "coder blocked" : "coder lost");
+  if (word === "LOST") return again ? holdCoder(ctx, task, CODER_LOST) : sendCoder(ctx, task);
+  if (word !== "DONE") return retry(ctx, task, word === "BLOCKED" ? "coder blocked" : `coder returned ${word}`);
   const { wrong, asks } = treeCheck(ctx, task, files);
   if (wrong.length + asks.length > 0) {
     // The findings of the round stand until a review clears them: the coder gets them with the tree's.
@@ -685,7 +704,7 @@ function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
     run.fix = `fix/T${task.num}-check.md`;
     ctx.fs.writeText(`${ctx.work}/${run.fix}`, `${[...wrong, ...asks].join("\n")}\n${standing}`);
     if (wrong.length > 0) claimStrays(ctx, task);
-    // An ask alone is no failure: after a lost or blocked coder it would hold the task unasked.
+    // An ask alone is no failure: after a blocked coder it would hold the task unasked.
     return wrong.length > 0 ? retry(ctx, task, "tree check") : sendCoder(ctx, task);
   }
   run.attempt = 0;
@@ -707,6 +726,13 @@ function reviewBack(ctx: Ctx, task: Task, word: string): void {
   const run = runOf(ctx, task.num);
   // The user stopped the reviewer: the task is committed unreviewed at once, whatever a report holds, with no second review.
   if (word === "STOPPED") return commitTask(ctx, task, "unreviewed");
+  const again = lostAgain(run, word);
+  if (word === "LOST") {
+    // Its report may be half-written: never read.
+    if (!again) return sendReviewer(ctx, task);
+    claimStrays(ctx, task);
+    return hold(ctx, task, REVIEWER_LOST, "");
+  }
   const report = run.report === null ? null : ctx.fs.readText(`${ctx.work}/${run.report}`);
   const found = readFindings(report ?? "");
   // The report is the verdict. With none, or one with nothing to fix under no VERDICT line, the review said nothing.

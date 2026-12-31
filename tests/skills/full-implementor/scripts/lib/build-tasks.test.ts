@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parsePlan } from "../../../../../viber/skills/full-planner/scripts/lib/plan-parse.ts";
 import { freshTask, runOf, type Ctx } from "../../../../../viber/skills/full-implementor/scripts/lib/build-state.ts";
+import { closeStep } from "../../../../../viber/skills/full-implementor/scripts/lib/build-close.ts";
 import { dispatchReady, lostLines, readFiles, taskEvent, tasksInFlight } from "../../../../../viber/skills/full-implementor/scripts/lib/build-tasks.ts";
 import { fakeCtx, fakeFs, fakeGit } from "../../../../fake-ports.ts";
 
@@ -243,6 +244,60 @@ describe("a task review with Minor findings", () => {
   });
 });
 
+describe("a lost agent of a task", () => {
+  it("a lost coder is sent again and its task still gets two failed attempts", () => {
+    const ctx = started();
+    taskEvent(ctx, 1, "T1.coder.1", "LOST", "");
+    assert.equal(runOf(ctx, 1).open, "T1.coder.2");
+    taskEvent(ctx, 1, "T1.coder.2", "BLOCKED", "");
+    assert.equal(runOf(ctx, 1).open, "T1.coder.3");
+    taskEvent(ctx, 1, "T1.coder.3", "BLOCKED", "");
+    assert.equal(runOf(ctx, 1).state, "held");
+  });
+
+  it("a coder lost between two failed attempts gives its task no third one", () => {
+    const ctx = started();
+    for (const [n, word] of [[1, "BLOCKED"], [2, "LOST"], [3, "BLOCKED"]] as const) taskEvent(ctx, 1, `T1.coder.${n}`, word, "");
+    assert.equal(runOf(ctx, 1).state, "held");
+  });
+
+  it("a coder lost twice in a row: the independent task is built, then the run is interrupted with the loss as its reason", () => {
+    const ctx = started();
+    taskEvent(ctx, 1, "T1.coder.1", "LOST", "");
+    taskEvent(ctx, 1, "T1.coder.2", "LOST", "");
+    assert.deepEqual([1, 2, 3, 4].map((num) => runOf(ctx, num).state), ["held", "skipped", "coder", "skipped"]);
+    taskEvent(ctx, 3, "T3.coder.1", "DONE", "");
+    taskEvent(ctx, 3, "T3.review.2", "PASS", "");
+    assert.equal(runOf(ctx, 3).state, "done");
+    closeStep(ctx);
+    assert.deepEqual(ctx.state.interrupted, ["T1 - task 1 was not completed: its coder was lost twice in a row."]);
+  });
+
+  it("a reviewer lost twice in a row: its task is not completed and not committed, whatever its report holds", () => {
+    const ctx = inReview();
+    ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, "- Critical | src/a.ts | Bug | it fails | fix it\n");
+    taskEvent(ctx, 1, "T1.review.2", "LOST", "");
+    assert.equal(runOf(ctx, 1).open, "T1.review.3");
+    taskEvent(ctx, 1, "T1.review.3", "LOST", "");
+    assert.deepEqual([1, 2].map((num) => runOf(ctx, num).state), ["held", "skipped"]);
+    assert.deepEqual(ctx.git.commits, []);
+    closeStep(ctx);
+    assert.deepEqual(ctx.state.interrupted, ["T1 - task 1 was not completed: its reviewer was lost twice in a row."]);
+  });
+
+  it("a coder's return between two losses starts the count anew", () => {
+    const ctx = started();
+    for (const [n, word] of [[1, "LOST"], [2, "BLOCKED"], [3, "LOST"]] as const) taskEvent(ctx, 1, `T1.coder.${n}`, word, "");
+    assert.equal(runOf(ctx, 1).open, "T1.coder.4");
+  });
+
+  it("a reviewer's return between two losses starts the count anew", () => {
+    const ctx = inReview();
+    for (const [n, word] of [[2, "LOST"], [3, "FAIL"], [4, "LOST"]] as const) taskEvent(ctx, 1, `T1.review.${n}`, word, "");
+    assert.equal(runOf(ctx, 1).open, "T1.review.5");
+  });
+});
+
 describe("a stopped task reviewer", () => {
   it("commits its task at once as unreviewed, done, and sends no second reviewer", () => {
     const ctx = inReview();
@@ -387,12 +442,12 @@ describe("a dirty glob match of Files that nothing names", () => {
     assert.ok(!paths.includes("src/gen/c.ts"));
   });
 
-  it("asks after a lost coder too, and counts the ask as no failed return", () => {
+  it("asks after a blocked coder too, and counts the ask as no failed return", () => {
     const { ctx } = globRun(["src/gen/a.ts"]);
-    taskEvent(ctx, 1, "T1.coder.1", "LOST", "");
+    taskEvent(ctx, 1, "T1.coder.1", "BLOCKED", "");
     taskEvent(ctx, 1, "T1.coder.2", "DONE", "");
     assert.equal(runOf(ctx, 1).open, "T1.coder.3");
-    taskEvent(ctx, 1, "T1.coder.3", "LOST", "");
+    taskEvent(ctx, 1, "T1.coder.3", "BLOCKED", "");
     assert.equal(runOf(ctx, 1).state, "held");
   });
 

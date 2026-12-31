@@ -2,7 +2,7 @@
 
 ## Relay (`SKILL.md`)
 
-- The harness may return an agent whose background command still runs, then return it again. Reporting that interim return as `LOST` puts a second coder in the same tree or commits a task `unreviewed`.
+- The harness may return an agent whose background command still runs, then return it again. Reporting that interim return as `LOST` puts a second coder in the same tree, a second time interrupts the run.
 - The skill never messages a running agent: every correction is a new dispatch printed by the script.
 
 ## Whose change is it

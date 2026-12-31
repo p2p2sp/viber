@@ -22,12 +22,14 @@ export type TaskState = "todo" | "coder" | "review" | "done" | "held" | "skipped
 
 export interface TaskRun {
   state: TaskState;
-  /** The coder returns that failed (BLOCKED, LOST, the tree check) since the last one that passed. */
+  /** The coder returns that failed (BLOCKED, the tree check; never LOST) since the last one that passed. */
   attempt: number;
   /** The fix rounds a failed review or a refused commit opened. */
   round: number;
-  /** The reviews that returned no usable report. */
+  /** The reviews that returned no usable report, those of a lost reviewer not counted. */
   lost: number;
+  /** True while the last return of its agents was LOST: a second one in a row holds it. Absent: it was not, or a state saved before it. */
+  justLost?: true;
   /** The dispatches so far, kept over a restart so no id is ever issued twice. */
   seq: number;
   /** The id of the dispatch awaited. */
@@ -75,6 +77,8 @@ export interface Close {
   /** The ids of the dispatches awaited. */
   open: string[];
   seq: number;
+  /** The agents whose last return was LOST, as their ids without the number: a second one in a row interrupts the run. Absent: none, or a state saved before it. */
+  justLost?: string[];
   /** The repair rounds the failing tests opened. */
   round: number;
   /** The overrun dispatches of the memory and of the rules writer in a row, each its own: a second one restores that writer's files outside `before` from HEAD. A state written before it holds `overrun` instead. */
