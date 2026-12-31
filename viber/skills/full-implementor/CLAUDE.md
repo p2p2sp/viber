@@ -31,6 +31,7 @@
 ## Change together (no test reads the prompts)
 
 - `<test>:` opening the fourth field of a failure (`testOf`, `isJudged`): `final-tester`, `task-coder`.
+- `WAIT |` (`waitsFor`), `busy:`: `task-coder`.
 - `JUDGED |` (`judgedIn`): `task-coder`, `simple-coder`. `DECISION |` (`decisionsOf`): `task-coder`, `memory-writer`.
 - `run:`, `expect:`, `- Not started |`: `final-tester`. `W` lines, `take off:`: `memory-writer`, `rules-writer`.
 - `## Summary`: `finalizer`. The next interview reads problems from the supplementary phase (`close.problems`), not from outcome notes: a new way to leave a problem is recorded there too.

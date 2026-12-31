@@ -394,6 +394,12 @@
  *                       `Model:`, with `effort: high` only on a `Hard:` line,
  *                       every later coder of the task on opus at high effort,
  *                       as are the coders of the close.
+ *                       A task not started yet also waits while another is at
+ *                       work and a file of its `Files`, not marked `~`,
+ *                       differs from HEAD by a change of the session.
+ *                       The body of a coder has the line `busy: <root>/.temp/
+ *                       viber/<name>/busy.md`, rewritten by every call: the
+ *                       files of each task at work, `T<n> | <path>, <path>`.
  *                       The bodies of a coder and a reviewer have the line
  *                       `shared: <path>, <path>` with the files the task
  *                       and another one both mark `~`, and those its coder
@@ -406,10 +412,11 @@
  *                       exists, a `-` path is gone, any other exists) and
  *                       `FILES` to files of the repository outside .temp/ (a
  *                       directory fails); a `FILES` path in the `Files` of
- *                       another unfinished task, or that one reported, is
+ *                       another task at work, or that one reported, is
  *                       noted as `conflict` and left out of the commit (the
  *                       close commits it, see git), unless each such task
- *                       marks it `~`: it is then this task's too. A path a glob of `Files`
+ *                       marks it `~`: it is then this task's too, as is
+ *                       one of a task not at work. A path a glob of `Files`
  *                       matches that differs from HEAD, none of `before`,
  *                       while neither the session record nor `FILES` names it
  *                       (a command's change, or a parallel edit) fails the
@@ -428,7 +435,11 @@
  *                       once too, the lines named; still gone after that, they
  *                       are the note `- lines gone | <path> | ...`. A failed
  *                       check, `BLOCKED` and `LOST` each send the coder once
- *                       more; the second in a row holds the task. A check that
+ *                       more; the second in a row holds the task. A
+ *                       `BLOCKED` whose reason has a line `WAIT | <path>`
+ *                       for a file of another task counts as none, once a
+ *                       path: the task goes back to `todo` and starts again
+ *                       once the tasks then at work on it are not. A check that
  *                       fails only on paths of `asked`, each for the first
  *                       time, sends the coder too and counts as none of them.
  *                       `STOPPED` holds the task at once, with the reason

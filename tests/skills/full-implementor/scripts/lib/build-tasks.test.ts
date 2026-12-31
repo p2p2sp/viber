@@ -990,3 +990,84 @@ describe("readFiles", () => {
     assert.deepEqual(readFiles(ctx, "D:/Projects/app/src/a.ts"), { paths: [], bad: ["D:/Projects/app/src/a.ts"] });
   });
 });
+
+describe("a file of another task a coder needs", () => {
+  const FILE = "src/form.ts";
+  /** T1 at work on src/type.ts, T2 owning src/form.ts: at work too, or waiting for T1. */
+  function pair(together: boolean, recorded: string[] = []) {
+    const all = ["src/type.ts", FILE];
+    const ctx = fakeCtx({ fs: fakeFs(Object.fromEntries(all.map((file) => [`/r/${file}`, file]))), git: fakeGit([...all]), files: all, record: "rec1", entries: recorded });
+    ctx.tasks = parsePlan(`# T\n\n## Tasks\n\n${globTask(1, "src/type.ts")}\n${globTask(2, FILE)}`).tasks;
+    ctx.state.tasks["1"] = freshTask([], 0);
+    ctx.state.tasks["2"] = freshTask(together ? [] : [1], 0);
+    dispatchReady(ctx);
+    return ctx;
+  }
+  const busy = (ctx: Ctx) => ctx.fs.readText(`/r/.temp/viber/${ctx.name}/busy.md`);
+  const waiting = (ctx: Ctx, seq: number) => {
+    ctx.fs.writeText(`${ctx.work}/blocked/T1.md`, `WAIT | ${FILE}\n`);
+    taskEvent(ctx, 1, `T1.coder.${seq}`, "BLOCKED", "");
+    dispatchReady(ctx);
+  };
+
+  it("is committed by the task that fixed it when its own is not at work, which then starts", () => {
+    const ctx = pair(false);
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", FILE);
+    dispatchReady(ctx);
+    assert.ok(ctx.git.commits.find((commit) => commit.message === "T1 - task 1")?.paths.includes(FILE));
+    assert.deepEqual(runOf(ctx, 1).notes, []);
+    assert.equal(runOf(ctx, 2).state, "coder");
+  });
+
+  it("stands in the busy file only while its task is at work", () => {
+    const ctx = pair(true);
+    assert.ok(ctx.out[0].lines.includes(`busy: /r/.temp/viber/${ctx.name}/busy.md`));
+    assert.equal(busy(ctx), `T1 | src/type.ts\nT2 | ${FILE}\n`);
+    taskEvent(ctx, 2, "T2.coder.1", "DONE", "");
+    dispatchReady(ctx);
+    assert.equal(busy(ctx), "T1 | src/type.ts\n");
+  });
+
+  it("is waited for while its task is at work, at the cost of no attempt", () => {
+    const ctx = pair(true);
+    waiting(ctx, 1);
+    assert.deepEqual([runOf(ctx, 1).state, runOf(ctx, 1).attempt], ["todo", 0]);
+    taskEvent(ctx, 2, "T2.coder.1", "DONE", "");
+    dispatchReady(ctx);
+    assert.equal(runOf(ctx, 1).open, "T1.coder.2");
+  });
+
+  it("is waited for no longer when its task is held, and the waiting one is not skipped", () => {
+    const ctx = pair(true);
+    waiting(ctx, 1);
+    taskEvent(ctx, 2, "T2.coder.1", "STOPPED", "");
+    dispatchReady(ctx);
+    assert.equal(runOf(ctx, 1).open, "T1.coder.2");
+  });
+
+  it("is waited for once: a second wait for it is a failed return", () => {
+    const ctx = pair(true);
+    waiting(ctx, 1);
+    taskEvent(ctx, 2, "T2.coder.1", "DONE", "");
+    dispatchReady(ctx);
+    waiting(ctx, 2);
+    assert.deepEqual([runOf(ctx, 1).open, runOf(ctx, 1).attempt], ["T1.coder.3", 1]);
+  });
+
+  it("no task holds is no wait: the return counts", () => {
+    const ctx = pair(true);
+    ctx.fs.writeText(`${ctx.work}/blocked/T1.md`, "WAIT | src/nobody.ts\n");
+    taskEvent(ctx, 1, "T1.coder.1", "BLOCKED", "");
+    assert.equal(runOf(ctx, 1).attempt, 1);
+  });
+
+  it("changed by a task at work holds back the start of its own", () => {
+    const ctx = pair(false, [FILE]);
+    runOf(ctx, 2).after = [];
+    dispatchReady(ctx);
+    assert.equal(runOf(ctx, 2).state, "todo");
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", FILE);
+    dispatchReady(ctx);
+    assert.equal(runOf(ctx, 2).state, "coder");
+  });
+});

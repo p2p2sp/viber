@@ -12,7 +12,7 @@ import { inTemp, isProjectDoc } from "../../../simple-implementor/scripts/lib/si
 import { configPath, parallelOf } from "./build-config.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { failedIn, standsIn } from "./build-proof.ts";
-import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, namedOf, runOf, under, type Ctx, type OwnTree } from "./build-state.ts";
+import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, namedOf, ownDirty, runOf, under, type Ctx, type OwnTree } from "./build-state.ts";
 
 // Coder returns that may fail in a row: the second runs on the strongest model, a third would repeat it.
 const MAX_ATTEMPTS = 2;
@@ -25,6 +25,9 @@ const MAX_LOGS = 50;
 
 // The reason a task is held when the user stopped its coder.
 const STOPPED_WHY = "stopped by the user";
+
+/** The file every coder reads before it edits outside its `Files`: beside the lock, so no commit and no tree check meets it. */
+const busyPath = (ctx: Ctx): string => `${ctx.root}/.temp/viber/${ctx.name}/busy.md`;
 
 const flying = (ctx: Ctx): Task[] => ctx.tasks.filter((task) => ["coder", "review"].includes(runOf(ctx, task.num).state));
 
@@ -130,6 +133,40 @@ function ranLine(ctx: Ctx, task: Task): string[] {
   if (!isIntegration(task)) return [];
   const last = LOG_NUMBERS.map((n) => verifyLog(ctx, task, n)).findLast((log) => ctx.fs.exists(log));
   return last !== undefined && exitOf(ctx.fs.readText(last) ?? "") === 0 ? [`ran: ${last}`] : [];
+}
+
+/** The files that are the task's alone to change while it is at work: those of its `Files` it does not mark `~` and those its coder reported. */
+const heldFiles = (ctx: Ctx, task: Task): string[] => [...new Set([...[...ownedFiles(task, ctx.files())].filter((path) => !addedFiles(task).has(path)), ...runOf(ctx, task.num).extra])];
+
+/** Whether a task not started yet has a file another one at work changed outside its own `Files`: a second coder would work on a half-made change. */
+function takenNow(ctx: Ctx, task: Task): boolean {
+  if (runOf(ctx, task.num).seq > 0 || flying(ctx).length === 0) return false;
+  const recorded = new Set(ctx.recorded);
+  const met = heldFiles(ctx, task).filter((path) => recorded.has(path));
+  return met.length > 0 && ownDirty(ctx, met).length > 0;
+}
+
+/** Writes which task at work holds which files, one line a task. */
+function writeBusy(ctx: Ctx): void {
+  ctx.fs.writeText(busyPath(ctx), flying(ctx).map((task) => `T${task.num} | ${heldFiles(ctx, task).join(", ")}\n`).join(""));
+}
+
+/**
+ * Puts a blocked task back in the queue when its reason holds a `WAIT | <path>` line for a file of another task, once a path:
+ * it is sent again when no task that was at work on such a file is any more, and the return counts as no failed one.
+ */
+function waitsFor(ctx: Ctx, task: Task): boolean {
+  const run = runOf(ctx, task.num);
+  const text = ctx.fs.readText(`${ctx.work}/blocked/T${task.num}.md`) ?? "";
+  const named = [...text.matchAll(/^\s*(?:-\s*)?WAIT\s*\|\s*(.*\S)/gm)].map((match) => reportedPath(ctx, match[1]));
+  const others = ctx.tasks.filter((each) => each.num !== task.num);
+  const fresh = [...new Set(named)].filter((path) => !run.waited?.includes(path) && others.some((each) => heldFiles(ctx, each).includes(path)));
+  if (fresh.length === 0) return false;
+  run.waited = [...(run.waited ?? []), ...fresh];
+  run.waits = flying(ctx).filter((each) => each.num !== task.num && heldFiles(ctx, each).some((path) => fresh.includes(path))).map((each) => each.num);
+  run.state = "todo";
+  run.open = null;
+  return true;
 }
 
 /** The paths of the task's `Files` that are no glob, as written: the task's by the plan alone. */
@@ -254,7 +291,7 @@ function unclaimed(ctx: Ctx, task: Task): string[] {
  * the fix lines of what is wrong and, apart, of what is asked once a path, which
  * is no failed return; none of both when the tree passes. A reported path a
  * glob of the task's own `Files` matches is taken as named; one another
- * unfinished task owns or reported is that task's to commit: noted, never taken,
+ * task at work owns or reported is that task's to commit: noted, never taken,
  * unless the tasks owning it only add to it (`~`): then this one adds to it too.
  * A glob match of `Files` that differs from HEAD, none of `before`, which neither
  * the session record nor `FILES` names is a change the hook did not see (a
@@ -297,7 +334,7 @@ function treeCheck(ctx: Ctx, task: Task, value: string): { wrong: string[]; asks
       continue;
     }
     const added = ctx.tasks.some((each) => addedFiles(each).has(path));
-    const owner = ctx.tasks.find((each) => each.num !== task.num && runOf(ctx, each.num).state !== "done" && !addedFiles(each).has(path) && (ownedBy(each).has(path) || (!added && runOf(ctx, each.num).extra.includes(path))));
+    const owner = ctx.tasks.find((each) => each.num !== task.num && ["coder", "review"].includes(runOf(ctx, each.num).state) && !addedFiles(each).has(path) && (ownedBy(each).has(path) || (!added && runOf(ctx, each.num).extra.includes(path))));
     if (owner === undefined) run.extra.push(path);
     else {
       const where = ownedBy(owner).has(path) ? "in Files of" : "reported by";
@@ -348,6 +385,7 @@ function sendCoder(ctx: Ctx, task: Task): void {
   const model = run.seq === 0 ? task.fields.get("Model")?.value || modelOf(task) : "opus";
   const heavy = run.seq > 0 || task.fields.has("Hard");
   run.state = "coder";
+  delete run.waits;
   // Timed from its first coder to the commit or the hold: a fix round goes on with the same start.
   run.started ??= ctx.now().toISOString();
   delete run.ended;
@@ -365,6 +403,7 @@ function sendCoder(ctx: Ctx, task: Task): void {
       ...(run.fix === null ? [] : [`fix: ${ctx.work}/${run.fix}`]),
       `notes: ${ctx.work}/notes/T${task.num}.md`,
       `blocked: ${ctx.work}/blocked/T${task.num}.md`,
+      `busy: ${busyPath(ctx)}`,
       ...sharedLine(ctx, task),
     ],
   });
@@ -516,6 +555,7 @@ function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
   if (word !== "DONE") run.claimed = [...new Set([...(run.claimed ?? []), ...readFiles(ctx, files).paths])];
   // The user stopped the coder: its task is held at once, with no second try.
   if (word === "STOPPED") return hold(ctx, task, STOPPED_WHY, "");
+  if (word === "BLOCKED" && waitsFor(ctx, task)) return;
   if (word !== "DONE") return retry(ctx, task, word === "BLOCKED" ? "coder blocked" : "coder lost");
   const { wrong, asks } = treeCheck(ctx, task, files);
   if (wrong.length + asks.length > 0) {
@@ -565,8 +605,14 @@ function reviewBack(ctx: Ctx, task: Task, word: string): void {
   commitTask(ctx, task, "");
 }
 
-/** Starts every task whose turn has come: all it runs after are done, fewer than `build.parallel` coders at work (a task in review takes no place), one integration task at a time. */
+/** Starts every task whose turn has come and writes who is at work. */
 export function dispatchReady(ctx: Ctx): void {
+  startReady(ctx);
+  writeBusy(ctx);
+}
+
+/** The tasks whose turn has come: all they run after are done, none they wait for is at work, fewer than `build.parallel` coders at work (a task in review takes no place), one integration task at a time. */
+function startReady(ctx: Ctx): void {
   const limit = parallelOf(ctx.fs.readText(configPath(ctx.root)));
   for (const task of ctx.tasks) {
     const run = runOf(ctx, task.num);
@@ -575,6 +621,7 @@ export function dispatchReady(ctx: Ctx): void {
     if (inFlight.filter((each) => runOf(ctx, each.num).state === "coder").length >= limit) return;
     // Each run of integration tests starts the whole stack, and two at once break each other on it.
     if (isIntegration(task) && inFlight.some(isIntegration)) continue;
+    if (inFlight.some((each) => run.waits?.includes(each.num)) || takenNow(ctx, task)) continue;
     sendCoder(ctx, task);
   }
 }

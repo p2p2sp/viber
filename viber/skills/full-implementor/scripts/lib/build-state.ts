@@ -34,6 +34,10 @@ export interface TaskRun {
   open: string | null;
   /** The tasks this one runs after. */
   after: number[];
+  /** The tasks at work on a file its coder needs: it is sent again once none of them is. Absent: it waits for none, or a state saved before it. */
+  waits?: number[];
+  /** The paths its coders waited for, once each: a second wait for one is a failed return. Absent: none, or a state saved before it. */
+  waited?: string[];
   /** The paths outside `Files` its coder reported in `FILES:`. */
   extra: string[];
   /** The paths the tree check sent back once each: glob matches of its `Files` named by nothing, `shared:` files that lost lines. Absent: none, or a state saved before it. */
