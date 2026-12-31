@@ -3,7 +3,7 @@
 `proven:` lists tasks nobody reviewed. Check these points for them alone. The work of `T<n>` is its commit `T<n> - <title>` (`git log <base>..HEAD`, `git show <sha>`); report only what still stands at HEAD. `Out of scope`, `Must not change` and `Decisions` are those of `spec:`.
 
 - Proof: in `T<n>.md` of the `notes:` directory, a line `DoD.<k> -> <test name>` pairs the `<k>`-th `DoD` clause of the task in `plan:` with a test. Read each paired test: it asserts the outcome its clause names and would fail without the code that delivers it. A test that asserts something else, only part of the clause, or a value its own mock supplies proves nothing: a finding on the clause, unless its other paired tests prove it.
-- No test: a line `DoD.<k> -> no test | <path> | <reason>` names the file that makes its clause true. Read it: the clause holds. One that does not, or a behaviour a test could prove, is a finding on the clause.
+- No test: a line `DoD.<k> -> no test | <path> | <reason>` names the file that makes its clause true. Read it: the clause holds. One that does not, or a behaviour a unit or composite test could prove, is a finding on the clause.
 - Shape: a task of `TDD: none (shape)` has no such lines. Read its commit against each of its `DoD` clauses: one the code does not make true is a finding, and so is a decision in the logic no test proves.
 - Leftovers: debug output, commented-out code, a stray file, a test that proves no `DoD` clause, a change no `DoD` clause needs.
 - `Out of scope`: nothing it lists is built.

@@ -24,7 +24,7 @@ Judge two things: whether the `plan:` file says what the `intent:` file, the con
 - Order: a task needs in the tree what another task creates, changes or deletes, and its `Blocked-by` does not name that task. Or two tasks mark a file `~`, so change it at once, and one does more there than add entries of its own.
 - Verify: the `Verify` of a task cannot pass when its turn comes, because its change breaks the compilation or a test of a file outside its `Files`, most often one of a task that runs after it. For each task that changes a type, a signature or a value other code builds on, grep the uses and hold them against what its `Verify` compiles and runs. The fix puts that file into the task's `Files` or makes the two tasks one.
 - Alone: a coder holding only that cannot finish the task without changing a `DoD` clause: a contract it needs names no covered `R`, what it builds against stands in no `Produces` of its `Blocked-by` and `Consumes` tasks, or differs between the two, a clause needs another task's work to be proven. A `Consumes` across a boundary the compiler or `Verify` crosses belongs in `Blocked-by`. A task that tells its coder to stage, commit, push or otherwise change git state is a finding. An `R` only a git operation can deliver, which an `answers:` line leaves to the user outside the build, is delivered by a `DoD` clause that only checks the result with read-only git (`status`, `diff`, `log`, `show`): the coder need not make that clause true, and its task stands alone.
-- Foreign test: a task, a `DoD` clause or a `Verify` asks for a test of what a database, a framework or a library does with a declaration (a constraint, a delete rule, a default, the mapping of a field to a column), bar the one test of a reported bug such a declaration caused.
+- Gate, by the `Integration gate` of `prompts:`: a `DoD` clause ending ` | mistake: ... | why real: ...` holds the plan's two answers, and the gate or the code refutes one (the mistake is one of a declaration or of no own logic, a unit or composite test can show it), or two clauses name one path. Or a task, a `DoD` clause or a `Verify` asks for a test of what a declaration does, bar the gate's exception. The fix drops the clause, and an integration task left with none. A line of `## Tests` naming a path left without an integration test is no finding.
 
 Skip field format, ids, paths, `## Order` and `Model:`.
 
@@ -36,7 +36,7 @@ A plan whose only problems are of these kinds gets `VERDICT: PASS`, the verdict 
 - Cut: a task that is one layer of a behaviour (all the data, all the interface), or that carries two behaviours. The service side and the screen of one behaviour as two tasks, the screen consuming the other, is none. Nor is one behaviour cut into a task per place or case, each observable alone, nor a change of a key, an owner or a shape, or a mechanical one, cut into a task adding the new form beside the old, tasks moving the files over by group and a last one deleting the old form.
 - DoD: a clause that is no outcome a caller observes, is true on the code as it stands or restates the title. An `R` naming 2 or more places or cases in its sentence, not as sub-items.
 - TDD: `optional` missing on a task that adds or changes a decision in the logic, or the reason of a `none` not true of that task.
-- Tests: an integration test proving a decision in the logic or several cases of one path, a decision with no unit or composite test file in `Files`.
+- Tests: a decision with no unit or composite test file in `Files`.
 - Hard: a task with concurrency or ordering, security or cryptography, an algorithm whose correctness spans several modules, or a migration of data in use has no such line, or one without them has it.
 - UI: `UI: yes` missing on a task that builds or changes what a user sees, or standing on any other.
 
@@ -66,6 +66,6 @@ Code: <path>:<line> "<quoted code>" (a finding from the code only, one line per 
 Fix: <what the plan must say, one sentence>
 ```
 
-`Fix:` names exactly one fix, never "A or B". That fix itself passes every check above, and with it every `R` stays in the `Covers` of some task, every file the plan changes stays in the `Files` of some task, and no task's `Files` hold more than 30 files, a glob counted as the files it matches. "Drop the task" is a fix only for a task that covers no `R`. When the fix depends on a decision neither the intent file nor an `answers:` line settles, the line reads `Fix: OPEN: <question>`.
+`Fix:` names exactly one fix, never "A or B". That fix itself passes every check above, and with it every `R` stays in the `Covers` of some task, every file the plan changes stays in the `Files` of some task, and no task's `Files` hold more than 30 files, a glob counted as the files it matches. "Drop the task" is a fix only for a task that covers no `R`, or an integration task whose every clause fails the gate. When the fix depends on a decision neither the intent file nor an `answers:` line settles, the line reads `Fix: OPEN: <question>`.
 
 Return exactly the `VERDICT:` line and `REVIEW: <the path written>`.

@@ -66,13 +66,26 @@ describe("checkPlan integration tests", () => {
   });
 
   it("takes Tests integration only on TDD none (integration), on a refactor or beside a Hard line", () => {
-    const tail = "Tests: integration\nDoD:\n- done\nVerify: true";
+    const tail = "Tests: integration\nDoD:\n- done | mistake: the tenant filter dropped | why real: the filter is SQL\nVerify: true";
     assert.deepEqual(found(tail), ["FIX: T1: Tests is integration on a task that is no refactor and has no Hard line: set the layer of its own tests, and move the integration tests to a task of TDD none (integration) at the end of the plan"]);
     assert.deepEqual(found(tail, "+tests/integration/a.test.ts", "none (integration)"), []);
     assert.deepEqual(found(`Hard: ordering\n${tail}`), []);
     assert.deepEqual(found(tail, "src/a.ts", "none (refactor)"), []);
     assert.equal(found(tail, "src/a.ts", "none (shape)").length, 1);
     assert.deepEqual(found(UNIT, "src/a.ts", "none (integration)"), ["FIX: T1: TDD none (integration) writes integration tests: set Tests to integration"]);
+  });
+
+  it("wants the two answers of the gate on every clause of an integration task, on one of a Hard task, on none of a refactor", () => {
+    const ANSWERS = "' | mistake: <the wrong change of own logic that turns the test red> | why real: <why no unit or composite test shows it>'";
+    const tail = (...clauses: string[]): string => `Tests: integration\nDoD:\n${clauses.map((clause) => `- ${clause}`).join("\n")}\nVerify: true`;
+    const own = (...clauses: string[]): string[] => found(tail(...clauses), "+tests/integration/a.test.ts", "none (integration)");
+    const answered = "the list holds the caller's rows | mistake: the tenant filter dropped | why real: the filter is SQL";
+    assert.deepEqual(own(answered, "a retry follows a conflict |mistake: no retry|why real: only the database refuses"), []);
+    assert.deepEqual(own(answered, "a second row is refused"), [`FIX: T1: DoD clause 2 of an integration task answers no gate: end it ${ANSWERS}, or drop the clause`]);
+    for (const clause of ["x | mistake: | why real: y", "x | mistake: y", "x | why real: y | mistake: z", "x | mistake: y | why real:"]) assert.equal(own(clause).length, 1, clause);
+    assert.deepEqual(found(`Hard: ordering\n${tail("done")}`), [`FIX: T1: Tests is integration and no DoD clause answers the gate: end the clause the real dependency proves ${ANSWERS}, or set Tests to the layer of the task's own tests`]);
+    assert.deepEqual(found(`Hard: ordering\n${tail("done", answered)}`), []);
+    assert.deepEqual(found(tail("done"), "src/a.ts", "none (refactor)"), []);
   });
 
   it("wants a test layer on TDD optional and knows no other value than it and the reasons", () => {

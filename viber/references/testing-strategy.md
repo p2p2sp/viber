@@ -5,7 +5,7 @@
 - Outside world: whatever leaves the test process or is not deterministic: a database, the network, the file system, the clock, randomness, a subprocess. Foreign: the part of it this repository does not control, such as a third-party API.
 - Unit: one function or class through its public interface, never the outside world. The base and the most numerous: every decision in the logic is proven here.
 - Composite: several units assembled and called through their public entry, in memory, every reach to the outside world replaced by a mock. Only for what no unit test shows: the wiring between units, the flow across them, error mapping.
-- Integration: the code of this repository against the real dependencies it controls, only where they alone show its result, as few as possible. Before writing or editing one, read `{{plugin}}/references/integration-tests.md`.
+- Integration: the code of this repository against the real dependencies it controls, only what passes `{{plugin}}/references/integration-gate.md`, as few as possible. Before writing or editing one, read `{{plugin}}/references/integration-tests.md`.
 - End-to-end: never write one.
 
 ## Layer choice
@@ -18,7 +18,7 @@
 - Write a test only for a decision in the logic: a branch, a validation, a derivation, a side effect. Name the bug it would catch: none means no test.
 - An edge case earns a test only where it flips a decision's outcome.
 - A bug fix earns one test that fails without the fix.
-- Never test, in any layer, directly or through own code: what the compiler, type checker or linter rejects, the behaviour of a framework, a library or a database, a declaration one of them carries out (a constraint, a delete rule, the mapping of a field to a column, a registration), a constant, a default, a name, the shape of data, a copy of values with no branch, or what a user interface renders. Which permission an endpoint requires is a decision: a unit test proves it. Only exception: the reported bug of the `Gate` in `{{plugin}}/references/integration-tests.md`.
+- Never test, in any layer, directly or through own code: what the compiler, type checker or linter rejects, the behaviour of a framework, a library or a database, a declaration one of them carries out (those `{{plugin}}/references/integration-gate.md` lists), a constant, a default, a name, the shape of data, a copy of values with no branch, or what a user interface renders. Which permission an endpoint requires is a decision: a unit test proves it. Only exception: the reported bug that file names.
 - One regression, one test: variants of one input go in the framework's parameterised form, in unit and composite tests only. An integration test is never parameterised (`{{plugin}}/references/integration-tests.md`).
 
 ## Tests worth keeping

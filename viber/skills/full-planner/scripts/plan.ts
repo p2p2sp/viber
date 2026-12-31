@@ -273,6 +273,9 @@
  *                            commits a file dirty at its start for no other.
  *               UI         : yes.
  *               DoD        : `- ` clauses on the lines below, at least one.
+ *                            Each clause of TDD none (integration), and one
+ *                            of a Hard task with Tests integration, ends
+ *                            ` | mistake: <...> | why real: <...>`.
  *               Verify     : one line, not wrapped in backticks.
  *               Verification : a plan may hold a task of each kind that
  *                            `build.verification` of <root>/.claude/viber.yml

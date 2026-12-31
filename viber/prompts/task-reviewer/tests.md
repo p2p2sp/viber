@@ -1,1 +1,1 @@
-- Tests: for each `DoD` clause holding a decision in the logic also name the test of the tree that fails without that code; judge it by reading it against the code. A missing one is `Critical`.
+- Tests: for each `DoD` clause holding a decision in the logic also name the test of the tree that fails without that code; judge it by reading it against the code. A missing one is `Critical`, bar a decision only the real dependency shows, by both answers of the `Integration gate` below.

@@ -27,6 +27,9 @@ const RUNS_TESTS_RE = /(^|[\s:])(test|tests|vitest|jest|mocha|pytest|rspec|phpun
 const LEAVES_OUT_RE = /^!|^--?\S*(exclude|ignore|deselect)/i;
 // An option with which a test command only lists its tests, or builds them and runs none. A bare `list` is a test name to every runner but vitest.
 const LISTS_RE = /(^|\s)(--?list\S*|--collect-only|--co|--dry-run|--no-run)(\s|$)|(^|[\s:])vitest\s+list(\s|$)/;
+// A clause an integration test proves ends with the two answers of references/integration-gate.md.
+const ANSWERS_RE = /\|\s*mistake:\s*[^|\s][^|]*\|\s*why real:\s*\S/i;
+const ANSWERS = "' | mistake: <the wrong change of own logic that turns the test red> | why real: <why no unit or composite test shows it>'";
 // The fields a task may leave out; the script writes `Model`.
 const OPTIONAL = ["Consumes", "Produces", "Hard", "UI", "Model"];
 const REQUIRED = FIELDS.filter((name) => !OPTIONAL.includes(name));
@@ -196,6 +199,14 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
       if (value("DoD") !== "") say("DoD takes its clauses on the lines below it, each as '- <clause>'");
       if (task.dod.length === 0) say("DoD holds no '- <clause>' line");
       if (task.dod.some((clause) => clause === "")) say("DoD holds an empty clause");
+      // The gate is answered where the test is planned: the reviewer, the coder and its reviewer check that claim, none judges anew.
+      if (reason === "integration" && isIntegration(task)) {
+        task.dod.forEach((clause, at) => {
+          if (clause !== "" && !ANSWERS_RE.test(clause)) say(`DoD clause ${at + 1} of an integration task answers no gate: end it ${ANSWERS}, or drop the clause`);
+        });
+      } else if (isIntegration(task) && reason !== "refactor" && task.fields.has("Hard") && !task.dod.some((clause) => ANSWERS_RE.test(clause))) {
+        say(`Tests is integration and no DoD clause answers the gate: end the clause the real dependency proves ${ANSWERS}, or set Tests to the layer of the task's own tests`);
+      }
     }
     if (/^`.*`$/.test(value("Verify"))) say("Verify is wrapped in backticks: write the command bare");
     // A gate depends on the whole tree, other tasks' files and half-made changes included: a task cannot make it pass alone.

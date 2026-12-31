@@ -1,7 +1,7 @@
 # viber plugin
 
 - `claude --plugin-dir ./viber`: a session on the working copy.
-- Tests pin the scripts only: no test fails when an agent, a skill or a header drifts from them. Read before changing:
+- Tests pin the scripts only: no test fails when an agent, a skill or a header drifts from them, bar a copy of the integration gate's lists (`prompts.test.ts`). Read before changing:
   - `CLAUDE.planner.md`: intent file, phases, code map, plan.
   - `CLAUDE.build.md`: Full flow, tests, reviews.
   - `CLAUDE.checks.md`: checks, check-writer.

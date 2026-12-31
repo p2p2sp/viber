@@ -56,5 +56,5 @@ Tests: {{The highest layer the task writes or runs: `none`, `unit`, `composite` 
 Hard: {{Conditional: delete the line on every other task. One line naming why the plan cannot settle this task's design: concurrency or ordering, security or cryptography, an algorithm whose correctness spans several modules, a migration of data in use.}}
 UI: {{Conditional: `yes`, only on a task that builds or changes what a user sees; delete the line on every other.}}
 DoD:
-- {{One outcome a caller observes, false on the code as it stands, provable inside this task alone. Clauses in build order, the main path first.}}
+- {{One outcome a caller observes, false on the code as it stands, provable inside this task alone. Clauses in build order, the main path first. A clause an integration test proves ends ` | mistake: <the wrong change of own logic that turns the test red> | why real: <why no unit or composite test shows it>`.}}
 Verify: {{One bare command scoped to this task's tests, then ` => ` and the result that counts as proof: `all tests pass`, in these words, when the command runs tests; `the build passes`, in these words, when it only builds or type-checks. Never the whole suite, never a command that checks the whole repository (a type check of all packages, an analysis of dead code or boundaries): the final test run runs those.}}

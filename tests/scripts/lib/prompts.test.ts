@@ -11,12 +11,12 @@ const task = (fields: string): Record<string, string> => ({ "/t.md": `# T1 - a\n
 describe("the prompts of a task coder", () => {
   it("hold the build and TDD rules of its task and nothing on fixes, a mockup or checks", () => {
     const found = parts("task-coder", ["task: /t.md", "notes: /n", "blocked: /b"], task("TDD: optional\nTests: unit"));
-    assert.deepEqual(found, ["task-coder/build", "task-coder/pairs", "task-coder/tdd", "references/tdd", "references/testing-strategy", "shared/types", "shared/modules", "task-coder/runs-task", "references/test-run"]);
+    assert.deepEqual(found, ["task-coder/build", "task-coder/pairs", "task-coder/tdd", "references/tdd", "references/testing-strategy", "references/integration-gate", "shared/types", "shared/modules", "task-coder/runs-task", "references/test-run"]);
   });
 
   it("hold the testing rules for a refactor that adapts unit tests, not those of a new test", () => {
     const found = parts("task-coder", ["task: /t.md"], task("TDD: none (refactor)\nTests: unit"));
-    assert.deepEqual(found, ["task-coder/build", "references/testing-strategy", "shared/types", "shared/modules", "task-coder/runs-task", "references/test-run"]);
+    assert.deepEqual(found, ["task-coder/build", "references/testing-strategy", "references/integration-gate", "shared/types", "shared/modules", "task-coder/runs-task", "references/test-run"]);
   });
 
   it("hold no test rule for a task with nothing to test", () => {
@@ -25,7 +25,7 @@ describe("the prompts of a task coder", () => {
 
   it("hold the mockup, the UI rules and the integration rules only when the task has them", () => {
     const found = parts("task-coder", ["task: /t.md"], task("TDD: optional\nTests: integration\nUI: yes\n\n## Mockup\n\nx.html"));
-    for (const name of ["shared/mockup", "shared/ui", "shared/ui-reference", "references/integration-tests", "task-coder/tdd"]) assert.ok(found.includes(name), name);
+    for (const name of ["shared/mockup", "shared/ui", "shared/ui-reference", "task-coder/integration", "references/integration-tests", "task-coder/tdd"]) assert.ok(found.includes(name), name);
   });
 
   it("hold the interface rules by its own Produces or a task built beside it, the rules on shared files by their label", () => {
@@ -55,7 +55,7 @@ describe("the prompts of a task coder", () => {
 
   it("order the test of a bug before its fix on a task with tests, beside the testing strategy", () => {
     const found = parts("task-coder", ["task: /t.md", "fix: /f"], task("TDD: optional\nTests: unit"));
-    assert.deepEqual(found.slice(0, 5), ["task-coder/fix", "task-coder/fix-task", "task-coder/fix-test", "task-coder/pairs", "references/testing-strategy"]);
+    assert.deepEqual(found.slice(0, 6), ["task-coder/fix", "task-coder/fix-task", "task-coder/fix-test", "task-coder/pairs", "references/testing-strategy", "references/integration-gate"]);
     assert.ok(!parts("task-coder", ["task: /t.md", "fix: /f"], task("TDD: none (no-runtime)\nTests: none")).includes("task-coder/fix-test"));
   });
 
@@ -67,7 +67,7 @@ describe("the prompts of a task coder", () => {
 
   it("keep the testing rules beside the TDD rules, before those of the look and the checks", () => {
     const found = parts("task-coder", ["task: /t.md"], task("TDD: optional\nTests: integration\nUI: yes"), true);
-    assert.deepEqual(found.slice(2, 7), ["task-coder/tdd", "references/tdd", "references/testing-strategy", "references/integration-tests", "shared/types"]);
+    assert.deepEqual(found.slice(2, 9), ["task-coder/integration", "task-coder/tdd", "references/tdd", "references/testing-strategy", "references/integration-gate", "references/integration-tests", "shared/types"]);
   });
 
   it("hold the rules on types and modules wherever production code is written: not on a judgement, a verification test or a final test run with no findings", () => {
@@ -122,12 +122,12 @@ describe("the prompts of a simple coder", () => {
 });
 
 it("a second review of a task holds the recheck alone, with the look at the test of each fix where the task has tests", () => {
-  assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: optional\nTests: unit")), ["task-reviewer/again", "task-reviewer/again-tests", "references/testing-strategy", "task-reviewer/verify", "references/test-run"]);
+  assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: optional\nTests: unit")), ["task-reviewer/again", "task-reviewer/again-tests", "references/testing-strategy", "references/integration-gate", "task-reviewer/verify", "references/test-run"]);
   assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: none (no-runtime)\nTests: none")), ["task-reviewer/again", "task-reviewer/verify", "references/test-run"]);
 });
 
 it("a second review of a task with a mockup and a screen holds what binds of them", () => {
-  assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: optional\nTests: unit\nUI: screen\n\n## Mockup")), ["task-reviewer/again", "task-reviewer/again-tests", "references/testing-strategy", "task-reviewer/verify", "shared/mockup-binds", "shared/ui", "references/test-run"]);
+  assert.deepEqual(parts("task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: optional\nTests: unit\nUI: screen\n\n## Mockup")), ["task-reviewer/again", "task-reviewer/again-tests", "references/testing-strategy", "references/integration-gate", "task-reviewer/verify", "shared/mockup-binds", "shared/ui", "references/test-run"]);
 });
 
 describe("the first review of a task", () => {
@@ -166,8 +166,8 @@ it("the check-writer gets the parts its brief asks for", () => {
 
 it("the plan writer gets its step, a message to it the added lines' rules alone", () => {
   assert.deepEqual(parts("plan-writer", ["intent: /i", "draft: /d"]), ["plan-writer/requirements-first", "plan-writer/requirements"]);
-  assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m"]), ["plan-writer/tasks-first", "plan-writer/tasks"]);
-  assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m", "fix:", "FIX: T1: x"]), ["plan-writer/tasks", "plan-writer/requirements", "plan-writer/fix"]);
+  assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m"]), ["plan-writer/tasks-first", "plan-writer/tasks", "references/integration-gate"]);
+  assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m", "fix:", "FIX: T1: x"]), ["plan-writer/tasks", "plan-writer/requirements", "references/integration-gate", "plan-writer/fix"]);
   assert.deepEqual(parts("plan-writer", ["answers:", "a -> b"]), ["plan-writer/answers"]);
 });
 
@@ -176,14 +176,14 @@ describe("the parts on verification", () => {
   const on = (found: string[]): string[] => found.filter((name) => name.includes("verification"));
 
   it("reach the writer of the tasks and the plan reviewer by the kinds of their verification line, each kind its own part", () => {
-    assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m", "verification: property, fuzz"]), ["plan-writer/tasks-first", "plan-writer/tasks", "plan-writer/verification", "shared/verification-task-property", "shared/verification-task-fuzz"]);
-    assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m", "verification: fuzz", "fix:", "FIX: T1: x"]), ["plan-writer/tasks", "plan-writer/requirements", "plan-writer/verification", "shared/verification-task-fuzz", "plan-writer/fix"]);
-    assert.deepEqual(parts("full-plan-reviewer", ["plan: /p", "verification: property"]), ["full-plan-reviewer/verification", "shared/verification-task-property"]);
-    assert.deepEqual(parts("full-plan-reviewer", ["plan: /p", "verification: fuzz", "changed: T1"]), ["full-plan-reviewer/changed", "full-plan-reviewer/verification", "shared/verification-task-fuzz"]);
+    assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m", "verification: property, fuzz"]), ["plan-writer/tasks-first", "plan-writer/tasks", "plan-writer/verification", "shared/verification-task-property", "shared/verification-task-fuzz", "references/integration-gate"]);
+    assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m", "verification: fuzz", "fix:", "FIX: T1: x"]), ["plan-writer/tasks", "plan-writer/requirements", "plan-writer/verification", "shared/verification-task-fuzz", "references/integration-gate", "plan-writer/fix"]);
+    assert.deepEqual(parts("full-plan-reviewer", ["plan: /p", "verification: property"]), ["full-plan-reviewer/verification", "shared/verification-task-property", "references/integration-gate"]);
+    assert.deepEqual(parts("full-plan-reviewer", ["plan: /p", "verification: fuzz", "changed: T1"]), ["full-plan-reviewer/changed", "full-plan-reviewer/verification", "shared/verification-task-fuzz", "references/integration-gate"]);
   });
 
   it("reach neither without that line, nor the writer of the sections, a message or a review of nothing changed with it", () => {
-    assert.deepEqual(parts("full-plan-reviewer", ["plan: /p", "intent: /i", "code-map: /m", "report: /r"]), []);
+    assert.deepEqual(parts("full-plan-reviewer", ["plan: /p", "intent: /i", "code-map: /m", "report: /r"]), ["references/integration-gate"]);
     assert.deepEqual(on(parts("plan-writer", ["intent: /i", "draft: /d", "verification: property"])), []);
     assert.deepEqual(on(parts("plan-writer", ["fix:", "FIX: T1: x"])), []);
     assert.deepEqual(parts("full-plan-reviewer", ["plan: /p", "verification: property", "last: /l"]), ["full-plan-reviewer/last"]);
@@ -198,7 +198,7 @@ describe("the parts on verification", () => {
 
   it("are one on the task and one on the test for each of the five kinds, in the order of the line", () => {
     assert.deepEqual(on(parts("plan-writer", ["intent: /i", "code-map: /m", "verification: e2e, contract, smoke"])), ["plan-writer/verification", "shared/verification-task-e2e", "shared/verification-task-contract", "shared/verification-task-smoke"]);
-    assert.deepEqual(parts("full-plan-reviewer", ["plan: /p", "verification: smoke, e2e"]), ["full-plan-reviewer/verification", "shared/verification-task-smoke", "shared/verification-task-e2e"]);
+    assert.deepEqual(parts("full-plan-reviewer", ["plan: /p", "verification: smoke, e2e"]), ["full-plan-reviewer/verification", "shared/verification-task-smoke", "shared/verification-task-e2e", "references/integration-gate"]);
     for (const kind of ["property", "fuzz", "contract", "smoke", "e2e"]) {
       assert.deepEqual(on(parts("plan-writer", ["intent: /i", "code-map: /m", `verification: ${kind}`])), ["plan-writer/verification", `shared/verification-task-${kind}`]);
       for (const agent of ["task-coder", "task-reviewer"]) assert.deepEqual(on(parts(agent, ["task: /t.md"], VERIFY(kind))), [`${agent}/verification`, "shared/verification-test", `shared/verification-test-${kind}`]);
@@ -249,6 +249,48 @@ it("the gates of the project reach the final test run of each flow and the write
   assert.ok(parts("simple-coder", ["goal: x", "before: /x", gates]).includes("shared/gates"));
   assert.ok(!parts("simple-coder", ["goal: x", "before: /x"]).includes("shared/gates"));
   assert.ok(!parts("simple-coder", ["stage: /s", gates]).includes("shared/gates"));
-  assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m", gates]), ["plan-writer/tasks-first", "plan-writer/tasks", "plan-writer/gates"]);
+  assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m", gates]), ["plan-writer/tasks-first", "plan-writer/tasks", "plan-writer/gates", "references/integration-gate"]);
   assert.deepEqual(parts("plan-writer", ["intent: /i", "draft: /d", gates]), ["plan-writer/requirements-first", "plan-writer/requirements"]);
+});
+
+describe("the gate of integration tests", () => {
+  const GATE = "references/integration-gate";
+
+  it("reaches every agent that plans, writes or judges tests, and no dispatch with none", () => {
+    const dispatches: Array<[string, string[], Record<string, string>]> = [
+      ["plan-writer", ["intent: /i", "code-map: /m"], {}],
+      ["plan-writer", ["intent: /i", "code-map: /m", "review: /r"], {}],
+      ["full-plan-reviewer", ["plan: /p"], {}],
+      ["full-plan-reviewer", ["plan: /p", "changed: T1"], {}],
+      ["task-coder", ["task: /t.md"], task("TDD: optional\nTests: unit")],
+      ["task-coder", ["task: /t.md"], task("TDD: none (integration)\nTests: integration")],
+      ["task-coder", ["spec: /s", "fix: /f"], {}],
+      ["simple-coder", ["stage: /s.md"], {}],
+      ["simple-coder", ["goal: x", "before: /x"], {}],
+      ["task-reviewer", ["task: /t.md"], task("TDD: none (integration)\nTests: integration")],
+      ["task-reviewer", ["task: /t.md", "previous: /p"], task("TDD: optional\nTests: unit")],
+      ["final-reviewer", ["proven: T1"], {}],
+    ];
+    for (const [agent, lines, files] of dispatches) assert.ok(parts(agent, lines, files).includes(GATE), `${agent} ${lines.join(" ")}`);
+    assert.ok(!parts("plan-writer", ["intent: /i", "draft: /d"]).includes(GATE));
+    assert.ok(!parts("full-plan-reviewer", ["plan: /p", "last: /l"]).includes(GATE));
+    assert.ok(!parts("task-coder", ["task: /t.md"], task("TDD: none (no-runtime)\nTests: none")).includes(GATE));
+  });
+
+  it("stands before the rules on writing an integration test, wherever both are handed", () => {
+    for (const agent of ["task-coder", "task-reviewer"]) {
+      const found = parts(agent, ["task: /t.md"], task("TDD: none (integration)\nTests: integration"));
+      assert.ok(found.indexOf(GATE) >= 0 && found.indexOf(GATE) < found.indexOf("references/integration-tests"), agent);
+      assert.ok(found.includes(`${agent}/integration`), agent);
+    }
+  });
+
+  // What a declaration is and which answers pass are written once: a copy drifts from the gate with the next edit.
+  it("is stated in its own file alone: no prompt, agent, reference or planner file restates its lists", () => {
+    const LISTS = /delete rule|mapping of a field|column type or length|Valid answers/i;
+    const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? files(`${dir}/${entry.name}`) : entry.name.endsWith(".md") ? [`${dir}/${entry.name}`] : []));
+    const read = ["prompts", "agents", "references", "skills/full-planner", "skills/simple-planner", "skills/direct-implementor", "skills/fixer", "skills/code-auditor"].flatMap((dir) => files(`${PLUGIN}/${dir}`));
+    assert.match(readFileSync(`${PLUGIN}/${GATE}.md`, "utf8"), LISTS);
+    for (const file of read.filter((each) => each !== `${PLUGIN}/${GATE}.md`)) assert.doesNotMatch(readFileSync(file, "utf8"), LISTS, file);
+  });
 });

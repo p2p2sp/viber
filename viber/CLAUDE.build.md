@@ -9,6 +9,12 @@
 - `final-reviewer` reports only an import against a boundary the project wrote down (else it would argue taste) and only code the build orphaned; older dead code is the `design` lens of `code-auditor`.
 - No fix-test part on a repair of the final test run: its failure is that test.
 
+## Integration gate
+
+- When an integration test is earned stands in `references/integration-gate.md` alone; `prompts.ts` hands it to every agent that plans, writes or judges tests. Ten files restated it and drifted, the planner and its reviewer held summaries only. `prompts.test.ts` fails on a copy of its lists.
+- The planner answers the gate in the clause (`| mistake: | why real:`); the plan reviewer, the coder and the task reviewer check that one claim. Rejected: the gate handed over with no answers (each agent judges anew, and a planned task forces a test), an agent deciding on integration tests after the build (no `R` or `DoD` ties its tests).
+- A clause of a task of unit tests whose decision only the real dependency shows is paired `no test | <path> | integration`: a test on a mocked database proves nothing, the integration task proves it.
+
 ## Tasks
 
 - A coder clears whatever keeps its `Verify` red, in a file of a task not at work too, and its task commits it. A build stopped whole when a widened type broke a file of a task waiting for that very task: the coder knew the one-line fix and was not allowed to make it.

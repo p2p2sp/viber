@@ -26,6 +26,8 @@ export interface PromptsPort {
 type Labels = Map<string, string>;
 
 const TESTING = "references/testing-strategy.md";
+// The one statement of when an integration test is earned: every agent that plans, writes or judges tests gets it, none a copy.
+const GATE = "references/integration-gate.md";
 const INTEGRATION = "references/integration-tests.md";
 const TEST_RUN = "references/test-run.md";
 const own = (agent: string, ...names: string[]): string[] => names.map((name) => `prompts/${agent}/${name}.md`);
@@ -87,8 +89,9 @@ function taskCoder(labels: Labels, port: PromptsPort, checks: boolean): string[]
     ...when(labels.has("base") && !judging, ...mine("repair", "judgement")),
     ...when(judging, ...mine("judge", "judgement")),
     ...when(labels.has("task") && proving, ...mine("pairs")),
+    ...when(labels.has("task") && integration && !judging, ...mine("integration")),
     ...when(!fixing && proving, ...mine("tdd"), "references/tdd.md"),
-    ...when(testing, TESTING),
+    ...when(testing, TESTING, GATE),
     ...when(integration || (testing && !labels.has("task")), INTEGRATION),
     ...when(verified !== null, ...mine("verification"), ...shared("verification-test"), ...kindParts(verified ?? [], 1)),
     // A judgement changes no file, a verification task no production code.
@@ -126,6 +129,7 @@ function simpleCoder(labels: Labels, port: PromptsPort, checks: boolean): string
     ...when(checks, ...mine("checks", reported ? "outdated-report" : "outdated-return"), ...shared("check-pair")),
     ...mine("tests"),
     TESTING,
+    GATE,
     ...when(/integration/i.test(stage ?? labels.get("goal") ?? ""), INTEGRATION),
     ...mine(labels.has("blocked") ? "runs-blocked" : "runs"),
     TEST_RUN,
@@ -139,7 +143,7 @@ function taskReviewer(labels: Labels, port: PromptsPort): string[] {
   const others = when(labels.has("shared"), ...mine("shared-files"));
   const verification = when(verified !== null, ...mine("verification"), ...shared("verification-test"), ...kindParts(verified ?? [], 1));
   // The findings of the look and of a verification test are judged again by what defined them.
-  if (labels.has("previous")) return [...mine("again"), ...when(proving || tested, ...mine("again-tests"), TESTING), ...judged, ...others, ...verification, ...when(mockup, ...shared("mockup-binds")), ...when(ui, ...shared("ui")), ...how];
+  if (labels.has("previous")) return [...mine("again"), ...when(proving || tested, ...mine("again-tests"), TESTING, GATE), ...judged, ...others, ...verification, ...when(mockup, ...shared("mockup-binds")), ...when(ui, ...shared("ui")), ...how];
   return [
     ...mine("first"),
     ...judged,
@@ -147,7 +151,7 @@ function taskReviewer(labels: Labels, port: PromptsPort): string[] {
     ...when(interfaces, ...mine("interfaces")),
     ...when(proving, ...mine("tests")),
     ...when(writesIntegration, ...mine("dependency-tests")),
-    ...when(proving || tested, ...mine("test-quality"), TESTING),
+    ...when(proving || tested, ...mine("test-quality"), TESTING, GATE),
     ...when(integration, ...mine("integration"), INTEGRATION),
     ...verification,
     ...when(mockup, ...mine("mockup"), ...shared("mockup-binds")),
@@ -183,7 +187,7 @@ function planWriter(labels: Labels): string[] {
   const rounds = ["fix", "review", "answers", "split"].filter((label) => labels.has(label));
   // A round of a plan with tasks may reach the sections too: their rules go along, not the word to leave them.
   const kinds = kindsOf(labels);
-  const tasks = [...(rounds.length === 0 ? mine("tasks-first", "tasks") : mine("tasks", "requirements")), ...when(kinds !== null, ...mine("verification"), ...kindParts(kinds ?? [], 0)), ...when(labels.has("gates"), ...mine("gates"))];
+  const tasks = [...(rounds.length === 0 ? mine("tasks-first", "tasks") : mine("tasks", "requirements")), ...when(kinds !== null, ...mine("verification"), ...kindParts(kinds ?? [], 0)), ...when(labels.has("gates"), ...mine("gates")), GATE];
   const step = !labels.has("intent") ? [] : labels.has("code-map") ? tasks : mine("requirements-first", "requirements");
   return [...step, ...rounds.flatMap((label) => mine(label))];
 }
@@ -202,7 +206,7 @@ export function partsOf(agent: string, lines: string[], port: PromptsPort, check
     case "task-reviewer":
       return taskReviewer(labels, port);
     case "final-reviewer":
-      return when(labels.has("proven"), ...own("final-reviewer", "proven"), TESTING, INTEGRATION);
+      return when(labels.has("proven"), ...own("final-reviewer", "proven"), TESTING, GATE, INTEGRATION);
     case "final-tester":
       return [...when(checks, ...own("final-tester", "checks")), ...when(labels.has("gates"), ...shared("gates")), TEST_RUN];
     case "check-writer":
@@ -214,6 +218,7 @@ export function partsOf(agent: string, lines: string[], port: PromptsPort, check
       return [
         ...[labels.has("last") ? "last" : "changed", "answers"].filter((label) => labels.has(label)).flatMap((label) => own("full-plan-reviewer", label)),
         ...when(kinds !== null, ...own("full-plan-reviewer", "verification"), ...kindParts(kinds ?? [], 0)),
+        ...when(!labels.has("last"), GATE),
       ];
     }
     default:

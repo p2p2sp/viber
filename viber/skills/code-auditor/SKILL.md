@@ -24,6 +24,7 @@ One `viber:lens-auditor` per lens, all in one message. Each prompt is these line
 
 - `lens: ${CLAUDE_SKILL_DIR}/references/<lens>.md`
 - `path: <path>`
+- `gate: ${CLAUDE_PLUGIN_ROOT}/references/integration-gate.md`, only for the lens `tests`
 - `part: .temp/viber/<session-id>/code-auditor/<lens>.md`
 - `wide: yes`, only with `--wide`
 
