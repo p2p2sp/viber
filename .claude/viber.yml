@@ -1,7 +1,10 @@
-schema: 6
+schema: 7
 
 build:
   rules: true
   qa: false
+  gates:
+    - npx tsc
+    - npx knip
   specifications: specs
   extensions:
