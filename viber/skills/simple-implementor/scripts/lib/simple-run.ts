@@ -28,7 +28,7 @@ import { changePaths, commitLine, covers, isProjectDoc, leftLines, listable, pat
 import { FIXED_AND_RAN, FIXED_IN_PART, FIX_RUN_GOAL, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import { applyOutdated, applyReport, fixResults, outcomeLines, type Lists } from "./simple-report.ts";
 import { listOf, TESTS_STOP } from "./simple-list.ts";
-import { CHECKS_NOTE, CHECKS_STOP, checksBack, settlesChecks, startChecks } from "./simple-checks.ts";
+import { CHECKS_NOTE, CHECKS_STOP, checksBack, sendCheckWriter, settlesChecks, startChecks } from "./simple-checks.ts";
 import { changeName, phasePlace } from "./simple-phases.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "./simple-review.ts";
 import { cutStage, parseStages, unclosedBlock, type Stage } from "./simple-stages.ts";
@@ -37,7 +37,7 @@ import { findingsOf, freshState, isClosing, nameWork, stateFileOf, workOf, type 
 const CODER = "viber:simple-coder";
 const TESTS_GOAL = `goal: ${TEST_RUN_GOAL}`;
 const FIX_GOAL = `goal: ${FIX_RUN_GOAL}`;
-// Returns of one coder step that may be no `DONE` in a row: the second try reads the first one's reason and settles it.
+// Returns of one coder step that may be no `DONE` in a row, a lost one not counted: the second try reads the first one's reason and settles it.
 const MAX_TRIES = 2;
 
 const USAGE = ["usage: simple.sh <plan> <session-id> start <record-id>", "       simple.sh <plan> <session-id> <id> <WORD> [<FILES>]", "       simple.sh <plan> <session-id> stop <names>"].join("\n");
@@ -330,17 +330,20 @@ function extensions(ctx: Ctx): void {
   const own = [state.outcome, ...(state.mockup === undefined ? [] : [state.mockup]), ...(state.phases == null ? [] : [state.phases])];
   const listed = changeList(ctx).filter((line) => !own.some((path) => line.endsWith(`\t${path}`)));
   ctx.fs.writeText(`${ctx.dir}/ext-changes.md`, listed.map((line) => `${line}\n`).join(""));
-  for (const name of next.names) {
-    state.seq += 1;
-    const id = `ext.${name}.${state.seq}`;
-    state.waiting.push(id);
-    ctx.out.push({
-      agent: name,
-      id,
-      model: "",
-      lines: [`spec: ${ctx.plan}`, `plan: ${ctx.plan}`, `outcome: ${ctx.root}/${state.outcome}`, `notes: ${deviationsFile(ctx)}`, `changes: ${ctx.dir}/ext-changes.md`, `out: ${ctx.dir}/ext/${name}`],
-    });
-  }
+  for (const name of next.names) sendExtension(ctx, name);
+}
+
+function sendExtension(ctx: Ctx, name: string): void {
+  const { state } = ctx;
+  state.seq += 1;
+  const id = `ext.${name}.${state.seq}`;
+  state.waiting.push(id);
+  ctx.out.push({
+    agent: name,
+    id,
+    model: "",
+    lines: [`spec: ${ctx.plan}`, `plan: ${ctx.plan}`, `outcome: ${ctx.root}/${state.outcome}`, `notes: ${deviationsFile(ctx)}`, `changes: ${ctx.dir}/ext-changes.md`, `out: ${ctx.dir}/ext/${name}`],
+  });
 }
 
 /** Adds a line to the `## Notes` section of an outcome's text: the section is made at the end when it has none. A heading inside a code block is none. */
@@ -519,16 +522,22 @@ function growthSinceEntry(ctx: Ctx, paths: string[]): number {
   return growthOf(treeOf(ctx), paths) - atEntry;
 }
 
-/** Sends a writer; `over`, the bytes of a first overrun, makes it the retry, its earlier writes listed as `W`. Its own list file, so a retry never rewrites the other's input. */
-function sendWriter(ctx: Ctx, writer: Writer, over = 0): void {
+/** Sends a writer; `over`, the bytes of a first overrun, makes it the retry, `written` its earlier writes, listed as `W`. Its own list file, so a retry never rewrites the other's input. */
+function sendWriter(ctx: Ctx, writer: Writer, over = 0, written: string[] = []): void {
   const { state } = ctx;
-  const written = over > 0 ? writtenBy(ctx, writer).map((path) => `W\t${path}`) : [];
-  ctx.fs.writeText(`${ctx.dir}/${writer.name}-changes.md`, [...state.listed, ...written].map((line) => `${line}\n`).join(""));
+  ctx.fs.writeText(`${ctx.dir}/${writer.name}-changes.md`, [...state.listed, ...written.map((path) => `W\t${path}`)].map((line) => `${line}\n`).join(""));
   ctx.fs.remove(`${ctx.dir}/${writer.notes}`);
   state.seq += 1;
   const id = `${writer.name}.${state.seq}`;
   state.waiting.push(id);
   ctx.out.push({ agent: writer.agent, id, model: "", lines: [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])] });
+}
+
+/** Sends a lost writer again, what it and an earlier try wrote listed as `W`; one lost on its retry is told anew what to take off. */
+function resendWriter(ctx: Ctx, writer: Writer): void {
+  const written = writtenBy(ctx, writer);
+  const over = ctx.state.overruns[writer.name] > 0 ? Math.max(0, growthSinceEntry(ctx, written) - writer.limit) : 0;
+  sendWriter(ctx, writer, over, written);
 }
 
 /**
@@ -632,7 +641,7 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
   const paths = writtenBy(ctx, writer);
   const within = withinLimit(writer, growthSinceEntry(ctx, paths), state.overruns, {
     note,
-    retry: (over) => sendWriter(ctx, writer, over),
+    retry: (over) => sendWriter(ctx, writer, over, paths),
     restore: (over) => {
       note(
         paths.some((path) => state.kept.includes(path))
@@ -875,7 +884,7 @@ function fail(ctx: Ctx, word: string): void {
   commitStep(ctx);
 }
 
-/** Interrupts the run at a stage whose coder came back: what that left in the tree is handed to no commit. */
+/** Interrupts the run at the step whose agent came back: what that left in the tree is handed to no commit. */
 function interrupt(state: State, reason: string[]): void {
   state.interrupted = reason;
   state.open = "";
@@ -906,6 +915,8 @@ function settle(ctx: Ctx): void {
 function interruptedAnswer(ctx: Ctx, reason: string[], stopping: boolean): Result {
   const { root, dir, state, fs } = ctx;
   const open = awaitedIds(state);
+  // A resumed run counts the losses anew.
+  delete state.justLost;
   if (open.length === 0) settle(ctx);
   if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${stateFileOf(root, dir, fs.readText)}`);
   if (ctx.out.length > 0) return printed(ctx.out, []);
@@ -949,11 +960,49 @@ function takeCoder(ctx: Ctx, id: string, value: string): string | null {
   return report;
 }
 
+/** A step as the reason of an interruption names it, from the name its dispatch carries. */
+function stepName(ctx: Ctx, name: string): string {
+  const { step, stage } = ctx.state;
+  if (step === "stage") return `Stage ${ctx.stages[stage].num}`;
+  const subject = name === "review" ? "code review" : name === "finalize" ? "finalizer" : name.replace(/^ext\./, "extension ");
+  return `The step "${subject}"`;
+}
+
+/** Sends the lost agent `name`, its id without the number, once more, the others of its step left alone. */
+function resend(ctx: Ctx, name: string): void {
+  if (name === "memory") resendWriter(ctx, MEMORY);
+  else if (name === "rules") resendWriter(ctx, RULES);
+  else if (name === "checks") sendCheckWriter(ctx);
+  else if (name === "finalize") finalize(ctx);
+  else if (name.startsWith("ext.")) sendExtension(ctx, name.slice("ext.".length));
+  else {
+    // What a lost review wrote may be half of its findings.
+    if (name === "review") ctx.fs.remove(ctx.review);
+    send(ctx);
+  }
+}
+
+/** True when the return was a lost agent's, handled here: sent again at the cost of no attempt, a second loss in a row interrupting the run at its step. Any other return starts its count anew. */
+function lostEvent(ctx: Ctx, id: string, word: string, value: string): boolean {
+  const { state } = ctx;
+  const name = id.slice(0, id.lastIndexOf("."));
+  const lost = state.justLost ?? [];
+  const others = lost.filter((each) => each !== name);
+  state.justLost = word === "LOST" ? [...others, name] : others;
+  if (word !== "LOST") return false;
+  if (state.step === "stage" || state.step === "tests" || state.step === "fix") takeCoder(ctx, id, value);
+  state.waiting = state.waiting.filter((each) => each !== id);
+  if (lost.includes(name)) interrupt(state, [`${stepName(ctx, name)} was not completed: its agent was lost twice in a row.`]);
+  else resend(ctx, name);
+  return true;
+}
+
 /** The awaited return: its word moves the run on. */
 function event(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
   if (state.commit !== undefined) return commitEvent(ctx);
   if (state.interrupted !== undefined) return interruptedEvent(ctx, id, value);
+  if (lostEvent(ctx, id, word, value)) return;
   if (state.step === "writers") return writersEvent(ctx, id, word, value);
   if (state.step === "checks") return checksEvent(ctx, word, value);
   if (state.step === "extensions") return extensionEvent(ctx, id, word, value);
@@ -983,7 +1032,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
   if (word === "STOPPED" && state.step === "stage") return interrupt(state, [`Stage ${ctx.stages[state.stage].num} was stopped by the user.`]);
   if (word === "STOPPED") return stoppedAndGoOn(ctx);
   if (word !== "DONE") {
-    // `BLOCKED` and a lost return alike: the same block once more, whose coder reads the first one's reason.
+    // The same block once more, whose coder reads the first one's reason.
     state.tries += 1;
     if (state.tries < MAX_TRIES) send(ctx);
     else fail(ctx, word);
@@ -1115,13 +1164,14 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   if (answer !== null) return answer;
   if (ctx.work === null && state.step !== "commit" && state.step !== "end") moveToWork(ctx);
   if (starting) send(ctx);
-  else if (!stopping) {
+  const running = state.interrupted === undefined;
+  if (!starting && !stopping) {
     const id = argv[2].trim();
     if (state.step === "writers" || state.step === "extensions" ? state.waiting.includes(id) : state.step !== "end" && id === state.open) event(ctx, id, argv[3].trim().toUpperCase(), argv[4] ?? "");
     else if (state.step === "commit" && id.startsWith("finalize.")) closeAgain(ctx);
   }
 
-  if (state.interrupted !== undefined) return interruptedAnswer(ctx, state.interrupted, stopping);
+  if (state.interrupted !== undefined) return interruptedAnswer(ctx, state.interrupted, stopping || running);
   givePrompts(ctx.out, `${dir}/prompts`, root, fs);
   if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${stateFileOf(root, dir, fs.readText)}`);
   if (state.step === "end") return said(["END", ...state.end]);

@@ -7,14 +7,14 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T1 - Interrupt a Full run on a stop that names no step: done 6b65fd5
 - T2 - Interrupt a Full run once its independent tasks are built: done 760426f
 - T3 - Send a lost agent of a Full run again without an attempt: done f57102d
-- T4 - Resume the uncompleted tasks of a Full run: coder
+- T4 - Resume the uncompleted tasks of a Full run: review
 - T5 - Resume a Full run at its interrupted final step: todo
 - T6 - Finish an interrupted repair of a Full run: todo
 - T7 - Recover a Full run from its commits on the branch: todo
 - T8 - Abandon an interrupted Full run: todo
 - T9 - Keep the state of a Simple run in its work directory: done 35e16a3
-- T10 - Interrupt a Simple run on a stop or an uncompleted stage: done
-- T11 - Send a lost agent of a Simple run again without an attempt: todo
+- T10 - Interrupt a Simple run on a stop or an uncompleted stage: done cd1c94c
+- T11 - Send a lost agent of a Simple run again without an attempt: done
 - T12 - Resume the stages of a Simple run from its work directory: todo
 - T13 - Resume a Simple run at its interrupted final step: todo
 - T14 - Recover a Simple run from its commits on the branch: todo
@@ -55,6 +55,15 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | a count of losses over a resume | starts anew, for a task and for the close
 - review | sent | the red log does not show the test of DoD.3 failing
 
+### T4
+
+- decision | a run whose session died with no END, resumed by `start` | counts as interrupted: the half-done files of the tasks at work are read from its session record before `beginRecord` closes it, and saved first
+- decision | a half-done file two tasks may have left | named to both, their coders never at work at once: the first commit takes it whole, the later coder is not told a file that no longer differs from HEAD
+- decision | a file of `before` an interrupted coder wrote | named and committed only when the task's literal `Files` hold it, as before; any other is the user's
+- decision | which coders of a resumed task get `half-done:` | each until one returns `DONE`; a fix round has its `fix:` file instead
+- decision | viber/agents/task-coder.md in `Files` | not changed: `half-done:` is explained by the part prompts/task-coder/half-done.md alone, as `shared:` is
+- review | sent | a ## Contracts section
+
 ### T9
 
 - decision | which files of the run move to `work/` | only `state.json` and `plan.md`, as the Contracts table says; changed.md, stages/, report/, kept/ and the rest stay in `.temp/viber/<session>/simple/` (`<dir>`), and `<dir>/work.md` names the work directory to later calls and to the check hook
@@ -77,8 +86,18 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | the END of an interrupted run | only the lines of `interruptedLines`: no deviations, commit lines, `Left uncommitted` or time table, as in Full; the state keeps them for the close of the resumed run
 - review | sent | a ## Contracts section
 
+### T11
+
+- decision | a review that gave no numbers, which the skill reports as `LOST` | a loss like any other, as in Full: sent again, a second in a row interrupts; its file is removed first, it may be half-written. The old "no numbers" close stays for a return of another word without two numbers
+- decision | an agent lost twice while others of its step are at work | the run is interrupted at once: the call prints `STOP` with the ids still awaited, `END` follows the last of them, as in Full
+- decision | a `LOST` commit | no loss: the word of a commit is not read, HEAD tells whether it was made
+- decision | the count of losses over an interruption | dropped when the run is interrupted, so a resumed run counts anew
+- review | sent | nobody saw the test of DoD.1 fail
+
 ### Close
 
 - task reviews | not fixed:
   - Minor | viber/skills/full-implementor/scripts/build.ts:661 | Docs | The new contract says "<work> stays, no phase is marked, what the agents changed is left in the tree", and the comment of `interruptedEvent` in lib/build-close.ts "What the agent changed stays in the tree". Untrue for a check a coder may not change: `interruptedEvent` goes through `returned` and `taskEvent` -> `coderBack`, and both call `restoreCoderChecks`, which runs `restoreToHead(ctx.git, ctx.root, exempt, written)` | In both places add the exception: a coder's change to a check it may not change is restored to HEAD, as after every coder return
   - Minor | viber/skills/simple-implementor/scripts/lib/simple-run.ts:196 | Docs | The comment `The END lines every end carries before those of the commits` over `summary` is untrue since the diff: the END of an interrupted run is built by `interruptedAnswer` as `said(["END", ...interruptedLines(...)])` and carries none of these lines | Say `The END lines of a run that closed, before those of the commits: what ran and what it gave.`
+  - Minor | viber/skills/simple-implementor/scripts/lib/simple-run.ts:869 | Docs | The comment of `fail` says "A coder step returned no `DONE` twice in a row", untrue since the diff: `lostEvent` returns before `state.tries += 1`, so BLOCKED, LOST does not reach `fail` while BLOCKED, LOST, BLOCKED does; the comment of `MAX_TRIES` was corrected ("a lost one not counted"), this one was not | Say "A coder step returned no `DONE` twice, a lost return not counted"
+  - Minor | tests/skills/simple-implementor/scripts/lib/simple-run.test.ts:624 | Leftover | "BLOCKED: a second try, then the interruption" became a duplicate when the diff turned the test above it from `LOST` to `BLOCKED`: both send `stage1.1` BLOCKED, expect `id: stage1.2`, send `stage1.2` BLOCKED and expect the interruption with the reason of the blocked file | Merge the two: keep the first, move the `state(fs).interrupted` and `call("resume").exit` assertions into it if still wanted, and delete the second

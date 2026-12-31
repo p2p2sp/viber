@@ -6,8 +6,8 @@
  * plan and of the returns: which stage runs next, what a coder is handed, when
  * a dispatch is retried, whether the findings are fixed, what is committed,
  * what is left in the tree, when the run ends. No user decides during a run:
- * a stage that does not finish interrupts the run, any other step is closed by
- * the script, never by a question.
+ * a stage that does not finish and an agent lost twice in a row interrupt the
+ * run, any other step is closed by the script, never by a question.
  * The simple-implementor skill only reports each return and sends the blocks
  * printed in answer. Free text never passes through the skill: reasons and
  * findings travel in files.
@@ -200,7 +200,8 @@
  *            <work>/state.json, from the closing commit on <dir>/state.json
  *                      (see work) : the run between two calls: the step, the stage
  *                      in flight, the awaited ids and their sequence number,
- *                      the tries of the dispatch in flight, `before` (the
+ *                      the tries of the dispatch in flight, the optional
+ *                      `justLost` (see lost), `before` (the
  *                      repo-relative paths that differed from HEAD at `start`:
  *                      the user's own files), `base` (HEAD at `start`), `kept`
  *                      (the memory files and files under .claude/rules/viber/
@@ -247,9 +248,9 @@
  *                      and recorded by the hook or named by a FILES (an entry
  *                      naming a directory covers the paths below it). No
  *                      other dirty path, never one under .temp/; <status> `A` (HEAD lacks it), `D`
- *                      (gone from disk) or `M`. On a retry, a `W\t<path>`
- *                      line follows for each of that writer's earlier writes
- *                      (see limits).
+ *                      (gone from disk) or `M`. On a retry and after a loss,
+ *                      a `W\t<path>` line follows for each of that writer's
+ *                      earlier writes (see limits, lost).
  *            <dir>/suggest.md, <dir>/rules.md : not written by the script:
  *                      the memory writer's suggestions for the root CLAUDE.md, the
  *                      sentences of PROJECT.*.md the build made false
@@ -450,7 +451,8 @@
  *              changes: <dir>/rules-changes.md
  *              rules notes: <dir>/rules.md
  *              [take off: <n> bytes]
- *            `take off:` only on the retry after a first overrun;
+ *            `take off:` only on the retry after a first overrun, a retry
+ *            lost and sent again included;
  *            or the check-writer, in the printout of the memory writer when no
  *            rules writer is sent, `red:` only on its one correction attempt:
  *              DISPATCH: viber:check-writer | id: checks.<seq>
@@ -651,22 +653,38 @@
  *                       is done, the check-writer (see
  *                       settle), then the extensions; after
  *                       them the finalizer, any
- *                       return of it taken as done; after it the commit of
+ *                       return of it but `LOST` taken as done; after it the commit of
  *                       the writers' and extensions' files and the outcome. Each
  *                       stage, the final test run and the fix is followed by
  *                       its own commit before the next step. Never a second
  *                       review.
- *              retry  : a coder's return that is no `DONE` (`BLOCKED`,
- *                       `LOST`) prints the same block once more under a new
+ *              retry  : a coder's return that is no `DONE` (`BLOCKED`)
+ *                       prints the same block once more under a new
  *                       id, whose coder reads the first one's reason and
  *                       settles it; its FILES are added to changed.md either
- *                       way. The second in a row is a step that did not
+ *                       way. The second, `LOST` not counted (see lost), is a
+ *                       step that did not
  *                       finish, and no user is asked. A stage interrupts the
  *                       run (see interrupted). What the final test run or the
  *                       fix left in the tree is committed, the next step
  *                       follows and the run closes in full (see problems).
- *              interrupted: `stop ""`, a stage the user stopped and one that did
- *                       not finish keep the reason in `interrupted`: `The user
+ *              lost   : an agent that returns `LOST`, any but a commit, is
+ *                       sent again under a new id, at the cost of no try,
+ *                       alone: the others of its step go on. What it wrote
+ *                       stays in the tree; the review file is removed first, a
+ *                       memory or rules writer gets its earlier writes as `W`
+ *                       lines and, lost on its retry, `take off:` anew. A
+ *                       second `LOST` in a row of the same agent, any other
+ *                       return of it between starting the count anew,
+ *                       interrupts the run at its step, `STOP` with the ids
+ *                       still awaited, `END` with none (see interrupted).
+ *                       Kept in the optional `justLost`, dropped once the run
+ *                       is interrupted.
+ *              interrupted: `stop ""`, a stage the user stopped, one that did
+ *                       not finish and an agent lost twice in a row keep the
+ *                       reason in `interrupted`: `Stage <n> was not completed:
+ *                       its agent was lost twice in a row.` (`The step "<step>"`
+ *                       past the stages), `The user
  *                       stopped the run.`, `Stage <n> was stopped by the user.`
  *                       or `Stage <n> did not finish after a second try.` with
  *                       each non-blank line of its blocked file or `No reason
@@ -840,7 +858,7 @@
  *                       `STOPPED` puts its files back and, as for the other
  *                       writers, is a problem: `- checks | stopped by the user`
  *                       under END and `## Notes`.
- *              register : on the review's return, whatever its word, the
+ *              register : on the review's return, whatever its word but `LOST`, the
  *                       findings of its file other than `nit` are kept in the
  *                       optional `findings` of state.json (`{ review, text }`,
  *                       `review` being `review`), each once. With one, the
@@ -879,8 +897,8 @@
  *                       <n>`, `- checks | a recurring problem is already caught |
  *                       <id> | <class>` and `- checks | no check for a recurring
  *                       problem | <class> | <reason>`. None of these is a problem.
- *              review : `FOUND` with two numbers records them; `LOST`, any
- *                       other word or a value that is not two numbers is a
+ *              review : `FOUND` with two numbers records them; any other
+ *                       word but `LOST` or a value that is not two numbers is a
  *                       review that gave no numbers: no fix, the writers.
  *              writers: after the last code-changing step (the fix, or the
  *                       review when no fix runs or it gave no numbers),
@@ -904,7 +922,7 @@
  *                       and not run. A return's word is the one after
  *                       `VERDICT:`: `WRITTEN` with FILES records its paths,
  *                       none of `before`, for the commit after the finalizer;
- *                       `NONE` records nothing; any other word is noted and
+ *                       `NONE` records nothing; any other word but `LOST` is noted and
  *                       the run goes on. No step, or none left: the
  *                       finalizer.
  *              protect: `before` is never the writers': never measured,

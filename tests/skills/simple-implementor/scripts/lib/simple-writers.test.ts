@@ -1,7 +1,7 @@
 /*
  * runSimple at its close: the gates of the memory and rules writers, the change
  * list they are handed, their returns in either order, the limits with their
- * send-back and restore, the protected files, the commit of the writers' files,
+ * send-back and restore, their losses, the protected files, the commit of the writers' files,
  * the check-writer on the checks reported as outdated and on the findings of the
  * review, with the register of recurring problems, and the END lines.
  */
@@ -83,6 +83,37 @@ describe("runSimple writers", () => {
     assert.match(call("memory.5", "UPDATED", "src/CLAUDE.md").stdout, /^END\nThe run is interrupted and stays open\.\nThe user stopped the run\.\nT1 - Only: done\n/);
     assert.deepEqual(git.restores, []);
     assert.ok(git.dirtyPaths.includes("src/CLAUDE.md"));
+  });
+
+  it("a lost writer is sent again alone, its earlier writes as W; a second loss in a row stops the other and interrupts the run", () => {
+    const { fs, call, write, close } = run(bothRules);
+    close("src/a.ts", ["src/a.ts"]);
+    write("src/CLAUDE.md", "m");
+    const again = call("memory.5", "LOST").stdout;
+    assert.match(again, /^DISPATCH: viber:memory-writer \| id: memory\.7\n/);
+    assert.doesNotMatch(again, /rules-writer|take off/);
+    assert.equal(fs.readText(`${DIR}/memory-changes.md`)?.split("\n").at(-2), "W\tsrc/CLAUDE.md");
+    assert.equal(call("memory.7", "LOST").stdout, "STOP\nrules.6\n");
+    assert.match(call("rules.6", "STOPPED").stdout, /^END\nThe run is interrupted and stays open\.\nThe step "memory" was not completed: its agent was lost twice in a row\.\nT1 - Only: done\n/);
+  });
+
+  it("one loss each of two writers interrupts nothing, the second in a row of one does though the other returned between", () => {
+    const { call, close } = run(bothRules);
+    close("src/a.ts", ["src/a.ts"]);
+    call("memory.5", "LOST");
+    assert.match(call("rules.6", "LOST").stdout, /^DISPATCH: viber:rules-writer \| id: rules\.8\n/);
+    assert.equal(call("memory.7", "NONE").stdout.includes("DISPATCH"), false);
+    assert.match(call("rules.8", "LOST").stdout, /^END\n(.*\n)The step "rules" was not completed/);
+  });
+
+  it("a writer's overrun between two losses starts the count anew, and one lost on its retry is told again what to take off", () => {
+    const { call, write, close } = run();
+    close("src/a.ts", ["src/a.ts"]);
+    call("memory.5", "LOST");
+    write("src/CLAUDE.md", "m".repeat(700));
+    assert.match(call("memory.6", "UPDATED", "src/CLAUDE.md").stdout, /id: memory\.7\n[^]*\ntake off: 400 bytes\n$/);
+    write("src/CLAUDE.md", "m".repeat(500));
+    assert.match(call("memory.7", "LOST").stdout, /id: memory\.8\n[^]*\ntake off: 200 bytes\n$/);
   });
 
   it("the change list: not in before, or in before and reported in FILES; .temp/ dropped; only the memory writer without a matching rule", () => {
@@ -517,6 +548,14 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     assert.match(run.call("checks.4", "STOPPED"), /^END\nThe run is interrupted and stays open\.\nThe user stopped the run\.\n/);
   });
 
+  it("a lost check-writer is sent again, after a red run with its log; a second loss in a row interrupts the run", () => {
+    const run = sent();
+    assert.match(run.call("checks.4", "LOST"), /^DISPATCH: viber:check-writer \| id: checks\.5\nprompts: .*\nbrief: .*\n$/);
+    assert.match(back(run, "checks.5", "violated a", "ruled: no-foo | corrected | known: 0 | a\n"), /id: checks\.6\n[^]*\nred: /);
+    assert.match(run.call("checks.6", "LOST"), /id: checks\.7\n[^]*\nred: /);
+    assert.match(run.call("checks.7", "LOST"), /^END\nThe run is interrupted and stays open\.\nThe step "checks" was not completed: its agent was lost twice in a row\.\n/);
+  });
+
   it("corrected: the ruling with its old violations in the outcome, the file in the one commit after the finalizer, no command in END", () => {
     const run = sent();
     const out = back(run, "checks.4", "allows foo", "ruled: no-foo | corrected | known: 2 | the plan allows foo in lib\n");
@@ -716,7 +755,7 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     });
 
     it("a review that gave no numbers: the findings of its file count all the same", () => {
-      assert.match(reviewed().call("review.3", "LOST"), /DISPATCH: viber:check-writer/);
+      assert.match(reviewed().call("review.3", "FOUND"), /DISPATCH: viber:check-writer/);
     });
 
     it("nits alone: not sent", () => {

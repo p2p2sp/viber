@@ -1,0 +1,587 @@
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-extensions.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-extensions.test.ts
+index 46c95b33..336b66d8 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-extensions.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-extensions.test.ts
+@@ -116,6 +116,14 @@ describe("runSimple extensions", () => {
+     assert.ok(fs.exists(`${ROOT}/${OUTCOME.replace("outcome.md", "work/state.json")}`));
+   });
+ 
++  it("a lost extension is sent again alone; a second loss in a row stops the other and interrupts the run", () => {
++    const { call, close } = run("build:\n  extensions:\n    a-one:\n    a-two:\n", { ...agent("a-one"), ...agent("a-two") });
++    close();
++    assert.equal(call("ext.a-one.4", "LOST"), ["DISPATCH: a-one | id: ext.a-one.6", ...brief("a-one"), ""].join("\n"));
++    assert.equal(call("ext.a-one.6", "LOST"), "STOP\next.a-two.5\n");
++    assert.match(call("ext.a-two.5", "NONE"), /^END\nThe run is interrupted and stays open\.\nThe step "extension a-one" was not completed: its agent was lost twice in a row\.\nT1 - Only: done\n/);
++  });
++
+   it("a stopped extension: only its out: directory is removed, none of its files is committed, the note stands under ## Notes of the outcome written before it was sent and in END", () => {
+     const { fs, git, call, write, close } = run("build:\n  extensions:\n    help-builder:\n", agent("help-builder"));
+     close();
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+index ba449a9e..42c5bc15 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+@@ -1,6 +1,6 @@
+ /*
+- * runSimple: the order of the steps, the single retry of a lost or blocked
+- * coder, the interruption of a run, stale ids, the changed
++ * runSimple: the order of the steps, the single retry of a blocked coder, the
++ * lost agents, the interruption of a run, stale ids, the changed
+  * file, the deviations, the review's numbers, the commit after each coder step,
+  * the restore of the checks a coder changed, the checks a coder reports as outdated
+  * what END names as left uncommitted, and the work directory the run keeps its state in.
+@@ -579,7 +579,7 @@ describe("runSimple", () => {
+     call("stage1.1", "DONE");
+     call("stage2.2", "DONE");
+     call("tests.3", "DONE");
+-    const out = toEnd(call, call("review.4", "LOST").stdout);
++    const out = toEnd(call, call("review.4", "FOUND").stdout);
+     assert.match(out, /^END\n/);
+     assert.match(out, /The review gave no numbers, so no finding was fixed\./);
+     assert.doesNotMatch(out, /fix\.\d/);
+@@ -609,19 +609,19 @@ describe("runSimple", () => {
+     assert.deepEqual(end.slice(-6, -1), ["| Stage | Time |", "| --- | --- |", "| 1. First | 1 min 5 s |", "| 2. Second | 1 min 10 s |", "| Total time | 2 min 15 s |"]);
+   });
+ 
+-  // Changed on purpose: a stage not completed interrupts the run, which writes no outcome.
+-  it("LOST: the same block once more under a new id; a second one interrupts the run with the reason of the blocked file", () => {
++  // Changed on purpose: a stage not completed interrupts the run, which writes no outcome; a lost return is no try.
++  it("BLOCKED: the same block once more under a new id; a second one interrupts the run with the reason of the blocked file", () => {
+     const { fs, call } = run();
+     call("start", "r1");
+     // Changed on purpose: a stage's block ends on its report file, for the outdated checks.
+-    assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nprompts: .*\nstage: .*\/stages\/stage1\.md\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\nreport: .*\/report\/stage1\.2\.md\n$/);
++    assert.match(call("stage1.1", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nprompts: .*\nstage: .*\/stages\/stage1\.md\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\nreport: .*\/report\/stage1\.2\.md\n$/);
+     fs.writeText(`${DIR}/blocked/stage1.md`, "The API is missing.\n\nNo way around it.\n");
+-    assert.equal(call("stage1.2", "LOST").stdout, interrupted(["Stage 1 did not finish after a second try.", "The API is missing.", "No way around it."], ["T1 - First: not completed", "T2 - Second: todo"]));
++    assert.equal(call("stage1.2", "BLOCKED").stdout, interrupted(["Stage 1 did not finish after a second try.", "The API is missing.", "No way around it."], ["T1 - First: not completed", "T2 - Second: todo"]));
+     assert.equal(fs.exists(`${ROOT}/${OUTCOME}`), false);
+   });
+ 
+   // Changed on purpose: no user decides in a build, so a blocked coder is sent once more and settles its reason itself.
+-  it("BLOCKED: a second try like a lost return, then the interruption", () => {
++  it("BLOCKED: a second try, then the interruption", () => {
+     const { fs, call } = run();
+     call("start", "r1");
+     fs.writeText(`${DIR}/blocked/stage1.md`, "The plan forbids the reference the fake needs.\n");
+@@ -1145,11 +1145,11 @@ describe("runSimple, what the run leaves unresolved", () => {
+     fs.writeText(`${DIR}/blocked/fix.md`, "b.test.ts fails\n");
+     call("fix.4", "BLOCKED");
+     git.changesText = "A\tsrc/a.ts";
+-    const out = call("fix.5", "LOST").stdout;
++    const out = call("fix.5", "BLOCKED").stdout;
+     assert.match(out, /DISPATCH: viber:memory-writer \| id: memory\.6\n/);
+     const end = toEnd(call, call("memory.6", "NONE").stdout);
+     const { outcome, phases } = texts(fs);
+-    assert.ok(outcome.includes(`${KEPT}- code review | not fixed, the coder returned LOST:\n  - important | src/a.ts:3`));
++    assert.ok(outcome.includes(`${KEPT}- code review | not fixed, the coder returned BLOCKED:\n  - important | src/a.ts:3`));
+     assert.ok(outcome.includes("- tests | The fix of the findings did not finish after a second try.\n  b.test.ts fails\n"));
+     assert.equal(phases, built(A_LEFT, B_LEFT, "test | The fix of the findings did not finish after a second try. b.test.ts fails | from P1"));
+     assert.match(end, /\nThe findings were not fixed\.\nThe fix of the findings did not finish after a second try\.\nb\.test\.ts fails\n/);
+@@ -1165,7 +1165,7 @@ describe("runSimple, what the run leaves unresolved", () => {
+ 
+   it("a review that gave no numbers: the important findings of its file are left, nothing else", () => {
+     const { fs, call } = atReview();
+-    toEnd(call, call("review.3", "LOST").stdout);
++    toEnd(call, call("review.3", "FOUND").stdout);
+     const { outcome, phases } = texts(fs);
+     assert.ok(outcome.includes("- code review | not fixed, the review returned no numbers:\n  - important | src/a.ts:3"));
+     assert.equal(phases, built(A_LEFT, B_LEFT));
+@@ -1174,7 +1174,7 @@ describe("runSimple, what the run leaves unresolved", () => {
+   it("a review that returned nothing: noted, nothing left", () => {
+     const { fs, call } = atReview();
+     fs.files.delete(REVIEW);
+-    toEnd(call, call("review.3", "LOST").stdout);
++    toEnd(call, call("review.3", "FOUND").stdout);
+     assert.ok(texts(fs).outcome.endsWith("## Notes\n\n- code review | returned no result\n"));
+     assert.equal(texts(fs).phases, built());
+   });
+@@ -1381,7 +1381,7 @@ describe("runSimple, a coder's changes to checks", () => {
+     git.dirtyPaths = [EDITED];
+     call("commit.2", "DONE");
+     call("tests.3", "DONE");
+-    call("review.4", "LOST");
++    call("review.4", "FOUND");
+     const end = toEnd(call, call("memory.5", "NONE").stdout);
+     assert.ok(end.includes(`Changes of a coder to checks git could not restore: ${EDITED}.\n`));
+     assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(`- checks | git could not restore it to HEAD, the change is left in the tree | ${EDITED}\n`));
+@@ -1788,6 +1788,45 @@ describe("runSimple, an interrupted run", () => {
+     });
+   }
+ 
++  const lostTwice = (what: string): string => `${what} was not completed: its agent was lost twice in a row.`;
++
++  it("a lost stage coder is sent again and its stage still gets two failed attempts", () => {
++    const { call } = started();
++    assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\n/);
++    assert.match(call("stage1.2", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.3\n/);
++    assert.match(call("stage1.3", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.4\n/);
++    assert.equal(call("stage1.4", "BLOCKED").stdout, interrupted(["Stage 1 did not finish after a second try.", "No reason was written."], ["T1 - First: not completed", "T2 - Second: todo"]));
++  });
++
++  for (const [index, name, what] of [[0, "stage1", "Stage 1"], [2, "tests", 'The step "tests"'], [3, "review", 'The step "code review"'], [4, "fix", 'The step "fix"'], [5, "finalize", 'The step "finalizer"']] as const) {
++    it(`${name} lost twice in a row: sent again after the first, the run interrupted at its step after the second`, () => {
++      const { fs, call } = started();
++      for (const args of STEPS.slice(0, index)) call(...args);
++      const seq = index + 1;
++      const again = call(`${name}.${seq}`, "LOST").stdout;
++      assert.match(again, new RegExp(`^(DISPATCH|SKILL): .* \\| id: ${name}\\.${seq + 1}\n`));
++      const states = index === 0 ? ["T1 - First: not completed", "T2 - Second: todo"] : ["T1 - First: done", "T2 - Second: done"];
++      assert.equal(call(`${name}.${seq + 1}`, "LOST").stdout, interrupted([lostTwice(what)], states));
++      assert.equal(state(fs).step, name.replace(/\d$/, ""));
++    });
++  }
++
++  it("another return between two losses starts the count anew", () => {
++    const { call } = started();
++    call("stage1.1", "LOST");
++    call("stage1.2", "BLOCKED");
++    assert.match(call("stage1.3", "LOST").stdout, /id: stage1\.4\n/);
++    assert.match(call("stage1.4", "LOST").stdout, /^END\n/);
++  });
++
++  it("the file a lost review left is not read as that of the next one", () => {
++    const { fs, call } = started();
++    for (const args of STEPS.slice(0, 3)) call(...args);
++    fs.writeText(REVIEW, "- important | src/a.ts:3 | half\n");
++    call("review.4", "LOST");
++    assert.match(call("review.5", "FOUND", "0 0").stdout, /DISPATCH: viber:finalizer /);
++  });
++
+   it("a file of a completed stage its commit did not take is handed to a commit before END, the half-done one is not", () => {
+     for (const stop of ["", "T2"]) {
+       const { git, call } = halfTaken();
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
+index a4c30d01..3adf72af 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
+@@ -1,7 +1,7 @@
+ /*
+  * runSimple at its close: the gates of the memory and rules writers, the change
+  * list they are handed, their returns in either order, the limits with their
+- * send-back and restore, the protected files, the commit of the writers' files,
++ * send-back and restore, their losses, the protected files, the commit of the writers' files,
+  * the check-writer on the checks reported as outdated and on the findings of the
+  * review, with the register of recurring problems, and the END lines.
+  */
+@@ -85,6 +85,37 @@ describe("runSimple writers", () => {
+     assert.ok(git.dirtyPaths.includes("src/CLAUDE.md"));
+   });
+ 
++  it("a lost writer is sent again alone, its earlier writes as W; a second loss in a row stops the other and interrupts the run", () => {
++    const { fs, call, write, close } = run(bothRules);
++    close("src/a.ts", ["src/a.ts"]);
++    write("src/CLAUDE.md", "m");
++    const again = call("memory.5", "LOST").stdout;
++    assert.match(again, /^DISPATCH: viber:memory-writer \| id: memory\.7\n/);
++    assert.doesNotMatch(again, /rules-writer|take off/);
++    assert.equal(fs.readText(`${DIR}/memory-changes.md`)?.split("\n").at(-2), "W\tsrc/CLAUDE.md");
++    assert.equal(call("memory.7", "LOST").stdout, "STOP\nrules.6\n");
++    assert.match(call("rules.6", "STOPPED").stdout, /^END\nThe run is interrupted and stays open\.\nThe step "memory" was not completed: its agent was lost twice in a row\.\nT1 - Only: done\n/);
++  });
++
++  it("one loss each of two writers interrupts nothing, the second in a row of one does though the other returned between", () => {
++    const { call, close } = run(bothRules);
++    close("src/a.ts", ["src/a.ts"]);
++    call("memory.5", "LOST");
++    assert.match(call("rules.6", "LOST").stdout, /^DISPATCH: viber:rules-writer \| id: rules\.8\n/);
++    assert.equal(call("memory.7", "NONE").stdout.includes("DISPATCH"), false);
++    assert.match(call("rules.8", "LOST").stdout, /^END\n(.*\n)The step "rules" was not completed/);
++  });
++
++  it("a writer's overrun between two losses starts the count anew, and one lost on its retry is told again what to take off", () => {
++    const { call, write, close } = run();
++    close("src/a.ts", ["src/a.ts"]);
++    call("memory.5", "LOST");
++    write("src/CLAUDE.md", "m".repeat(700));
++    assert.match(call("memory.6", "UPDATED", "src/CLAUDE.md").stdout, /id: memory\.7\n[^]*\ntake off: 400 bytes\n$/);
++    write("src/CLAUDE.md", "m".repeat(500));
++    assert.match(call("memory.7", "LOST").stdout, /id: memory\.8\n[^]*\ntake off: 200 bytes\n$/);
++  });
++
+   it("the change list: not in before, or in before and reported in FILES; .temp/ dropped; only the memory writer without a matching rule", () => {
+     const { fs, git, close } = run({ before: ["mine.ts", "both.ts"] });
+     git.heads.set("both.ts", 3);
+@@ -517,6 +548,14 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
+     assert.match(run.call("checks.4", "STOPPED"), /^END\nThe run is interrupted and stays open\.\nThe user stopped the run\.\n/);
+   });
+ 
++  it("a lost check-writer is sent again, after a red run with its log; a second loss in a row interrupts the run", () => {
++    const run = sent();
++    assert.match(run.call("checks.4", "LOST"), /^DISPATCH: viber:check-writer \| id: checks\.5\nprompts: .*\nbrief: .*\n$/);
++    assert.match(back(run, "checks.5", "violated a", "ruled: no-foo | corrected | known: 0 | a\n"), /id: checks\.6\n[^]*\nred: /);
++    assert.match(run.call("checks.6", "LOST"), /id: checks\.7\n[^]*\nred: /);
++    assert.match(run.call("checks.7", "LOST"), /^END\nThe run is interrupted and stays open\.\nThe step "checks" was not completed: its agent was lost twice in a row\.\n/);
++  });
++
+   it("corrected: the ruling with its old violations in the outcome, the file in the one commit after the finalizer, no command in END", () => {
+     const run = sent();
+     const out = back(run, "checks.4", "allows foo", "ruled: no-foo | corrected | known: 2 | the plan allows foo in lib\n");
+@@ -716,7 +755,7 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
+     });
+ 
+     it("a review that gave no numbers: the findings of its file count all the same", () => {
+-      assert.match(reviewed().call("review.3", "LOST"), /DISPATCH: viber:check-writer/);
++      assert.match(reviewed().call("review.3", "FOUND"), /DISPATCH: viber:check-writer/);
+     });
+ 
+     it("nits alone: not sent", () => {
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-checks.ts b/viber/skills/simple-implementor/scripts/lib/simple-checks.ts
+index 54585253..9230586a 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-checks.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-checks.ts
+@@ -51,18 +51,18 @@ export function startChecks(ctx: Ctx, build: string, changes: () => string[]): b
+     `note: ${checksNote(ctx)}`,
+   ];
+   ctx.fs.writeText(`${ctx.dir}/checks-brief.md`, `${brief.join("\n")}\n`);
+-  sendCheckWriter(ctx, false);
++  sendCheckWriter(ctx);
+   return true;
+ }
+ 
+-/** Sends the check-writer, awaited in `waiting` beside the other writers; `red` hands it the log of its red run, the one correction attempt. */
+-function sendCheckWriter(ctx: Ctx, red: boolean): void {
++/** Sends the check-writer, awaited in `waiting` beside the other writers; after a red run it is handed the log, the one correction attempt. */
++export function sendCheckWriter(ctx: Ctx): void {
+   const { state } = ctx;
+   state.seq += 1;
+   const id = `checks.${state.seq}`;
+   if (state.step === "writers") state.waiting.push(id);
+   else state.open = id;
+-  ctx.out.push({ agent: "viber:check-writer", id, model: "", lines: [`brief: ${ctx.dir}/checks-brief.md`, ...(red ? [`red: ${checksLog(ctx)}`] : [])] });
++  ctx.out.push({ agent: "viber:check-writer", id, model: "", lines: [`brief: ${ctx.dir}/checks-brief.md`, ...(state.checks?.red === true ? [`red: ${checksLog(ctx)}`] : [])] });
+ }
+ 
+ /** The return of the check-writer, judged: the files that stand, the run's from here on, one removed through Bash too; null when it was sent once more. */
+@@ -92,6 +92,6 @@ export function checksBack(ctx: Ctx, build: string, word: string, value: string)
+   state.notes.push(...judged.notes);
+   if (judged.kind === "stopped") state.stops = [...(state.stops ?? []), CHECKS_STOP];
+   if (judged.kind !== "red") return judged.files;
+-  sendCheckWriter(ctx, true);
++  sendCheckWriter(ctx);
+   return null;
+ }
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-run.ts b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+index 6251cf3d..2d22cd1c 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-run.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+@@ -28,7 +28,7 @@ import { changePaths, commitLine, covers, isProjectDoc, leftLines, listable, pat
+ import { FIXED_AND_RAN, FIXED_IN_PART, FIX_RUN_GOAL, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
+ import { applyOutdated, applyReport, fixResults, outcomeLines, type Lists } from "./simple-report.ts";
+ import { listOf, TESTS_STOP } from "./simple-list.ts";
+-import { CHECKS_NOTE, CHECKS_STOP, checksBack, settlesChecks, startChecks } from "./simple-checks.ts";
++import { CHECKS_NOTE, CHECKS_STOP, checksBack, sendCheckWriter, settlesChecks, startChecks } from "./simple-checks.ts";
+ import { changeName, phasePlace } from "./simple-phases.ts";
+ import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "./simple-review.ts";
+ import { cutStage, parseStages, unclosedBlock, type Stage } from "./simple-stages.ts";
+@@ -37,7 +37,7 @@ import { findingsOf, freshState, isClosing, nameWork, stateFileOf, workOf, type
+ const CODER = "viber:simple-coder";
+ const TESTS_GOAL = `goal: ${TEST_RUN_GOAL}`;
+ const FIX_GOAL = `goal: ${FIX_RUN_GOAL}`;
+-// Returns of one coder step that may be no `DONE` in a row: the second try reads the first one's reason and settles it.
++// Returns of one coder step that may be no `DONE` in a row, a lost one not counted: the second try reads the first one's reason and settles it.
+ const MAX_TRIES = 2;
+ 
+ const USAGE = ["usage: simple.sh <plan> <session-id> start <record-id>", "       simple.sh <plan> <session-id> <id> <WORD> [<FILES>]", "       simple.sh <plan> <session-id> stop <names>"].join("\n");
+@@ -330,17 +330,20 @@ function extensions(ctx: Ctx): void {
+   const own = [state.outcome, ...(state.mockup === undefined ? [] : [state.mockup]), ...(state.phases == null ? [] : [state.phases])];
+   const listed = changeList(ctx).filter((line) => !own.some((path) => line.endsWith(`\t${path}`)));
+   ctx.fs.writeText(`${ctx.dir}/ext-changes.md`, listed.map((line) => `${line}\n`).join(""));
+-  for (const name of next.names) {
+-    state.seq += 1;
+-    const id = `ext.${name}.${state.seq}`;
+-    state.waiting.push(id);
+-    ctx.out.push({
+-      agent: name,
+-      id,
+-      model: "",
+-      lines: [`spec: ${ctx.plan}`, `plan: ${ctx.plan}`, `outcome: ${ctx.root}/${state.outcome}`, `notes: ${deviationsFile(ctx)}`, `changes: ${ctx.dir}/ext-changes.md`, `out: ${ctx.dir}/ext/${name}`],
+-    });
+-  }
++  for (const name of next.names) sendExtension(ctx, name);
++}
++
++function sendExtension(ctx: Ctx, name: string): void {
++  const { state } = ctx;
++  state.seq += 1;
++  const id = `ext.${name}.${state.seq}`;
++  state.waiting.push(id);
++  ctx.out.push({
++    agent: name,
++    id,
++    model: "",
++    lines: [`spec: ${ctx.plan}`, `plan: ${ctx.plan}`, `outcome: ${ctx.root}/${state.outcome}`, `notes: ${deviationsFile(ctx)}`, `changes: ${ctx.dir}/ext-changes.md`, `out: ${ctx.dir}/ext/${name}`],
++  });
+ }
+ 
+ /** Adds a line to the `## Notes` section of an outcome's text: the section is made at the end when it has none. A heading inside a code block is none. */
+@@ -519,11 +522,10 @@ function growthSinceEntry(ctx: Ctx, paths: string[]): number {
+   return growthOf(treeOf(ctx), paths) - atEntry;
+ }
+ 
+-/** Sends a writer; `over`, the bytes of a first overrun, makes it the retry, its earlier writes listed as `W`. Its own list file, so a retry never rewrites the other's input. */
+-function sendWriter(ctx: Ctx, writer: Writer, over = 0): void {
++/** Sends a writer; `over`, the bytes of a first overrun, makes it the retry, `written` its earlier writes, listed as `W`. Its own list file, so a retry never rewrites the other's input. */
++function sendWriter(ctx: Ctx, writer: Writer, over = 0, written: string[] = []): void {
+   const { state } = ctx;
+-  const written = over > 0 ? writtenBy(ctx, writer).map((path) => `W\t${path}`) : [];
+-  ctx.fs.writeText(`${ctx.dir}/${writer.name}-changes.md`, [...state.listed, ...written].map((line) => `${line}\n`).join(""));
++  ctx.fs.writeText(`${ctx.dir}/${writer.name}-changes.md`, [...state.listed, ...written.map((path) => `W\t${path}`)].map((line) => `${line}\n`).join(""));
+   ctx.fs.remove(`${ctx.dir}/${writer.notes}`);
+   state.seq += 1;
+   const id = `${writer.name}.${state.seq}`;
+@@ -531,6 +533,13 @@ function sendWriter(ctx: Ctx, writer: Writer, over = 0): void {
+   ctx.out.push({ agent: writer.agent, id, model: "", lines: [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])] });
+ }
+ 
++/** Sends a lost writer again, what it and an earlier try wrote listed as `W`; one lost on its retry is told anew what to take off. */
++function resendWriter(ctx: Ctx, writer: Writer): void {
++  const written = writtenBy(ctx, writer);
++  const over = ctx.state.overruns[writer.name] > 0 ? Math.max(0, growthSinceEntry(ctx, written) - writer.limit) : 0;
++  sendWriter(ctx, writer, over, written);
++}
++
+ /**
+  * The change list of the run, `<status>\t<path>` lines: what its commits hold, then the run's paths that still differ
+  * from HEAD: none of `before` and recorded by the hook, named by a FILES: line, named by the plan or handed to a commit;
+@@ -632,7 +641,7 @@ function writerEvent(ctx: Ctx, id: string, word: string, value: string): void {
+   const paths = writtenBy(ctx, writer);
+   const within = withinLimit(writer, growthSinceEntry(ctx, paths), state.overruns, {
+     note,
+-    retry: (over) => sendWriter(ctx, writer, over),
++    retry: (over) => sendWriter(ctx, writer, over, paths),
+     restore: (over) => {
+       note(
+         paths.some((path) => state.kept.includes(path))
+@@ -875,7 +884,7 @@ function fail(ctx: Ctx, word: string): void {
+   commitStep(ctx);
+ }
+ 
+-/** Interrupts the run at a stage whose coder came back: what that left in the tree is handed to no commit. */
++/** Interrupts the run at the step whose agent came back: what that left in the tree is handed to no commit. */
+ function interrupt(state: State, reason: string[]): void {
+   state.interrupted = reason;
+   state.open = "";
+@@ -906,6 +915,8 @@ function settle(ctx: Ctx): void {
+ function interruptedAnswer(ctx: Ctx, reason: string[], stopping: boolean): Result {
+   const { root, dir, state, fs } = ctx;
+   const open = awaitedIds(state);
++  // A resumed run counts the losses anew.
++  delete state.justLost;
+   if (open.length === 0) settle(ctx);
+   if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${stateFileOf(root, dir, fs.readText)}`);
+   if (ctx.out.length > 0) return printed(ctx.out, []);
+@@ -949,11 +960,49 @@ function takeCoder(ctx: Ctx, id: string, value: string): string | null {
+   return report;
+ }
+ 
++/** A step as the reason of an interruption names it, from the name its dispatch carries. */
++function stepName(ctx: Ctx, name: string): string {
++  const { step, stage } = ctx.state;
++  if (step === "stage") return `Stage ${ctx.stages[stage].num}`;
++  const subject = name === "review" ? "code review" : name === "finalize" ? "finalizer" : name.replace(/^ext\./, "extension ");
++  return `The step "${subject}"`;
++}
++
++/** Sends the lost agent `name`, its id without the number, once more, the others of its step left alone. */
++function resend(ctx: Ctx, name: string): void {
++  if (name === "memory") resendWriter(ctx, MEMORY);
++  else if (name === "rules") resendWriter(ctx, RULES);
++  else if (name === "checks") sendCheckWriter(ctx);
++  else if (name === "finalize") finalize(ctx);
++  else if (name.startsWith("ext.")) sendExtension(ctx, name.slice("ext.".length));
++  else {
++    // What a lost review wrote may be half of its findings.
++    if (name === "review") ctx.fs.remove(ctx.review);
++    send(ctx);
++  }
++}
++
++/** True when the return was a lost agent's, handled here: sent again at the cost of no attempt, a second loss in a row interrupting the run at its step. Any other return starts its count anew. */
++function lostEvent(ctx: Ctx, id: string, word: string, value: string): boolean {
++  const { state } = ctx;
++  const name = id.slice(0, id.lastIndexOf("."));
++  const lost = state.justLost ?? [];
++  const others = lost.filter((each) => each !== name);
++  state.justLost = word === "LOST" ? [...others, name] : others;
++  if (word !== "LOST") return false;
++  if (state.step === "stage" || state.step === "tests" || state.step === "fix") takeCoder(ctx, id, value);
++  state.waiting = state.waiting.filter((each) => each !== id);
++  if (lost.includes(name)) interrupt(state, [`${stepName(ctx, name)} was not completed: its agent was lost twice in a row.`]);
++  else resend(ctx, name);
++  return true;
++}
++
+ /** The awaited return: its word moves the run on. */
+ function event(ctx: Ctx, id: string, word: string, value: string): void {
+   const { state } = ctx;
+   if (state.commit !== undefined) return commitEvent(ctx);
+   if (state.interrupted !== undefined) return interruptedEvent(ctx, id, value);
++  if (lostEvent(ctx, id, word, value)) return;
+   if (state.step === "writers") return writersEvent(ctx, id, word, value);
+   if (state.step === "checks") return checksEvent(ctx, word, value);
+   if (state.step === "extensions") return extensionEvent(ctx, id, word, value);
+@@ -983,7 +1032,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
+   if (word === "STOPPED" && state.step === "stage") return interrupt(state, [`Stage ${ctx.stages[state.stage].num} was stopped by the user.`]);
+   if (word === "STOPPED") return stoppedAndGoOn(ctx);
+   if (word !== "DONE") {
+-    // `BLOCKED` and a lost return alike: the same block once more, whose coder reads the first one's reason.
++    // The same block once more, whose coder reads the first one's reason.
+     state.tries += 1;
+     if (state.tries < MAX_TRIES) send(ctx);
+     else fail(ctx, word);
+@@ -1115,13 +1164,14 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result
+   if (answer !== null) return answer;
+   if (ctx.work === null && state.step !== "commit" && state.step !== "end") moveToWork(ctx);
+   if (starting) send(ctx);
+-  else if (!stopping) {
++  const running = state.interrupted === undefined;
++  if (!starting && !stopping) {
+     const id = argv[2].trim();
+     if (state.step === "writers" || state.step === "extensions" ? state.waiting.includes(id) : state.step !== "end" && id === state.open) event(ctx, id, argv[3].trim().toUpperCase(), argv[4] ?? "");
+     else if (state.step === "commit" && id.startsWith("finalize.")) closeAgain(ctx);
+   }
+ 
+-  if (state.interrupted !== undefined) return interruptedAnswer(ctx, state.interrupted, stopping);
++  if (state.interrupted !== undefined) return interruptedAnswer(ctx, state.interrupted, stopping || running);
+   givePrompts(ctx.out, `${dir}/prompts`, root, fs);
+   if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${stateFileOf(root, dir, fs.readText)}`);
+   if (state.step === "end") return said(["END", ...state.end]);
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-state.ts b/viber/skills/simple-implementor/scripts/lib/simple-state.ts
+index 2f3255a7..e6a05e20 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-state.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-state.ts
+@@ -43,8 +43,10 @@ export interface State {
+   open: string;
+   /** The sequence number of the last id issued. */
+   seq: number;
+-  /** The returns of the dispatch in flight that were no `DONE`; at `commit`, those of the closing commit that made none. */
++  /** The returns of the coder step in flight that were no `DONE`, never `LOST`; at `commit`, those of the closing commit that made none. */
+   tries: number;
++  /** The agents whose last return was `LOST`, as their ids without the number: a second one in a row interrupts the run. Absent or empty: none, or a state saved by an earlier version. */
++  justLost?: string[];
+   /** The repo-relative paths that differed from HEAD at `start`: the user's own files. */
+   before: string[];
+   /** HEAD at `start`: the review reads the change from it, the writers' change list too. */
+diff --git a/viber/skills/simple-implementor/scripts/simple.ts b/viber/skills/simple-implementor/scripts/simple.ts
+index 522c2544..766fb080 100644
+--- a/viber/skills/simple-implementor/scripts/simple.ts
++++ b/viber/skills/simple-implementor/scripts/simple.ts
+@@ -6,8 +6,8 @@
+  * plan and of the returns: which stage runs next, what a coder is handed, when
+  * a dispatch is retried, whether the findings are fixed, what is committed,
+  * what is left in the tree, when the run ends. No user decides during a run:
+- * a stage that does not finish interrupts the run, any other step is closed by
+- * the script, never by a question.
++ * a stage that does not finish and an agent lost twice in a row interrupt the
++ * run, any other step is closed by the script, never by a question.
+  * The simple-implementor skill only reports each return and sends the blocks
+  * printed in answer. Free text never passes through the skill: reasons and
+  * findings travel in files.
+@@ -200,7 +200,8 @@
+  *            <work>/state.json, from the closing commit on <dir>/state.json
+  *                      (see work) : the run between two calls: the step, the stage
+  *                      in flight, the awaited ids and their sequence number,
+- *                      the tries of the dispatch in flight, `before` (the
++ *                      the tries of the dispatch in flight, the optional
++ *                      `justLost` (see lost), `before` (the
+  *                      repo-relative paths that differed from HEAD at `start`:
+  *                      the user's own files), `base` (HEAD at `start`), `kept`
+  *                      (the memory files and files under .claude/rules/viber/
+@@ -247,9 +248,9 @@
+  *                      and recorded by the hook or named by a FILES (an entry
+  *                      naming a directory covers the paths below it). No
+  *                      other dirty path, never one under .temp/; <status> `A` (HEAD lacks it), `D`
+- *                      (gone from disk) or `M`. On a retry, a `W\t<path>`
+- *                      line follows for each of that writer's earlier writes
+- *                      (see limits).
++ *                      (gone from disk) or `M`. On a retry and after a loss,
++ *                      a `W\t<path>` line follows for each of that writer's
++ *                      earlier writes (see limits, lost).
+  *            <dir>/suggest.md, <dir>/rules.md : not written by the script:
+  *                      the memory writer's suggestions for the root CLAUDE.md, the
+  *                      sentences of PROJECT.*.md the build made false
+@@ -450,7 +451,8 @@
+  *              changes: <dir>/rules-changes.md
+  *              rules notes: <dir>/rules.md
+  *              [take off: <n> bytes]
+- *            `take off:` only on the retry after a first overrun;
++ *            `take off:` only on the retry after a first overrun, a retry
++ *            lost and sent again included;
+  *            or the check-writer, in the printout of the memory writer when no
+  *            rules writer is sent, `red:` only on its one correction attempt:
+  *              DISPATCH: viber:check-writer | id: checks.<seq>
+@@ -651,22 +653,38 @@
+  *                       is done, the check-writer (see
+  *                       settle), then the extensions; after
+  *                       them the finalizer, any
+- *                       return of it taken as done; after it the commit of
++ *                       return of it but `LOST` taken as done; after it the commit of
+  *                       the writers' and extensions' files and the outcome. Each
+  *                       stage, the final test run and the fix is followed by
+  *                       its own commit before the next step. Never a second
+  *                       review.
+- *              retry  : a coder's return that is no `DONE` (`BLOCKED`,
+- *                       `LOST`) prints the same block once more under a new
++ *              retry  : a coder's return that is no `DONE` (`BLOCKED`)
++ *                       prints the same block once more under a new
+  *                       id, whose coder reads the first one's reason and
+  *                       settles it; its FILES are added to changed.md either
+- *                       way. The second in a row is a step that did not
++ *                       way. The second, `LOST` not counted (see lost), is a
++ *                       step that did not
+  *                       finish, and no user is asked. A stage interrupts the
+  *                       run (see interrupted). What the final test run or the
+  *                       fix left in the tree is committed, the next step
+  *                       follows and the run closes in full (see problems).
+- *              interrupted: `stop ""`, a stage the user stopped and one that did
+- *                       not finish keep the reason in `interrupted`: `The user
++ *              lost   : an agent that returns `LOST`, any but a commit, is
++ *                       sent again under a new id, at the cost of no try,
++ *                       alone: the others of its step go on. What it wrote
++ *                       stays in the tree; the review file is removed first, a
++ *                       memory or rules writer gets its earlier writes as `W`
++ *                       lines and, lost on its retry, `take off:` anew. A
++ *                       second `LOST` in a row of the same agent, any other
++ *                       return of it between starting the count anew,
++ *                       interrupts the run at its step, `STOP` with the ids
++ *                       still awaited, `END` with none (see interrupted).
++ *                       Kept in the optional `justLost`, dropped once the run
++ *                       is interrupted.
++ *              interrupted: `stop ""`, a stage the user stopped, one that did
++ *                       not finish and an agent lost twice in a row keep the
++ *                       reason in `interrupted`: `Stage <n> was not completed:
++ *                       its agent was lost twice in a row.` (`The step "<step>"`
++ *                       past the stages), `The user
+  *                       stopped the run.`, `Stage <n> was stopped by the user.`
+  *                       or `Stage <n> did not finish after a second try.` with
+  *                       each non-blank line of its blocked file or `No reason
+@@ -840,7 +858,7 @@
+  *                       `STOPPED` puts its files back and, as for the other
+  *                       writers, is a problem: `- checks | stopped by the user`
+  *                       under END and `## Notes`.
+- *              register : on the review's return, whatever its word, the
++ *              register : on the review's return, whatever its word but `LOST`, the
+  *                       findings of its file other than `nit` are kept in the
+  *                       optional `findings` of state.json (`{ review, text }`,
+  *                       `review` being `review`), each once. With one, the
+@@ -879,8 +897,8 @@
+  *                       <n>`, `- checks | a recurring problem is already caught |
+  *                       <id> | <class>` and `- checks | no check for a recurring
+  *                       problem | <class> | <reason>`. None of these is a problem.
+- *              review : `FOUND` with two numbers records them; `LOST`, any
+- *                       other word or a value that is not two numbers is a
++ *              review : `FOUND` with two numbers records them; any other
++ *                       word but `LOST` or a value that is not two numbers is a
+  *                       review that gave no numbers: no fix, the writers.
+  *              writers: after the last code-changing step (the fix, or the
+  *                       review when no fix runs or it gave no numbers),
+@@ -904,7 +922,7 @@
+  *                       and not run. A return's word is the one after
+  *                       `VERDICT:`: `WRITTEN` with FILES records its paths,
+  *                       none of `before`, for the commit after the finalizer;
+- *                       `NONE` records nothing; any other word is noted and
++ *                       `NONE` records nothing; any other word but `LOST` is noted and
+  *                       the run goes on. No step, or none left: the
+  *                       finalizer.
+  *              protect: `before` is never the writers': never measured,

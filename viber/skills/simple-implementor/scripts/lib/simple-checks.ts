@@ -51,18 +51,18 @@ export function startChecks(ctx: Ctx, build: string, changes: () => string[]): b
     `note: ${checksNote(ctx)}`,
   ];
   ctx.fs.writeText(`${ctx.dir}/checks-brief.md`, `${brief.join("\n")}\n`);
-  sendCheckWriter(ctx, false);
+  sendCheckWriter(ctx);
   return true;
 }
 
-/** Sends the check-writer, awaited in `waiting` beside the other writers; `red` hands it the log of its red run, the one correction attempt. */
-function sendCheckWriter(ctx: Ctx, red: boolean): void {
+/** Sends the check-writer, awaited in `waiting` beside the other writers; after a red run it is handed the log, the one correction attempt. */
+export function sendCheckWriter(ctx: Ctx): void {
   const { state } = ctx;
   state.seq += 1;
   const id = `checks.${state.seq}`;
   if (state.step === "writers") state.waiting.push(id);
   else state.open = id;
-  ctx.out.push({ agent: "viber:check-writer", id, model: "", lines: [`brief: ${ctx.dir}/checks-brief.md`, ...(red ? [`red: ${checksLog(ctx)}`] : [])] });
+  ctx.out.push({ agent: "viber:check-writer", id, model: "", lines: [`brief: ${ctx.dir}/checks-brief.md`, ...(state.checks?.red === true ? [`red: ${checksLog(ctx)}`] : [])] });
 }
 
 /** The return of the check-writer, judged: the files that stand, the run's from here on, one removed through Bash too; null when it was sent once more. */
@@ -92,6 +92,6 @@ export function checksBack(ctx: Ctx, build: string, word: string, value: string)
   state.notes.push(...judged.notes);
   if (judged.kind === "stopped") state.stops = [...(state.stops ?? []), CHECKS_STOP];
   if (judged.kind !== "red") return judged.files;
-  sendCheckWriter(ctx, true);
+  sendCheckWriter(ctx);
   return null;
 }

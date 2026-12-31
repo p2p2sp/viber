@@ -43,8 +43,10 @@ export interface State {
   open: string;
   /** The sequence number of the last id issued. */
   seq: number;
-  /** The returns of the dispatch in flight that were no `DONE`; at `commit`, those of the closing commit that made none. */
+  /** The returns of the coder step in flight that were no `DONE`, never `LOST`; at `commit`, those of the closing commit that made none. */
   tries: number;
+  /** The agents whose last return was `LOST`, as their ids without the number: a second one in a row interrupts the run. Absent or empty: none, or a state saved by an earlier version. */
+  justLost?: string[];
   /** The repo-relative paths that differed from HEAD at `start`: the user's own files. */
   before: string[];
   /** HEAD at `start`: the review reads the change from it, the writers' change list too. */

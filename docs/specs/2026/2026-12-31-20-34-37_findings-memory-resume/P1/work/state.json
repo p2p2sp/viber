@@ -89,12 +89,12 @@
       "ended": "2026-12-31T21:28:21.218Z"
     },
     "4": {
-      "state": "coder",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T4.coder.1",
+      "seq": 2,
+      "open": "T4.review.2",
       "after": [
         1,
         2,
@@ -104,9 +104,16 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T4-2.md",
       "why": "",
-      "notes": [],
+      "notes": [
+        "- decision | a run whose session died with no END, resumed by `start` | counts as interrupted: the half-done files of the tasks at work are read from its session record before `beginRecord` closes it, and saved first",
+        "- decision | a half-done file two tasks may have left | named to both, their coders never at work at once: the first commit takes it whole, the later coder is not told a file that no longer differs from HEAD",
+        "- decision | a file of `before` an interrupted coder wrote | named and committed only when the task's literal `Files` hold it, as before; any other is the user's",
+        "- decision | which coders of a resumed task get `half-done:` | each until one returns `DONE`; a fix round has its `fix:` file instead",
+        "- decision | viber/agents/task-coder.md in `Files` | not changed: `half-done:` is explained by the part prompts/task-coder/half-done.md alone, as `shared:` is",
+        "- review | sent | a ## Contracts section"
+      ],
       "started": "2026-12-31T21:28:21.554Z"
     },
     "5": {
@@ -240,7 +247,7 @@
         9
       ],
       "extra": [],
-      "sha": null,
+      "sha": "cd1c94c10d1d0e2bdecc5fe046e4849be5005667",
       "fix": null,
       "previous": null,
       "report": "review/T10-2.md",
@@ -258,11 +265,11 @@
       "ended": "2026-12-31T21:29:25.159Z"
     },
     "11": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         9,
@@ -272,9 +279,17 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T11-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | a review that gave no numbers, which the skill reports as `LOST` | a loss like any other, as in Full: sent again, a second in a row interrupts; its file is removed first, it may be half-written. The old \"no numbers\" close stays for a return of another word without two numbers",
+        "- decision | an agent lost twice while others of its step are at work | the run is interrupted at once: the call prints `STOP` with the ids still awaited, `END` follows the last of them, as in Full",
+        "- decision | a `LOST` commit | no loss: the word of a commit is not read, HEAD tells whether it was made",
+        "- decision | the count of losses over an interruption | dropped when the run is interrupted, so a resumed run counts anew",
+        "- review | sent | nobody saw the test of DoD.1 fail"
+      ],
+      "started": "2026-12-31T21:29:25.496Z",
+      "ended": "2026-12-31T21:33:10.229Z"
     },
     "12": {
       "state": "todo",
@@ -484,7 +499,9 @@
   "started": "2026-12-31T21:00:51.993Z",
   "minor": [
     "- Minor | viber/skills/full-implementor/scripts/build.ts:661 | Docs | The new contract says \"<work> stays, no phase is marked, what the agents changed is left in the tree\", and the comment of `interruptedEvent` in lib/build-close.ts \"What the agent changed stays in the tree\". Untrue for a check a coder may not change: `interruptedEvent` goes through `returned` and `taskEvent` -> `coderBack`, and both call `restoreCoderChecks`, which runs `restoreToHead(ctx.git, ctx.root, exempt, written)` | In both places add the exception: a coder's change to a check it may not change is restored to HEAD, as after every coder return",
-    "- Minor | viber/skills/simple-implementor/scripts/lib/simple-run.ts:196 | Docs | The comment `The END lines every end carries before those of the commits` over `summary` is untrue since the diff: the END of an interrupted run is built by `interruptedAnswer` as `said([\"END\", ...interruptedLines(...)])` and carries none of these lines | Say `The END lines of a run that closed, before those of the commits: what ran and what it gave.`"
+    "- Minor | viber/skills/simple-implementor/scripts/lib/simple-run.ts:196 | Docs | The comment `The END lines every end carries before those of the commits` over `summary` is untrue since the diff: the END of an interrupted run is built by `interruptedAnswer` as `said([\"END\", ...interruptedLines(...)])` and carries none of these lines | Say `The END lines of a run that closed, before those of the commits: what ran and what it gave.`",
+    "- Minor | viber/skills/simple-implementor/scripts/lib/simple-run.ts:869 | Docs | The comment of `fail` says \"A coder step returned no `DONE` twice in a row\", untrue since the diff: `lostEvent` returns before `state.tries += 1`, so BLOCKED, LOST does not reach `fail` while BLOCKED, LOST, BLOCKED does; the comment of `MAX_TRIES` was corrected (\"a lost one not counted\"), this one was not | Say \"A coder step returned no `DONE` twice, a lost return not counted\"",
+    "- Minor | tests/skills/simple-implementor/scripts/lib/simple-run.test.ts:624 | Leftover | \"BLOCKED: a second try, then the interruption\" became a duplicate when the diff turned the test above it from `LOST` to `BLOCKED`: both send `stage1.1` BLOCKED, expect `id: stage1.2`, send `stage1.2` BLOCKED and expect the interruption with the reason of the blocked file | Merge the two: keep the first, move the `state(fs).interrupted` and `call(\"resume\").exit` assertions into it if still wanted, and delete the second"
   ],
   "findings": [
     {

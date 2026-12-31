@@ -116,6 +116,14 @@ describe("runSimple extensions", () => {
     assert.ok(fs.exists(`${ROOT}/${OUTCOME.replace("outcome.md", "work/state.json")}`));
   });
 
+  it("a lost extension is sent again alone; a second loss in a row stops the other and interrupts the run", () => {
+    const { call, close } = run("build:\n  extensions:\n    a-one:\n    a-two:\n", { ...agent("a-one"), ...agent("a-two") });
+    close();
+    assert.equal(call("ext.a-one.4", "LOST"), ["DISPATCH: a-one | id: ext.a-one.6", ...brief("a-one"), ""].join("\n"));
+    assert.equal(call("ext.a-one.6", "LOST"), "STOP\next.a-two.5\n");
+    assert.match(call("ext.a-two.5", "NONE"), /^END\nThe run is interrupted and stays open\.\nThe step "extension a-one" was not completed: its agent was lost twice in a row\.\nT1 - Only: done\n/);
+  });
+
   it("a stopped extension: only its out: directory is removed, none of its files is committed, the note stands under ## Notes of the outcome written before it was sent and in END", () => {
     const { fs, git, call, write, close } = run("build:\n  extensions:\n    help-builder:\n", agent("help-builder"));
     close();

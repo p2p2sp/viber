@@ -1,6 +1,6 @@
 /*
- * runSimple: the order of the steps, the single retry of a lost or blocked
- * coder, the interruption of a run, stale ids, the changed
+ * runSimple: the order of the steps, the single retry of a blocked coder, the
+ * lost agents, the interruption of a run, stale ids, the changed
  * file, the deviations, the review's numbers, the commit after each coder step,
  * the restore of the checks a coder changed, the checks a coder reports as outdated
  * what END names as left uncommitted, and the work directory the run keeps its state in.
@@ -579,7 +579,7 @@ describe("runSimple", () => {
     call("stage1.1", "DONE");
     call("stage2.2", "DONE");
     call("tests.3", "DONE");
-    const out = toEnd(call, call("review.4", "LOST").stdout);
+    const out = toEnd(call, call("review.4", "FOUND").stdout);
     assert.match(out, /^END\n/);
     assert.match(out, /The review gave no numbers, so no finding was fixed\./);
     assert.doesNotMatch(out, /fix\.\d/);
@@ -609,19 +609,19 @@ describe("runSimple", () => {
     assert.deepEqual(end.slice(-6, -1), ["| Stage | Time |", "| --- | --- |", "| 1. First | 1 min 5 s |", "| 2. Second | 1 min 10 s |", "| Total time | 2 min 15 s |"]);
   });
 
-  // Changed on purpose: a stage not completed interrupts the run, which writes no outcome.
-  it("LOST: the same block once more under a new id; a second one interrupts the run with the reason of the blocked file", () => {
+  // Changed on purpose: a stage not completed interrupts the run, which writes no outcome; a lost return is no try.
+  it("BLOCKED: the same block once more under a new id; a second one interrupts the run with the reason of the blocked file", () => {
     const { fs, call } = run();
     call("start", "r1");
     // Changed on purpose: a stage's block ends on its report file, for the outdated checks.
-    assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nprompts: .*\nstage: .*\/stages\/stage1\.md\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\nreport: .*\/report\/stage1\.2\.md\n$/);
+    assert.match(call("stage1.1", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nprompts: .*\nstage: .*\/stages\/stage1\.md\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\nreport: .*\/report\/stage1\.2\.md\n$/);
     fs.writeText(`${DIR}/blocked/stage1.md`, "The API is missing.\n\nNo way around it.\n");
-    assert.equal(call("stage1.2", "LOST").stdout, interrupted(["Stage 1 did not finish after a second try.", "The API is missing.", "No way around it."], ["T1 - First: not completed", "T2 - Second: todo"]));
+    assert.equal(call("stage1.2", "BLOCKED").stdout, interrupted(["Stage 1 did not finish after a second try.", "The API is missing.", "No way around it."], ["T1 - First: not completed", "T2 - Second: todo"]));
     assert.equal(fs.exists(`${ROOT}/${OUTCOME}`), false);
   });
 
   // Changed on purpose: no user decides in a build, so a blocked coder is sent once more and settles its reason itself.
-  it("BLOCKED: a second try like a lost return, then the interruption", () => {
+  it("BLOCKED: a second try, then the interruption", () => {
     const { fs, call } = run();
     call("start", "r1");
     fs.writeText(`${DIR}/blocked/stage1.md`, "The plan forbids the reference the fake needs.\n");
@@ -1145,11 +1145,11 @@ describe("runSimple, what the run leaves unresolved", () => {
     fs.writeText(`${DIR}/blocked/fix.md`, "b.test.ts fails\n");
     call("fix.4", "BLOCKED");
     git.changesText = "A\tsrc/a.ts";
-    const out = call("fix.5", "LOST").stdout;
+    const out = call("fix.5", "BLOCKED").stdout;
     assert.match(out, /DISPATCH: viber:memory-writer \| id: memory\.6\n/);
     const end = toEnd(call, call("memory.6", "NONE").stdout);
     const { outcome, phases } = texts(fs);
-    assert.ok(outcome.includes(`${KEPT}- code review | not fixed, the coder returned LOST:\n  - important | src/a.ts:3`));
+    assert.ok(outcome.includes(`${KEPT}- code review | not fixed, the coder returned BLOCKED:\n  - important | src/a.ts:3`));
     assert.ok(outcome.includes("- tests | The fix of the findings did not finish after a second try.\n  b.test.ts fails\n"));
     assert.equal(phases, built(A_LEFT, B_LEFT, "test | The fix of the findings did not finish after a second try. b.test.ts fails | from P1"));
     assert.match(end, /\nThe findings were not fixed\.\nThe fix of the findings did not finish after a second try\.\nb\.test\.ts fails\n/);
@@ -1165,7 +1165,7 @@ describe("runSimple, what the run leaves unresolved", () => {
 
   it("a review that gave no numbers: the important findings of its file are left, nothing else", () => {
     const { fs, call } = atReview();
-    toEnd(call, call("review.3", "LOST").stdout);
+    toEnd(call, call("review.3", "FOUND").stdout);
     const { outcome, phases } = texts(fs);
     assert.ok(outcome.includes("- code review | not fixed, the review returned no numbers:\n  - important | src/a.ts:3"));
     assert.equal(phases, built(A_LEFT, B_LEFT));
@@ -1174,7 +1174,7 @@ describe("runSimple, what the run leaves unresolved", () => {
   it("a review that returned nothing: noted, nothing left", () => {
     const { fs, call } = atReview();
     fs.files.delete(REVIEW);
-    toEnd(call, call("review.3", "LOST").stdout);
+    toEnd(call, call("review.3", "FOUND").stdout);
     assert.ok(texts(fs).outcome.endsWith("## Notes\n\n- code review | returned no result\n"));
     assert.equal(texts(fs).phases, built());
   });
@@ -1381,7 +1381,7 @@ describe("runSimple, a coder's changes to checks", () => {
     git.dirtyPaths = [EDITED];
     call("commit.2", "DONE");
     call("tests.3", "DONE");
-    call("review.4", "LOST");
+    call("review.4", "FOUND");
     const end = toEnd(call, call("memory.5", "NONE").stdout);
     assert.ok(end.includes(`Changes of a coder to checks git could not restore: ${EDITED}.\n`));
     assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(`- checks | git could not restore it to HEAD, the change is left in the tree | ${EDITED}\n`));
@@ -1787,6 +1787,45 @@ describe("runSimple, an interrupted run", () => {
       assert.equal(fs.readText(`${ROOT}/${PHASES}`), "### P1 - One\n");
     });
   }
+
+  const lostTwice = (what: string): string => `${what} was not completed: its agent was lost twice in a row.`;
+
+  it("a lost stage coder is sent again and its stage still gets two failed attempts", () => {
+    const { call } = started();
+    assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\n/);
+    assert.match(call("stage1.2", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.3\n/);
+    assert.match(call("stage1.3", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.4\n/);
+    assert.equal(call("stage1.4", "BLOCKED").stdout, interrupted(["Stage 1 did not finish after a second try.", "No reason was written."], ["T1 - First: not completed", "T2 - Second: todo"]));
+  });
+
+  for (const [index, name, what] of [[0, "stage1", "Stage 1"], [2, "tests", 'The step "tests"'], [3, "review", 'The step "code review"'], [4, "fix", 'The step "fix"'], [5, "finalize", 'The step "finalizer"']] as const) {
+    it(`${name} lost twice in a row: sent again after the first, the run interrupted at its step after the second`, () => {
+      const { fs, call } = started();
+      for (const args of STEPS.slice(0, index)) call(...args);
+      const seq = index + 1;
+      const again = call(`${name}.${seq}`, "LOST").stdout;
+      assert.match(again, new RegExp(`^(DISPATCH|SKILL): .* \\| id: ${name}\\.${seq + 1}\n`));
+      const states = index === 0 ? ["T1 - First: not completed", "T2 - Second: todo"] : ["T1 - First: done", "T2 - Second: done"];
+      assert.equal(call(`${name}.${seq + 1}`, "LOST").stdout, interrupted([lostTwice(what)], states));
+      assert.equal(state(fs).step, name.replace(/\d$/, ""));
+    });
+  }
+
+  it("another return between two losses starts the count anew", () => {
+    const { call } = started();
+    call("stage1.1", "LOST");
+    call("stage1.2", "BLOCKED");
+    assert.match(call("stage1.3", "LOST").stdout, /id: stage1\.4\n/);
+    assert.match(call("stage1.4", "LOST").stdout, /^END\n/);
+  });
+
+  it("the file a lost review left is not read as that of the next one", () => {
+    const { fs, call } = started();
+    for (const args of STEPS.slice(0, 3)) call(...args);
+    fs.writeText(REVIEW, "- important | src/a.ts:3 | half\n");
+    call("review.4", "LOST");
+    assert.match(call("review.5", "FOUND", "0 0").stdout, /DISPATCH: viber:finalizer /);
+  });
 
   it("a file of a completed stage its commit did not take is handed to a commit before END, the half-done one is not", () => {
     for (const stop of ["", "T2"]) {
