@@ -16,5 +16,5 @@ export const CHECKS = "Settle outdated checks";
 export const EXTENSIONS = "Run extensions";
 export const FINALIZE = "Finalize";
 
-/** The subject of each step the user can stop by name; the name is also the prefix of its dispatch ids. */
-export const STOPPABLE: Record<string, string> = { tests: FINAL_TEST_RUN, fix: FIX, memory: MEMORY, rules: RULES, qa: QA, checks: CHECKS };
+/** The subject of each step the user can stop by name; the name is also the prefix of its dispatch ids, `review` for the code review of the Simple flow. */
+export const STOPPABLE: Record<string, string> = { tests: FINAL_TEST_RUN, "code-review": CODE_REVIEW, fix: FIX, memory: MEMORY, rules: RULES, qa: QA, checks: CHECKS };

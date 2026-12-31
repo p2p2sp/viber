@@ -234,8 +234,8 @@
  *            <WORD>       : a coder's return: the word of its `STATUS:` line
  *                           (`DONE`, `BLOCKED`), `LOST` when it held none,
  *                           `STOPPED` when the user stopped it (see stopped).
- *                           The review's return: `FOUND`, `LOST` when the
- *                           review gave no numbers. A writer's return: the
+ *                           The review's return: `FOUND`, `LOST` when it did
+ *                           not start or failed. A writer's return: the
  *                           word of its `STATUS:` line (`UPDATED`, `NONE`; the
  *                           check-writer `DONE`).
  *                           An extension's return: the word of its `VERDICT:`
@@ -245,7 +245,7 @@
  *                           `FILES:` line, paths separated by commas; left out
  *                           when it held none. The review's return with
  *                           `FOUND`: the two numbers as `<findings> <important>`
- *                           (e.g. `"5 2"`).
+ *                           (e.g. `"5 2"`), none when the review gave none.
  *            A return whose <id> is not the one awaited (a stale or repeated
  *            return, an unknown id) changes nothing: it prints `WAIT`, the
  *            closing commit again for the finalizer's (see commits), or the
@@ -449,12 +449,16 @@
  *                      format is no finding, a missing file holds none. The
  *                      numbers in END come from the review's return, not from
  *                      this file.
- *            <root>/.temp/viber/<change name>-<P dir>/abandon.json : what an
- *                      abandoning still owes, its commit and its END, while
- *                      that commit is made.
+ *            <root>/.temp/viber/<change name>-<P dir>/close.json : what the
+ *                      end or an abandoning still owes, its commit and its END,
+ *                      while that commit is made. For the end also the <dir>
+ *                      and the record of its session.
  *            git    : the commit skill commits the paths of each `SKILL:
  *                      viber:commit` block; the script commits only an
- *                      abandoned run, `chore(viber): abandon <change name>/<P dir>`.
+ *                      abandoned run, `chore(viber): abandon <change name>/<P dir>`,
+ *                      and the close of a run whose session ended before it was
+ *                      made, `chore(viber): close <change name>/<P dir>` (see
+ *                      commits).
  *   stdout : blocks, a blank line between two, after a recovery the line
  *            `SAY: The state file of the run could not be used. ...` before
  *            them (see recovered):
@@ -795,7 +799,8 @@
  *                       run (viber/scripts/lib/run-interruption.ts). <work>
  *                       stays, no phase is marked, no finalizer and no closing
  *                       commit follows, what the agents changed is left in the
- *                       tree. Before that END one commit block, asked for once,
+ *                       tree, bar a check a coder may not change (see checks).
+ *                       Before that END one commit block, asked for once,
  *                       takes what the commits of the completed steps did not:
  *                       `untaken`, the paths of the last one that still differed
  *                       from HEAD on its return, whole when the interrupted
@@ -829,7 +834,7 @@
  *                       <goal>: <state>` for each stage, the `Left uncommitted`
  *                       lines, `Outcome: <path>` and the `/viber:intent` command.
  *                       Killed in the commit, it is finished by the next
- *                       `abandon` or `start` (abandon.json). From then on that
+ *                       `abandon` or `start` (close.json). From then on that
  *                       plan is gone: both exit 2.
  *              findings: the outcome notes the findings of the review file, each
  *                       indented under its line, in the lines of the Full flow:
@@ -862,8 +867,8 @@
  *                       final test run that did not finish, with its reason,
  *                       unless a fix returned DONE after it, and a fix that did
  *                       not, the first try of either too when the user stopped
- *                       the second; `stopped`, the final test run, a writer, the
- *                       check-writer or an extension the user stopped. Never a
+ *                       the second; `stopped`, the final test run, the review, a
+ *                       writer, the check-writer or an extension the user stopped. Never a
  *                       disputed finding or a judged failure.
  *              stopped: a stage coder's `STOPPED` interrupts the run at once,
  *                       no second try (see interrupted). The `STOPPED` of the
@@ -875,7 +880,10 @@
  *                       by the user` stands under END and under `## Notes` of
  *                       the outcome; END holds no test sentence for a stopped
  *                       test run and says `The findings were not fixed.` for a
- *                       stopped fix. The `STOPPED` of the memory or the rules
+ *                       stopped fix. The `STOPPED` of the review sends no fix:
+ *                       its file is not read, the writers follow and the line
+ *                       `- code review | stopped by the user` stands at both
+ *                       places. The `STOPPED` of the memory or the rules
  *                       writer is no step that did not finish either: its
  *                       files are restored (a `kept` one to its entry
  *                       snapshot, any other to HEAD, none of `before`), so
@@ -981,7 +989,7 @@
  *                       `STOPPED` puts its files back and, as for the other
  *                       writers, is a problem: `- checks | stopped by the user`
  *                       under END and `## Notes`.
- *              register : on the review's return, whatever its word but `LOST`, the
+ *              register : on the review's return, its word neither `LOST` nor `STOPPED`, the
  *                       findings of its file other than `nit` are kept in the
  *                       optional `findings` of state.json (`{ review, text }`,
  *                       `review` being `review`), each once. With one, the
@@ -1021,8 +1029,9 @@
  *                       <id> | <class>` and `- checks | no check for a recurring
  *                       problem | <class> | <reason>`. None of these is a problem.
  *              review : `FOUND` with two numbers records them; any other
- *                       word but `LOST` or a value that is not two numbers is a
- *                       review that gave no numbers: no fix, the writers.
+ *                       word but `LOST` and `STOPPED` (see stopped) or a value
+ *                       that is not two numbers is a review that gave no
+ *                       numbers: no fix, the writers.
  *              writers: after the last code-changing step (the fix, or the
  *                       review when no fix runs or it gave no numbers),
  *                       before their commit. The
@@ -1102,7 +1111,11 @@
  *                       taken again prints that block once more under its id,
  *                       or END when git made it since; its own return with that
  *                       removal still to commit prints it once more too, a
- *                       second one ends the run. A path holding
+ *                       second one ends the run. In another session, or on a
+ *                       new `start`, <work> gone and the run without its END:
+ *                       `start` or `abandon` on <work>/plan.md has the script make
+ *                       that commit, none when git made it, and prints END
+ *                       (close.json). A path holding
  *                       a blank, a comma or an apostrophe is in none: the
  *                       commit skill cannot read it in a list. The script never reads what the skill
  *                       returned: a commit is made when HEAD moved.

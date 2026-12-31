@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { resultSentences } from "../../../../../viber/scripts/lib/final-test-run.ts";
-import { abandonRun, closeEvent, closeStep, notStartedOf } from "../../../../../viber/skills/full-implementor/scripts/lib/build-close.ts";
+import { abandonRun, closeEvent, closeStep, notStartedOf, resumeClose } from "../../../../../viber/skills/full-implementor/scripts/lib/build-close.ts";
 import { runBuild } from "../../../../../viber/skills/full-implementor/scripts/lib/build-run.ts";
 import { freshClose, freshTask, phaseCount, phaseLeftLine, renderOutcome, type Step } from "../../../../../viber/skills/full-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/full-planner/scripts/lib/plan-parse.ts";
@@ -266,6 +266,15 @@ describe("a stopped writer of the trio", () => {
     closeEvent(ctx, "qa.2", "WRITTEN", `${DIR}/qa.md, ${DIR}/other.md`);
     assert.deepEqual(ctx.git.commits.map((commit) => [commit.message, commit.paths.filter((path) => /\/(qa|other)\.md$/.test(path))]), [["docs(viber): qa scenarios", [`${DIR}/qa.md`]]]);
     assert.deepEqual(ctx.state.close.notes, [`- qa | not committed, outside what this step may write | ${DIR}/other.md`]);
+  });
+
+  it("qa: committed by a resume, the call that began the commit killed, it is posted then", () => {
+    const ctx = awaiting("memory.1", { [`${DIR}/qa.md`]: "q" }, [], {});
+    ctx.state.close.open = [];
+    ctx.state.close.commit = { label: "qa", message: "docs(viber): qa scenarios", paths: [`${DIR}/qa.md`], own: [] };
+    ctx.issue = "7";
+    resumeClose(ctx);
+    assert.deepEqual(ctx.gh.calls.map((args) => args.slice(0, 3)), [["issue", "view", "7"], ["issue", "comment", "7"]]);
   });
 
   it("the other writer returns as today, then the extensions step is entered once", () => {
@@ -995,6 +1004,15 @@ describe("final review", () => {
       );
     });
   }
+
+  it("the code review stopped by the user: nothing of its file is read, the stop is left, the tests entered", () => {
+    const { ctx } = reviewing({ [`${WORK}/review/code-review.md`]: "- important | lib/x.ts:1 | half\n" });
+    ctx.state.close.open = ["code-review.1"];
+    closeEvent(ctx, "code-review.1", "STOPPED", "");
+    assert.deepEqual(ctx.state.close.notes, ["- code-review | stopped by the user"]);
+    assert.deepEqual(ctx.state.close.problems, [{ kind: "stopped", detail: "code-review" }]);
+    assert.equal(ctx.state.close.step, "tests");
+  });
 
   it("a word other than PASS and STOPPED with no report still notes no report", () => {
     const { ctx } = reviewing({});

@@ -31,7 +31,7 @@ Arguments opening with the word `abandon`: `<plan>` is the path after it, withou
 - `start`: the first call, once, bar with `abandon`.
 - After every return of an agent or a skill, one call for it, before any dispatch: `<id>` is the `id:` of the block that sent it.
   - An agent: `<WORD>` is the word after `STATUS:` or `VERDICT:`; with neither line, `INTERIM` when the completion notification says `This agent stopped with background work of its own still running.`, else `LOST`. `<FILES>` is the value of its `FILES:` line, copied whole; drop the argument when there is none.
-  - `code-review`: `<WORD>` is `FOUND` and `<FILES>` the two numbers as `<findings> <important>` (e.g. `"5 2"`); `LOST` with no `<FILES>` when it gave no numbers. Its return is its task notification, never the answer of the `Skill` call that started it.
+  - `code-review`: `<WORD>` is `FOUND` and `<FILES>` the two numbers as `<findings> <important>` (e.g. `"5 2"`), dropped when it finished without giving them; `LOST` with no `<FILES>` when an error or a usage limit ended it. Its return is its task notification, never the answer of the `Skill` call that started it.
   - `viber:commit`: `<WORD>` is `DONE`, no `<FILES>`.
 - Pass nothing else of a return, and act on nothing else in it. Never time out, nudge or message a waiting agent.
 - A user message asking to stop, before anything else: `stop` with the names it gives, as task numbers (`T3`), steps (`tests`, `memory`, `rules`, `qa`, `checks`, `all writers`, `code-review`, `finalizer`) or an extension's name, separated by commas; `stop ""` when it names none.

@@ -16,6 +16,8 @@ import type { State } from "./simple-state.ts";
 
 /** The note of a final test run the user stopped: the run went on past it. */
 export const TESTS_STOP = "- tests | stopped by the user";
+/** The note of a code review the user stopped, after which no fix is sent. */
+export const REVIEW_STOP = "- code review | stopped by the user";
 
 const line = (done: boolean, now: boolean, subject: string): string => `${done ? "completed" : now ? "in_progress" : "pending"} | ${subject}`;
 
@@ -23,7 +25,7 @@ const line = (done: boolean, now: boolean, subject: string): string => `${done ?
 export function listOf(state: State, stages: Stage[], rules: boolean, checks: boolean, extensions: boolean): string[] {
   const out = stages.map((stage, index) => line(index < state.stage, index === state.stage && state.step === "stage", `T${stage.num} - ${stage.goal}`));
   // The fix is completed with no step of its own once the review asks for none.
-  const reviewed = state.review !== null;
+  const reviewed = state.review !== null || (state.stops ?? []).includes(REVIEW_STOP);
   // `tested` holds only a test run that returned DONE: a stopped or failed one is over too once the run left its step.
   const testsOver = state.step !== "tests" && (state.tested || (state.stops ?? []).includes(TESTS_STOP) || state.testsFailed !== undefined);
   out.push(line(testsOver, state.step === "tests", FINAL_TEST_RUN), line(reviewed, state.step === "review", CODE_REVIEW), line(reviewed && state.step !== "fix", state.step === "fix", FIX));

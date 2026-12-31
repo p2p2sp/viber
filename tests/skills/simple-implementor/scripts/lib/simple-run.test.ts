@@ -621,17 +621,6 @@ describe("runSimple", () => {
     assert.equal(fs.exists(`${ROOT}/${OUTCOME}`), false);
   });
 
-  // Changed on purpose: no user decides in a build, so a blocked coder is sent once more and settles its reason itself.
-  it("BLOCKED: a second try, then the interruption", () => {
-    const { fs, call } = run();
-    call("start", "r1");
-    fs.writeText(`${DIR}/blocked/stage1.md`, "The plan forbids the reference the fake needs.\n");
-    assert.match(call("stage1.1", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\n/);
-    assert.match(call("stage1.2", "BLOCKED").stdout, /^END\n/);
-    assert.deepEqual(state(fs).interrupted, ["Stage 1 did not finish after a second try.", "The plan forbids the reference the fake needs."]);
-    assert.equal(call("resume").exit, 2);
-  });
-
   // Changed on purpose: a stopped final test run or fix is noted and the next step follows, the run closing in full.
   it("tests STOPPED: no second try, what it left is committed, the review follows, the note stands under ## Notes, no test sentence, the run closes in full", () => {
     const { fs, git, call } = run();
@@ -1190,6 +1179,16 @@ describe("runSimple, what the run leaves unresolved", () => {
     assert.equal(texts(fs).phases, built());
   });
 
+  it("a review the user stopped: nothing of its file is read, the writers follow, the stop is left", () => {
+    const { fs, call } = atReview();
+    const out = call("review.3", "STOPPED").stdout;
+    assert.match(out, /DISPATCH: viber:finalizer /);
+    const end = toEnd(call, out);
+    assert.ok(texts(fs).outcome.endsWith("## Notes\n\n- code review | stopped by the user\n"));
+    assert.equal(texts(fs).phases, built("stopped | code review | from P1"));
+    assert.ok(end.includes("\n- code review | stopped by the user\n"));
+  });
+
   it("an important finding the numbers do not count is fixed all the same", () => {
     assert.match(atReview().call("review.3", "FOUND", "4 0").stdout, /DISPATCH: viber:simple-coder \| id: fix\.4\n/);
   });
@@ -1697,6 +1696,25 @@ describe("runSimple, the work directory of the run", () => {
     assert.match(second.call("commit.6", "DONE").stdout, COMMITTED);
   });
 
+  for (const args of [["start", "r2"], ["abandon"]])
+    it(`its session over with the closing commit asked for and not made: ${args[0]} in another one makes it and prints END`, () => {
+      const { fs, git } = closing();
+      const s2 = () => runSimple([COPY, "s2", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
+      const { stdout } = s2();
+      assert.match(stdout, /^END\nStages done: 1 of 1\.\n[^]*\nStage 1 is committed: 1111111\.\n\| Stage \|/);
+      assert.ok(!stdout.includes("Left uncommitted: "));
+      assert.deepEqual(git.commits, [{ message: "chore(viber): close 2026-11-28-15-04-05_first/P1", paths: [OUTCOME, ...WORK_FILES.split(" ")] }]);
+      assert.equal(fs.exists(RECORD), false);
+      assert.equal(s2().stderr, `simple.sh: cannot read the plan ${COPY}\n`);
+    });
+
+  it("closed by its own session it leaves nothing to another one", () => {
+    const { fs, git, call } = closing();
+    made(git, "2222222bbbb", `${OUTCOME} ${WORK_FILES}`);
+    call("commit.6", "DONE");
+    assert.equal(runSimple([COPY, "s2", "start", "r2"], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW }).exit, 2);
+  });
+
   it("a run saved by an earlier version under .temp/ goes on from the work directory", () => {
     const { fs, call } = run();
     call("start", "r1");
@@ -2017,6 +2035,15 @@ describe("runSimple, a run resumed from its work directory", () => {
     again("stage2.4", "BLOCKED");
     runSimple([COPY, "s1", "start", "r3"], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
     assert.equal(fs.readText(`${DIR}/deviations.md`), "FROM S1\nFROM S2\n");
+  });
+
+  it("leaves the record of the run its first session began after the interruption", () => {
+    const { fs, call, again } = second();
+    call("stop", "");
+    call("stage2.3", "STOPPED");
+    hook(fs, "src/other.ts");
+    again("start", "r2");
+    assert.equal(fs.readText(RECORD), `${ROOT}/src/other.ts\n`);
   });
 
   it("the resumed stage is not completed only after two more failed attempts", () => {

@@ -4,9 +4,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildTimeLine, timeLines, decisionsOf, freshTask, leftOf, markBuilt, phaseCount, phasesOf, endLeftLines, renderOutcome, runKey, runLabel, runLeftOf, type TaskState } from "../../../../../viber/skills/full-implementor/scripts/lib/build-state.ts";
+import { buildTimeLine, timeLines, decisionsOf, freshClose, freshTask, leftOf, markBuilt, phaseCount, phasesOf, endLeftLines, recoverState, renderOutcome, runKey, runLabel, runLeftOf, type TaskState } from "../../../../../viber/skills/full-implementor/scripts/lib/build-state.ts";
 import type { Task } from "../../../../../viber/skills/full-planner/scripts/lib/plan-parse.ts";
-import { fakeCtx, fakeFs, fakeGit, PHASES, WORK } from "../../../../fake-ports.ts";
+import { fakeCtx, fakeFs, fakeGit, PHASES, pushCommit, ROOT, WORK } from "../../../../fake-ports.ts";
 
 describe("buildTimeLine", () => {
   const at = (s: number) => new Date(Date.UTC(2026, 0, 1) + s * 1000);
@@ -180,6 +180,16 @@ describe("the run key and label", () => {
     assert.equal(runLabel("/r/docs/specs/c1/P2-3"), "c1/P2-3");
     assert.equal(runKey("/r/docs/specs/c1"), "c1");
     assert.equal(runLabel("/r/docs/specs/c1"), "c1");
+  });
+});
+
+describe("recoverState", () => {
+  it("the commit that carries the state is made: none is left to make", () => {
+    const git = fakeGit();
+    const commit = { label: "tests", message: "fix(viber): post-test repair", paths: ["src/a.ts"], own: [] };
+    pushCommit(git, commit.message, { "docs/specs/run1/P1/work/state.json": JSON.stringify({ base: "base000", tasks: {}, close: { ...freshClose(3), step: "test-fix", commit } }) });
+    const state = recoverState({ root: ROOT, work: WORK, tasks: [], git }, 9);
+    assert.deepEqual([state?.close.step, state?.close.commit], ["test-fix", undefined]);
   });
 });
 

@@ -30,7 +30,7 @@ import type { Fs, Git, Runner } from "../../../full-implementor/scripts/lib/port
 import { changePaths, commitLine, covers, inTemp, isProjectDoc, leftLines, listable, pathsOf, repoPath, runDirty } from "./simple-commit.ts";
 import { FIXED_AND_RAN, FIXED_IN_PART, FIX_RUN_GOAL, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import { applyOutdated, applyReport, fixResults, outcomeLines, type Lists } from "./simple-report.ts";
-import { listOf, TESTS_STOP } from "./simple-list.ts";
+import { listOf, REVIEW_STOP, TESTS_STOP } from "./simple-list.ts";
 import { CHECKS_NOTE, CHECKS_STOP, checksBack, hasChecksCopy, keepChecksReturn, restoreChecksReturn, sendCheckWriter, settlesChecks, startChecks } from "./simple-checks.ts";
 import { changeName, phasePlace } from "./simple-phases.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "./simple-review.ts";
@@ -238,7 +238,7 @@ function restoreCoderChecks(ctx: Ctx, files: string): string {
   return withoutChecks(ctx, pathsOf(ctx.root, files)).join(",");
 }
 
-/** The END lines every end carries before those of the commits: what ran and what it gave. */
+/** The END lines of a run that closed, before those of the commits: what ran and what it gave. */
 function summary(ctx: Ctx): string[] {
   const { state } = ctx;
   const out = [`Stages done: ${state.stage} of ${ctx.stages.length}.`];
@@ -507,15 +507,10 @@ function finalizeEvent(ctx: Ctx): void {
   commitWriters(ctx);
 }
 
-/** Ends the run: the lines under END, first those of a stage that did not finish, then those naming the commits and what still differs from HEAD, the table of the stages' times closed by the build time, last the line of the next intent run or the pull request hint of a run closed in full. */
-function finish(ctx: Ctx): void {
+/** The lines under END, `dirty` what differs from HEAD then: `before` those of a stage that did not finish, then what ran, `after` what is left uncommitted, the table of the stages' times closed by the build time, last the line of the next intent run or the pull request hint of a run closed in full. The commits stand between. */
+function endLines(ctx: Ctx, dirty: string[]): { before: string[]; after: string[] } {
   const { state } = ctx;
-  const made = state.committed.length === 0 ? ["Nothing to commit."] : state.committed;
-  const dirty = [...treeDirty(ctx), ...removalsLeft(ctx)];
   const left = leftLines(dirty, state.before, writtenOf(ctx), [...state.handed, ...plannedOf(ctx, dirty)]);
-  if (state.store !== undefined) ctx.fs.remove(storeOf(ctx));
-  // Every END closes the record: the hook then records nothing more for the session.
-  if (state.record !== undefined) closeRecord(ctx.fs, ctx.root, state.record);
   // A phase left, or a stage that did not finish: the line saying why, then the command that goes on from the outcome, last.
   // A state saved without `lead` (by a version before it): the line follows `failed`, never the unfinished one for a run closed in full.
   const lead = state.lead ?? (state.failed !== undefined ? UNFINISHED_LINE : phaseLeftLine("", "", 0));
@@ -524,7 +519,19 @@ function finish(ctx: Ctx): void {
   const issue = hintIssueOf(ctx.text);
   const hint = state.failed === undefined && state.next !== true ? hintLines(ctx.fs.readText(configPath(ctx.root)), ctx.git.branch(ctx.root), issue === null ? [] : [issue]) : [];
   const times = timeLines("Stage", state.started, ctx.now(), ctx.stages.map((stage, index) => ({ name: `${stage.num}. ${stage.goal}`, ...state.times?.[index] })));
-  state.end = [...(state.failed ?? []), ...summary(ctx), ...tidyLines(state.tidy), ...made, ...left, ...times, ...next, ...hint];
+  return { before: [...(state.failed ?? []), ...summary(ctx), ...tidyLines(state.tidy)], after: [...left, ...times, ...next, ...hint] };
+}
+
+/** Ends the run: its lines under END and nothing left under .temp/ for another session. */
+function finish(ctx: Ctx): void {
+  const { state } = ctx;
+  const made = state.committed.length === 0 ? ["Nothing to commit."] : state.committed;
+  const { before, after } = endLines(ctx, [...treeDirty(ctx), ...removalsLeft(ctx)]);
+  if (state.store !== undefined) ctx.fs.remove(storeOf(ctx));
+  if (ctx.work !== null) ctx.fs.remove(owedPath(ctx.root, ctx.work));
+  // Every END closes the record: the hook then records nothing more for the session.
+  if (state.record !== undefined) closeRecord(ctx.fs, ctx.root, state.record);
+  state.end = [...before, ...made, ...after];
   state.step = "end";
   state.open = "";
 }
@@ -869,8 +876,25 @@ function commitWriters(ctx: Ctx): void {
   const written = [...new Set([...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...settled, ...extended, ...outcome, ...removed])].filter(listable);
   const paths = tidy(ctx, written, dirty);
   ctx.state.step = "commit";
-  if (paths.length === 0) finish(ctx);
-  else sendCommit(ctx, paths);
+  if (paths.length === 0) return finish(ctx);
+  oweClose(ctx, paths, dirty);
+  sendCommit(ctx, paths);
+}
+
+/** Keeps the closing commit and its END for a session that finds the work directory gone, this one having ended before the commit was made. */
+function oweClose(ctx: Ctx, paths: string[], dirty: string[]): void {
+  const { root, dir, work, state, fs } = ctx;
+  if (work === null) return;
+  const { before, after } = endLines(ctx, dirty.filter((path) => !covers(paths, path)));
+  const owed: Owed = {
+    message: `chore(viber): close ${labelOf(work)}`,
+    paths,
+    before: [...before, ...state.committed],
+    refused: `Git refused the commit: ${phaseDirOfRun(ctx)} is left uncommitted.`,
+    after,
+    session: { dir: relativeTo(root, dir) ?? dir, ...(state.record === undefined ? {} : { record: state.record }) },
+  };
+  fs.writeText(owedPath(root, work), `${JSON.stringify(owed)}\n`);
 }
 
 /** The commit skill's return, whatever it says: the commit is made when HEAD moved. Then the step after the one it closes, the end, or the END of an interrupted run. A closing commit that did not take the removal of the work directory is asked for once more. */
@@ -983,7 +1007,7 @@ function closeFix(ctx: Ctx, report: string | null): void {
 }
 
 /**
- * A coder step returned no `DONE` twice in a row: no user is asked. A stage interrupts the run. What the final test run or
+ * A coder step returned no `DONE` twice, a lost return not counted: no user is asked. A stage interrupts the run. What the final test run or
  * the fix left in the tree is committed and the next step follows, its lines a `test` problem.
  */
 function fail(ctx: Ctx, word: string): void {
@@ -1088,6 +1112,12 @@ function interruptedAnswer(ctx: Ctx, reason: string[], stopping: boolean): Resul
   return said(["END", ...interruptedLines({ flow: "simple", plan: `${phaseDirOfRun(ctx)}/work/plan.md`, reason, states: stageLines(ctx) })]);
 }
 
+/** Notes a step the user stopped for END and the outcome. */
+function noteStop(state: State, stop: string): void {
+  state.stops = [...(state.stops ?? []), stop];
+  state.notes.push(stop);
+}
+
 /** The final test run or the fix the user stopped: no second try, a note for END and the outcome, then what it left in the tree is committed and the next step follows; the run is not unfinished. */
 function stoppedAndGoOn(ctx: Ctx): void {
   const { state } = ctx;
@@ -1099,8 +1129,7 @@ function stoppedAndGoOn(ctx: Ctx): void {
     leaveFindings(ctx, "not fixed, stopped by the user");
   } else if (reason.length > 0) state.testsFailed = ["The first try of the final test run did not finish.", ...reason];
   if (state.step === "tests") delete state.testedOn;
-  state.stops = [...(state.stops ?? []), note];
-  state.notes.push(note);
+  noteStop(state, note);
   state.tries = 0;
   commitStep(ctx);
 }
@@ -1177,6 +1206,11 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
   if (state.step === "extensions") return extensionEvent(ctx, id, word, value);
   if (state.step === "finalize") return finalizeEvent(ctx);
   if (state.step === "review") {
+    if (word === "STOPPED") {
+      // Whatever its file holds may be half of its findings.
+      noteStop(state, REVIEW_STOP);
+      return writers(ctx);
+    }
     const read = word === "FOUND" ? /^(\d+)\s+(\d+)$/.exec(value.trim()) : null;
     const numbers = read === null ? null : { count: Number(read[1]), important: Number(read[2]) };
     // Kept now: the coder of the fix works on the file next.
@@ -1362,6 +1396,8 @@ function resume(ctx: Ctx, work: string, record: string, lost: boolean): Result |
   state.store ??= `.temp/viber/${buildName(ctx)}`;
   // Later changes are the user's.
   const told = !lost && endedInterrupted(state);
+  // Its END closed the record: the session may have begun another run on it since.
+  if (told) delete state.record;
   // Before the commits' paths join changed.md, where they would pass for the writers'.
   if (!told) keepWritten(ctx);
   const own = [state.mockup, state.phases, state.understanding, testOf(ctx.text)];
@@ -1417,24 +1453,29 @@ function resume(ctx: Ctx, work: string, record: string, lost: boolean): Result |
   return null;
 }
 
-/** What the abandoning of a run still owes once its state is gone: its commit and the lines of its END. */
-type Owed = Parameters<typeof finishClose>[3];
+/** What the end or the abandoning of a run still owes once its work directory is gone: its commit and the lines of its END. `session`: the one that closed the run and has not printed them, by its <dir>, repo-relative, and its record. */
+type Owed = Parameters<typeof finishClose>[3] & { session?: { dir: string; record?: string } };
 
 /** The run of a work directory as its commits name it: `<change>/<P dir>`. */
 const labelOf = (work: string): string => work.split("/").slice(-3, -1).join("/");
-const owedPath = (root: string, work: string): string => `${root}/.temp/viber/${labelOf(work).replace("/", "-")}/abandon.json`;
+const owedPath = (root: string, work: string): string => `${root}/.temp/viber/${labelOf(work).replace("/", "-")}/close.json`;
 
-/** What a killed abandoning of the run left to do; null with none. */
+/** What the end or a killed abandoning of the run left to do; null with none, and for an end whose work directory is still whole: that run goes on from there. */
 function owedOf(fs: Fs, root: string, work: string): Owed | null {
   try {
-    return JSON.parse(fs.readText(owedPath(root, work)) ?? "null");
+    const owed: Owed | null = JSON.parse(fs.readText(owedPath(root, work)) ?? "null");
+    const whole = ["state.json", "plan.md"].every((file) => fs.exists(`${root}/${work}/${file}`));
+    return owed?.session !== undefined && whole ? null : owed;
   } catch {
     return null;
   }
 }
 
-/** Removes the work directory and the run's files under .temp/, commits what the abandoning owes and returns the lines under END. */
-function finishAbandon({ root, dir }: Place, work: string, owed: Owed, { fs, git }: Pick<Ports, "fs" | "git">): string[] {
+/** Removes the work directory and the run's files under .temp/, commits what the end or the abandoning owes and returns the lines under END. */
+function finishOwed({ root, dir }: Place, work: string, owed: Owed, { fs, git }: Pick<Ports, "fs" | "git">): string[] {
+  const { session } = owed;
+  // That session may have begun another run on its record since.
+  if (session?.record !== undefined && workOf(`${root}/${session.dir}`, fs.readText) === work) closeRecord(fs, root, session.record);
   if (workOf(dir, fs.readText) === work) fs.remove(dir);
   return finishClose({ root, fs, git }, labelOf(work).replace("/", "-"), `${root}/${work}`, owed);
 }
@@ -1488,7 +1529,7 @@ function abandonRun(ctx: Ctx, place: Place, work: string, lost: boolean, gone: s
   };
   fs.writeText(owedPath(root, work), `${JSON.stringify(owed)}\n`);
   if (state.record !== undefined) closeRecord(fs, root, state.record);
-  return finishAbandon(place, work, owed, ctx);
+  return finishOwed(place, work, owed, ctx);
 }
 
 /** The state of the session's run; the refusal of one that cannot be read or was never started. */
@@ -1538,9 +1579,9 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   const place: Place = { root, dir, review: `${root}/.temp/viber/${session}/code-review/review.md` };
   const named = workOfPlan(root, plan);
   const opening = starting || abandoning;
-  // An abandoning killed before its commit: the run is over, whatever of it is left.
+  // A close or an abandoning that ended before its commit: the run is over, whatever of it is left.
   const owed = opening && named !== null ? owedOf(fs, root, named) : null;
-  if (named !== null && owed !== null) return said(["END", ...finishAbandon(place, named, owed, ports)]);
+  if (named !== null && owed !== null) return said(["END", ...finishOwed(place, named, owed, ports)]);
   // The calls of a resumed run name the plan its closing commit removes.
   const text = fs.readText(plan) ?? (!opening && named !== null && named === workOf(dir, fs.readText) ? fs.readText(planCopyOf(dir)) : null);
   if (text === null) return refuse(`simple.sh: cannot read the plan ${argv[0]}`);

@@ -10,9 +10,11 @@ effort: medium
 
 Build the plan by relaying between `build.sh` and the agents and skill it names. `Agent`, `Skill`, `TaskStop`, `build.sh` and the task-list tools (`TaskCreate`, `TaskUpdate`, `TaskList`) are your only tools: never read or write a file, never run git, never ask the user.
 
-`<plan>` is the value of the `Plan:` line of the plan in context, that path alone; with no such line, `$ARGUMENTS` without the quotes around it.
+Arguments: $ARGUMENTS
 
-`$ARGUMENTS` opening with the word `abandon`: `<plan>` is the path after it, without its quotes, whatever plan is in context. The `abandon` call below is then the only one, never `start`.
+`<plan>` is the path the arguments give, without the quotes around it, also with a `Plan:` line in context. With no argument, and only then, it is the value of the `Plan:` line of the plan in context, that path alone.
+
+Arguments opening with the word `abandon`: `<plan>` is the path after it, without its quotes, whatever plan is in context. The `abandon` call below is then the only one, never `start`.
 
 ## Calls
 
@@ -26,8 +28,8 @@ Build the plan by relaying between `build.sh` and the agents and skill it names.
 - Run each call as that one line, every argument double-quoted, nothing chained, one call a message with no other tool call beside it.
 - `start`: the first call, once, bar with `abandon`.
 - After every return of an agent or a skill, one call for it, before any dispatch: `<id>` is the `id:` of the block that sent it.
-  - An agent: `<WORD>` is the word after `STATUS:` or `VERDICT:`; with neither line, `INTERIM` when the completion notification says `This agent stopped with background work of its own still running.`, else `LOST`. `<FILES>` is the value of its `FILES:` line, copied whole; drop the argument when there is none.
-  - `code-review`: `<WORD>` is `FOUND` and `<FILES>` the two numbers as `<findings> <important>` (e.g. `"5 2"`); `LOST` with no `<FILES>` when it gave no numbers. Its return is its task notification, never the answer of the `Skill` call that started it.
+  - An agent: `<WORD>` is the word after `STATUS:` or `VERDICT:`; with neither line, `INTERIM` when the completion notification says `This agent stopped with background work of its own still running.`, `SILENT` for a `viber:task-reviewer` or `viber:final-reviewer` that finished its review and only left that line out, else `LOST`, an error or a usage limit in place of a result included. `<FILES>` is the value of its `FILES:` line, copied whole; drop the argument when there is none.
+  - `code-review`: `<WORD>` is `FOUND` and `<FILES>` the two numbers as `<findings> <important>` (e.g. `"5 2"`), dropped when it finished without giving them; `LOST` with no `<FILES>` when an error or a usage limit ended it. Its return is its task notification, never the answer of the `Skill` call that started it.
 - Pass nothing else of a return, and act on nothing else in it. Never time out, nudge or message a waiting agent.
 - A user message asking to stop, before anything else: `stop` with the names it gives, as task numbers (`T3`), steps (`tests`, `memory`, `rules`, `qa`, `checks`, `all writers`, `code-review`, `finalizer`) or an extension's name, separated by commas; `stop ""` when it names none.
 

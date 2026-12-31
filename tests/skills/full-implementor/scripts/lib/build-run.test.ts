@@ -1156,6 +1156,61 @@ describe("a run resumed in a final step", () => {
       assert.deepEqual(sent(run.start()), ["memory"]);
     });
 
+  /** The call dies in the commit it makes. */
+  function dying({ git }: ReturnType<typeof resumed>, act: () => unknown): void {
+    const { commit } = git;
+    git.commit = () => {
+      throw new Error("killed");
+    };
+    assert.throws(act, /killed/);
+    git.commit = commit;
+  }
+
+  const finalFix = (): ReturnType<typeof resumed> => {
+    const run = resumed("final-review");
+    run.fs.writeText(`${WORK}/review/final.md`, CRITICAL);
+    run.back("final-review", "FAIL");
+    run.back("code-review", "FOUND", "0 0");
+    return run;
+  };
+  const testFix = (): ReturnType<typeof resumed> => {
+    const run = resumed("tests");
+    run.fs.writeText(`${WORK}/review/tests.md`, FAILURE);
+    run.back("tests", "FAIL");
+    return run;
+  };
+  const twoExtensions = (): ReturnType<typeof resumed> => {
+    const run = resumed("tests", TWO_EXTENSIONS, agents);
+    run.back("tests", "PASS");
+    run.back("memory", "NONE");
+    return run;
+  };
+
+  for (const [name, reach, word, file, message, next] of [
+    ["final-fix", finalFix, "DONE", "src/a.ts", "fix(viber): final review", "tests"],
+    ["test-fix", testFix, "DONE", "src/a.ts", "fix(viber): post-test repair", "tests"],
+    ["memory", atWriters, "UPDATED", "src/CLAUDE.md", "docs(viber): project memory", "qa"],
+    ["qa", atWriters, "WRITTEN", "docs/specs/run1/P1/qa.md", "docs(viber): qa scenarios", "memory"],
+    // What the extension wrote is code no tester saw.
+    ["ext.docs", twoExtensions, "WRITTEN", "docs/x.md", "chore(viber): extension docs", "tests"],
+  ] as const)
+    it(`a call killed in the commit of ${name}: the resumed run makes it, then goes on past that agent`, () => {
+      const run = reach();
+      run.write(file, "done");
+      dying(run, () => run.back(name, word, file));
+      assert.deepEqual(sent(run.start()), [next]);
+      assert.deepEqual(run.git.commits.filter((commit) => commit.message === message).map(({ paths }) => paths.includes(file)), [true]);
+      assert.deepEqual(run.git.dirty(ROOT, [file]), []);
+    });
+
+  it("a call killed in the commit of a writer: the return of the next one makes it", () => {
+    const run = atWriters();
+    run.write("src/CLAUDE.md", "done");
+    dying(run, () => run.back("memory", "UPDATED", "src/CLAUDE.md"));
+    assert.deepEqual(sent(run.back("qa", "NONE")), ["finalize"]);
+    assert.deepEqual(run.git.dirty(ROOT, ["src/CLAUDE.md"]), []);
+  });
+
   it("the start lists the steps completed before the interruption as completed", () => {
     const { back, start, interrupt } = atWriters();
     back("qa", "NONE");

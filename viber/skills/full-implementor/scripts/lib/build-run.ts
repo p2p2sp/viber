@@ -14,7 +14,7 @@ import { stopsRun } from "../../../../scripts/lib/stop.ts";
 import { isIssueLink } from "../../../../scripts/lib/issue-link.ts";
 import { blocksOf, MOCKUP, mockupFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { landRecords, recordTargets } from "./build-adr.ts";
-import { abandonRun, BaseUnreadable, claimHalf, closeEvent, closeStep, endInterrupted, finishClose, interruptedEvent, pendingClose, resumeClose } from "./build-close.ts";
+import { abandonRun, BaseUnreadable, claimHalf, closeEvent, closeStep, endInterrupted, finishClose, finishCloseCommit, interruptedEvent, pendingClose, resumeClose } from "./build-close.ts";
 import { beginRecord, readRecord } from "./build-record.ts";
 import { cutTask, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
@@ -187,6 +187,7 @@ function takeReturn(ctx: Ctx, words: string[]): number[] | Result {
   // Before the event: a call killed in a task's commit left the task done with no commit, and its event never comes again.
   // That call printed no entry for the task: its line is printed now, whatever the saved state held.
   const finished = finishCommits(ctx, read.split("\n"));
+  finishCloseCommit(ctx);
   const id = words[0].trim();
   // Any return word goes on as it is to the task loop or the close step that awaits the id: DONE, BLOCKED, LOST, STOPPED (the user stopped the agent), PASS, FAIL and the rest.
   const word = words[1].trim().toUpperCase();

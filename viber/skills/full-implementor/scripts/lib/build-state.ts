@@ -114,6 +114,8 @@ export interface Close {
   phase?: number | null;
   /** The changes the end moves to the directory of their year and the files it corrects for that, saved before the first move: an end run again after an interruption finishes them. Kept over a resumed `start`. Absent: nothing to move, the end not reached, or a state saved before it. */
   tidy?: Tidy;
+  /** The commit of a returned agent's files, saved while git makes it: a call killed in it leaves the next return or `start` to make it. Absent: none under way, or a state saved before it. */
+  commit?: CloseCommit;
   /** The dispatches an interruption broke off, whose results count for nothing: the next `start` sends their agents again. Absent: none, or a state saved before it. */
   cut?: string[];
   /** The half-done files of the agents of `cut`, by the name of the agent: a fix coder, `memory` or `rules`. Absent: none, or a state saved before it. */
@@ -126,6 +128,16 @@ export interface Close {
   failing?: string[];
   /** The lines under END. */
   end: string[];
+}
+
+/** A commit of the close. */
+export interface CloseCommit {
+  /** The step as its notes name it. */
+  label: string;
+  message: string;
+  paths: string[];
+  /** The work files it takes, relative to the work directory, each with every path below it. */
+  own: string[];
 }
 
 export interface ChecksStep {
@@ -334,6 +346,8 @@ export function recoverState(run: Committing, issued: number): State | null {
       state.tasks[key] = { ...done, sha: done.sha === null ? null : sha };
     } else state.tasks[key] = last.state === "done" && last.sha === null && !last.why.includes("no-change") ? { ...last, state: "todo" } : last;
   }
+  // The commit that carries it was made: what differs in its files came later.
+  delete state.close.commit;
   state.issued = Math.max(state.issued ?? 0, issued);
   state.close.seq = Math.max(state.close.seq, issued);
   return state;
@@ -581,7 +595,7 @@ export function phaseCount(text: string): number {
   return lines.filter((line, i) => !fenced[i] && PHASE_HEADING_RE.test(line)).length;
 }
 
-/** The line END prints before `/viber:intent` for a run closed unfinished: a stage not done. */
+/** The line END prints before `/viber:intent` for an abandoned run, and for one an earlier version was closing unfinished. */
 export const UNFINISHED_LINE = "The build did not finish. To go on from its outcome, run:";
 
 /**

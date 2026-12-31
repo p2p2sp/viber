@@ -72,21 +72,23 @@
  *                      place, and begins anew one another run opened since.
  *            <id>    : the `id:` of the block that sent the agent returning.
  *            <WORD>  : the word of the `STATUS:` or `VERDICT:` line of its
- *                      return, `LOST` when it returned none, `STOPPED` when
+ *                      return, `LOST` when it returned none, `SILENT` for a
+ *                      reviewer that finished and left the line out (its
+ *                      report decides, see review), `STOPPED` when
  *                      the user stopped the agent (the skill sends it for an
  *                      agent it stopped with TaskStop at the user's word).
- *                      For the `code-review` skill: `FOUND`, or `LOST` when it
- *                      gave no numbers, `STOPPED` when a stop of the
- *                      whole run stopped it.
+ *                      For the `code-review` skill: `FOUND`, `LOST` when it
+ *                      did not start or failed, or `STOPPED`.
  *            <FILES> : the value of its `FILES:` line, when it returned one:
  *                      repo-relative paths separated by commas. With
- *                      `FOUND` the two numbers `<findings> <important>`.
+ *                      `FOUND` the two numbers `<findings> <important>`,
+ *                      none when the review gave none.
  *            stop    : the user's word to stop, <names> separated by commas or
  *                      blanks (scripts/lib/stop.ts). Prints `STOP` and the ids of
  *                      the running agents it means, one a line, for the skill to
  *                      stop and report as `STOPPED`, or one line `SAY: Nothing
  *                      stopped.` or `SAY: That step already finished.`. Never
- *                      names code-review or the finalizer. Changes nothing.
+ *                      names the finalizer. Changes nothing.
  *                      With no name (`stop ""`) it interrupts the run (see
  *                      `interrupted` below).
  *            abandon : ends an open run with no agent (see `abandoned` below),
@@ -150,6 +152,7 @@
  *                      optional `close.tidy` (see `end` below), the
  *                      optional `cut`, `half`, `resume`, `tested` and
  *                      `failing` of `close` (see `resumed` below), the
+ *                      optional `close.commit` (see git), the
  *                      optional `untaken` and `half` of a task (see `interrupted` below), the
  *                      optional `interrupted` (see `interrupted` below), the
  *                      optional `issued` (see `recovered` below), the
@@ -250,7 +253,11 @@
  *                      from HEAD it is committed now, a refusal opening a fix
  *                      round; clean paths leave it as it is. On `start` it
  *                      runs after the work files are cleared: that commit
- *                      carries the task's notes alone. Then, on entering
+ *                      carries the task's notes alone. A commit of the close is
+ *                      kept in `close.commit` while git makes it: a call killed
+ *                      in it leaves it to the next return or `start`, which
+ *                      makes it, none when it went through, and goes on past
+ *                      the agent whose files it takes. Then, on entering
  *                      the close, `chore(viber): files the tasks left`, of
  *                      the paths of the run that differ from HEAD and no task
  *                      commit took, none of `before`, of <spec dir> or of
@@ -699,7 +706,9 @@
  *                       with the reason, `T<n> - <title>: <state>` for each
  *                       task and the commands that resume and abandon the run
  *                       (scripts/lib/run-interruption.ts). <work> stays, no
- *                       phase is marked. Interrupted before the close, the run
+ *                       phase is marked, what the agents changed is left in the
+ *                       tree, bar a check a coder may not change, restored to
+ *                       HEAD as on every return of one. Interrupted before the close, the run
  *                       first commits (`files the tasks left`, see git) what its
  *                       done tasks changed and their commits did not take: the
  *                       optional `untaken` of a task, its paths in conflict no
@@ -848,10 +857,11 @@
  *                       pre_existing:` or `- code review | not fixed, nit:`,
  *                       with no fix coder too; the
  *                       run directory stays out of the changes it is handed;
- *                       the word `STOPPED` of the final reviewer, the user
+ *                       the word `STOPPED` of one of the two, the user
  *                       stopped it, notes
- *                       `- final review | stopped by the user` whatever the
- *                       report file holds; the findings of `code-review` still
+ *                       `- final review | stopped by the user` or
+ *                       `- code-review | stopped by the user` whatever its
+ *                       file holds; the findings of the other still
  *                       go to the fix),
  *                       the tests (at most 2 repair rounds), the memory, rules
  *                       and QA writers together (one printout, their returns in

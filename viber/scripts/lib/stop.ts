@@ -8,7 +8,7 @@ import { STOPPABLE } from "./step-subjects.ts";
 
 const WRITERS = ["memory", "rules", "qa", "checks"];
 /** Never stopped by name: the close needs its return, or it is no agent. */
-const KEPT = /^(finalize|review|code-review|commit)\./;
+const KEPT = /^(finalize|commit)\./;
 /** The names in the user's words, `all writers` as the writers it stands for. */
 const namesIn = (words: string): string[] =>
   words
@@ -23,6 +23,8 @@ function means(name: string, id: string): boolean {
   const low = id.toLowerCase();
   const num = /^(?:t|stage)(\d+)$/.exec(name)?.[1];
   if (num !== undefined) return low.startsWith(`t${num}.`) || low.startsWith(`stage${num}.`);
+  // The Simple flow sends the code review as `review`.
+  if (name === "code-review") return /^(code-)?review\./.test(low);
   if (name === "tests") return /^(tests|test-fix|test-judge)\./.test(low);
   return low === name || low.startsWith(`${name}.`) || low.startsWith(`ext.${name}.`);
 }

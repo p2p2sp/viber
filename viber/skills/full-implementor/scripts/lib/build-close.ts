@@ -32,7 +32,7 @@ import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { inTemp, isProjectDoc } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "../../../simple-implementor/scripts/lib/simple-review.ts";
-import { buildOwn, commitRun, decisionsOf, endLeftLines, freshTask, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, mockupRel, named, nextPhase, ownCommit, phaseCount, phaseLeftLine, phasesRel, rel, renderOutcome, runLabel, runLeftOf, runOf, settlesChecks, statusOf, timeLines, under, unmarkBuilt, UNFINISHED_LINE, type ChecksStep, type Ctx, type OwnTree, type Step } from "./build-state.ts";
+import { buildOwn, commitRun, decisionsOf, endLeftLines, freshTask, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, mockupRel, named, nextPhase, ownCommit, phaseCount, phaseLeftLine, phasesRel, rel, renderOutcome, runLabel, runLeftOf, runOf, settlesChecks, statusOf, timeLines, under, unmarkBuilt, UNFINISHED_LINE, type ChecksStep, type CloseCommit, type Ctx, type OwnTree, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -43,6 +43,8 @@ const REFUSAL_LINES = 20;
 
 // The level of the code review: the first argument of code-review, else it reuses the level the user typed last.
 const REVIEW_LEVEL = "high";
+// The QA commit as its notes name it: its file is posted once it is made.
+const QA_LABEL = "qa";
 // The file the code review writes its findings to, in the work directory.
 const CODE_REVIEW = "review/code-review.md";
 
@@ -252,11 +254,11 @@ function halfLine(ctx: Ctx, name: string): string[] {
 }
 
 /**
- * Commits the reported files `keep` lets through, and `more`, with the run's own files and the work files `own` lets through.
+ * Commits the reported files `keep` lets through, and `more`, with the run's own files and the work files `own` names.
  * A file of `before` is noted and left, unless a task committed it: HEAD then holds the user's change already.
  * A project document is noted and left too. None of them changed: no commit. A refusal is noted and the change stays in the tree.
  */
-function commitFiles(ctx: Ctx, label: string, message: string, files: { paths: string[]; bad: string[] }, own: (file: string) => boolean, keep: (path: string) => boolean = () => true, more: string[] = []): void {
+function commitFiles(ctx: Ctx, label: string, message: string, files: { paths: string[]; bad: string[] }, own: string[], keep: (path: string) => boolean = () => true, more: string[] = []): void {
   const user = files.paths.filter((path) => (ctx.state.before ?? []).includes(path) && !committedHere(ctx, path));
   if (user.length > 0) note(ctx, `- ${label} | not committed, the user's file before the run | ${user.join(", ")}`);
   const ours = files.paths.filter((path) => !user.includes(path));
@@ -264,9 +266,29 @@ function commitFiles(ctx: Ctx, label: string, message: string, files: { paths: s
   const left = [...files.bad, ...ours.filter((path) => !keeps(path))];
   if (left.length > 0) note(ctx, `- ${label} | not committed, outside what this step may write | ${left.join(", ")}`);
   const kept = [...new Set([...ours.filter(keeps), ...more])];
-  if (ctx.git.dirty(ctx.root, kept).length === 0) return;
-  const done = commitRun(ctx, message, kept, own);
-  if (done.kind === "refused") note(ctx, `- ${label} | git refused the commit, the change is left in the tree`, ...under(done.output).slice(0, REFUSAL_LINES));
+  makeCommit(ctx, { label, message, paths: kept, own });
+}
+
+/** Makes a commit of the close, kept in the state while git runs; none when no path differs from HEAD. */
+function makeCommit(ctx: Ctx, commit: CloseCommit): void {
+  if (ctx.git.dirty(ctx.root, commit.paths).length === 0) return;
+  ctx.state.close.commit = commit;
+  const done = commitRun(ctx, commit.message, commit.paths, named(...commit.own));
+  delete ctx.state.close.commit;
+  if (done.kind === "refused") note(ctx, `- ${commit.label} | git refused the commit, the change is left in the tree`, ...under(done.output).slice(0, REFUSAL_LINES));
+}
+
+/** Makes the commit an earlier call was killed in, none when it went through, with what that call still had to do for the agent. */
+export function finishCloseCommit(ctx: Ctx): void {
+  const close = ctx.state.close;
+  const commit = close.commit;
+  if (commit === undefined) return;
+  delete close.commit;
+  makeCommit(ctx, commit);
+  if (commit.label === QA_LABEL) postCommittedQa(ctx);
+  if (close.step !== "final-fix" && close.step !== "test-fix") return;
+  dropHalf(ctx, close.step);
+  close.step = "tests";
 }
 
 /** Removes each of `paths` of length 0 that is a memory file or lies under VIBER_DIR, never the rule file of a check, then VIBER_DIR once no entry is left. Runs before the commit, so the removal is committed. */
@@ -470,7 +492,7 @@ function end(ctx: Ctx): void {
   close.end = finishClose(ctx, ctx.name, ctx.work, pending);
 }
 
-const REVIEW_NOTE = /^- (?:final|code) review \| /;
+const REVIEW_NOTE = /^- (?:final|code)[ -]review \| /;
 const VERDICT_NOTE = /^- tests \| (?:failing|stopped by the user|the tester)/;
 
 /** The notes without those `stale` matches, the lines indented under each included. */
@@ -641,7 +663,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       close.found = [];
       delete ctx.state.minor;
       note(ctx, ...decisionsOf(ctx, "notes/final-fix.md", close.notes));
-      if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", CODE_REVIEW, "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, [...fresh(ctx, "final-fix"), ...halfOf(ctx, "final-fix")]);
+      if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), ["review/final.md", CODE_REVIEW, "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"], () => true, [...fresh(ctx, "final-fix"), ...halfOf(ctx, "final-fix")]);
       dropHalf(ctx, "final-fix");
       enter(ctx, "tests");
     },
@@ -743,7 +765,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       note(ctx, ...decisionsOf(ctx, "notes/test-fix.md", close.notes));
       const judged = judgedOf(ctx, "notes/test-fix.md");
       if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
-      commitFiles(ctx, "tests", "fix(viber): post-test repair", readFiles(ctx, files), named("review/tests.md", `fix/tests-${close.round}.md`, "notes/test-fix.md", "blocked/test-fix.md"), () => true, [...fresh(ctx, "test-fix"), ...halfOf(ctx, "test-fix")]);
+      commitFiles(ctx, "tests", "fix(viber): post-test repair", readFiles(ctx, files), ["review/tests.md", `fix/tests-${close.round}.md`, "notes/test-fix.md", "blocked/test-fix.md"], () => true, [...fresh(ctx, "test-fix"), ...halfOf(ctx, "test-fix")]);
       dropHalf(ctx, "test-fix");
       enter(ctx, "tests");
     },
@@ -882,7 +904,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
         // removed (another extension of the step may be writing elsewhere); its other changes stay in the tree, END lists them.
         stopped(ctx, `ext.${name}`);
         if (!ctx.git.restore(ctx.root, [`${rel(ctx, work)}/ext/${name}`])) note(ctx, `- extension ${name} | restore of its out directory failed, the files are left in the tree`);
-      } else if (word === "WRITTEN") commitFiles(ctx, `extension ${name}`, `chore(viber): extension ${name}`, readFiles(ctx, files), named(`ext/${name}`));
+      } else if (word === "WRITTEN") commitFiles(ctx, `extension ${name}`, `chore(viber): extension ${name}`, readFiles(ctx, files), [`ext/${name}`]);
       else if (word !== "NONE") note(ctx, `- extension ${name} | returned ${word}`);
       if (close.open.length > 0) return;
       close.ext++;
@@ -943,7 +965,7 @@ function codeChanged(ctx: Ctx): boolean {
 function testsOver(ctx: Ctx): void {
   const close = ctx.state.close;
   // Tested as they stand, with no repair coder left to take them.
-  if (close.tests === "PASS" || close.tests === "SKIP") commitFiles(ctx, "tests", "fix(viber): post-test repair", { paths: halfOf(ctx, "test-fix"), bad: [] }, named("notes/test-fix.md"));
+  if (close.tests === "PASS" || close.tests === "SKIP") commitFiles(ctx, "tests", "fix(viber): post-test repair", { paths: halfOf(ctx, "test-fix"), bad: [] }, ["notes/test-fix.md"]);
   dropHalf(ctx, "test-fix");
   if (close.resume === undefined) enter(ctx, "writers");
   else goOn(ctx, close.resume);
@@ -1001,6 +1023,7 @@ export function claimHalf(ctx: Ctx): boolean {
  * of its failures; one interrupted itself starts anew.
  */
 export function resumeClose(ctx: Ctx): void {
+  finishCloseCommit(ctx);
   const close = ctx.state.close;
   for (const id of close.open.splice(0)) cutOff(ctx, id, "");
   const names = [...new Set((close.cut ?? []).sort((a, b) => Number(a.slice(a.lastIndexOf(".") + 1)) - Number(b.slice(b.lastIndexOf(".") + 1))).map(nameOf))];
@@ -1103,7 +1126,8 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
 /**
  * The return of the dispatch `id` of an interrupted run, whatever its word: it was stopped, and a result that came in
  * meanwhile would call for a commit or another agent. A task in review is held, never committed unreviewed; a step of the
- * close stays the one the run is at. What the agent changed stays in the tree.
+ * close stays the one the run is at. What the agent changed stays in the tree, bar a check its coder may not change, restored
+ * to HEAD as on every return of a coder.
  */
 export function interruptedEvent(ctx: Ctx, id: string, value: string): void {
   const num = Number(/^T(\d+)\./.exec(id)?.[1] ?? Number.NaN);
@@ -1163,7 +1187,7 @@ export function abandonRun(ctx: Ctx, told: string[]): string[] {
   const dir = rel(ctx, specDir);
   const phases = (ctx.phases ??= phasesFileOf(specDir));
   // Read before the states are settled and the record goes: both tell whose a file is.
-  const half = [...Object.values(state.tasks).flatMap((run) => [...(run.claimed ?? []), ...(run.half ?? [])]), ...Object.values(close.half ?? {}).flat()];
+  const half = [...Object.values(state.tasks).flatMap((run) => [...(run.claimed ?? []), ...(run.half ?? [])]), ...Object.values(close.half ?? {}).flat(), ...(close.commit?.paths ?? [])];
   const left = endLeftLines(ctx, half);
   settleTasks(ctx);
   note(ctx, "- run | abandoned by the user, its phase is not built", ...told.map((sentence) => `- run | ${sentence}`));
@@ -1215,8 +1239,9 @@ function finalReviewEvent(ctx: Ctx, word: string): void {
   keepFindings(ctx, "final", found.critical);
 }
 
-/** The return of the code review, `FOUND` with `<findings> <important>` or another word: its `important` findings go to the fix, they and the `pre_existing` ones to the register, each `pre_existing` and `nit` to the outcome as not fixed. The file decides, the word only helps. */
+/** The return of the code review, `FOUND` with `<findings> <important>`, with nothing when it gave no numbers, or `STOPPED`: its `important` findings go to the fix, they and the `pre_existing` ones to the register, each `pre_existing` and `nit` to the outcome as not fixed. The file decides, the word only helps. */
 function codeReviewEvent(ctx: Ctx, word: string, value: string): void {
+  if (word === "STOPPED") return stopped(ctx, "code-review");
   const report = ctx.fs.readText(`${ctx.work}/${CODE_REVIEW}`);
   const found = reviewFindings(report);
   // No readable finding is a result only when the review itself says there is nothing to fix.
@@ -1238,10 +1263,9 @@ function trioEvent(ctx: Ctx, id: string, word: string, files: string): void {
   else if (id.startsWith("rules.")) limitedEvent(ctx, RULES, word, files);
   else if (word === "WRITTEN") {
     // Of the run directory only the scenario file: another writer's work in flight never rides along.
-    const qa = `${rel(ctx, ctx.specDir)}/qa.md`;
-    commitFiles(ctx, "qa", "docs(viber): qa scenarios", readFiles(ctx, files), named(LIST.qa), (path) => path === qa);
-    // Only a reported qa.md that HEAD holds as it stands: a refused commit posts nothing.
-    if (ctx.issue !== null && readFiles(ctx, files).paths.includes(qa) && ctx.git.holds(ctx.root, qa) && ctx.git.dirty(ctx.root, [qa]).length === 0) postQa(ctx, qa);
+    const qa = qaPath(ctx);
+    commitFiles(ctx, QA_LABEL, "docs(viber): qa scenarios", readFiles(ctx, files), [LIST.qa], (path) => path === qa);
+    if (readFiles(ctx, files).paths.includes(qa)) postCommittedQa(ctx);
   } else if (word !== "NONE") note(ctx, `- qa | the writer returned ${word}`);
 }
 
@@ -1279,7 +1303,7 @@ function limitedEvent(ctx: Ctx, writer: Limited, word: string, value: string): v
     if (user.length > 0) note(ctx, `- ${name} | not committed, the user's file before the run | ${user.join(", ")}`);
     const own = { paths: files.paths.filter((path) => !before.includes(path)), bad: files.bad };
     writer.hook?.(ctx, own.paths);
-    commitFiles(ctx, name, writer.message, own, named(writer.notes, LIST[name]), (path) => writer.may(ctx, path));
+    commitFiles(ctx, name, writer.message, own, [writer.notes, LIST[name]], (path) => writer.may(ctx, path));
   } else if (word !== "NONE") note(ctx, `- ${name} | the writer returned ${word}`);
 }
 
@@ -1335,7 +1359,7 @@ function sendCheckWriter(ctx: Ctx, red: boolean): void {
 
 /** Commits the check-writer's files and the register, none of `before`. */
 function commitChecks(ctx: Ctx, paths: string[]): void {
-  commitFiles(ctx, "checks", "chore(viber): project checks", { paths, bad: [] }, named(CHECKS_NOTE));
+  commitFiles(ctx, "checks", "chore(viber): project checks", { paths, bad: [] }, [CHECKS_NOTE]);
 }
 
 /** The return of the check-writer (R17.2), judged by check-judgement.ts: sent once more after a red run, else what stands is committed and the extensions follow. */
@@ -1372,6 +1396,14 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): v
   if (judged.kind === "stopped") stopped(ctx, "checks");
   if (judged.files.length > 0) commitChecks(ctx, step.accepted ?? []);
   enter(ctx, "extensions");
+}
+
+const qaPath = (ctx: Ctx): string => `${rel(ctx, ctx.specDir)}/qa.md`;
+
+/** Posts the run's qa.md only when HEAD holds it as it stands: a refused commit posts nothing. */
+function postCommittedQa(ctx: Ctx): void {
+  const qa = qaPath(ctx);
+  if (ctx.issue !== null && ctx.git.holds(ctx.root, qa) && ctx.git.dirty(ctx.root, [qa]).length === 0) postQa(ctx, qa);
 }
 
 /**
