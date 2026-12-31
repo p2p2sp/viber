@@ -158,7 +158,7 @@ export function fakeRunner(fs: FakeFs): Runner {
 
 export const ROOT = "/r";
 /** The change the run belongs to, under docs/specs/. */
-export const CHANGE = "run1";
+const CHANGE = "run1";
 /** The run's key: its change and its phase directory. */
 export const NAME = `${CHANGE}-P1`;
 export const SPEC_DIR = `${ROOT}/docs/specs/${CHANGE}/P1`;

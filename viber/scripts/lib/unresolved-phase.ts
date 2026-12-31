@@ -11,7 +11,7 @@
 import { blocksOf, BUILT, headingsOf } from "./phase-dir.ts";
 
 /** The title of the supplementary phase, by which an unbuilt one is found again: the full-planner's split renumbers phases. */
-export const UNRESOLVED_TITLE = "Fix what the builds left unresolved";
+const UNRESOLVED_TITLE = "Fix what the builds left unresolved";
 
 /** A problem a build left; `detail` may hold several lines. */
 export interface Problem {

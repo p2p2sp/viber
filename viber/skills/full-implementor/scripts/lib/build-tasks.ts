@@ -162,7 +162,7 @@ export function restoreCoderChecks(ctx: Ctx, notes: string[], files: string): st
  * of the call holds: a parallel edit of any other match stays out, and so does
  * a check no coder may change.
  */
-export function taskPaths(ctx: Ctx, task: Task): string[] {
+function taskPaths(ctx: Ctx, task: Task): string[] {
   const literal = literalFiles(task);
   const recorded = new Set(ctx.recorded);
   const globbed = [...ownedFiles(task, ctx.files())].filter((path) => literal.has(path) || recorded.has(path));

@@ -12,6 +12,7 @@ on:
       - "package-lock.json"
       - "tsconfig.json"
       - "biome.json"
+      - "knip.json"
 
 permissions:
   contents: read
@@ -46,6 +47,9 @@ jobs:
 
       - name: Lint
         run: npx biome lint --error-on-warnings
+
+      - name: Unused code
+        run: npx knip
 
   checks:
     runs-on: ubuntu-latest

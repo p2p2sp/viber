@@ -44,7 +44,7 @@ export function reviewFindings(text: string | null): ReviewFinding[] {
 }
 
 /** The top-level list lines off the format, which `reviewFindings` drops. */
-export const malformedLines = (text: string | null): string[] =>
+const malformedLines = (text: string | null): string[] =>
   (text ?? "").split(/\r?\n/).filter((line) => /^(?:[-*]|\d+[.)])\s+\S/.test(line) && reviewFindings(line).length === 0);
 
 /** The findings of these severities as list items, the further lines of each below it. */

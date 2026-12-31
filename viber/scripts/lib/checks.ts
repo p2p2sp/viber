@@ -46,7 +46,7 @@ export interface HostCheck {
   check(file: { readonly path: string; readonly text: string }): Violation[];
 }
 
-export interface Violation {
+interface Violation {
   /** Counted from 1. */
   line: number;
   message: string;

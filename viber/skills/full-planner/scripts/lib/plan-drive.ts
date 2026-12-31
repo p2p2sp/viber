@@ -57,7 +57,7 @@ interface Asking {
   dismissed?: string[];
 }
 
-export interface Drive {
+interface Drive {
   issue: string | null;
   seq: number;
   draft: string;

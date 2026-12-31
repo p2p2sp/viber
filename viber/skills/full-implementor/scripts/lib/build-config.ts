@@ -188,7 +188,7 @@ export function specificationsOf(yaml: string | null): string {
 }
 
 /** The kinds of verification tests, run by the nightly job alone. */
-export const VERIFICATION_KINDS = ["property", "fuzz", "contract", "smoke", "e2e"] as const;
+const VERIFICATION_KINDS = ["property", "fuzz", "contract", "smoke", "e2e"] as const;
 export type VerificationKind = (typeof VERIFICATION_KINDS)[number];
 
 /**

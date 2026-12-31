@@ -8,6 +8,7 @@ Run only the targeted commands for the code you change.
 
 - One test file, from the repo root: `node --test <file>`
 - After a change to a `.ts` or `.mts` file: `npx tsc` and `npx biome lint --error-on-warnings <file>` (once `npm ci` has run)
+- Analysis of the whole repository: `npx knip`
 - CI only, or on the user's request: `node --test "tests/**/*.test.ts"`
 
 ## Traps

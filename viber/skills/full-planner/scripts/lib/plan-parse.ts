@@ -9,7 +9,7 @@ import { blocksOf } from "../../../../scripts/lib/phase-dir.ts";
 /** The task field names, in the order the template gives them. `DoD` opens the clause list. */
 export const FIELDS = ["Delivers", "Covers", "Files", "Blocked-by", "Consumes", "Produces", "TDD", "Tests", "Hard", "UI", "Model", "DoD", "Verify"];
 
-export interface Field {
+interface Field {
   value: string;
   line: number;
 }

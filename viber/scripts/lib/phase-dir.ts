@@ -58,7 +58,7 @@ export function phaseDirOf(name: string): { phase: number; attempt: number } | n
   return attempt === 1 && match[2] !== undefined ? null : { phase: Number(match[1]), attempt };
 }
 
-export const phaseDirName = (phase: number, attempt = 1): string => (attempt === 1 ? `P${phase}` : `P${phase}-${attempt}`);
+const phaseDirName = (phase: number, attempt = 1): string => (attempt === 1 ? `P${phase}` : `P${phase}-${attempt}`);
 
 /** Orders phase directory names by phase, then attempt, ascending; names of no phase directory first. */
 export function comparePhaseDirs(a: string, b: string): number {

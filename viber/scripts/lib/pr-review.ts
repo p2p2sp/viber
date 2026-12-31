@@ -19,7 +19,7 @@ export interface PullRef {
   number: string;
 }
 
-export interface ReviewComment {
+interface ReviewComment {
   path: string;
   line: number;
   side: "RIGHT";

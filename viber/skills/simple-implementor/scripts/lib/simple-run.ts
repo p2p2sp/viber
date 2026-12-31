@@ -205,13 +205,13 @@ function summary(ctx: Ctx): string[] {
 }
 
 /** The value of the plan's `Issue:` line, as factOf reads it, `#n` for a bare number; null with none. */
-export function issueOf(text: string): string | null {
+function issueOf(text: string): string | null {
   const issue = factOf(text, "Issue");
   return issue !== null && /^\d+$/.test(issue) ? `#${issue}` : issue;
 }
 
 /** The plan's `Issue:` value when the whole of it is one issue reference (`#<n>` or a link to a GitHub issue), else null: several issues and free text are no issue for the hint. */
-export function hintIssueOf(text: string): string | null {
+function hintIssueOf(text: string): string | null {
   const issue = issueOf(text);
   return issue !== null && (/^#\d+$/.test(issue) || isIssueLink(issue)) ? issue : null;
 }
@@ -236,16 +236,16 @@ function factOf(text: string, key: string): string | null {
 export const mockupOf = (text: string): string | null => factOf(text, "Mockup");
 
 /** The plan's `Phases:` line (the phases file of a later phase or a run of gaps), as factOf reads it. */
-export const phasesLineOf = (text: string): string | null => factOf(text, "Phases");
+const phasesLineOf = (text: string): string | null => factOf(text, "Phases");
 
 /** The plan's `Understanding:` line (the intent.md the interview wrote), as factOf reads it. */
-export const understandingOf = (text: string): string | null => factOf(text, "Understanding");
+const understandingOf = (text: string): string | null => factOf(text, "Understanding");
 
 /** The plan's `Gaps of:` line (the title of the outcome a run of gaps started from), as factOf reads it. */
-export const gapsOf = (text: string): string | null => factOf(text, "Gaps of");
+const gapsOf = (text: string): string | null => factOf(text, "Gaps of");
 
 /** The repo-relative path of the plan's `Test:` line (the fixer's failing test), a leading `./` cut; null with none. */
-export const testOf = (text: string): string | null => factOf(text, "Test")?.replace(/^\.\//, "") ?? null;
+const testOf = (text: string): string | null => factOf(text, "Test")?.replace(/^\.\//, "") ?? null;
 
 /** The paths a mockup is looked for at, in order: the path itself (a relative one against the root), then, for a Git Bash drive path `/x/...`, its drive form `X:/...`. */
 export function mockupPaths(mockup: string, root: string): string[] {
@@ -255,7 +255,7 @@ export function mockupPaths(mockup: string, root: string): string[] {
 }
 
 /** The outcome before the finalizer's summary: the title, the `Issue:` line, the `Phases:` line naming `phases` (repo-relative) when the change has a phases file, the stages with their status, `## Unfinished` with the lines of a stage that did not finish, `## Notes`. */
-export function renderOutcome(name: string, text: string, stages: Stage[], done: number, failed: string[] = [], notes: string[] = [], phases: string | null = null): string {
+function renderOutcome(name: string, text: string, stages: Stage[], done: number, failed: string[] = [], notes: string[] = [], phases: string | null = null): string {
   const issue = issueOf(text);
   const head = [...(issue === null ? [] : [`Issue: ${issue}`]), ...(phases === null ? [] : [`Phases: ${phases}`])];
   const out = [`# Outcome: ${name}`, ...(head.length === 0 ? [] : ["", ...head]), "", "## Stages", ""];
@@ -326,7 +326,7 @@ function extensions(ctx: Ctx): void {
 }
 
 /** Adds a line to the `## Notes` section of an outcome's text: the section is made at the end when it has none. A heading inside a code block is none. */
-export function addNote(text: string, note: string): string {
+function addNote(text: string, note: string): string {
   const lines = text.split("\n");
   const { inside } = blocksOf(lines);
   const heading = lines.findIndex((line, i) => !inside[i] && /^## Notes\s*$/.test(line));

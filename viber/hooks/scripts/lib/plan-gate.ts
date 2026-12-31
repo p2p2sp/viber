@@ -6,7 +6,7 @@
 
 import { normalPath } from "../../../scripts/lib/session-record.ts";
 
-export interface Use {
+interface Use {
   kind: "use";
   id: string;
   name: string;

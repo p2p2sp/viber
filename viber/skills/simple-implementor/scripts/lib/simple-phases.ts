@@ -38,7 +38,7 @@ export function changeName(goal: string, at: Date): string {
 }
 
 /** What lies below the `## Phases` heading of a plan, leading blank lines cut, ending in a newline; null with no such section. */
-export function phasesBody(text: string): string | null {
+function phasesBody(text: string): string | null {
   const section = phasesOf(text);
   if (section === null) return null;
   const body = section.slice(1);

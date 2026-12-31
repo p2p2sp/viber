@@ -10,7 +10,7 @@ import { FIELDS, type Plan } from "./plan-parse.ts";
 // Past this many tasks one plan is too much for one build: the user decides whether to split the plan.
 export const LARGE_PLAN = 25;
 // Past this many files, a glob counted as the tree files it matches, a coder does not finish a task in one context.
-export const MAX_TASK_FILES = 30;
+const MAX_TASK_FILES = 30;
 
 const TDD_NONE = ["no-runtime", "refactor", "shape", "integration"];
 // The reason of a task writing a verification test, known only to a plan that may hold one.

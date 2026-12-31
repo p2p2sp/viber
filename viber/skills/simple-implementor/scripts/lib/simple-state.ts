@@ -11,10 +11,10 @@ import type { Fs, Git, Runner } from "../../../full-implementor/scripts/lib/port
 import type { Stage } from "./simple-stages.ts";
 
 /** The step in flight; `writers` the memory and rules writers and, once the rules writer returned, the check-writer on the checks reported as outdated and the findings of the review, `checks` that check-writer after the last of them, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
-export type Step = "stage" | "tests" | "review" | "fix" | "writers" | "checks" | "extensions" | "finalize" | "commit" | "end";
+type Step = "stage" | "tests" | "review" | "fix" | "writers" | "checks" | "extensions" | "finalize" | "commit" | "end";
 
 /** The check-writer, from its first dispatch on. A check and its rule file, .claude/rules/viber/check-<id>.md, are one in it: claimed, put back, undone and committed together. */
-export interface ChecksStep {
+interface ChecksStep {
   /** True once the check-writer was sent back after a red run or a mismatch between a check it settled and its rule file: a second one undoes its changes. */
   red: boolean;
   /** Written by earlier versions only (the checks red before its work): no longer read or written, kept for a state saved then. */

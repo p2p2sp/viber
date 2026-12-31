@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "entry": [
+    "viber/scripts/*.ts",
+    "viber/hooks/scripts/*.ts",
+    "viber/skills/*/scripts/*.ts",
+    "viber/skills/*/templates/*.mts",
+    "tests/**/*.test.ts",
+    ".claude/checks/defs/*.mts"
+  ],
+  "project": ["viber/**/*.{ts,mts}", "tests/**/*.ts", ".claude/checks/**/*.mts"]
+}

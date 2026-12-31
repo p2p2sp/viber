@@ -30,7 +30,7 @@ function paragraphAfterStatus(lines: string[]): string {
 }
 
 /** The `ADR:` line of one new record: `ADR: <file> | <title> | <decision sentence> | Rejected: <option>`. */
-export function adrLine(file: string, text: string): string {
+function adrLine(file: string, text: string): string {
   const lines = text.replaceAll("\r", "").split("\n");
   const title = lines.find((line) => line.startsWith("# "))?.slice(2).trim() || UNKNOWN;
   const decision = firstSentence(paragraphAfterStatus(lines)).trim() || UNKNOWN;

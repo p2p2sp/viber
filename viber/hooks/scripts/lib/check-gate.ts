@@ -34,13 +34,13 @@ export interface GateIo {
 }
 
 /** The violations of one check in the files of the agent; `atHead` counts those the file held at HEAD, 0 when `known` covers them. */
-export interface CheckViolations {
+interface CheckViolations {
   check: HostCheck;
   files: (FileViolations & { atHead: number })[];
 }
 
 /** The one instruction a held coder gets, whichever coder it is: where the `OUTDATED` line goes is a rule of its own prompt. */
-export const HOLD_INSTRUCTION =
+const HOLD_INSTRUCTION =
   "Files you wrote violate checks of this project. Leave alone a file you did not change. Fix the code, or, when what you were ordered to build requires the violation, report the check by your rule on outdated checks (`OUTDATED | <check id> | <reason>`). Then finish with your whole return again.";
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
