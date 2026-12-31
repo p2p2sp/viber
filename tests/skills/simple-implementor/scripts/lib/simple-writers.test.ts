@@ -74,6 +74,17 @@ describe("runSimple writers", () => {
     assert.match(end(out), /^END\n/);
   });
 
+  it("a stop naming nothing while both writers run: both to stop, END once each came back, their files left in the tree", () => {
+    const { git, call, write, close } = run(bothRules);
+    assert.match(close("src/a.ts", ["src/a.ts"]), /id: memory\.5\n[^]*id: rules\.6\n/);
+    write("src/CLAUDE.md", "m");
+    assert.equal(call("stop", "").stdout, "STOP\nmemory.5\nrules.6\n");
+    assert.equal(call("rules.6", "STOPPED").stdout, "WAIT\n");
+    assert.match(call("memory.5", "UPDATED", "src/CLAUDE.md").stdout, /^END\nThe run is interrupted and stays open\.\nThe user stopped the run\.\nT1 - Only: done\n/);
+    assert.deepEqual(git.restores, []);
+    assert.ok(git.dirtyPaths.includes("src/CLAUDE.md"));
+  });
+
   it("the change list: not in before, or in before and reported in FILES; .temp/ dropped; only the memory writer without a matching rule", () => {
     const { fs, git, close } = run({ before: ["mine.ts", "both.ts"] });
     git.heads.set("both.ts", 3);
@@ -493,14 +504,17 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
   }
 
   it("a stage that did not finish: not sent, though the runner is there and the switch on", () => {
-    // Changed on purpose: only a stage that did not finish skips the step, a fix does not.
     const run = atReview();
     run.call("start", "r1");
     run.fs.writeText(`${DIR}/report/stage1.1.md`, "OUTDATED | no-foo | the plan orders foo\n");
     run.call("stage1.1", "BLOCKED");
-    const out = run.call("stage1.2", "BLOCKED");
-    assert.match(out, /DISPATCH: viber:finalizer/);
-    assert.ok(closed(run, out).end.some((line) => line.startsWith(LEFT)));
+    assert.match(run.call("stage1.2", "BLOCKED"), /^END\nThe run is interrupted/);
+  });
+
+  it("a stop naming nothing at the check-writer: END, no step after it", () => {
+    const run = sent();
+    assert.equal(run.call("stop", ""), "STOP\nchecks.4\n");
+    assert.match(run.call("checks.4", "STOPPED"), /^END\nThe run is interrupted and stays open\.\nThe user stopped the run\.\n/);
   });
 
   it("corrected: the ruling with its old violations in the outcome, the file in the one commit after the finalizer, no command in END", () => {
@@ -831,12 +845,10 @@ describe("runSimple, the finished changes of before the year directories", () =>
     assert.ok(!end(out).includes(LINE));
   });
 
-  it("stay after a stage that did not finish: the run's work directory still lies below docs/<specifications>", () => {
-    const { fs, git, call } = run({ files: Object.keys(files), disk });
+  it("stay when the run is interrupted: its work directory still lies below docs/<specifications>", () => {
+    const { fs, call } = run({ files: Object.keys(files), disk });
     call("start", "r1");
-    call("stage1.1", "STOPPED");
-    git.dirtyPaths.push(OUTCOME);
-    assert.equal(call("finalize.2", "DONE").stdout, `SKILL: viber:commit | id: commit.3\n${OUTCOME}\n`);
+    assert.match(call("stage1.1", "STOPPED").stdout, /^END\n/);
     assert.ok(fs.exists(`${ROOT}/${A}`));
   });
 

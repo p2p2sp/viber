@@ -100,11 +100,17 @@ export interface State {
   mockup?: string;
   /** The repo-relative path of the outcome, set when it is written: before the first extension sent, else on entering `finalize`. */
   outcome?: string;
-  /** True once the end left a phase unbuilt, the supplementary one included, or a stage did not finish: END names the command that goes on from the outcome. */
+  /** True once the end left a phase unbuilt, the supplementary one included, or with `failed`: END names the command that goes on from the outcome. */
   next?: boolean;
   /** With `next`: the line END prints before that command, saying why the run ends on it. */
   lead?: string;
-  /** The lines of the stage that did not finish or was stopped: what did not finish, then its reason. They head END and the outcome's `## Unfinished`. A state saved by an earlier version holds here those of the final test run or the fix too. */
+  /** Why the run is interrupted, as lines of its `END`: nothing more is dispatched. Absent: the run goes on, or a state saved by an earlier version. */
+  interrupted?: string[];
+  /** True once an interrupted run asked for the commit of `untaken`: asked for once an interruption. Absent: not asked for. */
+  settled?: true;
+  /** The paths of the last commit of a coder step that still differed from HEAD on its return: the next commit takes them, or that of an interruption. Absent: no such commit returned, or a state saved by an earlier version. */
+  untaken?: string[];
+  /** Set by earlier versions only, still read for a run they were closing: the lines of a stage, the final test run or the fix that did not finish, what did not, then its reason. They head END and the outcome's `## Unfinished`. */
   failed?: string[];
   /** The lines of a final test run that did not finish, what did not, then its reason: a `test` problem of the supplementary phase. A fix that returns `DONE` drops them, it ran the tests again. */
   testsFailed?: string[];
@@ -180,8 +186,8 @@ export function stateFileOf(root: string, dir: string, readText: Fs["readText"])
   return work === null || readText(own) !== null ? own : `${root}/${work}/state.json`;
 }
 
-/** True once every step is over and the closing commit is asked for or made: the work directory goes. Never after a stage that did not finish. */
-export const isClosing = (state: State): boolean => state.failed === undefined && (state.step === "commit" || state.step === "end");
+/** True once every step is over and the closing commit is asked for or made: the work directory goes. An interrupted run never gets there. */
+export const isClosing = (state: State): boolean => state.step === "commit" || state.step === "end";
 
 /** The context one call works in. */
 export interface Ctx {

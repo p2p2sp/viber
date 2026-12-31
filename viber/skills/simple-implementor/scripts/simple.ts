@@ -6,7 +6,8 @@
  * plan and of the returns: which stage runs next, what a coder is handed, when
  * a dispatch is retried, whether the findings are fixed, what is committed,
  * what is left in the tree, when the run ends. No user decides during a run:
- * a step that does not finish is closed by the script, never by a question.
+ * a stage that does not finish interrupts the run, any other step is closed by
+ * the script, never by a question.
  * The simple-implementor skill only reports each return and sends the blocks
  * printed in answer. Free text never passes through the skill: reasons and
  * findings travel in files.
@@ -58,7 +59,8 @@
  *                           state.json (see work). Missing, naming no file, or a record
  *                           that cannot be written: exit 2, no build runs.
  *            stop, and INTERIM as <WORD> : as in build.ts of the
- *                           full-implementor skill (scripts/lib/stop.ts).
+ *                           full-implementor skill (scripts/lib/stop.ts), a
+ *                           stop with no name (`stop ""`) too (see interrupted).
  *            prompts      : the first line of the body of a coder and of the
  *                           check-writer, `prompts: <dir>/prompts/<id>.md`
  *                           (scripts/lib/prompts.ts), as in build.ts too.
@@ -79,11 +81,11 @@
  *            work         : <work>, the work directory of the run, `work/` in its
  *                           phase directory (see phase), made on `start`. It
  *                           holds state.json and plan.md, the plan as started,
- *                           and stays while the run is open, after a stage that
- *                           did not finish too. Every commit of a coder step
+ *                           and stays while the run is open, an interrupted one
+ *                           too. Every commit of a coder step
  *                           takes the two; no other file there is handed to a
  *                           commit, listed or named by END. On the finalizer's
- *                           return of a run with every stage done the state is
+ *                           return the state is
  *                           saved to <dir>/state.json, <work> is removed and the
  *                           closing commit takes the removal: a call killed on
  *                           either side of that commit is taken again from
@@ -211,7 +213,8 @@
  *                      numbers, the
  *                      paths of the commit awaited and HEAD when it was sent,
  *                      every path a commit block named, the commits' lines,
- *                      the lines of a stage that did not finish, the END lines,
+ *                      the END lines, the optional `interrupted`, `settled`
+ *                      and `untaken` (see interrupted),
  *                      the optional `testsFailed` and `fixFailed` (the lines
  *                      of a final test run and of a fix that did not finish),
  *                      `reviewed` (the outcome's lines of the review) and
@@ -266,14 +269,12 @@
  *            <root>/<change>/phases.md : the phases file (see phase),
  *                      written on `start` from the plan's `## Phases`
  *                      section or with the phase of gaps; on the
- *                      finalizer's return of a run with every stage done,
- *                      whatever its tests, ` (built)` is appended to the heading
+ *                      finalizer's return, whatever the tests, ` (built)` is appended to the heading
  *                      `### P<n> - <title>` outside a code block of the run's
  *                      phase (the <n> of its phase directory) when it lacks
  *                      it, then the problems the run leaves are recorded (see
  *                      problems). With no file one is created, `### P1 -
- *                      <title of the outcome>`, for a run with a problem or a
- *                      stage that did not finish.
+ *                      <title of the outcome>`, for a run with a problem.
  *            <root>/<outcome> : <outcome> is <change>/<P dir>/outcome.md
  *                      (see phase); written
  *                      once, before the first extension
@@ -283,9 +284,7 @@
  *                      <change>/phases.md` (repo-relative) when the change
  *                      has a phases file (added on the finalizer's return
  *                      when that creates it), `## Stages` with
- *                      one `- T<n> - <goal>: done` or `: todo` line a stage,
- *                      `## Unfinished` with the lines of a stage that did not
- *                      finish (see retry), `## Notes` with the lines of a stopped
+ *                      one `- T<n> - <goal>: done` line a stage, `## Notes` with the lines of a stopped
  *                      test run, fix or writer (see stopped), of a final test
  *                      run or a fix that did not finish (`- tests | <what did
  *                      not finish>`, its reason indented under it), the failures
@@ -502,9 +501,7 @@
  *            extension returned and another of its step is awaited);
  *            or `END` followed by plain lines the caller shows the user, each
  *            path as it is, in this order:
- *              `Stage <n> did not finish after a second try.`, then each
- *              non-blank line of its blocked file or `No reason was written.`
- *              (only on a run with such a stage);
+ *              (that of an interrupted run holds the lines of interrupted alone)
  *              `Stages done: <k> of <total>.`;
  *              `Settled by the build, off the plan:` then each
  *              non-blank line of deviations.md indented by two spaces (only
@@ -513,25 +510,25 @@
  *              touched ran and what the change broke was fixed.` (once the
  *              test run returned DONE, the same with or without a test file
  *              in `changed:`), or `The final test run did not finish after a
- *              second try.` and its reason as above (`The first try of the
+ *              second try.` and each non-blank line of its blocked file or
+ *              `No reason was written.` (`The first try of the
  *              final test run did not finish.` when the user stopped the
  *              second), none once a fix returned DONE after it;
  *              then, with a failure not repaired, the sentence of the Full
  *              flow (viber/scripts/lib/final-test-run.ts, `resultSentences`),
  *              after a finished run, after two `BLOCKED` of the final test
  *              run or of the fix and after the user stopped either:
- *                `Failures not repaired: <test> (<kind>: <reason>); ....`
- *              a run closed at an earlier stage has none;
+ *                `Failures not repaired: <test> (<kind>: <reason>); ....`;
  *              `Changes of a coder to checks restored to HEAD: <paths>.` and
  *              `Changes of a coder to checks git could not restore: <paths>.`
- *              (each only with a path, on every end, see checks);
+ *              (each only with a path, see checks);
  *              `- checks | stopped by the user` (the check-writer stopped);
  *              `The checks failed after the correction of the check-writer too,
  *              so its changes were undone: <paths or none>.`;
  *              for each check it kept although violated `The check <id> was
  *              kept although the code violates it (<reason>).`;
  *              for each check reported as outdated the check-writer did not
- *              rule on, on every end, `The check
+ *              rule on, `The check
  *              <id> is outdated and was left as it is (<reason>). To settle
  *              it, run: /viber:rules check "The check <id> is outdated,
  *              correct or remove it: <reason>"` (each `"` of the reason in
@@ -596,7 +593,8 @@
  *              between its block and its return, `<subject> not committed.`
  *              when it did not; <subject> is `Stage <n> is`, `The fixes of
  *              the final test run are`, `The fix of the findings is`, `The
- *              step that did not finish is` or `The writers' files are`; or
+ *              files the completed steps left are` (see interrupted) or `The
+ *              writers' files are`; or
  *              `Nothing to commit.` alone (no commit block sent);
  *              what still differs from HEAD, none under .temp/, paths
  *              separated by `, `:
@@ -616,22 +614,18 @@
  *              plan order: `| Stage | Time |`, `| --- | --- |`, `| <n>.
  *              <goal> | [<h> h ][<m> min ]<s> s |` (each `|` of the goal as
  *              `\|`), from the first coder of the stage to its close, its
- *              second try and its commit included, `-` for a stage never
- *              sent, closed by the row `| Total time | [<h> h ][<m> min ]<s>
+ *              second try and its commit included, closed by the row `| Total time | [<h> h ][<m> min ]<s>
  *              s |`, from `start` to the end; from a state that holds no
  *              `times`, `Build time: <time>.` in place of the table.
  *              Last, when a phase heading of the phases file is left without
- *              ` (built)`, the supplementary phase included, or a stage did
- *              not finish: the line saying why, then
- *              `/viber:intent <outcome>`. That line is `The build did not
- *              finish. To go on from its outcome, run:` for a stage that did
- *              not finish, `Phase P<n>/P<t> is built. Left to build: P<m>/P<t> -
+ *              ` (built)`, the supplementary phase included: the line
+ *              saying why, then `/viber:intent <outcome>`. That line is `Phase P<n>/P<t> is built. Left to build: P<m>/P<t> -
  *              <title>. Run:` for a phase left (P<n> the phase marked built,
  *              P<m> the first heading without ` (built)`, <t> the
  *              number of `### P<n> - <title>` headings), or `A
  *              phase is left to build. Run:` when either heading is off
  *              `### P<n> - <title>`.
- *              Instead, a run closed in full (every stage done)
+ *              Instead, a run closed in full
  *              with no phase left, on a git branch matching a type of the
  *              `branching:` group of .claude/viber.yml (by the prefix rule of
  *              `pr-create`, ../../full-implementor/scripts/lib/build-hint.ts),
@@ -667,16 +661,35 @@
  *                       id, whose coder reads the first one's reason and
  *                       settles it; its FILES are added to changed.md either
  *                       way. The second in a row is a step that did not
- *                       finish, and no user is asked: what it left in the tree
- *                       is committed. After the final test run or the fix the
- *                       next step follows and the run closes in full (see
- *                       problems). After a stage no later stage, test run, review, fix,
- *                       writer or extension runs, the outcome is written with `##
- *                       Unfinished` and no phase marked, the finalizer and
- *                       the commit of the outcome follow, and END ends on
- *                       `The build did not finish. To go on from its outcome,
- *                       run:` and `/viber:intent <outcome>`. The commits made before it
- *                       stay.
+ *                       finish, and no user is asked. A stage interrupts the
+ *                       run (see interrupted). What the final test run or the
+ *                       fix left in the tree is committed, the next step
+ *                       follows and the run closes in full (see problems).
+ *              interrupted: `stop ""`, a stage the user stopped and one that did
+ *                       not finish keep the reason in `interrupted`: `The user
+ *                       stopped the run.`, `Stage <n> was stopped by the user.`
+ *                       or `Stage <n> did not finish after a second try.` with
+ *                       each non-blank line of its blocked file or `No reason
+ *                       was written.`. `stop ""` prints `STOP` with every id
+ *                       awaited, the review, a commit and the finalizer
+ *                       included; once the closing commit is asked for every
+ *                       step is over and it stops nothing. From then on no
+ *                       agent is sent and every return, whatever its word,
+ *                       counts as `STOPPED`: `WAIT`, the last one `END` with the
+ *                       reason, `T<n> - <goal>: done|not completed|todo` for
+ *                       each stage and the commands that resume and abandon the
+ *                       run (viber/scripts/lib/run-interruption.ts). <work>
+ *                       stays, no phase is marked, no finalizer and no closing
+ *                       commit follows, what the agents changed is left in the
+ *                       tree. Before that END one commit block, asked for once,
+ *                       takes what the commits of the completed steps did not:
+ *                       `untaken`, the paths of the last one that still differed
+ *                       from HEAD on its return, whole when the interrupted
+ *                       coder changed one too. A run an earlier version was
+ *                       closing with a stage that did not finish (`failed`)
+ *                       still closes, its phase unmarked, on `The build did not
+ *                       finish. To go on from its outcome, run:` and
+ *                       `/viber:intent <outcome>`.
  *              findings: the outcome notes the findings of the review file, each
  *                       indented under its line, in the lines of the Full flow:
  *                       `- code review | <result>:`, <result> being `not fixed,
@@ -711,10 +724,8 @@
  *                       the second; `stopped`, the final test run, a writer, the
  *                       check-writer or an extension the user stopped. Never a
  *                       disputed finding or a judged failure.
- *              stopped: a stage coder's `STOPPED` is a step that did not
- *                       finish at once, no second try: the close of retry
- *                       follows, its lines `Stage <n> was stopped by the
- *                       user.` and `Stopped by the user.`. The `STOPPED` of the
+ *              stopped: a stage coder's `STOPPED` interrupts the run at once,
+ *                       no second try (see interrupted). The `STOPPED` of the
  *                       final test run or of the fix is no step that did not
  *                       finish: no second try, what it left in the tree is
  *                       committed, the next step follows (the review, the
@@ -773,8 +784,7 @@
  *                       the reason and the command (see stdout) and `## Notes`
  *                       of the outcome holds `- checks | outdated, left as it
  *                       is | <id> | <reason> | <command>`: with `build.checks:
- *                       false`, without the runner, after a stage that did not
- *                       finish, and after the writer was stopped or its change
+ *                       false`, without the runner and after the writer was stopped or its change
  *                       undone. The report is no problem.
  *              settle : once the rules writer returned for the last time (it
  *                       shares .claude/rules/viber/), together with the memory
@@ -849,8 +859,7 @@
  *                       register rides in the commit after the finalizer, not
  *                       when it is of `before`. With no report and no check of
  *                       recur every file the writer changed is put back and no
- *                       run of the checks sends it again. A run with a stage that
- *                       did not finish writes no line.
+ *                       run of the checks sends it again.
  *              recur  : a class the register holds a line of from another build
  *                       recurs; several findings of it in one build count once.
  *                       The check-writer notes, besides `class:`, one line a
@@ -875,8 +884,7 @@
  *                       review that gave no numbers: no fix, the writers.
  *              writers: after the last code-changing step (the fix, or the
  *                       review when no fix runs or it gave no numbers),
- *                       before their commit; a run with a stage that did not
- *                       finish sends none. The
+ *                       before their commit. The
  *                       memory writer when the change list is not empty; the
  *                       rules writer when
  *                       `build.rules` of .claude/viber.yml is not `false` and
@@ -898,8 +906,7 @@
  *                       none of `before`, for the commit after the finalizer;
  *                       `NONE` records nothing; any other word is noted and
  *                       the run goes on. No step, or none left: the
- *                       finalizer. A run with a stage that did not finish
- *                       sends none.
+ *                       finalizer.
  *              protect: `before` is never the writers': never measured,
  *                       listed as `W`, restored or removed. The writer's
  *                       files are only those an agent of the run wrote: the
@@ -927,8 +934,8 @@
  *                       tree and noted.
  *              commits: one block at a time, each only when it holds a
  *                       path. After the `DONE` of a stage, of the final test
- *                       run and of the fix, and after a step that did not
- *                       finish: the run's paths that differ from HEAD and are
+ *                       run and of the fix, and after either of these two that
+ *                       did not finish: the run's paths that differ from HEAD and are
  *                       none of `before`: those the record holds or a coder's
  *                       FILES (changed.md) names (an entry naming a directory
  *                       covers the paths below it), and those equal to a
@@ -949,8 +956,7 @@
  *                       the outcome, the mockup, the
  *                       understanding when it differs from HEAD, then the phases
  *                       file, one the end created too, when it differs from
- *                       HEAD and is none of `before`, then, with every stage
- *                       done, the removal of the files of <work> HEAD holds,
+ *                       HEAD and is none of `before`, then the removal of the files of <work> HEAD holds,
  *                       then the changes of years. The finalizer's return
  *                       taken again prints that block once more under its id,
  *                       or END when git made it since; its own return with that
@@ -967,9 +973,8 @@
  *                       viber/scripts/lib/spec-years.ts says which are. The
  *                       commit then names docs/<specifications> in place of
  *                       every path below it, so none is moved while a file
- *                       there differs from HEAD that the commit would not take,
- *                       nor by a run with a stage that did not finish, whose
- *                       <work> stays: a later build does it. `tidy` holds the moves and the
+ *                       there differs from HEAD that the commit would not take:
+ *                       a later build does it. `tidy` holds the moves and the
  *                       files, saved before the first one: the same return
  *                       taken again after an interruption finishes them.
  *   stderr : one line naming the cause when the exit is 2, the usage on a call

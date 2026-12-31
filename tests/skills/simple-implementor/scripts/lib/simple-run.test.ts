@@ -1,6 +1,6 @@
 /*
  * runSimple: the order of the steps, the single retry of a lost or blocked
- * coder, the close of a run whose step did not finish, stale ids, the changed
+ * coder, the interruption of a run, stale ids, the changed
  * file, the deviations, the review's numbers, the commit after each coder step,
  * the restore of the checks a coder changed, the checks a coder reports as outdated
  * what END names as left uncommitted, and the work directory the run keeps its state in.
@@ -55,6 +55,10 @@ const RECORD = `${ROOT}/.temp/viber/records/r1`;
 function hook(fs: FakeFs, ...paths: string[]): void {
   fs.writeText(RECORD, `${fs.readText(RECORD) ?? ""}${paths.map((path) => `${ROOT}/${path}\n`).join("")}`);
 }
+
+/** The printout of an interrupted run's END. */
+const interrupted = (reason: string[], states: string[]): string =>
+  ["END", "The run is interrupted and stays open.", ...reason, ...states, "To resume the run:", `/viber:simple-implementor "${WORK}/plan.md"`, "To abandon the run:", `/viber:simple-implementor abandon "${WORK}/plan.md"`, ""].join("\n");
 
 const YAML = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n";
 const SENTENCE = (branch: string) => `The branch ${branch} is ready for a pull request. Run:`;
@@ -156,10 +160,9 @@ describe("runSimple, the pull request hint at the end", () => {
     assert.deepEqual(end.slice(-2), ["Phase P1/P2 is built. Left to build: P2/P2 - Two. Run:", `/viber:intent ${OUTCOME}`]);
   });
 
-  it("a failed step: no hint, the intent command last", () => {
+  it("a failed stage: no hint, no intent command", () => {
     const end = ending({ failed: true });
-    assert.ok(!end.some((line) => line.includes("pr-create")));
-    assert.equal(end.at(-1), `/viber:intent ${OUTCOME}`);
+    assert.ok(!end.some((line) => line.includes("pr-create") || line.includes("/viber:intent")));
   });
 
   it("no branching group, a detached HEAD, a branch of no type: no line of the hint", () => {
@@ -327,7 +330,7 @@ describe("runSimple, the lists of the final test run", () => {
     assert.deepEqual(end.filter((line) => SENTENCES.includes(line)), SENTENCES);
   });
 
-  it("a run closed at an earlier stage: no sentence, no note", () => {
+  it("a run interrupted at an earlier stage: no sentence, no note", () => {
     const { end, outcome } = one((call, fs) => {
       report(fs, "stage1.1", REPORT_A);
       fs.writeText(`${DIR}/blocked/stage1.md`, "No way.\n");
@@ -582,9 +585,8 @@ describe("runSimple", () => {
     assert.doesNotMatch(out, /fix\.\d/);
   });
 
-  // Changed on purpose: a step that did not finish stops no run: its outcome is written and committed, END names the intent run that goes on.
-  it("each stage is timed from its first coder to its close, a second try and its commit counted in, a stage never sent has no time", () => {
-    const fs = fakeFs({ [PLAN]: "## 1. First\n\n## 2. Second\n\n## 3. Third\n" });
+  it("each stage is timed from its first coder to its close, a second try and its commit counted in", () => {
+    const fs = fakeFs({ [PLAN]: "## 1. First\n\n## 2. Second\n" });
     const git = fakeGit([]);
     let seconds = 0;
     const call = (after: number, ...args: string[]) => {
@@ -596,78 +598,37 @@ describe("runSimple", () => {
     assert.equal(call(60, "stage1.1", "DONE", "src/a.ts"), `SKILL: viber:commit | id: commit.2\nsrc/a.ts ${state(fs).phaseDir}/work/state.json ${state(fs).phaseDir}/work/plan.md\n`);
     made(git, ["src/a.ts"], "1111111aaaa");
     call(5, "commit.2", "DONE");
-    call(30, "stage2.3", "LOST");
-    const end = toEnd((...args) => ({ stdout: call(0, ...args) }), call(40, "stage2.4", "LOST")).split("\n");
+    call(30, "stage2.3", "BLOCKED");
+    call(40, "stage2.4", "DONE");
     assert.deepEqual(state(fs).times, [
       { started: "2026-01-01T00:00:00.000Z", ended: "2026-01-01T00:01:05.000Z" },
       { started: "2026-01-01T00:01:05.000Z", ended: "2026-01-01T00:02:15.000Z" },
     ]);
-    // The outcome's directory is named by the local time of the clock: the command is read by its opening alone.
-    assert.deepEqual(end.slice(-9, -2), ["| Stage | Time |", "| --- | --- |", "| 1. First | 1 min 5 s |", "| 2. Second | 1 min 10 s |", "| 3. Third | - |", "| Total time | 2 min 15 s |", "The build did not finish. To go on from its outcome, run:"]);
-    assert.match(end.at(-2) ?? "", /^\/viber:intent docs\/specs\/.*_first\/P1\/outcome\.md$/);
+    call(0, "tests.5", "DONE");
+    const end = toEnd((...args) => ({ stdout: call(0, ...args) }), call(0, "review.6", "FOUND", "0 0")).split("\n");
+    assert.deepEqual(end.slice(-6, -1), ["| Stage | Time |", "| --- | --- |", "| 1. First | 1 min 5 s |", "| 2. Second | 1 min 10 s |", "| Total time | 2 min 15 s |"]);
   });
 
-  it("LOST: the same block once more under a new id; a second one writes the outcome and ends on the intent command", () => {
+  // Changed on purpose: a stage not completed interrupts the run, which writes no outcome.
+  it("LOST: the same block once more under a new id; a second one interrupts the run with the reason of the blocked file", () => {
     const { fs, call } = run();
     call("start", "r1");
     // Changed on purpose: a stage's block ends on its report file, for the outdated checks.
     assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nprompts: .*\nstage: .*\/stages\/stage1\.md\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\nreport: .*\/report\/stage1\.2\.md\n$/);
     fs.writeText(`${DIR}/blocked/stage1.md`, "The API is missing.\n\nNo way around it.\n");
-    const out = call("stage1.2", "LOST").stdout;
-    assert.match(out, /DISPATCH: viber:finalizer \| id: finalize\.3\n/);
-    assert.equal(
-      fs.readText(`${ROOT}/${OUTCOME}`),
-      // Changed on purpose: the outcome lies in the phase directory P1 of its change and is named by both.
-      "# Outcome: 2026-11-28-15-04-05_first/P1\n\n## Stages\n\n- T1 - First: todo\n- T2 - Second: todo\n\n## Unfinished\n\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\n",
-    );
-    assert.equal(
-      toEnd(call, out),
-      // Changed on purpose: END opens with the build time.
-      `END\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\nStages done: 0 of 2.\nThe writers' files are not committed.\n${stageTimes("1. First | 0 s", "2. Second | -").join("\n")}\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
-    );
+    assert.equal(call("stage1.2", "LOST").stdout, interrupted(["Stage 1 did not finish after a second try.", "The API is missing.", "No way around it."], ["T1 - First: not completed", "T2 - Second: todo"]));
+    assert.equal(fs.exists(`${ROOT}/${OUTCOME}`), false);
   });
 
   // Changed on purpose: no user decides in a build, so a blocked coder is sent once more and settles its reason itself.
-  it("BLOCKED: a second try like a lost return, then the outcome", () => {
+  it("BLOCKED: a second try like a lost return, then the interruption", () => {
     const { fs, call } = run();
     call("start", "r1");
     fs.writeText(`${DIR}/blocked/stage1.md`, "The plan forbids the reference the fake needs.\n");
     assert.match(call("stage1.1", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\n/);
-    assert.match(call("stage1.2", "BLOCKED").stdout, /DISPATCH: viber:finalizer \| id: finalize\.3\n/);
-    assert.deepEqual(state(fs).failed, ["Stage 1 did not finish after a second try.", "The plan forbids the reference the fake needs."]);
+    assert.match(call("stage1.2", "BLOCKED").stdout, /^END\n/);
+    assert.deepEqual(state(fs).interrupted, ["Stage 1 did not finish after a second try.", "The plan forbids the reference the fake needs."]);
     assert.equal(call("resume").exit, 2);
-  });
-
-  // Changed on purpose: a stopped stage coder gets no second try, as a second BLOCKED closes the run.
-  it("STOPPED: no second coder, what the step left is committed, then the finalizer and the end on the intent command", () => {
-    const { fs, git, call } = run();
-    call("start", "r1");
-    git.dirtyPaths.push("src/a.ts");
-    call("stage1.1", "DONE", "src/a.ts");
-    made(git, ["src/a.ts"], "1111111aaaa");
-    call("commit.2", "DONE");
-    git.dirtyPaths.push("src/b.ts");
-    hook(fs, "src/b.ts");
-    const out = call("stage2.3", "STOPPED").stdout;
-    assert.equal(out, `SKILL: viber:commit | id: commit.4\nsrc/b.ts ${WORK_FILES}\n`);
-    made(git, ["src/b.ts"], "2222222bbbb");
-    const next = call("commit.4", "DONE").stdout;
-    assert.match(next, /DISPATCH: viber:finalizer \| id: finalize\.5\n/);
-    assert.doesNotMatch(next, /simple-coder|memory-writer|rules-writer|code-review/);
-    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 2 was stopped by the user\.\nStopped by the user\.\n$/);
-    assert.doesNotMatch(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\(built\)/);
-    const end = toEnd(call, next);
-    assert.match(end, /^END\n/);
-    assert.deepEqual(end.split("\n").slice(-3, -1), ["The build did not finish. To go on from its outcome, run:", `/viber:intent ${OUTCOME}`]);
-  });
-
-  it("STOPPED with nothing left in the tree: the finalizer at once, no phase marked built", () => {
-    const { fs, call } = run();
-    fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\n");
-    call("start", "r1");
-    assert.match(call("stage1.1", "STOPPED").stdout, /DISPATCH: viber:finalizer \| id: finalize\.2\n/);
-    assert.doesNotMatch(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\(built\)/);
-    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 was stopped by the user\./);
   });
 
   // Changed on purpose: a stopped final test run or fix is noted and the next step follows, the run closing in full.
@@ -742,8 +703,10 @@ describe("runSimple", () => {
     const { fs, call } = run();
     call("start", "r1");
     fs.writeText(`${DIR}/deviations.md`, "project files unchanged | added a reference to X.Contracts\n\n");
-    call("stage1.1", "BLOCKED");
-    assert.match(toEnd(call, call("stage1.2", "BLOCKED").stdout), /\nStages done: 0 of 2\.\nSettled by the build, off the plan:\n {2}project files unchanged \| added a reference to X\.Contracts\nThe writers/);
+    call("stage1.1", "DONE");
+    call("stage2.2", "DONE");
+    call("tests.3", "DONE");
+    assert.match(toEnd(call, call("review.4", "FOUND", "0 0").stdout), /\nStages done: 2 of 2\.\nSettled by the build, off the plan:\n {2}project files unchanged \| added a reference to X\.Contracts\nThe final/);
   });
 
   it("a return of an id not awaited changes nothing", () => {
@@ -851,26 +814,6 @@ describe("runSimple", () => {
     assert.equal(
       end,
       `END\nStages done: 1 of 1.\nThe final test run did not finish after a second try.\na.test.ts fails:\n\`\`\`\nboom\nReview findings: 0, important: 0. Review file: ${REVIEW}\nNo finding needed a fix.\nThe fixes of the final test run are committed: 3333333.\nThe writers' files are not committed.\n${stageTimes("1. First | 0 s").join("\n")}\n${LEFT_LINE}\n/viber:intent ${OUTCOME}\n`,
-    );
-  });
-
-  // Changed on purpose: what a step that did not finish left in the tree is committed too, then the outcome.
-  it("a step that did not finish: what it left is committed, then the outcome, END ends on the intent command", () => {
-    const { git, call } = run();
-    call("start", "r1");
-    git.dirtyPaths.push("src/a.ts");
-    call("stage1.1", "DONE", "src/a.ts");
-    made(git, ["src/a.ts"], "1111111aaaa");
-    call("commit.2", "DONE");
-    git.dirtyPaths.push("src/b.ts", "stray.log");
-    assert.match(call("stage2.3", "BLOCKED", "src/b.ts").stdout, /DISPATCH: viber:simple-coder \| id: stage2\.4\n/);
-    // Changed on purpose: a file no agent of the run wrote stays out of the commit of a step that did not finish too.
-    assert.equal(call("stage2.4", "BLOCKED").stdout, `SKILL: viber:commit | id: commit.5\nsrc/b.ts ${WORK_FILES}\n`);
-    made(git, ["src/b.ts"], "2222222bbbb");
-    assert.equal(
-      toEnd(call, call("commit.5", "DONE").stdout),
-      // Changed on purpose: END opens with the build time.
-      `END\nStage 2 did not finish after a second try.\nNo reason was written.\nStages done: 1 of 2.\nStage 1 is committed: 1111111.\nThe step that did not finish is committed: 2222222.\nThe writers' files are not committed.\nLeft uncommitted, written by no agent of this run: stray.log\n${stageTimes("1. First | 0 s", "2. Second | 0 s").join("\n")}\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
     );
   });
 
@@ -1060,17 +1003,6 @@ describe("runSimple", () => {
     assert.equal(refusal(`Understanding: ${file}`, { [file]: "u", [`${CHANGE}/P1/work/state.json`]: "{}" }), `the run is still open: ${CHANGE}/P1/outcome.md\n`);
   });
 
-  it("a run whose step did not finish marks no phase and ends on the intent command", () => {
-    const failed = run();
-    failed.fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n### P2 - Two\n\n## 1. First\n");
-    failed.call("start", "r1");
-    failed.call("stage1.1", "BLOCKED");
-    const end = toEnd(failed.call, failed.call("stage1.2", "BLOCKED").stdout);
-    assert.match(failed.fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 did not finish after a second try\.\nNo reason was written\.\n$/);
-    assert.equal(failed.fs.readText(`${ROOT}/${PHASES}`), "### P1 - One\n\n### P2 - Two\n");
-    assert.deepEqual(end.split("\n").slice(-3, -1), ["The build did not finish. To go on from its outcome, run:", `/viber:intent ${OUTCOME}`]);
-  });
-
   // Changed on purpose: the change keeps one mockup, beside its phase directories.
   it("a Mockup line: kept once in the change on start, handed to the stage and fix coders, not the test run, named to the review, committed with the outcome", () => {
     const { fs, git, call } = run();
@@ -1146,14 +1078,13 @@ describe("runSimple", () => {
     assert.deepEqual(call("start", "r1"), { stdout: "", stderr: `simple.sh: ${PLAN} holds a code block that is never closed\n`, exit: 2 });
   });
 
-  it("a run that did not finish keeps the mockup in the change too", () => {
+  it("an interrupted run keeps the mockup in the change too", () => {
     const { fs, call } = run();
     fs.writeText(PLAN, `Mockup: ${ROOT}/m.html\n\n## 1. First\n`);
     fs.writeText(`${ROOT}/m.html`, "<p>x</p>");
     call("start", "r1");
     call("stage1.1", "BLOCKED");
-    call("stage1.2", "BLOCKED");
-    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished/);
+    assert.match(call("stage1.2", "BLOCKED").stdout, /^END\n/);
     assert.equal(fs.readText(`${ROOT}/${PROTO}`), "<p>x</p>");
   });
 
@@ -1286,14 +1217,18 @@ describe("runSimple, what the run leaves unresolved", () => {
     assert.match(end, /\nThe first try of the fix of the findings did not finish\.\nb\.test\.ts fails\n/);
   });
 
-  it("a stage that did not finish and no phases file: one is created with the phase unbuilt, named in the outcome and committed with it", () => {
+  // Changed on purpose: only a state of an earlier version holds a stage that did not finish at its close.
+  it("a run an earlier version was closing with a stage that did not finish still closes, its phase unbuilt in the phases file it creates", () => {
     const { fs, git, call } = run();
     call("start", "r1");
-    call("stage1.1", "STOPPED");
+    fs.writeText(`${ROOT}/${OUTCOME}`, "# Outcome: 2026-11-28-15-04-05_first/P1\n\n## Stages\n\n- T1 - First: todo\n");
+    fs.writeText(statePath(fs), JSON.stringify({ ...state(fs), step: "finalize", open: "finalize.2", seq: 2, outcome: OUTCOME, failed: ["Stage 1 was stopped by the user."] }));
     git.dirtyPaths.push(PHASES);
-    assert.equal(call("finalize.2", "DONE").stdout, `SKILL: viber:commit | id: commit.3\n${OUTCOME} ${PHASES}\n`);
+    const out = call("finalize.2", "DONE").stdout;
+    assert.equal(out, `SKILL: viber:commit | id: commit.3\n${OUTCOME} ${PHASES}\n`);
     assert.equal(texts(fs).phases, "### P1 - Outcome: 2026-11-28-15-04-05_first/P1\n");
     assert.ok(texts(fs).outcome.includes(`\nPhases: ${PHASES}\n`));
+    assert.deepEqual(toEnd(call, out).split("\n").slice(-3, -1), ["The build did not finish. To go on from its outcome, run:", `/viber:intent ${OUTCOME}`]);
   });
 
   it("the end run again after an interruption adds nothing and prints the same closing lines", () => {
@@ -1437,14 +1372,6 @@ describe("runSimple, a coder's changes to checks", () => {
     assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(`## Notes\n\n${NOTES}`));
   });
 
-  it("a run that did not finish names them too", () => {
-    const { fs, call, write } = started();
-    write(EDITED, NEW);
-    const end = toEnd(call, call("stage1.1", "STOPPED").stdout);
-    assert.ok(end.includes(`${RESTORED}\n`));
-    assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(`## Notes\n\n${NOTES}`));
-  });
-
   it("one git refuses to restore is in no commit, and END and the outcome name it", () => {
     const { fs, git, call, write } = started();
     git.restoreOk = false;
@@ -1519,13 +1446,13 @@ describe("runSimple, a check reported as outdated", () => {
     assert.deepEqual(state(fs).outdated, KEPT);
   });
 
-  it("a run that goes straight to the finalizer: the report of the first try is named the same", () => {
+  it("reported by a first try that did not finish: named the same", () => {
     const { fs, call, report } = started();
     report("stage1.1", LINE);
     call("stage1.1", "BLOCKED");
-    const out = call("stage1.2", "BLOCKED").stdout;
-    assert.match(out, /id: finalize\.3\n/);
-    assert.ok(toEnd(call, out).includes(`${SAID}\n`));
+    call("stage1.2", "DONE");
+    call("tests.3", "DONE");
+    assert.ok(toEnd(call, call("review.4", "FOUND", "0 0").stdout).includes(`${SAID}\n`));
     assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(NOTE));
   });
 });
@@ -1759,18 +1686,6 @@ describe("runSimple, the work directory of the run", () => {
     assert.match(second.call("commit.6", "DONE").stdout, COMMITTED);
   });
 
-  it("a run with a stage that did not finish keeps the directory, its closing commit without it", () => {
-    const { fs, git, call } = run();
-    call("start", "r1");
-    call("stage1.1", "STOPPED");
-    git.dirtyPaths.push(OUTCOME, ...WORK_FILES.split(" "));
-    assert.equal(call("finalize.2", "DONE").stdout, `SKILL: viber:commit | id: commit.3\n${OUTCOME}\n`);
-    const end = call("commit.3", "DONE").stdout;
-    assert.match(end, /^END\n/);
-    assert.ok(!end.includes(`${WORK}/`));
-    assert.ok(fs.exists(STATE) && fs.exists(COPY));
-  });
-
   it("a run saved by an earlier version under .temp/ goes on from the work directory", () => {
     const { fs, call } = run();
     call("start", "r1");
@@ -1782,6 +1697,137 @@ describe("runSimple, the work directory of the run", () => {
     assert.equal(JSON.parse(fs.readText(STATE) ?? "{}").open, "stage2.2");
     assert.equal(fs.readText(COPY), fs.readText(PLAN));
     assert.equal(fs.exists(`${DIR}/state.json`), false);
+  });
+});
+
+describe("runSimple, an interrupted run", () => {
+  const STOP = "The user stopped the run.";
+  const DISPATCHED = /DISPATCH|SKILL/;
+
+  /** The commit skill made the commit awaited: its paths leave the dirty ones, HEAD moves to `sha`. */
+  function made(git: FakeGit, paths: string[], sha: string): void {
+    git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.includes(path));
+    git.head = () => sha;
+  }
+
+  /** A started two-stage run of a change of one phase. */
+  function started() {
+    const each = run();
+    each.fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\nFiles: a.ts\n\n## 2. Second\n");
+    each.call("start", "r1");
+    return each;
+  }
+
+  /** A started run whose first stage changed src/a.ts and src/b.ts, of which its commit took the first alone: stage2.3 is awaited. */
+  function halfTaken() {
+    const each = started();
+    each.git.dirtyPaths.push("src/a.ts", "src/b.ts");
+    each.call("stage1.1", "DONE", "src/a.ts, src/b.ts");
+    made(each.git, ["src/a.ts"], "1111111aaaa");
+    assert.match(each.call("commit.2", "DONE").stdout, /id: stage2\.3\n/);
+    return each;
+  }
+
+  const STEPS: string[][] = [["stage1.1", "DONE"], ["stage2.2", "DONE"], ["tests.3", "DONE"], ["review.4", "FOUND", "2 1"], ["fix.5", "DONE"], ["finalize.6", "DONE"]];
+  for (const [index, [id]] of STEPS.slice(0, -1).entries()) {
+    it(`a stop naming nothing at ${id}: its id to stop, then END with no step after it, the work directory kept, the phase unmarked`, () => {
+      const { fs, call } = started();
+      for (const args of STEPS.slice(0, index)) call(...args);
+      assert.equal(call("stop", "").stdout, `STOP\n${id}\n`);
+      const states = index === 0 ? ["T1 - First: not completed", "T2 - Second: todo"] : index === 1 ? ["T1 - First: done", "T2 - Second: not completed"] : ["T1 - First: done", "T2 - Second: done"];
+      assert.equal(call(id, "STOPPED").stdout, interrupted([STOP], states));
+      assert.ok(fs.exists(`${ROOT}/${WORK}/state.json`) && fs.exists(`${ROOT}/${WORK}/plan.md`));
+      assert.doesNotMatch(fs.readText(`${ROOT}/${PHASES}`) ?? "", /\(built\)/);
+      assert.equal(fs.readText(RECORD), null);
+    });
+  }
+
+  it("a stop naming nothing at the finalizer: END, no closing commit, the phase unmarked", () => {
+    const { fs, call } = started();
+    for (const args of STEPS.slice(0, -1)) call(...args);
+    assert.equal(call("stop", "").stdout, "STOP\nfinalize.6\n");
+    assert.equal(call("finalize.6", "STOPPED").stdout, interrupted([STOP], ["T1 - First: done", "T2 - Second: done"]));
+    assert.ok(fs.exists(`${ROOT}/${WORK}/plan.md`));
+    assert.doesNotMatch(fs.readText(`${ROOT}/${PHASES}`) ?? "", /\(built\)/);
+  });
+
+  it("a stop once the closing commit is asked for stops nothing: every step is over", () => {
+    const { call } = started();
+    for (const args of STEPS) call(...args);
+    assert.equal(call("stop", "").stdout, "SAY: Nothing stopped.\n");
+    assert.match(call("commit.7", "DONE").stdout, /^END\nStages done: 2 of 2\.\n/);
+  });
+
+  it("a result that crosses the stop counts as that of a stopped agent, and a call after END prints it again", () => {
+    const { git, call } = started();
+    call("stop", "");
+    git.dirtyPaths.push("src/a.ts");
+    const end = call("stage1.1", "DONE", "src/a.ts").stdout;
+    assert.equal(end, interrupted([STOP], ["T1 - First: not completed", "T2 - Second: todo"]));
+    assert.equal(call("stage1.1", "DONE", "src/a.ts").stdout, end);
+  });
+
+  for (const [how, reason, end] of [
+    ["stopped by its name", "Stage 1 was stopped by the user.", (call: (...args: string[]) => { stdout: string }) => {
+      assert.equal(call("stop", "T1").stdout, "STOP\nstage1.1\n");
+      return call("stage1.1", "STOPPED", "src/half.ts").stdout;
+    }],
+    ["not completed after two attempts", "Stage 1 did not finish after a second try.\nNo reason was written.", (call: (...args: string[]) => { stdout: string }) => {
+      assert.match(call("stage1.1", "BLOCKED", "src/half.ts").stdout, /id: stage1\.2\n/);
+      return call("stage1.2", "BLOCKED").stdout;
+    }],
+  ] as const) {
+    it(`a stage ${how}: END at once, what its coder left handed to no commit, no outcome, the phase unmarked`, () => {
+      const { fs, git, call } = started();
+      git.dirtyPaths.push("a.ts", "src/half.ts", "src/recorded.ts");
+      hook(fs, "src/recorded.ts");
+      assert.equal(end(call), interrupted(reason.split("\n"), ["T1 - First: not completed", "T2 - Second: todo"]));
+      assert.equal(fs.exists(`${ROOT}/${OUTCOME}`), false);
+      assert.ok(fs.exists(`${ROOT}/${WORK}/state.json`));
+      assert.equal(fs.readText(`${ROOT}/${PHASES}`), "### P1 - One\n");
+    });
+  }
+
+  it("a file of a completed stage its commit did not take is handed to a commit before END, the half-done one is not", () => {
+    for (const stop of ["", "T2"]) {
+      const { git, call } = halfTaken();
+      git.dirtyPaths.push("src/half.ts");
+      call("stop", stop);
+      assert.equal(call("stage2.3", "STOPPED", "src/half.ts").stdout, `SKILL: viber:commit | id: commit.4\nsrc/b.ts ${WORK_FILES}\n`);
+      made(git, ["src/b.ts"], "2222222bbbb");
+      assert.equal(call("commit.4", "DONE").stdout, interrupted([stop === "" ? STOP : "Stage 2 was stopped by the user."], ["T1 - First: done", "T2 - Second: not completed"]));
+    }
+  });
+
+  it("that commit is asked for once: END follows it though git did not make it", () => {
+    const { call } = halfTaken();
+    call("stop", "");
+    call("stage2.3", "STOPPED");
+    const end = call("commit.4", "DONE").stdout;
+    assert.match(end, /^END\n/);
+    assert.equal(call("commit.4", "DONE").stdout, end);
+  });
+
+  it("a stop while the commit of a stage is awaited: the stage is done, its files are handed over again when git did not take them", () => {
+    const { git, call } = started();
+    git.dirtyPaths.push("src/a.ts");
+    call("stage1.1", "DONE", "src/a.ts");
+    assert.equal(call("stop", "").stdout, "STOP\ncommit.2\n");
+    assert.equal(call("commit.2", "STOPPED").stdout, `SKILL: viber:commit | id: commit.3\nsrc/a.ts ${WORK_FILES}\n`);
+    made(git, ["src/a.ts"], "1111111aaaa");
+    const end = call("commit.3", "DONE").stdout;
+    assert.equal(end, interrupted([STOP], ["T1 - First: done", "T2 - Second: todo"]));
+    assert.doesNotMatch(end, DISPATCHED);
+  });
+
+  it("a stop naming tests skips that step alone, the run goes on to its full close", () => {
+    const { fs, call } = started();
+    for (const args of STEPS.slice(0, 2)) call(...args);
+    assert.equal(call("stop", "tests").stdout, "STOP\ntests.3\n");
+    assert.match(call("tests.3", "STOPPED").stdout, /SKILL: code-review \| id: review\.4\n/);
+    assert.match(toEnd(call, call("review.4", "FOUND", "0 0").stdout), /^END\nStages done: 2 of 2\.\n/);
+    assert.match(fs.readText(`${ROOT}/${PHASES}`) ?? "", /### P1 - One \(built\)/);
+    assert.equal(fs.exists(`${ROOT}/${WORK}`), false);
   });
 });
 

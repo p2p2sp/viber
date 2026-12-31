@@ -100,13 +100,20 @@ describe("runSimple extensions", () => {
     assert.match(call("commit.6", "DONE"), /\nLeft uncommitted, project documents only the user commits: PROJECT\.PRODUCT\.md\n/);
   });
 
-  it("a step that did not finish runs no extension", () => {
+  it("a stage that did not finish runs no extension", () => {
     const { call } = run("build:\n  extensions:\n    one:\n", agent("one"));
     call("start", "r1");
     call("stage1.1", "BLOCKED");
-    const out = call("stage1.2", "BLOCKED");
-    assert.doesNotMatch(out, /DISPATCH: one/);
-    assert.match(out, /\nDISPATCH: viber:finalizer \| id: finalize\.3\n/);
+    assert.match(call("stage1.2", "BLOCKED"), /^END\nThe run is interrupted/);
+  });
+
+  it("a stop naming nothing while two extensions run: both to stop, END once each came back, no later step", () => {
+    const { fs, call, close } = run("build:\n  extensions:\n    a-one:\n    a-two:\n    last!:\n", { ...agent("a-one"), ...agent("a-two"), ...agent("last") });
+    close();
+    assert.equal(call("stop", ""), "STOP\next.a-one.4\next.a-two.5\n");
+    assert.equal(call("ext.a-two.5", "STOPPED"), "WAIT\n");
+    assert.match(call("ext.a-one.4", "STOPPED"), /^END\nThe run is interrupted and stays open\.\nThe user stopped the run\.\nT1 - Only: done\n/);
+    assert.ok(fs.exists(`${ROOT}/${OUTCOME.replace("outcome.md", "work/state.json")}`));
   });
 
   it("a stopped extension: only its out: directory is removed, none of its files is committed, the note stands under ## Notes of the outcome written before it was sent and in END", () => {

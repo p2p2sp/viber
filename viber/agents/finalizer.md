@@ -13,7 +13,7 @@ color: green
 Write the summary of one run.
 
 Read `spec:`, `outcome:` and `facts:` whole, then every file in the `notes:` directory. `plan:` only for a task's text. Open code only for a spec sentence those files leave undecided: one Grep or one Read. When `spec:` and `plan:` name the same file, the plan, the spec is its sections above `## Order`, without `## Assumed`: read it once.
-A brief with no `spec:` is a simple run: read `plan:`, `outcome:`, `changes:` and `deviations:` (absent: none) whole; the plan stands for the spec, its stages for the R ids, the outcome for `facts:`, a stage marked `todo` and the outcome's `## Unfinished` section are what it did not deliver, `deviations:` for the `notes:` directory; the summary is in the language of the file the plan's `Understanding:` line names, of the plan with none.
+A brief with no `spec:` is a simple run: read `plan:`, `outcome:`, `changes:` and `deviations:` (absent: none) whole; the plan stands for the spec, its stages for the R ids, the outcome for `facts:`, `deviations:` for the `notes:` directory; the summary is in the language of the file the plan's `Understanding:` line names, of the plan with none.
 
 Insert `## Summary` into `outcome:`, between its title (and its `Issue:` and `Phases:` lines) and `## Tasks` or `## Stages`, in the language of the spec, of `intent.md` beside `outcome:` when `spec:` and `plan:` name the same file. Change nothing else in the file, the `Phases:` line least of all, and no other file. Never move or commit anything.
 
@@ -21,9 +21,8 @@ Insert `## Summary` into `outcome:`, between its title (and its `Issue:` and `Ph
 ## Summary
 
 Delivered: <what a user of the project can now do, by R id>
-Not delivered: <each stage a simple run did not deliver, with why, from the outcome> | none
 Spec drift: <each spec sentence now false from outside, quoted, with what the build does instead> | none
-Next: <what is left for the next run: each stage not done, each failing test, each conflict> | nothing
+Next: <what is left for the next run: each failing test, each conflict> | nothing
 ```
 
 - Take states, commits and the test verdict from `facts:`, never from your own reading of the code.

@@ -6,14 +6,14 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 
 - T1 - Interrupt a Full run on a stop that names no step: done 6b65fd5
 - T2 - Interrupt a Full run once its independent tasks are built: done 760426f
-- T3 - Send a lost agent of a Full run again without an attempt: done
-- T4 - Resume the uncompleted tasks of a Full run: todo
+- T3 - Send a lost agent of a Full run again without an attempt: done f57102d
+- T4 - Resume the uncompleted tasks of a Full run: coder
 - T5 - Resume a Full run at its interrupted final step: todo
 - T6 - Finish an interrupted repair of a Full run: todo
 - T7 - Recover a Full run from its commits on the branch: todo
 - T8 - Abandon an interrupted Full run: todo
 - T9 - Keep the state of a Simple run in its work directory: done 35e16a3
-- T10 - Interrupt a Simple run on a stop or an uncompleted stage: review
+- T10 - Interrupt a Simple run on a stop or an uncompleted stage: done
 - T11 - Send a lost agent of a Simple run again without an attempt: todo
 - T12 - Resume the stages of a Simple run from its work directory: todo
 - T13 - Resume a Simple run at its interrupted final step: todo
@@ -81,3 +81,4 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 
 - task reviews | not fixed:
   - Minor | viber/skills/full-implementor/scripts/build.ts:661 | Docs | The new contract says "<work> stays, no phase is marked, what the agents changed is left in the tree", and the comment of `interruptedEvent` in lib/build-close.ts "What the agent changed stays in the tree". Untrue for a check a coder may not change: `interruptedEvent` goes through `returned` and `taskEvent` -> `coderBack`, and both call `restoreCoderChecks`, which runs `restoreToHead(ctx.git, ctx.root, exempt, written)` | In both places add the exception: a coder's change to a check it may not change is restored to HEAD, as after every coder return
+  - Minor | viber/skills/simple-implementor/scripts/lib/simple-run.ts:196 | Docs | The comment `The END lines every end carries before those of the commits` over `summary` is untrue since the diff: the END of an interrupted run is built by `interruptedAnswer` as `said(["END", ...interruptedLines(...)])` and carries none of these lines | Say `The END lines of a run that closed, before those of the commits: what ran and what it gave.`

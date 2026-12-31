@@ -72,7 +72,7 @@
         "viber/skills/full-implementor/scripts/lib/build-run.ts",
         "viber/skills/full-implementor/CLAUDE.md"
       ],
-      "sha": null,
+      "sha": "f57102dc2932f98bc4ddaff3dfe7ef58658a4393",
       "fix": null,
       "previous": null,
       "report": "review/T3-2.md",
@@ -89,12 +89,12 @@
       "ended": "2026-12-31T21:28:21.218Z"
     },
     "4": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T4.coder.1",
       "after": [
         1,
         2,
@@ -106,7 +106,8 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [],
+      "started": "2026-12-31T21:28:21.554Z"
     },
     "5": {
       "state": "todo",
@@ -227,12 +228,12 @@
       "ended": "2026-12-31T21:11:03.146Z"
     },
     "10": {
-      "state": "review",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 2,
-      "open": "T10.review.2",
+      "open": null,
       "after": [
         1,
         2,
@@ -253,7 +254,8 @@
         "- decision | the END of an interrupted run | only the lines of `interruptedLines`: no deviations, commit lines, `Left uncommitted` or time table, as in Full; the state keeps them for the close of the resumed run",
         "- review | sent | a ## Contracts section"
       ],
-      "started": "2026-12-31T21:23:05.284Z"
+      "started": "2026-12-31T21:23:05.284Z",
+      "ended": "2026-12-31T21:29:25.159Z"
     },
     "11": {
       "state": "todo",
@@ -481,7 +483,8 @@
   "before": [],
   "started": "2026-12-31T21:00:51.993Z",
   "minor": [
-    "- Minor | viber/skills/full-implementor/scripts/build.ts:661 | Docs | The new contract says \"<work> stays, no phase is marked, what the agents changed is left in the tree\", and the comment of `interruptedEvent` in lib/build-close.ts \"What the agent changed stays in the tree\". Untrue for a check a coder may not change: `interruptedEvent` goes through `returned` and `taskEvent` -> `coderBack`, and both call `restoreCoderChecks`, which runs `restoreToHead(ctx.git, ctx.root, exempt, written)` | In both places add the exception: a coder's change to a check it may not change is restored to HEAD, as after every coder return"
+    "- Minor | viber/skills/full-implementor/scripts/build.ts:661 | Docs | The new contract says \"<work> stays, no phase is marked, what the agents changed is left in the tree\", and the comment of `interruptedEvent` in lib/build-close.ts \"What the agent changed stays in the tree\". Untrue for a check a coder may not change: `interruptedEvent` goes through `returned` and `taskEvent` -> `coderBack`, and both call `restoreCoderChecks`, which runs `restoreToHead(ctx.git, ctx.root, exempt, written)` | In both places add the exception: a coder's change to a check it may not change is restored to HEAD, as after every coder return",
+    "- Minor | viber/skills/simple-implementor/scripts/lib/simple-run.ts:196 | Docs | The comment `The END lines every end carries before those of the commits` over `summary` is untrue since the diff: the END of an interrupted run is built by `interruptedAnswer` as `said([\"END\", ...interruptedLines(...)])` and carries none of these lines | Say `The END lines of a run that closed, before those of the commits: what ran and what it gave.`"
   ],
   "findings": [
     {

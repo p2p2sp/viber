@@ -8,6 +8,8 @@ import { CHECKS_DIR, isGuarded, keptSentences, outdatedNotes, outdatedSentences,
 import { withFindings } from "../../../../scripts/lib/findings-register.ts";
 import { blocksOf, headingsOf, MOCKUP, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { aside, givePrompts, printed, refuse, said, type Result } from "../../../../scripts/lib/build-call.ts";
+import { interruptedLines } from "../../../../scripts/lib/run-interruption.ts";
+import { stopsRun } from "../../../../scripts/lib/stop.ts";
 import { isIssueLink } from "../../../../scripts/lib/issue-link.ts";
 import { closeRecord, isAbsolutePath, isSafeId, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { applyTidy, changeDir, planTidy, tidyLines } from "../../../../scripts/lib/spec-years.ts";
@@ -383,7 +385,7 @@ function extensionEvent(ctx: Ctx, id: string, word: string, value: string): void
   extensions(ctx);
 }
 
-/** The place after the extensions, or after the commit of a stage that did not finish: the outcome is written, unless an extension had it written, and the finalizer sent to sum it up. */
+/** The place after the extensions, or, in a state of an earlier version, after a stage that did not finish: the outcome is written, unless an extension had it written, and the finalizer sent to sum it up. */
 function finalize(ctx: Ctx): void {
   const { state } = ctx;
   // No writer ran on a run that did not finish: the change list is made here.
@@ -693,7 +695,7 @@ const LEFT_RESULTS = ["not fixed, left by the coder", "not fixed, disputed by th
 /** The outcome's line over the findings of one result, as the Full flow words it. */
 const reviewLine = (result: string): string => `- code review | ${result}:`;
 
-const SUBJECT = { tests: TESTS_COMMIT, fix: "The fix of the findings is", commit: "The writers' files are" };
+const SUBJECT = { tests: TESTS_COMMIT, fix: "The fix of the findings is", commit: "The writers' files are", settled: "The files the completed steps left are" };
 
 /**
  * Writes the state for the next call; false when it could not be written. It lies in one place at a time: in the work
@@ -726,7 +728,7 @@ function sendCommit(ctx: Ctx, paths: string[]): void {
 const askCommit = (ctx: Ctx): void => void ctx.out.push({ kind: "skill", agent: "viber:commit", id: ctx.state.open, model: "", lines: [(ctx.state.commit ?? []).join(" ")] });
 
 /**
- * A coder step returned `DONE`, or did not finish: the commit of the run's paths left in the tree, none of `before`:
+ * A coder step is over, a stage by its `DONE` alone: the commit of the run's paths left in the tree, none of `before`:
  * those the hook recorded, a FILES: line named or the plan names, never a check git could not restore, and with them the
  * run's state and plan. No such path: the next step at once.
  */
@@ -740,15 +742,14 @@ function commitStep(ctx: Ctx): void {
 /**
  * Moves the finished changes to the directory of their year (spec-years.ts) and returns the commit's paths with them:
  * docs/<specifications> as one path, since the commit skill copies the list word for word, so nothing is moved while a
- * file below it differs from HEAD that `written`, the paths of this commit, does not name, as the work directory of a run
- * with a stage that did not finish does. The next build moves them then.
+ * file below it differs from HEAD that `written`, the paths of this commit, does not name. The next build moves them then.
  */
 function tidy(ctx: Ctx, written: string[], dirty: string[]): string[] {
   const { state } = ctx;
   const specs = specsOf(ctx);
   const top = `docs/${specs}`;
   if (state.tidy === undefined) {
-    if (state.failed !== undefined || !listable(top) || dirty.some((path) => path.startsWith(`${top}/`) && !written.includes(path))) return written;
+    if (!listable(top) || dirty.some((path) => path.startsWith(`${top}/`) && !written.includes(path))) return written;
     const plan = planTidy(ctx.root, specs, phaseDirOfRun(ctx), ctx.files(), ctx);
     if (plan.moves.length === 0) return written;
     state.tidy = { ...plan, files: plan.files.filter((path) => path.startsWith(`${top}/`) || listable(path)) };
@@ -770,7 +771,7 @@ function commitWriters(ctx: Ctx): void {
   const extended = ctx.state.written.filter((path) => dirty.includes(path) && !isProjectDoc(path));
   const settled = (ctx.state.checks?.accepted ?? []).filter((path) => dirty.includes(path));
   // Gone from disk once the state is saved, so before the block is printed.
-  const removed = ctx.state.failed === undefined ? workFiles(ctx).filter((path) => ctx.git.sizeAtHead(ctx.root, path) !== null) : [];
+  const removed = workFiles(ctx).filter((path) => ctx.git.sizeAtHead(ctx.root, path) !== null);
   const written = [...new Set([...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...settled, ...extended, ...outcome, ...removed])].filter(listable);
   const paths = tidy(ctx, written, dirty);
   ctx.state.step = "commit";
@@ -778,7 +779,7 @@ function commitWriters(ctx: Ctx): void {
   else sendCommit(ctx, paths);
 }
 
-/** The commit skill's return, whatever it says: the commit is made when HEAD moved. Then the step after the one it closes, or the end. A closing commit that did not take the removal of the work directory is asked for once more. */
+/** The commit skill's return, whatever it says: the commit is made when HEAD moved. Then the step after the one it closes, the end, or the END of an interrupted run. A closing commit that did not take the removal of the work directory is asked for once more. */
 function commitEvent(ctx: Ctx): void {
   const { state } = ctx;
   const closing = state.step === "commit";
@@ -786,32 +787,40 @@ function commitEvent(ctx: Ctx): void {
     state.tries = 1;
     return askCommit(ctx);
   }
-  const subject = closing ? SUBJECT.commit : state.failed !== undefined ? "The step that did not finish is" : state.step === "stage" ? `Stage ${ctx.stages[state.stage].num} is` : SUBJECT[state.step as keyof typeof SUBJECT];
+  const subject = closing ? SUBJECT.commit : state.settled === true ? SUBJECT.settled : state.failed !== undefined ? "The step that did not finish is" : state.step === "stage" ? `Stage ${ctx.stages[state.stage].num} is` : SUBJECT[state.step as keyof typeof SUBJECT];
   state.committed.push(commitLine(subject, state.head ?? "", ctx.git.head(ctx.root)));
+  const left = treeDirty(ctx).filter((path) => state.commit?.includes(path));
   delete state.commit;
-  if (closing) finish(ctx);
+  if (closing) return finish(ctx);
+  state.untaken = left;
+  if (state.settled === true) state.open = "";
   else advance(ctx);
 }
 
-/** A coder step is closed, its commit returned or not needed: the next stage, the final test run, the review, or after the fix the writers; after a stage that did not finish, the outcome. */
+/** A coder step is closed, its commit returned or not needed: the next stage, the final test run, the review, or after the fix the writers; on an interrupted run none is sent. */
 function advance(ctx: Ctx): void {
   const { state } = ctx;
-  // The stage is closed, done or not: its time ends with its commit.
   const timed = state.step === "stage" ? state.times?.[state.stage] : undefined;
   if (timed !== undefined) timed.ended ??= ctx.now().toISOString();
-  if (state.failed !== undefined) return finalize(ctx);
+  if (state.failed === undefined) closeCoderStep(ctx);
+  if (state.interrupted !== undefined) state.open = "";
+  else if (state.failed !== undefined) finalize(ctx);
+  else if (state.step === "writers") writers(ctx);
+  else send(ctx);
+}
+
+/** Records the coder step as done and moves the run to the one after it. */
+function closeCoderStep({ state, stages }: Ctx): void {
   if (state.step === "fix") {
     state.fixed = !(state.stops ?? []).includes(FIX_STOP) && state.fixFailed === undefined;
-    return writers(ctx);
-  }
-  if (state.step === "tests") {
+    state.step = "writers";
+  } else if (state.step === "tests") {
     state.tested = !(state.stops ?? []).includes(TESTS_STOP) && state.testsFailed === undefined;
     state.step = "review";
   } else {
     state.stage += 1;
-    if (state.stage === ctx.stages.length) state.step = "tests";
+    if (state.stage === stages.length) state.step = "tests";
   }
-  send(ctx);
 }
 
 /** The findings of the review the fix is about, as list items: the `important` ones kept on its return. */
@@ -848,30 +857,63 @@ function closeFix(ctx: Ctx, report: string | null): void {
 }
 
 /**
- * A coder step returned no `DONE` twice in a row: no user is asked, and what it left in the tree is committed. A stage
- * ends the run: its lines head END and the outcome, the steps after it are not run, and END names the intent run that
- * goes on from the outcome. After the final test run or the fix the next step follows, its lines a `test` problem.
+ * A coder step returned no `DONE` twice in a row: no user is asked. A stage interrupts the run. What the final test run or
+ * the fix left in the tree is committed and the next step follows, its lines a `test` problem.
  */
 function fail(ctx: Ctx, word: string): void {
   const { state } = ctx;
   const reason = lines(ctx.fs.readText(blockedFile(ctx)));
   const why = reason.length === 0 ? ["No reason was written."] : reason;
-  if (state.step === "stage") state.failed = [`Stage ${ctx.stages[state.stage].num} did not finish after a second try.`, ...why];
-  else if (state.step === "tests") state.testsFailed = [TESTS_FAILED, ...why];
+  // The next step has tries of its own.
+  state.tries = 0;
+  if (state.step === "stage") return interrupt(state, [`Stage ${ctx.stages[state.stage].num} did not finish after a second try.`, ...why]);
+  if (state.step === "tests") state.testsFailed = [TESTS_FAILED, ...why];
   else {
     state.fixFailed = ["The fix of the findings did not finish after a second try.", ...why];
     leaveFindings(ctx, `not fixed, the coder returned ${word}`);
   }
-  // The next step has tries of its own.
-  state.tries = 0;
   commitStep(ctx);
 }
 
-/** A stage coder the user stopped: no second try, the close of a stage that did not finish, its reason the stop. */
-function stopped(ctx: Ctx): void {
+/** Interrupts the run at a stage whose coder came back: what that left in the tree is handed to no commit. */
+function interrupt(state: State, reason: string[]): void {
+  state.interrupted = reason;
+  state.open = "";
+}
+
+/** The return of an agent of an interrupted run, whatever its word: it was stopped, and a result that came in meanwhile would call for a commit or another agent. The run stays at its step, what the agent changed in the tree. */
+function interruptedEvent(ctx: Ctx, id: string, value: string): void {
   const { state } = ctx;
-  state.failed = [`Stage ${ctx.stages[state.stage].num} was stopped by the user.`, "Stopped by the user."];
-  commitStep(ctx);
+  if (state.step === "stage" || state.step === "tests" || state.step === "fix") takeCoder(ctx, id, value);
+  state.waiting = state.waiting.filter((each) => each !== id);
+  state.open = "";
+}
+
+/** The ids awaited. */
+const awaitedIds = (state: State): string[] => [state.open, ...state.waiting].filter((id) => id !== "");
+
+/** Asks, once an interruption, for the commit of what the commits of the completed steps did not take. Commits go per file: a change the interrupted coder made in one rides along. */
+function settle(ctx: Ctx): void {
+  const { state } = ctx;
+  const dirty = treeDirty(ctx);
+  const left = (state.untaken ?? []).filter((path) => dirty.includes(path));
+  if (state.settled === true || left.length === 0) return;
+  state.settled = true;
+  sendCommit(ctx, [...left, ...workFiles(ctx)]);
+}
+
+/** The answer to a call on an interrupted run: the agents to stop, `WAIT` until each came back, the commit of settle, then END. The run stays open: no step follows, its work directory and its phase are left as they are. */
+function interruptedAnswer(ctx: Ctx, reason: string[], stopping: boolean): Result {
+  const { root, dir, state, fs } = ctx;
+  const open = awaitedIds(state);
+  if (open.length === 0) settle(ctx);
+  if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${stateFileOf(root, dir, fs.readText)}`);
+  if (ctx.out.length > 0) return printed(ctx.out, []);
+  if (open.length > 0) return said(stopping ? ["STOP", ...open] : ["WAIT"]);
+  if (state.record !== undefined) closeRecord(fs, root, state.record);
+  const stateOf = (index: number): string => (index < state.stage ? "done" : state.times?.[index] === undefined ? "todo" : "not completed");
+  const states = ctx.stages.map((stage, index) => `T${stage.num} - ${stage.goal}: ${stateOf(index)}`);
+  return said(["END", ...interruptedLines({ flow: "simple", plan: `${phaseDirOfRun(ctx)}/work/plan.md`, reason, states })]);
 }
 
 /** The final test run or the fix the user stopped: no second try, a note for END and the outcome, then what it left in the tree is committed and the next step follows; the run is not unfinished. */
@@ -896,10 +938,22 @@ function closeAgain(ctx: Ctx): void {
   else askCommit(ctx);
 }
 
+/** What every return of a coder leaves, whatever its word: its changes to checks are gone before a commit, a second try or the next step, and its report is read, the outdated checks of any coder, the judged failures of the final test run and the fix. Returns the report. */
+function takeCoder(ctx: Ctx, id: string, value: string): string | null {
+  const { state } = ctx;
+  addChanged(ctx, restoreCoderChecks(ctx, value));
+  const report = ctx.fs.readText(reportFile(ctx, id));
+  const outdated = applyOutdated(state.outdated ?? [], report);
+  if (outdated.length > 0) state.outdated = outdated;
+  if (state.step === "tests" || state.step === "fix") state.judged = applyReport(listsOf(state), report).judged;
+  return report;
+}
+
 /** The awaited return: its word moves the run on. */
 function event(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
   if (state.commit !== undefined) return commitEvent(ctx);
+  if (state.interrupted !== undefined) return interruptedEvent(ctx, id, value);
   if (state.step === "writers") return writersEvent(ctx, id, word, value);
   if (state.step === "checks") return checksEvent(ctx, word, value);
   if (state.step === "extensions") return extensionEvent(ctx, id, word, value);
@@ -925,14 +979,8 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
     writers(ctx);
     return;
   }
-  // Every coder return, whatever its word: its changes to checks are gone before the commit, a second try or the next step.
-  addChanged(ctx, restoreCoderChecks(ctx, value));
-  // The report is read on every return of its dispatch, whatever the word: the outdated checks of any coder, the judged failures of the final test run and the fix.
-  const report = ctx.fs.readText(reportFile(ctx, id));
-  const outdated = applyOutdated(state.outdated ?? [], report);
-  if (outdated.length > 0) state.outdated = outdated;
-  if (state.step === "tests" || state.step === "fix") state.judged = applyReport(listsOf(state), report).judged;
-  if (word === "STOPPED" && state.step === "stage") return stopped(ctx);
+  const report = takeCoder(ctx, id, value);
+  if (word === "STOPPED" && state.step === "stage") return interrupt(state, [`Stage ${ctx.stages[state.stage].num} was stopped by the user.`]);
   if (word === "STOPPED") return stoppedAndGoOn(ctx);
   if (word !== "DONE") {
     // `BLOCKED` and a lost return alike: the same block once more, whose coder reads the first one's reason.
@@ -1060,16 +1108,20 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   const rules = rulesOn(yaml);
   const extended = extensionSteps(yaml).steps.length > 0;
   const before = starting ? [] : listOf(state, stages, rules, settlesChecks(ctx), extended);
-  const answer = aside(argv.slice(2), [state.open, ...state.waiting].filter((id) => id !== ""), before);
+  // Once the closing commit is asked for every step is over: there is nothing left to interrupt.
+  const stopping = argv[2] === "stop" && stopsRun(argv[3]) && state.step !== "commit" && state.step !== "end";
+  if (stopping) state.interrupted ??= ["The user stopped the run."];
+  const answer = stopping ? null : aside(argv.slice(2), awaitedIds(state), before);
   if (answer !== null) return answer;
   if (ctx.work === null && state.step !== "commit" && state.step !== "end") moveToWork(ctx);
   if (starting) send(ctx);
-  else {
+  else if (!stopping) {
     const id = argv[2].trim();
     if (state.step === "writers" || state.step === "extensions" ? state.waiting.includes(id) : state.step !== "end" && id === state.open) event(ctx, id, argv[3].trim().toUpperCase(), argv[4] ?? "");
     else if (state.step === "commit" && id.startsWith("finalize.")) closeAgain(ctx);
   }
 
+  if (state.interrupted !== undefined) return interruptedAnswer(ctx, state.interrupted, stopping);
   givePrompts(ctx.out, `${dir}/prompts`, root, fs);
   if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${stateFileOf(root, dir, fs.readText)}`);
   if (state.step === "end") return said(["END", ...state.end]);

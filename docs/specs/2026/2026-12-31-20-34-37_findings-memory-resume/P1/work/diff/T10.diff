@@ -1,0 +1,1160 @@
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-extensions.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-extensions.test.ts
+index 458bd05a..46c95b33 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-extensions.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-extensions.test.ts
+@@ -100,13 +100,20 @@ describe("runSimple extensions", () => {
+     assert.match(call("commit.6", "DONE"), /\nLeft uncommitted, project documents only the user commits: PROJECT\.PRODUCT\.md\n/);
+   });
+ 
+-  it("a step that did not finish runs no extension", () => {
++  it("a stage that did not finish runs no extension", () => {
+     const { call } = run("build:\n  extensions:\n    one:\n", agent("one"));
+     call("start", "r1");
+     call("stage1.1", "BLOCKED");
+-    const out = call("stage1.2", "BLOCKED");
+-    assert.doesNotMatch(out, /DISPATCH: one/);
+-    assert.match(out, /\nDISPATCH: viber:finalizer \| id: finalize\.3\n/);
++    assert.match(call("stage1.2", "BLOCKED"), /^END\nThe run is interrupted/);
++  });
++
++  it("a stop naming nothing while two extensions run: both to stop, END once each came back, no later step", () => {
++    const { fs, call, close } = run("build:\n  extensions:\n    a-one:\n    a-two:\n    last!:\n", { ...agent("a-one"), ...agent("a-two"), ...agent("last") });
++    close();
++    assert.equal(call("stop", ""), "STOP\next.a-one.4\next.a-two.5\n");
++    assert.equal(call("ext.a-two.5", "STOPPED"), "WAIT\n");
++    assert.match(call("ext.a-one.4", "STOPPED"), /^END\nThe run is interrupted and stays open\.\nThe user stopped the run\.\nT1 - Only: done\n/);
++    assert.ok(fs.exists(`${ROOT}/${OUTCOME.replace("outcome.md", "work/state.json")}`));
+   });
+ 
+   it("a stopped extension: only its out: directory is removed, none of its files is committed, the note stands under ## Notes of the outcome written before it was sent and in END", () => {
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+index c02e12bf..ba449a9e 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+@@ -1,6 +1,6 @@
+ /*
+  * runSimple: the order of the steps, the single retry of a lost or blocked
+- * coder, the close of a run whose step did not finish, stale ids, the changed
++ * coder, the interruption of a run, stale ids, the changed
+  * file, the deviations, the review's numbers, the commit after each coder step,
+  * the restore of the checks a coder changed, the checks a coder reports as outdated
+  * what END names as left uncommitted, and the work directory the run keeps its state in.
+@@ -56,6 +56,10 @@ function hook(fs: FakeFs, ...paths: string[]): void {
+   fs.writeText(RECORD, `${fs.readText(RECORD) ?? ""}${paths.map((path) => `${ROOT}/${path}\n`).join("")}`);
+ }
+ 
++/** The printout of an interrupted run's END. */
++const interrupted = (reason: string[], states: string[]): string =>
++  ["END", "The run is interrupted and stays open.", ...reason, ...states, "To resume the run:", `/viber:simple-implementor "${WORK}/plan.md"`, "To abandon the run:", `/viber:simple-implementor abandon "${WORK}/plan.md"`, ""].join("\n");
++
+ const YAML = "branching:\n  types:\n    feature:\n      base: main\n      name: feature/{issue}-{slug}\n      target: main\n";
+ const SENTENCE = (branch: string) => `The branch ${branch} is ready for a pull request. Run:`;
+ 
+@@ -156,10 +160,9 @@ describe("runSimple, the pull request hint at the end", () => {
+     assert.deepEqual(end.slice(-2), ["Phase P1/P2 is built. Left to build: P2/P2 - Two. Run:", `/viber:intent ${OUTCOME}`]);
+   });
+ 
+-  it("a failed step: no hint, the intent command last", () => {
++  it("a failed stage: no hint, no intent command", () => {
+     const end = ending({ failed: true });
+-    assert.ok(!end.some((line) => line.includes("pr-create")));
+-    assert.equal(end.at(-1), `/viber:intent ${OUTCOME}`);
++    assert.ok(!end.some((line) => line.includes("pr-create") || line.includes("/viber:intent")));
+   });
+ 
+   it("no branching group, a detached HEAD, a branch of no type: no line of the hint", () => {
+@@ -327,7 +330,7 @@ describe("runSimple, the lists of the final test run", () => {
+     assert.deepEqual(end.filter((line) => SENTENCES.includes(line)), SENTENCES);
+   });
+ 
+-  it("a run closed at an earlier stage: no sentence, no note", () => {
++  it("a run interrupted at an earlier stage: no sentence, no note", () => {
+     const { end, outcome } = one((call, fs) => {
+       report(fs, "stage1.1", REPORT_A);
+       fs.writeText(`${DIR}/blocked/stage1.md`, "No way.\n");
+@@ -582,9 +585,8 @@ describe("runSimple", () => {
+     assert.doesNotMatch(out, /fix\.\d/);
+   });
+ 
+-  // Changed on purpose: a step that did not finish stops no run: its outcome is written and committed, END names the intent run that goes on.
+-  it("each stage is timed from its first coder to its close, a second try and its commit counted in, a stage never sent has no time", () => {
+-    const fs = fakeFs({ [PLAN]: "## 1. First\n\n## 2. Second\n\n## 3. Third\n" });
++  it("each stage is timed from its first coder to its close, a second try and its commit counted in", () => {
++    const fs = fakeFs({ [PLAN]: "## 1. First\n\n## 2. Second\n" });
+     const git = fakeGit([]);
+     let seconds = 0;
+     const call = (after: number, ...args: string[]) => {
+@@ -596,80 +598,39 @@ describe("runSimple", () => {
+     assert.equal(call(60, "stage1.1", "DONE", "src/a.ts"), `SKILL: viber:commit | id: commit.2\nsrc/a.ts ${state(fs).phaseDir}/work/state.json ${state(fs).phaseDir}/work/plan.md\n`);
+     made(git, ["src/a.ts"], "1111111aaaa");
+     call(5, "commit.2", "DONE");
+-    call(30, "stage2.3", "LOST");
+-    const end = toEnd((...args) => ({ stdout: call(0, ...args) }), call(40, "stage2.4", "LOST")).split("\n");
++    call(30, "stage2.3", "BLOCKED");
++    call(40, "stage2.4", "DONE");
+     assert.deepEqual(state(fs).times, [
+       { started: "2026-01-01T00:00:00.000Z", ended: "2026-01-01T00:01:05.000Z" },
+       { started: "2026-01-01T00:01:05.000Z", ended: "2026-01-01T00:02:15.000Z" },
+     ]);
+-    // The outcome's directory is named by the local time of the clock: the command is read by its opening alone.
+-    assert.deepEqual(end.slice(-9, -2), ["| Stage | Time |", "| --- | --- |", "| 1. First | 1 min 5 s |", "| 2. Second | 1 min 10 s |", "| 3. Third | - |", "| Total time | 2 min 15 s |", "The build did not finish. To go on from its outcome, run:"]);
+-    assert.match(end.at(-2) ?? "", /^\/viber:intent docs\/specs\/.*_first\/P1\/outcome\.md$/);
++    call(0, "tests.5", "DONE");
++    const end = toEnd((...args) => ({ stdout: call(0, ...args) }), call(0, "review.6", "FOUND", "0 0")).split("\n");
++    assert.deepEqual(end.slice(-6, -1), ["| Stage | Time |", "| --- | --- |", "| 1. First | 1 min 5 s |", "| 2. Second | 1 min 10 s |", "| Total time | 2 min 15 s |"]);
+   });
+ 
+-  it("LOST: the same block once more under a new id; a second one writes the outcome and ends on the intent command", () => {
++  // Changed on purpose: a stage not completed interrupts the run, which writes no outcome.
++  it("LOST: the same block once more under a new id; a second one interrupts the run with the reason of the blocked file", () => {
+     const { fs, call } = run();
+     call("start", "r1");
+     // Changed on purpose: a stage's block ends on its report file, for the outdated checks.
+     assert.match(call("stage1.1", "LOST").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\nprompts: .*\nstage: .*\/stages\/stage1\.md\n.*\nblocked: .*\/blocked\/stage1\.md\ndeviations: .*\nreport: .*\/report\/stage1\.2\.md\n$/);
+     fs.writeText(`${DIR}/blocked/stage1.md`, "The API is missing.\n\nNo way around it.\n");
+-    const out = call("stage1.2", "LOST").stdout;
+-    assert.match(out, /DISPATCH: viber:finalizer \| id: finalize\.3\n/);
+-    assert.equal(
+-      fs.readText(`${ROOT}/${OUTCOME}`),
+-      // Changed on purpose: the outcome lies in the phase directory P1 of its change and is named by both.
+-      "# Outcome: 2026-11-28-15-04-05_first/P1\n\n## Stages\n\n- T1 - First: todo\n- T2 - Second: todo\n\n## Unfinished\n\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\n",
+-    );
+-    assert.equal(
+-      toEnd(call, out),
+-      // Changed on purpose: END opens with the build time.
+-      `END\nStage 1 did not finish after a second try.\nThe API is missing.\nNo way around it.\nStages done: 0 of 2.\nThe writers' files are not committed.\n${stageTimes("1. First | 0 s", "2. Second | -").join("\n")}\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
+-    );
++    assert.equal(call("stage1.2", "LOST").stdout, interrupted(["Stage 1 did not finish after a second try.", "The API is missing.", "No way around it."], ["T1 - First: not completed", "T2 - Second: todo"]));
++    assert.equal(fs.exists(`${ROOT}/${OUTCOME}`), false);
+   });
+ 
+   // Changed on purpose: no user decides in a build, so a blocked coder is sent once more and settles its reason itself.
+-  it("BLOCKED: a second try like a lost return, then the outcome", () => {
++  it("BLOCKED: a second try like a lost return, then the interruption", () => {
+     const { fs, call } = run();
+     call("start", "r1");
+     fs.writeText(`${DIR}/blocked/stage1.md`, "The plan forbids the reference the fake needs.\n");
+     assert.match(call("stage1.1", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: stage1\.2\n/);
+-    assert.match(call("stage1.2", "BLOCKED").stdout, /DISPATCH: viber:finalizer \| id: finalize\.3\n/);
+-    assert.deepEqual(state(fs).failed, ["Stage 1 did not finish after a second try.", "The plan forbids the reference the fake needs."]);
++    assert.match(call("stage1.2", "BLOCKED").stdout, /^END\n/);
++    assert.deepEqual(state(fs).interrupted, ["Stage 1 did not finish after a second try.", "The plan forbids the reference the fake needs."]);
+     assert.equal(call("resume").exit, 2);
+   });
+ 
+-  // Changed on purpose: a stopped stage coder gets no second try, as a second BLOCKED closes the run.
+-  it("STOPPED: no second coder, what the step left is committed, then the finalizer and the end on the intent command", () => {
+-    const { fs, git, call } = run();
+-    call("start", "r1");
+-    git.dirtyPaths.push("src/a.ts");
+-    call("stage1.1", "DONE", "src/a.ts");
+-    made(git, ["src/a.ts"], "1111111aaaa");
+-    call("commit.2", "DONE");
+-    git.dirtyPaths.push("src/b.ts");
+-    hook(fs, "src/b.ts");
+-    const out = call("stage2.3", "STOPPED").stdout;
+-    assert.equal(out, `SKILL: viber:commit | id: commit.4\nsrc/b.ts ${WORK_FILES}\n`);
+-    made(git, ["src/b.ts"], "2222222bbbb");
+-    const next = call("commit.4", "DONE").stdout;
+-    assert.match(next, /DISPATCH: viber:finalizer \| id: finalize\.5\n/);
+-    assert.doesNotMatch(next, /simple-coder|memory-writer|rules-writer|code-review/);
+-    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 2 was stopped by the user\.\nStopped by the user\.\n$/);
+-    assert.doesNotMatch(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\(built\)/);
+-    const end = toEnd(call, next);
+-    assert.match(end, /^END\n/);
+-    assert.deepEqual(end.split("\n").slice(-3, -1), ["The build did not finish. To go on from its outcome, run:", `/viber:intent ${OUTCOME}`]);
+-  });
+-
+-  it("STOPPED with nothing left in the tree: the finalizer at once, no phase marked built", () => {
+-    const { fs, call } = run();
+-    fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\n");
+-    call("start", "r1");
+-    assert.match(call("stage1.1", "STOPPED").stdout, /DISPATCH: viber:finalizer \| id: finalize\.2\n/);
+-    assert.doesNotMatch(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /\(built\)/);
+-    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 was stopped by the user\./);
+-  });
+-
+   // Changed on purpose: a stopped final test run or fix is noted and the next step follows, the run closing in full.
+   it("tests STOPPED: no second try, what it left is committed, the review follows, the note stands under ## Notes, no test sentence, the run closes in full", () => {
+     const { fs, git, call } = run();
+@@ -742,8 +703,10 @@ describe("runSimple", () => {
+     const { fs, call } = run();
+     call("start", "r1");
+     fs.writeText(`${DIR}/deviations.md`, "project files unchanged | added a reference to X.Contracts\n\n");
+-    call("stage1.1", "BLOCKED");
+-    assert.match(toEnd(call, call("stage1.2", "BLOCKED").stdout), /\nStages done: 0 of 2\.\nSettled by the build, off the plan:\n {2}project files unchanged \| added a reference to X\.Contracts\nThe writers/);
++    call("stage1.1", "DONE");
++    call("stage2.2", "DONE");
++    call("tests.3", "DONE");
++    assert.match(toEnd(call, call("review.4", "FOUND", "0 0").stdout), /\nStages done: 2 of 2\.\nSettled by the build, off the plan:\n {2}project files unchanged \| added a reference to X\.Contracts\nThe final/);
+   });
+ 
+   it("a return of an id not awaited changes nothing", () => {
+@@ -854,26 +817,6 @@ describe("runSimple", () => {
+     );
+   });
+ 
+-  // Changed on purpose: what a step that did not finish left in the tree is committed too, then the outcome.
+-  it("a step that did not finish: what it left is committed, then the outcome, END ends on the intent command", () => {
+-    const { git, call } = run();
+-    call("start", "r1");
+-    git.dirtyPaths.push("src/a.ts");
+-    call("stage1.1", "DONE", "src/a.ts");
+-    made(git, ["src/a.ts"], "1111111aaaa");
+-    call("commit.2", "DONE");
+-    git.dirtyPaths.push("src/b.ts", "stray.log");
+-    assert.match(call("stage2.3", "BLOCKED", "src/b.ts").stdout, /DISPATCH: viber:simple-coder \| id: stage2\.4\n/);
+-    // Changed on purpose: a file no agent of the run wrote stays out of the commit of a step that did not finish too.
+-    assert.equal(call("stage2.4", "BLOCKED").stdout, `SKILL: viber:commit | id: commit.5\nsrc/b.ts ${WORK_FILES}\n`);
+-    made(git, ["src/b.ts"], "2222222bbbb");
+-    assert.equal(
+-      toEnd(call, call("commit.5", "DONE").stdout),
+-      // Changed on purpose: END opens with the build time.
+-      `END\nStage 2 did not finish after a second try.\nNo reason was written.\nStages done: 1 of 2.\nStage 1 is committed: 1111111.\nThe step that did not finish is committed: 2222222.\nThe writers' files are not committed.\nLeft uncommitted, written by no agent of this run: stray.log\n${stageTimes("1. First | 0 s", "2. Second | 0 s").join("\n")}\nThe build did not finish. To go on from its outcome, run:\n/viber:intent ${OUTCOME}\n`,
+-    );
+-  });
+-
+   // Changed on purpose: the plan's `## Phases` go to the change's phases.md on start, the outcome names it by a `Phases:` line and the mark goes there.
+   it("the outcome: title, the plan's issue, the Phases line, the stages; phases.md written on start from the plan's Phases, a full close marks the phase built there and ends on the intent command", () => {
+     const { fs, call } = run();
+@@ -1060,17 +1003,6 @@ describe("runSimple", () => {
+     assert.equal(refusal(`Understanding: ${file}`, { [file]: "u", [`${CHANGE}/P1/work/state.json`]: "{}" }), `the run is still open: ${CHANGE}/P1/outcome.md\n`);
+   });
+ 
+-  it("a run whose step did not finish marks no phase and ends on the intent command", () => {
+-    const failed = run();
+-    failed.fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n### P2 - Two\n\n## 1. First\n");
+-    failed.call("start", "r1");
+-    failed.call("stage1.1", "BLOCKED");
+-    const end = toEnd(failed.call, failed.call("stage1.2", "BLOCKED").stdout);
+-    assert.match(failed.fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished\n\nStage 1 did not finish after a second try\.\nNo reason was written\.\n$/);
+-    assert.equal(failed.fs.readText(`${ROOT}/${PHASES}`), "### P1 - One\n\n### P2 - Two\n");
+-    assert.deepEqual(end.split("\n").slice(-3, -1), ["The build did not finish. To go on from its outcome, run:", `/viber:intent ${OUTCOME}`]);
+-  });
+-
+   // Changed on purpose: the change keeps one mockup, beside its phase directories.
+   it("a Mockup line: kept once in the change on start, handed to the stage and fix coders, not the test run, named to the review, committed with the outcome", () => {
+     const { fs, git, call } = run();
+@@ -1146,14 +1078,13 @@ describe("runSimple", () => {
+     assert.deepEqual(call("start", "r1"), { stdout: "", stderr: `simple.sh: ${PLAN} holds a code block that is never closed\n`, exit: 2 });
+   });
+ 
+-  it("a run that did not finish keeps the mockup in the change too", () => {
++  it("an interrupted run keeps the mockup in the change too", () => {
+     const { fs, call } = run();
+     fs.writeText(PLAN, `Mockup: ${ROOT}/m.html\n\n## 1. First\n`);
+     fs.writeText(`${ROOT}/m.html`, "<p>x</p>");
+     call("start", "r1");
+     call("stage1.1", "BLOCKED");
+-    call("stage1.2", "BLOCKED");
+-    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Unfinished/);
++    assert.match(call("stage1.2", "BLOCKED").stdout, /^END\n/);
+     assert.equal(fs.readText(`${ROOT}/${PROTO}`), "<p>x</p>");
+   });
+ 
+@@ -1286,14 +1217,18 @@ describe("runSimple, what the run leaves unresolved", () => {
+     assert.match(end, /\nThe first try of the fix of the findings did not finish\.\nb\.test\.ts fails\n/);
+   });
+ 
+-  it("a stage that did not finish and no phases file: one is created with the phase unbuilt, named in the outcome and committed with it", () => {
++  // Changed on purpose: only a state of an earlier version holds a stage that did not finish at its close.
++  it("a run an earlier version was closing with a stage that did not finish still closes, its phase unbuilt in the phases file it creates", () => {
+     const { fs, git, call } = run();
+     call("start", "r1");
+-    call("stage1.1", "STOPPED");
++    fs.writeText(`${ROOT}/${OUTCOME}`, "# Outcome: 2026-11-28-15-04-05_first/P1\n\n## Stages\n\n- T1 - First: todo\n");
++    fs.writeText(statePath(fs), JSON.stringify({ ...state(fs), step: "finalize", open: "finalize.2", seq: 2, outcome: OUTCOME, failed: ["Stage 1 was stopped by the user."] }));
+     git.dirtyPaths.push(PHASES);
+-    assert.equal(call("finalize.2", "DONE").stdout, `SKILL: viber:commit | id: commit.3\n${OUTCOME} ${PHASES}\n`);
++    const out = call("finalize.2", "DONE").stdout;
++    assert.equal(out, `SKILL: viber:commit | id: commit.3\n${OUTCOME} ${PHASES}\n`);
+     assert.equal(texts(fs).phases, "### P1 - Outcome: 2026-11-28-15-04-05_first/P1\n");
+     assert.ok(texts(fs).outcome.includes(`\nPhases: ${PHASES}\n`));
++    assert.deepEqual(toEnd(call, out).split("\n").slice(-3, -1), ["The build did not finish. To go on from its outcome, run:", `/viber:intent ${OUTCOME}`]);
+   });
+ 
+   it("the end run again after an interruption adds nothing and prints the same closing lines", () => {
+@@ -1437,14 +1372,6 @@ describe("runSimple, a coder's changes to checks", () => {
+     assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(`## Notes\n\n${NOTES}`));
+   });
+ 
+-  it("a run that did not finish names them too", () => {
+-    const { fs, call, write } = started();
+-    write(EDITED, NEW);
+-    const end = toEnd(call, call("stage1.1", "STOPPED").stdout);
+-    assert.ok(end.includes(`${RESTORED}\n`));
+-    assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(`## Notes\n\n${NOTES}`));
+-  });
+-
+   it("one git refuses to restore is in no commit, and END and the outcome name it", () => {
+     const { fs, git, call, write } = started();
+     git.restoreOk = false;
+@@ -1519,13 +1446,13 @@ describe("runSimple, a check reported as outdated", () => {
+     assert.deepEqual(state(fs).outdated, KEPT);
+   });
+ 
+-  it("a run that goes straight to the finalizer: the report of the first try is named the same", () => {
++  it("reported by a first try that did not finish: named the same", () => {
+     const { fs, call, report } = started();
+     report("stage1.1", LINE);
+     call("stage1.1", "BLOCKED");
+-    const out = call("stage1.2", "BLOCKED").stdout;
+-    assert.match(out, /id: finalize\.3\n/);
+-    assert.ok(toEnd(call, out).includes(`${SAID}\n`));
++    call("stage1.2", "DONE");
++    call("tests.3", "DONE");
++    assert.ok(toEnd(call, call("review.4", "FOUND", "0 0").stdout).includes(`${SAID}\n`));
+     assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(NOTE));
+   });
+ });
+@@ -1759,18 +1686,6 @@ describe("runSimple, the work directory of the run", () => {
+     assert.match(second.call("commit.6", "DONE").stdout, COMMITTED);
+   });
+ 
+-  it("a run with a stage that did not finish keeps the directory, its closing commit without it", () => {
+-    const { fs, git, call } = run();
+-    call("start", "r1");
+-    call("stage1.1", "STOPPED");
+-    git.dirtyPaths.push(OUTCOME, ...WORK_FILES.split(" "));
+-    assert.equal(call("finalize.2", "DONE").stdout, `SKILL: viber:commit | id: commit.3\n${OUTCOME}\n`);
+-    const end = call("commit.3", "DONE").stdout;
+-    assert.match(end, /^END\n/);
+-    assert.ok(!end.includes(`${WORK}/`));
+-    assert.ok(fs.exists(STATE) && fs.exists(COPY));
+-  });
+-
+   it("a run saved by an earlier version under .temp/ goes on from the work directory", () => {
+     const { fs, call } = run();
+     call("start", "r1");
+@@ -1785,6 +1700,137 @@ describe("runSimple, the work directory of the run", () => {
+   });
+ });
+ 
++describe("runSimple, an interrupted run", () => {
++  const STOP = "The user stopped the run.";
++  const DISPATCHED = /DISPATCH|SKILL/;
++
++  /** The commit skill made the commit awaited: its paths leave the dirty ones, HEAD moves to `sha`. */
++  function made(git: FakeGit, paths: string[], sha: string): void {
++    git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.includes(path));
++    git.head = () => sha;
++  }
++
++  /** A started two-stage run of a change of one phase. */
++  function started() {
++    const each = run();
++    each.fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\nFiles: a.ts\n\n## 2. Second\n");
++    each.call("start", "r1");
++    return each;
++  }
++
++  /** A started run whose first stage changed src/a.ts and src/b.ts, of which its commit took the first alone: stage2.3 is awaited. */
++  function halfTaken() {
++    const each = started();
++    each.git.dirtyPaths.push("src/a.ts", "src/b.ts");
++    each.call("stage1.1", "DONE", "src/a.ts, src/b.ts");
++    made(each.git, ["src/a.ts"], "1111111aaaa");
++    assert.match(each.call("commit.2", "DONE").stdout, /id: stage2\.3\n/);
++    return each;
++  }
++
++  const STEPS: string[][] = [["stage1.1", "DONE"], ["stage2.2", "DONE"], ["tests.3", "DONE"], ["review.4", "FOUND", "2 1"], ["fix.5", "DONE"], ["finalize.6", "DONE"]];
++  for (const [index, [id]] of STEPS.slice(0, -1).entries()) {
++    it(`a stop naming nothing at ${id}: its id to stop, then END with no step after it, the work directory kept, the phase unmarked`, () => {
++      const { fs, call } = started();
++      for (const args of STEPS.slice(0, index)) call(...args);
++      assert.equal(call("stop", "").stdout, `STOP\n${id}\n`);
++      const states = index === 0 ? ["T1 - First: not completed", "T2 - Second: todo"] : index === 1 ? ["T1 - First: done", "T2 - Second: not completed"] : ["T1 - First: done", "T2 - Second: done"];
++      assert.equal(call(id, "STOPPED").stdout, interrupted([STOP], states));
++      assert.ok(fs.exists(`${ROOT}/${WORK}/state.json`) && fs.exists(`${ROOT}/${WORK}/plan.md`));
++      assert.doesNotMatch(fs.readText(`${ROOT}/${PHASES}`) ?? "", /\(built\)/);
++      assert.equal(fs.readText(RECORD), null);
++    });
++  }
++
++  it("a stop naming nothing at the finalizer: END, no closing commit, the phase unmarked", () => {
++    const { fs, call } = started();
++    for (const args of STEPS.slice(0, -1)) call(...args);
++    assert.equal(call("stop", "").stdout, "STOP\nfinalize.6\n");
++    assert.equal(call("finalize.6", "STOPPED").stdout, interrupted([STOP], ["T1 - First: done", "T2 - Second: done"]));
++    assert.ok(fs.exists(`${ROOT}/${WORK}/plan.md`));
++    assert.doesNotMatch(fs.readText(`${ROOT}/${PHASES}`) ?? "", /\(built\)/);
++  });
++
++  it("a stop once the closing commit is asked for stops nothing: every step is over", () => {
++    const { call } = started();
++    for (const args of STEPS) call(...args);
++    assert.equal(call("stop", "").stdout, "SAY: Nothing stopped.\n");
++    assert.match(call("commit.7", "DONE").stdout, /^END\nStages done: 2 of 2\.\n/);
++  });
++
++  it("a result that crosses the stop counts as that of a stopped agent, and a call after END prints it again", () => {
++    const { git, call } = started();
++    call("stop", "");
++    git.dirtyPaths.push("src/a.ts");
++    const end = call("stage1.1", "DONE", "src/a.ts").stdout;
++    assert.equal(end, interrupted([STOP], ["T1 - First: not completed", "T2 - Second: todo"]));
++    assert.equal(call("stage1.1", "DONE", "src/a.ts").stdout, end);
++  });
++
++  for (const [how, reason, end] of [
++    ["stopped by its name", "Stage 1 was stopped by the user.", (call: (...args: string[]) => { stdout: string }) => {
++      assert.equal(call("stop", "T1").stdout, "STOP\nstage1.1\n");
++      return call("stage1.1", "STOPPED", "src/half.ts").stdout;
++    }],
++    ["not completed after two attempts", "Stage 1 did not finish after a second try.\nNo reason was written.", (call: (...args: string[]) => { stdout: string }) => {
++      assert.match(call("stage1.1", "BLOCKED", "src/half.ts").stdout, /id: stage1\.2\n/);
++      return call("stage1.2", "BLOCKED").stdout;
++    }],
++  ] as const) {
++    it(`a stage ${how}: END at once, what its coder left handed to no commit, no outcome, the phase unmarked`, () => {
++      const { fs, git, call } = started();
++      git.dirtyPaths.push("a.ts", "src/half.ts", "src/recorded.ts");
++      hook(fs, "src/recorded.ts");
++      assert.equal(end(call), interrupted(reason.split("\n"), ["T1 - First: not completed", "T2 - Second: todo"]));
++      assert.equal(fs.exists(`${ROOT}/${OUTCOME}`), false);
++      assert.ok(fs.exists(`${ROOT}/${WORK}/state.json`));
++      assert.equal(fs.readText(`${ROOT}/${PHASES}`), "### P1 - One\n");
++    });
++  }
++
++  it("a file of a completed stage its commit did not take is handed to a commit before END, the half-done one is not", () => {
++    for (const stop of ["", "T2"]) {
++      const { git, call } = halfTaken();
++      git.dirtyPaths.push("src/half.ts");
++      call("stop", stop);
++      assert.equal(call("stage2.3", "STOPPED", "src/half.ts").stdout, `SKILL: viber:commit | id: commit.4\nsrc/b.ts ${WORK_FILES}\n`);
++      made(git, ["src/b.ts"], "2222222bbbb");
++      assert.equal(call("commit.4", "DONE").stdout, interrupted([stop === "" ? STOP : "Stage 2 was stopped by the user."], ["T1 - First: done", "T2 - Second: not completed"]));
++    }
++  });
++
++  it("that commit is asked for once: END follows it though git did not make it", () => {
++    const { call } = halfTaken();
++    call("stop", "");
++    call("stage2.3", "STOPPED");
++    const end = call("commit.4", "DONE").stdout;
++    assert.match(end, /^END\n/);
++    assert.equal(call("commit.4", "DONE").stdout, end);
++  });
++
++  it("a stop while the commit of a stage is awaited: the stage is done, its files are handed over again when git did not take them", () => {
++    const { git, call } = started();
++    git.dirtyPaths.push("src/a.ts");
++    call("stage1.1", "DONE", "src/a.ts");
++    assert.equal(call("stop", "").stdout, "STOP\ncommit.2\n");
++    assert.equal(call("commit.2", "STOPPED").stdout, `SKILL: viber:commit | id: commit.3\nsrc/a.ts ${WORK_FILES}\n`);
++    made(git, ["src/a.ts"], "1111111aaaa");
++    const end = call("commit.3", "DONE").stdout;
++    assert.equal(end, interrupted([STOP], ["T1 - First: done", "T2 - Second: todo"]));
++    assert.doesNotMatch(end, DISPATCHED);
++  });
++
++  it("a stop naming tests skips that step alone, the run goes on to its full close", () => {
++    const { fs, call } = started();
++    for (const args of STEPS.slice(0, 2)) call(...args);
++    assert.equal(call("stop", "tests").stdout, "STOP\ntests.3\n");
++    assert.match(call("tests.3", "STOPPED").stdout, /SKILL: code-review \| id: review\.4\n/);
++    assert.match(toEnd(call, call("review.4", "FOUND", "0 0").stdout), /^END\nStages done: 2 of 2\.\n/);
++    assert.match(fs.readText(`${ROOT}/${PHASES}`) ?? "", /### P1 - One \(built\)/);
++    assert.equal(fs.exists(`${ROOT}/${WORK}`), false);
++  });
++});
++
+ describe("mockupOf", () => {
+   it("takes off a bullet and one pair of backticks, quotes or angle brackets", () => {
+     for (const line of ["Mockup: a/m.html", "- Mockup: a/m.html", "* Mockup: a/m.html", "Mockup: `a/m.html`", 'Mockup: "a/m.html"', "Mockup: 'a/m.html'", "Mockup: <a/m.html>", "- Mockup: `a\\m.html`"]) {
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
+index 3da7f6ed..a4c30d01 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
+@@ -74,6 +74,17 @@ describe("runSimple writers", () => {
+     assert.match(end(out), /^END\n/);
+   });
+ 
++  it("a stop naming nothing while both writers run: both to stop, END once each came back, their files left in the tree", () => {
++    const { git, call, write, close } = run(bothRules);
++    assert.match(close("src/a.ts", ["src/a.ts"]), /id: memory\.5\n[^]*id: rules\.6\n/);
++    write("src/CLAUDE.md", "m");
++    assert.equal(call("stop", "").stdout, "STOP\nmemory.5\nrules.6\n");
++    assert.equal(call("rules.6", "STOPPED").stdout, "WAIT\n");
++    assert.match(call("memory.5", "UPDATED", "src/CLAUDE.md").stdout, /^END\nThe run is interrupted and stays open\.\nThe user stopped the run\.\nT1 - Only: done\n/);
++    assert.deepEqual(git.restores, []);
++    assert.ok(git.dirtyPaths.includes("src/CLAUDE.md"));
++  });
++
+   it("the change list: not in before, or in before and reported in FILES; .temp/ dropped; only the memory writer without a matching rule", () => {
+     const { fs, git, close } = run({ before: ["mine.ts", "both.ts"] });
+     git.heads.set("both.ts", 3);
+@@ -493,14 +504,17 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
+   }
+ 
+   it("a stage that did not finish: not sent, though the runner is there and the switch on", () => {
+-    // Changed on purpose: only a stage that did not finish skips the step, a fix does not.
+     const run = atReview();
+     run.call("start", "r1");
+     run.fs.writeText(`${DIR}/report/stage1.1.md`, "OUTDATED | no-foo | the plan orders foo\n");
+     run.call("stage1.1", "BLOCKED");
+-    const out = run.call("stage1.2", "BLOCKED");
+-    assert.match(out, /DISPATCH: viber:finalizer/);
+-    assert.ok(closed(run, out).end.some((line) => line.startsWith(LEFT)));
++    assert.match(run.call("stage1.2", "BLOCKED"), /^END\nThe run is interrupted/);
++  });
++
++  it("a stop naming nothing at the check-writer: END, no step after it", () => {
++    const run = sent();
++    assert.equal(run.call("stop", ""), "STOP\nchecks.4\n");
++    assert.match(run.call("checks.4", "STOPPED"), /^END\nThe run is interrupted and stays open\.\nThe user stopped the run\.\n/);
+   });
+ 
+   it("corrected: the ruling with its old violations in the outcome, the file in the one commit after the finalizer, no command in END", () => {
+@@ -831,12 +845,10 @@ describe("runSimple, the finished changes of before the year directories", () =>
+     assert.ok(!end(out).includes(LINE));
+   });
+ 
+-  it("stay after a stage that did not finish: the run's work directory still lies below docs/<specifications>", () => {
+-    const { fs, git, call } = run({ files: Object.keys(files), disk });
++  it("stay when the run is interrupted: its work directory still lies below docs/<specifications>", () => {
++    const { fs, call } = run({ files: Object.keys(files), disk });
+     call("start", "r1");
+-    call("stage1.1", "STOPPED");
+-    git.dirtyPaths.push(OUTCOME);
+-    assert.equal(call("finalize.2", "DONE").stdout, `SKILL: viber:commit | id: commit.3\n${OUTCOME}\n`);
++    assert.match(call("stage1.1", "STOPPED").stdout, /^END\n/);
+     assert.ok(fs.exists(`${ROOT}/${A}`));
+   });
+ 
+diff --git a/viber/agents/finalizer.md b/viber/agents/finalizer.md
+index 6f8d1dd1..c7a56a67 100644
+--- a/viber/agents/finalizer.md
++++ b/viber/agents/finalizer.md
+@@ -13,7 +13,7 @@ color: green
+ Write the summary of one run.
+ 
+ Read `spec:`, `outcome:` and `facts:` whole, then every file in the `notes:` directory. `plan:` only for a task's text. Open code only for a spec sentence those files leave undecided: one Grep or one Read. When `spec:` and `plan:` name the same file, the plan, the spec is its sections above `## Order`, without `## Assumed`: read it once.
+-A brief with no `spec:` is a simple run: read `plan:`, `outcome:`, `changes:` and `deviations:` (absent: none) whole; the plan stands for the spec, its stages for the R ids, the outcome for `facts:`, a stage marked `todo` and the outcome's `## Unfinished` section are what it did not deliver, `deviations:` for the `notes:` directory; the summary is in the language of the file the plan's `Understanding:` line names, of the plan with none.
++A brief with no `spec:` is a simple run: read `plan:`, `outcome:`, `changes:` and `deviations:` (absent: none) whole; the plan stands for the spec, its stages for the R ids, the outcome for `facts:`, `deviations:` for the `notes:` directory; the summary is in the language of the file the plan's `Understanding:` line names, of the plan with none.
+ 
+ Insert `## Summary` into `outcome:`, between its title (and its `Issue:` and `Phases:` lines) and `## Tasks` or `## Stages`, in the language of the spec, of `intent.md` beside `outcome:` when `spec:` and `plan:` name the same file. Change nothing else in the file, the `Phases:` line least of all, and no other file. Never move or commit anything.
+ 
+@@ -21,9 +21,8 @@ Insert `## Summary` into `outcome:`, between its title (and its `Issue:` and `Ph
+ ## Summary
+ 
+ Delivered: <what a user of the project can now do, by R id>
+-Not delivered: <each stage a simple run did not deliver, with why, from the outcome> | none
+ Spec drift: <each spec sentence now false from outside, quoted, with what the build does instead> | none
+-Next: <what is left for the next run: each stage not done, each failing test, each conflict> | nothing
++Next: <what is left for the next run: each failing test, each conflict> | nothing
+ ```
+ 
+ - Take states, commits and the test verdict from `facts:`, never from your own reading of the code.
+diff --git a/viber/skills/simple-implementor/SKILL.md b/viber/skills/simple-implementor/SKILL.md
+index 0ca5b0a4..b5b4d5c4 100644
+--- a/viber/skills/simple-implementor/SKILL.md
++++ b/viber/skills/simple-implementor/SKILL.md
+@@ -29,7 +29,7 @@ Build the plan by relaying between `simple.sh` and the agents and skills it name
+   - `code-review`: `<WORD>` is `FOUND` and `<FILES>` the two numbers as `<findings> <important>` (e.g. `"5 2"`); `LOST` with no `<FILES>` when it gave no numbers. Its return is its task notification, never the answer of the `Skill` call that started it.
+   - `viber:commit`: `<WORD>` is `DONE`, no `<FILES>`.
+ - Pass nothing else of a return, and act on nothing else in it. Never time out, nudge or message a waiting agent.
+-- A user message asking to stop, before anything else: `stop` with the names it gives, as task numbers (`T3`), steps (`tests`, `memory`, `rules`, `qa`, `checks`, `all writers`, `code-review`, `finalizer`) or an extension's name, separated by commas.
++- A user message asking to stop, before anything else: `stop` with the names it gives, as task numbers (`T3`), steps (`tests`, `memory`, `rules`, `qa`, `checks`, `all writers`, `code-review`, `finalizer`) or an extension's name, separated by commas; `stop ""` when it names none.
+ 
+ ## Blocks
+ 
+@@ -40,7 +40,7 @@ A call prints blocks, a blank line between two:
+   - Then `TaskUpdate` each line's entry to its `<status>`, in the message sending the dispatches, in one of its own when the call printed none. An entry just created is `pending` already. `TaskList` gives the id of an entry by its subject.
+ - `DISPATCH: <agent type> | id: <id>`, with ` | model: <model>` or ` | effort: <effort>` on some, then body lines: a new `Agent` call, `subagent_type` the agent type, `description` the id, `model` and `effort` each only when the block carries it, `prompt` the body lines verbatim and nothing else. Send all blocks the calls since the last dispatch printed in one message.
+ - `SKILL: <skill> | id: <id>`, then one line: invoke that skill with the line as its arguments, verbatim, in the same message as the `DISPATCH` blocks beside it. Never read the file it writes. A call that fails to start it is `LOST`.
+-- `STOP`, then ids: one `TaskStop` for each agent sent under these ids, all in one message; then for each, in turn, the call `"<id>" "STOPPED"`.
++- `STOP`, then ids: one `TaskStop` for each agent or skill sent under these ids, all in one message; then for each, in turn, the call `"<id>" "STOPPED"`.
+ - `SAY: <sentence>`: write that one line in the conversation's language, and wait.
+ - `WAIT`: send nothing; the next return brings the next call.
+ - `END`: clear the task list, then write the lines under it to the user in the conversation's language, each path, branch name and phase (`P<n>/P<t>`, with its title) as it is, a line opening on `/viber:` verbatim, nothing added, and stop.
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-run.ts b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+index f48f9e9d..6251cf3d 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-run.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+@@ -8,6 +8,8 @@ import { CHECKS_DIR, isGuarded, keptSentences, outdatedNotes, outdatedSentences,
+ import { withFindings } from "../../../../scripts/lib/findings-register.ts";
+ import { blocksOf, headingsOf, MOCKUP, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
+ import { aside, givePrompts, printed, refuse, said, type Result } from "../../../../scripts/lib/build-call.ts";
++import { interruptedLines } from "../../../../scripts/lib/run-interruption.ts";
++import { stopsRun } from "../../../../scripts/lib/stop.ts";
+ import { isIssueLink } from "../../../../scripts/lib/issue-link.ts";
+ import { closeRecord, isAbsolutePath, isSafeId, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
+ import { applyTidy, changeDir, planTidy, tidyLines } from "../../../../scripts/lib/spec-years.ts";
+@@ -383,7 +385,7 @@ function extensionEvent(ctx: Ctx, id: string, word: string, value: string): void
+   extensions(ctx);
+ }
+ 
+-/** The place after the extensions, or after the commit of a stage that did not finish: the outcome is written, unless an extension had it written, and the finalizer sent to sum it up. */
++/** The place after the extensions, or, in a state of an earlier version, after a stage that did not finish: the outcome is written, unless an extension had it written, and the finalizer sent to sum it up. */
+ function finalize(ctx: Ctx): void {
+   const { state } = ctx;
+   // No writer ran on a run that did not finish: the change list is made here.
+@@ -693,7 +695,7 @@ const LEFT_RESULTS = ["not fixed, left by the coder", "not fixed, disputed by th
+ /** The outcome's line over the findings of one result, as the Full flow words it. */
+ const reviewLine = (result: string): string => `- code review | ${result}:`;
+ 
+-const SUBJECT = { tests: TESTS_COMMIT, fix: "The fix of the findings is", commit: "The writers' files are" };
++const SUBJECT = { tests: TESTS_COMMIT, fix: "The fix of the findings is", commit: "The writers' files are", settled: "The files the completed steps left are" };
+ 
+ /**
+  * Writes the state for the next call; false when it could not be written. It lies in one place at a time: in the work
+@@ -726,7 +728,7 @@ function sendCommit(ctx: Ctx, paths: string[]): void {
+ const askCommit = (ctx: Ctx): void => void ctx.out.push({ kind: "skill", agent: "viber:commit", id: ctx.state.open, model: "", lines: [(ctx.state.commit ?? []).join(" ")] });
+ 
+ /**
+- * A coder step returned `DONE`, or did not finish: the commit of the run's paths left in the tree, none of `before`:
++ * A coder step is over, a stage by its `DONE` alone: the commit of the run's paths left in the tree, none of `before`:
+  * those the hook recorded, a FILES: line named or the plan names, never a check git could not restore, and with them the
+  * run's state and plan. No such path: the next step at once.
+  */
+@@ -740,15 +742,14 @@ function commitStep(ctx: Ctx): void {
+ /**
+  * Moves the finished changes to the directory of their year (spec-years.ts) and returns the commit's paths with them:
+  * docs/<specifications> as one path, since the commit skill copies the list word for word, so nothing is moved while a
+- * file below it differs from HEAD that `written`, the paths of this commit, does not name, as the work directory of a run
+- * with a stage that did not finish does. The next build moves them then.
++ * file below it differs from HEAD that `written`, the paths of this commit, does not name. The next build moves them then.
+  */
+ function tidy(ctx: Ctx, written: string[], dirty: string[]): string[] {
+   const { state } = ctx;
+   const specs = specsOf(ctx);
+   const top = `docs/${specs}`;
+   if (state.tidy === undefined) {
+-    if (state.failed !== undefined || !listable(top) || dirty.some((path) => path.startsWith(`${top}/`) && !written.includes(path))) return written;
++    if (!listable(top) || dirty.some((path) => path.startsWith(`${top}/`) && !written.includes(path))) return written;
+     const plan = planTidy(ctx.root, specs, phaseDirOfRun(ctx), ctx.files(), ctx);
+     if (plan.moves.length === 0) return written;
+     state.tidy = { ...plan, files: plan.files.filter((path) => path.startsWith(`${top}/`) || listable(path)) };
+@@ -770,7 +771,7 @@ function commitWriters(ctx: Ctx): void {
+   const extended = ctx.state.written.filter((path) => dirty.includes(path) && !isProjectDoc(path));
+   const settled = (ctx.state.checks?.accepted ?? []).filter((path) => dirty.includes(path));
+   // Gone from disk once the state is saved, so before the block is printed.
+-  const removed = ctx.state.failed === undefined ? workFiles(ctx).filter((path) => ctx.git.sizeAtHead(ctx.root, path) !== null) : [];
++  const removed = workFiles(ctx).filter((path) => ctx.git.sizeAtHead(ctx.root, path) !== null);
+   const written = [...new Set([...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...settled, ...extended, ...outcome, ...removed])].filter(listable);
+   const paths = tidy(ctx, written, dirty);
+   ctx.state.step = "commit";
+@@ -778,7 +779,7 @@ function commitWriters(ctx: Ctx): void {
+   else sendCommit(ctx, paths);
+ }
+ 
+-/** The commit skill's return, whatever it says: the commit is made when HEAD moved. Then the step after the one it closes, or the end. A closing commit that did not take the removal of the work directory is asked for once more. */
++/** The commit skill's return, whatever it says: the commit is made when HEAD moved. Then the step after the one it closes, the end, or the END of an interrupted run. A closing commit that did not take the removal of the work directory is asked for once more. */
+ function commitEvent(ctx: Ctx): void {
+   const { state } = ctx;
+   const closing = state.step === "commit";
+@@ -786,32 +787,40 @@ function commitEvent(ctx: Ctx): void {
+     state.tries = 1;
+     return askCommit(ctx);
+   }
+-  const subject = closing ? SUBJECT.commit : state.failed !== undefined ? "The step that did not finish is" : state.step === "stage" ? `Stage ${ctx.stages[state.stage].num} is` : SUBJECT[state.step as keyof typeof SUBJECT];
++  const subject = closing ? SUBJECT.commit : state.settled === true ? SUBJECT.settled : state.failed !== undefined ? "The step that did not finish is" : state.step === "stage" ? `Stage ${ctx.stages[state.stage].num} is` : SUBJECT[state.step as keyof typeof SUBJECT];
+   state.committed.push(commitLine(subject, state.head ?? "", ctx.git.head(ctx.root)));
++  const left = treeDirty(ctx).filter((path) => state.commit?.includes(path));
+   delete state.commit;
+-  if (closing) finish(ctx);
++  if (closing) return finish(ctx);
++  state.untaken = left;
++  if (state.settled === true) state.open = "";
+   else advance(ctx);
+ }
+ 
+-/** A coder step is closed, its commit returned or not needed: the next stage, the final test run, the review, or after the fix the writers; after a stage that did not finish, the outcome. */
++/** A coder step is closed, its commit returned or not needed: the next stage, the final test run, the review, or after the fix the writers; on an interrupted run none is sent. */
+ function advance(ctx: Ctx): void {
+   const { state } = ctx;
+-  // The stage is closed, done or not: its time ends with its commit.
+   const timed = state.step === "stage" ? state.times?.[state.stage] : undefined;
+   if (timed !== undefined) timed.ended ??= ctx.now().toISOString();
+-  if (state.failed !== undefined) return finalize(ctx);
++  if (state.failed === undefined) closeCoderStep(ctx);
++  if (state.interrupted !== undefined) state.open = "";
++  else if (state.failed !== undefined) finalize(ctx);
++  else if (state.step === "writers") writers(ctx);
++  else send(ctx);
++}
++
++/** Records the coder step as done and moves the run to the one after it. */
++function closeCoderStep({ state, stages }: Ctx): void {
+   if (state.step === "fix") {
+     state.fixed = !(state.stops ?? []).includes(FIX_STOP) && state.fixFailed === undefined;
+-    return writers(ctx);
+-  }
+-  if (state.step === "tests") {
++    state.step = "writers";
++  } else if (state.step === "tests") {
+     state.tested = !(state.stops ?? []).includes(TESTS_STOP) && state.testsFailed === undefined;
+     state.step = "review";
+   } else {
+     state.stage += 1;
+-    if (state.stage === ctx.stages.length) state.step = "tests";
++    if (state.stage === stages.length) state.step = "tests";
+   }
+-  send(ctx);
+ }
+ 
+ /** The findings of the review the fix is about, as list items: the `important` ones kept on its return. */
+@@ -848,30 +857,63 @@ function closeFix(ctx: Ctx, report: string | null): void {
+ }
+ 
+ /**
+- * A coder step returned no `DONE` twice in a row: no user is asked, and what it left in the tree is committed. A stage
+- * ends the run: its lines head END and the outcome, the steps after it are not run, and END names the intent run that
+- * goes on from the outcome. After the final test run or the fix the next step follows, its lines a `test` problem.
++ * A coder step returned no `DONE` twice in a row: no user is asked. A stage interrupts the run. What the final test run or
++ * the fix left in the tree is committed and the next step follows, its lines a `test` problem.
+  */
+ function fail(ctx: Ctx, word: string): void {
+   const { state } = ctx;
+   const reason = lines(ctx.fs.readText(blockedFile(ctx)));
+   const why = reason.length === 0 ? ["No reason was written."] : reason;
+-  if (state.step === "stage") state.failed = [`Stage ${ctx.stages[state.stage].num} did not finish after a second try.`, ...why];
+-  else if (state.step === "tests") state.testsFailed = [TESTS_FAILED, ...why];
++  // The next step has tries of its own.
++  state.tries = 0;
++  if (state.step === "stage") return interrupt(state, [`Stage ${ctx.stages[state.stage].num} did not finish after a second try.`, ...why]);
++  if (state.step === "tests") state.testsFailed = [TESTS_FAILED, ...why];
+   else {
+     state.fixFailed = ["The fix of the findings did not finish after a second try.", ...why];
+     leaveFindings(ctx, `not fixed, the coder returned ${word}`);
+   }
+-  // The next step has tries of its own.
+-  state.tries = 0;
+   commitStep(ctx);
+ }
+ 
+-/** A stage coder the user stopped: no second try, the close of a stage that did not finish, its reason the stop. */
+-function stopped(ctx: Ctx): void {
++/** Interrupts the run at a stage whose coder came back: what that left in the tree is handed to no commit. */
++function interrupt(state: State, reason: string[]): void {
++  state.interrupted = reason;
++  state.open = "";
++}
++
++/** The return of an agent of an interrupted run, whatever its word: it was stopped, and a result that came in meanwhile would call for a commit or another agent. The run stays at its step, what the agent changed in the tree. */
++function interruptedEvent(ctx: Ctx, id: string, value: string): void {
+   const { state } = ctx;
+-  state.failed = [`Stage ${ctx.stages[state.stage].num} was stopped by the user.`, "Stopped by the user."];
+-  commitStep(ctx);
++  if (state.step === "stage" || state.step === "tests" || state.step === "fix") takeCoder(ctx, id, value);
++  state.waiting = state.waiting.filter((each) => each !== id);
++  state.open = "";
++}
++
++/** The ids awaited. */
++const awaitedIds = (state: State): string[] => [state.open, ...state.waiting].filter((id) => id !== "");
++
++/** Asks, once an interruption, for the commit of what the commits of the completed steps did not take. Commits go per file: a change the interrupted coder made in one rides along. */
++function settle(ctx: Ctx): void {
++  const { state } = ctx;
++  const dirty = treeDirty(ctx);
++  const left = (state.untaken ?? []).filter((path) => dirty.includes(path));
++  if (state.settled === true || left.length === 0) return;
++  state.settled = true;
++  sendCommit(ctx, [...left, ...workFiles(ctx)]);
++}
++
++/** The answer to a call on an interrupted run: the agents to stop, `WAIT` until each came back, the commit of settle, then END. The run stays open: no step follows, its work directory and its phase are left as they are. */
++function interruptedAnswer(ctx: Ctx, reason: string[], stopping: boolean): Result {
++  const { root, dir, state, fs } = ctx;
++  const open = awaitedIds(state);
++  if (open.length === 0) settle(ctx);
++  if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${stateFileOf(root, dir, fs.readText)}`);
++  if (ctx.out.length > 0) return printed(ctx.out, []);
++  if (open.length > 0) return said(stopping ? ["STOP", ...open] : ["WAIT"]);
++  if (state.record !== undefined) closeRecord(fs, root, state.record);
++  const stateOf = (index: number): string => (index < state.stage ? "done" : state.times?.[index] === undefined ? "todo" : "not completed");
++  const states = ctx.stages.map((stage, index) => `T${stage.num} - ${stage.goal}: ${stateOf(index)}`);
++  return said(["END", ...interruptedLines({ flow: "simple", plan: `${phaseDirOfRun(ctx)}/work/plan.md`, reason, states })]);
+ }
+ 
+ /** The final test run or the fix the user stopped: no second try, a note for END and the outcome, then what it left in the tree is committed and the next step follows; the run is not unfinished. */
+@@ -896,10 +938,22 @@ function closeAgain(ctx: Ctx): void {
+   else askCommit(ctx);
+ }
+ 
++/** What every return of a coder leaves, whatever its word: its changes to checks are gone before a commit, a second try or the next step, and its report is read, the outdated checks of any coder, the judged failures of the final test run and the fix. Returns the report. */
++function takeCoder(ctx: Ctx, id: string, value: string): string | null {
++  const { state } = ctx;
++  addChanged(ctx, restoreCoderChecks(ctx, value));
++  const report = ctx.fs.readText(reportFile(ctx, id));
++  const outdated = applyOutdated(state.outdated ?? [], report);
++  if (outdated.length > 0) state.outdated = outdated;
++  if (state.step === "tests" || state.step === "fix") state.judged = applyReport(listsOf(state), report).judged;
++  return report;
++}
++
+ /** The awaited return: its word moves the run on. */
+ function event(ctx: Ctx, id: string, word: string, value: string): void {
+   const { state } = ctx;
+   if (state.commit !== undefined) return commitEvent(ctx);
++  if (state.interrupted !== undefined) return interruptedEvent(ctx, id, value);
+   if (state.step === "writers") return writersEvent(ctx, id, word, value);
+   if (state.step === "checks") return checksEvent(ctx, word, value);
+   if (state.step === "extensions") return extensionEvent(ctx, id, word, value);
+@@ -925,14 +979,8 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
+     writers(ctx);
+     return;
+   }
+-  // Every coder return, whatever its word: its changes to checks are gone before the commit, a second try or the next step.
+-  addChanged(ctx, restoreCoderChecks(ctx, value));
+-  // The report is read on every return of its dispatch, whatever the word: the outdated checks of any coder, the judged failures of the final test run and the fix.
+-  const report = ctx.fs.readText(reportFile(ctx, id));
+-  const outdated = applyOutdated(state.outdated ?? [], report);
+-  if (outdated.length > 0) state.outdated = outdated;
+-  if (state.step === "tests" || state.step === "fix") state.judged = applyReport(listsOf(state), report).judged;
+-  if (word === "STOPPED" && state.step === "stage") return stopped(ctx);
++  const report = takeCoder(ctx, id, value);
++  if (word === "STOPPED" && state.step === "stage") return interrupt(state, [`Stage ${ctx.stages[state.stage].num} was stopped by the user.`]);
+   if (word === "STOPPED") return stoppedAndGoOn(ctx);
+   if (word !== "DONE") {
+     // `BLOCKED` and a lost return alike: the same block once more, whose coder reads the first one's reason.
+@@ -1060,16 +1108,20 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result
+   const rules = rulesOn(yaml);
+   const extended = extensionSteps(yaml).steps.length > 0;
+   const before = starting ? [] : listOf(state, stages, rules, settlesChecks(ctx), extended);
+-  const answer = aside(argv.slice(2), [state.open, ...state.waiting].filter((id) => id !== ""), before);
++  // Once the closing commit is asked for every step is over: there is nothing left to interrupt.
++  const stopping = argv[2] === "stop" && stopsRun(argv[3]) && state.step !== "commit" && state.step !== "end";
++  if (stopping) state.interrupted ??= ["The user stopped the run."];
++  const answer = stopping ? null : aside(argv.slice(2), awaitedIds(state), before);
+   if (answer !== null) return answer;
+   if (ctx.work === null && state.step !== "commit" && state.step !== "end") moveToWork(ctx);
+   if (starting) send(ctx);
+-  else {
++  else if (!stopping) {
+     const id = argv[2].trim();
+     if (state.step === "writers" || state.step === "extensions" ? state.waiting.includes(id) : state.step !== "end" && id === state.open) event(ctx, id, argv[3].trim().toUpperCase(), argv[4] ?? "");
+     else if (state.step === "commit" && id.startsWith("finalize.")) closeAgain(ctx);
+   }
+ 
++  if (state.interrupted !== undefined) return interruptedAnswer(ctx, state.interrupted, stopping);
+   givePrompts(ctx.out, `${dir}/prompts`, root, fs);
+   if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${stateFileOf(root, dir, fs.readText)}`);
+   if (state.step === "end") return said(["END", ...state.end]);
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-state.ts b/viber/skills/simple-implementor/scripts/lib/simple-state.ts
+index f6568c4d..2f3255a7 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-state.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-state.ts
+@@ -100,11 +100,17 @@ export interface State {
+   mockup?: string;
+   /** The repo-relative path of the outcome, set when it is written: before the first extension sent, else on entering `finalize`. */
+   outcome?: string;
+-  /** True once the end left a phase unbuilt, the supplementary one included, or a stage did not finish: END names the command that goes on from the outcome. */
++  /** True once the end left a phase unbuilt, the supplementary one included, or with `failed`: END names the command that goes on from the outcome. */
+   next?: boolean;
+   /** With `next`: the line END prints before that command, saying why the run ends on it. */
+   lead?: string;
+-  /** The lines of the stage that did not finish or was stopped: what did not finish, then its reason. They head END and the outcome's `## Unfinished`. A state saved by an earlier version holds here those of the final test run or the fix too. */
++  /** Why the run is interrupted, as lines of its `END`: nothing more is dispatched. Absent: the run goes on, or a state saved by an earlier version. */
++  interrupted?: string[];
++  /** True once an interrupted run asked for the commit of `untaken`: asked for once an interruption. Absent: not asked for. */
++  settled?: true;
++  /** The paths of the last commit of a coder step that still differed from HEAD on its return: the next commit takes them, or that of an interruption. Absent: no such commit returned, or a state saved by an earlier version. */
++  untaken?: string[];
++  /** Set by earlier versions only, still read for a run they were closing: the lines of a stage, the final test run or the fix that did not finish, what did not, then its reason. They head END and the outcome's `## Unfinished`. */
+   failed?: string[];
+   /** The lines of a final test run that did not finish, what did not, then its reason: a `test` problem of the supplementary phase. A fix that returns `DONE` drops them, it ran the tests again. */
+   testsFailed?: string[];
+@@ -180,8 +186,8 @@ export function stateFileOf(root: string, dir: string, readText: Fs["readText"])
+   return work === null || readText(own) !== null ? own : `${root}/${work}/state.json`;
+ }
+ 
+-/** True once every step is over and the closing commit is asked for or made: the work directory goes. Never after a stage that did not finish. */
+-export const isClosing = (state: State): boolean => state.failed === undefined && (state.step === "commit" || state.step === "end");
++/** True once every step is over and the closing commit is asked for or made: the work directory goes. An interrupted run never gets there. */
++export const isClosing = (state: State): boolean => state.step === "commit" || state.step === "end";
+ 
+ /** The context one call works in. */
+ export interface Ctx {
+diff --git a/viber/skills/simple-implementor/scripts/simple.ts b/viber/skills/simple-implementor/scripts/simple.ts
+index 2f815da3..522c2544 100644
+--- a/viber/skills/simple-implementor/scripts/simple.ts
++++ b/viber/skills/simple-implementor/scripts/simple.ts
+@@ -6,7 +6,8 @@
+  * plan and of the returns: which stage runs next, what a coder is handed, when
+  * a dispatch is retried, whether the findings are fixed, what is committed,
+  * what is left in the tree, when the run ends. No user decides during a run:
+- * a step that does not finish is closed by the script, never by a question.
++ * a stage that does not finish interrupts the run, any other step is closed by
++ * the script, never by a question.
+  * The simple-implementor skill only reports each return and sends the blocks
+  * printed in answer. Free text never passes through the skill: reasons and
+  * findings travel in files.
+@@ -58,7 +59,8 @@
+  *                           state.json (see work). Missing, naming no file, or a record
+  *                           that cannot be written: exit 2, no build runs.
+  *            stop, and INTERIM as <WORD> : as in build.ts of the
+- *                           full-implementor skill (scripts/lib/stop.ts).
++ *                           full-implementor skill (scripts/lib/stop.ts), a
++ *                           stop with no name (`stop ""`) too (see interrupted).
+  *            prompts      : the first line of the body of a coder and of the
+  *                           check-writer, `prompts: <dir>/prompts/<id>.md`
+  *                           (scripts/lib/prompts.ts), as in build.ts too.
+@@ -79,11 +81,11 @@
+  *            work         : <work>, the work directory of the run, `work/` in its
+  *                           phase directory (see phase), made on `start`. It
+  *                           holds state.json and plan.md, the plan as started,
+- *                           and stays while the run is open, after a stage that
+- *                           did not finish too. Every commit of a coder step
++ *                           and stays while the run is open, an interrupted one
++ *                           too. Every commit of a coder step
+  *                           takes the two; no other file there is handed to a
+  *                           commit, listed or named by END. On the finalizer's
+- *                           return of a run with every stage done the state is
++ *                           return the state is
+  *                           saved to <dir>/state.json, <work> is removed and the
+  *                           closing commit takes the removal: a call killed on
+  *                           either side of that commit is taken again from
+@@ -211,7 +213,8 @@
+  *                      numbers, the
+  *                      paths of the commit awaited and HEAD when it was sent,
+  *                      every path a commit block named, the commits' lines,
+- *                      the lines of a stage that did not finish, the END lines,
++ *                      the END lines, the optional `interrupted`, `settled`
++ *                      and `untaken` (see interrupted),
+  *                      the optional `testsFailed` and `fixFailed` (the lines
+  *                      of a final test run and of a fix that did not finish),
+  *                      `reviewed` (the outcome's lines of the review) and
+@@ -266,14 +269,12 @@
+  *            <root>/<change>/phases.md : the phases file (see phase),
+  *                      written on `start` from the plan's `## Phases`
+  *                      section or with the phase of gaps; on the
+- *                      finalizer's return of a run with every stage done,
+- *                      whatever its tests, ` (built)` is appended to the heading
++ *                      finalizer's return, whatever the tests, ` (built)` is appended to the heading
+  *                      `### P<n> - <title>` outside a code block of the run's
+  *                      phase (the <n> of its phase directory) when it lacks
+  *                      it, then the problems the run leaves are recorded (see
+  *                      problems). With no file one is created, `### P1 -
+- *                      <title of the outcome>`, for a run with a problem or a
+- *                      stage that did not finish.
++ *                      <title of the outcome>`, for a run with a problem.
+  *            <root>/<outcome> : <outcome> is <change>/<P dir>/outcome.md
+  *                      (see phase); written
+  *                      once, before the first extension
+@@ -283,9 +284,7 @@
+  *                      <change>/phases.md` (repo-relative) when the change
+  *                      has a phases file (added on the finalizer's return
+  *                      when that creates it), `## Stages` with
+- *                      one `- T<n> - <goal>: done` or `: todo` line a stage,
+- *                      `## Unfinished` with the lines of a stage that did not
+- *                      finish (see retry), `## Notes` with the lines of a stopped
++ *                      one `- T<n> - <goal>: done` line a stage, `## Notes` with the lines of a stopped
+  *                      test run, fix or writer (see stopped), of a final test
+  *                      run or a fix that did not finish (`- tests | <what did
+  *                      not finish>`, its reason indented under it), the failures
+@@ -502,9 +501,7 @@
+  *            extension returned and another of its step is awaited);
+  *            or `END` followed by plain lines the caller shows the user, each
+  *            path as it is, in this order:
+- *              `Stage <n> did not finish after a second try.`, then each
+- *              non-blank line of its blocked file or `No reason was written.`
+- *              (only on a run with such a stage);
++ *              (that of an interrupted run holds the lines of interrupted alone)
+  *              `Stages done: <k> of <total>.`;
+  *              `Settled by the build, off the plan:` then each
+  *              non-blank line of deviations.md indented by two spaces (only
+@@ -513,25 +510,25 @@
+  *              touched ran and what the change broke was fixed.` (once the
+  *              test run returned DONE, the same with or without a test file
+  *              in `changed:`), or `The final test run did not finish after a
+- *              second try.` and its reason as above (`The first try of the
++ *              second try.` and each non-blank line of its blocked file or
++ *              `No reason was written.` (`The first try of the
+  *              final test run did not finish.` when the user stopped the
+  *              second), none once a fix returned DONE after it;
+  *              then, with a failure not repaired, the sentence of the Full
+  *              flow (viber/scripts/lib/final-test-run.ts, `resultSentences`),
+  *              after a finished run, after two `BLOCKED` of the final test
+  *              run or of the fix and after the user stopped either:
+- *                `Failures not repaired: <test> (<kind>: <reason>); ....`
+- *              a run closed at an earlier stage has none;
++ *                `Failures not repaired: <test> (<kind>: <reason>); ....`;
+  *              `Changes of a coder to checks restored to HEAD: <paths>.` and
+  *              `Changes of a coder to checks git could not restore: <paths>.`
+- *              (each only with a path, on every end, see checks);
++ *              (each only with a path, see checks);
+  *              `- checks | stopped by the user` (the check-writer stopped);
+  *              `The checks failed after the correction of the check-writer too,
+  *              so its changes were undone: <paths or none>.`;
+  *              for each check it kept although violated `The check <id> was
+  *              kept although the code violates it (<reason>).`;
+  *              for each check reported as outdated the check-writer did not
+- *              rule on, on every end, `The check
++ *              rule on, `The check
+  *              <id> is outdated and was left as it is (<reason>). To settle
+  *              it, run: /viber:rules check "The check <id> is outdated,
+  *              correct or remove it: <reason>"` (each `"` of the reason in
+@@ -596,7 +593,8 @@
+  *              between its block and its return, `<subject> not committed.`
+  *              when it did not; <subject> is `Stage <n> is`, `The fixes of
+  *              the final test run are`, `The fix of the findings is`, `The
+- *              step that did not finish is` or `The writers' files are`; or
++ *              files the completed steps left are` (see interrupted) or `The
++ *              writers' files are`; or
+  *              `Nothing to commit.` alone (no commit block sent);
+  *              what still differs from HEAD, none under .temp/, paths
+  *              separated by `, `:
+@@ -616,22 +614,18 @@
+  *              plan order: `| Stage | Time |`, `| --- | --- |`, `| <n>.
+  *              <goal> | [<h> h ][<m> min ]<s> s |` (each `|` of the goal as
+  *              `\|`), from the first coder of the stage to its close, its
+- *              second try and its commit included, `-` for a stage never
+- *              sent, closed by the row `| Total time | [<h> h ][<m> min ]<s>
++ *              second try and its commit included, closed by the row `| Total time | [<h> h ][<m> min ]<s>
+  *              s |`, from `start` to the end; from a state that holds no
+  *              `times`, `Build time: <time>.` in place of the table.
+  *              Last, when a phase heading of the phases file is left without
+- *              ` (built)`, the supplementary phase included, or a stage did
+- *              not finish: the line saying why, then
+- *              `/viber:intent <outcome>`. That line is `The build did not
+- *              finish. To go on from its outcome, run:` for a stage that did
+- *              not finish, `Phase P<n>/P<t> is built. Left to build: P<m>/P<t> -
++ *              ` (built)`, the supplementary phase included: the line
++ *              saying why, then `/viber:intent <outcome>`. That line is `Phase P<n>/P<t> is built. Left to build: P<m>/P<t> -
+  *              <title>. Run:` for a phase left (P<n> the phase marked built,
+  *              P<m> the first heading without ` (built)`, <t> the
+  *              number of `### P<n> - <title>` headings), or `A
+  *              phase is left to build. Run:` when either heading is off
+  *              `### P<n> - <title>`.
+- *              Instead, a run closed in full (every stage done)
++ *              Instead, a run closed in full
+  *              with no phase left, on a git branch matching a type of the
+  *              `branching:` group of .claude/viber.yml (by the prefix rule of
+  *              `pr-create`, ../../full-implementor/scripts/lib/build-hint.ts),
+@@ -667,16 +661,35 @@
+  *                       id, whose coder reads the first one's reason and
+  *                       settles it; its FILES are added to changed.md either
+  *                       way. The second in a row is a step that did not
+- *                       finish, and no user is asked: what it left in the tree
+- *                       is committed. After the final test run or the fix the
+- *                       next step follows and the run closes in full (see
+- *                       problems). After a stage no later stage, test run, review, fix,
+- *                       writer or extension runs, the outcome is written with `##
+- *                       Unfinished` and no phase marked, the finalizer and
+- *                       the commit of the outcome follow, and END ends on
+- *                       `The build did not finish. To go on from its outcome,
+- *                       run:` and `/viber:intent <outcome>`. The commits made before it
+- *                       stay.
++ *                       finish, and no user is asked. A stage interrupts the
++ *                       run (see interrupted). What the final test run or the
++ *                       fix left in the tree is committed, the next step
++ *                       follows and the run closes in full (see problems).
++ *              interrupted: `stop ""`, a stage the user stopped and one that did
++ *                       not finish keep the reason in `interrupted`: `The user
++ *                       stopped the run.`, `Stage <n> was stopped by the user.`
++ *                       or `Stage <n> did not finish after a second try.` with
++ *                       each non-blank line of its blocked file or `No reason
++ *                       was written.`. `stop ""` prints `STOP` with every id
++ *                       awaited, the review, a commit and the finalizer
++ *                       included; once the closing commit is asked for every
++ *                       step is over and it stops nothing. From then on no
++ *                       agent is sent and every return, whatever its word,
++ *                       counts as `STOPPED`: `WAIT`, the last one `END` with the
++ *                       reason, `T<n> - <goal>: done|not completed|todo` for
++ *                       each stage and the commands that resume and abandon the
++ *                       run (viber/scripts/lib/run-interruption.ts). <work>
++ *                       stays, no phase is marked, no finalizer and no closing
++ *                       commit follows, what the agents changed is left in the
++ *                       tree. Before that END one commit block, asked for once,
++ *                       takes what the commits of the completed steps did not:
++ *                       `untaken`, the paths of the last one that still differed
++ *                       from HEAD on its return, whole when the interrupted
++ *                       coder changed one too. A run an earlier version was
++ *                       closing with a stage that did not finish (`failed`)
++ *                       still closes, its phase unmarked, on `The build did not
++ *                       finish. To go on from its outcome, run:` and
++ *                       `/viber:intent <outcome>`.
+  *              findings: the outcome notes the findings of the review file, each
+  *                       indented under its line, in the lines of the Full flow:
+  *                       `- code review | <result>:`, <result> being `not fixed,
+@@ -711,10 +724,8 @@
+  *                       the second; `stopped`, the final test run, a writer, the
+  *                       check-writer or an extension the user stopped. Never a
+  *                       disputed finding or a judged failure.
+- *              stopped: a stage coder's `STOPPED` is a step that did not
+- *                       finish at once, no second try: the close of retry
+- *                       follows, its lines `Stage <n> was stopped by the
+- *                       user.` and `Stopped by the user.`. The `STOPPED` of the
++ *              stopped: a stage coder's `STOPPED` interrupts the run at once,
++ *                       no second try (see interrupted). The `STOPPED` of the
+  *                       final test run or of the fix is no step that did not
+  *                       finish: no second try, what it left in the tree is
+  *                       committed, the next step follows (the review, the
+@@ -773,8 +784,7 @@
+  *                       the reason and the command (see stdout) and `## Notes`
+  *                       of the outcome holds `- checks | outdated, left as it
+  *                       is | <id> | <reason> | <command>`: with `build.checks:
+- *                       false`, without the runner, after a stage that did not
+- *                       finish, and after the writer was stopped or its change
++ *                       false`, without the runner and after the writer was stopped or its change
+  *                       undone. The report is no problem.
+  *              settle : once the rules writer returned for the last time (it
+  *                       shares .claude/rules/viber/), together with the memory
+@@ -849,8 +859,7 @@
+  *                       register rides in the commit after the finalizer, not
+  *                       when it is of `before`. With no report and no check of
+  *                       recur every file the writer changed is put back and no
+- *                       run of the checks sends it again. A run with a stage that
+- *                       did not finish writes no line.
++ *                       run of the checks sends it again.
+  *              recur  : a class the register holds a line of from another build
+  *                       recurs; several findings of it in one build count once.
+  *                       The check-writer notes, besides `class:`, one line a
+@@ -875,8 +884,7 @@
+  *                       review that gave no numbers: no fix, the writers.
+  *              writers: after the last code-changing step (the fix, or the
+  *                       review when no fix runs or it gave no numbers),
+- *                       before their commit; a run with a stage that did not
+- *                       finish sends none. The
++ *                       before their commit. The
+  *                       memory writer when the change list is not empty; the
+  *                       rules writer when
+  *                       `build.rules` of .claude/viber.yml is not `false` and
+@@ -898,8 +906,7 @@
+  *                       none of `before`, for the commit after the finalizer;
+  *                       `NONE` records nothing; any other word is noted and
+  *                       the run goes on. No step, or none left: the
+- *                       finalizer. A run with a stage that did not finish
+- *                       sends none.
++ *                       finalizer.
+  *              protect: `before` is never the writers': never measured,
+  *                       listed as `W`, restored or removed. The writer's
+  *                       files are only those an agent of the run wrote: the
+@@ -927,8 +934,8 @@
+  *                       tree and noted.
+  *              commits: one block at a time, each only when it holds a
+  *                       path. After the `DONE` of a stage, of the final test
+- *                       run and of the fix, and after a step that did not
+- *                       finish: the run's paths that differ from HEAD and are
++ *                       run and of the fix, and after either of these two that
++ *                       did not finish: the run's paths that differ from HEAD and are
+  *                       none of `before`: those the record holds or a coder's
+  *                       FILES (changed.md) names (an entry naming a directory
+  *                       covers the paths below it), and those equal to a
+@@ -949,8 +956,7 @@
+  *                       the outcome, the mockup, the
+  *                       understanding when it differs from HEAD, then the phases
+  *                       file, one the end created too, when it differs from
+- *                       HEAD and is none of `before`, then, with every stage
+- *                       done, the removal of the files of <work> HEAD holds,
++ *                       HEAD and is none of `before`, then the removal of the files of <work> HEAD holds,
+  *                       then the changes of years. The finalizer's return
+  *                       taken again prints that block once more under its id,
+  *                       or END when git made it since; its own return with that
+@@ -967,9 +973,8 @@
+  *                       viber/scripts/lib/spec-years.ts says which are. The
+  *                       commit then names docs/<specifications> in place of
+  *                       every path below it, so none is moved while a file
+- *                       there differs from HEAD that the commit would not take,
+- *                       nor by a run with a stage that did not finish, whose
+- *                       <work> stays: a later build does it. `tidy` holds the moves and the
++ *                       there differs from HEAD that the commit would not take:
++ *                       a later build does it. `tidy` holds the moves and the
+  *                       files, saved before the first one: the same return
+  *                       taken again after an interruption finishes them.
+  *   stderr : one line naming the cause when the exit is 2, the usage on a call
