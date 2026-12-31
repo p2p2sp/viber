@@ -17,11 +17,11 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T11 - Send a lost agent of a Simple run again without an attempt: done 7c7ddee
 - T12 - Resume the stages of a Simple run from its work directory: done 7fbd938
 - T13 - Resume a Simple run at its interrupted final step: done 6f8a607
-- T14 - Recover a Simple run from its commits on the branch: review
+- T14 - Recover a Simple run from its commits on the branch: done
 - T15 - Abandon an interrupted Simple run: todo
 - T16 - Refuse an interview on an open run at once: todo
 - T17 - Prove the recovery reads against a real git repository: done 920e2d9
-- T18 - Prove a Full run resumes and is abandoned in a real clone: done
+- T18 - Prove a Full run resumes and is abandoned in a real clone: done f6a331a
 - T19 - Prove a Simple run resumes and is abandoned in a real clone: todo
 - T20 - Prove the open-run refusal through spec-paths.sh: todo
 
@@ -173,6 +173,7 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | which recorded commits must be on the branch | the base and those of the stages; a missing commit of the final test run or the fix is a change of the code, which already repeats the final test run (R26)
 - decision | how the user hears what was recovered | a `SAY:` line before the blocks, as in Full; simple-implementor/SKILL.md said to wait after a `SAY:`, now it sends the blocks below it
 - review | sent | a Hard: line
+- Nit | viber/skills/simple-implementor/scripts/lib/simple-state.ts:52 | the comment of `before`, "one from a stage commit alone takes what differs then", does not say that a recovery keeps the list of the recovered state (`committed && !lost` in resume)
 
 ### T17
 

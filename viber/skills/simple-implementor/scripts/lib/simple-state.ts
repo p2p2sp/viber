@@ -3,6 +3,7 @@
  * state.json of its work directory, <phase directory>/work/, beside plan.md, and
  * committed with each coder step. The closing commit takes the removal of that
  * directory: from there on the state lies in <dir>, <root>/.temp/viber/<session-id>/simple/.
+ * A state that is lost is read back from those commits.
  */
 
 import type { Outdated } from "../../../../scripts/lib/checks.ts";
@@ -13,7 +14,8 @@ import type { Fs, Git, Runner } from "../../../full-implementor/scripts/lib/port
 import type { Stage } from "./simple-stages.ts";
 
 /** The step in flight; `writers` the memory and rules writers and, once the rules writer returned, the check-writer on the checks reported as outdated and the findings of the review, `checks` that check-writer after the last of them, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
-type Step = "stage" | "tests" | "review" | "fix" | "writers" | "checks" | "extensions" | "finalize" | "commit" | "end";
+type Step = (typeof STEPS)[number];
+const STEPS = ["stage", "tests", "review", "fix", "writers", "checks", "extensions", "finalize", "commit", "end"] as const;
 
 /** The check-writer, from its first dispatch on. A check and its rule file, .claude/rules/viber/check-<id>.md, are one in it: claimed, put back, undone and committed together. */
 interface ChecksStep {
@@ -94,6 +96,8 @@ export interface State {
   commit?: string[];
   /** HEAD when the commit awaited was sent: a commit is made once HEAD moved off it. */
   head?: string;
+  /** The full sha of the commit of each completed stage, by the index of the stage: HEAD when it returned, on a recovery the commit that carries it. Absent: none was made, or a state saved by an earlier version. */
+  shas?: Record<string, string>;
   /** The commits' lines under END, one for each commit block sent. */
   committed: string[];
   /** Every path a commit block named. */
@@ -190,6 +194,73 @@ export const freshState = (before: string[], base: string, started: string): Sta
   handed: [],
   end: [],
 });
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The state a state.json holds; null for a text that is none, as one cut off or in a merge conflict. */
+export function readState(text: string | null): State | null {
+  try {
+    const read: unknown = JSON.parse(text ?? "null");
+    if (!isObject(read) || !STEPS.some((step) => step === read.step) || typeof read.base !== "string" || read.base === "" || typeof read.open !== "string") return null;
+    const whole = [read.stage, read.seq, read.tries].every((count) => Number.isInteger(count) && Number(count) >= 0) && isObject(read.overruns);
+    const lists = [read.before, read.waiting, read.written, read.kept, read.listed, read.notes, read.committed, read.handed, read.end];
+    return whole && lists.every(Array.isArray) ? (read as unknown as State) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A commit on the branch and the state of the run it carries. */
+interface Carried {
+  sha: string;
+  state: State;
+}
+
+/** The index of the stage whose commit carries this state; null for any other commit: of a later step, of what an interruption settled, of the user's. */
+const completes = ({ step, stage, commit, settled, failed }: State): number | null => (step === "stage" && commit !== undefined && settled !== true && failed === undefined ? stage : null);
+
+/** The commits on the branch that carry a state of this run, the newest first: up to the end of an earlier run in the same directory, whose commit removed the plan too, and none of a run with another base. Null when git cannot read them. */
+function carriedStates(root: string, work: string, git: Git): Carried[] | null {
+  const file = `${work}/state.json`;
+  const shas = git.history(root, file);
+  if (shas === null) return null;
+  const found: Carried[] = [];
+  for (const sha of shas) {
+    const state = readState(git.textAt(root, sha, file));
+    if (state === null && git.textAt(root, sha, `${work}/plan.md`) === null) break;
+    if (state !== null && (found.length === 0 || state.base === found[0].state.base)) found.push({ sha, state });
+  }
+  return found;
+}
+
+/**
+ * The state of a run whose state file cannot be used: the newest one its commits on the branch carry, `none` when no commit
+ * does, null when git cannot read them. The subjects of those commits are free text and tell nothing. The newest alone counts:
+ * an older one may hold a stage a revert took back. A stage a rebase gave a new commit is recorded with that one.
+ */
+export function recoverState(root: string, work: string, git: Git): State | "none" | null {
+  const commits = carriedStates(root, work, git);
+  if (commits === null) return null;
+  if (commits.length === 0) return "none";
+  const [{ sha, state }] = commits;
+  const shas = { ...state.shas };
+  const last = completes(state);
+  if (last !== null) shas[last] = sha;
+  for (const [index, old] of Object.entries(shas)) {
+    if (!git.onBranch(root, old)) shas[index] = commits.find((each) => completes(each.state) === Number(index))?.sha ?? old;
+  }
+  return { ...state, shas };
+}
+
+/** The commits the state records that are not on the branch, in words: the base, then those of the completed stages. */
+export function goneCommits(root: string, git: Git, stages: Stage[], { base, shas = {} }: State): string[] {
+  const gone = git.onBranch(root, base) ? [] : [`the commit ${base.slice(0, 7)} the run began at`];
+  for (const [index, sha] of Object.entries(shas)) {
+    const stage = stages[Number(index)];
+    if (!git.onBranch(root, sha)) gone.push(`the commit ${sha.slice(0, 7)} of ${stage === undefined ? "a stage the plan lacks" : `T${stage.num} - ${stage.goal}`}`);
+  }
+  return gone;
+}
 
 /** The copy of the plan of a resumed run: its calls name the one in the work directory, which the closing commit removes. */
 export const planCopyOf = (dir: string): string => `${dir}/plan.md`;

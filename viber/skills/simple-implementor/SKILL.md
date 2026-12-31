@@ -43,7 +43,7 @@ A call prints blocks, a blank line between two:
 - `DISPATCH: <agent type> | id: <id>`, with ` | model: <model>` or ` | effort: <effort>` on some, then body lines: a new `Agent` call, `subagent_type` the agent type, `description` the id, `model` and `effort` each only when the block carries it, `prompt` the body lines verbatim and nothing else. Send all blocks the calls since the last dispatch printed in one message.
 - `SKILL: <skill> | id: <id>`, then one line: invoke that skill with the line as its arguments, verbatim, in the same message as the `DISPATCH` blocks beside it. Never read the file it writes. A call that fails to start it is `LOST`.
 - `STOP`, then ids: one `TaskStop` for each agent or skill sent under these ids, all in one message; then for each, in turn, the call `"<id>" "STOPPED"`.
-- `SAY: <sentence>`: write that one line in the conversation's language, and wait.
+- `SAY: <sentence>`: write that one line in the conversation's language, then send the blocks printed below it; with none, wait.
 - `WAIT`: send nothing; the next return brings the next call.
 - `END`: clear the task list, then write the lines under it to the user in the conversation's language, each path, branch name and phase (`P<n>/P<t>`, with its title) as it is, a line opening on `/viber:` verbatim, nothing added, and stop.
 - Exit 2: clear the task list, then print its stderr line and stop.

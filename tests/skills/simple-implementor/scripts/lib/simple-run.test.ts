@@ -3,15 +3,15 @@
  * lost agents, the interruption of a run, stale ids, the changed
  * file, the deviations, the review's numbers, the commit after each coder step,
  * the restore of the checks a coder changed, the checks a coder reports as outdated
- * what END names as left uncommitted, the work directory the run keeps its state in, and the
- * resume of an interrupted run from it.
+ * what END names as left uncommitted, the work directory the run keeps its state in, the
+ * resume of an interrupted run from it, and the recovery of one whose state is lost from its commits.
  */
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { mockupOf, mockupPaths, runSimple } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-run.ts";
 import { reviewFindings } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-review.ts";
-import { fakeFs, fakeGit, fakeRunner, ROOT, stageTimes, type FakeFs, type FakeGit } from "../../../../fake-ports.ts";
+import { fakeFs, fakeGit, fakeRunner, keepTrail, pushCommit, ROOT, stageTimes, type FakeFs, type FakeGit } from "../../../../fake-ports.ts";
 
 const PLAN = "/plans/plan.md";
 const DIR = `${ROOT}/.temp/viber/s1/simple`;
@@ -2299,6 +2299,254 @@ describe("runSimple, a run resumed at a final step", () => {
     assert.deepEqual(list("review", false), [done, done, now, todo, todo, todo]);
     assert.deepEqual(list("finalize", false), [done, done, done, done, done, now]);
     assert.deepEqual(list("finalize", true), [done, now, done, done, done, todo]);
+  });
+});
+
+describe("runSimple, a run recovered from its commits", () => {
+  const COPY = `${WORK}/plan.md`;
+  const THREE = "## 1. First\n\n## 2. Second\nFiles: src/plan.ts\n\n## 3. Third\n";
+
+  /** A run of three stages over sessions s1, s2, ... on a branch that keeps what each commit holds; the user's mine.ts differs from the start. */
+  function lost() {
+    const fs = fakeFs({ [PLAN]: THREE, [`${ROOT}/mine.ts`]: "u" });
+    const git = fakeGit(["mine.ts"]);
+    keepTrail(git, fs);
+    git.head = () => git.trail[0]?.sha ?? "base000";
+    let clock = NOW().getTime() - 1000;
+    let session = 1;
+    const result = (...args: string[]) =>
+      runSimple([session === 1 ? PLAN : `${ROOT}/${COPY}`, `s${session}`, ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: () => new Date((clock += 1000)) });
+    const call = (...args: string[]): string => {
+      const { stdout, stderr } = result(...args);
+      assert.equal(stderr, "");
+      return stdout;
+    };
+    call("start", "r1");
+    const work = fs.readText(`${DIR}/work.md`)?.trim() ?? "";
+    const stateOf = () => JSON.parse(fs.readText(`${ROOT}/${work}/state.json`) ?? "null");
+    /** An agent of the session writes the files: the hook records them. */
+    const write = (...paths: string[]): void => {
+      const record = `${ROOT}/.temp/viber/records/r${session}`;
+      for (const path of paths) {
+        fs.writeText(`${ROOT}/${path}`, `${path} ${clock}`);
+        if (!git.dirtyPaths.includes(path)) git.dirtyPaths.push(path);
+        fs.writeText(record, `${fs.readText(record) ?? ""}${ROOT}/${path}\n`);
+      }
+    };
+    /** Makes the commit a printout asks for, without the paths `but`, under a subject of its own, and returns what its return prints. */
+    const commit = (out: string, ...but: string[]): string => {
+      const [, id, paths] = /SKILL: viber:commit \| id: (\S+)\n(.*)\n/.exec(out) ?? [];
+      git.commit(ROOT, "feat: some words", paths.split(" ").filter((path) => !but.includes(path)));
+      return call(id, "DONE");
+    };
+    /** The coder in flight wrote the files and returned `DONE`, its commit made. */
+    const done = (...files: string[]): string => {
+      write(...files);
+      const out = call(stateOf().open, "DONE", files.join(", "));
+      return files.length === 0 ? out : commit(out);
+    };
+    const lose = (): void => void fs.files.delete(`${ROOT}/${work}/state.json`);
+    /** The next session takes the run on. */
+    const next = (): ReturnType<typeof result> => {
+      session += 1;
+      return result("start", `r${session}`);
+    };
+    const start = (): string => {
+      const { stdout, stderr } = next();
+      assert.equal(stderr, "");
+      return stdout;
+    };
+    return { fs, git, call, stateOf, write, commit, done, lose, next, start, work, file: `${ROOT}/${work}/state.json` };
+  }
+  type Lost = ReturnType<typeof lost>;
+
+  const ids = (out: string): string[] => [...out.matchAll(/^(?:DISPATCH|SKILL): \S+ \| id: (\S+)/gm)].map(([, id]) => id);
+  const sent = (out: string): string[] => ids(out).map((id) => id.replace(/\.\d+$/, ""));
+  const half = (out: string): string[] => (/^half-done: (.*)$/m.exec(out)?.[1] ?? "").split(", ").filter((path) => path !== "").sort();
+
+  for (const [name, damage] of [
+    ["missing", ({ lose }) => lose()],
+    ["cut off", ({ fs, file }) => void fs.writeText(file, (fs.readText(file) ?? "").slice(0, 200))],
+    ["the text of a merge conflict", ({ fs, file }) => void fs.writeText(file, `<<<<<<< HEAD\n${fs.readText(file)}=======\n{}\n>>>>>>> other\n`)],
+    ["empty", ({ fs, file }) => void fs.writeText(file, "")],
+    ["JSON that is no state", ({ fs, file }) => void fs.writeText(file, '{ "step": "stage" }')],
+    ["committed broken", ({ fs, git, file, work }) => (fs.writeText(file, "{"), void pushCommit(git, "wip", { [`${work}/state.json`]: "{" }))],
+    ["removed by a commit", ({ git, lose, work }) => (lose(), void pushCommit(git, "wip", { [`${work}/state.json`]: null }))],
+  ] as Array<[string, (run: Lost) => void]>)
+    it(`with the state file ${name}, start keeps the committed stage, sends the next anew and says which it recovered`, () => {
+      const run = lost();
+      run.done("src/a.ts");
+      damage(run);
+      const out = run.start();
+      assert.match(out, /^SAY: The state file of the run could not be used\. Recovered from its commits: T1 - First\. The other stages are built anew\.\n\nTASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\npending \| T3 - Third\n/);
+      assert.deepEqual(sent(out), ["stage2"]);
+      assert.equal(run.stateOf().base, "base000");
+      assert.deepEqual(sent(run.done("src/b.ts")), ["stage3"]);
+    });
+
+  it("with every stage committed the run goes on at its final steps", () => {
+    const { done, lose, start } = lost();
+    for (const path of ["src/a.ts", "src/b.ts", "src/c.ts"]) done(path);
+    lose();
+    const out = start();
+    assert.match(out, /^SAY: [^\n]* Recovered from its commits: T1 - First, T2 - Second, T3 - Third\. The run goes on at its final steps\.\n/);
+    assert.deepEqual(sent(out), ["tests"]);
+  });
+
+  it("a stage that changed nothing has no commit and is recovered from the state a later commit carries", () => {
+    const { done, lose, start } = lost();
+    done();
+    done("src/b.ts");
+    lose();
+    assert.deepEqual(sent(start()), ["stage3"]);
+  });
+
+  for (const [name, commit] of [
+    ["an interruption, which takes a file the stage before left", ({ call, write, commit: make, stateOf }) => {
+      write("src/a.ts", "src/b.ts");
+      make(call(stateOf().open, "DONE"), "src/b.ts");
+      const id = stateOf().open;
+      call("stop", "");
+      assert.match(make(call(id, "STOPPED")), /^END\n/);
+    }],
+    ["the user, made while a later stage was built", ({ done, git, work }) => {
+      done("src/a.ts");
+      git.commit(ROOT, "Stage 2 is done", [`${work}/state.json`]);
+    }],
+    ["another run, further on", ({ done, git, stateOf }) => {
+      done("src/a.ts");
+      pushCommit(git, "Stage 2 is done", { "docs/specs/2026/other/P1/work/state.json": JSON.stringify({ ...stateOf(), stage: 2 }), "src/z.ts": "z" });
+    }],
+    ["a revert of the second stage", ({ done, git, work }) => {
+      done("src/a.ts");
+      const first = git.trail[0].files.get(`${work}/state.json`) ?? "";
+      done("src/b.ts");
+      pushCommit(git, "Revert", { [`${work}/state.json`]: first, "src/b.ts": null });
+    }],
+  ] as Array<[string, (run: Lost) => void]>)
+    it(`a commit of ${name}: the second stage is not taken as completed`, () => {
+      const run = lost();
+      commit(run);
+      run.lose();
+      const out = run.start();
+      assert.match(out, /Recovered from its commits: T1 - First\. /);
+      assert.deepEqual(sent(out), ["stage2"]);
+    });
+
+  const NONE = /^SAY: The state file of the run could not be used, and its commits hold no completed stage\. Every stage is built anew\.\n/;
+
+  it("with no commit of the run it begins at the first stage, the user's file handed to no commit", () => {
+    const { write, call, lose, start, stateOf, git } = lost();
+    lose();
+    const out = start();
+    assert.match(out, NONE);
+    assert.deepEqual(sent(out), ["stage1"]);
+    write("mine.ts", "src/a.ts");
+    assert.match(call(stateOf().open, "DONE", "mine.ts, src/a.ts"), /\nsrc\/a\.ts docs\S+ docs\S+\n$/);
+    assert.deepEqual([stateOf().base, git.trail], ["base000", []]);
+  });
+
+  it("the commits of an earlier run closed in the same directory recover nothing", () => {
+    const { fs, git, done, lose, start, work, stateOf } = lost();
+    done("src/a.ts");
+    pushCommit(git, "docs: outcome", { [`${work}/state.json`]: null, [`${work}/plan.md`]: null });
+    lose();
+    assert.ok(fs.exists(`${ROOT}/${work}/plan.md`));
+    const out = start();
+    assert.match(out, NONE);
+    assert.deepEqual([sent(out), stateOf().base], [["stage1"], git.trail[0].sha]);
+  });
+
+  it("no dispatch after a recovery carries an id issued before it, a second recovery with no commit between them included", () => {
+    const { call, done, lose, start, stateOf } = lost();
+    const issued = ["stage1.1", ...ids(done("src/a.ts"))];
+    for (let time = 0; time < 2; time++) {
+      issued.push(...ids(call(stateOf().open, "BLOCKED")), ...ids(call(stateOf().open, "LOST")));
+      lose();
+      issued.push(...ids(start()));
+    }
+    issued.push(...ids(done("src/b.ts")), ...ids(done("src/c.ts")));
+    lose();
+    issued.push(...ids(start()));
+    assert.ok(issued.includes("stage2.5"));
+    assert.equal(issued.filter((id) => id.startsWith("tests.")).length, 2);
+    assert.deepEqual(issued, [...new Set(issued)]);
+  });
+
+  it("the coder after a recovery is told the files the one at work left, a file of the stage before among them, and its commit takes them", () => {
+    const { call, write, done, lose, start, stateOf, git } = lost();
+    done("src/a.ts");
+    write("src/a.ts", "src/half.ts", "mine.ts");
+    git.dirtyPaths.push("src/plan.ts", "notes.txt");
+    lose();
+    const left = ["src/a.ts", "src/half.ts", "src/plan.ts"];
+    assert.deepEqual(half(start()), left);
+    const paths = call(stateOf().open, "DONE").trim().split("\n").at(-1)?.split(" ") ?? [];
+    assert.deepEqual(paths.filter((path) => path.startsWith("src/") || !path.includes("/")).sort(), left);
+  });
+
+  it("the first stage, at work when the state was lost before any commit, goes on from its files in the same session", () => {
+    const { fs, git, call, write, lose, work } = lost();
+    write("src/hooked.ts");
+    git.dirtyPaths.push("src/said.ts");
+    call("stage1.1", "BLOCKED", "src/said.ts");
+    lose();
+    const { stdout } = runSimple([`${ROOT}/${work}/plan.md`, "s1", "start", "r1"], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
+    assert.deepEqual([sent(stdout), half(stdout)], [["stage1"], ["src/hooked.ts", "src/said.ts"]]);
+    assert.equal(fs.readText(`${DIR}/before.md`), "mine.ts\n");
+  });
+
+  it("what a coder at work when the state was lost changed in a check goes back to HEAD", () => {
+    const { git, write, done, lose, start } = lost();
+    done("src/a.ts");
+    write(".claude/checks/defs/no-foo.mts");
+    lose();
+    start();
+    assert.deepEqual(git.restores.flat(), [".claude/checks/defs/no-foo.mts"]);
+  });
+
+  it("a stage a rebase gave a new commit is recovered with that one", () => {
+    const { git, done, lose, start, stateOf } = lost();
+    done("src/a.ts");
+    done("src/b.ts");
+    const old = git.trail[1].sha;
+    git.gone.push(old);
+    git.trail[1].sha = `eeeeeee${"0".repeat(33)}`;
+    lose();
+    assert.deepEqual(sent(start()), ["stage3"]);
+    assert.ok(!JSON.stringify(stateOf().shas).includes(old));
+  });
+
+  describe("whose commits are not on the branch", () => {
+    const refusal = (what: string) => ({ stdout: "", stderr: `simple.sh: not on this branch: ${what}. Check out the branch of the run or fetch its commits (git fetch --unshallow in a shallow clone), then start it again\n`, exit: 2 });
+    /** Two stages committed, then the commits `gone` picks taken off the branch: what the start answers, nothing written. */
+    function reset(gone: (shas: string[]) => string[], damaged: boolean) {
+      const { fs, git, done, lose, next } = lost();
+      done("src/a.ts");
+      done("src/b.ts");
+      git.gone.push(...gone(git.trail.map(({ sha }) => sha).reverse()));
+      git.trail = git.trail.filter(({ sha }) => !git.gone.includes(sha));
+      if (damaged) lose();
+      const before = new Map(fs.files);
+      const answer = next();
+      assert.deepEqual(fs.files, before);
+      return answer;
+    }
+
+    for (const damaged of [false, true]) {
+      const how = damaged ? "with the state file lost too" : "with its state file";
+      it(`start refuses and names the commit of a completed stage, ${how}`, () => {
+        assert.deepEqual(reset(([first]) => [first], damaged), refusal("the commit 0000001 of T1 - First"));
+      });
+
+      it(`start refuses and names the commit the run began at, ${how}`, () => {
+        assert.deepEqual(reset(() => ["base000"], damaged), refusal("the commit base000 the run began at"));
+      });
+    }
+
+    it("start names each that is missing", () => {
+      assert.deepEqual(reset((shas) => ["base000", ...shas], false), refusal("the commit base000 the run began at, the commit 0000001 of T1 - First, the commit 0000002 of T2 - Second"));
+    });
   });
 });
 

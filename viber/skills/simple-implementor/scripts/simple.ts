@@ -122,7 +122,26 @@
  *                           work.md, before.md and plan.md, the copy the calls
  *                           read once the closing commit removed <work>. The
  *                           record of the earlier session is closed. A state
- *                           that cannot be read: exit 2.
+ *                           that is lost: see recovered. Commits of the run
+ *                           that are not on the branch: exit 2.
+ *            recovered    : a resume that finds in <work>/state.json no state
+ *                           (cut off, a merge conflict), or no such file beside
+ *                           <work>/plan.md, takes the newest state the commits
+ *                           on the branch carry: of those that changed that
+ *                           file, back to one that removed <work>/plan.md too
+ *                           (an earlier run closed there). Their subjects are
+ *                           free text and are not read. A stage is completed
+ *                           when that state is past it, or awaits the commit of
+ *                           that stage: this is that commit; one that settled
+ *                           an interruption or that the user made completes
+ *                           none. With no such commit the run begins at stage 1,
+ *                           from HEAD as `base`. Ids go on above the time of
+ *                           that start in milliseconds: what the lost state
+ *                           issued after its last commit is not known. The
+ *                           stage it goes on at counts as sent, so what its
+ *                           coder left is half-done; the session that lost the
+ *                           state adds what its own <dir> tells. The `SAY:`
+ *                           line names the stages recovered.
  *            work         : <work>, the work directory of the run, `work/` in its
  *                           phase directory (see phase), made on `start`. It
  *                           holds state.json and plan.md, the plan as started,
@@ -266,7 +285,8 @@
  *                      `changed`, `deviations`, `cut`, `resume`, `testedOn`
  *                      and `reviewText` (see resume), `store` (the path of
  *                      <store>),
- *                      the optional `testsFailed` and `fixFailed` (the lines
+ *                      the optional `shas` (the commit of each completed
+ *                      stage, by its index), `testsFailed` and `fixFailed` (the lines
  *                      of a final test run and of a fix that did not finish),
  *                      `reviewed` (the outcome's lines of the review) and
  *                      `unfixed` (the findings left, see problems),
@@ -423,7 +443,9 @@
  *                      this file.
  *            git    : the script commits nothing: the commit skill commits the
  *                      paths of each `SKILL: viber:commit` block.
- *   stdout : blocks, a blank line between two:
+ *   stdout : blocks, a blank line between two, after a recovery the line
+ *            `SAY: The state file of the run could not be used. ...` before
+ *            them (see recovered):
  *              TASKS
  *              <status> | <subject>
  *            first, when the call changed the session's task list: one line
@@ -1066,8 +1088,11 @@
  *            git repository with a commit, a `start` with no record id, one
  *            naming no file or a record that cannot be written, a `start`
  *            whose mockup cannot be read or whose phase is refused (see
- *            phase), a return before `start`, or a
- *            state that cannot be read or written (stdout empty).
+ *            phase), a return before `start`, a state that cannot be read
+ *            on any call but `start`, or written, a lost one whose commits git
+ *            cannot read, or a resume of a run whose base or a recorded commit
+ *            of a completed stage is not on the branch (`simple.sh: not on this
+ *            branch: ...`, naming each, nothing written) (stdout empty).
  */
 
 import { projectTree } from "../../full-planner/scripts/lib/adapters/tree.ts";

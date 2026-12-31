@@ -406,12 +406,12 @@
       "ended": "2026-12-31T21:59:38.060Z"
     },
     "14": {
-      "state": "review",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
       "seq": 2,
-      "open": "T14.review.2",
+      "open": null,
       "after": [
         7,
         9,
@@ -436,9 +436,11 @@
         "- decision | the user's files with no commit and no state | the before.md of the session that lost the state; in any other session all that differs from HEAD bar the run's own files and the `Files:` of the first stage",
         "- decision | which recorded commits must be on the branch | the base and those of the stages; a missing commit of the final test run or the fix is a change of the code, which already repeats the final test run (R26)",
         "- decision | how the user hears what was recovered | a `SAY:` line before the blocks, as in Full; simple-implementor/SKILL.md said to wait after a `SAY:`, now it sends the blocks below it",
-        "- review | sent | a Hard: line"
+        "- review | sent | a Hard: line",
+        "- Nit | viber/skills/simple-implementor/scripts/lib/simple-state.ts:52 | the comment of `before`, \"one from a stage commit alone takes what differs then\", does not say that a recovery keeps the list of the recovered state (`committed && !lost` in resume)"
       ],
-      "started": "2026-12-31T21:59:38.491Z"
+      "started": "2026-12-31T21:59:38.491Z",
+      "ended": "2026-12-31T22:06:59.651Z"
     },
     "15": {
       "state": "todo",
@@ -522,7 +524,7 @@
         8
       ],
       "extra": [],
-      "sha": null,
+      "sha": "f6a331a14d95d18d9a512ef7d5f3a2b1eb2437b6",
       "fix": null,
       "previous": null,
       "report": "review/T18-2.md",

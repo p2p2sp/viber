@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { isCheckPath } from "../../../../scripts/lib/check-judgement.ts";
 import { CHECKS_DIR, isGuarded, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, undoneSentence } from "../../../../scripts/lib/checks.ts";
 import { withFindings } from "../../../../scripts/lib/findings-register.ts";
-import { blocksOf, headingsOf, MOCKUP, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
+import { blocksOf, headingsOf, MOCKUP, mockupFileOf, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { aside, givePrompts, printed, refuse, said, type Result } from "../../../../scripts/lib/build-call.ts";
 import { interruptedLines } from "../../../../scripts/lib/run-interruption.ts";
 import { stopsRun } from "../../../../scripts/lib/stop.ts";
@@ -27,7 +27,7 @@ import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "..
 import { markBuilt, nextPhase, phaseCount, phaseLeftLine, timeLines, under, UNFINISHED_LINE, type OwnTree } from "../../../full-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../full-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git, Runner } from "../../../full-implementor/scripts/lib/ports.ts";
-import { changePaths, commitLine, covers, inTemp, isProjectDoc, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
+import { changePaths, commitLine, covers, inTemp, isProjectDoc, leftLines, listable, pathsOf, repoPath, runDirty } from "./simple-commit.ts";
 import { FIXED_AND_RAN, FIXED_IN_PART, FIX_RUN_GOAL, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import { applyOutdated, applyReport, fixResults, outcomeLines, type Lists } from "./simple-report.ts";
 import { listOf, TESTS_STOP } from "./simple-list.ts";
@@ -35,7 +35,7 @@ import { CHECKS_NOTE, CHECKS_STOP, checksBack, hasChecksCopy, keepChecksReturn, 
 import { changeName, phasePlace } from "./simple-phases.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "./simple-review.ts";
 import { cutStage, parseStages, unclosedBlock, type Stage } from "./simple-stages.ts";
-import { findingsOf, freshState, isClosing, nameWork, planCopyOf, stateFileOf, storeOf, workOf, type Ctx, type State } from "./simple-state.ts";
+import { findingsOf, freshState, goneCommits, isClosing, nameWork, planCopyOf, readState, recoverState, stateFileOf, storeOf, workOf, type Ctx, type State } from "./simple-state.ts";
 
 const CODER = "viber:simple-coder";
 const TESTS_GOAL = `goal: ${TEST_RUN_GOAL}`;
@@ -879,7 +879,14 @@ function commitEvent(ctx: Ctx): void {
     return askCommit(ctx);
   }
   const subject = closing ? SUBJECT.commit : state.settled === true ? SUBJECT.settled : state.failed !== undefined ? "The step that did not finish is" : state.step === "stage" ? `Stage ${ctx.stages[state.stage].num} is` : SUBJECT[state.step as keyof typeof SUBJECT];
-  state.committed.push(commitLine(subject, state.head ?? "", ctx.git.head(ctx.root)));
+  const head = ctx.git.head(ctx.root);
+  let made = head;
+  if (!closing && state.step === "stage" && state.settled !== true && state.failed === undefined && head !== null && head !== state.head) {
+    // A recovery named the commit already: HEAD may be a later one.
+    state.shas ??= {};
+    made = state.shas[state.stage] ??= head;
+  }
+  state.committed.push(commitLine(subject, state.head ?? "", made));
   const left = treeDirty(ctx).filter((path) => state.commit?.includes(path));
   delete state.commit;
   if (closing) return finish(ctx);
@@ -1209,6 +1216,29 @@ interface Place {
   review: string;
 }
 
+/** The run's own files, repo-relative; null for each it has none of. */
+interface OwnFiles {
+  phaseDir: string;
+  phases: string | null;
+  understanding: string | null;
+  mockup: string | null;
+  test: string | null;
+}
+
+/** The state of a run at its first stage, nothing sent. */
+function newState({ phaseDir, phases, understanding, mockup, test }: OwnFiles, before: string[], base: string, record: string, at: Date): State {
+  const state = freshState(before, base, at.toISOString());
+  state.record = record;
+  state.phaseDir = phaseDir;
+  state.store = `.temp/viber/${phaseDir.split("/").slice(-2).join("-")}`;
+  state.phases = phases;
+  if (understanding !== null) state.understanding = understanding;
+  if (mockup !== null) state.mockup = mockup;
+  // The plan's failing test heads the changed list: the final test run runs it whether or not a stage edits it.
+  if (test !== null) state.changed = [test];
+  return state;
+}
+
 /** Begins a run: chooses its phase directory, clears what an earlier run of the session left under .temp/, opens the record and puts the plan into the work directory. The refusal of a start that cannot, a choice refused leaving everything as it was. */
 function begin({ root, dir, review }: Place, text: string, stages: Stage[], record: string, at: Date, { fs, git, tree }: Ports): State | Result {
   const base = git.head(root);
@@ -1239,17 +1269,10 @@ function begin({ root, dir, review }: Place, text: string, stages: Stage[], reco
   if (drawn !== null && fs.readText(`${root}/${drawn}`) !== mockupText && !fs.writeText(`${root}/${drawn}`, mockupText ?? "")) return refuse(`simple.sh: cannot write ${root}/${drawn}`);
   // The plan's failing test, understanding and mockup are the run's own: left out of `before`, the commit of the test's stage takes the test, that of the first stage the mockup, that of the outcome the understanding.
   const test = testOf(text);
-  const state = freshState(runDirty(git.dirty(root, ["."])).filter((path) => path !== test && path !== place.understanding && path !== drawn), base, at.toISOString());
-  state.record = record;
-  state.phaseDir = `${place.change}/${place.dir}`;
-  state.store = `.temp/viber/${place.change.split("/").pop()}-${place.dir}`;
-  state.phases = place.phases;
-  if (place.understanding !== null) state.understanding = place.understanding;
-  if (drawn !== null) state.mockup = drawn;
+  const before = runDirty(git.dirty(root, ["."])).filter((path) => path !== test && path !== place.understanding && path !== drawn);
+  const state = newState({ phaseDir: `${place.change}/${place.dir}`, phases: place.phases, understanding: place.understanding, mockup: drawn, test }, before, base, record, at);
   // Written after `before` is read: the phases file the run writes is the run's, taken by the commit of the first stage.
   if (place.write !== null && place.phases !== null && !fs.writeText(`${root}/${place.phases}`, place.write)) return refuse(`simple.sh: cannot write ${root}/${place.phases}`);
-  // The plan's failing test heads the changed list: the final test run runs it whether or not a stage edits it.
-  if (test !== null) state.changed = [test];
   if (!fs.writeText(`${dir}/changed.md`, test === null ? "" : `${test}\n`)) return refuse(`simple.sh: cannot write ${dir}/changed.md`);
   if (!fs.writeText(`${dir}/before.md`, state.before.map((path) => `${path}\n`).join(""))) return refuse(`simple.sh: cannot write ${dir}/before.md`);
   // Begun anew: a record a run left open with no END counts for nothing.
@@ -1266,35 +1289,74 @@ function workOfPlan(root: string, plan: string): string | null {
   return phaseDir === undefined || phaseDirOf(phaseDir.split("/").pop() ?? "") === null ? null : `${phaseDir}/work`;
 }
 
-/** The state of the run whose work directory a start names; the refusal of one that cannot be read. */
-function openedState(root: string, work: string, { fs, git }: Ports): State | Result {
+/** A run no commit holds, begun anew in its work directory from HEAD: what differs from it is the user's, bar the run's own files and those of the first stage. The session that lost the state still has the user's files listed. */
+function beginAgain({ root, dir }: Place, work: string, text: string, stages: Stage[], base: string, record: string, at: Date, { fs, git }: Ports): State {
+  const phaseDir = work.slice(0, -"/work".length);
+  const present = (path: string | null): string | null => (path !== null && fs.exists(`${root}/${path}`) ? path : null);
+  const understanding = present(repoPath(root, understandingOf(text) ?? ""));
+  const own: OwnFiles = {
+    phaseDir,
+    phases: present(repoPath(root, phasesLineOf(text) ?? phasesFileOf(phaseDir))),
+    understanding: understanding !== null && covers([phaseDir], understanding) ? understanding : null,
+    mockup: mockupOf(text) === null ? null : present(mockupFileOf(phaseDir)),
+    test: testOf(text),
+  };
+  const mine = [phaseDir, own.phases, own.mockup, own.test, ...pathsOf(root, stages[0].files.join(","))].filter((path) => path !== null);
+  const told = workOf(dir, fs.readText) === work ? fs.readText(`${dir}/before.md`) : null;
+  return newState(own, told === null ? runDirty(git.dirty(root, ["."])).filter((path) => !covers(mine, path)) : lines(told), base, record, at);
+}
+
+/** The state of the run whose work directory a start names, `lost` when its file held none and its commits gave it; the refusal of one git cannot read or whose commits are not on the branch, nothing written. */
+function openedState(place: Place, work: string, text: string, stages: Stage[], record: string, at: Date, ports: Ports): { state: State; lost: boolean } | Result {
+  const { root } = place;
+  const { fs, git } = ports;
   const file = `${root}/${work}/state.json`;
-  if (git.head(root) === null) return refuse(`simple.sh: ${root} is no git repository with a commit`);
-  try {
-    const state: State | null = JSON.parse(fs.readText(file) ?? "null");
-    if (state !== null) return state;
-  } catch {
-    // Refused below, as a missing one.
+  const head = git.head(root);
+  if (head === null) return refuse(`simple.sh: ${root} is no git repository with a commit`);
+  let state = readState(fs.readText(file));
+  const lost = state === null;
+  if (state === null) {
+    const recovered = recoverState(root, work, git);
+    if (recovered === null) return refuse(`simple.sh: cannot read ${file}, nor the commits of the run in git to recover it from`);
+    state = recovered === "none" ? beginAgain(place, work, text, stages, head, record, at, ports) : recovered;
+    // The clock is past every number counted up from an earlier start: the lost state issued none as high.
+    state.seq = Math.max(state.seq, at.getTime());
   }
-  return refuse(`simple.sh: cannot read ${file}`);
+  // Later stages would be built on code that is not there.
+  const gone = goneCommits(root, git, stages, state);
+  if (gone.length > 0) return refuse(`simple.sh: not on this branch: ${gone.join(", ")}. Check out the branch of the run or fetch its commits (git fetch --unshallow in a shallow clone), then start it again`);
+  return { state, lost };
+}
+
+/** What a start says of a run whose state came from its commits. */
+function recoveredSentence(stages: Stage[], { stage }: State): string {
+  if (stage === 0) return "The state file of the run could not be used, and its commits hold no completed stage. Every stage is built anew.";
+  const next = stage >= stages.length ? "The run goes on at its final steps." : "The other stages are built anew.";
+  return `The state file of the run could not be used. Recovered from its commits: ${stages.slice(0, stage).map((each) => `T${each.num} - ${each.goal}`).join(", ")}. ${next}`;
 }
 
 /**
  * Takes the run of a work directory on in this session, whose <dir> and record begin anew: a commit awaited is settled, so
  * its step is completed; what the interrupted coder left is kept in `half`; the step not completed is sent with two new
  * tries, of agents sent together only those that had not returned. Past the final test run it is repeated first when the
- * code changed since; not before the fix, which runs the tests itself. Returns the refusal of a file that cannot be written, else null.
+ * code changed since; not before the fix, which runs the tests itself. A `lost` state ends at the last commit: the coder sent
+ * after it is taken as one left at work. Returns the refusal of a file that cannot be written, else null.
  */
-function resume(ctx: Ctx, work: string, record: string): Result | null {
+function resume(ctx: Ctx, work: string, record: string, lost: boolean): Result | null {
   const { root, dir, state, fs, git } = ctx;
   const cannot = (path: string): Result => refuse(`simple.sh: cannot write ${path}`);
   state.phaseDir = work.slice(0, -"/work".length);
   // An earlier run of this session left its reports and deviations there.
   const foreign = workOf(dir, fs.readText) !== work;
   if (foreign) fs.remove(dir);
+  else if (lost) {
+    // The session that lost the state: its own files tell what came after the last commit.
+    state.record = record;
+    state.changed = [...new Set([...(state.changed ?? []), ...lines(fs.readText(changedFile(ctx)))])];
+  }
   state.store ??= `.temp/viber/${buildName(ctx)}`;
   // Left by a run that ended: later changes are the user's.
-  const told = state.interrupted !== undefined && state.half !== undefined && (state.settled === true || awaitedIds(state).length === 0);
+  const told = !lost && state.interrupted !== undefined && state.half !== undefined && (state.settled === true || awaitedIds(state).length === 0);
   // Before the commits' paths join changed.md, where they would pass for the writers'.
   if (!told) keepWritten(ctx);
   const own = [state.mockup, state.phases, state.understanding, testOf(ctx.text)];
@@ -1302,14 +1364,21 @@ function resume(ctx: Ctx, work: string, record: string): Result | null {
   // The commit of a completed step was awaited: nothing was sent since, and once it is made all that differs from HEAD is the user's.
   const between = state.commit !== undefined && state.settled !== true;
   const committed = between && git.head(root) !== state.head;
-  if (state.commit !== undefined) {
+  const awaited = state.commit !== undefined;
+  if (awaited) {
     // Held, so that closing the step sends nothing yet.
     state.interrupted ??= [];
     commitEvent(ctx);
-  } else if (isCoderStep(state) && state.open !== "") takeCoder(ctx, state.open, "");
+  }
+  if (lost) {
+    // That commit is on the branch: what differs in its files came after it.
+    if (awaited) state.untaken = [];
+    if (state.step === "stage") (state.times ??= [])[state.stage] ??= { started: ctx.now().toISOString() };
+  }
+  if (isCoderStep(state) && (lost || (!awaited && state.open !== ""))) takeCoder(ctx, state.open, "");
   const dirty = treeDirty(ctx);
-  state.half = told ? (state.half ?? []).filter((path) => dirty.includes(path)) : between ? [] : halfDone(ctx);
-  state.before = committed ? dirty.filter((path) => ![...own, ...(state.untaken ?? []), ...closingFiles(state), ...state.kept].includes(path)) : state.before.filter((path) => dirty.includes(path));
+  state.half = told ? (state.half ?? []).filter((path) => dirty.includes(path)) : between && !lost ? [] : halfDone(ctx);
+  state.before = committed && !lost ? dirty.filter((path) => ![...own, ...(state.untaken ?? []), ...closingFiles(state), ...state.kept].includes(path)) : state.before.filter((path) => dirty.includes(path));
   const changed = [...new Set([...(state.changed ?? []), ...state.half])];
   state.changed = changed;
   if (state.mark !== undefined) state.mark = { record: 0, changed: changed.length };
@@ -1396,7 +1465,10 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
 
   const place: Place = { root, dir, review: `${root}/.temp/viber/${session}/code-review/review.md` };
   const opened = starting ? named : null;
-  const state = !starting ? savedState(place, fs) : opened === null ? begin(place, text, stages, record, now(), ports) : openedState(root, opened, ports);
+  const found = opened === null ? null : openedState(place, opened, text, stages, record, now(), ports);
+  if (found !== null && "exit" in found) return found;
+  const lost = found?.lost === true;
+  const state = found?.state ?? (starting ? begin(place, text, stages, record, now(), ports) : savedState(place, fs));
   if ("exit" in state) return state;
 
   const ctx: Ctx = { root, plan, text, stages, dir, work: opened ?? workOf(dir, fs.readText), review: place.review, state, fs, git, runner, files: () => tree.files(root), now, out: [] };
@@ -1412,7 +1484,7 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   if (answer !== null) return answer;
   if (ctx.work === null && state.step !== "commit" && state.step !== "end") moveToWork(ctx);
   if (opened !== null) {
-    const refused = resume(ctx, opened, record);
+    const refused = resume(ctx, opened, record, lost);
     if (refused !== null) return refused;
   } else if (starting) send(ctx);
   const running = state.interrupted === undefined;
@@ -1426,5 +1498,6 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
   givePrompts(ctx.out, `${dir}/prompts`, root, fs);
   if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${stateFileOf(root, dir, fs.readText)}`);
   if (state.step === "end") return said(["END", ...state.end]);
-  return printed(ctx.out, listOf(state, stages, rules, settlesChecks(ctx), extended).filter((line) => !before.includes(line)));
+  const blocks = printed(ctx.out, listOf(state, stages, rules, settlesChecks(ctx), extended).filter((line) => !before.includes(line)));
+  return lost ? { ...blocks, stdout: `SAY: ${recoveredSentence(stages, state)}\n\n${blocks.stdout}` } : blocks;
 }
