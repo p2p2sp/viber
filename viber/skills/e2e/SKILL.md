@@ -1,6 +1,6 @@
 ---
 name: e2e
-description: Lists the end-to-end scenarios the existing code under one path lacks, for the user to accept. User-only.
+description: Writes the end-to-end tests the existing code under one path lacks, for the scenarios the user accepts. User-only.
 argument-hint: "<path>"
 allowed-tools: Agent, Glob, AskUserQuestion, Bash(${CLAUDE_SKILL_DIR}/scripts/e2e.sh:*)
 user-invocable: true
@@ -13,7 +13,7 @@ disable-model-invocation: true
 "${CLAUDE_SKILL_DIR}/scripts/e2e.sh"
 ```
 
-Never read a project file yourself, run a test, set up an e2e project or commit. Arguments: $ARGUMENTS
+Never read or write a project file yourself, run a test, set up an e2e project or commit. Arguments: $ARGUMENTS
 
 ## Conditions
 
@@ -44,4 +44,23 @@ Dispatch one `viber:e2e-scout`, its prompt these lines:
 One `AskUserQuestion`: all, pick numbers, or none. Pick numbers -> ask in prose for the numbers, one message.
 
 - None -> stop.
-- Else end on the numbers of the accepted scenarios.
+- Else write the accepted ones, and only those.
+
+## Write
+
+One `viber:e2e-writer` per `<file>` of the scout's list that holds an accepted scenario, at most `PARALLEL=` above at work at once: start the next as one returns. Each prompt is these lines:
+
+- `project: <directory of the e2e project>`
+- `source: <file>`
+- `slug: <slug>`: kebab-case after the file, lowercase letters, digits and hyphens, given to no other writer and to no `.claude/verification/defs/e2e-<slug>.mts` that `Glob` finds.
+- `scenarios:`, below it the accepted lines of that file as the scout returned them, untranslated, without their numbers.
+
+It returns `STATUS: DONE | BLOCKED`, `FILES:`, `CHECK:`, `LEFT:` per scenario left without a test and, for `BLOCKED`, `REASON:`. A `BLOCKED` one stops no other and is not sent again.
+
+## Report
+
+Once every writer returned, from the returns alone:
+
+- The path of every file in `FILES:`, of a `BLOCKED` writer too, marked as not proven.
+- Every `LEFT:` and `REASON:`.
+- One sentence: the files are uncommitted in the working tree, no test was run, the nightly job runs them.

@@ -8,7 +8,7 @@ import { REPO, removeDir, runEntry, runShell, tempDir, writeFiles } from "../../
 
 const ENTRY = "viber/skills/e2e/scripts/e2e.ts";
 const WRAPPER = "viber/skills/e2e/scripts/e2e.sh";
-const KIND = { ".claude/viber.yml": "build:\n  verification:\n    - smoke\n    - e2e\n" };
+const KIND = { ".claude/viber.yml": "build:\n  parallel: 2\n  verification:\n    - smoke\n    - e2e\n" };
 const OTHER_KIND = { ".claude/viber.yml": "build:\n  verification:\n    - smoke\n" };
 const JOB = { ".claude/verification/run.test.mts": "" };
 
@@ -16,23 +16,23 @@ let dir = "";
 afterEach(() => removeDir(dir));
 
 describe("the conditions", () => {
-  for (const [name, files, line] of [
-    ["the kind and the job", { ...KIND, ...JOB }, "READY=yes"],
+  for (const [name, files, ...lines] of [
+    ["the kind and the job", { ...KIND, ...JOB }, "READY=yes", "PARALLEL=2"],
     ["another kind only", { ...OTHER_KIND, ...JOB }, "STOP=no-kind"],
     ["no job", KIND, "STOP=no-job"],
     ["no viber.yml and no job", {}, "STOP=no-kind, no-job"],
   ] as const) {
-    it(`${name}: ${line}`, () => {
+    it(`${name}: ${lines.join(", ")}`, () => {
       dir = tempDir(true);
       writeFiles(dir, files);
-      assert.deepEqual(runEntry(ENTRY, [], dir), [line]);
+      assert.deepEqual(runEntry(ENTRY, [], dir), lines);
     });
   }
 
   it("reads the repository root from a directory below it", () => {
     dir = tempDir(true);
     writeFiles(dir, { ...KIND, ...JOB, "src/a.ts": "" });
-    assert.deepEqual(runEntry(ENTRY, [], `${dir}/src`), ["READY=yes"]);
+    assert.deepEqual(runEntry(ENTRY, [], `${dir}/src`), ["READY=yes", "PARALLEL=2"]);
   });
 });
 
