@@ -237,7 +237,7 @@
         7
       ],
       "extra": [],
-      "sha": null,
+      "sha": "59414449ce70fc3b85616aec17ebc297835eaf5a",
       "fix": "fix/T8-1.md",
       "previous": "fix/T8-1.md",
       "report": "review/T8-4.md",
@@ -406,12 +406,12 @@
       "ended": "2026-12-31T21:59:38.060Z"
     },
     "14": {
-      "state": "coder",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T14.coder.1",
+      "seq": 2,
+      "open": "T14.review.2",
       "after": [
         7,
         9,
@@ -420,13 +420,24 @@
         12,
         13
       ],
-      "extra": [],
+      "extra": [
+        "viber/skills/simple-implementor/SKILL.md"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T14-2.md",
       "why": "",
-      "notes": [],
+      "notes": [
+        "- decision | how a stage commit is told, its subject being free text | by the state it carries: step `stage`, a commit awaited, not one that settles an interruption; the newest readable state on the branch decides, so a reverted stage is built again",
+        "- decision | a stage the recovered state is past, which has no commit (it changed nothing, or git refused its commit and a later one took its files) | completed",
+        "- decision | ids the lost state issued after its last commit | numbering goes on above the time of the start in milliseconds, as in Full",
+        "- decision | half-done files of a coder at work when the state was lost | the stage gone on at counts as sent: its dirty `Files`, and what the session record or the changed.md of the same session names, go to its next coder as `half-done:`",
+        "- decision | the user's files with no commit and no state | the before.md of the session that lost the state; in any other session all that differs from HEAD bar the run's own files and the `Files:` of the first stage",
+        "- decision | which recorded commits must be on the branch | the base and those of the stages; a missing commit of the final test run or the fix is a change of the code, which already repeats the final test run (R26)",
+        "- decision | how the user hears what was recovered | a `SAY:` line before the blocks, as in Full; simple-implementor/SKILL.md said to wait after a `SAY:`, now it sends the blocks below it",
+        "- review | sent | a Hard: line"
+      ],
       "started": "2026-12-31T21:59:38.491Z"
     },
     "15": {
@@ -501,11 +512,11 @@
       "ended": "2026-12-31T21:59:30.194Z"
     },
     "18": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         8
@@ -514,9 +525,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T18-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- review | sent | TDD: none (integration)"
+      ],
+      "started": "2026-12-31T22:05:15.768Z",
+      "ended": "2026-12-31T22:06:38.593Z"
     },
     "19": {
       "state": "todo",

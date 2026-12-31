@@ -11,17 +11,17 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T5 - Resume a Full run at its interrupted final step: done 2d02e71
 - T6 - Finish an interrupted repair of a Full run: done 717f6c0
 - T7 - Recover a Full run from its commits on the branch: done 03edb47
-- T8 - Abandon an interrupted Full run: done
+- T8 - Abandon an interrupted Full run: done 5941444
 - T9 - Keep the state of a Simple run in its work directory: done 35e16a3
 - T10 - Interrupt a Simple run on a stop or an uncompleted stage: done cd1c94c
 - T11 - Send a lost agent of a Simple run again without an attempt: done 7c7ddee
 - T12 - Resume the stages of a Simple run from its work directory: done 7fbd938
 - T13 - Resume a Simple run at its interrupted final step: done 6f8a607
-- T14 - Recover a Simple run from its commits on the branch: coder
+- T14 - Recover a Simple run from its commits on the branch: review
 - T15 - Abandon an interrupted Simple run: todo
 - T16 - Refuse an interview on an open run at once: todo
 - T17 - Prove the recovery reads against a real git repository: done 920e2d9
-- T18 - Prove a Full run resumes and is abandoned in a real clone: todo
+- T18 - Prove a Full run resumes and is abandoned in a real clone: done
 - T19 - Prove a Simple run resumes and is abandoned in a real clone: todo
 - T20 - Prove the open-run refusal through spec-paths.sh: todo
 
@@ -163,7 +163,22 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - review | Critical by kind | Bug 2
 - review | sent | an earlier review found a Critical
 
+### T14
+
+- decision | how a stage commit is told, its subject being free text | by the state it carries: step `stage`, a commit awaited, not one that settles an interruption; the newest readable state on the branch decides, so a reverted stage is built again
+- decision | a stage the recovered state is past, which has no commit (it changed nothing, or git refused its commit and a later one took its files) | completed
+- decision | ids the lost state issued after its last commit | numbering goes on above the time of the start in milliseconds, as in Full
+- decision | half-done files of a coder at work when the state was lost | the stage gone on at counts as sent: its dirty `Files`, and what the session record or the changed.md of the same session names, go to its next coder as `half-done:`
+- decision | the user's files with no commit and no state | the before.md of the session that lost the state; in any other session all that differs from HEAD bar the run's own files and the `Files:` of the first stage
+- decision | which recorded commits must be on the branch | the base and those of the stages; a missing commit of the final test run or the fix is a change of the code, which already repeats the final test run (R26)
+- decision | how the user hears what was recovered | a `SAY:` line before the blocks, as in Full; simple-implementor/SKILL.md said to wait after a `SAY:`, now it sends the blocks below it
+- review | sent | a Hard: line
+
 ### T17
+
+- review | sent | TDD: none (integration)
+
+### T18
 
 - review | sent | TDD: none (integration)
 
