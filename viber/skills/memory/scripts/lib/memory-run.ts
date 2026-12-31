@@ -17,6 +17,8 @@ const abs = (root: string, path: string): string => (path === "" ? root : `${roo
 const CLAUDE_FILE = /^CLAUDE.*\.md$/;
 /** The byte budget of a root CLAUDE.md the run wrote. */
 const ROOT_BUDGET = 1000;
+/** A root line pointing to a document of the project skill, its line end included: the user agreed to it, so it counts toward no root budget. */
+const POINTER = /^- .*: read `PROJECT\.[A-Z]+\.md`\.\r?(?:\n|$)/gm;
 /** The work of one agent: a target holding more tracked text files or bytes of its own is split. */
 const SPLIT_FILES = 250;
 const SPLIT_BYTES = 1_000_000;
@@ -312,6 +314,9 @@ function briefsOf(root: string, id: string | undefined): { brief: string; note: 
   return found;
 }
 
+/** The bytes the POINTER lines take in the root CLAUDE.md. */
+const pointerBytes = (root: string): number => Buffer.byteLength((fs.readFileSync(`${root}/CLAUDE.md`, "utf-8").match(POINTER) ?? []).join(""));
+
 /** The missing: lines of the note of the mode root brief, in note order; none when the root brief wrote no note. */
 function missingLines(root: string, id: string | undefined): string[] {
   const note = `${root}/${workDir(id, "memory")}/note-root.md`;
@@ -327,7 +332,7 @@ function missingLines(root: string, id: string | undefined): string[] {
  * node names none) is an unlinked violation, no excess. A file belongs to its deepest target.
  * A root CLAUDE.md over 1000 bytes is a violation only when <work>/brief-root.md exists, prepare writing it
  * only for a root the run writes: its BACK line, `take off: <n> bytes from CLAUDE.md`, comes after the target
- * lines, its brief being brief-root.md, its excess counted without the lines of <work>/kept.txt (the sentences
+ * lines, its brief being brief-root.md, its size taken without the POINTER lines and its excess counted without the lines of <work>/kept.txt (the sentences
  * the user kept), which alone send nothing back and go to over.txt. Any other root CLAUDE.md is never named by
  * BACK; CLAUDE.local.md is never checked.
  * A target already in <work>/sent.txt (sent back by an earlier check) gets no BACK line: its violations go to
@@ -372,7 +377,7 @@ function check(root: string, args: string[]): string[] {
   });
   // The root the run wrote: prepare wrote brief-root.md for it; it is keyed in sent.txt by that brief path.
   const rootKey = `${workDir(args[0], "memory")}/brief-root.md`;
-  const rootExcess = fs.existsSync(`${root}/${rootKey}`) && fs.existsSync(`${root}/CLAUDE.md`) ? size("CLAUDE.md") - ROOT_BUDGET : 0;
+  const rootExcess = fs.existsSync(`${root}/${rootKey}`) && fs.existsSync(`${root}/CLAUDE.md`) ? size("CLAUDE.md") - pointerBytes(root) - ROOT_BUDGET : 0;
   // The agent is sent back only for its own lines: what the user kept is never cut.
   const ownExcess = rootExcess - (fs.statSync(`${work}/kept.txt`, { throwIfNoEntry: false })?.size ?? 0);
   if (ownExcess > 0 && !sent.has(rootKey)) {

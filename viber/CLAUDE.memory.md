@@ -8,6 +8,6 @@
 - `references/claude-md-nodes.md` is read by `memory-editor` and `memory-writer`: its section names are cited in both and in `memory-root.md`.
 - `references/claude-md-root.md` is read by the setup skill too, by number: items 3 and 4 of `## Contents`, and `## Commands`.
 - Quiet flags of its `## Commands`: setup skill (`CLAUDE.md: loud`), `memory-root.md`, `run-one:` of `lens-tests.md`. Add one only after a log proved it keeps the result line of every test project and the failures.
-- Its limit of 1000 bytes is `ROOT_BUDGET` in `memory-run.ts`.
+- Its limit of 1000 bytes is `ROOT_BUDGET` in `memory-run.ts`, which leaves out the lines of item 11 (`POINTER`): their form comes from the section `Point` of `skills/project/SKILL.md`.
 - The lint, typecheck and analysis items (items 7 to 9 of `## Contents` in `claude-md-root.md`) change together with: `memory-root.md` (its rules for items 1 to 9, the traps as item 10, the `missing: lint` line), `commands` of the `guardrails` agent, the item numbers it cites, and `ROOT_BUDGET` in `memory-run.ts`, whose 1000 bytes the items count in. The setup skill reads items 3 and 4 only, so items 7 to 9 stay outside its reading.
 - `memory-editor` places nodes by its own judgement, no script computes candidates: one agent per node needed writer waves and a reconcile pass.

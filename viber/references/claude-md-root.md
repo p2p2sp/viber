@@ -19,6 +19,7 @@ A root holds, in this order:
 8. The typecheck command, only where the project has a type checker that neither the targeted build nor item 4 runs (Vite, esbuild and Babel check no types), for example `npx tsc --noEmit`. In a repository of several packages, that of one package.
 9. One line `Analysis of the whole repository: <commands>`, only where the project has such a tool configured: import boundaries or dead code, for example `npx depcruise src`, `npx knip`.
 10. At most 3 traps spanning the whole repository that neither the code nor the tests show.
+11. The lines ``- <when>: read `PROJECT.<DOC>.md`.`` the root already held, word for word, each whose file exists. Never add one.
 
 ## Never
 
@@ -44,4 +45,4 @@ A root never holds:
 
 ## Limit
 
-A root the run writes holds at most 1000 bytes.
+A root the run writes holds at most 1000 bytes, the lines of item 11 not counted.

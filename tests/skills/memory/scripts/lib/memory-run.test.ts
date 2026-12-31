@@ -178,6 +178,16 @@ describe("memory-run: the root the run writes", () => {
     assert.deepEqual(call("check", "r1"), ["DONE"]);
     assert.deepEqual(call("report", "r1"), ["## Over budget", "OVER: CLAUDE.md 91 bytes"]);
   });
+
+  it("check: the lines pointing to a PROJECT document count toward no budget of the root", () => {
+    fresh({ "CLAUDE.md": "x\n", "a/f.txt": "x\n" });
+    call("prepare", "r1", "update", ".");
+    const pointers = "- before writing a test: read `PROJECT.TESTING.md`.\r\n- vor jeder Änderung: read `PROJECT.DESIGN.md`.\n";
+    writeFiles(dir, { "CLAUDE.md": `${"x".repeat(999)}\n${pointers}` });
+    assert.deepEqual(call("check", "r1"), ["DONE"]);
+    writeFiles(dir, { "CLAUDE.md": `${"x".repeat(1004)}\n${pointers}` });
+    assert.deepEqual(call("check", "r1"), [`BACK: ${work()}/brief-root.md | take off: 5 bytes from CLAUDE.md`]);
+  });
 });
 
 describe("memory-run: a target over the work of one agent is split", () => {
