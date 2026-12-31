@@ -4,8 +4,8 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 
 ## Tasks
 
-- T1 - Builds create no new checks and keep no findings registry: done
-- T2 - Full builds no longer save memory and rules: todo
+- T1 - Builds create no new checks and keep no findings registry: done 1080217
+- T2 - Full builds no longer save memory and rules: done
 - T3 - Simple builds no longer save memory and rules: todo
 - T4 - Let /viber:rules create checks whatever build.checks says: todo
 - T5 - Bring viber.yml to schema 8 with build.memory: todo
@@ -27,3 +27,16 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 
 - decision | a check-writer of an earlier version broken off by an interruption, with no report left to rule on | the step `checks` judges it as a return with no report: what it wrote goes back to the copy, none is sent
 - review | sent | a ## Contracts section
+
+### T2
+
+- decision | what the return of an old memory or rules writer does, a stop or a loss included | every word is ignored: no note, no problem, no second dispatch, its files stay in the tree
+- decision | an old state awaiting the rules writer has no check-writer sent yet | it is sent once the QA writer is back, in the step `checks`, not beside it
+- decision | README, diagram, SKILL.md, CLAUDE.checks.md and other descriptions still name the memory and rules writers | left to T3, whose Files and DoD.8 name them and under which they stay true of the Simple flow until then
+- review | sent | a ## Contracts section
+
+### Close
+
+- task reviews | not fixed:
+  - Minor | viber/skills/full-implementor/scripts/lib/build-close.ts:131 | Leftover | the parameter `written` of `changes` is dead: the diff removed `sendLimited`, its only caller passing one (`changes(ctx, LIST[writer.name], earlier)`); every call left is `changes(ctx)`, `changes(ctx, LIST.qa)` or `changes(ctx, LIST.checks)`, yet line 136 still maps `W\t${path}` and the doc at line 129 says "Each path of `written`, the writes of an agent's earlier try outside `before`, follows as a `W` line" | drop the parameter, the `W` mapping and that sentence of the doc
+  - Minor | viber/skills/full-implementor/scripts/lib/build-state.ts:444 | Docs | the doc of `endLeftLines` says "`half`: the half-done files of a run that ends unfinished", but the diff's `end` now passes them for a completed run too: `close.end.push(...endLeftLines(ctx, Object.values(close.half ?? {}).flat()))` (build-close.ts:418) | say that `half` also holds, for a completed run, the files a memory or rules writer of an earlier version left

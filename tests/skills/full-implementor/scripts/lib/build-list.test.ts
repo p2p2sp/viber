@@ -1,6 +1,6 @@
 /*
  * Characterization of the config read of listOf: the close entries follow
- * build.rules, build.qa, build.checks and build.extensions of .claude/viber.yml.
+ * build.qa, build.checks and build.extensions of .claude/viber.yml.
  */
 
 import assert from "node:assert/strict";
@@ -24,25 +24,26 @@ describe("listOf", () => {
     assert.ok(entries.includes("completed | Final review"));
   });
 
-  it("the final test run repeated on a resume: the steps before the interrupted one and the writers that had returned stay completed", () => {
+  it("the final test run repeated on a resume: the steps before the interrupted one and a writer that had returned stay completed", () => {
     const entries = (step: "writers" | "finalize", names: string[]): string[] => {
-      const ctx = fakeCtx({ fs: fakeFs({}), step: "tests" });
+      const ctx = fakeCtx({ fs: fakeFs({ [`${ROOT}/.claude/viber.yml`]: "build:\n  qa: true\n" }), step: "tests" });
       ctx.state.close.resume = { step, names };
       return listOf(ctx);
     };
-    assert.deepEqual(entries("writers", ["rules"]), ["completed | Final review", "in_progress | Final test run", "completed | Update project memory", "pending | Update project rules", "pending | Finalize"]);
-    assert.deepEqual(entries("finalize", ["finalize"]), ["completed | Final review", "in_progress | Final test run", "completed | Update project memory", "completed | Update project rules", "pending | Finalize"]);
+    const listed = (qa: string): string[] => ["completed | Final review", "in_progress | Final test run", `${qa} | Write QA scenarios`, "pending | Finalize"];
+    assert.deepEqual(entries("writers", ["qa"]), listed("pending"));
+    assert.deepEqual(entries("writers", ["checks"]), listed("completed"));
+    assert.deepEqual(entries("finalize", ["finalize"]), listed("completed"));
   });
 
-  it("no config: the rules writer, no QA writer, no extensions", () => {
-    assert.deepEqual(list(null), ["pending | Final review", "pending | Final test run", "pending | Update project memory", "pending | Update project rules", "pending | Finalize"]);
+  it("no config: no QA writer, no extensions", () => {
+    assert.deepEqual(list(null), ["pending | Final review", "pending | Final test run", "pending | Finalize"]);
   });
 
   it("reads <root>/.claude/viber.yml", () => {
-    assert.deepEqual(list("build:\n  rules: false\n  qa: true\n  extensions:\n    my-agent:\n"), [
+    assert.deepEqual(list("build:\n  rules: true\n  qa: true\n  extensions:\n    my-agent:\n"), [
       "pending | Final review",
       "pending | Final test run",
-      "pending | Update project memory",
       "pending | Write QA scenarios",
       "pending | Run extensions",
       "pending | Finalize",

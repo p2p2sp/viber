@@ -1,8 +1,7 @@
 /*
- * Characterization of the close's memory and rules writers (the `before`
- * filter and the limit protocol) and of its config reads, driven through the
- * exported closeEvent and closeStep with fake ports. Briefs, notes and commit
- * messages are pinned byte for byte.
+ * Characterization of the close's steps and of its config reads, driven through
+ * the exported closeEvent and closeStep with fake ports. Briefs, notes and
+ * commit messages are pinned byte for byte.
  */
 
 import assert from "node:assert/strict";
@@ -34,223 +33,22 @@ function task(num: number, verify: string, tests: string): Task {
   return { num, title: `t${num}`, line: 0, fields, repeated: [], dod: [], stray: [], block: [] };
 }
 
-/** A context awaiting the writer `id` of the joint step, with a QA writer still open so the step does not move on. */
-function awaiting(id: string, files: Record<string, string>, dirty: string[], heads: Record<string, number>, before?: string[]) {
+/** A context in the step `writers` awaiting the dispatches `open`. */
+function awaiting(open: string[], files: Record<string, string>, dirty: string[], step: Step = "writers") {
   const fs = fakeFs(Object.fromEntries(Object.entries(files).map(([path, text]) => [path.startsWith("/") ? path : `${ROOT}/${path}`, text])));
-  const git = fakeGit(dirty, heads);
+  const git = fakeGit(dirty);
   git.changesText = "M\tlib/x.ts";
-  const ctx = fakeCtx({ fs, git, before, step: "writers" });
-  ctx.state.close.open = [id, "qa.2"];
-  ctx.state.close.seq = 2;
+  const ctx = fakeCtx({ fs, git, step });
+  ctx.state.close.open = open;
+  ctx.state.close.seq = 3;
   return ctx;
 }
 
-describe("memory writer", () => {
-  it("under the limit: commits the nodes, never a file of before, notes it", () => {
-    const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(100), "src/CLAUDE.md": "b".repeat(5000), "README.md": "x" }, ["lib/CLAUDE.md", "src/CLAUDE.md", "README.md"], {}, ["src/CLAUDE.md"]);
-    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md, src/CLAUDE.md, README.md");
-    assert.deepEqual(ctx.state.close.notes, [
-      "- memory | not committed, the user's file before the run | src/CLAUDE.md",
-      "- memory | not committed, outside what this step may write | README.md",
-    ]);
-    assert.deepEqual(ctx.git.commits, [{ message: "docs(viber): project memory", paths: ["lib/CLAUDE.md", ...RUN_FILES] }]);
-    assert.deepEqual(ctx.git.restores, []);
-    assert.deepEqual(ctx.out, []);
-    assert.deepEqual(ctx.state.close.open, ["qa.2"]);
-  });
-
-  it("a reported <dir>/CLAUDE.local.md: notes it, never measures, commits or restores it", () => {
-    const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(100), "src/CLAUDE.local.md": "b".repeat(5000) }, ["lib/CLAUDE.md", "src/CLAUDE.local.md"], {});
-    ctx.state.close.overruns.memory = 1;
-    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md, src/CLAUDE.local.md");
-    assert.deepEqual(ctx.state.close.notes, ["- memory | not committed, outside what this step may write | src/CLAUDE.local.md"]);
-    assert.deepEqual(ctx.git.commits, [{ message: "docs(viber): project memory", paths: ["lib/CLAUDE.md", ...RUN_FILES] }]);
-    assert.deepEqual(ctx.git.restores, []);
-    assert.deepEqual(ctx.out, []);
-  });
-
-  it("a reported node of zero bytes is removed", () => {
-    const ctx = awaiting("memory.1", { "src/CLAUDE.md": "" }, ["src/CLAUDE.md"], {});
-    closeEvent(ctx, "memory.1", "UPDATED", "src/CLAUDE.md");
-    assert.equal(ctx.fs.exists(`${ROOT}/src/CLAUDE.md`), false);
-    assert.deepEqual(ctx.git.commits, [{ message: "docs(viber): project memory", paths: ["src/CLAUDE.md", ...RUN_FILES] }]);
-  });
-
-  it("the writer's brief names a node past 3000 bytes above a changed file", () => {
-    const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(3700) }, ["lib/CLAUDE.md"], {});
-    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
-    assert.deepEqual(ctx.out[0].lines.slice(-2), ["over: 700 bytes in lib/CLAUDE.md", "take off: 3400 bytes"]);
-  });
-
-  it("a state without before has no user files", () => {
-    const ctx = awaiting("memory.1", { "src/CLAUDE.md": "b".repeat(10) }, ["src/CLAUDE.md"], {});
-    assert.equal(ctx.state.before, undefined);
-    closeEvent(ctx, "memory.1", "UPDATED", "src/CLAUDE.md");
-    assert.deepEqual(ctx.state.close.notes, []);
-    assert.deepEqual(ctx.git.commits, [{ message: "docs(viber): project memory", paths: ["src/CLAUDE.md", ...RUN_FILES] }]);
-  });
-
-  it("first overrun: counts it, notes it and sends the writer back with take off", () => {
-    const ctx = awaiting(
-      "memory.1",
-      { "lib/CLAUDE.md": "a".repeat(700), "src/CLAUDE.md": "b".repeat(5000), [`${WORK}/suggest.md`]: "- add X\n" },
-      ["lib/CLAUDE.md", "src/CLAUDE.md"],
-      {},
-      ["src/CLAUDE.md"],
-    );
-    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
-    assert.deepEqual(ctx.state.close.overruns, { memory: 1, rules: 0 });
-    // Changed on purpose: the memory limit is 300 bytes, so 700 bytes of growth is 400 over.
-    assert.deepEqual(ctx.state.close.notes, ["- memory | suggested for the root CLAUDE.md and the project documents:", "  - add X", "- memory | 400 bytes over the limit, the writer dispatched once more"]);
-    assert.deepEqual(ctx.out, [
-      {
-        agent: "viber:memory-writer",
-        id: "memory.3",
-        model: "",
-        lines: [`spec: ${SPEC_DIR}/spec.md`, `notes: ${WORK}/notes`, `changes: ${WORK}/memory-changes.md`, `suggest: ${WORK}/suggest.md`, "take off: 400 bytes"],
-      },
-    ]);
-    // The retry lists its earlier writes as W, none of before.
-    assert.equal(ctx.fs.readText(`${WORK}/memory-changes.md`), "M\tlib/x.ts\nW\tlib/CLAUDE.md\n");
-    assert.equal(ctx.fs.readText(`${WORK}/suggest.md`), null);
-    assert.deepEqual(ctx.state.close.open, ["qa.2", "memory.3"]);
-    assert.deepEqual(ctx.git.commits, []);
-    assert.deepEqual(ctx.git.restores, []);
-  });
-
-  it("second overrun: restores the nodes to HEAD, none of before", () => {
-    const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(700), "src/CLAUDE.md": "b".repeat(5000) }, ["lib/CLAUDE.md", "src/CLAUDE.md"], {}, ["src/CLAUDE.md"]);
-    ctx.state.close.overruns.memory = 1;
-    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
-    // Changed on purpose: 700 bytes against the limit of 300 is 400 over.
-    assert.deepEqual(ctx.state.close.notes, ["- memory | 400 bytes over the limit after the retry, the nodes are restored to HEAD, any the user changed before the run left as they are"]);
-    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
-    assert.deepEqual(ctx.git.commits, []);
-    assert.deepEqual(ctx.out, []);
-  });
-
-  it("second overrun with a failed restore: notes it", () => {
-    const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(700) }, ["lib/CLAUDE.md"], {});
-    ctx.state.close.overruns.memory = 1;
-    ctx.git.restoreOk = false;
-    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
-    // Changed on purpose: 700 bytes against the limit of 300 is 400 over.
-    assert.deepEqual(ctx.state.close.notes, [
-      "- memory | 400 bytes over the limit after the retry, the nodes are restored to HEAD, any the user changed before the run left as they are",
-      "- memory | restore to HEAD failed, the nodes are left in the tree",
-    ]);
-  });
-});
-
-describe("rules writer", () => {
-  it("under the limit: removes the emptied rules and commits those HEAD holds, never a file of before", () => {
-    const ctx = awaiting(
-      "rules.1",
-      { [`${V}/a.md`]: "a".repeat(50), [`${V}/gone.md`]: "", [`${V}/user.md`]: "", [`${V}/new.md`]: "n" },
-      [`${V}/a.md`, `${V}/gone.md`, `${V}/user.md`, `${V}/new.md`],
-      { [`${V}/a.md`]: 40, [`${V}/gone.md`]: 30 },
-      [`${V}/user.md`],
-    );
-    closeEvent(ctx, "rules.1", "UPDATED", `${V}/a.md, ${V}/gone.md, ${V}/user.md, ${V}/new.md`);
-    assert.deepEqual(ctx.fs.removed, [`${ROOT}/${V}/gone.md`]);
-    assert.equal(ctx.fs.readText(`${ROOT}/${V}/user.md`), "");
-    assert.deepEqual(ctx.state.close.notes, [
-      `- rules | not committed, the user's file before the run | ${V}/user.md`,
-      `- rules | not committed, outside what this step may write | ${V}/new.md`,
-    ]);
-    assert.deepEqual(ctx.git.commits, [{ message: "docs(viber): project rules", paths: [`${V}/a.md`, `${V}/gone.md`, ...RUN_FILES] }]);
-    assert.deepEqual(ctx.git.restores, []);
-  });
-
-  it("first overrun: counts it, notes it and sends the writer back with take off", () => {
-    const ctx = awaiting(
-      "rules.1",
-      { [`${V}/a.md`]: "a".repeat(300), [`${V}/user.md`]: "u".repeat(5000), [`${WORK}/rules.md`]: "check X\n" },
-      [`${V}/a.md`, `${V}/user.md`],
-      {},
-      [`${V}/user.md`],
-    );
-    closeEvent(ctx, "rules.1", "UPDATED", `${V}/a.md`);
-    assert.deepEqual(ctx.state.close.overruns, { memory: 0, rules: 1 });
-    assert.deepEqual(ctx.state.close.notes, ["- rules | notes:", "  check X", "- rules | 100 bytes over the limit, the writer dispatched once more"]);
-    assert.deepEqual(ctx.out, [
-      {
-        agent: "viber:rules-writer",
-        id: "rules.3",
-        model: "",
-        lines: [`spec: ${SPEC_DIR}/spec.md`, `changes: ${WORK}/rules-changes.md`, `rules notes: ${WORK}/rules.md`, "take off: 100 bytes"],
-      },
-    ]);
-    assert.equal(ctx.fs.readText(`${WORK}/rules-changes.md`), `M\tlib/x.ts\nW\t${V}/a.md\n`);
-    assert.equal(ctx.fs.readText(`${WORK}/rules.md`), null);
-    assert.deepEqual(ctx.git.commits, []);
-  });
-
-  it("second overrun: restores the rules to HEAD, none of before", () => {
-    const ctx = awaiting("rules.1", { [`${V}/a.md`]: "a".repeat(300), [`${V}/user.md`]: "u".repeat(5000) }, [`${V}/a.md`, `${V}/user.md`], {}, [`${V}/user.md`]);
-    ctx.state.close.overruns.rules = 1;
-    closeEvent(ctx, "rules.1", "UPDATED", `${V}/a.md`);
-    assert.deepEqual(ctx.state.close.notes, ["- rules | 100 bytes over the limit after the retry, the rules are restored to HEAD, any the user changed before the run left as they are"]);
-    assert.deepEqual(ctx.git.restores, [[`${V}/a.md`]]);
-    assert.deepEqual(ctx.git.commits, []);
-    assert.deepEqual(ctx.out, []);
-  });
-
-  it("second overrun with a failed restore: notes it", () => {
-    const ctx = awaiting("rules.1", { [`${V}/a.md`]: "a".repeat(300) }, [`${V}/a.md`], {});
-    ctx.state.close.overruns.rules = 1;
-    ctx.git.restoreOk = false;
-    closeEvent(ctx, "rules.1", "UPDATED", `${V}/a.md`);
-    assert.deepEqual(ctx.state.close.notes, [
-      "- rules | 100 bytes over the limit after the retry, the rules are restored to HEAD, any the user changed before the run left as they are",
-      "- rules | restore to HEAD failed, the rules are left in the tree",
-    ]);
-  });
-
-  it("the rule file of a check it names is neither removed nor committed, and noted", () => {
-    const files = { [`${V}/a.md`]: "a", [`${V}/check-no-foo.md`]: "", [`${V}/check-no-bar.md`]: "b" };
-    const ctx = awaiting("rules.1", files, Object.keys(files), { [`${V}/a.md`]: 1, [`${V}/check-no-foo.md`]: 30, [`${V}/check-no-bar.md`]: 1 });
-    closeEvent(ctx, "rules.1", "UPDATED", Object.keys(files).join(", "));
-    assert.deepEqual(ctx.git.commits, [{ message: "docs(viber): project rules", paths: [`${V}/a.md`, ...RUN_FILES] }]);
-    assert.deepEqual(ctx.fs.removed, []);
-    assert.deepEqual(ctx.state.close.notes, [`- rules | not committed, outside what this step may write | ${V}/check-no-foo.md, ${V}/check-no-bar.md`]);
-  });
-
-  it("the growth of the rule file of a check counts nothing, that of any other viber rule does", () => {
-    const files = { [`${V}/a.md`]: "a".repeat(300), [`${V}/check-no-foo.md`]: "c".repeat(5000) };
-    const ctx = awaiting("rules.1", files, Object.keys(files), {});
-    closeEvent(ctx, "rules.1", "UPDATED", Object.keys(files).join(", "));
-    assert.equal(ctx.out[0].lines.at(-1), "take off: 100 bytes");
-    assert.equal(ctx.fs.readText(`${WORK}/rules-changes.md`), `M\tlib/x.ts\nW\t${V}/a.md\n`);
-  });
-});
-
-describe("a stopped writer of the trio", () => {
+describe("the QA writer", () => {
   const DIR = "docs/specs/run1/P1";
 
-  it("memory: notes the stop, restores the nodes to HEAD but a file of before, commits nothing, no extension while another writer is awaited", () => {
-    const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(100), "src/CLAUDE.md": "b".repeat(100) }, ["lib/CLAUDE.md", "src/CLAUDE.md"], {}, ["src/CLAUDE.md"]);
-    closeEvent(ctx, "memory.1", "STOPPED", "lib/CLAUDE.md");
-    assert.deepEqual(ctx.state.close.notes, ["- memory | stopped by the user"]);
-    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
-    assert.deepEqual(ctx.git.commits, []);
-    assert.deepEqual(ctx.out, []);
-    assert.equal(ctx.state.close.step, "writers");
-    assert.deepEqual(ctx.state.close.open, ["qa.2"]);
-  });
-
-  it("rules: notes the stop, restores the rules to HEAD but a file of before, commits nothing", () => {
-    const ctx = awaiting("rules.1", { [`${V}/a.md`]: "a".repeat(50), [`${V}/user.md`]: "u" }, [`${V}/a.md`, `${V}/user.md`], {}, [`${V}/user.md`]);
-    closeEvent(ctx, "rules.1", "STOPPED", `${V}/a.md`);
-    assert.deepEqual(ctx.state.close.notes, ["- rules | stopped by the user"]);
-    assert.deepEqual(ctx.git.restores, [[`${V}/a.md`]]);
-    assert.deepEqual(ctx.git.commits, []);
-    assert.deepEqual(ctx.out, []);
-  });
-
   it("qa: notes the stop, restores qa.md and no other file of the run directory, commits and posts nothing", () => {
-    const ctx = awaiting("qa.2", { [`${DIR}/qa.md`]: "q", [`${DIR}/other.md`]: "o" }, [`${DIR}/qa.md`, `${DIR}/other.md`], {});
-    ctx.state.close.open = ["qa.2", "memory.1"];
+    const ctx = awaiting(["qa.2", "checks.1"], { [`${DIR}/qa.md`]: "q", [`${DIR}/other.md`]: "o" }, [`${DIR}/qa.md`, `${DIR}/other.md`]);
     ctx.issue = "7";
     // Changed on purpose: R14.4, a file is restored only when the record or the FILES: line names it, so the line names both.
     closeEvent(ctx, "qa.2", "STOPPED", `${DIR}/qa.md, ${DIR}/other.md`);
@@ -261,38 +59,18 @@ describe("a stopped writer of the trio", () => {
   });
 
   it("qa: a written qa.md is committed, no other file of the run directory its writer reported", () => {
-    const ctx = awaiting("qa.2", { [`${DIR}/qa.md`]: "q", [`${DIR}/other.md`]: "o" }, [`${DIR}/qa.md`, `${DIR}/other.md`], {});
-    ctx.state.close.open = ["qa.2", "memory.1"];
+    const ctx = awaiting(["qa.2", "checks.1"], { [`${DIR}/qa.md`]: "q", [`${DIR}/other.md`]: "o" }, [`${DIR}/qa.md`, `${DIR}/other.md`]);
     closeEvent(ctx, "qa.2", "WRITTEN", `${DIR}/qa.md, ${DIR}/other.md`);
     assert.deepEqual(ctx.git.commits.map((commit) => [commit.message, commit.paths.filter((path) => /\/(qa|other)\.md$/.test(path))]), [["docs(viber): qa scenarios", [`${DIR}/qa.md`]]]);
     assert.deepEqual(ctx.state.close.notes, [`- qa | not committed, outside what this step may write | ${DIR}/other.md`]);
   });
 
   it("qa: committed by a resume, the call that began the commit killed, it is posted then", () => {
-    const ctx = awaiting("memory.1", { [`${DIR}/qa.md`]: "q" }, [], {});
-    ctx.state.close.open = [];
+    const ctx = awaiting([], { [`${DIR}/qa.md`]: "q" }, []);
     ctx.state.close.commit = { label: "qa", message: "docs(viber): qa scenarios", paths: [`${DIR}/qa.md`], own: [] };
     ctx.issue = "7";
     resumeClose(ctx);
     assert.deepEqual(ctx.gh.calls.map((args) => args.slice(0, 3)), [["issue", "view", "7"], ["issue", "comment", "7"]]);
-  });
-
-  it("the other writer returns as today, then the extensions step is entered once", () => {
-    const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(100), [`${ROOT}/.claude/agents/ext.md`]: "agent", [`${ROOT}/.claude/viber.yml`]: "build:\n  extensions:\n    ext:\n" }, ["lib/CLAUDE.md"], {});
-    closeEvent(ctx, "qa.2", "STOPPED", "");
-    assert.equal(ctx.out.length, 0);
-    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
-    assert.deepEqual(ctx.git.commits, [{ message: "docs(viber): project memory", paths: ["lib/CLAUDE.md", ...RUN_FILES] }]);
-    assert.equal(ctx.state.close.step, "extensions");
-    assert.deepEqual(ctx.out.map((block) => block.id), ["ext.ext.3"]);
-  });
-
-  it("every writer stopped: the extensions step is entered at the last return", () => {
-    const ctx = awaiting("memory.1", {}, [], {});
-    closeEvent(ctx, "memory.1", "STOPPED", "");
-    closeEvent(ctx, "qa.2", "STOPPED", "");
-    assert.equal(ctx.state.close.step, "finalize");
-    assert.deepEqual(ctx.state.close.notes, ["- memory | stopped by the user", "- qa | stopped by the user"]);
   });
 
   // Changed on purpose: a stopped writer is recorded in the supplementary phase, on which END ends.
@@ -300,13 +78,13 @@ describe("a stopped writer of the trio", () => {
     // Changed on purpose: the phases live in the phases file of the change, which the close marks.
     const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n" });
     const ctx = fakeCtx({ fs, step: "writers", phases: "### P1 - One\n" });
-    ctx.state.close.open = ["memory.1"];
+    ctx.state.close.open = ["qa.1"];
     ctx.state.close.tests = "PASS";
-    closeEvent(ctx, "memory.1", "STOPPED", "");
+    closeEvent(ctx, "qa.1", "STOPPED", "");
     ctx.state.close.open = ["finalize.1"];
     closeEvent(ctx, "finalize.1", "DONE", "");
-    assert.equal(fs.files.get(PHASES), `### P1 - One (built)\n${left(2, "stopped | memory | from P1")}`);
-    assert.deepEqual(ctx.state.close.end, ["Tasks: 0. With problems: 0.", ...stoppedLines("memory"), "Outcome: docs/specs/run1/P1/outcome.md", LEFT_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
+    assert.equal(fs.files.get(PHASES), `### P1 - One (built)\n${left(2, "stopped | qa | from P1")}`);
+    assert.deepEqual(ctx.state.close.end, ["Tasks: 0. With problems: 0.", ...stoppedLines("qa"), "Outcome: docs/specs/run1/P1/outcome.md", LEFT_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
   });
 });
 
@@ -335,8 +113,7 @@ describe("a stopped extension", () => {
     const fs = fakeFs({ [`${ROOT}/.claude/viber.yml`]: YAML, ...agents, ...extra });
     const ctx = fakeCtx({ fs, git: fakeGit(dirty), step: "writers" });
     ctx.state.close.tests = "PASS";
-    ctx.state.close.open = ["memory.1"];
-    closeEvent(ctx, "memory.1", "NONE", "");
+    closeStep(ctx);
     assert.deepEqual(ctx.out.map((block) => block.id), ["ext.alpha.1", "ext.beta.2"]);
     ctx.out.length = 0;
     return ctx;
@@ -402,43 +179,74 @@ describe("a stopped extension", () => {
   });
 });
 
-describe("a state written before close.overruns", () => {
-  for (const [id, file, size, agent] of [
-    ["memory.1", "lib/CLAUDE.md", 700, "viber:memory-writer"],
-    ["rules.1", `${V}/a.md`, 300, "viber:rules-writer"],
-  ] as const) {
-    it(`${id}: counts from { memory: 0, rules: 0 }`, () => {
-      const ctx = awaiting(id, { [file]: "a".repeat(size) }, [file], {});
-      delete (ctx.state.close as { overruns?: unknown }).overruns;
-      closeEvent(ctx, id, "UPDATED", file);
-      assert.deepEqual(ctx.state.close.overruns, id.startsWith("memory") ? { memory: 1, rules: 0 } : { memory: 0, rules: 1 });
-      assert.equal(ctx.out.length, 1);
-      assert.equal(ctx.out[0].agent, agent);
-      // Changed on purpose: the memory case is 700 bytes against the limit of 300 (400 over); the rules case stays 300 against 200 (100 over).
-      assert.equal(ctx.out[0].lines.at(-1), id.startsWith("memory") ? "take off: 400 bytes" : "take off: 100 bytes");
+describe("a run an earlier version saved with its memory or rules writer at work", () => {
+  const QA_ON = { [`${ROOT}/.claude/viber.yml`]: "build:\n  qa: true\n" };
+
+  for (const [name, file] of [["memory", "lib/CLAUDE.md"], ["rules", `${V}/a.md`]] as const) {
+    for (const word of ["UPDATED", "NONE", "STOPPED", "LOST"])
+      it(`${name} returns ${word} with its file emptied: nothing is sent for it, committed, restored or removed, and the run goes on after the QA writer`, () => {
+        const ctx = awaiting([`${name}.1`, "qa.2"], { [file]: "" }, [file]);
+        ctx.state.close.overruns = { memory: 1, rules: 1 };
+        closeEvent(ctx, `${name}.1`, word, file);
+        assert.deepEqual([ctx.out, ctx.state.close.open, ctx.state.close.step], [[], ["qa.2"], "writers"]);
+        closeEvent(ctx, "qa.2", "NONE", "");
+        assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
+        assert.deepEqual([ctx.git.commits, ctx.git.restores, ctx.fs.removed], [[], [], []]);
+        assert.deepEqual([ctx.state.close.notes, ctx.state.close.problems ?? []], [[], []]);
+      });
+
+    it(`${name} is the last to return: the extensions follow`, () => {
+      const ctx = awaiting([`${name}.1`], { [`${ROOT}/.claude/viber.yml`]: "build:\n  extensions:\n    ext:\n", [`${ROOT}/.claude/agents/ext.md`]: "agent" }, []);
+      closeEvent(ctx, `${name}.1`, "NONE", "");
+      assert.deepEqual(ctx.out.map((block) => block.agent), ["ext"]);
+    });
+
+    it(`the return awaited in the step ${name} of its own, and that step resumed, go on from the start of the writers`, () => {
+      const returned = awaiting([`${name}.1`], QA_ON, [], name);
+      closeEvent(returned, `${name}.1`, "UPDATED", file);
+      const resumed = awaiting([`${name}.1`], QA_ON, [], name);
+      resumeClose(resumed);
+      closeStep(resumed);
+      for (const ctx of [returned, resumed]) {
+        assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:qa-writer"]);
+        assert.equal(ctx.state.close.step, "writers");
+      }
+    });
+
+    it(`resumed inside the commit of ${name}: the commit is not made, its file stays as it is and END names it as the run's`, () => {
+      const ctx = awaiting([], { [file]: "" }, [file]);
+      ctx.state.close.commit = { label: name, message: `docs(viber): project ${name}`, paths: [file], own: [] };
+      ctx.state.close.half = { [name]: [file] };
+      resumeClose(ctx);
+      closeStep(ctx);
+      assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
+      closeEvent(ctx, ctx.state.close.open[0], "DONE", "");
+      assert.deepEqual(ctx.git.commits.map(({ message }) => message), ["chore(viber): close run1/P1"]);
+      assert.ok(!ctx.git.commits[0].paths.includes(file));
+      assert.deepEqual([ctx.git.restores, ctx.fs.readText(`${ROOT}/${file}`)], [[], ""]);
+      assert.ok(ctx.state.close.end.includes(`Left uncommitted: ${file}`), ctx.state.close.end.join("\n"));
     });
   }
 });
 
 describe("config reads", () => {
-  const writers = (yaml: string | null, rule = ".claude/rules/r.md") => {
-    const fs = fakeFs({ [`${ROOT}/${rule}`]: "---\npaths: src/a.ts\n---\nrule\n" });
-    if (yaml !== null) fs.writeText(`${ROOT}/.claude/viber.yml`, yaml);
+  /** The agents sent as the writers step is entered, a file changed that a rule matches. */
+  const writers = (yaml: string) => {
+    const fs = fakeFs({ [`${ROOT}/.claude/rules/r.md`]: "---\npaths: src/a.ts\n---\nrule\n", [`${ROOT}/.claude/viber.yml`]: yaml });
     const git = fakeGit();
     git.changesText = "M\tsrc/a.ts";
-    const ctx = fakeCtx({ fs, git, step: "writers", files: [rule] });
+    const ctx = fakeCtx({ fs, git, step: "writers", files: [".claude/rules/r.md"] });
     closeStep(ctx);
     return ctx.out.map((block) => block.agent);
   };
 
-  it("only the rule file of a check matches the changed files: no rules writer", () => {
-    assert.deepEqual(writers(null, `${V}/check-no-foo.md`), ["viber:memory-writer"]);
-  });
-
-  it("the writers step reads build.rules and build.qa from .claude/viber.yml", () => {
-    assert.deepEqual(writers(null), ["viber:memory-writer", "viber:rules-writer"]);
-    assert.deepEqual(writers("build:\n  rules: false\n  qa: true\n"), ["viber:memory-writer", "viber:qa-writer"]);
-  });
+  for (const rules of ["", "  rules: true\n", "  rules: false\n"]) {
+    const value = rules.trim() || "no build.rules";
+    it(`${value}: a changed file a rule matches sends the QA writer alone, without build.qa the finalizer`, () => {
+      assert.deepEqual(writers(`build:\n${rules}  qa: true\n`), ["viber:qa-writer"]);
+      assert.deepEqual(writers(`build:\n${rules}`), ["viber:finalizer"]);
+    });
+  }
 
   it("the extensions step notes a quoted key as no agent name", () => {
     const fs = fakeFs({
@@ -774,9 +582,8 @@ describe("what the build leaves unresolved at the end", () => {
   });
 
   it("a step the user stopped that runs again after a resume leaves no entry", () => {
-    const ctx = fakeCtx({ step: "writers" });
-    ctx.git.changesText = "M\tlib/x.ts";
-    ctx.state.close.problems = [{ kind: "stopped", detail: "memory" }, { kind: "stopped", detail: "final review" }];
+    const ctx = fakeCtx({ fs: fakeFs({ [`${ROOT}/.claude/viber.yml`]: "build:\n  qa: true\n" }), step: "writers" });
+    ctx.state.close.problems = [{ kind: "stopped", detail: "qa" }, { kind: "stopped", detail: "final review" }];
     closeStep(ctx);
     assert.deepEqual(ctx.state.close.problems, [{ kind: "stopped", detail: "final review" }]);
   });
@@ -1573,7 +1380,7 @@ describe("final tester", () => {
     });
   });
 
-  it("the word UNKNOWN: tests UNKNOWN, the reason noted, no repair round, the writers entered", () => {
+  it("the word UNKNOWN: tests UNKNOWN, the reason noted, no repair round, the finalizer sent", () => {
     const fs = fakeFs({ [`${WORK}/review/tests.md`]: "- Critical | x | y | z | w\n\nThe run never ended.\nTwo commands unread.\n" });
     const git = fakeGit();
     git.changesText = "M\tlib/x.ts";
@@ -1582,7 +1389,7 @@ describe("final tester", () => {
     closeEvent(ctx, "tests.1", "UNKNOWN", "");
     assert.equal(ctx.state.close.tests, "UNKNOWN");
     assert.equal(ctx.state.close.round, 0);
-    assert.equal(ctx.state.close.step, "writers");
+    assert.equal(ctx.state.close.step, "finalize");
     assert.deepEqual(ctx.state.close.notes, [
       "- tests | the tester could not read the result:",
       "  - Critical | x | y | z | w",
@@ -1592,11 +1399,11 @@ describe("final tester", () => {
     assert.equal(fs.readText(`${WORK}/fix/tests-1.md`), null);
     assert.deepEqual(
       ctx.out.map((block) => block.agent),
-      ["viber:memory-writer"],
+      ["viber:finalizer"],
     );
   });
 
-  it("the word STOPPED: tests STOPPED, the user's stop noted, no repair coder, the writers entered", () => {
+  it("the word STOPPED: tests STOPPED, the user's stop noted, no repair coder, the finalizer sent", () => {
     const git = fakeGit();
     git.changesText = "M\tlib/x.ts";
     const ctx = fakeCtx({ git, step: "tests" });
@@ -1604,15 +1411,15 @@ describe("final tester", () => {
     closeEvent(ctx, "tests.1", "STOPPED", "");
     assert.equal(ctx.state.close.tests, "STOPPED");
     assert.equal(ctx.state.close.round, 0);
-    assert.equal(ctx.state.close.step, "writers");
+    assert.equal(ctx.state.close.step, "finalize");
     assert.deepEqual(ctx.state.close.notes, ["- tests | stopped by the user"]);
     assert.deepEqual(
       ctx.out.map((block) => block.agent),
-      ["viber:memory-writer"],
+      ["viber:finalizer"],
     );
   });
 
-  it("a stopped repair coder: the failures noted under the user's stop, tests stay FAIL, nothing committed, the writers entered", () => {
+  it("a stopped repair coder: the failures noted under the user's stop, tests stay FAIL, nothing committed, the finalizer sent", () => {
     const fs = fakeFs({ [`${WORK}/fix/tests-1.md`]: "- Critical | x | y | z | w\n" });
     const git = fakeGit();
     git.changesText = "M\tlib/x.ts";
@@ -1622,13 +1429,13 @@ describe("final tester", () => {
     ctx.state.close.round = 1;
     closeEvent(ctx, "test-fix.2", "STOPPED", "");
     assert.equal(ctx.state.close.tests, "FAIL");
-    assert.equal(ctx.state.close.step, "writers");
+    assert.equal(ctx.state.close.step, "finalize");
     assert.deepEqual(ctx.state.close.notes, ["- tests | failing, the repair coder was stopped by the user:", "  - Critical | x | y | z | w"]);
     assert.deepEqual(ctx.state.close.problems, [{ kind: "test", detail: "x | y | z | w" }]);
     assert.deepEqual(ctx.git.commits, []);
     assert.deepEqual(
       ctx.out.map((block) => block.agent),
-      ["viber:memory-writer"],
+      ["viber:finalizer"],
     );
   });
 
@@ -1657,7 +1464,7 @@ describe("final tester", () => {
     ctx.state.close.open = ["tests.1"];
     closeEvent(ctx, "tests.1", "PASS", "");
     assert.equal(ctx.state.close.tests, "PASS");
-    assert.equal(ctx.state.close.step, "writers");
+    assert.equal(ctx.state.close.step, "finalize");
     assert.ok(!("missing" in ctx.state.close));
     assert.deepEqual(ctx.state.close.notes, []);
   });
@@ -1680,7 +1487,7 @@ describe("final tester", () => {
       assert.deepEqual(ctx.state.close.notStarted, ["tests/Api.IntegrationTests | Docker is off", "npm run it | the start command fails"]);
       assert.equal(ctx.state.close.tests, "PASS");
       assert.equal(ctx.state.close.round, 0);
-      assert.equal(ctx.state.close.step, "writers");
+      assert.equal(ctx.state.close.step, "finalize");
       assert.deepEqual(ctx.state.close.notes, []);
     });
 
@@ -1784,7 +1591,7 @@ describe("final tester", () => {
       return { ctx, fs };
     };
 
-    it("the next run failing on judged failures only: no further round, tests PASS, the writers entered, the failure kept", () => {
+    it("the next run failing on judged failures only: no further round, tests PASS, the finalizer sent, the failure kept", () => {
       const { ctx, fs } = repaired(JUDGED_A);
       assert.equal(ctx.state.close.step, "tests");
       fs.writeText(`${WORK}/review/tests.md`, A);
@@ -1792,7 +1599,7 @@ describe("final tester", () => {
       assert.equal(coders(ctx), 1);
       assert.equal(ctx.state.close.round, 1);
       assert.equal(ctx.state.close.tests, "PASS");
-      assert.equal(ctx.state.close.step, "writers");
+      assert.equal(ctx.state.close.step, "finalize");
       assert.deepEqual(ctx.state.close.judged, ["A old | old | fails the same at base"]);
     });
 
@@ -1821,7 +1628,7 @@ describe("final tester", () => {
       fs.writeText(`${WORK}/review/tests.md`, `${A}${B}`);
       closeEvent(ctx, last(ctx), "FAIL", "");
       assert.equal(ctx.state.close.tests, "FAIL");
-      assert.equal(ctx.state.close.step, "writers");
+      assert.equal(ctx.state.close.step, "finalize");
       assert.deepEqual(ctx.state.close.notes, ["- tests | failing after 2 repair rounds:", `  ${B.trim()}`]);
       assert.deepEqual(ctx.state.close.problems, [{ kind: "test", detail: "tests/b.test.ts | Test | B new: boom | node --test b" }]);
       assert.deepEqual(ctx.state.close.judged, ["A old | old | fails the same at base"]);
@@ -1903,7 +1710,7 @@ describe("final tester", () => {
       fs.writeText(`${WORK}/review/tests.md`, A);
       closeEvent(ctx, last(ctx), "FAIL", "");
       assert.equal(ctx.state.close.tests, "PASS");
-      assert.equal(ctx.state.close.step, "writers");
+      assert.equal(ctx.state.close.step, "finalize");
     });
 
     it("a state saved at the step tests without the field: a failure not judged opens the round as before", () => {
@@ -1958,22 +1765,22 @@ describe("final tester", () => {
       assert.ok(block.lines.includes("judge: only"));
     });
 
-    it("every failure judged: the run is clean, the failure kept, the writers follow, no tester, no repair round, no commit", () => {
+    it("every failure judged: the run is clean, the failure kept, the finalizer follows, no tester, no repair round, no commit", () => {
       const { ctx, fs } = reached(A, C, B);
       const { commits, sent } = judge(ctx, fs, "DONE", "JUDGED | B new | unstable | passes alone\n");
       assert.equal(ctx.state.close.tests, "PASS");
       assert.equal(ctx.state.close.round, 2);
       assert.deepEqual(ctx.state.close.judged, ["B new | unstable | passes alone"]);
-      assert.equal(ctx.state.close.step, "writers");
-      assert.deepEqual(sent.map((block) => block.agent), ["viber:memory-writer"]);
+      assert.equal(ctx.state.close.step, "finalize");
+      assert.deepEqual(sent.map((block) => block.agent), ["viber:finalizer"]);
       assert.equal(commits, 0);
     });
 
-    it("a failure it does not judge: tests FAIL, the failure named in the notes, the writers follow", () => {
+    it("a failure it does not judge: tests FAIL, the failure named in the notes, the finalizer follows", () => {
       const { ctx, fs } = reached(A, C, B);
       judge(ctx, fs, "DONE", "");
       assert.equal(ctx.state.close.tests, "FAIL");
-      assert.equal(ctx.state.close.step, "writers");
+      assert.equal(ctx.state.close.step, "finalize");
       assert.ok(ctx.state.close.notes.includes(`  ${B.trim()}`));
     });
 
@@ -1983,7 +1790,7 @@ describe("final tester", () => {
       assert.equal(ctx.state.close.tests, "FAIL");
       assert.ok(!("judged" in ctx.state.close));
       assert.deepEqual(ctx.state.close.problems, [{ kind: "test", detail: "tests/b.test.ts | Test | B new: boom | node --test b" }]);
-      assert.equal(ctx.state.close.step, "writers");
+      assert.equal(ctx.state.close.step, "finalize");
       assert.ok(ctx.state.close.notes.includes(`  ${B.trim()}`));
       assert.equal(commits, 0);
     });
@@ -2001,7 +1808,7 @@ describe("final tester", () => {
       const { ctx } = reached(A, A, A);
       assert.equal(coders(ctx), 2);
       assert.equal(ctx.state.close.tests, "FAIL");
-      assert.equal(ctx.state.close.step, "writers");
+      assert.equal(ctx.state.close.step, "finalize");
       assert.deepEqual(ctx.state.close.notes, ["- tests | failing after 2 repair rounds:", `  ${A.trim()}`]);
     });
 
@@ -2027,7 +1834,7 @@ describe("final tester", () => {
       assert.equal(fs.readText(`${WORK}/fix/tests-judge.md`), B);
       judge(ctx, fs, "DONE", "");
       assert.equal(ctx.state.close.tests, "FAIL");
-      assert.equal(ctx.state.close.step, "writers");
+      assert.equal(ctx.state.close.step, "finalize");
       assert.ok(ctx.state.close.notes.includes(`  ${B.trim()}`));
     });
   });
@@ -2076,112 +1883,33 @@ describe("the END sentences of the final test run's lists", () => {
   });
 });
 
-describe("the files a writer's step takes (R14)", () => {
+describe("the file a stopped QA writer has restored (R14)", () => {
   const kept = `${ROOT}/.temp/viber/run1-P1/record.json`;
   const record = `${ROOT}/.temp/viber/records/s1`;
   const line = (path: string): string => `${ROOT}/${path}\n`;
   const DIR = "docs/specs/run1/P1";
 
-  /** A context awaiting `id`: the record held `early` when the step `writers` was entered and holds `late` since. */
-  function recorded(id: string, files: Record<string, string>, dirty: string[], early: string[], late: string[], withRecord = true) {
+  /** A context awaiting the QA writer, qa.md written: the record held `early` when the step `writers` was entered and holds `late` since. */
+  function recorded(early: string[], late: string[], withRecord = true) {
     const fs = fakeFs({
-      ...Object.fromEntries(Object.entries(files).map(([path, text]) => [path.startsWith("/") ? path : `${ROOT}/${path}`, text])),
+      [`${ROOT}/${DIR}/qa.md`]: "q",
       ...(withRecord ? { [kept]: JSON.stringify({ record: "s1", marks: { writers: early.length } }), [record]: OWNED + [...early, ...late].map(line).join("") } : {}),
     });
-    const git = fakeGit(dirty);
-    git.changesText = "M\tlib/x.ts";
-    const ctx = fakeCtx({ fs, git, step: "writers" });
-    ctx.state.close.open = [id, "qa.2"];
+    const ctx = fakeCtx({ fs, git: fakeGit([`${DIR}/qa.md`]), step: "writers" });
+    ctx.state.close.open = ["qa.2"];
     ctx.state.close.seq = 2;
     return ctx;
   }
 
-  it("R14.1: the growth measure counts no byte of a memory file neither recorded since the entry nor named", () => {
-    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a".repeat(100), "user/CLAUDE.md": "u".repeat(5000) }, ["lib/CLAUDE.md", "user/CLAUDE.md"], [], ["lib/CLAUDE.md"]);
-    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
-    assert.deepEqual(ctx.state.close.overruns, { memory: 0, rules: 0 });
-    assert.deepEqual(ctx.out, []);
-    assert.deepEqual(ctx.git.commits, [{ message: "docs(viber): project memory", paths: ["lib/CLAUDE.md", ...RUN_FILES] }]);
-  });
-
-  it("R14.1: the same for the rules", () => {
-    const ctx = recorded("rules.1", { [`${V}/a.md`]: "a".repeat(100), [`${V}/user.md`]: "u".repeat(5000) }, [`${V}/a.md`, `${V}/user.md`], [], [`${V}/a.md`]);
-    closeEvent(ctx, "rules.1", "UPDATED", `${V}/a.md`);
-    assert.deepEqual(ctx.state.close.overruns, { memory: 0, rules: 0 });
-    assert.deepEqual(ctx.out, []);
-  });
-
-  it("R14.2: the W lines of a retry name the files recorded since the entry or named, none the user edited", () => {
-    const ctx = recorded(
-      "memory.1",
-      { "lib/CLAUDE.md": "a".repeat(700), "src/CLAUDE.md": "b".repeat(50), "user/CLAUDE.md": "u".repeat(5000) },
-      ["lib/CLAUDE.md", "src/CLAUDE.md", "user/CLAUDE.md"],
-      [],
-      ["lib/CLAUDE.md"],
-    );
-    closeEvent(ctx, "memory.1", "UPDATED", "src/CLAUDE.md");
-    assert.deepEqual(ctx.state.close.overruns, { memory: 1, rules: 0 });
-    assert.equal(ctx.fs.readText(`${WORK}/memory-changes.md`), "M\tlib/x.ts\nW\tlib/CLAUDE.md\nW\tsrc/CLAUDE.md\n");
-  });
-
-  it("R14.2: the retry counts from the entry of the step, not from its own dispatch", () => {
-    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a".repeat(700) }, ["lib/CLAUDE.md"], [], ["lib/CLAUDE.md"]);
-    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
-    // The retry is dispatched with the record unchanged: the file stays the run's, whatever its return names.
-    closeEvent(ctx, "memory.3", "UPDATED", "");
-    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
-  });
-
-  it("R14.3: the restore after a second overrun leaves a dirty file neither recorded since the entry nor named as it is", () => {
-    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a".repeat(700), "user/CLAUDE.md": "u".repeat(5000) }, ["lib/CLAUDE.md", "user/CLAUDE.md"], [], ["lib/CLAUDE.md"]);
-    ctx.state.close.overruns.memory = 1;
-    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
-    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
-  });
-
-  it("R14.3: the same for the rules, a path named by FILES: counting with no record", () => {
-    const ctx = recorded("rules.1", { [`${V}/a.md`]: "a".repeat(300), [`${V}/user.md`]: "u".repeat(5000) }, [`${V}/a.md`, `${V}/user.md`], [], [], false);
-    ctx.state.close.overruns.rules = 1;
-    closeEvent(ctx, "rules.1", "UPDATED", `${V}/a.md`);
-    assert.deepEqual(ctx.git.restores, [[`${V}/a.md`]]);
-  });
-
-  it("R14.4: a stopped memory writer leaves a file neither recorded since the entry nor named as it is", () => {
-    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a", "user/CLAUDE.md": "u" }, ["lib/CLAUDE.md", "user/CLAUDE.md"], [], ["lib/CLAUDE.md"]);
-    closeEvent(ctx, "memory.1", "STOPPED", "");
-    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
-    assert.deepEqual(ctx.git.commits, []);
-  });
-
-  it("R14.4: a stopped rules writer takes the files its FILES: line names too", () => {
-    const ctx = recorded("rules.1", { [`${V}/a.md`]: "a", [`${V}/b.md`]: "b", [`${V}/user.md`]: "u" }, [`${V}/a.md`, `${V}/b.md`, `${V}/user.md`], [], [`${V}/a.md`]);
-    closeEvent(ctx, "rules.1", "STOPPED", `${V}/b.md`);
-    assert.deepEqual(ctx.git.restores, [[`${V}/a.md`, `${V}/b.md`]]);
-  });
-
   it("R14.4: a stopped QA writer restores qa.md when an entry since the entry of the step names it", () => {
-    const ctx = recorded("qa.2", { [`${DIR}/qa.md`]: "q" }, [`${DIR}/qa.md`], [], [`${DIR}/qa.md`]);
-    ctx.state.close.open = ["qa.2", "memory.1"];
+    const ctx = recorded([], [`${DIR}/qa.md`]);
     closeEvent(ctx, "qa.2", "STOPPED", "");
     assert.deepEqual(ctx.git.restores, [[`${DIR}/qa.md`]]);
   });
 
   it("R14.4: with no entry since the entry of the step naming it, a stopped QA writer restores nothing", () => {
-    const ctx = recorded("qa.2", { [`${DIR}/qa.md`]: "q" }, [`${DIR}/qa.md`], [`${DIR}/qa.md`], []);
-    ctx.state.close.open = ["qa.2", "memory.1"];
+    const ctx = recorded([`${DIR}/qa.md`], []);
     closeEvent(ctx, "qa.2", "STOPPED", "");
-    assert.deepEqual(ctx.git.restores.flat(), []);
-  });
-
-  it("DoD.5: a file the record held before the entry that changes after it with no new entry is taken by none of the four", () => {
-    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a".repeat(5000) }, ["lib/CLAUDE.md"], ["lib/CLAUDE.md"], []);
-    closeEvent(ctx, "memory.1", "STOPPED", "");
-    assert.deepEqual(ctx.git.restores.flat(), []);
-    // A second return, now over the limit on that file: nothing to measure, so no retry and no restore.
-    ctx.state.close.open = ["memory.3"];
-    ctx.state.close.overruns.memory = 1;
-    closeEvent(ctx, "memory.3", "NONE", "");
-    assert.deepEqual(ctx.state.close.notes, ["- memory | stopped by the user"]);
     assert.deepEqual(ctx.git.restores.flat(), []);
   });
 
@@ -2197,11 +1925,10 @@ describe("the files a writer's step takes (R14)", () => {
     assert.deepEqual(Object.keys(ctx.state.close).filter((key) => key !== "phase").sort(), keys);
   });
 
-  it("DoD.6 (R7): with no readable record.json only the files the writer's FILES: line named count, and nothing is kept", () => {
-    const ctx = recorded("memory.1", { "lib/CLAUDE.md": "a", "user/CLAUDE.md": "u" }, ["lib/CLAUDE.md", "user/CLAUDE.md"], [], [], false);
-    assert.equal(ctx.fs.exists(kept), false);
-    closeEvent(ctx, "memory.1", "STOPPED", "lib/CLAUDE.md");
-    assert.deepEqual(ctx.git.restores, [["lib/CLAUDE.md"]]);
+  it("DoD.6 (R7): with no readable record.json only a file the writer's FILES: line named counts, and nothing is kept", () => {
+    const ctx = recorded([], [], false);
+    closeEvent(ctx, "qa.2", "STOPPED", `${DIR}/qa.md`);
+    assert.deepEqual(ctx.git.restores, [[`${DIR}/qa.md`]]);
     assert.equal(ctx.fs.exists(kept), false);
   });
 });
@@ -2291,7 +2018,7 @@ describe("a check reported as outdated", () => {
     closeEvent(ctx, "tests.1", "FAIL", "");
     assert.equal(ctx.state.close.tests, "PASS");
     assert.equal(ctx.state.close.round, 0);
-    assert.equal(ctx.state.close.step, "writers");
+    assert.equal(ctx.state.close.step, "finalize");
   });
 
   it("another failure beside it is repaired, without it in the fix file", () => {
@@ -2391,12 +2118,12 @@ describe("the check-writer on the checks reported as outdated", () => {
     return ctx.state.close.end;
   };
 
-  it("without a rules writer is sent beside the other writers, with each report in its brief", () => {
+  it("is sent as the tests are over, with each report in its brief", () => {
     const ctx = atTests();
     ctx.git.changesText = "M\tlib/x.ts";
     closeEvent(ctx, "tests.1", "PASS", "");
-    assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:memory-writer", "viber:check-writer"]);
-    assert.deepEqual(ctx.out.slice(1), [{ agent: "viber:check-writer", id: "checks.3", model: "", lines: [`brief: ${WORK}/checks-brief.md`] }]);
+    assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:check-writer"]);
+    assert.deepEqual(ctx.out, [{ agent: "viber:check-writer", id: "checks.2", model: "", lines: [`brief: ${WORK}/checks-brief.md`] }]);
     assert.equal(
       ctx.fs.readText(`${WORK}/checks-brief.md`),
       [`root: ${ROOT}`, `runner: ${at(RUNNER)}`, `spec: ${SPEC_DIR}/spec.md`, `changes: ${WORK}/checks-changes.md`, "outdated: no-foo | R1 orders foo", `note: ${NOTE}`, ""].join("\n"),
@@ -2474,78 +2201,59 @@ describe("the check-writer on the checks reported as outdated", () => {
     assert.ok(end.some((line) => line.startsWith("The check no-foo is outdated and was left as it is")));
   });
 
-  describe("beside the other writers", () => {
-    const V = ".claude/rules/viber";
+  describe("beside the QA writer", () => {
     const CORRECTED = "ruled: no-foo | corrected | known: 0 | a\n";
 
-    /** The writers awaited: memory, QA and the rules writer, a rule matching the change. */
+    /** Both writers awaited. */
     function beside() {
-      const ctx = atTests({ [YAML]: "build:\n  qa: true\n", [at(`${V}/a.md`)]: "---\npaths:\n  - lib/**\n---\nA rule.\n" });
-      ctx.files = () => [`${V}/a.md`];
+      const ctx = atTests({ [YAML]: "build:\n  qa: true\n" });
       ctx.git.changesText = "M\tlib/x.ts";
       closeEvent(ctx, "tests.1", "PASS", "");
-      assert.deepEqual(ctx.out.map((block) => block.id), ["memory.2", "rules.3", "qa.4"]);
+      assert.deepEqual(ctx.out.map((block) => block.id), ["qa.2", "checks.3"]);
       ctx.out = [];
       return ctx;
     }
 
     const entry = (ctx: ReturnType<typeof beside>): string | undefined => listOf(ctx).find((line) => line.endsWith("| Settle outdated checks"));
 
-    it("is sent as the rules writer returns, the others still at work", () => {
+    it("is sent in the same call, in progress in the task list from then on", () => {
       const ctx = beside();
-      assert.equal(entry(ctx), "pending | Settle outdated checks");
-      closeEvent(ctx, "rules.3", "NONE", "");
-      assert.deepEqual(ctx.out.map((block) => block.id), ["checks.5"]);
       assert.equal(ctx.state.close.step, "writers");
       assert.equal(entry(ctx), "in_progress | Settle outdated checks");
     });
 
-    it("waits for the rules writer sent back over its limit", () => {
+    it("back before the QA writer: nothing runs the checks until that one is back, then its work is committed", () => {
       const ctx = beside();
-      ctx.fs.writeText(at(`${V}/a.md`), "a".repeat(400));
-      closeEvent(ctx, "rules.3", "UPDATED", `${V}/a.md`);
-      assert.deepEqual(ctx.out.map((block) => block.id), ["rules.5"]);
-      ctx.out = [];
-      ctx.fs.writeText(at(`${V}/a.md`), "a");
-      closeEvent(ctx, "rules.5", "NONE", "");
-      assert.deepEqual(ctx.out.map((block) => block.id), ["checks.6"]);
-    });
-
-    it("back before the others: nothing runs the checks until the last of them, then its work is committed", () => {
-      const ctx = beside();
-      closeEvent(ctx, "rules.3", "NONE", "");
       let runs = 0;
       const { run } = ctx.runner;
       ctx.runner.run = (root) => (runs++, run(root));
       ctx.fs.writeText(at(FOO), "allows foo");
       ctx.fs.writeText(NOTE, CORRECTED);
-      closeEvent(ctx, "checks.5", "DONE", "");
+      closeEvent(ctx, "checks.3", "DONE", "");
       assert.equal(entry(ctx), "in_progress | Settle outdated checks");
-      closeEvent(ctx, "memory.2", "NONE", "");
       assert.equal(runs, 0);
       assert.deepEqual(checksCommits(ctx), []);
       ctx.out = [];
-      closeEvent(ctx, "qa.4", "NONE", "");
+      closeEvent(ctx, "qa.2", "NONE", "");
       assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
       assert.equal(checksCommits(ctx).length, 1);
       assert.equal(ctx.state.close.checks?.back, undefined);
     });
 
-    it("back after the others: awaited alone, not sent twice", () => {
+    it("back after the QA writer: awaited alone, not sent twice", () => {
       const ctx = beside();
-      for (const id of ["rules.3", "memory.2", "qa.4"]) closeEvent(ctx, id, "NONE", "");
-      assert.deepEqual(ctx.out.map((block) => block.id), ["checks.5"]);
+      closeEvent(ctx, "qa.2", "NONE", "");
+      assert.equal(ctx.out.length, 0);
       assert.equal(ctx.state.close.step, "checks");
       back(ctx, "allows foo", CORRECTED);
       assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
     });
 
-    it("stopped by the user before the others are back: its files go back after the last of them", () => {
+    it("stopped by the user before the QA writer is back: its files go back after that one", () => {
       const ctx = beside();
-      closeEvent(ctx, "rules.3", "NONE", "");
       ctx.fs.writeText(at(FOO), "allows foo");
-      closeEvent(ctx, "checks.5", "STOPPED", "");
-      for (const id of ["memory.2", "qa.4"]) closeEvent(ctx, id, "NONE", "");
+      closeEvent(ctx, "checks.3", "STOPPED", "");
+      closeEvent(ctx, "qa.2", "NONE", "");
       assert.equal(ctx.fs.readText(at(FOO)), "violated");
       assert.ok(ctx.state.close.notes.includes("- checks | stopped by the user"));
       assert.equal(ctx.state.close.step, "finalize");
@@ -2553,28 +2261,25 @@ describe("the check-writer on the checks reported as outdated", () => {
 
     it("the writers all sent afresh with its return kept: sent again on the same copy, the kept return not judged", () => {
       const ctx = beside();
-      closeEvent(ctx, "rules.3", "NONE", "");
       ctx.fs.writeText(at(FOO), "allows foo");
-      closeEvent(ctx, "checks.5", "DONE", "");
+      closeEvent(ctx, "checks.3", "DONE", "");
       ctx.state.close.open = [];
       ctx.out = [];
       closeStep(ctx);
-      assert.deepEqual(ctx.out.map((block) => block.id), ["memory.6", "rules.7", "qa.8"]);
+      assert.deepEqual(ctx.out.map((block) => block.id), ["qa.4", "checks.5"]);
       assert.equal(ctx.state.close.checks?.back, undefined);
-      closeEvent(ctx, "rules.7", "NONE", "");
-      closeEvent(ctx, "checks.9", "STOPPED", "");
-      for (const id of ["memory.6", "qa.8"]) closeEvent(ctx, id, "NONE", "");
+      closeEvent(ctx, "checks.5", "STOPPED", "");
+      closeEvent(ctx, "qa.4", "NONE", "");
       assert.equal(ctx.fs.readText(at(FOO)), "violated");
     });
 
-    it("a check another writer broke meanwhile is not its fault", () => {
+    it("a check broken meanwhile is not its fault", () => {
       const ctx = beside();
-      closeEvent(ctx, "rules.3", "NONE", "");
       ctx.fs.writeText(at(FOO), "allows foo");
       ctx.fs.writeText(NOTE, CORRECTED);
-      closeEvent(ctx, "checks.5", "DONE", "");
+      closeEvent(ctx, "checks.3", "DONE", "");
       ctx.fs.writeText(at(BAR), "violated");
-      for (const id of ["memory.2", "qa.4"]) closeEvent(ctx, id, "NONE", "");
+      closeEvent(ctx, "qa.2", "NONE", "");
       assert.equal(ctx.state.close.step, "finalize");
       assert.equal(ctx.fs.readText(at(FOO)), "allows foo");
     });
@@ -2846,8 +2551,6 @@ describe("a lost agent of a final step", () => {
     ["tests", "tests", "viber:final-tester", "tests"],
     ["test-fix", "test-fix", "viber:task-coder", "test-fix"],
     ["test-judge", "test-judge", "viber:task-coder", "test-judge"],
-    ["writers", "memory", "viber:memory-writer", "memory"],
-    ["writers", "rules", "viber:rules-writer", "rules"],
     ["writers", "qa", "viber:qa-writer", "qa"],
     ["writers", "checks", "viber:check-writer", "checks"],
     ["checks", "checks", "viber:check-writer", "checks"],
@@ -2884,21 +2587,15 @@ describe("a lost agent of a final step", () => {
     });
   }
 
-  it("a writer lost on its retry over the limit is told again what to take off", () => {
-    const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(700) }, ["lib/CLAUDE.md"], {});
-    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
-    closeEvent(ctx, "memory.3", "LOST", "");
-    assert.deepEqual(ctx.out.map((block) => [block.id, block.lines.at(-1)]), [["memory.3", "take off: 400 bytes"], ["memory.4", "take off: 400 bytes"]]);
-    assert.equal(ctx.fs.readText(`${WORK}/memory-changes.md`), "M\tlib/x.ts\nW\tlib/CLAUDE.md\n");
-  });
-
   it("another return between two losses starts the count anew", () => {
-    const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(700) }, ["lib/CLAUDE.md"], {});
-    closeEvent(ctx, "memory.1", "LOST", "");
-    closeEvent(ctx, "memory.3", "UPDATED", "lib/CLAUDE.md");
-    closeEvent(ctx, "memory.4", "LOST", "");
+    const ctx = at("tests", ["tests.1"]);
+    closeEvent(ctx, "tests.1", "LOST", "");
+    ctx.fs.writeText(`${WORK}/review/tests.md`, "- Critical | a.ts:1 | Test | a: x | cmd\n");
+    closeEvent(ctx, "tests.2", "FAIL", "");
+    closeEvent(ctx, "test-fix.3", "DONE", "");
+    closeEvent(ctx, "tests.4", "LOST", "");
     assert.equal(ctx.state.interrupted, undefined);
-    assert.deepEqual(ctx.state.close.open, ["qa.2", "memory.5"]);
+    assert.deepEqual(ctx.state.close.open, ["tests.5"]);
   });
 
   it("a repair coder lost twice in a row leaves the resumed run its repair round", () => {

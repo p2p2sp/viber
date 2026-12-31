@@ -489,11 +489,10 @@ describe("a stop that names no step", () => {
     const { fs, git, call } = closing({ step: "tests", open: ["tests.7"] });
     fs.writeText(`${ROOT}/.claude/viber.yml`, "build:\n  qa: true\n");
     assert.equal(call("stop", "tests"), "STOP\ntests.7\n");
-    assert.match(call("tests.7", "STOPPED"), /id: memory\.8\n[^]*id: qa\.9\n/);
-    assert.equal(call("stop", "qa"), "STOP\nqa.9\n");
-    call("qa.9", "STOPPED");
-    assert.match(call("memory.8", "NONE"), /DISPATCH: viber:finalizer \| id: finalize\.10/);
-    assert.match(call("finalize.10", "DONE"), /^END\nTasks: 3\. With problems: 0\./);
+    assert.match(call("tests.7", "STOPPED"), /id: qa\.8\n/);
+    assert.equal(call("stop", "qa"), "STOP\nqa.8\n");
+    assert.match(call("qa.8", "STOPPED"), /DISPATCH: viber:finalizer \| id: finalize\.9/);
+    assert.match(call("finalize.9", "DONE"), /^END\nTasks: 3\. With problems: 0\./);
     assert.equal(git.commits.at(-1)?.message, "chore(viber): close run1/P1");
     assert.match(fs.readText(PHASES) ?? "", /^### P1 - One \(built\)\n/);
   });
@@ -905,11 +904,11 @@ describe("a task that was not completed", () => {
 describe("a run resumed in a final step", () => {
   const CRITICAL = "- Critical | src/a.ts:1 | Bug | x | y\n";
   const FAILURE = "- Critical | src/a.ts:1 | Test | adds: 1 is not 2 | npm test\n";
-  const TWO_EXTENSIONS = "build:\n  rules: false\n  extensions:\n    - docs\n    - lint\n";
+  const TWO_EXTENSIONS = "build:\n  extensions:\n    - docs\n    - lint\n";
   const agents = { [`${ROOT}/.claude/agents/docs.md`]: "x", [`${ROOT}/.claude/agents/lint.md`]: "x" };
 
   /** A run whose one task is done, resumed at `step`, over a git that knows the text of each file at each commit. */
-  function resumed(step: Close["step"], yaml = "build:\n  rules: false\n  qa: true\n", files: Record<string, string> = {}, extra: object = {}) {
+  function resumed(step: Close["step"], yaml = "build:\n  qa: true\n", files: Record<string, string> = {}, extra: object = {}) {
     const state = { base: "c0", before: [], tasks: { "1": { ...freshTask([], 2), state: "done", sha: "abc1234" } }, close: { ...freshClose(0), step }, ...extra };
     const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${SPEC_DIR}/spec.md`]: "spec", [STATE]: JSON.stringify(state), [`${ROOT}/.claude/viber.yml`]: yaml, [`${ROOT}/src/a.ts`]: "a", ...files });
     const tree = (): Map<string, string> => new Map([...fs.files].filter(([path]) => !path.startsWith(`${ROOT}/.temp/`)).map(([path, text]) => [path.slice(ROOT.length + 1), text]));
@@ -962,13 +961,17 @@ describe("a run resumed in a final step", () => {
   /** The names of the agents a printout dispatches. */
   const sent = (out: string): string[] => [...out.matchAll(/^(?:DISPATCH|SKILL): \S+ \| id: (\S+)\.\d+/gm)].map((match) => match[1]);
 
-  /** At the writers, the final test run passed on the tree as it stands: memory and qa awaited. */
+  const CHECK = ".claude/checks/defs/no-foo.mts";
+  const REPORTED = { outdated: [{ check: "no-foo", reason: "R1 orders foo" }] };
+  const CHECKED = { [`${ROOT}/.claude/checks/run.test.mts`]: "runner", [`${ROOT}/${CHECK}`]: "violated", [`${ROOT}/.claude/rules/viber/check-no-foo.md`]: "---\npaths: **\n---\nNever foo.\n" };
+
+  /** At the writers, the final test run passed on the tree as it stands: qa and checks awaited. */
   function atWriters(files: Record<string, string> = {}, before: (run: ReturnType<typeof resumed>) => void = () => {}) {
-    const run = resumed("final-review", undefined, files);
+    const run = resumed("final-review", undefined, { ...CHECKED, ...files }, REPORTED);
     before(run);
     run.back("final-review", "PASS");
     run.back("code-review", "FOUND", "0 0");
-    assert.deepEqual(sent(run.back("tests", "PASS")), ["memory", "qa"]);
+    assert.deepEqual(sent(run.back("tests", "PASS")), ["qa", "checks"]);
     return run;
   }
 
@@ -998,7 +1001,7 @@ describe("a run resumed in a final step", () => {
 
   it("interrupted while the outcome is finalized: the finalizer alone is sent", () => {
     const { back, start, interrupt } = atWriters();
-    back("memory", "NONE");
+    back("checks", "STOPPED");
     assert.deepEqual(sent(back("qa", "NONE")), ["finalize"]);
     interrupt();
     assert.deepEqual(sent(start()), ["finalize"]);
@@ -1019,38 +1022,24 @@ describe("a run resumed in a final step", () => {
       const { back, start, interrupt } = atWriters();
       back("qa", "NONE");
       if (ends) interrupt();
-      assert.deepEqual(sent(start()), ["memory"]);
-      assert.deepEqual(sent(back("memory", "NONE")), ["finalize"]);
+      assert.deepEqual(sent(start()), ["checks"]);
+      assert.deepEqual(sent(back("checks", "STOPPED")), ["finalize"]);
     });
 
-  it("a memory writer sent again is told the files the interrupted one wrote", () => {
-    const { fs, record, start, interrupt } = atWriters();
-    record("src/CLAUDE.md", "# src\n");
-    interrupt();
-    start();
-    assert.match(fs.readText(`${WORK}/memory-changes.md`) ?? "", /^W\tsrc\/CLAUDE\.md$/m);
-  });
-
   it("the check-writer had returned beside another writer: it is not sent again and its work is committed after that one", () => {
-    const check = ".claude/checks/defs/no-foo.mts";
-    const rule = ".claude/rules/viber/check-no-foo.md";
-    const files = { [`${ROOT}/.claude/checks/run.test.mts`]: "runner", [`${ROOT}/${check}`]: "violated", [`${ROOT}/${rule}`]: "---\npaths: **\n---\nNever foo.\n" };
-    const { fs, git, record, back, start, interrupt } = resumed("tests", undefined, files, { outdated: [{ check: "no-foo", reason: "R1 orders foo" }] });
-    assert.deepEqual(sent(back("tests", "PASS")), ["memory", "qa", "checks"]);
-    record(check, "allows foo");
+    const { fs, git, record, back, start, interrupt } = atWriters();
+    record(CHECK, "allows foo");
     fs.writeText(`${WORK}/checks.md`, "ruled: no-foo | corrected | known: 0 | a\n");
     back("checks", "DONE");
-    back("qa", "NONE");
     interrupt();
-    assert.deepEqual(sent(start()), ["memory"]);
-    assert.deepEqual(sent(back("memory", "NONE")), ["finalize"]);
-    assert.ok(git.commits.find(({ message }) => message === "chore(viber): project checks")?.paths.includes(check));
+    assert.deepEqual(sent(start()), ["qa"]);
+    assert.deepEqual(sent(back("qa", "NONE")), ["finalize"]);
+    assert.ok(git.commits.find(({ message }) => message === "chore(viber): project checks")?.paths.includes(CHECK));
   });
 
   it("one extension of a step had returned: the other alone is sent, then the finalizer", () => {
     const { back, start, interrupt } = resumed("tests", TWO_EXTENSIONS, agents);
-    back("tests", "PASS");
-    assert.deepEqual(sent(back("memory", "NONE")), ["ext.docs", "ext.lint"]);
+    assert.deepEqual(sent(back("tests", "PASS")), ["ext.docs", "ext.lint"]);
     back("ext.docs", "NONE");
     interrupt();
     assert.deepEqual(sent(start()), ["ext.lint"]);
@@ -1068,9 +1057,9 @@ describe("a run resumed in a final step", () => {
       run.interrupt();
       change(run);
       assert.deepEqual(sent(run.start()), ["tests"]);
-      assert.deepEqual(sent(run.back("tests", "PASS")), ["memory"]);
+      assert.deepEqual(sent(run.back("tests", "PASS")), ["checks"]);
       run.interrupt();
-      assert.deepEqual(sent(run.start()), ["memory"]);
+      assert.deepEqual(sent(run.start()), ["checks"]);
     });
 
   it("the repeated final test run fails: a repair round opens, then the run goes on at the interrupted step, a second interruption meanwhile or not", () => {
@@ -1084,7 +1073,7 @@ describe("a run resumed in a final step", () => {
     fs.writeText(`${WORK}/review/tests.md`, FAILURE);
     assert.deepEqual(sent(back("tests", "FAIL")), ["test-fix"]);
     assert.deepEqual(sent(back("test-fix", "DONE")), ["tests"]);
-    assert.deepEqual(sent(back("tests", "PASS")), ["memory"]);
+    assert.deepEqual(sent(back("tests", "PASS")), ["checks"]);
   });
 
   for (const [name, step, atWork] of [
@@ -1136,7 +1125,7 @@ describe("a run resumed in a final step", () => {
       assert.deepEqual(sent(back("test-fix", "DONE")), ["tests"]);
       assert.deepEqual(fail(), ["test-fix"]);
       back("test-fix", "DONE");
-      assert.deepEqual(fail(), ["memory", "qa"]);
+      assert.deepEqual(fail(), ["qa"]);
     });
 
   for (const [name, change] of [
@@ -1153,7 +1142,7 @@ describe("a run resumed in a final step", () => {
       run.back("qa", "NONE");
       run.interrupt();
       change(run);
-      assert.deepEqual(sent(run.start()), ["memory"]);
+      assert.deepEqual(sent(run.start()), ["checks"]);
     });
 
   /** The call dies in the commit it makes. */
@@ -1182,15 +1171,13 @@ describe("a run resumed in a final step", () => {
   const twoExtensions = (): ReturnType<typeof resumed> => {
     const run = resumed("tests", TWO_EXTENSIONS, agents);
     run.back("tests", "PASS");
-    run.back("memory", "NONE");
     return run;
   };
 
   for (const [name, reach, word, file, message, next] of [
     ["final-fix", finalFix, "DONE", "src/a.ts", "fix(viber): final review", "tests"],
     ["test-fix", testFix, "DONE", "src/a.ts", "fix(viber): post-test repair", "tests"],
-    ["memory", atWriters, "UPDATED", "src/CLAUDE.md", "docs(viber): project memory", "qa"],
-    ["qa", atWriters, "WRITTEN", "docs/specs/run1/P1/qa.md", "docs(viber): qa scenarios", "memory"],
+    ["qa", atWriters, "WRITTEN", "docs/specs/run1/P1/qa.md", "docs(viber): qa scenarios", "checks"],
     // What the extension wrote is code no tester saw.
     ["ext.docs", twoExtensions, "WRITTEN", "docs/x.md", "chore(viber): extension docs", "tests"],
   ] as const)
@@ -1205,18 +1192,39 @@ describe("a run resumed in a final step", () => {
 
   it("a call killed in the commit of a writer: the return of the next one makes it", () => {
     const run = atWriters();
-    run.write("src/CLAUDE.md", "done");
-    dying(run, () => run.back("memory", "UPDATED", "src/CLAUDE.md"));
-    assert.deepEqual(sent(run.back("qa", "NONE")), ["finalize"]);
-    assert.deepEqual(run.git.dirty(ROOT, ["src/CLAUDE.md"]), []);
+    run.write("docs/specs/run1/P1/qa.md", "done");
+    dying(run, () => run.back("qa", "WRITTEN", "docs/specs/run1/P1/qa.md"));
+    assert.deepEqual(sent(run.back("checks", "STOPPED")), ["finalize"]);
+    assert.deepEqual(run.git.dirty(ROOT, ["docs/specs/run1/P1/qa.md"]), []);
   });
+
+  for (const name of ["memory", "rules"])
+    it(`a ${name} writer of an earlier version broken off beside the QA writer: only that one is sent again, also after a repeated final test run, and the file it left is END's to name`, () => {
+      const file = name === "memory" ? "src/CLAUDE.md" : ".claude/rules/viber/a.md";
+      const run = resumed("final-review");
+      run.back("final-review", "PASS");
+      run.back("code-review", "FOUND", "0 0");
+      run.back("tests", "PASS");
+      const state = JSON.parse(run.fs.readText(STATE) ?? "null");
+      state.close.open.unshift(`${name}.90`);
+      state.close.overruns = { memory: 1, rules: 0 };
+      run.fs.writeText(STATE, JSON.stringify(state));
+      run.record(file, "half");
+      run.write("src/a.ts", "new");
+      run.git.commit(ROOT, "mine", ["src/a.ts"]);
+      assert.deepEqual(sent(run.start()), ["tests"]);
+      assert.deepEqual(sent(run.back("tests", "PASS")), ["qa"]);
+      assert.deepEqual(sent(run.back("qa", "NONE")), ["finalize"]);
+      assert.match(run.back("finalize", "DONE"), new RegExp(`^Left uncommitted: ${file.replaceAll(".", "\\.")}$`, "m"));
+      assert.equal(run.fs.readText(`${ROOT}/${file}`), "half");
+    });
 
   it("the start lists the steps completed before the interruption as completed", () => {
     const { back, start, interrupt } = atWriters();
     back("qa", "NONE");
     interrupt();
     const out = start();
-    for (const line of ["completed | T1 - one", "completed | Final review", "completed | Final test run", "in_progress | Update project memory", "completed | Write QA scenarios", "pending | Finalize"]) assert.ok(out.includes(`${line}\n`), line);
+    for (const line of ["completed | T1 - one", "completed | Final review", "completed | Final test run", "completed | Write QA scenarios", "in_progress | Settle outdated checks", "pending | Finalize"]) assert.ok(out.includes(`${line}\n`), line);
   });
 });
 

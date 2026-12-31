@@ -1,8 +1,7 @@
 /*
  * build-close.ts - the close of a run, entered once every task is done (a run
- * with one that is not is interrupted instead): the final review, the tests, the project memory, the project
- * rules and the QA scenarios together, beside them, once the rules are done, the
- * checks reported as outdated, the host's extensions, the summary, then the end, one step after the other. The close
+ * with one that is not is interrupted instead): the final review, the tests, the QA scenarios
+ * and, beside them, the checks reported as outdated, the host's extensions, the summary, then the end, one step after the other. The close
  * first commits what the tasks left in the tree; the end strips every run of its work files and commits its phase directory where it lies,
  * with the finished changes of before the year directories, which it moves there (spec-years.ts).
  */
@@ -12,20 +11,19 @@ import type { Block } from "../../../../scripts/lib/build-call.ts";
 import { isCheckPath, judgeChecks } from "../../../../scripts/lib/check-judgement.ts";
 import { checkFile, CHECKS_DIR, isOutdated, keptCheckFile, keptSentences, outdatedSentences, restoreSentences, RUNNER, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
-import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, MEMORY as MEMORY_SUBJECT, QA, RULES as RULES_SUBJECT } from "../../../../scripts/lib/step-subjects.ts";
+import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, QA } from "../../../../scripts/lib/step-subjects.ts";
 import { interruptedLines } from "../../../../scripts/lib/run-interruption.ts";
 import { isCheckRule, VIBER_DIR } from "../../../../scripts/lib/rule-globs.ts";
 import { firstUnbuilt, headingsOf, phaseDirOf, phasesFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { isReportedOnly, problemLine, supplementaryPhase, withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { applyTidy, planTidy, tidyLines, tidyPaths, type Tidy } from "../../../../scripts/lib/spec-years.ts";
-import { configPath, extensionSteps, gatesLine, nextExtensions, qaOn, rulesOn, specificationsOf } from "./build-config.ts";
+import { configPath, extensionSteps, gatesLine, nextExtensions, qaOn, specificationsOf } from "./build-config.ts";
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
 import { claimStrays, CODER_LOST, committedHere, readFiles, restoreCoderChecks, REVIEWER_LOST, taskEvent, untakenPaths, withoutChecks } from "./build-tasks.ts";
-import { growthOf, overLines, writerPaths } from "./build-growth.ts";
-import { isStepRule, matchingRules } from "./build-rules.ts";
-import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "./build-writers.ts";
+import { writerPaths } from "./build-growth.ts";
+import { isStepRule } from "./build-rules.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { inTemp, isProjectDoc } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
@@ -139,53 +137,11 @@ function changes(ctx: Ctx, file = "changes.md", written: string[] = []): string 
   return list;
 }
 
-// The change list of each writer: its own work file, so one writer's retry never rewrites another's input.
-const LIST = { memory: "memory-changes.md", rules: "rules-changes.md", qa: "qa-changes.md", checks: "checks-changes.md" };
+// The writers an earlier version sent beside the QA writer: a state it saved may still await one or hold its commit. Nothing of theirs is sent, committed, restored or removed any more.
+const RETIRED = ["memory", "rules"];
 
-/** The paths of a change list `changes` wrote, both of a rename. */
-const pathsListed = (ctx: Ctx, file: string): string[] => (ctx.fs.readText(`${ctx.work}/${file}`) ?? "").split("\n").flatMap((line) => line.split("\t").slice(1));
-
-/** A limited writer as this flow runs it. */
-interface Limited extends LimitedWriter {
-  /** The paths it wrote that differ from HEAD, none of `before` (R14: recorded since the step was entered, or the `named` of its `FILES:` line): measured, listed on a retry, restored. */
-  paths: (ctx: Ctx, named: string[]) => string[];
-  /** The brief lines before a retry's `take off:`. */
-  brief: (ctx: Ctx) => string[];
-  message: string;
-  /** Runs on the reported paths outside `before` before the commit. */
-  hook?: (ctx: Ctx, paths: string[]) => void;
-}
-
-const MEMORY: Limited = {
-  ...MEMORY_WRITER,
-  paths: (ctx, named) => writerPaths(ctx, "memory", [...named, ...keptHalf(ctx, "memory")]),
-  brief: (ctx) => [`spec: ${ctx.spec}`, `notes: ${ctx.work}/notes`, `changes: ${ctx.work}/${LIST.memory}`, `suggest: ${ctx.work}/suggest.md`, ...overLines(ctx, pathsListed(ctx, LIST.memory))],
-  message: "docs(viber): project memory",
-  hook: (ctx, paths) => removeEmptied(ctx, paths),
-};
-
-const RULES: Limited = {
-  ...RULES_WRITER,
-  paths: (ctx, named) => writerPaths(ctx, "rules", [...named, ...keptHalf(ctx, "rules")]),
-  brief: (ctx) => [`spec: ${ctx.spec}`, `changes: ${ctx.work}/${LIST.rules}`, `rules notes: ${ctx.work}/rules.md`],
-  message: "docs(viber): project rules",
-  hook: (ctx, paths) => removeEmptied(ctx, paths),
-};
-
-/** Sends a limited writer; `over`, the bytes of a first overrun, makes it the retry, `earlier` the writes of its earlier try, listed as `W`. */
-function sendLimited(ctx: Ctx, writer: Limited, over = 0, earlier: string[] = []): void {
-  changes(ctx, LIST[writer.name], earlier);
-  ctx.fs.remove(`${ctx.work}/${writer.notes}`);
-  send(ctx, writer.agent, writer.name, [...writer.brief(ctx), ...(over > 0 ? [`take off: ${over} bytes`] : [])]);
-}
-
-/** Sends a lost limited writer again, what it and an earlier try wrote listed as `W`; one lost on its retry is told anew what to take off. */
-function resendLimited(ctx: Ctx, writer: Limited): void {
-  const list = ctx.fs.readText(`${ctx.work}/${LIST[writer.name]}`) ?? "";
-  const earlier = writer.paths(ctx, list.split("\n").flatMap((line) => (line.startsWith("W\t") ? [line.slice(2)] : [])));
-  const retried = (ctx.state.close.overruns?.[writer.name] ?? 0) > 0;
-  sendLimited(ctx, writer, retried ? Math.max(0, growthOf(ctx, earlier) - writer.limit) : 0, earlier);
-}
+// The change list of each writer: its own work file, so one writer's dispatch never rewrites another's input.
+const LIST = { qa: "qa-changes.md", checks: "checks-changes.md" };
 
 // The file of the tasks' `Verify` commands with their declared results and of the command of the checks, handed to the tester.
 const COMMANDS = "verify-commands.md";
@@ -282,6 +238,7 @@ export function finishCloseCommit(ctx: Ctx): void {
   const commit = close.commit;
   if (commit === undefined) return;
   delete close.commit;
+  if (RETIRED.includes(commit.label)) return;
   makeCommit(ctx, commit);
   if (commit.label === QA_LABEL) postCommittedQa(ctx);
   if (close.step !== "final-fix" && close.step !== "test-fix") return;
@@ -457,7 +414,8 @@ function end(ctx: Ctx): void {
   // Every END closes the session record: the hook then records nothing more for the session. Read before the run's .temp directory goes.
   endRecord(ctx.fs, ctx.root, ctx.name);
   // The files left in the tree, in the three lines of R15; a file no agent of the run wrote holds nothing back (R16).
-  close.end.push(...endLeftLines(ctx));
+  // Of `half` only what a writer of RETIRED left is still there.
+  close.end.push(...endLeftLines(ctx, Object.values(close.half ?? {}).flat()));
   if (!(ctx.fs.readText(`${ctx.specDir}/outcome.md`) ?? "").includes("## Summary")) close.end.push("The outcome has no summary.");
 
   const dir = rel(ctx, ctx.specDir);
@@ -550,9 +508,7 @@ function sendExtension(ctx: Ctx, name: string): void {
 
 /** Sends the lost one of the writers again, the others at work left alone. */
 function resendWriter(ctx: Ctx, name: string): void {
-  if (name === "memory") resendLimited(ctx, MEMORY);
-  else if (name === "rules") resendLimited(ctx, RULES);
-  else if (name === "qa") sendQa(ctx);
+  if (name === "qa") sendQa(ctx);
   else sendCheckWriter(ctx, ctx.state.close.checks?.red ?? false);
 }
 
@@ -587,14 +543,17 @@ const planLine = (ctx: Ctx): string => `plan: ${ctx.work}/plan.md`;
 
 const isAwaited = (ctx: Ctx, prefix: string): boolean => ctx.state.close.open.some((id) => id.startsWith(prefix));
 
-/** The writers return in any order, told apart by the id. The last return of the rules writer, which shares .claude/rules/viber/ with it, starts the check-writer. */
+/** The writers return in any order, told apart by the id. */
 function writersBack(ctx: Ctx, word: string, files: string, id: string): void {
   if (id.startsWith("checks.")) (ctx.state.close.checks ??= { red: false, files: [] }).back = { word, files };
-  else {
-    trioEvent(ctx, id, word, files);
-    if (id.startsWith("rules.") && !isAwaited(ctx, "rules.")) startChecks(ctx);
-  }
+  else qaEvent(ctx, word, files);
   writersOver(ctx);
+}
+
+/** The return of a writer of RETIRED, whatever its word. A state of before the joint step goes on from the start of `writers`. */
+function retiredBack(ctx: Ctx): void {
+  if (ctx.state.close.step === "writers") writersOver(ctx);
+  else if (ctx.state.close.open.length === 0) enter(ctx, "writers");
 }
 
 /** The step `checks` once no writer but the check-writer is awaited: the runner, which judges its work, must see no other writer at work. */
@@ -814,26 +773,15 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
     },
   },
   writers: {
-    entries: [
-      { subject: MEMORY_SUBJECT, id: "memory." },
-      { subject: RULES_SUBJECT, id: "rules.", on: (ctx) => rulesOn(ctx.fs.readText(configPath(ctx.root))) },
-      { subject: QA, id: "qa.", on: (ctx) => qaOn(ctx.fs.readText(configPath(ctx.root))) },
-    ],
+    entries: [{ subject: QA, id: "qa.", on: (ctx) => qaOn(ctx.fs.readText(configPath(ctx.root))) }],
     enter(ctx) {
-      const close = ctx.state.close;
-      // Entered afresh: the writes of an earlier try stay in the tree and count toward the limits; the files of `before` never count.
-      close.overruns = { memory: 0, rules: 0 };
       // The check-writer is sent again too: a return an earlier try kept is not judged.
-      delete close.checks?.back;
-      // The record length of this moment (D8): the writers take only the files recorded after it, a retry counting from here too.
+      delete ctx.state.close.checks?.back;
+      // The record length of this moment (D8): a stopped QA writer has only a file recorded after it restored.
       markRecord(ctx.fs, ctx.root, ctx.name, "writers");
-      const yaml = ctx.fs.readText(configPath(ctx.root));
-      const listed = changes(ctx);
-      // No change: no memory writer. `build.rules: false` or no matching rule: no rules writer. `build.qa` other than `true`: no QA writer.
-      if (listed !== "") sendLimited(ctx, MEMORY);
-      if (rulesOn(yaml) && matchingRules(ctx, listed).length > 0) sendLimited(ctx, RULES);
-      if (qaOn(yaml)) sendQa(ctx);
-      if (!isAwaited(ctx, "rules.")) startChecks(ctx);
+      changes(ctx);
+      if (qaOn(ctx.fs.readText(configPath(ctx.root)))) sendQa(ctx);
+      startChecks(ctx);
       writersOver(ctx);
     },
     resend: resendWriter,
@@ -841,7 +789,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       const close = ctx.state.close;
       markRecord(ctx.fs, ctx.root, ctx.name, "writers");
       changes(ctx);
-      for (const name of names) if (name !== "checks") resendWriter(ctx, name);
+      if (names.includes("qa")) sendQa(ctx);
       // A kept return of the check-writer is judged against the copy of the checks: without it, on another machine, it is sent again.
       const unjudged = close.checks?.back !== undefined && !ctx.fs.exists(checksCopy(ctx));
       if (unjudged) delete close.checks?.back;
@@ -864,7 +812,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
         delete close.checks.back;
         return checksEvent(ctx, close.checks, back.word, back.files);
       }
-      // Sent beside the other writers and still at work, else sent now: a resume, or nothing to send.
+      // Sent beside the QA writer and still at work, else sent now: a resume, or nothing to send.
       if (isAwaited(ctx, "checks.") || startChecks(ctx)) return;
       // Broken off with nothing left to rule on, as an earlier version sent it for findings: what it wrote goes back.
       if (close.checks !== undefined && ctx.fs.exists(checksCopy(ctx))) return checksEvent(ctx, close.checks, "DONE", "", []);
@@ -925,8 +873,8 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
     back: (ctx) => enter(ctx, "end"),
   },
   // The steps of a state written before the joint step: resumed from its start.
-  memory: { enter: (ctx) => enter(ctx, "writers"), resend: resendWriter, back: writersBack },
-  rules: { enter: (ctx) => enter(ctx, "writers"), resend: resendWriter, back: writersBack },
+  memory: { within: "writers", enter: (ctx) => enter(ctx, "writers") },
+  rules: { within: "writers", enter: (ctx) => enter(ctx, "writers") },
   end: { enter: end },
 };
 
@@ -988,7 +936,7 @@ const nameOf = (id: string): string => id.slice(0, id.lastIndexOf("."));
 function keepHalf(ctx: Ctx, name: string, value: string): void {
   const close = ctx.state.close;
   const reported = readFiles(ctx, value).paths;
-  const half = name === "final-fix" || name === "test-fix" ? [...reported, ...writtenBy(ctx, name), ...keptHalf(ctx, name)] : name === "memory" ? MEMORY.paths(ctx, reported) : name === "rules" ? RULES.paths(ctx, reported) : [];
+  const half = name === "final-fix" || name === "test-fix" ? [...reported, ...writtenBy(ctx, name), ...keptHalf(ctx, name)] : RETIRED.includes(name) ? [...reported, ...recordedSince(ctx.fs, ctx.root, ctx.name, "writers")] : [];
   if (half.length > 0) close.half = { ...close.half, [name]: [...new Set(half)] };
 }
 
@@ -1109,6 +1057,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
   const close = ctx.state.close;
   const step = CLOSE_STEPS[close.step];
   const name = nameOf(id);
+  if (RETIRED.includes(name)) return retiredBack(ctx);
   const lost = close.justLost ?? [];
   const others = lost.filter((each) => each !== name);
   if (word !== "LOST") {
@@ -1255,57 +1204,19 @@ function codeReviewEvent(ctx: Ctx, word: string, value: string): void {
   keepFindings(ctx, "final", findingTexts(found, "important", "pre_existing"));
 }
 
-/** The return of a writer of the trio. */
-function trioEvent(ctx: Ctx, id: string, word: string, files: string): void {
-  // A return awaited under a state written before the joint step: its counters start here.
-  ctx.state.close.overruns ??= { memory: 0, rules: 0 };
-  if (word === "STOPPED") return stoppedWriter(ctx, id, files);
-  if (id.startsWith("memory."))limitedEvent(ctx, MEMORY, word, files);
-  else if (id.startsWith("rules.")) limitedEvent(ctx, RULES, word, files);
-  else if (word === "WRITTEN") {
+/** The return of the QA writer. */
+function qaEvent(ctx: Ctx, word: string, value: string): void {
+  const files = readFiles(ctx, value);
+  const qa = qaPath(ctx);
+  if (word === "STOPPED") {
+    // The user stopped it: whatever it reported is ignored, nothing is committed or posted, `qa.md`, unless one of `before`, is restored to HEAD.
+    stopped(ctx, "qa");
+    if (!ctx.git.restore(ctx.root, writerPaths(ctx, "qa", files.paths))) note(ctx, "- qa | restore to HEAD failed, the files are left in the tree");
+  } else if (word === "WRITTEN") {
     // Of the run directory only the scenario file: another writer's work in flight never rides along.
-    const qa = qaPath(ctx);
-    commitFiles(ctx, QA_LABEL, "docs(viber): qa scenarios", readFiles(ctx, files), [LIST.qa], (path) => path === qa);
-    if (readFiles(ctx, files).paths.includes(qa)) postCommittedQa(ctx);
+    commitFiles(ctx, QA_LABEL, "docs(viber): qa scenarios", files, [LIST.qa], (path) => path === qa);
+    if (files.paths.includes(qa)) postCommittedQa(ctx);
   } else if (word !== "NONE") note(ctx, `- qa | the writer returned ${word}`);
-}
-
-/**
- * The user stopped a writer of the trio: whatever it reported is ignored, nothing is committed or posted, its paths
- * (the memory nodes, the rules, `qa.md` of the run directory), none of `before`, are restored to HEAD.
- */
-function stoppedWriter(ctx: Ctx, id: string, files: string): void {
-  const name = id.slice(0, id.indexOf("."));
-  const paths = writerPaths(ctx, name === "memory" || name === "rules" ? name : "qa", [...readFiles(ctx, files).paths, ...keptHalf(ctx, name)]);
-  stopped(ctx, name);
-  if (!ctx.git.restore(ctx.root, paths)) note(ctx, `- ${name} | restore to HEAD failed, the files are left in the tree`);
-}
-
-/** The return of a limited writer. Over its limit, it is sent back once, on its own counter; a second overrun restores its files to HEAD, none of `before`. */
-function limitedEvent(ctx: Ctx, writer: Limited, word: string, value: string): void {
-  const close = ctx.state.close;
-  const name = writer.name;
-  const noted = under(ctx.fs.readText(`${ctx.work}/${writer.notes}`) ?? "");
-  if (noted.length > 0) note(ctx, writer.header, ...noted);
-  const paths = writer.paths(ctx, readFiles(ctx, value).paths);
-  const within = withinLimit(writer, growthOf(ctx, paths), close.overruns, {
-    note: (line) => note(ctx, line),
-    retry: (over) => sendLimited(ctx, writer, over, paths),
-    restore: (over) => {
-      note(ctx, `- ${name} | ${over} bytes over the limit after the retry, the ${writer.what} are restored to HEAD, any the user changed before the run left as they are`);
-      if (!ctx.git.restore(ctx.root, paths)) note(ctx, `- ${name} | restore to HEAD failed, the ${writer.what} are left in the tree`);
-    },
-  });
-  if (!within) return;
-  if (word === "UPDATED") {
-    const files = readFiles(ctx, value);
-    const before = ctx.state.before ?? [];
-    const user = files.paths.filter((path) => before.includes(path));
-    if (user.length > 0) note(ctx, `- ${name} | not committed, the user's file before the run | ${user.join(", ")}`);
-    const own = { paths: files.paths.filter((path) => !before.includes(path)), bad: files.bad };
-    writer.hook?.(ctx, own.paths);
-    commitFiles(ctx, name, writer.message, own, [writer.notes, LIST[name]], (path) => writer.may(ctx, path));
-  } else if (word !== "NONE") note(ctx, `- ${name} | the writer returned ${word}`);
 }
 
 // The check-writer's note in the work directory: its rulings. Its brief lies beside it.

@@ -1,7 +1,6 @@
 /*
  * build-list.ts - the session's task list as a function of the run's state:
- * one entry a plan task, one a close step, one a writer of the step that
- * sends three together. build-run.ts prints the entries a
+ * one entry a plan task, one a close step. build-run.ts prints the entries a
  * call changed, the full-implementor skill mirrors them with the task-list tools.
  */
 
@@ -24,7 +23,7 @@ export function listOf(ctx: Ctx): string[] {
   // A step within another shows as that one.
   const step = CLOSE_STEPS[close.step].within ?? close.step;
   const at = step === "end" ? CLOSE.length : CLOSE.findIndex((entry) => entry.step === step);
-  // The final test run repeated on a resume: the steps before the interrupted one, and the writers that had returned, stay completed.
+  // The final test run repeated on a resume: the steps before the interrupted one, and a writer that had returned, stay completed.
   const back = step === "tests" ? close.resume : undefined;
   const from = CLOSE.findIndex((entry) => entry.step === back?.step);
   const over = (entry: ListEntry & { step: Step }, index: number): boolean => index > at && (index < from || (entry.step === back?.step && entry.id !== undefined && !back.names.some((name) => `${name}.` === entry.id)));
@@ -35,7 +34,7 @@ export function listOf(ctx: Ctx): string[] {
     // A writer of the step in flight is done once no dispatch of its own is awaited.
     const now = entry.step === step;
     const done = now && entry.id !== undefined && !close.open.some((id) => id.startsWith(entry.id ?? ""));
-    // The check-writer starts beside the other writers: in progress from its dispatch until its work is judged.
+    // The check-writer starts beside the QA writer: in progress from its dispatch until its work is judged.
     const early = entry.step === "checks" && step === "writers" && (close.open.some((id) => id.startsWith("checks.")) || close.checks?.back !== undefined);
     out.push(`${early ? "in_progress" : !runs || (index > at && !now && !over(entry, index)) ? "pending" : now && !done ? "in_progress" : "completed"} | ${entry.subject}`);
   });

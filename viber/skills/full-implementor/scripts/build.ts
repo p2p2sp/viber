@@ -102,7 +102,7 @@
  *   reads  : the plan, for one with a `Spec:` line that spec, the phases file
  *            the `Phases: <path>` line of the plan (of that spec) names (absolute, or relative to the
  *            project root; none: a change never split), the tree,
- *            .claude/viber.yml (`build.rules`, `build.qa`, `build.parallel`,
+ *            .claude/viber.yml (`build.qa`, `build.parallel`,
  *            `build.checks` and `build.extensions` only) and the files the agents wrote under
  *            <work>.
  *   writes : <spec dir> is the directory of `intent.md` (of the spec), the run directory: the
@@ -183,8 +183,7 @@
  *                      copy of the index.
  *            <work>/fix/           : what a coder is handed to fix.
  *            <work>/changes.md, facts.md : the inputs of the close agents;
- *                      memory-changes.md, rules-changes.md, qa-changes.md : the
- *                      change list of each writer of the trio.
+ *                      qa-changes.md : the change list of the QA writer.
  *            <work>/checks-brief.md, checks-changes.md : the inputs of the
  *                      check-writer, checks.md its note (see `settle`).
  *            docs/adr/<name>       : on `start`, each file an `ADR:` line of
@@ -271,8 +270,7 @@
  *                      makes it before its `END`, of what its done tasks left
  *                      alone (see `interrupted`). Then
  *                      `fix(viber): final review`,
- *                      `fix(viber): post-test repair`, `docs(viber):
- *                      project memory`, `docs(viber): project rules`,
+ *                      `fix(viber): post-test repair`,
  *                      `docs(viber): qa scenarios`,
  *                      `chore(viber): project checks` and
  *                      `chore(viber): extension <name>` at the close, each
@@ -286,8 +284,7 @@
  *                      a task's notes, blocked, diff, review and fix files, the
  *                      fix coder's report, fix, notes and blocked files, the
  *                      code review's result file, the
- *                      memory writer's suggest.md, the rules writer's rules.md,
- *                      the check-writer's checks.md,
+ *                      check-writer's checks.md,
  *                      each writer's own change list, an extension's
  *                      ext/<name>; never the work of another agent in flight.
  *                      The qa commit takes of <spec dir> beyond those only the
@@ -328,15 +325,13 @@
  *            `in_progress` or `completed`. An entry is a plan task, its
  *            subject that of its commit (`T<n> - <title>`; a held or skipped one reads
  *            `pending`), or a close step: `Final review`, `Final
- *            test run`, `Update project memory`, `Update project rules` (not
- *            with `build.rules: false`), `Write QA scenarios` (only with
+ *            test run`, `Write QA scenarios` (only with
  *            `build.qa: true`), `Settle outdated checks` (only with a report
  *            of an outdated check, the runner installed and `build.checks` on), `Run extensions` (only with a
- *            `build.extensions` step), `Finalize`. The three writers' entries
- *            turn `in_progress` together, each `completed` on the last return
- *            of its own writer; `Settle outdated checks` turns `in_progress` as
- *            the check-writer is sent, beside them, `completed` once its work
- *            is judged.
+ *            `build.extensions` step), `Finalize`. `Write QA scenarios`
+ *            is `completed` on the return of its writer; `Settle outdated
+ *            checks` turns `in_progress` as the check-writer is sent, beside
+ *            it, `completed` once its work is judged.
  *            Then
  *              DISPATCH: <agent type> | id: <id> [| model: <model>] [| effort: high]
  *              <body lines: the agent's prompt, verbatim>
@@ -516,9 +511,7 @@
  *                       `### Close` notes `- checks | outdated, left as it is |
  *                       <id> | <reason> | <command>`: with `build.checks:
  *                       false`, without the runner and after the writer was stopped or its change undone.
- *              settle : once the rules writer returned for the last time (it
- *                       shares .claude/rules/viber/), together with the memory
- *                       and QA writers when none is sent: with a report of a check that
+ *              settle : together with the QA writer: with a report of a check that
  *                       exists, .claude/checks/run.test.mts installed and
  *                       `build.checks` not `false`, the script copies
  *                       .claude/checks/ and the rule file of each check,
@@ -535,9 +528,9 @@
  *                       session record holds since it was sent, its
  *                       `FILES:` line names or a report is about, with either
  *                       file of a pair the other. A return that comes while the
- *                       memory or the QA writer is at work is kept in the
- *                       optional `close.checks.back` and handled after the last
- *                       of them, in the step `checks`: the runner must see no
+ *                       QA writer is at work is kept in the
+ *                       optional `close.checks.back` and handled after that one
+ *                       is back, in the step `checks`: the runner must see no
  *                       other writer at work. On each return
  *                       but `STOPPED`, whatever the word, the script puts back
  *                       the runner and both files of each check of its files not
@@ -712,7 +705,10 @@
  *                       sends no tester. One with a repair coder at work and no
  *                       `failing` runs the tester again; the half-done repair
  *                       it finds good is committed as `fix(viber): post-test
- *                       repair`.
+ *                       repair`. A state of an earlier version that awaits a
+ *                       writer this one no longer sends, or holds its commit,
+ *                       goes on without it: whatever its return, nothing it
+ *                       wrote is committed, restored or removed.
  *              abandoned : `abandon` on an open run sends no agent. Each task not
  *                       done reads `held` or `skipped` with `the run was
  *                       abandoned`, one done whose commit a killed call never
@@ -823,17 +819,14 @@
  *                       `- code-review | stopped by the user` whatever its
  *                       file holds; the findings of the other still
  *                       go to the fix),
- *                       the tests (at most 2 repair rounds), the memory, rules
- *                       and QA writers together (one printout, their returns in
- *                       any order, told by the id prefix `memory.`, `rules.`,
- *                       `qa.`; the next step waits for the last of them, a
- *                       send-back included), the check-writer beside them once the
- *                       rules writer is done (see `settle`),
+ *                       the tests (at most 2 repair rounds), the QA writer and
+ *                       the check-writer (see `settle`) together (one printout,
+ *                       their returns in any order, told by the id prefix `qa.`,
+ *                       `checks.`; the next step waits for both),
  *                       each extension step (the entries of `build.extensions`
  *                       together, one named `<name>!` alone, after those above it
- *                       and before those below), the finalizer, the end. A run resumed
- *                       from a state whose close step is `memory` or `rules`
- *                       sends the trio again. The commit of a fix coder (final
+ *                       and before those below), the finalizer, the end.
+ *                       The commit of a fix coder (final
  *                       review, post-test repair) takes the files it reported
  *                       and each file that differs from HEAD after its return,
  *                       did not when it was sent (those of `before`, of <spec
@@ -949,16 +942,16 @@
  *                       coder was stopped by the user:` and the failures of
  *                       `fix/tests-<round>.md`, commits nothing, leaves `tests`
  *                       `FAIL` and enters the writers.
- *                       The word `STOPPED` of a writer of the trio (`memory.`,
- *                       `rules.`, `qa.`; the user stopped it) is told by the id:
- *                       whatever it reported is ignored, nothing is committed
- *                       or posted to the issue, `- <memory|rules|qa> | stopped by
- *                       the user` is noted and its paths are restored to HEAD,
- *                       none of `before`: the memory nodes, the rules, and
- *                       <spec dir>/qa.md, each by that same rule
- *                       (recorded since the entry of the step or named by the
- *                       `FILES:` line of its return). The other writers finish
- *                       as usual and the extensions follow the last return.
+ *                       The word `STOPPED` of the QA writer (`qa.`; the user
+ *                       stopped it): whatever it reported is ignored, nothing is
+ *                       committed or posted to the issue, `- qa | stopped by the
+ *                       user` is noted and <spec dir>/qa.md, when it is none of
+ *                       `before`, is restored to HEAD, only when the hook
+ *                       recorded it after the step `writers` was entered (the
+ *                       record length of that moment kept in `<root>/.temp/
+ *                       viber/<name>/record.json`, never in `state.json`) or the
+ *                       `FILES:` line of the return named it. The extensions
+ *                       follow the last return.
  *                       The word `STOPPED` of an extension (`ext.<name>.`; the
  *                       user stopped it) is told by the id: whatever it
  *                       reported is ignored, nothing is committed, `- extension
@@ -982,7 +975,7 @@
  *                       final test run with no readable result or no verdict,
  *                       or integration tests that did not start;
  *                       `stopped`, a step the user stopped (tests, final review,
- *                       memory, rules, qa, checks, an extension); `unreviewed`, a
+ *                       qa, checks, an extension); `unreviewed`, a
  *                       task committed so; `conflict`, a path of a conflict note,
  *                       once. Never a disputed finding, a judged failure or a
  *                       review with no result. The steps keep
@@ -991,70 +984,7 @@
  *                       of the run's phase, is kept on entering `finalize`, so an
  *                       `end` run again after an interruption marks the same phase,
  *                       adds nothing and prints the same lines.
- *              memory : sent when the run changed a file. The body names
- *                       `spec:`, `notes:`, `changes:` and `suggest:`, then one
- *                       `over: <n> bytes in <path>` line per node above a
- *                       changed path, or section it names, past 3000 bytes.
- *                       A reported file of zero bytes is removed. The net growth in
- *                       bytes of the nodes and sections below the root against
- *                       HEAD, a deleted file negative, a new one whole (lib/
- *                       build-growth.ts), is held to 300 bytes a build. Over
- *                       it, the first return is sent back once, on a counter of
- *                       its own: a DISPATCH whose body has the line `take off:
- *                       <n> bytes`, the bytes to take off. A second overrun in
- *                       a row restores those paths to HEAD, commits nothing
- *                       and notes `<n> bytes over the limit` in the
- *                       outcome. Only the reported node files are committed.
- *                       The writer reads the phases through the `Phases:`
- *                       line of `spec:`, as the rules writer does.
- *                       The suggestions reach the outcome on every return.
- *                       A file of `before` is the user's: never measured,
- *                       listed as `W`, restored, removed or committed; a
- *                       reported one is noted as not committed and its edit
- *                       stays in the tree. The same holds for rules. Of the
- *                       memory files and the paths under .claude/rules/viber/
- *                       that differ from HEAD and are none of `before`, a
- *                       writer's step takes only the run's files (R14,
- *                       `writerPaths` of lib/build-growth.ts): those the hook
- *                       recorded after the step `writers` was entered (the
- *                       record length of that moment kept in `<root>/.temp/
- *                       viber/<name>/record.json`, never in `state.json`; a
- *                       retry carrying `take off:` counts from that same
- *                       entry) or that a `FILES:` line of that writer's return
- *                       named. The growth measure, the `W` lines of a retry,
- *                       the restore after a second overrun and the restore
- *                       after a stop take no other file: a file the user edited
- *                       meanwhile, one the record held before the entry that
- *                       changes with no new entry, stays as it is. With no
- *                       readable record only the files a `FILES:` line named
- *                       count.
- *              rules  : beside memory, not with `build.rules: false`. A
- *                       changed path that a rule under .claude/rules/ covers
- *                       (its `paths:` globs, lib/build-rules.ts) sends the
- *                       rules writer: a DISPATCH whose body has the line
- *                       `rules notes: <path>`, the file its notes go to. None
- *                       matches: no dispatch. The rule file of a check,
- *                       .claude/rules/viber/check-<id>.md, is none of this
- *                       step's: it matches no path, counts toward no growth and
- *                       is never listed as `W`, restored, removed or committed;
- *                       a reported one is noted as not committed. The net growth in bytes of
- *                       .claude/rules/viber/ against HEAD (lib/build-growth.ts)
- *                       is held to 200 bytes a build.
- *                       Over it, the first return is sent back once, on a
- *                       counter of its own: a DISPATCH whose body has the line
- *                       `take off: <n> bytes`, the bytes to take off. A second
- *                       overrun in a row restores the files of that directory
- *                       outside `before` to HEAD,
- *                       commits nothing and notes
- *                       `<n> bytes over the limit` in the outcome. On `UPDATED`,
- *                       each reported file of length 0 under .claude/rules/viber/
- *                       is removed, then that directory once no entry is left
- *                       (a rule the writer left with no convention). Only the
- *                       reported files under that directory that existed at HEAD
- *                       are committed, removals included; every other path is
- *                       noted as not committed. The notes reach the outcome on
- *                       every return.
- *              qa     : beside memory, only with `build.qa: true`. The body
+ *              qa     : only with `build.qa: true`. The body
  *                       names `spec:`, `notes:`, `changes:` and `out:`
  *                       (<spec dir>); the skill adds `language:`, the session's
  *                       language, which no script knows. On `WRITTEN`, the

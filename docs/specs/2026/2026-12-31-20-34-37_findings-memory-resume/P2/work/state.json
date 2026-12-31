@@ -13,7 +13,7 @@
         "viber/skills/simple-implementor/scripts/lib/simple-list.ts",
         "tests/scripts/lib/checks.test.ts"
       ],
-      "sha": null,
+      "sha": "1080217676d66f3c089d463bb144bb947bc9d22f",
       "fix": null,
       "previous": null,
       "report": "review/T1-2.md",
@@ -26,11 +26,11 @@
       "ended": "2026-12-31T23:44:53.098Z"
     },
     "2": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1
@@ -39,9 +39,16 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T2-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | what the return of an old memory or rules writer does, a stop or a loss included | every word is ignored: no note, no problem, no second dispatch, its files stay in the tree",
+        "- decision | an old state awaiting the rules writer has no check-writer sent yet | it is sent once the QA writer is back, in the step `checks`, not beside it",
+        "- decision | README, diagram, SKILL.md, CLAUDE.checks.md and other descriptions still name the memory and rules writers | left to T3, whose Files and DoD.8 name them and under which they stay true of the Simple flow until then",
+        "- review | sent | a ## Contracts section"
+      ],
+      "started": "2026-12-31T23:44:53.367Z",
+      "ended": "2026-12-31T23:50:01.699Z"
     },
     "3": {
       "state": "todo",
@@ -347,5 +354,9 @@
     "end": []
   },
   "before": [],
-  "started": "2026-12-31T23:40:02.141Z"
+  "started": "2026-12-31T23:40:02.141Z",
+  "minor": [
+    "- Minor | viber/skills/full-implementor/scripts/lib/build-close.ts:131 | Leftover | the parameter `written` of `changes` is dead: the diff removed `sendLimited`, its only caller passing one (`changes(ctx, LIST[writer.name], earlier)`); every call left is `changes(ctx)`, `changes(ctx, LIST.qa)` or `changes(ctx, LIST.checks)`, yet line 136 still maps `W\\t${path}` and the doc at line 129 says \"Each path of `written`, the writes of an agent's earlier try outside `before`, follows as a `W` line\" | drop the parameter, the `W` mapping and that sentence of the doc",
+    "- Minor | viber/skills/full-implementor/scripts/lib/build-state.ts:444 | Docs | the doc of `endLeftLines` says \"`half`: the half-done files of a run that ends unfinished\", but the diff's `end` now passes them for a completed run too: `close.end.push(...endLeftLines(ctx, Object.values(close.half ?? {}).flat()))` (build-close.ts:418) | say that `half` also holds, for a completed run, the files a memory or rules writer of an earlier version left"
+  ]
 }

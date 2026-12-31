@@ -71,7 +71,7 @@ export interface TaskRun {
   ended?: string;
 }
 
-// `writers` sends the memory, rules and QA writers together and the check-writer once the rules writer returned, `checks` judges its work after the last of them. `memory` and `rules` are the steps of a state written before it: resumed as `writers`.
+// `writers` sends the QA writer and the check-writer together, `checks` judges the work of the second after both. `memory` and `rules` are read only, the steps of a state an earlier version saved: resumed as `writers`.
 export type Step = "tasks" | "final-review" | "final-fix" | "tests" | "test-fix" | "test-judge" | "writers" | "memory" | "rules" | "checks" | "extensions" | "finalize" | "end";
 
 export interface Close {
@@ -83,8 +83,8 @@ export interface Close {
   justLost?: string[];
   /** The repair rounds the failing tests opened. */
   round: number;
-  /** The overrun dispatches of the memory and of the rules writer in a row, each its own: a second one restores that writer's files outside `before` from HEAD. A state written before it holds `overrun` instead. */
-  overruns: { memory: number; rules: number };
+  /** Written by earlier versions only (the overruns of their memory and rules writers): no longer read or written, kept for a state saved then. */
+  overruns?: { memory: number; rules: number };
   /** The extension steps finished. */
   ext: number;
   /** PASS, FAIL, SKIP, UNKNOWN, STOPPED (the user stopped the Final test run), or `not run`. */
@@ -118,7 +118,7 @@ export interface Close {
   commit?: CloseCommit;
   /** The dispatches an interruption broke off, whose results count for nothing: the next `start` sends their agents again. Absent: none, or a state saved before it. */
   cut?: string[];
-  /** The half-done files of the agents of `cut`, by the name of the agent: a fix coder, `memory` or `rules`. Absent: none, or a state saved before it. */
+  /** The half-done files of the agents of `cut`, by the name of the agent: a fix coder, or the `memory` or `rules` writer of an earlier version, whose files are only named at the end. Absent: none, or a state saved before it. */
   half?: Record<string, string[]>;
   /** The step a resumed run goes on at and the names of its agents to send again, kept while the final test run is repeated first. Absent: the run was not resumed, went on already, or a state saved before it. */
   resume?: { step: Step; names: string[] };
@@ -158,7 +158,7 @@ export interface ChecksStep {
 export interface State {
   /** HEAD at the first start. */
   base: string;
-  /** The files that differed from HEAD at the first start: the user's own, which the run never reports and the memory and rules steps of the close never measure, restore, remove or commit. A state written before this field has none. */
+  /** The files that differed from HEAD at the first start: the user's own, which the run never reports and the steps of the close never restore, remove or commit. A state written before this field has none. */
   before?: string[];
   tasks: Record<string, TaskRun>;
   close: Close;
@@ -260,7 +260,7 @@ export interface OwnTree {
 
 export const freshTask = (after: number[], seq: number): TaskRun => ({ state: "todo", attempt: 0, round: 0, lost: 0, seq, open: null, after, extra: [], sha: null, fix: null, previous: null, report: null, why: "", notes: [] });
 
-export const freshClose = (seq: number): Close => ({ step: "tasks", open: [], seq, round: 0, overruns: { memory: 0, rules: 0 }, ext: 0, tests: "not run", partial: false, found: [], left: [], notes: [], end: [] });
+export const freshClose = (seq: number): Close => ({ step: "tasks", open: [], seq, round: 0, ext: 0, tests: "not run", partial: false, found: [], left: [], notes: [], end: [] });
 
 export const runOf = (ctx: Ctx, num: number): TaskRun => ctx.state.tasks[String(num)];
 
@@ -394,7 +394,7 @@ export const buildOwn = (ctx: Ctx, path: string): boolean => path.startsWith(`${
 /** True when the run directory lies in the repository: only then is it committed, and cleaned and committed at the close. */
 export const inRepo = (ctx: Ctx): boolean => relativeTo(ctx.root, ctx.specDir) !== null;
 
-/** The paths under `paths` that differ from HEAD, none of `before`, the user's own, which the close neither measures, lists, restores, commits nor removes. A state with no `before` has none. */
+/** The paths under `paths` that differ from HEAD, none of `before`, the user's own, which the close neither lists, restores, commits nor removes. A state with no `before` has none. */
 export function ownDirty(ctx: Pick<OwnTree, "root" | "git" | "state">, paths: string[]): string[] {
   const before = new Set(ctx.state.before ?? []);
   return ctx.git.dirty(ctx.root, paths).filter((path) => !before.has(path));
