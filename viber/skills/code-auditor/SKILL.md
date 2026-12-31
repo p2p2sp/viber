@@ -1,10 +1,10 @@
 ---
 name: code-auditor
-description: Audits one path through one or more lenses (bugs, security, web-performance, runtime-performance, tests, design). User-only.
+description: Audits one path through one or more lenses (bugs, security, web-performance, runtime-performance, tests, design). Use only when user asks explicite.
 argument-hint: "[--wide] <lens>... | all <path>"
 allowed-tools: Agent, Bash(${CLAUDE_SKILL_DIR}/scripts/audit-report.sh:*)
 user-invocable: true
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
 # code-auditor
