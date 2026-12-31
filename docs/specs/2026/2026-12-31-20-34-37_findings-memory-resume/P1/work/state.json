@@ -604,16 +604,16 @@
     }
   },
   "close": {
-    "step": "final-fix",
+    "step": "test-fix",
     "open": [],
-    "seq": 3,
-    "round": 0,
+    "seq": 5,
+    "round": 1,
     "overruns": {
       "memory": 0,
       "rules": 0
     },
     "ext": 0,
-    "tests": "not run",
+    "tests": "FAIL",
     "partial": false,
     "found": [],
     "left": [],
@@ -642,9 +642,14 @@
       "  - important | viber/skills/simple-implementor/scripts/lib/simple-run.ts:1545 | A simple run whose session ends at its closing commit can be neither resumed nor abandoned. When that commit is asked for, `saveState` removes `<work>` and keeps the state in the directory of the session; a new session's `start` or `abandon` on `work/plan.md` then exits with `cannot read the plan`. The outcome, the phases file and the writers' files stay uncommitted, though the README promises a resume when a session ends. Fix: keep what the closing commit owes in `.temp/viber/<change>-<P dir>/`, as `abandon.json` does, and let any session finish it.",
       "- decision | a code review that never starts would interrupt every resume, yet T3 and T11 have its second loss in a row interrupt the run | the interruption stays; the code review can now be stopped by its name in both flows, which skips it alone and leaves the stop for the supplementary phase",
       "- decision | the skills reported a finished review without its numbers, or a finished reviewer without its `VERDICT:` line, as `LOST` | the review is reported `FOUND` with no numbers, the reviewer `SILENT`: both scripts already read the file or report on such a word; `LOST` is left for an agent that did not start or failed",
-      "- decision | who makes the closing commit of a Simple run whose session ended | the script itself, on `start` and `abandon` alike, as the Full end and an abandoning do; `abandon.json` became `close.json`, which serves both"
+      "- decision | who makes the closing commit of a Simple run whose session ended | the script itself, on `start` and `abandon` alike, as the Full end and an abandoning do; `abandon.json` became `close.json`, which serves both",
+      "- decision | T1 `Produces` lists `abandonCommand` beside the exported `resumeCommand`, knip rejects its export because nothing outside run-interruption.ts uses it | kept the function with its signature in the module, without `export`; `interruptedLines` prints the command"
     ],
-    "end": []
+    "end": [],
+    "seen": [
+      "analysis unused-exports in viber/scripts/lib/run-interruption.ts",
+      "analysis unused-exported-types in tests/fake-ports.ts"
+    ]
   },
   "before": [],
   "started": "2026-12-31T21:00:51.993Z",

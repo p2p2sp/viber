@@ -44,7 +44,7 @@ export function fakeFs(initial: Record<string, string> = {}): FakeFs {
 }
 
 /** A commit of the branch: its subject and the text of every file in it by repo-relative path. */
-export interface FakeCommit {
+interface FakeCommit {
   sha: string;
   subject: string;
   files: Map<string, string>;

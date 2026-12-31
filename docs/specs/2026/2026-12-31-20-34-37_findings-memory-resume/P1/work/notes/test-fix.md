@@ -1,0 +1,1 @@
+DECISION | T1 `Produces` lists `abandonCommand` beside the exported `resumeCommand`, knip rejects its export because nothing outside run-interruption.ts uses it | kept the function with its signature in the module, without `export`; `interruptedLines` prints the command

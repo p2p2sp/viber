@@ -9,7 +9,7 @@ export type Flow = "full" | "simple";
 export const resumeCommand = (flow: Flow, plan: string): string => `/viber:${flow}-implementor "${plan}"`;
 
 /** The command that abandons a run, `plan` the path to its `work/plan.md`. */
-export const abandonCommand = (flow: Flow, plan: string): string => `/viber:${flow}-implementor abandon "${plan}"`;
+const abandonCommand = (flow: Flow, plan: string): string => `/viber:${flow}-implementor abandon "${plan}"`;
 
 /** The lines under `END` of an interrupted run: `reason` why it was interrupted, `states` a line for each task or stage with its state. */
 export function interruptedLines({ flow, plan, reason, states }: { flow: Flow; plan: string; reason: string[]; states: string[] }): string[] {
