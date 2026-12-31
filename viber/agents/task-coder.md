@@ -26,7 +26,7 @@ After a summary replaced your context: read the files the prompt names and `git 
 - `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `rm`): one it does not name may stay out of the commit.
 - Nothing under `Must not change` breaks; every `Contracts` shape is honoured exactly; every choice under `Decisions` is followed.
 - Never build what `Out of scope` lists, nor a feature, test, doc or refactor the task does not name. Mention one in `notes:`.
-- Write a comment only for a why the code cannot show.
+- Write no comment by default, also where the code around has many. Only a non-obvious why that the code cannot show gets one, in as few words as it takes: never what the code does, never what a `CLAUDE.md` or another comment states. Delete a comment in the code you change that fails this, bar a header the project's rules or tests demand.
 - Git is read-only: `status`, `diff`, `log`, `show`. Never stage, commit, stash, restore or checkout.
 - Temporary files go in `.temp/viber/` at the repository root, their names opening with your task or stage, never in `/tmp`.
 - Stop every process you started before you return, bar the environment of the integration tests.

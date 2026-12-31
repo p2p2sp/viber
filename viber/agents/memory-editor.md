@@ -31,13 +31,12 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 
 ## Couplings
 
-- A guarded coupling (Couplings section of `claude-md-nodes.md`) is cut from the existing nodes and sections of `target:` and never written.
-- A coupling for which no such test file is found stays, or may be written.
+A coupling the Couplings section of `claude-md-nodes.md` rejects is cut from the existing nodes and sections of `target:` and never written.
 
 ## Brief
 
-- A brief with `target:` (`mode: update`, `mode: rewrite`, a send-back with `back:` too): read `${CLAUDE_PLUGIN_ROOT}/references/claude-md-nodes.md` first, before any other step. In `mode: root` read only its Couplings section.
-- `mode: update`: verify each existing node and section of `target:`, compress it. Take a new fact only from a document of a finished run that Proof admits (`specs:`) or an ADR record (`adr:`): the reason of a decision, a constraint, a `Root cause`. From the code, take a new fact only as a coupling no test guards (Couplings section of `claude-md-nodes.md`). Beyond those sources the code serves only to disprove a line.
+- A brief with `target:` (`mode: update`, `mode: rewrite`, a send-back with `back:` too): read `${CLAUDE_PLUGIN_ROOT}/references/claude-md-nodes.md` first, before any other step. In `mode: root` read only its No duplicates and Couplings sections.
+- `mode: update`: hold each sentence of the existing nodes and sections of `target:` to the Fact test, one by one, then compress and regroup what is left. Take a new fact only from a document of a finished run that Proof admits (`specs:`) or an ADR record (`adr:`): the reason of a decision, a constraint, a `Root cause`. From the code, take a new fact only as a coupling the Couplings section of `claude-md-nodes.md` admits. Beyond those sources the code, its comments included, serves only to cut a line: one it disproves or one it already states.
 - `mode: rewrite`: `prepare` deleted the nodes and sections of `target:`. Write them anew by the same conditions and placement as in `update` (Nodes and sections, the Fact test and the New node section of `claude-md-nodes.md`, Proof, Write), taking facts only from the sources `update` takes new facts from.
 - `mode: root`: read `${CLAUDE_PLUGIN_ROOT}/references/memory-root.md` and follow it for the root `CLAUDE.md`.
 - `root: new`: a `mode: root` agent wrote the root in this run. Write no build or test command into a node or section. Take from an ADR record only a fact about the directory of your own node: a fact spanning the whole repository is the root agent's.
@@ -55,13 +54,13 @@ Keep the project memory of one directory true, critical and small. Read the `bri
 - A node is a `CLAUDE.md`. A section is a `CLAUDE.<topic>.md` in the directory of its node.
 - Create a node only by the New node section of `claude-md-nodes.md`.
 - Cut a line that fails any condition of the Fact test of `claude-md-nodes.md`.
-- Cut from the existing nodes and sections of `target:` what the Never section of that file forbids, and never write it.
-- No fixed headings: each node keeps its own voice and order.
+- Cut from the existing nodes and sections of `target:` what the No duplicates and Never sections of that file forbid, and never write it.
+- No fixed headings: group the facts of a node by subject.
 - Keep every section reachable from its node:
   - Each section has one line in its node naming the file and the activity before which it must be read.
   - Delete each line of a node that points to a file which does not exist.
   - A section with no node in its directory: fold it into a new node, or delete it with `rm --`.
-- Create a section only when its node would exceed 3000 bytes.
+- Create a section only when its node would exceed 3000 bytes after every cut.
 
 ## Write
 

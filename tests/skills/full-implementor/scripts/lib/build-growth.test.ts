@@ -1,12 +1,13 @@
 /*
  * Characterization of which paths the build measures: the memory-file pattern
  * of memoryPaths (on a repo-relative path), the `before` filter of
- * memoryPaths and rulesPaths and the record filter of writerPaths.
+ * memoryPaths and rulesPaths, the record filter of writerPaths and the files
+ * overLines names.
  */
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { memoryPaths, rulesPaths, writerPaths } from "../../../../../viber/skills/full-implementor/scripts/lib/build-growth.ts";
+import { memoryPaths, overLines, rulesPaths, writerPaths } from "../../../../../viber/skills/full-implementor/scripts/lib/build-growth.ts";
 import { fakeCtx, fakeFs, fakeGit, NAME, OWNED, ROOT } from "../../../../fake-ports.ts";
 
 // [path, a memory file of the build]
@@ -50,6 +51,21 @@ describe("the before filter", () => {
     assert.equal(ctx.state.before, undefined);
     assert.deepEqual(memoryPaths(ctx), ["src/CLAUDE.md"]);
     assert.deepEqual(rulesPaths(ctx), [".claude/rules/viber/a.md"]);
+  });
+});
+
+describe("overLines: the memory files past 3000 bytes above the changed paths", () => {
+  const big = "a".repeat(3010);
+  const at = (files: Record<string, string>) => fakeFs(Object.fromEntries(Object.entries(files).map(([path, text]) => [`${ROOT}/${path}`, text])));
+
+  it("names a node above a changed path and a section that node names, by its excess", () => {
+    const fs = at({ "a/CLAUDE.md": "- `CLAUDE.api.md`: before the API.\n", "a/CLAUDE.api.md": big, "a/b/CLAUDE.md": big });
+    assert.deepEqual(overLines(fakeCtx({ fs }), ["a/b/c/x.ts"]), ["over: 10 bytes in a/CLAUDE.api.md", "over: 10 bytes in a/b/CLAUDE.md"]);
+  });
+
+  it("leaves out the root, a node beside the path, CLAUDE.local.md, a file of 3000 bytes and one of before", () => {
+    const fs = at({ "CLAUDE.md": big, "z/CLAUDE.md": big, "a/CLAUDE.md": "`CLAUDE.local.md`", "a/CLAUDE.local.md": big, "b/CLAUDE.md": "a".repeat(3000), "c/CLAUDE.md": big });
+    assert.deepEqual(overLines(fakeCtx({ fs, before: ["c/CLAUDE.md"] }), ["x.ts", "a/x.ts", "b/x.ts", "c/x.ts"]), []);
   });
 });
 

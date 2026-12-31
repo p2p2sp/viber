@@ -71,7 +71,7 @@ Each task runs on the model the plan derived for it: opus by default, sonnet for
 
 ### It learns your project
 
-What a build learns about an area of your code goes into that area's `CLAUDE.md`, capped at 300 bytes of growth per build, so memory stays short enough to be read. A rule under `.claude/rules/viber/` that the build made false is corrected, within 200 bytes of growth per build; the rule files of checks, `check-<id>.md`, are left alone and not counted. A plan that records a decision with a rejected option can leave a decision record in `docs/adr/`.
+What a build learns about an area of your code goes into that area's `CLAUDE.md`, only when neither the code nor its comments show it, capped at 300 bytes of growth per build. The same step cuts from the `CLAUDE.md` files above the changed code what the repository already says, so memory stays short enough to be read. A rule under `.claude/rules/viber/` that the build made false is corrected, within 200 bytes of growth per build; the rule files of checks, `check-<id>.md`, are left alone and not counted. A plan that records a decision with a rejected option can leave a decision record in `docs/adr/`.
 
 ## How a change goes
 

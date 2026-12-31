@@ -16,7 +16,7 @@ import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../full-implementor/scripts/lib/build-close.ts";
 import { configPath, extensionSteps, nextExtensions, rulesOn, specificationsOf } from "../../../full-implementor/scripts/lib/build-config.ts";
 import { hintLines } from "../../../full-implementor/scripts/lib/build-hint.ts";
-import { growthOf, memoryPaths, rulesPaths } from "../../../full-implementor/scripts/lib/build-growth.ts";
+import { growthOf, memoryPaths, overLines, rulesPaths } from "../../../full-implementor/scripts/lib/build-growth.ts";
 import { matchingRules } from "../../../full-implementor/scripts/lib/build-rules.ts";
 import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "../../../full-implementor/scripts/lib/build-writers.ts";
 import { markBuilt, nextPhase, phaseCount, phaseLeftLine, timeLines, under, UNFINISHED_LINE, type OwnTree } from "../../../full-implementor/scripts/lib/build-state.ts";
@@ -459,7 +459,7 @@ interface Writer extends LimitedWriter {
 const MEMORY: Writer = {
   ...MEMORY_WRITER,
   paths: memoryPaths,
-  brief: (ctx) => [`spec: ${ctx.plan}`, `changes: ${ctx.dir}/memory-changes.md`, `deviations: ${deviationsFile(ctx)}`, `suggest: ${ctx.dir}/suggest.md`],
+  brief: (ctx) => [`spec: ${ctx.plan}`, `changes: ${ctx.dir}/memory-changes.md`, `deviations: ${deviationsFile(ctx)}`, `suggest: ${ctx.dir}/suggest.md`, ...overLines(treeOf(ctx), ctx.state.listed.flatMap((line) => line.split("\t").slice(1)))],
 };
 
 const RULES: Writer = {
@@ -636,8 +636,7 @@ function readWriter(ctx: Ctx, writer: Writer, word: string, value: string): void
     const tree = treeOf(ctx);
     const files = readFiles(tree, value);
     const own = files.paths.filter((path) => !state.before.includes(path));
-    // A rule file emptied to zero bytes is removed, then its directory once empty.
-    if (name === "rules") removeEmptied(tree, own);
+    removeEmptied(tree, own);
     const mine = own.filter((path) => writer.may(tree, path));
     const left = [...files.bad, ...own.filter((path) => !writer.may(tree, path))];
     if (mine.length > 0) note(`- ${name} | updated | ${mine.join(", ")}`);

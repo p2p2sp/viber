@@ -18,7 +18,7 @@ A root holds, in this order:
 7. The lint command for given files, only where the project has a linter: the linter's own command with a `<file>` placeholder, for example `npx eslint <file>`. No linter, no item.
 8. The typecheck command, only where the project has a type checker that neither the targeted build nor item 4 runs (Vite, esbuild and Babel check no types), for example `npx tsc --noEmit`. In a repository of several packages, that of one package.
 9. One line `Analysis of the whole repository: <commands>`, only where the project has such a tool configured: import boundaries or dead code, for example `npx depcruise src`, `npx knip`.
-10. At most 3 traps spanning the whole repository that neither the code nor the tests show.
+10. At most 3 traps spanning the whole repository that no code, comment or test shows.
 11. The lines ``- <when>: read `PROJECT.<DOC>.md`.`` the root already held, word for word, each whose file exists. Never add one.
 
 ## Never
@@ -30,7 +30,8 @@ A root never holds:
 - Standard import paths.
 - An index of nodes.
 - A description of what a script, a function or a flow does.
-- A coupling a test guards.
+- A coupling a test guards or a Grep finds.
+- Code or a comment, copied or paraphrased.
 
 ## Commands
 

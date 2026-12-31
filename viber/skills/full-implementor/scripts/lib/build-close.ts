@@ -22,9 +22,10 @@ import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
 import { committedHere, readFiles, restoreCoderChecks, withoutChecks } from "./build-tasks.ts";
-import { growthOf, writerPaths } from "./build-growth.ts";
+import { growthOf, overLines, writerPaths } from "./build-growth.ts";
 import { isStepRule, matchingRules } from "./build-rules.ts";
 import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "./build-writers.ts";
+import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "../../../simple-implementor/scripts/lib/simple-review.ts";
 import { buildOwn, commitRun, decisionsOf, endLeftLines, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, mockupRel, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, timeLines, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type OwnTree, type Step } from "./build-state.ts";
@@ -136,6 +137,9 @@ function changes(ctx: Ctx, file = "changes.md", written: string[] = []): string 
 // The change list of each writer: its own work file, so one writer's retry never rewrites another's input.
 const LIST = { memory: "memory-changes.md", rules: "rules-changes.md", qa: "qa-changes.md", checks: "checks-changes.md" };
 
+/** The paths of a change list `changes` wrote, both of a rename. */
+const pathsListed = (ctx: Ctx, file: string): string[] => (ctx.fs.readText(`${ctx.work}/${file}`) ?? "").split("\n").flatMap((line) => line.split("\t").slice(1));
+
 /** A limited writer as this flow runs it. */
 interface Limited extends LimitedWriter {
   /** The paths it wrote that differ from HEAD, none of `before` (R14: recorded since the step was entered, or the `named` of its `FILES:` line): measured, listed on a retry, restored. */
@@ -150,8 +154,9 @@ interface Limited extends LimitedWriter {
 const MEMORY: Limited = {
   ...MEMORY_WRITER,
   paths: (ctx, named) => writerPaths(ctx, "memory", named),
-  brief: (ctx) => [`spec: ${ctx.spec}`, `notes: ${ctx.work}/notes`, `changes: ${ctx.work}/${LIST.memory}`, `suggest: ${ctx.work}/suggest.md`],
+  brief: (ctx) => [`spec: ${ctx.spec}`, `notes: ${ctx.work}/notes`, `changes: ${ctx.work}/${LIST.memory}`, `suggest: ${ctx.work}/suggest.md`, ...overLines(ctx, pathsListed(ctx, LIST.memory))],
   message: "docs(viber): project memory",
+  hook: (ctx, paths) => removeEmptied(ctx, paths),
 };
 
 const RULES: Limited = {
@@ -221,10 +226,10 @@ function commitFiles(ctx: Ctx, label: string, message: string, files: { paths: s
   if (done.kind === "refused") note(ctx, `- ${label} | git refused the commit, the change is left in the tree`, ...under(done.output).slice(0, REFUSAL_LINES));
 }
 
-/** Removes each of `paths` of length 0 under VIBER_DIR, never the rule file of a check, then the directory once no entry is left. Runs before the commit, so the removal is committed. */
+/** Removes each of `paths` of length 0 that is a memory file or lies under VIBER_DIR, never the rule file of a check, then VIBER_DIR once no entry is left. Runs before the commit, so the removal is committed. */
 export function removeEmptied(ctx: Pick<OwnTree, "root" | "fs">, paths: string[]): void {
   for (const path of paths) {
-    if (isStepRule(path) && ctx.fs.readText(`${ctx.root}/${path}`) === "") ctx.fs.remove(`${ctx.root}/${path}`);
+    if ((isStepRule(path) || isMemoryFile(path)) && ctx.fs.readText(`${ctx.root}/${path}`) === "") ctx.fs.remove(`${ctx.root}/${path}`);
   }
   ctx.fs.removeEmptyDir(`${ctx.root}/${VIBER_DIR.slice(0, -1)}`);
 }

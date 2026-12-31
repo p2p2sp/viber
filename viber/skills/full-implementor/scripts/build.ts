@@ -858,7 +858,10 @@
  *                       `end` run again after an interruption marks the same phase,
  *                       adds nothing and prints the same lines.
  *              memory : sent when the run changed a file. The body names
- *                       `spec:`, `notes:`, `changes:` and `suggest:`. The net growth in
+ *                       `spec:`, `notes:`, `changes:` and `suggest:`, then one
+ *                       `over: <n> bytes in <path>` line per node above a
+ *                       changed path, or section it names, past 3000 bytes.
+ *                       A reported file of zero bytes is removed. The net growth in
  *                       bytes of the nodes and sections below the root against
  *                       HEAD, a deleted file negative, a new one whole (lib/
  *                       build-growth.ts), is held to 300 bytes a build. Over

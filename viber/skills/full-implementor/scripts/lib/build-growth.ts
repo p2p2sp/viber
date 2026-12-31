@@ -5,6 +5,7 @@
  * difference. The close step decides on the sum; this module only measures.
  */
 
+import { dirOf, NODE_BUDGET, nodeOf } from "../../../memory/scripts/lib/memory-budget.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { VIBER_DIR } from "../../../../scripts/lib/rule-globs.ts";
 import { isStepRule } from "./build-rules.ts";
@@ -36,6 +37,24 @@ export function writerPaths(ctx: Ctx, kind: "memory" | "rules" | "qa", named: st
   const dirty = kind === "memory" ? memoryPaths(ctx) : kind === "rules" ? rulesPaths(ctx) : ownDirty(ctx, [`${dir}/qa.md`]);
   const mine = new Set([...recordedSince(ctx.fs, ctx.root, ctx.name, "writers"), ...named]);
   return dirty.filter((path) => mine.has(path));
+}
+
+/** The `over:` lines of the memory writer's brief: the nodes above the changed paths and the sections those nodes name, none of `before`, past NODE_BUDGET. */
+export function overLines(ctx: OwnTree, changed: string[]): string[] {
+  const dirs = new Set<string>();
+  for (const path of changed) for (let dir = dirOf(path); dir !== "" && !dirs.has(dir); dir = dirOf(dir)) dirs.add(dir);
+  const files = [...dirs].flatMap((dir) => {
+    const node = nodeOf(dir);
+    const named = (ctx.fs.readText(`${ctx.root}/${node}`) ?? "").match(/(?<![\w./-])CLAUDE\.[\w.-]+\.md(?![\w-])/g) ?? [];
+    return [node, ...named.map((name) => `${dir}/${name}`)];
+  });
+  return [...new Set(files)]
+    .filter((path) => isMemoryFile(path) && !(ctx.state.before ?? []).includes(path))
+    .sort()
+    .flatMap((path) => {
+      const over = Buffer.byteLength(ctx.fs.readText(`${ctx.root}/${path}`) ?? "", "utf8") - NODE_BUDGET;
+      return over > 0 ? [`over: ${over} bytes in ${path}`] : [];
+    });
 }
 
 /** The net growth in bytes of the paths against HEAD. */

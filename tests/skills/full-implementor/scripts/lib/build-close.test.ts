@@ -68,6 +68,19 @@ describe("memory writer", () => {
     assert.deepEqual(ctx.out, []);
   });
 
+  it("a reported node of zero bytes is removed", () => {
+    const ctx = awaiting("memory.1", { "src/CLAUDE.md": "" }, ["src/CLAUDE.md"], {});
+    closeEvent(ctx, "memory.1", "UPDATED", "src/CLAUDE.md");
+    assert.equal(ctx.fs.exists(`${ROOT}/src/CLAUDE.md`), false);
+    assert.deepEqual(ctx.git.commits, [{ message: "docs(viber): project memory", paths: ["src/CLAUDE.md", ...RUN_FILES] }]);
+  });
+
+  it("the writer's brief names a node past 3000 bytes above a changed file", () => {
+    const ctx = awaiting("memory.1", { "lib/CLAUDE.md": "a".repeat(3700) }, ["lib/CLAUDE.md"], {});
+    closeEvent(ctx, "memory.1", "UPDATED", "lib/CLAUDE.md");
+    assert.deepEqual(ctx.out[0].lines.slice(-2), ["over: 700 bytes in lib/CLAUDE.md", "take off: 3400 bytes"]);
+  });
+
   it("a state without before has no user files", () => {
     const ctx = awaiting("memory.1", { "src/CLAUDE.md": "b".repeat(10) }, ["src/CLAUDE.md"], {});
     assert.equal(ctx.state.before, undefined);

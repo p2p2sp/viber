@@ -233,7 +233,8 @@
  *                      that writer's dispatches.
  *            the work tree: a rule file under .claude/rules/viber/ the rules
  *                      writer reported at zero bytes is removed, then that
- *                      directory once empty; a writer's files are restored
+ *                      directory once empty; a memory file the memory writer
+ *                      reported at zero bytes is removed; a writer's files are restored
  *                      on its second overrun, a `kept` one from its entry
  *                      snapshot (removed when `gone`), any other from HEAD.
  *                      Never a file of `before`. A coder's changes to checks
@@ -416,6 +417,7 @@
  *              changes: <dir>/memory-changes.md
  *              deviations: <dir>/deviations.md
  *              suggest: <dir>/suggest.md
+ *              [over: <n> bytes in <path>], one a memory file past 3000 bytes
  *              [take off: <n> bytes]
  *              DISPATCH: viber:rules-writer | id: rules.<seq>
  *              spec: <plan>

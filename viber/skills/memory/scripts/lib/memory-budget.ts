@@ -5,7 +5,7 @@
  */
 
 /** The byte budgets of R19: a node or a section, and a chain of the root, the ancestor nodes and the node. */
-const NODE_BUDGET = 3000;
+export const NODE_BUDGET = 3000;
 const CHAIN_BUDGET = 8000;
 /** A check violation: a file over its budget (size, excess in bytes) or a section its node does not name (unlinked). */
 export type Violation = { path: string; kind: "size" | "unlinked"; excess: number };
