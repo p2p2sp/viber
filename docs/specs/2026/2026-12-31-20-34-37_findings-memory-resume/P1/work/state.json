@@ -152,12 +152,12 @@
       "ended": "2026-12-31T21:45:26.138Z"
     },
     "6": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 1,
-      "open": "T6.coder.1",
+      "seq": 4,
+      "open": null,
       "after": [
         1,
         2,
@@ -167,12 +167,19 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T6-1.md",
+      "previous": "fix/T6-1.md",
+      "report": "review/T6-4.md",
       "why": "",
-      "notes": [],
-      "started": "2026-12-31T21:45:26.524Z"
+      "notes": [
+        "- decision | the code changed by the user during the interruption of a repair | the repair coder still goes first on the same failures; the tester runs after it anyway",
+        "- decision | a state with a repair coder at work and no `close.failing` (an older version) | the failures are unknown: the tester runs again, and a half-done repair it finds good is committed without a repair coder",
+        "- decision | a file of `before` a fix coder wrote and did not report, with no interruption | not committed, as before: only the half-done files of an interrupted one are covered",
+        "- review | Critical by kind | DoD 1",
+        "- review | sent | an earlier review found a Critical"
+      ],
+      "started": "2026-12-31T21:45:26.524Z",
+      "ended": "2026-12-31T21:49:23.929Z"
     },
     "7": {
       "state": "todo",
@@ -320,7 +327,7 @@
         11
       ],
       "extra": [],
-      "sha": null,
+      "sha": "7fbd93862037f37d60d8a4753a3f4e32853b9354",
       "fix": "fix/T12-2.md",
       "previous": "fix/T12-2.md",
       "report": "review/T12-6.md",
@@ -340,12 +347,12 @@
       "ended": "2026-12-31T21:47:23.436Z"
     },
     "13": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T13.coder.1",
       "after": [
         9,
         10,
@@ -358,7 +365,8 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [],
+      "started": "2026-12-31T21:47:23.703Z"
     },
     "14": {
       "state": "todo",
@@ -566,6 +574,10 @@
     {
       "review": "T12",
       "text": "- Critical | viber/skills/simple-implementor/scripts/lib/simple-run.ts:1163 | Bug | The fix of the leftovers in `<dir>` clears it only when it names another run: `if (workOf(dir, fs.readText) !== work) fs.remove(dir);`. A `<dir>` of the same run, left by an earlier session of it, is still read as current: `takeCoder(ctx, state.open, \"\")` then runs `if (broken.length > 0) state.deviations = broken;`, so the older deviations.md replaces the newer lines saved in the state. A run begun in s1, resumed in s2, whose session dies with a coder out, then resumed in s1 loses every deviation recorded in s2: the later coders, the writers and END no longer get them. | In `takeCoder` add the lines of the file to those of the state, once each (`[...new Set([...(state.deviations ?? []), ...broken])]`), instead of replacing them. Add a unit test: s1 -> s2 -> s1 with s2 dead, the deviations saved by s2 are still in deviations.md.\n  Reproduced with the fakes of the tests: s1's deviations.md holds `FROM S1`; s2 resumes, its coder leaves `FROM S1`, `FROM S2` and returns BLOCKED, stage2.5 is out; `<work>/plan.md s1 start r3` gives:\n  state saved by s2: [\"FROM S1\",\"FROM S2\"]\n  id: stage2.6 s1 deviations after resume: \"FROM S1\\n\"\n  state: [\"FROM S1\"]"
+    },
+    {
+      "review": "T6",
+      "text": "- Critical | viber/skills/full-implementor/scripts/lib/build-close.ts:246 | DoD.3 | A file the interrupted coder wrote is missing from `half-done:` (DoD.1) and from the commit of the repair (DoD.3) when it already differed from HEAD at that coder's dispatch, though the session record proves the coder wrote it: `writtenBy` drops it with `!ctx.state.close.left.includes(path) && since.includes(path)`. Reached when `final-fix` returns `BLOCKED` with src/a.ts left changed, the tests fail, and `test-fix` edits src/a.ts and src/new.ts before the interruption. Proven with a temporary copy of build-run.test.ts driving that flow, same result for an interruption and for a session that died; the resumed coder returned `DONE` with no `FILES:` | In `writtenBy` drop the `close.left` condition, so every file of `fixable` recorded since the dispatch is kept as half-done (the record mark already limits it to this dispatch), correct its comment, and add a test of this case\n  half-done: src/new.ts\n  commits [{\"message\":\"fix(viber): post-test repair\",\"paths\":[\"src/new.ts\", ...]}] still dirty [ 'src/a.ts' ]"
     }
   ]
 }

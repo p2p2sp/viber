@@ -1080,16 +1080,57 @@ describe("a run resumed in a final step", () => {
     assert.deepEqual(sent(back("tests", "PASS")), ["memory"]);
   });
 
-  it("a half-done repair is tested first and committed once the tests pass", () => {
-    const { fs, git, record, back, start, interrupt } = resumed("tests");
+  for (const [name, step, atWork] of [
+    ["final-fix", "final-review", ({ fs, back }) => (fs.writeText(`${WORK}/review/final.md`, CRITICAL), back("final-review", "FAIL"), back("code-review", "FOUND", "0 0"))],
+    ["test-fix", "tests", ({ fs, back }) => (fs.writeText(`${WORK}/review/tests.md`, FAILURE), back("tests", "FAIL"))],
+  ] as Array<[string, Close["step"], (run: ReturnType<typeof resumed>) => string]>)
+    it(`an interrupted ${name} goes on from its files, one the user had changed before the run included, which no commit holds until it returns DONE`, () => {
+      const run = resumed(step, undefined, {}, { before: ["src/a.ts"] });
+      assert.deepEqual(sent(atWork(run)), [name]);
+      run.record("src/a.ts", "half");
+      run.record("src/new.ts", "half");
+      const commits = run.git.commits.length;
+      run.interrupt();
+      const out = run.start();
+      assert.deepEqual(sent(out), [name]);
+      assert.deepEqual(/^half-done: (.*)$/m.exec(out)?.[1].split(", ").sort(), ["src/a.ts", "src/new.ts"]);
+      assert.equal(run.git.commits.length, commits);
+      assert.deepEqual(sent(run.back(name, "DONE")), ["tests"]);
+      assert.equal(run.git.commits.length, commits + 1);
+      assert.deepEqual(run.git.dirty(ROOT, ["src"]), []);
+    });
+
+  it("an interrupted repair of failing tests goes on from a file a blocked final fix had left changed too, and its commit takes it", () => {
+    const { fs, git, record, back, start, interrupt } = resumed("final-review");
+    fs.writeText(`${WORK}/review/final.md`, CRITICAL);
+    back("final-review", "FAIL");
+    back("code-review", "FOUND", "0 0");
+    record("src/a.ts", "blocked");
+    assert.deepEqual(sent(back("final-fix", "BLOCKED")), ["tests"]);
     fs.writeText(`${WORK}/review/tests.md`, FAILURE);
-    back("tests", "FAIL");
-    record("src/a.ts", "repaired");
+    assert.deepEqual(sent(back("tests", "FAIL")), ["test-fix"]);
+    record("src/a.ts", "half");
+    record("src/new.ts", "half");
     interrupt();
-    assert.deepEqual(sent(start()), ["tests"]);
-    assert.deepEqual(sent(back("tests", "PASS")), ["memory", "qa"]);
-    assert.ok(git.commits.find(({ message }) => message === "fix(viber): post-test repair")?.paths.includes("src/a.ts"));
+    assert.deepEqual(/^half-done: (.*)$/m.exec(start())?.[1].split(", ").sort(), ["src/a.ts", "src/new.ts"]);
+    back("test-fix", "DONE");
+    assert.deepEqual(git.dirty(ROOT, ["src"]), []);
   });
+
+  for (const [how, ends] of [["interrupted", true], ["left by a session that died", false]] as const)
+    it(`a half-done repair of failing tests ${how} is sent the same failures and uses up no repair round`, () => {
+      const { fs, record, back, start, interrupt } = resumed("tests");
+      const fail = (): string[] => (fs.writeText(`${WORK}/review/tests.md`, FAILURE), sent(back("tests", "FAIL")));
+      assert.deepEqual(fail(), ["test-fix"]);
+      record("src/a.ts", "half");
+      if (ends) interrupt();
+      assert.deepEqual(sent(start()), ["test-fix"]);
+      assert.equal(fs.readText(`${WORK}/fix/tests-1.md`), FAILURE);
+      assert.deepEqual(sent(back("test-fix", "DONE")), ["tests"]);
+      assert.deepEqual(fail(), ["test-fix"]);
+      back("test-fix", "DONE");
+      assert.deepEqual(fail(), ["memory", "qa"]);
+    });
 
   for (const [name, change] of [
     ["nothing", () => {}],

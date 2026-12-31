@@ -231,8 +231,20 @@ function dropHalf(ctx: Ctx, name: string): void {
   else delete ctx.state.close.half;
 }
 
+/** The files that differ from HEAD and may be a fix coder's: none of `before`, the user's own, unless a task committed it. */
+function fixable(ctx: Ctx): string[] {
+  const shared = (ctx.state.before ?? []).filter((path) => committedHere(ctx, path));
+  return withoutChecks(ctx, [...leftOf(ctx), ...(shared.length === 0 ? [] : ctx.git.dirty(ctx.root, shared))]);
+}
+
 /** The files an interrupted fix coder left half-done that still differ from HEAD: the next one continues from them and its commit takes them. */
-const halfOf = (ctx: Ctx, name: string): string[] => withoutChecks(ctx, leftOf(ctx)).filter((path) => keptHalf(ctx, name).includes(path));
+const halfOf = (ctx: Ctx, name: string): string[] => fixable(ctx).filter((path) => keptHalf(ctx, name).includes(path));
+
+/** The files of `fixable` a fix coder wrote since its dispatch, one an earlier fix coder had left changed included. */
+function writtenBy(ctx: Ctx, name: string): string[] {
+  const since = recordedSince(ctx.fs, ctx.root, ctx.name, name);
+  return fixable(ctx).filter((path) => since.includes(path));
+}
 
 function halfLine(ctx: Ctx, name: string): string[] {
   const half = halfOf(ctx, name);
@@ -953,7 +965,7 @@ const nameOf = (id: string): string => id.slice(0, id.lastIndexOf("."));
 function keepHalf(ctx: Ctx, name: string, value: string): void {
   const close = ctx.state.close;
   const reported = readFiles(ctx, value).paths;
-  const half = name === "final-fix" || name === "test-fix" ? [...reported, ...fresh(ctx, name), ...keptHalf(ctx, name)] : name === "memory" ? MEMORY.paths(ctx, reported) : name === "rules" ? RULES.paths(ctx, reported) : [];
+  const half = name === "final-fix" || name === "test-fix" ? [...reported, ...writtenBy(ctx, name), ...keptHalf(ctx, name)] : name === "memory" ? MEMORY.paths(ctx, reported) : name === "rules" ? RULES.paths(ctx, reported) : [];
   if (half.length > 0) close.half = { ...close.half, [name]: [...new Set(half)] };
 }
 
@@ -976,14 +988,17 @@ function cutOff(ctx: Ctx, id: string, value: string): void {
 /** Keeps the half-done files of the agents a session that died left at work; false with none. Read from its record, so before the next one opens. */
 export function claimHalf(ctx: Ctx): boolean {
   const open = ctx.state.close.open;
-  for (const id of open) keepHalf(ctx, nameOf(id), "");
+  // The plan may hold a task the state does not know yet.
+  const known = { ...ctx, tasks: ctx.tasks.filter((task) => runOf(ctx, task.num) !== undefined) };
+  for (const id of open) keepHalf(known, nameOf(id), "");
   if (open.length > 0) keepChecks(ctx);
   return open.length > 0;
 }
 
 /**
  * Sets the close of a resumed run to the step it was interrupted in, with the agents of that step that had not returned.
- * The final test run comes first once more when the code changed since it was completed; one interrupted itself starts anew.
+ * The final test run comes first once more when the code changed since it was completed, never before an interrupted repair
+ * of its failures; one interrupted itself starts anew.
  */
 export function resumeClose(ctx: Ctx): void {
   const close = ctx.state.close;
@@ -1001,12 +1016,13 @@ export function resumeClose(ctx: Ctx): void {
     if (close.found.length === 0) close.step = "tests";
     return;
   }
-  const changed = codeChanged(ctx);
   if (step === "test-fix") {
-    if (changed || close.failing === undefined) close.step = "tests";
+    // Its half-done files are a change of the code, but the tester comes after the repair. No failures: its coder had returned.
+    if (close.failing === undefined) close.step = "tests";
     else close.round++;
     return;
   }
+  const changed = codeChanged(ctx);
   if (step !== "test-judge") close.resume = { step, names };
   if (!changed) return;
   // The verdict was on other code: this run gives its own, with its own repair rounds.

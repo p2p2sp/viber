@@ -714,9 +714,12 @@
  *                       dispatches broken off, and those still awaited when a
  *                       session died); what the others returned stands. A fix
  *                       coder is sent the same findings again (`close.failing`
- *                       those of the repair coder) with the line `half-done:`
- *                       naming the files the one before it left (`close.half`),
- *                       which its commit takes. When the code is no longer what
+ *                       those of the repair coder), in the same repair round
+ *                       and before any tester, with the line `half-done:`
+ *                       naming the files the one before it left (`close.half`,
+ *                       none of `before` no task committed): no commit holds
+ *                       them until it returns `DONE`, its own then takes them
+ *                       all. At any later step, when the code is no longer what
  *                       the last final test run was sent on (`close.tested`:
  *                       HEAD and a hash of each file that differed from it; a
  *                       commit or an uncommitted edit since, none of the run's
@@ -724,10 +727,11 @@
  *                       .claude/rules/viber/ and the checks), the tester runs
  *                       once more first and the run then goes on at the
  *                       interrupted step, kept in `close.resume` meanwhile, its
- *                       repair rounds counted anew unless a repair coder was
- *                       interrupted. A half-done repair such a run finds good is
- *                       committed as `fix(viber): post-test repair`. A state
- *                       with no `tested` sends no tester.
+ *                       repair rounds counted anew. A state with no `tested`
+ *                       sends no tester. One with a repair coder at work and no
+ *                       `failing` runs the tester again; the half-done repair
+ *                       it finds good is committed as `fix(viber): post-test
+ *                       repair`.
  *              close  : once every task is done. The final review: with
  *                       a change, `viber:final-reviewer` and the `code-review`
  *                       skill (id `code-review.<n>`) start in one printout,

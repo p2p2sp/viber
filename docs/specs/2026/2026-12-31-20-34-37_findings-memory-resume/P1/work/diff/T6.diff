@@ -1,0 +1,177 @@
+diff --git a/tests/skills/full-implementor/scripts/lib/build-run.test.ts b/tests/skills/full-implementor/scripts/lib/build-run.test.ts
+index 9481b878..1a9eff51 100644
+--- a/tests/skills/full-implementor/scripts/lib/build-run.test.ts
++++ b/tests/skills/full-implementor/scripts/lib/build-run.test.ts
+@@ -1080,17 +1080,58 @@ describe("a run resumed in a final step", () => {
+     assert.deepEqual(sent(back("tests", "PASS")), ["memory"]);
+   });
+ 
+-  it("a half-done repair is tested first and committed once the tests pass", () => {
+-    const { fs, git, record, back, start, interrupt } = resumed("tests");
++  for (const [name, step, atWork] of [
++    ["final-fix", "final-review", ({ fs, back }) => (fs.writeText(`${WORK}/review/final.md`, CRITICAL), back("final-review", "FAIL"), back("code-review", "FOUND", "0 0"))],
++    ["test-fix", "tests", ({ fs, back }) => (fs.writeText(`${WORK}/review/tests.md`, FAILURE), back("tests", "FAIL"))],
++  ] as Array<[string, Close["step"], (run: ReturnType<typeof resumed>) => string]>)
++    it(`an interrupted ${name} goes on from its files, one the user had changed before the run included, which no commit holds until it returns DONE`, () => {
++      const run = resumed(step, undefined, {}, { before: ["src/a.ts"] });
++      assert.deepEqual(sent(atWork(run)), [name]);
++      run.record("src/a.ts", "half");
++      run.record("src/new.ts", "half");
++      const commits = run.git.commits.length;
++      run.interrupt();
++      const out = run.start();
++      assert.deepEqual(sent(out), [name]);
++      assert.deepEqual(/^half-done: (.*)$/m.exec(out)?.[1].split(", ").sort(), ["src/a.ts", "src/new.ts"]);
++      assert.equal(run.git.commits.length, commits);
++      assert.deepEqual(sent(run.back(name, "DONE")), ["tests"]);
++      assert.equal(run.git.commits.length, commits + 1);
++      assert.deepEqual(run.git.dirty(ROOT, ["src"]), []);
++    });
++
++  it("an interrupted repair of failing tests goes on from a file a blocked final fix had left changed too, and its commit takes it", () => {
++    const { fs, git, record, back, start, interrupt } = resumed("final-review");
++    fs.writeText(`${WORK}/review/final.md`, CRITICAL);
++    back("final-review", "FAIL");
++    back("code-review", "FOUND", "0 0");
++    record("src/a.ts", "blocked");
++    assert.deepEqual(sent(back("final-fix", "BLOCKED")), ["tests"]);
+     fs.writeText(`${WORK}/review/tests.md`, FAILURE);
+-    back("tests", "FAIL");
+-    record("src/a.ts", "repaired");
++    assert.deepEqual(sent(back("tests", "FAIL")), ["test-fix"]);
++    record("src/a.ts", "half");
++    record("src/new.ts", "half");
+     interrupt();
+-    assert.deepEqual(sent(start()), ["tests"]);
+-    assert.deepEqual(sent(back("tests", "PASS")), ["memory", "qa"]);
+-    assert.ok(git.commits.find(({ message }) => message === "fix(viber): post-test repair")?.paths.includes("src/a.ts"));
++    assert.deepEqual(/^half-done: (.*)$/m.exec(start())?.[1].split(", ").sort(), ["src/a.ts", "src/new.ts"]);
++    back("test-fix", "DONE");
++    assert.deepEqual(git.dirty(ROOT, ["src"]), []);
+   });
+ 
++  for (const [how, ends] of [["interrupted", true], ["left by a session that died", false]] as const)
++    it(`a half-done repair of failing tests ${how} is sent the same failures and uses up no repair round`, () => {
++      const { fs, record, back, start, interrupt } = resumed("tests");
++      const fail = (): string[] => (fs.writeText(`${WORK}/review/tests.md`, FAILURE), sent(back("tests", "FAIL")));
++      assert.deepEqual(fail(), ["test-fix"]);
++      record("src/a.ts", "half");
++      if (ends) interrupt();
++      assert.deepEqual(sent(start()), ["test-fix"]);
++      assert.equal(fs.readText(`${WORK}/fix/tests-1.md`), FAILURE);
++      assert.deepEqual(sent(back("test-fix", "DONE")), ["tests"]);
++      assert.deepEqual(fail(), ["test-fix"]);
++      back("test-fix", "DONE");
++      assert.deepEqual(fail(), ["memory", "qa"]);
++    });
++
+   for (const [name, change] of [
+     ["nothing", () => {}],
+     ["a memory file, a rule and a check", ({ write }) => {
+diff --git a/viber/skills/full-implementor/scripts/build.ts b/viber/skills/full-implementor/scripts/build.ts
+index 961fe22b..3088bbff 100644
+--- a/viber/skills/full-implementor/scripts/build.ts
++++ b/viber/skills/full-implementor/scripts/build.ts
+@@ -714,9 +714,12 @@
+  *                       dispatches broken off, and those still awaited when a
+  *                       session died); what the others returned stands. A fix
+  *                       coder is sent the same findings again (`close.failing`
+- *                       those of the repair coder) with the line `half-done:`
+- *                       naming the files the one before it left (`close.half`),
+- *                       which its commit takes. When the code is no longer what
++ *                       those of the repair coder), in the same repair round
++ *                       and before any tester, with the line `half-done:`
++ *                       naming the files the one before it left (`close.half`,
++ *                       none of `before` no task committed): no commit holds
++ *                       them until it returns `DONE`, its own then takes them
++ *                       all. At any later step, when the code is no longer what
+  *                       the last final test run was sent on (`close.tested`:
+  *                       HEAD and a hash of each file that differed from it; a
+  *                       commit or an uncommitted edit since, none of the run's
+@@ -724,10 +727,11 @@
+  *                       .claude/rules/viber/ and the checks), the tester runs
+  *                       once more first and the run then goes on at the
+  *                       interrupted step, kept in `close.resume` meanwhile, its
+- *                       repair rounds counted anew unless a repair coder was
+- *                       interrupted. A half-done repair such a run finds good is
+- *                       committed as `fix(viber): post-test repair`. A state
+- *                       with no `tested` sends no tester.
++ *                       repair rounds counted anew. A state with no `tested`
++ *                       sends no tester. One with a repair coder at work and no
++ *                       `failing` runs the tester again; the half-done repair
++ *                       it finds good is committed as `fix(viber): post-test
++ *                       repair`.
+  *              close  : once every task is done. The final review: with
+  *                       a change, `viber:final-reviewer` and the `code-review`
+  *                       skill (id `code-review.<n>`) start in one printout,
+diff --git a/viber/skills/full-implementor/scripts/lib/build-close.ts b/viber/skills/full-implementor/scripts/lib/build-close.ts
+index 43218179..25874646 100644
+--- a/viber/skills/full-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/full-implementor/scripts/lib/build-close.ts
+@@ -231,8 +231,20 @@ function dropHalf(ctx: Ctx, name: string): void {
+   else delete ctx.state.close.half;
+ }
+ 
++/** The files that differ from HEAD and may be a fix coder's: none of `before`, the user's own, unless a task committed it. */
++function fixable(ctx: Ctx): string[] {
++  const shared = (ctx.state.before ?? []).filter((path) => committedHere(ctx, path));
++  return withoutChecks(ctx, [...leftOf(ctx), ...(shared.length === 0 ? [] : ctx.git.dirty(ctx.root, shared))]);
++}
++
+ /** The files an interrupted fix coder left half-done that still differ from HEAD: the next one continues from them and its commit takes them. */
+-const halfOf = (ctx: Ctx, name: string): string[] => withoutChecks(ctx, leftOf(ctx)).filter((path) => keptHalf(ctx, name).includes(path));
++const halfOf = (ctx: Ctx, name: string): string[] => fixable(ctx).filter((path) => keptHalf(ctx, name).includes(path));
++
++/** The files of `fixable` a fix coder wrote since its dispatch, one an earlier fix coder had left changed included. */
++function writtenBy(ctx: Ctx, name: string): string[] {
++  const since = recordedSince(ctx.fs, ctx.root, ctx.name, name);
++  return fixable(ctx).filter((path) => since.includes(path));
++}
+ 
+ function halfLine(ctx: Ctx, name: string): string[] {
+   const half = halfOf(ctx, name);
+@@ -953,7 +965,7 @@ const nameOf = (id: string): string => id.slice(0, id.lastIndexOf("."));
+ function keepHalf(ctx: Ctx, name: string, value: string): void {
+   const close = ctx.state.close;
+   const reported = readFiles(ctx, value).paths;
+-  const half = name === "final-fix" || name === "test-fix" ? [...reported, ...fresh(ctx, name), ...keptHalf(ctx, name)] : name === "memory" ? MEMORY.paths(ctx, reported) : name === "rules" ? RULES.paths(ctx, reported) : [];
++  const half = name === "final-fix" || name === "test-fix" ? [...reported, ...writtenBy(ctx, name), ...keptHalf(ctx, name)] : name === "memory" ? MEMORY.paths(ctx, reported) : name === "rules" ? RULES.paths(ctx, reported) : [];
+   if (half.length > 0) close.half = { ...close.half, [name]: [...new Set(half)] };
+ }
+ 
+@@ -976,14 +988,17 @@ function cutOff(ctx: Ctx, id: string, value: string): void {
+ /** Keeps the half-done files of the agents a session that died left at work; false with none. Read from its record, so before the next one opens. */
+ export function claimHalf(ctx: Ctx): boolean {
+   const open = ctx.state.close.open;
+-  for (const id of open) keepHalf(ctx, nameOf(id), "");
++  // The plan may hold a task the state does not know yet.
++  const known = { ...ctx, tasks: ctx.tasks.filter((task) => runOf(ctx, task.num) !== undefined) };
++  for (const id of open) keepHalf(known, nameOf(id), "");
+   if (open.length > 0) keepChecks(ctx);
+   return open.length > 0;
+ }
+ 
+ /**
+  * Sets the close of a resumed run to the step it was interrupted in, with the agents of that step that had not returned.
+- * The final test run comes first once more when the code changed since it was completed; one interrupted itself starts anew.
++ * The final test run comes first once more when the code changed since it was completed, never before an interrupted repair
++ * of its failures; one interrupted itself starts anew.
+  */
+ export function resumeClose(ctx: Ctx): void {
+   const close = ctx.state.close;
+@@ -1001,12 +1016,13 @@ export function resumeClose(ctx: Ctx): void {
+     if (close.found.length === 0) close.step = "tests";
+     return;
+   }
+-  const changed = codeChanged(ctx);
+   if (step === "test-fix") {
+-    if (changed || close.failing === undefined) close.step = "tests";
++    // Its half-done files are a change of the code, but the tester comes after the repair. No failures: its coder had returned.
++    if (close.failing === undefined) close.step = "tests";
+     else close.round++;
+     return;
+   }
++  const changed = codeChanged(ctx);
+   if (step !== "test-judge") close.resume = { step, names };
+   if (!changed) return;
+   // The verdict was on other code: this run gives its own, with its own repair rounds.
