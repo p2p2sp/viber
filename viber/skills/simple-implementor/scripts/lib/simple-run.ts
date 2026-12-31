@@ -4,6 +4,8 @@
  * lives in the header of ../simple.ts.
  */
 
+import { createHash } from "node:crypto";
+import { isCheckPath } from "../../../../scripts/lib/check-judgement.ts";
 import { CHECKS_DIR, isGuarded, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, undoneSentence } from "../../../../scripts/lib/checks.ts";
 import { withFindings } from "../../../../scripts/lib/findings-register.ts";
 import { blocksOf, headingsOf, MOCKUP, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
@@ -12,27 +14,28 @@ import { interruptedLines } from "../../../../scripts/lib/run-interruption.ts";
 import { stopsRun } from "../../../../scripts/lib/stop.ts";
 import { isIssueLink } from "../../../../scripts/lib/issue-link.ts";
 import { closeRecord, isAbsolutePath, isSafeId, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
-import { applyTidy, changeDir, planTidy, tidyLines } from "../../../../scripts/lib/spec-years.ts";
+import { applyTidy, changeDir, planTidy, tidyLines, tidyPaths } from "../../../../scripts/lib/spec-years.ts";
 import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../full-implementor/scripts/lib/build-close.ts";
 import { configPath, extensionSteps, gatesLine, nextExtensions, rulesOn, specificationsOf } from "../../../full-implementor/scripts/lib/build-config.ts";
 import { hintLines } from "../../../full-implementor/scripts/lib/build-hint.ts";
 import { growthOf, memoryPaths, overLines, rulesPaths } from "../../../full-implementor/scripts/lib/build-growth.ts";
-import { matchingRules } from "../../../full-implementor/scripts/lib/build-rules.ts";
+import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
+import { isStepRule, matchingRules } from "../../../full-implementor/scripts/lib/build-rules.ts";
 import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "../../../full-implementor/scripts/lib/build-writers.ts";
 import { markBuilt, nextPhase, phaseCount, phaseLeftLine, timeLines, under, UNFINISHED_LINE, type OwnTree } from "../../../full-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../full-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git, Runner } from "../../../full-implementor/scripts/lib/ports.ts";
-import { changePaths, commitLine, covers, isProjectDoc, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
+import { changePaths, commitLine, covers, inTemp, isProjectDoc, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
 import { FIXED_AND_RAN, FIXED_IN_PART, FIX_RUN_GOAL, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import { applyOutdated, applyReport, fixResults, outcomeLines, type Lists } from "./simple-report.ts";
 import { listOf, TESTS_STOP } from "./simple-list.ts";
-import { CHECKS_NOTE, CHECKS_STOP, checksBack, sendCheckWriter, settlesChecks, startChecks } from "./simple-checks.ts";
+import { CHECKS_NOTE, CHECKS_STOP, checksBack, hasChecksCopy, keepChecksReturn, restoreChecksReturn, sendCheckWriter, settlesChecks, startChecks } from "./simple-checks.ts";
 import { changeName, phasePlace } from "./simple-phases.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "./simple-review.ts";
 import { cutStage, parseStages, unclosedBlock, type Stage } from "./simple-stages.ts";
-import { findingsOf, freshState, isClosing, nameWork, planCopyOf, stateFileOf, workOf, type Ctx, type State } from "./simple-state.ts";
+import { findingsOf, freshState, isClosing, nameWork, planCopyOf, stateFileOf, storeOf, workOf, type Ctx, type State } from "./simple-state.ts";
 
 const CODER = "viber:simple-coder";
 const TESTS_GOAL = `goal: ${TEST_RUN_GOAL}`;
@@ -72,6 +75,38 @@ const treeDirty = (ctx: Ctx): string[] => runDirty(ctx.git.dirty(ctx.root, ["."]
 
 /** The files of the work directory HEAD still holds once the run is closing: the closing commit did not take their removal. Never told by the disk, where a killed call leaves them. */
 const removalsLeft = (ctx: Ctx): string[] => (isClosing(ctx.state) ? workFiles(ctx).filter((path) => ctx.git.sizeAtHead(ctx.root, path) !== null) : []);
+
+/** The hash of a file of the tree; empty for one that is gone. */
+function hashOf(ctx: Ctx, path: string): string {
+  const text = ctx.fs.readText(`${ctx.root}/${path}`);
+  return text === null ? "" : createHash("sha1").update(text).digest("hex");
+}
+
+const hashesOf = (ctx: Ctx, paths: string[]): Record<string, string> => Object.fromEntries(paths.map((path) => [path, hashOf(ctx, path)]));
+
+/** True for a path whose change calls for the final test run again: none of the run's own files, nor one of the kinds the memory, the rules and the check-writer write. */
+function isCode(ctx: Ctx, path: string): boolean {
+  const { phases, mockup, tidy } = ctx.state;
+  const dir = phaseDirOfRun(ctx);
+  // The close may have created a phases file the plan does not name, and have moved changes when it was cut off.
+  const own = [dir, phases ?? phasesFileOf(dir), ...(mockup === undefined ? [] : [mockup]), ...(tidy === undefined ? [] : tidyPaths(tidy))];
+  return !inTemp(path) && !covers(own, path) && !isMemoryFile(path) && !isStepRule(path) && !isCheckPath(path);
+}
+
+const dirtyCode = (ctx: Ctx): string[] => treeDirty(ctx).filter((path) => isCode(ctx, path));
+
+/** Whether the code differs from `testedOn`; false under a state without it. A file of then committed as it stood is no change. */
+function codeChanged(ctx: Ctx): boolean {
+  const { testedOn } = ctx.state;
+  if (testedOn === undefined) return false;
+  const committed = ctx.git.changes(ctx.root, testedOn.head);
+  if (committed === null) return true;
+  const since = [...lines(committed).flatMap((line) => line.split("\t").slice(1)), ...dirtyCode(ctx)];
+  return since.some((path) => isCode(ctx, path) && !Object.hasOwn(testedOn.dirty, path)) || Object.entries(testedOn.dirty).some(([path, hash]) => hashOf(ctx, path) !== hash);
+}
+
+/** The files of the steps after the review, which wait for the closing commit: a final test run repeated on a resume neither commits them nor counts them as its own. */
+const closingFiles = ({ updated, written, checks, outcome }: State): string[] => [...(updated ?? []), ...written, ...(checks?.files ?? []), ...(checks?.accepted ?? []), ...(outcome === undefined ? [] : [outcome])];
 
 /** The report file of a coder's dispatch: its own, named by its id. */
 const reportFile = (ctx: Ctx, id: string): string => `${ctx.dir}/report/${id}.md`;
@@ -300,10 +335,14 @@ const specsOf = (ctx: Ctx): string => specificationsOf(ctx.fs.readText(configPat
 const phaseDirOfRun = (ctx: Ctx): string =>
   ctx.state.phaseDir ?? `${changeDir(specsOf(ctx), changeName(ctx.stages[0].goal, ctx.now()))}/P1`;
 
-/** Writes the outcome into the run's phase directory, once a run: before the first extension sent, which reads it, else on entering the finalize step. */
+/** Writes the outcome unless it is written: before the first extension sent, which reads it, else on entering the finalize step. */
 function writeOutcome(ctx: Ctx): void {
+  if (ctx.state.outcome === undefined) renewOutcome(ctx);
+}
+
+/** Writes the outcome into the run's phase directory as the state has it now. */
+function renewOutcome(ctx: Ctx): void {
   const { state } = ctx;
-  if (state.outcome !== undefined) return;
   const dir = phaseDirOfRun(ctx);
   state.outcome = `${dir}/outcome.md`;
   // Named as commit subjects name a phase of a change: `<change>/<P dir>`.
@@ -335,12 +374,18 @@ function extensions(ctx: Ctx): void {
   state.ext = next.ext;
   state.notes.push(...next.notes);
   if (next.names.length === 0) return finalize(ctx);
+  sendExtensions(ctx, next.names);
+}
+
+/** Sends the extensions `names` of the step in flight, their change list written before. */
+function sendExtensions(ctx: Ctx, names: string[]): void {
+  const { state } = ctx;
   writeOutcome(ctx);
   // Made anew for each step: what the writers and the steps before it wrote is listed, the outcome, the mockup and the phases file, the run's own files, are not.
   const own = [state.outcome, ...(state.mockup === undefined ? [] : [state.mockup]), ...(state.phases == null ? [] : [state.phases])];
   const listed = changeList(ctx).filter((line) => !own.some((path) => line.endsWith(`\t${path}`)));
   ctx.fs.writeText(`${ctx.dir}/ext-changes.md`, listed.map((line) => `${line}\n`).join(""));
-  for (const name of next.names) sendExtension(ctx, name);
+  for (const name of names) sendExtension(ctx, name);
 }
 
 function sendExtension(ctx: Ctx, name: string): void {
@@ -465,6 +510,7 @@ function finish(ctx: Ctx): void {
   const made = state.committed.length === 0 ? ["Nothing to commit."] : state.committed;
   const dirty = [...treeDirty(ctx), ...removalsLeft(ctx)];
   const left = leftLines(dirty, state.before, writtenOf(ctx), [...state.handed, ...plannedOf(ctx, dirty)]);
+  if (state.store !== undefined) ctx.fs.remove(storeOf(ctx));
   // Every END closes the record: the hook then records nothing more for the session.
   if (state.record !== undefined) closeRecord(ctx.fs, ctx.root, state.record);
   // A phase left, or a stage that did not finish: the line saying why, then the command that goes on from the outcome, last.
@@ -502,7 +548,7 @@ const RULES: Writer = {
 /** The run as the reused build modules read it, `state.before` among it, so ownDirty leaves the user's files out of every measure, `W` list and restore. */
 const treeOf = (ctx: Ctx): OwnTree => ({ root: ctx.root, fs: ctx.fs, git: ctx.git, state: { before: ctx.state.before } });
 
-const snapshotOf = (ctx: Ctx, path: string): string => `${ctx.dir}/kept/${path}`;
+const snapshotOf = (ctx: Ctx, path: string): string => `${storeOf(ctx)}/kept/${path}`;
 const goneAtEntry = (ctx: Ctx, path: string): boolean => (ctx.state.gone ?? []).includes(path);
 
 /** A `kept` path's text on entering the writers step, null when it was absent. */
@@ -567,6 +613,12 @@ function changeList(ctx: Ctx): string[] {
   return [...committed, ...run.map((path) => `${status(path)}\t${path}`)];
 }
 
+/** The entries of the session record and the lines of changed.md so far. */
+const markNow = (ctx: Ctx): { record: number; changed: number } => ({
+  record: ctx.state.record === undefined ? 0 : recordLength(ctx.fs, ctx.root, ctx.state.record),
+  changed: lines(ctx.fs.readText(changedFile(ctx))).length,
+});
+
 /**
  * The place between the last code-changing step and the end: sends the memory writer when the change list is not
  * empty and the rules writer when `build.rules` is not `false` and a changed path matches a rule; without a rules writer
@@ -586,10 +638,27 @@ function writers(ctx: Ctx): void {
     else ctx.fs.writeText(snapshotOf(ctx, path), text);
   }
   state.listed = changeList(ctx);
-  state.mark = { record: state.record === undefined ? 0 : recordLength(ctx.fs, ctx.root, state.record), changed: lines(ctx.fs.readText(changedFile(ctx))).length };
+  state.mark = markNow(ctx);
   if (state.listed.length > 0) sendWriter(ctx, MEMORY);
   if (rulesOn(ctx.fs.readText(configPath(ctx.root))) && matchingRules(ctx, state.listed.join("\n")).length > 0) sendWriter(ctx, RULES);
   if (!isAwaited(ctx, "rules.")) startChecks(ctx, buildName(ctx), () => changeList(ctx));
+  writersOver(ctx);
+}
+
+/** Goes on with the writers a resume found broken off, `names`; what the others returned stands, a return of the check-writer still to be judged only with the copy of the checks. */
+function resumeWriters(ctx: Ctx, names: string[]): void {
+  const { state, fs } = ctx;
+  const dirty = treeDirty(ctx);
+  // On another computer no snapshot is left: what the tree holds there is the state before the writers.
+  state.kept = state.kept.filter((path) => {
+    if (goneAtEntry(ctx, path) || fs.exists(snapshotOf(ctx, path))) return true;
+    const text = dirty.includes(path) ? fs.readText(`${ctx.root}/${path}`) : null;
+    return text !== null && fs.writeText(snapshotOf(ctx, path), text);
+  });
+  for (const writer of [MEMORY, RULES]) if (names.includes(writer.name)) resendWriter(ctx, writer);
+  const unjudged = state.checks?.back !== undefined && !hasChecksCopy(ctx);
+  if (unjudged) delete state.checks?.back;
+  if (unjudged || names.includes("checks")) startChecks(ctx, buildName(ctx), () => changeList(ctx));
   writersOver(ctx);
 }
 
@@ -604,8 +673,10 @@ function writersOver(ctx: Ctx): void {
 function writersEvent(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
   state.waiting = state.waiting.filter((each) => each !== id);
-  if (id.startsWith("checks.")) (state.checks ??= { red: false, files: [], record: 0 }).back = { word, files: value };
-  else {
+  if (id.startsWith("checks.")) {
+    (state.checks ??= { red: false, files: [], record: 0 }).back = { word, files: value };
+    keepChecksReturn(ctx);
+  } else {
     writerEvent(ctx, id, word, value);
     if (id.startsWith("rules.") && !isAwaited(ctx, "rules.")) startChecks(ctx, buildName(ctx), () => changeList(ctx));
   }
@@ -753,7 +824,8 @@ const askCommit = (ctx: Ctx): void => void ctx.out.push({ kind: "skill", agent: 
  */
 function commitStep(ctx: Ctx): void {
   const dirty = treeDirty(ctx);
-  const paths = withoutChecks(ctx, changePaths(dirty, ctx.state.before, [...writtenOf(ctx), ...plannedOf(ctx, dirty)]));
+  const others = ctx.state.resume === undefined ? [] : closingFiles(ctx.state);
+  const paths = withoutChecks(ctx, changePaths(dirty, ctx.state.before, [...writtenOf(ctx), ...plannedOf(ctx, dirty)])).filter((path) => !others.includes(path));
   if (paths.length === 0) advance(ctx);
   else sendCommit(ctx, [...paths, ...workFiles(ctx)]);
 }
@@ -812,11 +884,12 @@ function commitEvent(ctx: Ctx): void {
   delete state.commit;
   if (closing) return finish(ctx);
   state.untaken = left;
+  state.untakenAs = hashesOf(ctx, left);
   if (state.settled === true) state.open = "";
   else advance(ctx);
 }
 
-/** A coder step is closed, its commit returned or not needed: the next stage, the final test run, the review, or after the fix the writers; on an interrupted run none is sent. */
+/** A coder step is closed, its commit returned or not needed: the next stage, the final test run, the review, after the fix the writers, or after a repeated final test run the step the run was interrupted at; on an interrupted run none is sent. */
 function advance(ctx: Ctx): void {
   const { state } = ctx;
   const timed = state.step === "stage" ? state.times?.[state.stage] : undefined;
@@ -824,19 +897,42 @@ function advance(ctx: Ctx): void {
   if (state.failed === undefined) closeCoderStep(ctx);
   if (state.interrupted !== undefined) state.open = "";
   else if (state.failed !== undefined) finalize(ctx);
-  else if (state.step === "writers") writers(ctx);
-  else send(ctx);
+  else goOn(ctx);
+}
+
+/** Sends the step in flight: whole, or on a resume the agents of it that were broken off. */
+function goOn(ctx: Ctx): void {
+  const { state } = ctx;
+  if (isCoderStep(state) || state.step === "review") return send(ctx);
+  const names = state.cut ?? [];
+  delete state.cut;
+  if (state.step === "checks") checks(ctx);
+  else if (state.step === "extensions" && names.length > 0) sendExtensions(ctx, names.map((name) => name.slice("ext.".length)));
+  else if (state.step === "extensions") extensions(ctx);
+  else if (state.step === "finalize") finalize(ctx);
+  else if (names.length > 0) resumeWriters(ctx, names);
+  else writers(ctx);
 }
 
 /** Records the coder step as done and moves the run to the one after it. */
-function closeCoderStep({ state, stages }: Ctx): void {
+function closeCoderStep(ctx: Ctx): void {
+  const { state, stages } = ctx;
   delete state.half;
   if (state.step === "fix") {
     state.fixed = !(state.stops ?? []).includes(FIX_STOP) && state.fixFailed === undefined;
     state.step = "writers";
   } else if (state.step === "tests") {
     state.tested = !(state.stops ?? []).includes(TESTS_STOP) && state.testsFailed === undefined;
-    state.step = "review";
+    state.step = state.resume ?? "review";
+    if (state.resume !== undefined && state.mark !== undefined) {
+      // What the repeated run changed is a coder's, no writer's, and the agents after it are told of it.
+      state.mark = markNow(ctx);
+      const known = state.listed.flatMap((line) => line.split("\t").slice(1));
+      const own = closingFiles(state);
+      state.listed.push(...changeList(ctx).filter((line) => line.split("\t").slice(1).every((path) => !known.includes(path) && !own.includes(path) && isCode(ctx, path))));
+    }
+    if (state.resume !== undefined && state.outcome !== undefined) renewOutcome(ctx);
+    delete state.resume;
   } else {
     state.stage += 1;
     if (state.stage === stages.length) state.step = "tests";
@@ -887,8 +983,10 @@ function fail(ctx: Ctx, word: string): void {
   // The next step has tries of its own.
   state.tries = 0;
   if (state.step === "stage") return interrupt(state, [`Stage ${ctx.stages[state.stage].num} did not finish after a second try.`, ...why]);
-  if (state.step === "tests") state.testsFailed = [TESTS_FAILED, ...why];
-  else {
+  if (state.step === "tests") {
+    state.testsFailed = [TESTS_FAILED, ...why];
+    delete state.testedOn;
+  } else {
     state.fixFailed = ["The fix of the findings did not finish after a second try.", ...why];
     leaveFindings(ctx, `not fixed, the coder returned ${word}`);
   }
@@ -905,18 +1003,40 @@ function interrupt(state: State, reason: string[]): void {
 function interruptedEvent(ctx: Ctx, id: string, value: string): void {
   const { state } = ctx;
   if (isCoderStep(state)) takeCoder(ctx, id, value);
-  state.waiting = state.waiting.filter((each) => each !== id);
+  cutOff(state, id);
   state.open = "";
+}
+
+/** The step's name of a dispatch: its id without the number. */
+const nameOf = (id: string): string => id.slice(0, id.lastIndexOf("."));
+
+/** Takes an agent of `waiting` that did not complete its work off the awaited ones: a resume sends it again. */
+function cutOff(state: State, id: string): void {
+  if (!state.waiting.includes(id)) return;
+  state.waiting = state.waiting.filter((each) => each !== id);
+  state.cut = [...new Set([...(state.cut ?? []), nameOf(id)])];
+}
+
+/** Keeps what the writers and the check-writer wrote, read from the session record before it closes: a resume measures, restores, commits and judges by it. */
+function keepWritten(ctx: Ctx): void {
+  const { state, fs, root } = ctx;
+  if (state.mark === undefined || isCoderStep(state)) return;
+  const written = [...(state.changed ?? []).slice(state.mark.changed), ...(state.record === undefined ? [] : recordedPaths(fs, root, state.record, state.mark.record))];
+  state.updated = [...new Set([...(state.updated ?? []), ...written.filter((path) => isMemoryFile(path) || isStepRule(path))])];
+  if (state.checks !== undefined && state.record !== undefined) state.checks.files = [...new Set([...state.checks.files, ...recordedPaths(fs, root, state.record, state.checks.record).filter(isCheckPath)])];
 }
 
 /** The ids awaited. */
 const awaitedIds = (state: State): string[] => [state.open, ...state.waiting].filter((id) => id !== "");
 
-/** Asks, once an interruption, for the commit of what the commits of the completed steps did not take. Commits go per file: a change the interrupted coder made in one rides along. */
+/** The paths a completed step left out of its commit, none that an interrupted repair of the final test run or the findings changed since: such a file is half-done. */
+const untakenOf = ({ state }: Ctx, now: Record<string, string>): string[] => (state.untaken ?? []).filter((path) => state.step === "stage" || state.untakenAs?.[path] === undefined || state.untakenAs[path] === now[path]);
+
+/** Asks, once an interruption, for the commit of what the commits of the completed steps did not take. Commits go per file: a change the interrupted coder of a stage made in one rides along. */
 function settle(ctx: Ctx): void {
   const { state } = ctx;
   const dirty = treeDirty(ctx);
-  const left = (state.untaken ?? []).filter((path) => dirty.includes(path));
+  const left = untakenOf(ctx, hashesOf(ctx, state.untaken ?? [])).filter((path) => dirty.includes(path));
   if (state.settled === true || left.length === 0) return;
   state.settled = true;
   sendCommit(ctx, [...left, ...workFiles(ctx)]);
@@ -924,7 +1044,7 @@ function settle(ctx: Ctx): void {
 
 /**
  * What the coder of the step in flight left differing from HEAD, that step not completed: the paths it named, the hook recorded
- * or the stage's own `Files:` name, and those told to it as half-done. None of `before`, and none a completed step left. None for a
+ * or the stage's own `Files:` name, and those told to it as half-done. None of `before`, none a completed step left, and none of the writers beside a repeated final test run. None for a
  * step never sent.
  */
 function halfDone(ctx: Ctx): string[] {
@@ -932,7 +1052,7 @@ function halfDone(ctx: Ctx): string[] {
   if (!isCoderStep(state) || (state.step === "stage" && state.times?.[state.stage] === undefined)) return [];
   const planned = state.step === "stage" ? pathsOf(root, stages[state.stage].files.join(",")) : [];
   const written = [...writtenOf(ctx), ...(state.half ?? [])];
-  const others = [...state.before, ...(state.untaken ?? [])];
+  const others = [...state.before, ...untakenOf(ctx, hashesOf(ctx, state.untaken ?? [])), ...(state.resume === undefined ? [] : closingFiles(state))];
   return withoutChecks(ctx, treeDirty(ctx)).filter((path) => !others.includes(path) && !isProjectDoc(path) && (planned.includes(path) || covers(written, path)));
 }
 
@@ -945,6 +1065,7 @@ function interruptedAnswer(ctx: Ctx, reason: string[], stopping: boolean): Resul
   if (open.length === 0) {
     // Taken before END closes the record: a stopped coder names no files.
     state.half = halfDone(ctx);
+    keepWritten(ctx);
     settle(ctx);
   }
   if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${stateFileOf(root, dir, fs.readText)}`);
@@ -966,6 +1087,7 @@ function stoppedAndGoOn(ctx: Ctx): void {
     if (reason.length > 0) state.fixFailed = ["The first try of the fix of the findings did not finish.", ...reason];
     leaveFindings(ctx, "not fixed, stopped by the user");
   } else if (reason.length > 0) state.testsFailed = ["The first try of the final test run did not finish.", ...reason];
+  if (state.step === "tests") delete state.testedOn;
   state.stops = [...(state.stops ?? []), note];
   state.notes.push(note);
   state.tries = 0;
@@ -1016,15 +1138,19 @@ function resend(ctx: Ctx, name: string): void {
 /** True when the return was a lost agent's, handled here: sent again at the cost of no attempt, a second loss in a row interrupting the run at its step. Any other return starts its count anew. */
 function lostEvent(ctx: Ctx, id: string, word: string, value: string): boolean {
   const { state } = ctx;
-  const name = id.slice(0, id.lastIndexOf("."));
+  const name = nameOf(id);
   const lost = state.justLost ?? [];
   const others = lost.filter((each) => each !== name);
   state.justLost = word === "LOST" ? [...others, name] : others;
   if (word !== "LOST") return false;
   if (isCoderStep(state)) takeCoder(ctx, id, value);
-  state.waiting = state.waiting.filter((each) => each !== id);
-  if (lost.includes(name)) interrupt(state, [`${stepName(ctx, name)} was not completed: its agent was lost twice in a row.`]);
-  else resend(ctx, name);
+  if (lost.includes(name)) {
+    cutOff(state, id);
+    interrupt(state, [`${stepName(ctx, name)} was not completed: its agent was lost twice in a row.`]);
+  } else {
+    state.waiting = state.waiting.filter((each) => each !== id);
+    resend(ctx, name);
+  }
   return true;
 }
 
@@ -1043,6 +1169,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
     const numbers = read === null ? null : { count: Number(read[1]), important: Number(read[2]) };
     // Kept now: the coder of the fix works on the file next.
     const report = ctx.fs.readText(ctx.review);
+    if (report !== null) state.reviewText = report;
     const found = reviewFindings(report);
     const kept = findingTexts(found, "important", "pre_existing");
     if (kept.length > 0) state.findings = withFindings(findingsOf(ctx.state), "review", kept);
@@ -1070,6 +1197,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
     return;
   }
   state.tries = 0;
+  state.testedOn = { head: ctx.git.head(ctx.root) ?? "", dirty: hashesOf(ctx, dirtyCode(ctx)) };
   if (state.step === "fix") closeFix(ctx, report);
   commitStep(ctx);
 }
@@ -1114,6 +1242,7 @@ function begin({ root, dir, review }: Place, text: string, stages: Stage[], reco
   const state = freshState(runDirty(git.dirty(root, ["."])).filter((path) => path !== test && path !== place.understanding && path !== drawn), base, at.toISOString());
   state.record = record;
   state.phaseDir = `${place.change}/${place.dir}`;
+  state.store = `.temp/viber/${place.change.split("/").pop()}-${place.dir}`;
   state.phases = place.phases;
   if (place.understanding !== null) state.understanding = place.understanding;
   if (drawn !== null) state.mockup = drawn;
@@ -1153,18 +1282,23 @@ function openedState(root: string, work: string, { fs, git }: Ports): State | Re
 /**
  * Takes the run of a work directory on in this session, whose <dir> and record begin anew: a commit awaited is settled, so
  * its step is completed; what the interrupted coder left is kept in `half`; the step not completed is sent with two new
- * tries. Returns the refusal of a file that cannot be written, else null.
+ * tries, of agents sent together only those that had not returned. Past the final test run it is repeated first when the
+ * code changed since; not before the fix, which runs the tests itself. Returns the refusal of a file that cannot be written, else null.
  */
 function resume(ctx: Ctx, work: string, record: string): Result | null {
   const { root, dir, state, fs, git } = ctx;
   const cannot = (path: string): Result => refuse(`simple.sh: cannot write ${path}`);
   state.phaseDir = work.slice(0, -"/work".length);
   // An earlier run of this session left its reports and deviations there.
-  if (workOf(dir, fs.readText) !== work) fs.remove(dir);
-  const own = [state.mockup, state.phases, state.understanding, testOf(ctx.text)];
-  writeChanged(ctx, [...new Set([...(state.changed ?? []), ...state.handed.filter((path) => !inWork(ctx, path) && !own.includes(path))])]);
+  const foreign = workOf(dir, fs.readText) !== work;
+  if (foreign) fs.remove(dir);
+  state.store ??= `.temp/viber/${buildName(ctx)}`;
   // Left by a run that ended: later changes are the user's.
   const told = state.interrupted !== undefined && state.half !== undefined && (state.settled === true || awaitedIds(state).length === 0);
+  // Before the commits' paths join changed.md, where they would pass for the writers'.
+  if (!told) keepWritten(ctx);
+  const own = [state.mockup, state.phases, state.understanding, testOf(ctx.text)];
+  writeChanged(ctx, [...new Set([...(state.changed ?? []), ...state.handed.filter((path) => !inWork(ctx, path) && !own.includes(path))])]);
   // The commit of a completed step was awaited: nothing was sent since, and once it is made all that differs from HEAD is the user's.
   const between = state.commit !== undefined && state.settled !== true;
   const committed = between && git.head(root) !== state.head;
@@ -1175,30 +1309,37 @@ function resume(ctx: Ctx, work: string, record: string): Result | null {
   } else if (isCoderStep(state) && state.open !== "") takeCoder(ctx, state.open, "");
   const dirty = treeDirty(ctx);
   state.half = told ? (state.half ?? []).filter((path) => dirty.includes(path)) : between ? [] : halfDone(ctx);
-  state.before = committed ? dirty.filter((path) => !own.includes(path) && !(state.untaken ?? []).includes(path)) : state.before.filter((path) => dirty.includes(path));
+  state.before = committed ? dirty.filter((path) => ![...own, ...(state.untaken ?? []), ...closingFiles(state), ...state.kept].includes(path)) : state.before.filter((path) => dirty.includes(path));
   const changed = [...new Set([...(state.changed ?? []), ...state.half])];
   state.changed = changed;
+  if (state.mark !== undefined) state.mark = { record: 0, changed: changed.length };
+  if (state.checks !== undefined) state.checks.record = 0;
+  if (state.outcome !== undefined && !fs.exists(`${root}/${state.outcome}`)) delete state.outcome;
   state.open = "";
-  state.waiting = [];
+  for (const id of state.waiting) cutOff(state, id);
   state.tries = 0;
   delete state.justLost;
+  if (!isCoderStep(state) && codeChanged(ctx)) {
+    state.resume = state.step;
+    state.step = "tests";
+  }
   // Saved before the record of the earlier session goes: only that held what a coder with no return wrote.
   if (!saveState(ctx)) return cannot(`${root}/${work}/state.json`);
   fs.remove(dir);
-  if (state.step === "review") fs.remove(ctx.review);
+  const review = state.reviewText ?? (findingsOf(state).length > 0 ? findingsOf(state).map(({ text }) => `${text}\n`).join("") : null);
+  if (state.review === null || (review === null && foreign)) fs.remove(ctx.review);
+  else if (review !== null && !fs.writeText(ctx.review, review)) return cannot(ctx.review);
   if (!nameWork(dir, work, fs) || !fs.writeText(planCopyOf(dir), ctx.text)) return cannot(planCopyOf(dir));
   writeChanged(ctx, changed);
   if (!fs.writeText(beforeFile(ctx), state.before.map((path) => `${path}\n`).join(""))) return cannot(beforeFile(ctx));
   if (state.deviations !== undefined) fs.writeText(deviationsFile(ctx), state.deviations.map((line) => `${line}\n`).join(""));
+  restoreChecksReturn(ctx);
   if (state.record !== undefined) closeRecord(fs, root, state.record);
   if (!openRecord(fs, root, record)) return cannot(recordFile(root, record) ?? record);
   state.record = record;
   delete state.interrupted;
   delete state.settled;
-  if (isCoderStep(state) || state.step === "review") send(ctx);
-  else if (state.step === "extensions") extensions(ctx);
-  else if (state.step === "finalize") finalize(ctx);
-  else writers(ctx);
+  goOn(ctx);
   return null;
 }
 

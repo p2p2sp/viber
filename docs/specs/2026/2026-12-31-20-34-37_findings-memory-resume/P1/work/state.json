@@ -364,12 +364,12 @@
       "ended": "2026-12-31T21:47:23.436Z"
     },
     "13": {
-      "state": "review",
+      "state": "done",
       "attempt": 0,
       "round": 1,
       "lost": 0,
       "seq": 4,
-      "open": "T13.review.4",
+      "open": null,
       "after": [
         9,
         10,
@@ -393,7 +393,8 @@
         "- review | Critical by kind | Bug 2",
         "- review | sent | an earlier review found a Critical"
       ],
-      "started": "2026-12-31T21:47:23.703Z"
+      "started": "2026-12-31T21:47:23.703Z",
+      "ended": "2026-12-31T21:59:38.060Z"
     },
     "14": {
       "state": "todo",
@@ -478,7 +479,7 @@
         7
       ],
       "extra": [],
-      "sha": null,
+      "sha": "920e2d965b15b1720f208a752210665e71c2a508",
       "fix": null,
       "previous": null,
       "report": "review/T17-2.md",

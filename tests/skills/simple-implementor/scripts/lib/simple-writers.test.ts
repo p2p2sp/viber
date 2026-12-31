@@ -97,6 +97,59 @@ describe("runSimple writers", () => {
     assert.match(call("rules.6", "STOPPED").stdout, /^END\nThe run is interrupted and stays open\.\nThe step "memory" was not completed: its agent was lost twice in a row\.\nT1 - Only: done\n/);
   });
 
+  /** The calls of session s2 that take the run on. */
+  const session2 = ({ fs, git }: ReturnType<typeof run>) => (...args: string[]): string =>
+    runSimple([`${ROOT}/${OUTCOME.replace("outcome.md", "work/plan.md")}`, "s2", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [RULE] }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
+
+  for (const died of [false, true])
+    it(`one writer had returned, ${died ? "its session died" : "the run was interrupted"}: the resume sends the other alone, told what the interrupted one wrote, and the commit takes the files of both`, () => {
+      const each = run(bothRules);
+      const { fs, git, call, write, close } = each;
+      close("src/a.ts", ["src/a.ts"]);
+      git.changesText = "";
+      git.heads.set(RULE, RULE_TEXT.length);
+      write(RULE, `${RULE_TEXT}- r\n`);
+      call("rules.6", "UPDATED", RULE);
+      write("src/CLAUDE.md", "m");
+      // Edited by the user: no agent wrote it.
+      each.edit("lib/CLAUDE.md", "u");
+      if (!died) {
+        call("stop", "");
+        call("memory.5", "STOPPED");
+      }
+      const again = session2(each);
+      const out = again("start", "r2");
+      assert.deepEqual(out.match(/DISPATCH: .*/g), ["DISPATCH: viber:memory-writer | id: memory.7"]);
+      assert.match(out, /\nin_progress \| Update project memory\ncompleted \| Update project rules\n/);
+      assert.deepEqual(fs.readText(`${ROOT}/.temp/viber/s2/simple/memory-changes.md`)?.split("\n").filter((line) => line.startsWith("W\t")), ["W\tsrc/CLAUDE.md"]);
+      assert.match(again("memory.7", "NONE"), /id: finalize\.8\n/);
+      assert.equal(again("finalize.8", "DONE").trim().split("\n").at(-1)?.split(" ").slice(0, 2).join(" "), `src/CLAUDE.md ${RULE}`);
+    });
+
+  it("a memory file a coder changed goes back to its text before the writers when the resumed writer is stopped", () => {
+    const each = run();
+    const { fs, call, write, close } = each;
+    close("src/a.ts", ["src/a.ts", "src/CLAUDE.md"], "by the coder", false);
+    write("src/CLAUDE.md", "half");
+    call(/memory\.\d+/.exec(call("stop", "").stdout)?.[0] ?? "", "STOPPED");
+    const again = session2(each);
+    const id = /id: (memory\.\d+)\n/.exec(again("start", "r2"))?.[1] ?? "";
+    again(id, "STOPPED");
+    assert.equal(fs.readText(`${ROOT}/src/CLAUDE.md`), "by the coder");
+  });
+
+  it("the user's edit of a memory file a coder committed is not the writer's after a session that died: the resumed writer stopped, it stays", () => {
+    const each = run();
+    const { fs, git, edit, close } = each;
+    close("", ["src/CLAUDE.md"]);
+    edit("src/CLAUDE.md", "by the user");
+    const again = session2(each);
+    const id = /id: (memory\.\d+)\n/.exec(again("start", "r2"))?.[1] ?? "";
+    assert.match(again(id, "STOPPED"), /DISPATCH: viber:finalizer/);
+    assert.deepEqual(git.restores, []);
+    assert.doesNotMatch(fs.readText(`${ROOT}/.temp/viber/s2/simple/memory-changes.md`) ?? "", /^W\t/m);
+  });
+
   it("one loss each of two writers interrupts nothing, the second in a row of one does though the other returned between", () => {
     const { call, close } = run(bothRules);
     close("src/a.ts", ["src/a.ts"]);
@@ -546,6 +599,77 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     const run = sent();
     assert.equal(run.call("stop", ""), "STOP\nchecks.4\n");
     assert.match(run.call("checks.4", "STOPPED"), /^END\nThe run is interrupted and stays open\.\nThe user stopped the run\.\n/);
+  });
+
+  describe("on a resume in another session", () => {
+    const DIR2 = `${ROOT}/.temp/viber/s2/simple`;
+    const RULED = "ruled: no-foo | corrected | known: 0 | a\n";
+
+    const session2 = ({ fs, git }: ReturnType<typeof atReview>) => (...args: string[]): string =>
+      runSimple([at(OUTCOME.replace("outcome.md", "work/plan.md")), "s2", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
+
+    it("the check-writer is judged against the checks from before its interrupted try, though another run cleared that session's directory", () => {
+      const run = sent();
+      run.fs.writeText(at(FOO), "half");
+      run.call("stop", "");
+      run.call("checks.4", "STOPPED");
+      // As the start of another run in that session does.
+      run.fs.remove(DIR);
+      const again = session2(run);
+      assert.deepEqual(again("start", "r2").match(/DISPATCH: .*/g), ["DISPATCH: viber:check-writer | id: checks.5"]);
+      again("checks.5", "STOPPED");
+      assert.equal(run.fs.readText(at(FOO)), "violated");
+    });
+
+    it("the corrected check of the interrupted try is committed", () => {
+      const run = sent();
+      run.fs.writeText(at(FOO), "allows foo");
+      run.call("stop", "");
+      run.call("checks.4", "STOPPED");
+      const again = session2(run);
+      again("start", "r2");
+      run.fs.writeText(`${DIR2}/checks.md`, RULED);
+      assert.match(again("checks.5", "DONE"), /id: finalize\.6\n/);
+      assert.ok(again("finalize.6", "DONE").split(/\s/).includes(FOO));
+    });
+
+    it("interrupted in its correction it is handed the red log and its note, and a second red run undoes its work", () => {
+      const run = sent();
+      back(run, "checks.4", "violated a", RULED);
+      run.call("stop", "");
+      run.call("checks.5", "STOPPED");
+      const again = session2(run);
+      assert.ok(again("start", "r2").endsWith(`\nred: ${DIR2}/checks-red.log\n`));
+      assert.match(run.fs.readText(`${DIR2}/checks-red.log`) ?? "", /check no-foo fails/);
+      assert.equal(run.fs.readText(`${DIR2}/checks.md`), RULED);
+      assert.match(again("checks.6", "DONE"), /id: finalize\.7\n/);
+      assert.equal(run.fs.readText(at(FOO)), "violated");
+    });
+
+    /** Interrupted beside the memory writer once the check-writer had returned. */
+    function returned() {
+      const run = atReview();
+      run.git.changesText = "M\tlib/x.ts\n";
+      const out = run.call("review.3", "FOUND", "0 0");
+      run.git.changesText = "";
+      back({ ...run, out }, "checks.5", "allows foo", RULED);
+      run.call("stop", "");
+      run.call("memory.4", "STOPPED");
+      return { ...run, again: session2(run) };
+    }
+
+    it("returned beside the interrupted memory writer it is not sent again and is judged after that one", () => {
+      const run = returned();
+      assert.deepEqual(run.again("start", "r2").match(/DISPATCH: .*/g), ["DISPATCH: viber:memory-writer | id: memory.6"]);
+      assert.match(run.again("memory.6", "NONE"), /id: finalize\.7\n/);
+      assert.ok(outcome(run).includes("- checks | corrected | no-foo | old violations: 0 | a\n"));
+    });
+
+    it("returned, and the copy of the checks gone with .temp/, it is sent again", () => {
+      const run = returned();
+      run.fs.remove(`${ROOT}/.temp`);
+      assert.deepEqual(run.again("start", "r2").match(/DISPATCH: \S+/g), ["DISPATCH: viber:memory-writer", "DISPATCH: viber:check-writer"]);
+    });
   });
 
   it("a lost check-writer is sent again, after a red run with its log; a second loss in a row interrupts the run", () => {

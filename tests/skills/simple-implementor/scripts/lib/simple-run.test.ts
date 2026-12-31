@@ -2047,6 +2047,261 @@ describe("runSimple, a run resumed from its work directory", () => {
   });
 });
 
+describe("runSimple, a run resumed at a final step", () => {
+  const FINDING = "- important | src/a.ts:3 | off by one\n- nit | src/a.ts:9 | a name\n";
+  const YAML_PATH = `${ROOT}/.claude/viber.yml`;
+
+  /** A run of one stage over sessions s1, s2, ...: git commits what it is asked to, `made` its commits, the user's file mine.ts differs from the start. */
+  function final() {
+    const fs = fakeFs({ [PLAN]: "## 1. First\n", [`${ROOT}/mine.ts`]: "u" });
+    const git = fakeGit(["mine.ts"]);
+    const made: string[][] = [];
+    git.head = () => `sha${made.length}`;
+    git.changes = (_root, base) => made.slice(Number(base.slice("sha".length))).flatMap((paths) => paths.map((path) => `M\t${path}`)).join("\n");
+    const open = new Map<string, string>();
+    let session = 1;
+    const call = (...args: string[]): string => {
+      const plan = session === 1 ? PLAN : `${ROOT}/${WORK}/plan.md`;
+      const { stdout, stderr } = runSimple([plan, `s${session}`, ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
+      assert.equal(stderr, "");
+      for (const [, name, seq] of stdout.matchAll(/ \| id: (\S+)\.(\d+)$/gm)) open.set(name, `${name}.${seq}`);
+      return stdout;
+    };
+    const commit = (...paths: string[]): void => {
+      made.push(paths);
+      git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.includes(path));
+    };
+    /** Answers each commit asked for, made, and returns what follows the last. */
+    const commits = (out: string): string => {
+      for (let asked = /SKILL: viber:commit \| id: (\S+)\n(.*)\n/.exec(out); asked !== null; asked = /SKILL: viber:commit \| id: (\S+)\n(.*)\n/.exec(out)) {
+        commit(...asked[2].split(" "));
+        out = call(asked[1], "DONE");
+      }
+      return out;
+    };
+    const back = (name: string, word: string, ...files: string[]): string => commits(call(open.get(name) ?? "", word, ...files));
+    const write = (path: string, text: string): void => {
+      fs.writeText(`${ROOT}/${path}`, text);
+      if (!git.dirtyPaths.includes(path)) git.dirtyPaths.push(path);
+    };
+    /** An agent of the run writes the file: the hook records it. */
+    const record = (path: string, text: string): void => {
+      write(path, text);
+      const file = `${ROOT}/.temp/viber/records/r${session}`;
+      fs.writeText(file, `${fs.readText(file) ?? ""}${ROOT}/${path}\n`);
+    };
+    const interrupt = (): string => {
+      const [, ...ids] = call("stop", "").trim().split("\n");
+      return ids.map((id) => commits(call(id, "STOPPED"))).at(-1) ?? "";
+    };
+    /** The next session takes the run on. */
+    const start = (): string => {
+      session += 1;
+      return call("start", `r${session}`);
+    };
+    /** Runs up to the dispatch of `step`: the stage and, before `finalize`, the fix commit a file each. */
+    const upTo = (step: "tests" | "review" | "fix" | "memory" | "finalize"): string => {
+      call("start", "r1");
+      record("src/a.ts", "a");
+      let out = back("stage1", "DONE");
+      if (step === "tests") return out;
+      out = back("tests", "DONE");
+      if (step === "review") return out;
+      fs.writeText(`${ROOT}/.temp/viber/s1/code-review/review.md`, FINDING);
+      out = back("review", "FOUND", "2 1");
+      if (step === "fix") return out;
+      record("src/a.ts", "fixed");
+      out = back("fix", "DONE");
+      return step === "memory" ? out : back("memory", "NONE");
+    };
+    return { fs, git, made, call, commit, back, write, record, interrupt, start, upTo };
+  }
+
+  const sent = (out: string): string[] => [...out.matchAll(/^(?:DISPATCH|SKILL): .* \| id: (\S+)\.\d+$/gm)].map(([, name]) => name);
+  const half = (out: string): string[] => (/^half-done: (.*)$/m.exec(out)?.[1] ?? "").split(", ").filter((path) => path !== "").sort();
+
+  for (const step of ["tests", "review", "fix", "memory", "finalize"] as const)
+    for (const how of ["stopped", "left by a session that died"])
+      it(`${how} at ${step}: that step alone is sent, none before it`, () => {
+        const { upTo, interrupt, start } = final();
+        assert.deepEqual(sent(upTo(step)), [step]);
+        if (how === "stopped") interrupt();
+        assert.deepEqual(sent(start()), [step]);
+      });
+
+  for (const step of ["tests", "fix"] as const) {
+    it(`an interrupted repair of ${step} goes on from its files, which no commit holds until its coder returns DONE`, () => {
+      const { upTo, made, record, write, interrupt, start, back, git } = final();
+      upTo(step);
+      record("src/a.ts", "half");
+      record("src/new.ts", "half");
+      const before = made.length;
+      interrupt();
+      write("src/a.ts", "half, corrected by the user");
+      const out = start();
+      assert.deepEqual([sent(out), half(out)], [[step], ["src/a.ts", "src/new.ts"]]);
+      assert.equal(made.length, before);
+      back(step, "DONE");
+      assert.deepEqual(made[before].filter((path) => path.startsWith("src/")).sort(), ["src/a.ts", "src/new.ts"]);
+      assert.deepEqual(git.dirtyPaths, ["mine.ts"]);
+    });
+
+    it(`an interrupted repair of ${step} is given up only after two more failed attempts`, () => {
+      const { upTo, back, interrupt, start } = final();
+      upTo(step);
+      back(step, "BLOCKED");
+      interrupt();
+      start();
+      assert.deepEqual(sent(back(step, "BLOCKED")), [step]);
+      assert.deepEqual(sent(back(step, "BLOCKED")), [step === "tests" ? "review" : "memory"]);
+    });
+  }
+
+  it("the resumed fix is handed the findings of the review, whatever another run left in the session", () => {
+    const { fs, upTo, interrupt, start } = final();
+    upTo("fix");
+    interrupt();
+    const file = `${ROOT}/.temp/viber/s2/code-review/review.md`;
+    fs.writeText(file, "- important | src/z.ts:1 | of another run\n");
+    assert.ok(start().includes(`\nfindings: ${file}\n`));
+    assert.equal(fs.readText(file), FINDING);
+  });
+
+  it("a file the commit before left out and the interrupted repair then changed is handed to no commit before its DONE", () => {
+    const { git, made, call, record, start, back } = final();
+    call("start", "r1");
+    record("src/a.ts", "a");
+    // git did not take src/a.ts.
+    const asked = /id: (commit\.\d+)\n/.exec(call("stage1.1", "DONE"))?.[1] ?? "";
+    made.push([]);
+    assert.deepEqual(sent(call(asked, "DONE")), ["tests"]);
+    record("src/a.ts", "half");
+    call("stop", "");
+    assert.match(call("tests.3", "STOPPED"), /^END\n/);
+    assert.deepEqual(half(start()), ["src/a.ts"]);
+    back("tests", "DONE");
+    assert.ok(made.at(-1)?.includes("src/a.ts"));
+    assert.deepEqual(git.dirtyPaths, ["mine.ts"]);
+  });
+
+  type Final = ReturnType<typeof final>;
+  for (const [name, change] of [
+    ["a commit", ({ write, commit }) => (write("src/b.ts", "b"), commit("src/b.ts"))],
+    ["an uncommitted edit", ({ write }) => write("src/a.ts", "edited")],
+    ["a further edit of a file that differed then", ({ write }) => write("mine.ts", "u2")],
+  ] as Array<[string, (run: Final) => void]>)
+    for (const step of ["review", "memory", "finalize"] as const)
+      it(`${name} after the last test run, interrupted at ${step}: the final test run is sent once, then that step`, () => {
+        const run = final();
+        run.upTo(step);
+        run.interrupt();
+        change(run);
+        assert.deepEqual(sent(run.start()), ["tests"]);
+        assert.deepEqual(sent(run.back("tests", "DONE")), [step]);
+        run.interrupt();
+        assert.deepEqual(sent(run.start()), [step]);
+      });
+
+  for (const [name, change] of [
+    ["the commit of a file as it stood", ({ commit }) => commit("mine.ts")],
+    ["a memory file", ({ write }) => write("src/CLAUDE.md", "m")],
+    ["a project rule", ({ write }) => write(".claude/rules/viber/src.md", "r")],
+    ["a check", ({ write }) => write(".claude/checks/defs/no-foo.mts", "c")],
+    ["a file of the run", ({ write }) => (write(OUTCOME, "o"), write(PHASES, "p"))],
+  ] as Array<[string, (run: Final) => void]>)
+    it(`${name} changed after the last test run: no test run is sent`, () => {
+      const run = final();
+      run.upTo("finalize");
+      run.interrupt();
+      change(run);
+      assert.deepEqual(sent(run.start()), ["finalize"]);
+    });
+
+  it("a fix that did not finish left untested code: the final test run is sent once more", () => {
+    const { upTo, record, back, interrupt, start } = final();
+    upTo("fix");
+    record("src/a.ts", "broken");
+    back("fix", "BLOCKED");
+    assert.deepEqual(sent(back("fix", "BLOCKED")), ["memory"]);
+    interrupt();
+    assert.deepEqual(sent(start()), ["tests"]);
+  });
+
+  it("a final test run the user stopped is not sent again", () => {
+    const { upTo, back, interrupt, start, write } = final();
+    upTo("tests");
+    back("tests", "STOPPED");
+    interrupt();
+    write("src/a.ts", "edited");
+    assert.deepEqual(sent(start()), ["review"]);
+  });
+
+  it("the repeated final test run, interrupted too, commits its repair and none of the files of the writers", () => {
+    const { upTo, record, write, back, interrupt, start, made } = final();
+    upTo("memory");
+    record("src/CLAUDE.md", "m");
+    interrupt();
+    write("src/b.ts", "edited");
+    assert.deepEqual(half(start()), []);
+    record("src/a.ts", "repaired");
+    interrupt();
+    const again = start();
+    assert.deepEqual([sent(again), half(again)], [["tests"], ["src/a.ts"]]);
+    const out = back("tests", "DONE");
+    assert.deepEqual(sent(out), ["memory"]);
+    assert.deepEqual(made.at(-1)?.filter((path) => path.startsWith("src/")), ["src/a.ts"]);
+    back("memory", "UPDATED", "src/CLAUDE.md");
+    back("finalize", "DONE");
+    assert.ok(made.at(-1)?.includes("src/CLAUDE.md"));
+  });
+
+  it("a session that died while the repeated final test run was committed: the run goes on at the interrupted step and its files stay its own", () => {
+    const { upTo, record, write, back, call, commit, interrupt, start, made } = final();
+    upTo("memory");
+    record("src/CLAUDE.md", "m");
+    interrupt();
+    write("src/b.ts", "edited");
+    const id = /id: (tests\.\d+)\n/.exec(start())?.[1] ?? "";
+    record("src/a.ts", "repaired");
+    const asked = call(id, "DONE").trim().split("\n").at(-1) ?? "";
+    commit(...asked.split(" "));
+    assert.deepEqual(sent(start()), ["memory"]);
+    back("memory", "NONE");
+    back("finalize", "DONE");
+    assert.ok(made.at(-1)?.includes("src/CLAUDE.md"));
+  });
+
+  it("a repeated final test run that did not finish stands in the outcome written before the interruption", () => {
+    const { fs, upTo, write, back, interrupt, start } = final();
+    upTo("finalize");
+    interrupt();
+    write("src/a.ts", "edited");
+    start();
+    fs.writeText(`${ROOT}/.temp/viber/s2/simple/blocked/tests.md`, "b.test.ts fails\n");
+    back("tests", "BLOCKED");
+    assert.deepEqual(sent(back("tests", "BLOCKED")), ["finalize"]);
+    const outcome = fs.readText(`${ROOT}/${OUTCOME}`) ?? "";
+    assert.match(outcome, /\n- tests \| The final test run did not finish after a second try\.\n\s+b\.test\.ts fails\n/);
+    assert.match(outcome, /\n- code review \| fixed, not reviewed again:\n/);
+  });
+
+  it("the start lists the steps completed before the interruption as completed, a repeated final test run in progress", () => {
+    const list = (step: "review" | "finalize", edited: boolean): string[] => {
+      const { fs, upTo, interrupt, write, start } = final();
+      fs.writeText(YAML_PATH, "build:\n  rules: false\n");
+      upTo(step);
+      interrupt();
+      if (edited) write("src/a.ts", "edited");
+      return start().split("\n\n")[0].split("\n").slice(1).map((line) => line.split(" | ")[0]);
+    };
+    const [done, now, todo] = ["completed", "in_progress", "pending"];
+    // The stage, the final test run, the review, the fix, the memory writer, the finalizer.
+    assert.deepEqual(list("review", false), [done, done, now, todo, todo, todo]);
+    assert.deepEqual(list("finalize", false), [done, done, done, done, done, now]);
+    assert.deepEqual(list("finalize", true), [done, now, done, done, done, todo]);
+  });
+});
+
 describe("mockupOf", () => {
   it("takes off a bullet and one pair of backticks, quotes or angle brackets", () => {
     for (const line of ["Mockup: a/m.html", "- Mockup: a/m.html", "* Mockup: a/m.html", "Mockup: `a/m.html`", 'Mockup: "a/m.html"', "Mockup: 'a/m.html'", "Mockup: <a/m.html>", "- Mockup: `a\\m.html`"]) {

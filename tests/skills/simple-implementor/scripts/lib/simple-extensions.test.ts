@@ -116,6 +116,22 @@ describe("runSimple extensions", () => {
     assert.ok(fs.exists(`${ROOT}/${OUTCOME.replace("outcome.md", "work/state.json")}`));
   });
 
+  it("one extension of a step had returned when the run was interrupted: the resume sends the other alone, then the later step", () => {
+    const { fs, git, call, write, close } = run("build:\n  extensions:\n    a-one:\n    a-two:\n    last!:\n", { ...agent("a-one"), ...agent("a-two"), ...agent("last") });
+    close();
+    call("ext.a-one.4", "NONE");
+    call("stop", "");
+    call("ext.a-two.5", "STOPPED");
+    const again = (...args: string[]) => runSimple([`${ROOT}/${OUTCOME.replace("outcome.md", "work/plan.md")}`, "s2", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: () => new Date(2026, 10, 28, 15, 4, 5) }).stdout;
+    const out = again("start", "r2");
+    assert.deepEqual(out.match(/DISPATCH: .*/g), ["DISPATCH: a-two | id: ext.a-two.6"]);
+    assert.equal(fs.readText(`${ROOT}/.temp/viber/s2/simple/ext-changes.md`), "");
+    write("docs/two.md");
+    assert.match(again("ext.a-two.6", "WRITTEN", "docs/two.md"), /^DISPATCH: last \| id: ext\.last\.7\n/);
+    assert.match(again("ext.last.7", "NONE"), /id: finalize\.8\n/);
+    assert.match(again("finalize.8", "DONE"), /\ndocs\/two\.md /);
+  });
+
   it("a lost extension is sent again alone; a second loss in a row stops the other and interrupts the run", () => {
     const { call, close } = run("build:\n  extensions:\n    a-one:\n    a-two:\n", { ...agent("a-one"), ...agent("a-two") });
     close();

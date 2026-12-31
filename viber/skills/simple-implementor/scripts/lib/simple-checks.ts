@@ -11,18 +11,38 @@ import { recordedPaths, recordLength } from "../../../../scripts/lib/session-rec
 import { checksOn, configPath } from "../../../full-implementor/scripts/lib/build-config.ts";
 import { fixText } from "../../../full-implementor/scripts/lib/build-findings.ts";
 import { pathsOf } from "./simple-commit.ts";
-import { findingsOf, type Ctx } from "./simple-state.ts";
+import { findingsOf, storeOf, type Ctx } from "./simple-state.ts";
 
 /** The head of the notes on checks among `state.notes`: END words those the user needs as sentences, the outcome takes them as they are. */
 export const CHECKS_NOTE = "- checks | ";
 export const CHECKS_STOP = `${CHECKS_NOTE}stopped by the user`;
 
 /** The copy of the checks and, beside it, of their rule files as they were before the check-writer. */
-const checksCopy = (ctx: Ctx): string => `${ctx.dir}/checks-before`;
+const checksCopy = (ctx: Ctx): string => `${storeOf(ctx)}/checks-before`;
 /** The log of its red run. */
 const checksLog = (ctx: Ctx): string => `${ctx.dir}/checks-red.log`;
 /** The check-writer's note: its rulings, the classes it names and what it did about those that recur. */
 const checksNote = (ctx: Ctx): string => `${ctx.dir}/checks.md`;
+
+/** Whether the copy made before the check-writer is still there: .temp/ is on one computer alone. */
+export const hasChecksCopy = (ctx: Ctx): boolean => ctx.fs.exists(checksCopy(ctx));
+
+function copyText({ fs }: Ctx, from: string, to: string): void {
+  const text = fs.readText(from);
+  if (text !== null) fs.writeText(to, text);
+}
+
+/** Keeps the check-writer's note, and the log of a red run, beside the copy of the checks: they are read after its return, by another session too. */
+export function keepChecksReturn(ctx: Ctx): void {
+  copyText(ctx, checksNote(ctx), `${storeOf(ctx)}/checks.md`);
+  copyText(ctx, checksLog(ctx), `${storeOf(ctx)}/checks-red.log`);
+}
+
+/** Puts what `keepChecksReturn` kept into the directory of the session that resumes the run. */
+export function restoreChecksReturn(ctx: Ctx): void {
+  copyText(ctx, `${storeOf(ctx)}/checks.md`, checksNote(ctx));
+  copyText(ctx, `${storeOf(ctx)}/checks-red.log`, checksLog(ctx));
+}
 
 /** True when the check-writer has work in this run: a report of an outdated check or a finding of the review, the runner installed and `build.checks` on. */
 export const settlesChecks = (ctx: Ctx): boolean => ((ctx.state.outdated ?? []).length > 0 || findingsOf(ctx.state).length > 0) && ctx.fs.exists(`${ctx.root}/${RUNNER}`) && checksOn(ctx.fs.readText(configPath(ctx.root)));
@@ -30,14 +50,16 @@ export const settlesChecks = (ctx: Ctx): boolean => ((ctx.state.outdated ?? []).
 /** The reports whose check existed before the check-writer: an id naming no check, or the runner, is nobody's to settle. Read from the copy, which its removals leave whole. */
 const reportsToSettle = (ctx: Ctx): Outdated[] => (ctx.state.outdated ?? []).filter(({ check }) => ctx.fs.exists(keptCheckFile(checksCopy(ctx), check)));
 
-/** Copies the checks and sends the check-writer with the reports of outdated checks and the findings of the review; false with no report it may rule on and no finding. `build`: the run as the register names it; `changes`: gives the change list of the run. */
+/** Copies the checks, unless a resumed run still has the copy from before its interrupted check-writer, and sends the check-writer with the reports of outdated checks and the findings of the review; false with no report it may rule on and no finding. `build`: the run as the register names it; `changes`: gives the change list of the run. */
 export function startChecks(ctx: Ctx, build: string, changes: () => string[]): boolean {
   const { state, runner, root } = ctx;
   if (!settlesChecks(ctx)) return false;
-  runner.save(root, checksCopy(ctx));
+  // Resumed: the tree may hold the interrupted try, so the copy, the only state before it, stays as it is.
+  const resumed = state.checks !== undefined && hasChecksCopy(ctx);
+  if (!resumed) runner.save(root, checksCopy(ctx));
   const findings = findingsOf(state);
   if (reportsToSettle(ctx).length === 0 && findings.length === 0) return false;
-  state.checks = { red: false, files: [], record: state.record === undefined ? 0 : recordLength(ctx.fs, root, state.record) };
+  if (!resumed) state.checks = { red: false, files: [], record: state.record === undefined ? 0 : recordLength(ctx.fs, root, state.record) };
   ctx.fs.writeText(`${ctx.dir}/checks-changes.md`, changes().map((line) => `${line}\n`).join(""));
   if (findings.length > 0) ctx.fs.writeText(`${ctx.dir}/checks-findings.md`, fixText(findings.map(({ text }) => text)));
   const brief = [
@@ -92,6 +114,7 @@ export function checksBack(ctx: Ctx, build: string, word: string, value: string)
   state.notes.push(...judged.notes);
   if (judged.kind === "stopped") state.stops = [...(state.stops ?? []), CHECKS_STOP];
   if (judged.kind !== "red") return judged.files;
+  keepChecksReturn(ctx);
   sendCheckWriter(ctx);
   return null;
 }

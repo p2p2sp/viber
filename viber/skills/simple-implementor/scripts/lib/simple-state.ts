@@ -21,11 +21,11 @@ interface ChecksStep {
   red: boolean;
   /** Written by earlier versions only (the checks red before its work): no longer read or written, kept for a state saved then. */
   failing?: string[];
-  /** Its return that came while another writer was at work, judged after the last of them. Absent: none waits, or a state saved by an earlier version. */
+  /** Its return that came while another writer was at work, judged after the last of them, a resume between included. Absent: none waits, or a state saved by an earlier version. */
   back?: { word: string; files: string };
   /** The files under .claude/checks/ and the rule files of checks its returns named. */
   files: string[];
-  /** The entries of the session record when it was first sent: a later one can be its own. */
+  /** The entries of the session record when it was first sent: a later one can be its own. 0 after a resume, whose record begins anew. */
   record: number;
   /** The checks that were there, changed by the writer with no ruling to do so and put back, repo-relative, their rule files left out: over the red round too, none counts as catching a class that recurs. */
   reverted?: string[];
@@ -59,13 +59,19 @@ export interface State {
   fixed: boolean;
   /** The ids of the memory and rules writers awaited, of the check-writer beside them, or of the extensions of the step in flight, in any order. */
   waiting: string[];
+  /** The agents of `waiting` an interruption broke off, as their ids without the number: a resume sends these alone. Absent: none, or a state saved by an earlier version. */
+  cut?: string[];
+  /** The step a resumed run goes on at after the final test run it repeats, itself at `tests` meanwhile. Absent: no test run is repeated, or a state saved by an earlier version. */
+  resume?: Step;
+  /** The code the last final test run or fix that returned `DONE` left: HEAD then and a hash of each file that differed from it, empty for a deleted one. Absent: none did, the last test run did not finish, or a state saved by an earlier version, which tells no change. */
+  testedOn?: { head: string; dirty: Record<string, string> };
   /** The index of the `build.extensions` step in flight, the step count once all ran. */
   ext: number;
   /** The paths the extensions reported with `WRITTEN`, none of `before`: the commit after the finalizer takes those that differ from HEAD. */
   written: string[];
   /**
    * The memory files and files under .claude/rules/viber/ that differed from HEAD on entering `writers`, none of `before`: a coder
-   * of this run changed them and no commit took them. Each is snapshotted at <dir>/kept/<path> on that entry; a writer is measured and restored against it.
+   * of this run changed them and no commit took them. Each is snapshotted at <store>/kept/<path> on that entry; a writer is measured and restored against it.
    */
   kept: string[];
   /** The paths of `kept` absent from disk on entering `writers`: no snapshot, restored by removal. */
@@ -73,10 +79,10 @@ export interface State {
   /**
    * The entries of the session record and the lines of changed.md on entering `writers`: a writer's file is one a later entry or
    * line names, so an earlier write of the path by a coder never makes a parallel edit of it the writer's. Absent before `writers`
-   * and in a state saved by an earlier version: every entry counts.
+   * and in a state saved by an earlier version: every entry counts. Moved on by an interruption and a resume, `updated` then holding what came before.
    */
   mark?: { record: number; changed: number };
-  /** The paths the memory and rules writers named in `FILES:` of an `UPDATED`. Absent before the first one. */
+  /** The paths the memory and rules writers named in `FILES:` of an `UPDATED`, and the files of their kinds the record held at an interruption. Absent before the first one. */
   updated?: string[];
   /** The change list handed to the writers, `<status>\t<path>` lines, set on entering `writers`: empty when no writer was sent. */
   listed: string[];
@@ -112,6 +118,8 @@ export interface State {
   settled?: true;
   /** The paths of the last commit of a coder step that still differed from HEAD on its return: the next commit takes them, or that of an interruption. Absent: no such commit returned, or a state saved by an earlier version. */
   untaken?: string[];
+  /** The hash of each path of `untaken` on that return: one a repair of the final test run or the findings changed since is half-done work, handed to no commit of an interruption. Absent: as `untaken`. */
+  untakenAs?: Record<string, string>;
   /** The files an interrupted coder of the step in flight left differing from HEAD, taken when the run is interrupted and on its resume: each coder of that step is told them, its commit takes them. Dropped once the step is closed. Absent: none, or a state saved by an earlier version. */
   half?: string[];
   /** The lines of changed.md, for a resume that finds nothing under .temp/. Absent in a state saved by an earlier version: `handed` stands in. */
@@ -124,6 +132,8 @@ export interface State {
   testsFailed?: string[];
   /** The lines of a fix of the findings that did not finish, as `testsFailed`. */
   fixFailed?: string[];
+  /** The text of the review's file, which a resume writes into its own session. Absent: the review left none, or a state saved by an earlier version. */
+  reviewText?: string;
   /** The outcome's `- code review | ...` lines, the findings indented under each. Absent: none, or a state saved by an earlier version. */
   reviewed?: string[];
   /** The `important` findings left unfixed, for the supplementary phase. Absent: none, or a state saved by an earlier version. */
@@ -146,6 +156,8 @@ export interface State {
   tidy?: Tidy;
   /** The lines under END. */
   end: string[];
+  /** The repo-relative directory under .temp/viber/ keyed by the run, not the session: the copies the writers are judged against, which another session resumes with. Absent in a state saved by an earlier version: they lie in <dir>. */
+  store?: string;
   /** The time of `start`, ISO 8601. */
   started?: string;
   /** The times of the stages, by their index: `started` when its first coder was sent, `ended` once the stage was closed, its second try and its commit included, both ISO 8601. Absent: a state saved by an earlier version. */
@@ -199,6 +211,9 @@ export function stateFileOf(root: string, dir: string, readText: Fs["readText"])
 
 /** True once every step is over and the closing commit is asked for or made: the work directory goes. An interrupted run never gets there. */
 export const isClosing = (state: State): boolean => state.step === "commit" || state.step === "end";
+
+/** The absolute directory of what must outlive the session's own: see `store`. */
+export const storeOf = ({ root, dir, state }: Pick<Ctx, "root" | "dir" | "state">): string => (state.store === undefined ? dir : `${root}/${state.store}`);
 
 /** The context one call works in. */
 export interface Ctx {

@@ -25,14 +25,19 @@ export function listOf(state: State, stages: Stage[], rules: boolean, checks: bo
   // The fix is completed with no step of its own once the review asks for none.
   const reviewed = state.review !== null;
   // `tested` holds only a test run that returned DONE: a stopped or failed one is over too once the run left its step.
-  const testsOver = state.tested || (state.step !== "tests" && ((state.stops ?? []).includes(TESTS_STOP) || state.testsFailed !== undefined));
+  const testsOver = state.step !== "tests" && (state.tested || (state.stops ?? []).includes(TESTS_STOP) || state.testsFailed !== undefined);
   out.push(line(testsOver, state.step === "tests", FINAL_TEST_RUN), line(reviewed, state.step === "review", CODE_REVIEW), line(reviewed && state.step !== "fix", state.step === "fix", FIX));
-  const closing = state.step === "finalize" || state.step === "commit";
-  const settled = state.step === "extensions" || closing;
+  // While a resume repeats the final test run, the steps before the interrupted one stay completed.
+  const at = state.step === "tests" ? (state.resume ?? "tests") : state.step;
+  const closing = at === "finalize" || at === "commit";
+  const settled = at === "extensions" || closing;
   // A writer of the step in flight is done once no dispatch of its own is awaited, one never sent too.
   const writer = (prefix: string, subject: string): string => {
     const now = state.step === "writers" && state.waiting.some((id) => id.startsWith(prefix));
-    return line((state.step === "writers" && !now) || state.step === "checks" || settled, now, subject);
+    const cut = (state.cut ?? []).some((name) => `${name}.` === prefix);
+    // Interrupted before the step was entered, none of them was sent.
+    const sent = state.step === "writers" || state.mark !== undefined;
+    return line((at === "writers" && sent && !now && !cut) || at === "checks" || settled, now, subject);
   };
   out.push(writer("memory.", MEMORY));
   if (rules) out.push(writer("rules.", RULES));
@@ -41,6 +46,6 @@ export function listOf(state: State, stages: Stage[], rules: boolean, checks: bo
   if (checks) out.push(line(settled, checking, CHECKS));
   if (extensions) out.push(line(closing, state.step === "extensions", EXTENSIONS));
   // Never completed: END, which follows the commit, prints no entry.
-  out.push(line(false, closing, FINALIZE));
+  out.push(line(false, closing && at === state.step, FINALIZE));
   return out;
 }

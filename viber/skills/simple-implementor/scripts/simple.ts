@@ -95,7 +95,29 @@
  *                           commit left out; its commit takes them as they
  *                           stand. `before` drops what no longer differs from
  *                           HEAD; resumed from a commit nothing was sent after,
- *                           it is what differs from HEAD now. <dir> is made anew:
+ *                           it is what differs from HEAD now, bar the run's
+ *                           own files. Past the stages it goes on at the
+ *                           interrupted step: of the writers or extensions
+ *                           sent together only those that had not returned
+ *                           (`cut`) are sent, a memory or rules writer with
+ *                           what it wrote as `W` lines, a check-writer judged
+ *                           against the copy of the checks from before its
+ *                           interrupted try and, interrupted in its
+ *                           correction, handed `red:` again; the review file
+ *                           is written anew from the state. When the code
+ *                           differs from what the last final test run or fix
+ *                           that returned DONE left (`testedOn`: HEAD and a
+ *                           hash of each file that differed from it), the
+ *                           final test run is sent once first and the run
+ *                           then goes on at that step, kept in `resume`
+ *                           meanwhile. No such difference: the run's own
+ *                           files, a memory file, a rule under
+ *                           .claude/rules/viber/, a check, a commit of a file
+ *                           as it stood. An extension's file is one. The
+ *                           commit of that test run takes none of the files
+ *                           of the steps after the review. An interrupted
+ *                           final test run or fix is sent at once: it runs
+ *                           the tests itself. <dir> is made anew:
  *                           changed.md and deviations.md from the state,
  *                           work.md, before.md and plan.md, the copy the calls
  *                           read once the closing commit removed <work>. The
@@ -240,8 +262,10 @@
  *                      paths of the commit awaited and HEAD when it was sent,
  *                      every path a commit block named, the commits' lines,
  *                      the END lines, the optional `interrupted`, `settled`
- *                      and `untaken` (see interrupted), `half`, `changed` and
- *                      `deviations` (see resume),
+ *                      and `untaken`, `untakenAs` (see interrupted), `half`,
+ *                      `changed`, `deviations`, `cut`, `resume`, `testedOn`
+ *                      and `reviewText` (see resume), `store` (the path of
+ *                      <store>),
  *                      the optional `testsFailed` and `fixFailed` (the lines
  *                      of a final test run and of a fix that did not finish),
  *                      `reviewed` (the outcome's lines of the review) and
@@ -259,7 +283,11 @@
  *            <root>/<change>/prototype.html : the mockup of the change (see
  *                      mockup), written on `start`.
  *            <dir>/stages/stage<n>.md : the cut of a stage (see cut).
- *            <dir>/kept/<path> : the content of each `kept` path present on
+ *            <store> is <root>/.temp/viber/<change name>-<P dir>/, keyed by the run,
+ *                      so a resume in another session finds it; removed at
+ *                      END. <dir> itself for a state an earlier version
+ *                      saved.
+ *            <store>/kept/<path> : the content of each `kept` path present on
  *                      entering the writers step, written on that entry.
  *            <dir>/memory-changes.md, <dir>/rules-changes.md : each writer's
  *                      own change list, rewritten on each of its dispatches
@@ -305,7 +333,8 @@
  *            <root>/<outcome> : <outcome> is <change>/<P dir>/outcome.md
  *                      (see phase); written
  *                      once, before the first extension
- *                      sent, else on entering the finalize step:
+ *                      sent, else on entering the finalize step, and anew
+ *                      after a final test run repeated on a resume:
  *                      `# Outcome: <change name>/<P dir>`, `Issue: <#n or link>`
  *                      when the plan has an `Issue:` line, `Phases:
  *                      <change>/phases.md` (repo-relative) when the change
@@ -329,13 +358,15 @@
  *                      for the finalizer on entering the finalize step.
  *            <dir>/checks-brief.md, <dir>/checks-changes.md,
  *                      <dir>/checks-findings.md : the inputs of the
- *                      check-writer, <dir>/checks-before/ and
- *                      <dir>/checks-before-rules/ the copies of
+ *                      check-writer, <store>/checks-before/ and
+ *                      <store>/checks-before-rules/ the copies of
  *                      .claude/checks/ and of the rule files of checks made
  *                      before it, <dir>/checks-red.log the
  *                      output of its red run with the mismatches of its
  *                      pairs, <dir>/checks.md, not written by the
- *                      script, its note (see settle, register, recur).
+ *                      script, its note (see settle, register, recur); the
+ *                      note and the log are copied to <store> on a return
+ *                      judged later or red, for a resume.
  *            <dir>/ext-changes.md : the extensions' change list, rewritten
  *                      before each extension step by the rule of the writers'
  *                      lists, read then: what the writers and the steps
@@ -734,7 +765,9 @@
  *                       takes what the commits of the completed steps did not:
  *                       `untaken`, the paths of the last one that still differed
  *                       from HEAD on its return, whole when the interrupted
- *                       coder changed one too. A run an earlier version was
+ *                       coder of a stage changed one too; one that a final
+ *                       test run or a fix changed since (`untakenAs`, their
+ *                       hashes) is half-done work and left out. A run an earlier version was
  *                       closing with a stage that did not finish (`failed`)
  *                       still closes, its phase unmarked, on `The build did not
  *                       finish. To go on from its outcome, run:` and
