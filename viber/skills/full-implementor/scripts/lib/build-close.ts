@@ -18,7 +18,7 @@ import { isCheckRule, VIBER_DIR } from "../../../../scripts/lib/rule-globs.ts";
 import { firstUnbuilt, headingsOf, phaseDirOf, phasesFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { isReportedOnly, problemLine, supplementaryPhase, withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { applyTidy, planTidy, tidyLines, tidyPaths, type Tidy } from "../../../../scripts/lib/spec-years.ts";
-import { configPath, extensionSteps, nextExtensions, qaOn, rulesOn, specificationsOf } from "./build-config.ts";
+import { configPath, extensionSteps, gatesLine, nextExtensions, qaOn, rulesOn, specificationsOf } from "./build-config.ts";
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
@@ -567,7 +567,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       ctx.fs.writeText(`${work}/${COMMANDS}`, commandsOf(ctx));
       // The changed paths name the packages the tester builds: never the whole repository. Written afresh on every entry, so a repair round's files are in it.
       changes(ctx);
-      send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`, `commands: ${work}/${COMMANDS}`, `changes: ${work}/changes.md`]);
+      send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`, `commands: ${work}/${COMMANDS}`, `changes: ${work}/changes.md`, ...gatesLine(ctx.root, ctx.fs.readText(configPath(ctx.root)))]);
     },
     back(ctx, word) {
       const close = ctx.state.close;

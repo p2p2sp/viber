@@ -138,6 +138,14 @@ describe("runDirect", () => {
     /** The END line on the review, once the build is done. */
     const ended = (call: ReturnType<typeof run>["call"], ...args: string[]) => call("done", "", ...args).stdout.split("\n")[2];
 
+    it("with a gate listed in viber.yml the final dispatch names that file on a gates: line", () => {
+      const each = run("build:\n  gates:\n    - npx knip\n");
+      each.call("start", "rec");
+      each.git.dirtyPaths.push("src/a.ts");
+      assert.ok(each.call("review", "src/a.ts").stdout.split("\n").includes(`gates: ${ROOT}/.claude/viber.yml`));
+      assert.ok(!built("src/a.ts").call("review", "src/a.ts").stdout.includes("gates:"));
+    });
+
     it("asks for a review of what the agents wrote or reported, at the level low, the user's own and stray files left out", () => {
       const { fs, call } = built("src/a.ts", "src/new file.ts", "stray.ts");
       fs.writeText(RECORD, `${ROOT}/src/new file.ts\n`);

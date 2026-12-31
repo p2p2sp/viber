@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, it } from "node:test";
 import { REPO } from "../../../../temp-repo.ts";
-import { checksOn, extensionMap, extensionSteps, parallelOf, qaOn, rulesOn, specificationsOf, verificationKinds, VERIFICATION_RUNNER } from "../../../../../viber/skills/full-implementor/scripts/lib/build-config.ts";
+import { checksOn, extensionMap, extensionSteps, gatesLine, gatesOf, parallelOf, qaOn, rulesOn, specificationsOf, verificationKinds, VERIFICATION_RUNNER } from "../../../../../viber/skills/full-implementor/scripts/lib/build-config.ts";
 
 const SAMPLE = [
   "# viber config",
@@ -164,6 +164,32 @@ describe("verificationKinds", () => {
   it("the template of setup lists none, and the runner stands under .claude/verification/", () => {
     assert.deepEqual(verificationKinds(fs.readFileSync(`${REPO}/viber/skills/setup/templates/viber.yml`, "utf-8")), []);
     assert.equal(VERIFICATION_RUNNER, ".claude/verification/run.test.mts");
+  });
+});
+
+describe("gatesOf", () => {
+  const cases: Array<[string, string | null, string[]]> = [
+    ["a list, each command whole, colons and quotes included", "build:\n  gates:\n    - pnpm run typecheck\n    - 'pnpm run check:all'  # why\n    - npx knip --reporter compact\n  qa: true\n", ["pnpm run typecheck", "pnpm run check:all", "npx knip --reporter compact"]],
+    ["items at the indent of the key, a repeat once", "build:\n  gates:\n  - npx tsc\n  - npx tsc\n  - npx knip\n", ["npx tsc", "npx knip"]],
+    ["the list after `extensions:` and its entries", "build:\n  extensions:\n    - help-builder\n  gates:\n    - npx knip\n  verification:\n    - fuzz\n", ["npx knip"]],
+    ["an empty list: none", "build:\n  gates:\n  specifications: specs\n", []],
+    ["a value on the line of the key: none", "build:\n  gates: npx knip\n", []],
+    ["no key: none", "build:\n  extensions:\n    - npx knip\n", []],
+    ["a key outside build: is not read", "gates:\n  - npx knip\n", []],
+    ["no file: none", null, []],
+  ];
+  for (const [name, yaml, expected] of cases) {
+    it(name, () => assert.deepEqual(gatesOf(yaml), expected));
+  }
+
+  it("the template of setup lists none", () => {
+    assert.deepEqual(gatesOf(fs.readFileSync(`${REPO}/viber/skills/setup/templates/viber.yml`, "utf-8")), []);
+  });
+
+  it("the dispatch line names the config file, and only with a gate", () => {
+    assert.deepEqual(gatesLine("/r", "build:\n  gates:\n    - npx knip\n"), ["gates: /r/.claude/viber.yml"]);
+    assert.deepEqual(gatesLine("/r", "build:\n  gates:\n"), []);
+    assert.deepEqual(gatesLine("/r", null), []);
   });
 });
 

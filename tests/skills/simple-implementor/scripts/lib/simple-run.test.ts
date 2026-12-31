@@ -165,6 +165,17 @@ describe("runSimple, the pull request hint at the end", () => {
 describe("runSimple, what the final test run and the fix are handed", () => {
   const stageBlock = (out: string): string => out.slice(out.indexOf("DISPATCH"));
 
+  it("with a gate listed in viber.yml the tests and fix dispatches name that file on a gates: line after before:, a stage dispatch never", () => {
+    const { fs, call } = run();
+    fs.writeText(`${ROOT}/.claude/viber.yml`, "build:\n  gates:\n    - npx knip\n");
+    assert.ok(!/^gates:/m.test(call("start", "r1").stdout));
+    assert.ok(!/^gates:/m.test(call("stage1.1", "DONE").stdout));
+    const gates = new RegExp(`\\nbefore: [^\\n]*\\ngates: ${ROOT}/\\.claude/viber\\.yml\\nreport: `);
+    assert.match(stageBlock(call("stage2.2", "DONE").stdout), gates);
+    call("tests.3", "DONE");
+    assert.match(stageBlock(call("review.4", "FOUND", "5 2").stdout), gates);
+  });
+
   it("the tests and fix dispatches carry base: and before:, a stage dispatch carries neither; before.md lists the user's files a line each", () => {
     const { fs, call } = run();
     assert.ok(!/^(base|before):/m.test(call("start", "r1").stdout));

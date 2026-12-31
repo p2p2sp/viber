@@ -6,7 +6,8 @@
  * checks installed it also runs all of them, on the whole repository, whatever
  * `build.checks` says. Of the lint, typecheck and analysis commands it also runs
  * those the root `CLAUDE.md` names, runner or not: the lint on the files the build
- * changed, of the analysis only the errors in those files.
+ * changed, of the analysis only the errors in those files. Where `build.gates` of
+ * .claude/viber.yml lists commands, they are the typecheck and analysis runs instead.
  *
  * The wording of the final test run in the Simple flow's script: the goal it
  * hands its coder for that run, the END sentences after the run and after the

@@ -1426,6 +1426,17 @@ describe("final tester", () => {
     assert.deepEqual(ctx.out[0].lines, [`report: ${WORK}/review/tests.md`, `commands: ${WORK}/verify-commands.md`, `changes: ${WORK}/changes.md`]);
   });
 
+  it("with a gate listed in viber.yml the brief names that file on a gates: line, with none it has no such line", () => {
+    const ctx = fakeCtx({ step: "tests" });
+    ctx.fs.writeText(`${ROOT}/.claude/viber.yml`, "build:\n  gates:\n    - npx knip\n");
+    closeStep(ctx);
+    assert.equal(ctx.out[0].lines.at(-1), `gates: ${ROOT}/.claude/viber.yml`);
+    const empty = fakeCtx({ step: "tests" });
+    empty.fs.writeText(`${ROOT}/.claude/viber.yml`, "build:\n  gates:\n");
+    closeStep(empty);
+    assert.ok(!empty.out[0].lines.some((line) => line.startsWith("gates:")));
+  });
+
   it("the commands file holds the Verify command of every task, once each, with each different declared result, whatever its Tests", () => {
     const fs = fakeFs();
     const ctx = fakeCtx({ fs, step: "tests" });

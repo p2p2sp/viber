@@ -230,3 +230,14 @@ it("every part is there, is reached by the module and leaves no placeholder", ()
   }
   for (const match of source.matchAll(/"((?:references|skills)\/[\w/-]+\.md)"/g)) assert.ok(existsSync(`${PLUGIN}/${match[1]}`), match[1]);
 });
+
+it("the gates of the project reach the final test run of each flow and the writer of the tasks, only on a `gates:` line", () => {
+  const gates = "gates: /r/.claude/viber.yml";
+  assert.deepEqual(parts("final-tester", ["report: /r", gates]), ["shared/gates", "references/test-run"]);
+  assert.deepEqual(parts("final-tester", ["report: /r"]), ["references/test-run"]);
+  assert.ok(parts("simple-coder", ["goal: x", "before: /x", gates]).includes("shared/gates"));
+  assert.ok(!parts("simple-coder", ["goal: x", "before: /x"]).includes("shared/gates"));
+  assert.ok(!parts("simple-coder", ["stage: /s", gates]).includes("shared/gates"));
+  assert.deepEqual(parts("plan-writer", ["intent: /i", "code-map: /m", gates]), ["plan-writer/tasks-first", "plan-writer/tasks", "plan-writer/gates"]);
+  assert.deepEqual(parts("plan-writer", ["intent: /i", "draft: /d", gates]), ["plan-writer/requirements-first", "plan-writer/requirements"]);
+});

@@ -1,4 +1,4 @@
-schema: 6
+schema: 7
 
 build:
   # false: full-implementor's close never runs the rules writer. true, or any
@@ -20,6 +20,17 @@ build:
   # fix after a review starts at once, past this number too.
   # `Tests: integration` tasks run one at a time either way.
   parallel: 3
+
+  # The commands that check the whole repository whatever file changed (a
+  # type check of all packages, dead code, import boundaries): a list under
+  # `gates:`, each run from the repository root as written. Empty lists
+  # none. No task of a plan runs one: the final test run of a build runs each
+  # once and repairs only what the build broke. List only a command that
+  # passes on a clean tree and takes seconds, never a test suite.
+  # Two gates, indented under `gates:`:
+  #   - pnpm run typecheck
+  #   - pnpm run knip
+  gates:
 
   # The directory under docs/ holding the changes, one directory each, a phase
   # directory P<n> in it. A directory NAME, not a path - a value with a slash in

@@ -16,8 +16,8 @@ A root holds, in this order:
 5. The integration tests, only where the project has them: the command that starts their Docker environment and the command of the integration tests of one package.
 6. One line `CI only, or on the user's request: <the whole test suite>, <the full build>`, naming only a command that differs from the targeted ones.
 7. The lint command for given files, only where the project has a linter: the linter's own command with a `<file>` placeholder, for example `npx eslint <file>`. No linter, no item.
-8. The typecheck command, only where the project has a type checker that neither the targeted build nor item 4 runs (Vite, esbuild and Babel check no types), for example `npx tsc --noEmit`. In a repository of several packages, that of one package.
-9. One line `Analysis of the whole repository: <commands>`, only where the project has such a tool configured: import boundaries or dead code, for example `npx depcruise src`, `npx knip`.
+8. The typecheck command, only where the project has a type checker that neither the targeted build nor item 4 runs (Vite, esbuild and Babel check no types), for example `npx tsc --noEmit`. In a repository of several packages, that of one package. Never one `build.gates` of `.claude/viber.yml` lists.
+9. One line `Analysis of the whole repository: <commands>`, only where the project has such a tool configured: import boundaries or dead code, for example `npx depcruise src`, `npx knip`. Never a command `build.gates` of `.claude/viber.yml` lists: with every such command listed there, no line.
 10. At most 3 traps spanning the whole repository that no code, comment or test shows.
 11. The lines ``- <when>: read `PROJECT.<DOC>.md`.`` the root already held, word for word, each whose file exists. Never add one.
 
@@ -32,6 +32,7 @@ A root never holds:
 - A description of what a script, a function or a flow does.
 - A coupling a test guards or a Grep finds.
 - Code or a comment, copied or paraphrased.
+- An order to run a command of the whole repository after a change ("any change of TypeScript: run the type check of all packages"): a planner copies it into every task, where no task can make it pass alone. That command is an entry of `build.gates` in `.claude/viber.yml`.
 
 ## Commands
 

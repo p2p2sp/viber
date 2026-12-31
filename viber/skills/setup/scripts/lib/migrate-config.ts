@@ -51,7 +51,7 @@ function withoutGroup(lines: string[], at: number): string[] {
  * The text of viber.yml at the schema of the template, null with nothing to migrate or a file of a newer schema. The value of
  * `directories.specifications` (schema 1 to 3) goes to `build.specifications`, unless that key is there or the value is no
  * directory name; the `directories:` group goes; every other line stays as it is. Schema 5 added `build.verification`, off
- * while missing, schema 6 `build.parallel`, 3 while missing: a file of schema 4 or 5 gains the number alone.
+ * while missing, schema 6 `build.parallel`, 3 while missing, schema 7 `build.gates`, none while missing: a file of schema 4 to 6 gains the number alone.
  */
 export function migrated(text: string, template: string): string | null {
   const [from, to] = [schemaOf(text), schemaOf(template)];

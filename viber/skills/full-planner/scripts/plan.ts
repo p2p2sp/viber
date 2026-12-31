@@ -107,7 +107,11 @@
  *             under `check`), the writer of the tasks and the reviewer get a
  *             line `verification: <kind>, <kind>`, by which prompts.ts adds
  *             the parts on such a task and on each kind; with no kind there is
- *             no line and no part. Kinds listed with no runner installed: a
+ *             no line and no part. With an entry under `build.gates` of
+ *             .claude/viber.yml the writer of the tasks gets a line `gates:
+ *             <root>/.claude/viber.yml`, by which prompts.ts adds the part
+ *             keeping those commands out of every `Verify`; `check` sends
+ *             back a `Verify` that runs one. Kinds listed with no runner installed: a
  *             `SAY` block of one line naming /viber:verification stands
  *             before `EXIT`.
  *     at    : `intent: <intent>`, then the lines of `paths`, nothing removed.

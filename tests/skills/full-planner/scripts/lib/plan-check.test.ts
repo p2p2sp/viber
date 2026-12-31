@@ -20,6 +20,24 @@ describe("checkPlan title", () => {
   });
 });
 
+describe("checkPlan gates", () => {
+  const GATES = ["pnpm run typecheck", "pnpm run knip"];
+  const found = (command: string, gates = GATES): string[] =>
+    checkPlan(parsePlan(`# T\n\n## Tasks\n\n### T1 - a\nDelivers: x\nCovers: R1\nFiles: src/a.ts, tests/a.test.ts\nBlocked-by: none\nTDD: optional\nTests: unit\nDoD:\n- done\nVerify: ${command} => all tests pass\n`), new Set(["R1"]), TREE, [], [], gates);
+  const fix = (gate: string): string[] => [`FIX: T1: Verify runs the gate '${gate}': the final test run runs it on the whole repository, take it out and keep the command of this task's own tests or package`];
+
+  it("sends back a Verify that runs a gate, alone, chained or with arguments", () => {
+    assert.deepEqual(found("pnpm exec vitest run tests/a.test.ts && pnpm run typecheck && pnpm run knip"), fix("pnpm run typecheck"));
+    assert.deepEqual(found("pnpm run knip"), fix("pnpm run knip"));
+    assert.deepEqual(found("pnpm exec vitest run tests/a.test.ts;  pnpm  run   knip --no-progress"), fix("pnpm run knip"));
+  });
+
+  it("leaves the command of one package and a longer script name alone, and every command with no gate listed", () => {
+    for (const command of ["pnpm exec vitest run tests/a.test.ts", "pnpm --filter app run typecheck", "pnpm run typecheck:app", "pnpm run knipper"]) assert.deepEqual(found(command), [], command);
+    assert.deepEqual(found("pnpm run typecheck && pnpm run knip", []), []);
+  });
+});
+
 describe("checkPlan integration tests", () => {
   const UNIT = "Tests: unit\nDoD:\n- done\nVerify: true";
   const found = (tail: string, files = "src/a.ts, tests/a.test.ts", tdd = "optional"): string[] =>

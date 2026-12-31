@@ -63,14 +63,24 @@ function integrationRun(command: string): string | undefined {
   return undefined;
 }
 
+/** The gate a command line runs, undefined with none: a part that is the gate's command, alone or with arguments after it. */
+function gateRun(command: string, gates: string[]): string | undefined {
+  const parts = command.split(/&&|\|\||;/).map((part) => part.trim().replace(/\s+/g, " "));
+  return gates.find((gate) => {
+    const words = gate.trim().replace(/\s+/g, " ");
+    return parts.some((part) => part === words || part.startsWith(`${words} `));
+  });
+}
+
 /** Whether a command line runs tests: a part that only lists them, or builds them, runs none. */
 const runsTests = (command: string): boolean => command.split(/&&|\|\||;/).some((part) => RUNS_TESTS_RE.test(part) && !LISTS_RE.test(part));
 
 /**
  * The `FIX:` lines of the tasks of a parsed draft against the ids it declares, the files of the tree, the decision records the adr
- * agent staged (`docs/adr/<name>`) and the kinds of verification the plan may hold a task of: with none, no rule and no line knows of one.
+ * agent staged (`docs/adr/<name>`), the kinds of verification the plan may hold a task of: with none, no rule and no line knows of one,
+ * and the gates of the project (`build.gates`), the commands of the whole repository no `Verify` runs.
  */
-export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records: string[] = [], kinds: string[] = []): string[] {
+export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records: string[] = [], kinds: string[] = [], gates: string[] = []): string[] {
   const fix: string[] = [];
   const held = new Set(tree);
   const reasons = kinds.length > 0 ? [...TDD_NONE, VERIFY] : TDD_NONE;
@@ -188,6 +198,9 @@ export function checkPlan(plan: Plan, ids: Set<string>, tree: string[], records:
       if (task.dod.some((clause) => clause === "")) say("DoD holds an empty clause");
     }
     if (/^`.*`$/.test(value("Verify"))) say("Verify is wrapped in backticks: write the command bare");
+    // A gate depends on the whole tree, other tasks' files and half-made changes included: a task cannot make it pass alone.
+    const gate = gateRun(value("Verify").split("=>")[0], gates);
+    if (gate !== undefined) say(`Verify runs the gate '${gate}': the final test run runs it on the whole repository, take it out and keep the command of this task's own tests or package`);
 
     for (const entry of files.entries) if (entry.kind === "create") created.add(entry.path);
   });

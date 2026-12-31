@@ -7,6 +7,7 @@
  */
 
 import { PLUGIN, withPrompts } from "../../../../scripts/lib/prompts.ts";
+import { configPath, gatesLine } from "../../../full-implementor/scripts/lib/build-config.ts";
 import type { Fs } from "./ports.ts";
 import { isIssue, runPlan, verification, type Ports, type Result } from "./plan-run.ts";
 
@@ -145,7 +146,7 @@ function kindsLine(ctx: Ctx): string[] {
   const { kinds } = verification(ctx.root, ctx.ports.fs);
   return kinds.length === 0 ? [] : [`verification: ${kinds.join(", ")}`];
 }
-const linesOf = (ctx: Ctx, mode: Mode): string[] => [...headLines(ctx), ...(mode === "tasks" ? [`code-map: ${ctx.state.codeMap}`, `tests-map: ${ctx.state.testsMap}`, ...kindsLine(ctx)] : [])];
+const linesOf = (ctx: Ctx, mode: Mode): string[] => [...headLines(ctx), ...(mode === "tasks" ? [`code-map: ${ctx.state.codeMap}`, `tests-map: ${ctx.state.testsMap}`, ...kindsLine(ctx), ...gatesLine(ctx.root, ctx.ports.fs.readText(configPath(ctx.root)))] : [])];
 
 /** Sends the writer: a message to the one at work while it still holds this mode and nothing changed under it, else a new one. */
 function write(ctx: Ctx, mode: Mode, added: string[]): void {

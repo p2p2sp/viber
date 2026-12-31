@@ -390,9 +390,14 @@
  *              goal: do the final test run your prompt file sets and repair what the change broke
  *              base: <HEAD at `start`>
  *              before: <dir>/before.md
+ *              [gates: <root>/.claude/viber.yml]
  *              [outdated: <check id>, ...]
  *              report: <dir>/report/<id>.md
- *            (the runner of the project's checks reads the whole repository,
+ *            (`gates:` only with an entry under `build.gates` of that file:
+ *            those commands of the whole repository are then the typecheck
+ *            and analysis runs, in place of any the root `CLAUDE.md` names;
+ *            the fix of the findings carries the line too;
+ *            the runner of the project's checks reads the whole repository,
  *            whatever `build.checks` says; a violation is a failure to repair,
  *            bar one of an outdated check (see outdated);
  *            the lint, the typecheck and the analysis run with or without

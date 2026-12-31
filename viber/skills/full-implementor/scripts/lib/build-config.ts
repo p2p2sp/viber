@@ -4,8 +4,9 @@
  * writer, `build.checks`, whether checks are written, `build.qa`, whether it
  * runs the QA writer, `build.parallel`, how many coders it runs at once,
  * `build.extensions`, the host agents it runs at its close,
- * `build.specifications`, where a change lives under docs/, and
- * `build.verification`, the kinds of verification tests a plan may hold.
+ * `build.specifications`, where a change lives under docs/,
+ * `build.verification`, the kinds of verification tests a plan may hold, and
+ * `build.gates`, the commands that check the whole repository.
  */
 
 /** The path of the config file in the project at `root`. */
@@ -199,6 +200,34 @@ export type VerificationKind = (typeof VERIFICATION_KINDS)[number];
 export function verificationKinds(yaml: string | null): VerificationKind[] {
   const names = extensionMap(yaml, "verification").entries.filter(({ alone }) => !alone).map(({ name }) => name);
   return [...new Set(names)].filter((name): name is VerificationKind => (VERIFICATION_KINDS as readonly string[]).includes(name));
+}
+
+/**
+ * `build.gates`: the commands that check the whole repository whatever file changed, list items under `gates:` as `extensions:`
+ * holds its own, each whole as written (a command holds colons and blanks), without its surrounding quotes, once, in the order of
+ * the file. No file, no `build:`, no key or no item: none. No task of a plan runs one, the final test run of a build runs each.
+ */
+export function gatesOf(yaml: string | null): string[] {
+  const gates: string[] = [];
+  let inBuild = false;
+  // The indent of `gates:` while inside it.
+  let listIndent = -1;
+  for (const { indent, text, key, value } of linesOf(yaml)) {
+    if (indent === 0) {
+      inBuild = key === "build";
+      listIndent = -1;
+    } else if (!inBuild) continue;
+    else if (listIndent >= 0 && text.startsWith("-") && indent >= listIndent) {
+      const gate = text.slice(1).trim().replace(/^(["'])(.*)\1$/, "$2").trim();
+      if (gate !== "" && !gates.includes(gate)) gates.push(gate);
+    } else if (listIndent < 0 || indent <= listIndent) listIndent = key === "gates" && value === "" ? indent : -1;
+  }
+  return gates;
+}
+
+/** The `gates:` line of a dispatch whose agent runs the gates or plans around them: the config file listing them. None with no gate, so no agent learns of one. */
+export function gatesLine(root: string, yaml: string | null): string[] {
+  return gatesOf(yaml).length === 0 ? [] : [`gates: ${configPath(root)}`];
 }
 
 /** The runner of the verification tests, repo-relative: installed by `/viber:verification`, with none no plan holds such a test. */

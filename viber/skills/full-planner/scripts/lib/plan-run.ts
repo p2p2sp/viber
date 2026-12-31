@@ -14,7 +14,7 @@ import type { Clock, Fs, Tree } from "./ports.ts";
 import { phaseDirOf, phaseSlice } from "../../../../scripts/lib/phase-dir.ts";
 import { PLANNED_KINDS } from "../../../../scripts/lib/prompts.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
-import { VERIFICATION_RUNNER, configPath, verificationKinds } from "../../../full-implementor/scripts/lib/build-config.ts";
+import { VERIFICATION_RUNNER, configPath, gatesOf, verificationKinds } from "../../../full-implementor/scripts/lib/build-config.ts";
 
 // A map is an index the writer reads whole: past these it fills the context it was meant to spare.
 const MAX_CODE_MAP = 90;
@@ -172,7 +172,7 @@ function checked(draft: string, intent: string, cwd: string, ports: Ports): { pl
   // The records the adr agent staged, as the build lands them: no task holds one.
   const records = staged(intent, root, ports.fs).map((path) => `docs/adr/${path.split("/").pop()}`);
   const head = checkHead(plan);
-  return { plan, tree, lines: [...head.open, ...head.fix, ...checkPlan(plan, specIds(text), tree, records, verification(root, ports.fs).kinds), ...checkPlaces(plan, specPlaces(text))] };
+  return { plan, tree, lines: [...head.open, ...head.fix, ...checkPlan(plan, specIds(text), tree, records, verification(root, ports.fs).kinds, gatesOf(ports.fs.readText(configPath(root)))), ...checkPlaces(plan, specPlaces(text))] };
 }
 
 /**

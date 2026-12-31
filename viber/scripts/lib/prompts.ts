@@ -114,6 +114,7 @@ function simpleCoder(labels: Labels, port: PromptsPort, checks: boolean): string
     ...mine(final ? "final" : "stage"),
     ...when(labels.has("findings"), ...mine("findings", reported ? "findings-report" : "findings-return")),
     ...when(final, ...mine("judgement", reported ? "judged-report" : "judged-return")),
+    ...when(final && labels.has("gates"), ...shared("gates")),
     ...when(labels.has("mockup"), ...shared("mockup")),
     // No label tells a stage or a fix with a screen from one without: the part itself says when it holds.
     ...when(!final || labels.has("findings"), ...shared("ui", "ui-when")),
@@ -180,7 +181,7 @@ function planWriter(labels: Labels): string[] {
   const rounds = ["fix", "review", "answers", "split"].filter((label) => labels.has(label));
   // A round of a plan with tasks may reach the sections too: their rules go along, not the word to leave them.
   const kinds = kindsOf(labels);
-  const tasks = [...(rounds.length === 0 ? mine("tasks-first", "tasks") : mine("tasks", "requirements")), ...when(kinds !== null, ...mine("verification"), ...kindParts(kinds ?? [], 0))];
+  const tasks = [...(rounds.length === 0 ? mine("tasks-first", "tasks") : mine("tasks", "requirements")), ...when(kinds !== null, ...mine("verification"), ...kindParts(kinds ?? [], 0)), ...when(labels.has("gates"), ...mine("gates"))];
   const step = !labels.has("intent") ? [] : labels.has("code-map") ? tasks : mine("requirements-first", "requirements");
   return [...step, ...rounds.flatMap((label) => mine(label))];
 }
@@ -201,7 +202,7 @@ export function partsOf(agent: string, lines: string[], port: PromptsPort, check
     case "final-reviewer":
       return when(labels.has("proven"), ...own("final-reviewer", "proven"), TESTING, INTEGRATION);
     case "final-tester":
-      return [...when(checks, ...own("final-tester", "checks")), TEST_RUN];
+      return [...when(checks, ...own("final-tester", "checks")), ...when(labels.has("gates"), ...shared("gates")), TEST_RUN];
     case "check-writer":
       return checkWriter(labels, port);
     case "plan-writer":

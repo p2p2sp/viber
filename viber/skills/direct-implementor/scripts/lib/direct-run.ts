@@ -15,7 +15,7 @@ import { FIX_RUN_GOAL, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-
 import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, leftLines, pathsOf, repoPath, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { REVIEW_FORMAT, reviewFindings } from "../../../simple-implementor/scripts/lib/simple-review.ts";
-import { configPath } from "../../../full-implementor/scripts/lib/build-config.ts";
+import { configPath, gatesLine } from "../../../full-implementor/scripts/lib/build-config.ts";
 import { hintLines } from "../../../full-implementor/scripts/lib/build-hint.ts";
 import { buildTimeLine } from "../../../full-implementor/scripts/lib/build-state.ts";
 import type { Fs, Git } from "../../../full-implementor/scripts/lib/ports.ts";
@@ -162,7 +162,7 @@ export function runDirect(argv: string[], rawCwd: string, ports: Ports): Result 
     const skipped = state.review === "skipped";
     // The coder that fixes the findings of a build against a mockup reads it too: the caller adds its line.
     const mockup = !skipped && state.mockup === true ? [MOCKUP_LINE] : [];
-    const body = coder("final", [`goal: ${skipped ? TEST_RUN_GOAL : FIX_RUN_GOAL}`, ...(skipped ? [] : [`findings: ${reviewFile}`]), `before: ${stateFile}`, `logs: ${logs}/final`, ...mockup]);
+    const body = coder("final", [`goal: ${skipped ? TEST_RUN_GOAL : FIX_RUN_GOAL}`, ...(skipped ? [] : [`findings: ${reviewFile}`]), `before: ${stateFile}`, `logs: ${logs}/final`, ...gatesLine(root, fs.readText(configPath(root))), ...mockup]);
     const final = ["", "DISPATCH: viber:simple-coder", ...body.filter((line) => line !== MOCKUP_LINE)];
     if (skipped) return print("SKIPPED", ...final);
     return print("SKILL: code-review", reviewLine(changed, changed.filter((path) => before?.includes(path)), reviewFile, before !== null), ...final);

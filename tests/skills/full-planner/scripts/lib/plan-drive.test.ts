@@ -110,6 +110,13 @@ describe("verification", () => {
     assert.deepEqual(unrun.printed.slice(0, 5), plain.printed.slice(0, 5));
   });
 
+  it("a gate listed in viber.yml: the writer of the tasks alone is named the file and handed the rule keeping gates out of Verify", () => {
+    const run = whole({ [CONFIG]: "build:\n  gates:\n    - npx knip\n" });
+    assert.match(tasksWriter(run), new RegExp(`\\ngates: ${CONFIG}\\n[^]*\\n## Gates\\n`));
+    for (const other of [`${run.printed[0]}${run.prompts[`${DIR}/prompts/writer.1.md`]}`, reviewer(run)]) assert.doesNotMatch(other, /gates/i);
+    assert.doesNotMatch(JSON.stringify(whole({ [CONFIG]: "build:\n  gates:\n" })).replaceAll(PLUGIN, ""), /gates:/);
+  });
+
   it("listed with no runner: the planning ends on one line naming the skill that installs it", () => {
     const { printed } = whole({ [CONFIG]: listed("property", "fuzz") });
     assert.match(printed[5], /^SAY\n[^\n]* property, fuzz [^\n]*\/viber:verification[^\n]*\n\nEXIT \| id: exit\.\d+\n$/);

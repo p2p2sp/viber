@@ -14,7 +14,7 @@ import { applyTidy, changeDir, planTidy, tidyLines } from "../../../../scripts/l
 import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { removeEmptied } from "../../../full-implementor/scripts/lib/build-close.ts";
-import { configPath, extensionSteps, nextExtensions, rulesOn, specificationsOf } from "../../../full-implementor/scripts/lib/build-config.ts";
+import { configPath, extensionSteps, gatesLine, nextExtensions, rulesOn, specificationsOf } from "../../../full-implementor/scripts/lib/build-config.ts";
 import { hintLines } from "../../../full-implementor/scripts/lib/build-hint.ts";
 import { growthOf, memoryPaths, overLines, rulesPaths } from "../../../full-implementor/scripts/lib/build-growth.ts";
 import { matchingRules } from "../../../full-implementor/scripts/lib/build-rules.ts";
@@ -102,7 +102,8 @@ function send(ctx: Ctx): void {
   const drawn = mockupOfRun(ctx);
   const mockup = drawn === null || cut?.mockup === false ? [] : [`mockup: ${drawn}`];
   // The test run and the fix judge a failure old or parallel from the commit the run started from and the files that differed then.
-  const since = [`base: ${state.base}`, `before: ${beforeFile(ctx)}`];
+  // Both also run the gates of the project, in place of the type check and the analysis the root CLAUDE.md names.
+  const since = [`base: ${state.base}`, `before: ${beforeFile(ctx)}`, ...gatesLine(ctx.root, ctx.fs.readText(configPath(ctx.root)))];
   const body =
     state.step === "stage"
       ? [...common, ...mockup]

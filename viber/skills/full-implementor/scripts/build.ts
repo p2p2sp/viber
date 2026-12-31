@@ -762,7 +762,12 @@
  *                       the lint, typecheck and analysis commands the root
  *                       `CLAUDE.md` names, with or without the runner of the
  *                       checks, the lint on the existing files of `changes:`;
- *                       no script adds them to `commands:`. Only an error is
+ *                       no script adds them to `commands:`. With an entry
+ *                       under `build.gates` of .claude/viber.yml the brief
+ *                       has the line `gates: <root>/.claude/viber.yml` too:
+ *                       those commands of the whole repository are then the
+ *                       typecheck and analysis runs, in place of any the root
+ *                       `CLAUDE.md` names. Only an error is
  *                       a failure (of the analysis only one in a file of
  *                       `changes:`), named `<run> <rule> in <path>`, `<run>`
  *                       one of lint, typecheck, analysis, never a warning; the
