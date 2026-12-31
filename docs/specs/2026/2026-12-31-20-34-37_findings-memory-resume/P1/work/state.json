@@ -461,7 +461,7 @@
       "extra": [
         "docs/viber-flow.svg"
       ],
-      "sha": null,
+      "sha": "8f9ccaaaf68523a77a97fabe762103e215a769cd",
       "fix": null,
       "previous": null,
       "report": "review/T15-2.md",
@@ -478,12 +478,12 @@
       "ended": "2026-12-31T22:13:11.484Z"
     },
     "16": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T16.coder.1",
       "after": [
         1,
         9,
@@ -500,7 +500,8 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [],
+      "started": "2026-12-31T22:13:11.752Z"
     },
     "17": {
       "state": "done",
@@ -547,22 +548,27 @@
       "ended": "2026-12-31T22:06:38.593Z"
     },
     "19": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 0,
+      "seq": 4,
       "open": null,
       "after": [
         15
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T19-1.md",
+      "previous": "fix/T19-1.md",
+      "report": "review/T19-4.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- review | Critical by kind | Test 1",
+        "- review | sent | TDD: none (integration)"
+      ],
+      "started": "2026-12-31T22:13:11.752Z",
+      "ended": "2026-12-31T22:15:10.607Z"
     },
     "20": {
       "state": "todo",
@@ -660,6 +666,10 @@
     {
       "review": "T8",
       "text": "- Critical | viber/skills/full-implementor/scripts/lib/build-run.ts:300 | Test | DoD.6 has a decision no test proves: the refusal of `abandon` on a closed run that keeps its state (a run directory outside the repository), `if (ctx.state.close.step === \"end\") return refuse(...)`. With that condition replaced by `false` in memory, the three test files of `Verify` still end `pass 453`, `fail 0`. Without it `abandonRun` rewrites the outcome of the closed run, takes ` (built)` off its phase (`unmarkBuilt(marked, close.phase)`) and removes its work directory. The test \"refuses a start and another abandoning by ...\" covers only a run inside the repository, refused earlier by `namedRun` | Add to build-run.test.ts a unit test: a run whose intent or spec lies outside the root, its saved state at `close.step` `end` and its phase marked built; `abandon` exits 2 with `the run is closed: ...` and the files and commits are unchanged"
+    },
+    {
+      "review": "T19",
+      "text": "- Critical | tests/skills/simple-implementor/scripts/simple.test.ts:66 | Test | The integration test asserts how the outcome words each stage's state, a decision in the logic (`stageState`, simple-run.ts:344: `index < stage ? \"done\" : times?.[index] === undefined ? \"todo\" : \"not completed\"`) that a unit test already proves for the same case (first stage committed, second at work with a half-done file). Git reveals nothing in it: that the commit holds the outcome is already shown by `A\\t${outcome}` on line 62. Quoted proof: | Delete lines 65-67 (`const text`, both `assert.match(text, ...)`); keep the `A\\t${outcome}` assertion, which proves DoD.2's \"holds the outcome\".\n  simple.test.ts:66-67: `assert.match(text, /^- T1 - First: done$/m);` `assert.match(text, /^- T2 - Second: not completed$/m);`\n  tests/skills/simple-implementor/scripts/lib/simple-run.test.ts:2562-2566, \"tells the completed and the other stages in the outcome and commits it with the removed work directory\": `const states = [\"T1 - First: done\", \"T2 - Second: not completed\", \"T3 - Third: todo\"];` ... `assert.ok(outcome.includes(`## Stages\\n\\n${states.map((line) => `- ${line}\\n`).join(\"\")}`));`"
     }
   ]
 }
