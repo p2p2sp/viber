@@ -7,14 +7,14 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T1 - Interrupt a Full run on a stop that names no step: done 6b65fd5
 - T2 - Interrupt a Full run once its independent tasks are built: done 760426f
 - T3 - Send a lost agent of a Full run again without an attempt: done f57102d
-- T4 - Resume the uncompleted tasks of a Full run: review
+- T4 - Resume the uncompleted tasks of a Full run: done
 - T5 - Resume a Full run at its interrupted final step: todo
 - T6 - Finish an interrupted repair of a Full run: todo
 - T7 - Recover a Full run from its commits on the branch: todo
 - T8 - Abandon an interrupted Full run: todo
 - T9 - Keep the state of a Simple run in its work directory: done 35e16a3
 - T10 - Interrupt a Simple run on a stop or an uncompleted stage: done cd1c94c
-- T11 - Send a lost agent of a Simple run again without an attempt: done
+- T11 - Send a lost agent of a Simple run again without an attempt: done 7c7ddee
 - T12 - Resume the stages of a Simple run from its work directory: todo
 - T13 - Resume a Simple run at its interrupted final step: todo
 - T14 - Recover a Simple run from its commits on the branch: todo
@@ -62,7 +62,8 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | a file of `before` an interrupted coder wrote | named and committed only when the task's literal `Files` hold it, as before; any other is the user's
 - decision | which coders of a resumed task get `half-done:` | each until one returns `DONE`; a fix round has its `fix:` file instead
 - decision | viber/agents/task-coder.md in `Files` | not changed: `half-done:` is explained by the part prompts/task-coder/half-done.md alone, as `shared:` is
-- review | sent | a ## Contracts section
+- review | Critical by kind | DoD 1
+- review | sent | an earlier review found a Critical
 
 ### T9
 

@@ -19,7 +19,7 @@ import { beginRecord, readRecord } from "./build-record.ts";
 import { cutTask, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
 import { commitRun, freshClose, freshTask, inRepo, leftOf, mockupRel, phasesRel, rel, runKey, runOf, runLabel, save, under, type Ctx, type State } from "./build-state.ts";
-import { dispatchReady, finishCommits, taskEvent, tasksInFlight } from "./build-tasks.ts";
+import { claimAbandoned, dispatchReady, finishCommits, halfDone, taskEvent, tasksInFlight } from "./build-tasks.ts";
 import type { Fs, Gh, Git, Runner } from "./ports.ts";
 
 // A call waits this long for the one before it: a commit whose hooks run the linter holds the lock for a while.
@@ -130,13 +130,14 @@ function begin(ctx: Ctx, run: Named, at: string): Result | null {
   ctx.state.started = at;
   delete ctx.state.interrupted;
 
-  // A task that is done stays done (its commit finished below when its call died in it); every other starts over, which resumes a run and retries its held tasks.
+  // A task that is done stays done (its commit finished below when its call died in it); every other starts over from its half-done files, which resumes a run and retries its held tasks.
   const order = orderOf(ctx.tasks, ctx.files());
   const tasks: State["tasks"] = {};
   for (const task of ctx.tasks) {
     const before = ctx.state.tasks[String(task.num)];
     const after = order.after.get(task.num) ?? [];
-    tasks[String(task.num)] = before?.state === "done" ? { ...before, after } : freshTask(after, before?.seq ?? 0);
+    const half = before?.state === "done" ? [] : halfDone(ctx, task);
+    tasks[String(task.num)] = before?.state === "done" ? { ...before, after } : { ...freshTask(after, before?.seq ?? 0), ...(half.length === 0 ? {} : { half }) };
   }
   // Read before any write: the done tasks' commits are finished from it once the task files are cut.
   const read = ctx.git.log(ctx.root, ctx.state.base);
@@ -246,16 +247,8 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
     }
     if (!starting && state === null) return refuse(`build.sh: no run of this plan: call 'build.sh <plan> start <record-id>' first`);
 
-    // Before any write of the run: a record that cannot be opened leaves no state.
-    if (starting) {
-      const refused = beginRecord(fs, root, name, record);
-      if (refused !== null) return refuse(refused);
-    }
-
-    // The plan as started lies in the work directory: removed with it at the end, read by a resume on another machine.
     const copy = `${work}/plan.md`;
-    if (starting && planPath !== copy && !fs.writeText(copy, landed)) return refuse(`build.sh: cannot write ${copy}`);
-    const plan = parsePlan(fs.readText(copy) ?? landed);
+    const plan = parsePlan(starting ? landed : (fs.readText(copy) ?? landed));
     if (plan.tasks.length === 0) return refuse(`build.sh: ${arg} holds no task`);
 
     let listed: string[] | null = null;
@@ -282,6 +275,17 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       runner,
       tree,
     };
+
+    if (starting) {
+      // Saved before the record of the session that died is closed: a call killed after that would lose what only it held.
+      if (state !== null && claimAbandoned(ctx) && !save(ctx)) return refuse(`build.sh: cannot write ${work}/state.json`);
+      // Before any other write of the run: a record that cannot be opened leaves no state.
+      const refused = beginRecord(fs, root, name, record);
+      if (refused !== null) return refuse(refused);
+      Object.assign(ctx, readRecord(fs, root, name));
+      // The plan as started lies in the work directory: removed with it at the end, read by a resume on another machine.
+      if (planPath !== copy && !fs.writeText(copy, landed)) return refuse(`build.sh: cannot write ${copy}`);
+    }
 
     const stopping = argv[1] === "stop" && stopsRun(argv[2]) && ctx.state.close.step !== "end";
     if (stopping) ctx.state.interrupted ??= ["The user stopped the run."];

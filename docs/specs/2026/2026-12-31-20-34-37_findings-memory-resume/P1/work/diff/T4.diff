@@ -1,0 +1,526 @@
+diff --git a/tests/scripts/lib/prompts.test.ts b/tests/scripts/lib/prompts.test.ts
+index 2203aaf9..f32bf79d 100644
+--- a/tests/scripts/lib/prompts.test.ts
++++ b/tests/scripts/lib/prompts.test.ts
+@@ -39,6 +39,12 @@ describe("the prompts of a task coder", () => {
+     }
+   });
+ 
++  it("hold the order to continue from half-done files only on a dispatch that names some", () => {
++    const has = (...more: string[]): boolean => parts("task-coder", ["task: /t.md", ...more], task("TDD: optional\nTests: unit")).includes("task-coder/half-done");
++    assert.ok(has("half-done: src/a.ts, src/b.ts"));
++    assert.ok(!has());
++  });
++
+   it("tell a fix, a repair and a judgement of the final test run apart", () => {
+     const has = (lines: string[]): string[] => parts("task-coder", lines).filter((name) => /fix|repair|judge/.test(name)).map((name) => name.replace("task-coder/", ""));
+     assert.deepEqual(has(["task: /t.md", "fix: /f"]), ["fix", "fix-task"]);
+diff --git a/tests/skills/full-implementor/scripts/lib/build-run.test.ts b/tests/skills/full-implementor/scripts/lib/build-run.test.ts
+index 896e6e98..1f21385f 100644
+--- a/tests/skills/full-implementor/scripts/lib/build-run.test.ts
++++ b/tests/skills/full-implementor/scripts/lib/build-run.test.ts
+@@ -789,4 +789,116 @@ describe("a task that was not completed", () => {
+     assert.match(call("T1.coder.2", "STOPPED"), /^END\n/);
+     assert.deepEqual(commits().at(-1), [LEFT, "src/a.ts"]);
+   });
++
++  describe("in a resumed run", () => {
++    const dispatched = (out: string): string[] => [...out.matchAll(/^DISPATCH: .*? \| id: (\S+)/gm)].map(([, id]) => id);
++    /** The `half-done:` line of the dispatch `id`; undefined with none. */
++    const halfOf = (out: string, id: string): string | undefined => /^half-done: .*$/m.exec(out.split(/\n\n(?=DISPATCH: )/).find((block) => block.includes(`| id: ${id} `)) ?? "")?.[0];
++
++    it("sends the coder of each uncompleted task whose turn has come and no agent for a completed one", () => {
++      const { call, edit } = run([...FOUR, block(5, "src/x/c.ts")], 3);
++      edit("src/a.ts", "src/b.ts", "src/c.ts");
++      call("T1.coder.1", "STOPPED");
++      call("T2.coder.1", "DONE");
++      call("T3.coder.1", "STOPPED");
++      assert.match(call("T5.coder.1", "DONE"), /^END\n/);
++      assert.deepEqual(dispatched(call("start", "s2")), ["T1.coder.2", "T3.coder.2"]);
++    });
++
++    it("the new coder is told the files the stopped one left, one only the closed session record held included", () => {
++      const { call, record } = run([block(1, "src/a.ts"), block(2, "src/b.ts")], 1);
++      record("src/a.ts", "src/half.ts");
++      call("T1.coder.1", "STOPPED");
++      assert.match(call("T2.coder.1", "STOPPED"), /^END\n/);
++      const resumed = call("start", "s2");
++      assert.equal(halfOf(resumed, "T1.coder.2"), "half-done: src/a.ts, src/half.ts");
++      assert.equal(halfOf(call("T1.coder.2", "STOPPED"), "T2.coder.2"), undefined);
++    });
++
++    it("each new coder is told only its own task's files when two were at work and the higher task stopped first", () => {
++      const { call, record } = run([block(1, "src/a.ts"), block(2, "src/b.ts, src/y/*.ts")], 2);
++      record("src/a.ts", "src/b.ts", "src/y/c.ts");
++      call("T2.coder.1", "STOPPED");
++      assert.match(call("T1.coder.1", "STOPPED"), /^END\n/);
++      const resumed = call("start", "s2");
++      assert.equal(halfOf(resumed, "T1.coder.2"), "half-done: src/a.ts");
++      assert.equal(halfOf(resumed, "T2.coder.2"), "half-done: src/b.ts, src/y/c.ts");
++    });
++
++    it("the new coder is told the files of one whose session died with no END", () => {
++      const { call, record } = run([block(1, "src/a.ts")], 1);
++      record("src/a.ts", "src/half.ts");
++      assert.equal(halfOf(call("start", "s2"), "T1.coder.2"), "half-done: src/a.ts, src/half.ts");
++    });
++
++    it("a file changed before the build that the stopped coder wrote is told only when the plan names it", () => {
++      const { fs, git, call } = run([block(1, "src/a.ts")], 1);
++      const state = JSON.parse(fs.readText(STATE) ?? "null");
++      fs.writeText(STATE, JSON.stringify({ ...state, before: ["src/a.ts", "src/half.ts"] }));
++      git.dirtyPaths.push("src/a.ts", "src/half.ts");
++      fs.writeText(recordOf("s1"), `${fs.readText(recordOf("s1"))}${ROOT}/src/a.ts\n${ROOT}/src/half.ts\n`);
++      call("T1.coder.1", "STOPPED", "src/half.ts");
++      assert.equal(halfOf(call("start", "s2"), "T1.coder.2"), "half-done: src/a.ts");
++    });
++
++    it("the files are told again over a second interruption, one put back to HEAD meanwhile is not", () => {
++      const { git, call, record } = run([block(1, "src/a.ts")], 1);
++      record("src/a.ts", "src/half.ts", "src/stray.ts");
++      call("T1.coder.1", "STOPPED");
++      call("start", "s2");
++      call("T1.coder.2", "STOPPED");
++      git.dirtyPaths = git.dirtyPaths.filter((path) => path !== "src/stray.ts");
++      assert.equal(halfOf(call("start", "s3"), "T1.coder.3"), "half-done: src/a.ts, src/half.ts");
++    });
++
++    it("a task that had failed twice is held again only after two more failed attempts", () => {
++      const { call } = run([block(1, "src/a.ts")], 1);
++      call("T1.coder.1", "BLOCKED");
++      assert.match(call("T1.coder.2", "BLOCKED"), /^END\n/);
++      assert.deepEqual(dispatched(call("start", "s2")), ["T1.coder.3"]);
++      assert.deepEqual(dispatched(call("T1.coder.3", "BLOCKED")), ["T1.coder.4"]);
++      assert.match(call("T1.coder.4", "BLOCKED"), /^END\n[^]*T1 - task 1: held \(coder blocked\)/);
++    });
++
++    it("the commit of the task takes its half-done files, unreported and changed by the user since, and no file of the user", () => {
++      const { fs, git, call, edit, record, commits } = run([block(1, "src/a.ts")], 1);
++      record("src/a.ts", "src/half.ts");
++      edit("src/mine-before.ts");
++      call("T1.coder.1", "STOPPED");
++      fs.writeText(`${ROOT}/src/half.ts`, "the user's fix");
++      edit("src/mine-after.ts");
++      call("start", "s2");
++      // It is asked once for the files nothing names, and leaves them out.
++      assert.deepEqual(dispatched(call("T1.coder.2", "DONE")), ["T1.coder.3"]);
++      call("T1.coder.3", "DONE");
++      assert.deepEqual(commits(), [["T1 - task 1", "src/a.ts", "src/half.ts"]]);
++      assert.equal(fs.readText(`${ROOT}/src/half.ts`), "the user's fix");
++      assert.deepEqual(git.dirtyPaths, ["src/mine-before.ts", "src/mine-after.ts"]);
++    });
++
++    it("two tasks that may have left the same file go one after the other, the first commit takes it", () => {
++      const { call, record, commits } = run([block(1, "src/a.ts"), block(2, "src/b.ts")], 2);
++      record("src/a.ts", "src/b.ts", "src/half.ts");
++      call("start", "s2");
++      const first = call("start", "s3");
++      assert.deepEqual(dispatched(first), ["T1.coder.3"]);
++      assert.equal(halfOf(first, "T1.coder.3"), "half-done: src/a.ts, src/half.ts");
++      const second = call("T1.coder.3", "DONE");
++      assert.equal(halfOf(second, "T2.coder.2"), "half-done: src/b.ts");
++      assert.deepEqual(commits(), [["T1 - task 1", "src/a.ts", "src/half.ts"]]);
++    });
++
++    it("the half-done file of a task not sent again yet stays out of the commit of another one that wrote it and leaves it out", () => {
++      const { fs, call, record, commits } = run([block(1, "src/x/*.ts"), block(2, "src/b.ts")], 1);
++      call("T1.coder.1", "STOPPED");
++      record("src/b.ts", "src/x/half.ts");
++      call("T2.coder.1", "STOPPED", "src/b.ts, src/x/half.ts");
++      call("start", "s2");
++      fs.writeText(recordOf("s2"), `${fs.readText(recordOf("s2"))}${ROOT}/src/x/half.ts\n`);
++      assert.deepEqual(dispatched(call("T1.coder.2", "DONE")), ["T1.coder.3"]);
++      const next = call("T1.coder.3", "DONE");
++      assert.deepEqual(commits(), []);
++      assert.equal(halfOf(next, "T2.coder.2"), "half-done: src/b.ts, src/x/half.ts");
++    });
++  });
+ });
+diff --git a/tests/skills/full-implementor/scripts/lib/build-state.test.ts b/tests/skills/full-implementor/scripts/lib/build-state.test.ts
+index 2b2d5cdb..4a8a1255 100644
+--- a/tests/skills/full-implementor/scripts/lib/build-state.test.ts
++++ b/tests/skills/full-implementor/scripts/lib/build-state.test.ts
+@@ -103,6 +103,12 @@ describe("runLeftOf", () => {
+     assert.deepEqual(runLeftOf(ctx), ["src/a.ts"]);
+   });
+ 
++  it("a dirty literal Files path of a task a resume starts over is the run's", () => {
++    const ctx = withTask("todo", "src/a.ts", ["src/a.ts"]);
++    ctx.state.tasks["1"].seq = 1;
++    assert.deepEqual(runLeftOf(ctx), ["src/a.ts"]);
++  });
++
+   it("R10: a path of before, of the run directory or under .temp/ is never the run's, though the record holds it", () => {
+     const held = ["src/user.ts", "docs/specs/run1/P1/outcome.md", ".temp/x", "src/ok.ts"];
+     const ctx = withTask("done", "src/user.ts, src/ok.ts", held, { before: ["src/user.ts"], record: held, extra: held });
+diff --git a/viber/prompts/task-coder/half-done.md b/viber/prompts/task-coder/half-done.md
+new file mode 100644
+index 00000000..75b5c231
+--- /dev/null
++++ b/viber/prompts/task-coder/half-done.md
+@@ -0,0 +1,3 @@
++## Half-done files
++
++An earlier coder of this task was interrupted and left its work unfinished in the files of `half-done:`. Before any change read each one and its `git diff HEAD`, a new file whole, then continue from what stands there: never start over, never put a file back to HEAD. The user may have corrected them since: keep what is right. The commit of this task takes each of them as you leave it, one outside `Files` too: finish it, or take out by an edit what does not belong to this task.
+diff --git a/viber/scripts/lib/prompts.ts b/viber/scripts/lib/prompts.ts
+index e502a454..039fe1b7 100644
+--- a/viber/scripts/lib/prompts.ts
++++ b/viber/scripts/lib/prompts.ts
+@@ -80,6 +80,7 @@ function taskCoder(labels: Labels, port: PromptsPort, checks: boolean): string[]
+   const testing = proving || tested || (!labels.has("task") && !judging);
+   return [
+     ...when(!fixing, ...mine("build")),
++    ...when(labels.has("half-done"), ...mine("half-done")),
+     ...when(fixing && !judging, ...mine("fix", labels.has("task") ? "fix-task" : "fix-spec")),
+     // A failure of the final test run is a test already seen failing.
+     ...when(fixing && testing && !judging && !labels.has("base"), ...mine("fix-test")),
+diff --git a/viber/skills/full-implementor/scripts/build.ts b/viber/skills/full-implementor/scripts/build.ts
+index 30958a66..6244a9a8 100644
+--- a/viber/skills/full-implementor/scripts/build.ts
++++ b/viber/skills/full-implementor/scripts/build.ts
+@@ -35,7 +35,9 @@
+  *                      its `END` or an interruption (a run that ended
+  *                      any other way is closed, see end): a
+  *                      task that is done stays done (its commit finished, see
+- *                      git), every other starts over, a held one included.
++ *                      git), every other starts over, a held one included,
++ *                      with two new attempts and its half-done files (see
++ *                      `interrupted` below).
+  *                      On another machine the run resumes from its commits:
+  *                      <plan> is then <work>/plan.md.
+  *                      <record-id> is the session id the skill hands
+@@ -57,7 +59,8 @@
+  *                      `-`, or only dots) or one whose record cannot be written
+  *                      exits 2 with one stderr line and writes no state.
+  *                      After a resume only the session of the current `start`
+- *                      counts: a `start` whose id differs from the kept one
++ *                      counts, once the half-done files were read from the
++ *                      record of one that died: a `start` whose id differs from the kept one
+  *                      removes the record file of the kept id while it is the
+  *                      run's, opens a record with no entry for the new id and
+  *                      keeps the new id; a `start` with the kept id whose
+@@ -138,7 +141,7 @@
+  *                      optional `proven` of a task (see `proof` below), the
+  *                      optional `close.problems` and `close.phase` (see `phase` below), the
+  *                      optional `close.tidy` (see `end` below), the
+- *                      optional `untaken` of a task (see `interrupted` below), the
++ *                      optional `untaken` and `half` of a task (see `interrupted` below), the
+  *                      optional `interrupted` (see `interrupted` below), the
+  *                      optional `outdated` (see `outdated` below) and the
+  *                      optional `findings` (see `register` below).
+@@ -215,10 +218,10 @@
+  *                      stay in the tree, for the next `start` or the close
+  *                      commit below. One commit a task, `T<n> - <title>`,
+  *                      of its literal `Files` paths, the paths its coder
+- *                      reported and, of the files a glob of its `Files`
++ *                      reported, its half-done files (`half`) and, of the files a glob of its `Files`
+  *                      matches, only those the session record of the call
+  *                      holds, bar the half-done work of another task
+- *                      (`claimed`), or a `FILES:` value named (a path a glob of its
++ *                      (`claimed`, `half`), or a `FILES:` value named (a path a glob of its
+  *                      own `Files` matches is kept as named; one in the
+  *                      `Files` or the reports of another unfinished task is
+  *                      noted as `conflict` and left out, bar one those tasks
+@@ -691,7 +694,15 @@
+  *                       unfinished task changed is left in the tree: its
+  *                       `Files`, what its coders reported and what nobody had
+  *                       named when its coder failed or was stopped, or its
+- *                       review was interrupted (`claimed`).
++ *                       review was interrupted (`claimed`). A resumed `start`
++ *                       keeps of these, and of what the record of a session
++ *                       that died with no `END` holds, each that still differs
++ *                       from HEAD as `half` of its task, none of `before` that
++ *                       its `Files` do not name. The body of its coders has
++ *                       them, until one returned `DONE`, in the line
++ *                       `half-done: <path>, <path>`, none without one, and the
++ *                       commit of the task takes them as they stand. A task
++ *                       waits while one at work shares such a file with it.
+  *              close  : once every task is done. The final review: with
+  *                       a change, `viber:final-reviewer` and the `code-review`
+  *                       skill (id `code-review.<n>`) start in one printout,
+diff --git a/viber/skills/full-implementor/scripts/lib/build-run.ts b/viber/skills/full-implementor/scripts/lib/build-run.ts
+index a11b5478..8e01feee 100644
+--- a/viber/skills/full-implementor/scripts/lib/build-run.ts
++++ b/viber/skills/full-implementor/scripts/lib/build-run.ts
+@@ -19,7 +19,7 @@ import { beginRecord, readRecord } from "./build-record.ts";
+ import { cutTask, readSpec } from "./build-cut.ts";
+ import { listOf } from "./build-list.ts";
+ import { commitRun, freshClose, freshTask, inRepo, leftOf, mockupRel, phasesRel, rel, runKey, runOf, runLabel, save, under, type Ctx, type State } from "./build-state.ts";
+-import { dispatchReady, finishCommits, taskEvent, tasksInFlight } from "./build-tasks.ts";
++import { claimAbandoned, dispatchReady, finishCommits, halfDone, taskEvent, tasksInFlight } from "./build-tasks.ts";
+ import type { Fs, Gh, Git, Runner } from "./ports.ts";
+ 
+ // A call waits this long for the one before it: a commit whose hooks run the linter holds the lock for a while.
+@@ -130,13 +130,14 @@ function begin(ctx: Ctx, run: Named, at: string): Result | null {
+   ctx.state.started = at;
+   delete ctx.state.interrupted;
+ 
+-  // A task that is done stays done (its commit finished below when its call died in it); every other starts over, which resumes a run and retries its held tasks.
++  // A task that is done stays done (its commit finished below when its call died in it); every other starts over from its half-done files, which resumes a run and retries its held tasks.
+   const order = orderOf(ctx.tasks, ctx.files());
+   const tasks: State["tasks"] = {};
+   for (const task of ctx.tasks) {
+     const before = ctx.state.tasks[String(task.num)];
+     const after = order.after.get(task.num) ?? [];
+-    tasks[String(task.num)] = before?.state === "done" ? { ...before, after } : freshTask(after, before?.seq ?? 0);
++    const half = before?.state === "done" ? [] : halfDone(ctx, task);
++    tasks[String(task.num)] = before?.state === "done" ? { ...before, after } : { ...freshTask(after, before?.seq ?? 0), ...(half.length === 0 ? {} : { half }) };
+   }
+   // Read before any write: the done tasks' commits are finished from it once the task files are cut.
+   const read = ctx.git.log(ctx.root, ctx.state.base);
+@@ -246,16 +247,8 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
+     }
+     if (!starting && state === null) return refuse(`build.sh: no run of this plan: call 'build.sh <plan> start <record-id>' first`);
+ 
+-    // Before any write of the run: a record that cannot be opened leaves no state.
+-    if (starting) {
+-      const refused = beginRecord(fs, root, name, record);
+-      if (refused !== null) return refuse(refused);
+-    }
+-
+-    // The plan as started lies in the work directory: removed with it at the end, read by a resume on another machine.
+     const copy = `${work}/plan.md`;
+-    if (starting && planPath !== copy && !fs.writeText(copy, landed)) return refuse(`build.sh: cannot write ${copy}`);
+-    const plan = parsePlan(fs.readText(copy) ?? landed);
++    const plan = parsePlan(starting ? landed : (fs.readText(copy) ?? landed));
+     if (plan.tasks.length === 0) return refuse(`build.sh: ${arg} holds no task`);
+ 
+     let listed: string[] | null = null;
+@@ -283,6 +276,17 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
+       tree,
+     };
+ 
++    if (starting) {
++      // Saved before the record of the session that died is closed: a call killed after that would lose what only it held.
++      if (state !== null && claimAbandoned(ctx) && !save(ctx)) return refuse(`build.sh: cannot write ${work}/state.json`);
++      // Before any other write of the run: a record that cannot be opened leaves no state.
++      const refused = beginRecord(fs, root, name, record);
++      if (refused !== null) return refuse(refused);
++      Object.assign(ctx, readRecord(fs, root, name));
++      // The plan as started lies in the work directory: removed with it at the end, read by a resume on another machine.
++      if (planPath !== copy && !fs.writeText(copy, landed)) return refuse(`build.sh: cannot write ${copy}`);
++    }
++
+     const stopping = argv[1] === "stop" && stopsRun(argv[2]) && ctx.state.close.step !== "end";
+     if (stopping) ctx.state.interrupted ??= ["The user stopped the run."];
+     const answer = stopping ? null : aside(argv.slice(1), awaitedIds(ctx), listOf(ctx));
+diff --git a/viber/skills/full-implementor/scripts/lib/build-state.ts b/viber/skills/full-implementor/scripts/lib/build-state.ts
+index 3a923237..6cee5a9f 100644
+--- a/viber/skills/full-implementor/scripts/lib/build-state.ts
++++ b/viber/skills/full-implementor/scripts/lib/build-state.ts
+@@ -46,6 +46,8 @@ export interface TaskRun {
+   asked?: string[];
+   /** The task's half-done work, never committed for it: the paths a coder of it whose return failed or was stopped named in `FILES`, and those its coders may have written, taken on that return or when it was held or interrupted in review. Absent: none. */
+   claimed?: string[];
++  /** The files the coders of an interrupted run left half-done, set by the `start` that resumes the task: its next coder continues from them and its commit takes them. Each leaves with the commit that takes it. Absent: none, or a state saved before it. */
++  half?: string[];
+   /** The paths the task changed and its commit did not take: in conflict, or not reported when its coder returned DONE with no other coder at work, also one in the `Files` of a task stopped before. Each leaves with the commit that takes it. Absent: none, or a state saved before it. */
+   untaken?: string[];
+   /** True once the task's coder was asked for files no task's `Files` hold: a run that leaves a new one each time would else be asked without end. */
+@@ -283,8 +285,8 @@ export function leftOf(ctx: Ctx): string[] {
+   return ownDirty(ctx, ["."]).filter((path) => !buildOwn(ctx, path) && !inTemp(path));
+ }
+ 
+-/** True for a task a coder of this run was sent for. */
+-export const wasSent = (run: TaskRun): boolean => run.state !== "skipped" && (run.state !== "todo" || run.started !== undefined);
++/** True for a task a coder of this run was sent for, before a resume too. */
++export const wasSent = (run: TaskRun): boolean => run.state !== "skipped" && (run.state !== "todo" || run.started !== undefined || run.seq > 0);
+ 
+ /**
+  * What names a path as the run's own (R10): `reported` the paths the session record holds, a task's coder reported outside
+diff --git a/viber/skills/full-implementor/scripts/lib/build-tasks.ts b/viber/skills/full-implementor/scripts/lib/build-tasks.ts
+index af94625d..ff6f9a02 100644
+--- a/viber/skills/full-implementor/scripts/lib/build-tasks.ts
++++ b/viber/skills/full-implementor/scripts/lib/build-tasks.ts
+@@ -120,9 +120,11 @@ function missingProof(ctx: Ctx, task: Task): string | null {
+   return missingRun(ctx, task);
+ }
+ 
+-/** The files other tasks may add to at once: those the task and another one mark `~`, and those its coder reported that another one marks so. */
++const halfOf = (ctx: Ctx, task: Task): string[] => runOf(ctx, task.num).half ?? [];
++
++/** The files other tasks may add to at once: those the task and another one mark `~`, and those its coder reported or left half-done that another one marks so. */
+ function sharedPaths(ctx: Ctx, task: Task): string[] {
+-  const reported = runOf(ctx, task.num).extra.filter((path) => ctx.tasks.some((each) => each.num !== task.num && addedFiles(each).has(path)));
++  const reported = [...runOf(ctx, task.num).extra, ...halfOf(ctx, task)].filter((path) => ctx.tasks.some((each) => each.num !== task.num && addedFiles(each).has(path)));
+   return [...new Set([...sharedFiles(task, ctx.tasks), ...reported])];
+ }
+ 
+@@ -139,8 +141,8 @@ function ranLine(ctx: Ctx, task: Task): string[] {
+   return last !== undefined && exitOf(ctx.fs.readText(last) ?? "") === 0 ? [`ran: ${last}`] : [];
+ }
+ 
+-/** The files that are the task's alone to change while it is at work: those of its `Files` it does not mark `~` and those its coder reported. */
+-const heldFiles = (ctx: Ctx, task: Task): string[] => [...new Set([...[...ownedFiles(task, ctx.files())].filter((path) => !addedFiles(task).has(path)), ...runOf(ctx, task.num).extra])];
++/** The files that are the task's alone to change while it is at work: those of its `Files` it does not mark `~`, those its coder reported and those left half-done. */
++const heldFiles = (ctx: Ctx, task: Task): string[] => [...new Set([...[...ownedFiles(task, ctx.files()), ...halfOf(ctx, task)].filter((path) => !addedFiles(task).has(path)), ...runOf(ctx, task.num).extra])];
+ 
+ /** Whether a task not started yet has a file another one at work changed outside its own `Files`: a second coder would work on a half-made change. */
+ function takenNow(ctx: Ctx, task: Task): boolean {
+@@ -150,6 +152,16 @@ function takenNow(ctx: Ctx, task: Task): boolean {
+   return met.length > 0 && ownDirty(ctx, met).length > 0;
+ }
+ 
++/** Whether a task at work holds a file the task left half-done, or left half-done one of the task's: two coders would continue in one file. */
++function halfTaken(ctx: Ctx, task: Task): boolean {
++  const mine = heldFiles(ctx, task);
++  return flying(ctx).some((each) => {
++    const half = new Set([...halfOf(ctx, task), ...halfOf(ctx, each)]);
++    const theirs = half.size === 0 ? [] : heldFiles(ctx, each);
++    return mine.some((path) => half.has(path) && theirs.includes(path));
++  });
++}
++
+ /** Writes which task at work holds which files, one line a task. */
+ function writeBusy(ctx: Ctx): void {
+   ctx.fs.writeText(busyPath(ctx), flying(ctx).map((task) => `T${task.num} | ${heldFiles(ctx, task).join(", ")}\n`).join(""));
+@@ -198,7 +210,8 @@ export function restoreCoderChecks(ctx: Ctx, notes: string[], files: string): st
+ }
+ 
+ /**
+- * What the task commits: its literal `Files`, the paths its coder reported, and
++ * What the task commits: its literal `Files`, the paths its coder reported,
++ * those an interrupted coder of it left half-done, and
+  * of the tree files only a glob of its `Files` matches those the session record
+  * of the call holds: a parallel edit of any other match stays out, and so do
+  * a check no coder may change and, unless its coder reported it, what another
+@@ -208,10 +221,10 @@ function taskPaths(ctx: Ctx, task: Task): string[] {
+   const literal = literalFiles(task);
+   const recorded = new Set(ctx.recorded);
+   const others = otherUnfinished(ctx, task);
+-  const theirs = new Set(others.flatMap((each) => [...runOf(ctx, each.num).extra, ...(runOf(ctx, each.num).claimed ?? [])]));
++  const theirs = new Set(others.flatMap((each) => [...runOf(ctx, each.num).extra, ...claimedBy(ctx, [each])]));
+   const globs = others.filter((each) => runOf(ctx, each.num).state === "coder").flatMap(globsOf);
+   const globbed = [...ownedFiles(task, ctx.files())].filter((path) => literal.has(path) || (recorded.has(path) && !theirs.has(path) && !globs.some((glob) => glob.test(path))));
+-  return withoutChecks(ctx, [...new Set([...literal, ...globbed, ...runOf(ctx, task.num).extra])]);
++  return withoutChecks(ctx, [...new Set([...literal, ...globbed, ...runOf(ctx, task.num).extra, ...halfOf(ctx, task)])]);
+ }
+ 
+ /** One entry of a `FILES:` value without its quotes. */
+@@ -282,11 +295,15 @@ export function lostLines(patch: string): string[] {
+ /** Whether a task of this run committed the path: HEAD then holds what the user had changed there before the build. */
+ export const committedHere = (ctx: Ctx, path: string): boolean => ctx.tasks.some((each) => runOf(ctx, each.num).sha !== null && taskPaths(ctx, each).includes(path));
+ 
+-/** Keeps the paths as taken by a commit: no task has them left. */
++/** Keeps the paths as taken by a commit: no task has them left. One that differs from HEAD again stays half-done: a coder changed it since. */
+ function taken(ctx: Ctx, paths: string[]): void {
++  const dirty = new Set(ctx.git.dirty(ctx.root, paths));
++  const left = (path: string): boolean => dirty.has(path) || !paths.includes(path);
+   for (const task of ctx.tasks) {
+     const run = runOf(ctx, task.num);
+     if (run?.untaken !== undefined) run.untaken = run.untaken.filter((path) => !paths.includes(path));
++    if (run?.claimed !== undefined) run.claimed = run.claimed.filter(left);
++    if (run?.half !== undefined) run.half = run.half.filter(left);
+   }
+ }
+ 
+@@ -304,7 +321,7 @@ function heldBy(ctx: Ctx, tasks: Task[]): (path: string) => boolean {
+   return (path) => named.has(path) || globs.some((glob) => glob.test(path));
+ }
+ 
+-const claimedBy = (ctx: Ctx, tasks: Task[]): Set<string> => new Set(tasks.flatMap((task) => runOf(ctx, task.num).claimed ?? []));
++const claimedBy = (ctx: Ctx, tasks: Task[]): Set<string> => new Set(tasks.flatMap((task) => [...(runOf(ctx, task.num).claimed ?? []), ...halfOf(ctx, task)]));
+ 
+ const untakenOf = (ctx: Ctx): Set<string> => new Set(ctx.tasks.flatMap((task) => runOf(ctx, task.num).untaken ?? []));
+ 
+@@ -360,18 +377,40 @@ function doubtful(ctx: Ctx, task: Task): string[] {
+ 
+ /**
+  * Counts as the half-done work of a task not completed what its coders may have written, as a stopped one names no files: what
+- * nothing explains, what its `Files` name, and what was written since its first coder, bar what only another task at work holds.
++ * nothing explains, what its `Files` name (one of `before` only when an agent wrote it since), and what was written since its
++ * first coder, bar what only another task holds that is at work or left it half-done itself.
+  */
+ export function claimStrays(ctx: Ctx, task: Task): void {
+   const run = runOf(ctx, task.num);
+   const named = new Set([...literalFiles(task), ...run.extra]);
+   const own = heldBy(ctx, [task]);
+   const busy = heldBy(ctx, flying(ctx).filter((each) => each.num !== task.num));
+-  const written = writtenSince(ctx, task).filter((path) => own(path) || !busy(path));
+-  const claimed = [...new Set([...(run.claimed ?? []), ...strays(ctx), ...withoutChecks(ctx, leftOf(ctx)).filter((path) => named.has(path)), ...written])];
++  const left = otherUnfinished(ctx, task).map((each) => ({ holds: heldBy(ctx, [each]), claimed: claimedBy(ctx, [each]) }));
++  const theirs = (path: string): boolean => busy(path) || left.some(({ holds, claimed }) => claimed.has(path) && holds(path));
++  const written = writtenSince(ctx, task).filter((path) => own(path) || !theirs(path));
++  const since = new Set(recordedSince(ctx.fs, ctx.root, ctx.name, `T${task.num}`));
++  const literal = withoutChecks(ctx, ctx.git.dirty(ctx.root, [...literalFiles(task)])).filter((path) => since.has(path));
++  const claimed = [...new Set([...(run.claimed ?? []), ...strays(ctx), ...withoutChecks(ctx, leftOf(ctx)).filter((path) => named.has(path)), ...written, ...literal])];
+   if (claimed.length > 0) run.claimed = claimed;
+ }
+ 
++/** Claims the half-done work of the tasks a session that died left at work; false with none. Read from its record, so before the next one opens. */
++export function claimAbandoned(ctx: Ctx): boolean {
++  const known = { ...ctx, tasks: ctx.tasks.filter((task) => runOf(ctx, task.num) !== undefined) };
++  const left = flying(known);
++  for (const task of left) claimStrays(known, task);
++  return left.length > 0;
++}
++
++/** The files the coders of a task not completed left and that still differ from HEAD: none of `before`, the user's own, unless its `Files` name it, and no decision record. */
++export function halfDone(ctx: Ctx, task: Task): string[] {
++  const run = runOf(ctx, task.num);
++  const left = new Set([...(run?.half ?? []), ...(run?.claimed ?? []), ...(run?.untaken ?? [])]);
++  if (left.size === 0) return [];
++  const dirty = [...ctx.git.dirty(ctx.root, [...literalFiles(task)]), ...leftOf(ctx)];
++  return withoutChecks(ctx, [...new Set(dirty)]).filter((path) => left.has(path) && !ctx.adr.includes(path));
++}
++
+ /** What the done tasks changed and their commits did not take: the paths kept in `untaken`, those of a commit a call died in, and those no unfinished task explains. */
+ export function untakenPaths(ctx: Ctx): string[] {
+   const named = new Set(strays(ctx));
+@@ -388,7 +427,7 @@ function unclaimed(ctx: Ctx, task: Task): string[] {
+   if (runOf(ctx, task.num).askedStray || othersAtWork(ctx, task)) return [];
+   const { reported, own } = namedOf(ctx);
+   // `own` leaves out the Files of a skipped task: they still tell whose the file is.
+-  const known = new Set([...reported, ...own, ...ctx.tasks.flatMap((each) => [...literalFiles(each), ...(runOf(ctx, each.num).asked ?? []), ...(runOf(ctx, each.num).claimed ?? [])])]);
++  const known = new Set([...reported, ...own, ...ctx.tasks.flatMap((each) => [...literalFiles(each), ...(runOf(ctx, each.num).asked ?? []), ...claimedBy(ctx, [each])])]);
+   const globs = ctx.tasks.flatMap(globsOf);
+   return withoutChecks(ctx, leftOf(ctx)).filter((path) => !known.has(path) && !globs.some((glob) => glob.test(path)) && readFiles(ctx, path).paths.includes(path));
+ }
+@@ -470,10 +509,11 @@ function treeCheck(ctx: Ctx, task: Task, value: string): { wrong: string[]; asks
+   }
+   const globs = globsOf(task);
+   const recorded = new Set(ctx.recorded);
++  const half = new Set(ctx.tasks.flatMap((each) => halfOf(ctx, each)));
+   const asked = run.asked ?? [];
+   // The dirty paths, not the tree: a file a command deleted or moved away is a match too.
+   for (const path of withoutChecks(ctx, leftOf(ctx))) {
+-    if (!globs.some((glob) => glob.test(path)) || literal.has(path) || recorded.has(path) || run.extra.includes(path) || asked.includes(path)) continue;
++    if (!globs.some((glob) => glob.test(path)) || literal.has(path) || recorded.has(path) || half.has(path) || run.extra.includes(path) || asked.includes(path)) continue;
+     if (run.notes.some((note) => note.startsWith(`- conflict | ${path} |`))) continue;
+     asked.push(path);
+     item(path, "a glob of Files matches it, it differs from HEAD and neither the session record nor FILES names it", "name it in FILES when this task changed it, by a command too; leave it out when it did not; in doubt name it", asks);
+@@ -498,6 +538,8 @@ function sendCoder(ctx: Ctx, task: Task): void {
+   const run = runOf(ctx, task.num);
+   const model = run.seq === 0 ? task.fields.get("Model")?.value || modelOf(task) : "opus";
+   const heavy = run.seq > 0 || task.fields.has("Hard");
++  // Until a coder returns DONE, which alone hands a fix file on: from then on the files are the work of the resumed run.
++  const half = run.fix === null ? halfOf(ctx, task) : [];
+   run.state = "coder";
+   delete run.waits;
+   // Not at a later coder: what the one before it wrote and nobody named is the task's to answer for too.
+@@ -520,6 +562,7 @@ function sendCoder(ctx: Ctx, task: Task): void {
+       `notes: ${ctx.work}/notes/T${task.num}.md`,
+       `blocked: ${ctx.work}/blocked/T${task.num}.md`,
+       `busy: ${busyPath(ctx)}`,
++      ...(half.length === 0 ? [] : [`half-done: ${half.join(", ")}`]),
+       ...sharedLine(ctx, task),
+     ],
+   });
+@@ -765,7 +808,7 @@ export function dispatchReady(ctx: Ctx): void {
+   writeBusy(ctx);
+ }
+ 
+-/** The tasks whose turn has come: all they run after are done, none they wait for is at work, fewer than `build.parallel` coders at work (a task in review takes no place), one integration task at a time. */
++/** The tasks whose turn has come: all they run after are done, none they wait for is at work, nor one that shares a half-done file with them, fewer than `build.parallel` coders at work (a task in review takes no place), one integration task at a time. */
+ function startReady(ctx: Ctx): void {
+   const limit = parallelOf(ctx.fs.readText(configPath(ctx.root)));
+   for (const task of ctx.tasks) {
+@@ -775,7 +818,7 @@ function startReady(ctx: Ctx): void {
+     if (inFlight.filter((each) => runOf(ctx, each.num).state === "coder").length >= limit) return;
+     // Each run of integration tests starts the whole stack, and two at once break each other on it.
+     if (isIntegration(task) && inFlight.some(isIntegration)) continue;
+-    if (inFlight.some((each) => run.waits?.includes(each.num)) || takenNow(ctx, task)) continue;
++    if (inFlight.some((each) => run.waits?.includes(each.num)) || takenNow(ctx, task) || halfTaken(ctx, task)) continue;
+     sendCoder(ctx, task);
+   }
+ }

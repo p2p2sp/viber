@@ -39,6 +39,12 @@ describe("the prompts of a task coder", () => {
     }
   });
 
+  it("hold the order to continue from half-done files only on a dispatch that names some", () => {
+    const has = (...more: string[]): boolean => parts("task-coder", ["task: /t.md", ...more], task("TDD: optional\nTests: unit")).includes("task-coder/half-done");
+    assert.ok(has("half-done: src/a.ts, src/b.ts"));
+    assert.ok(!has());
+  });
+
   it("tell a fix, a repair and a judgement of the final test run apart", () => {
     const has = (lines: string[]): string[] => parts("task-coder", lines).filter((name) => /fix|repair|judge/.test(name)).map((name) => name.replace("task-coder/", ""));
     assert.deepEqual(has(["task: /t.md", "fix: /f"]), ["fix", "fix-task"]);

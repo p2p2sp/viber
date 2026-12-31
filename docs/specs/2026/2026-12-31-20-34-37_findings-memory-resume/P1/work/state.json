@@ -89,12 +89,12 @@
       "ended": "2026-12-31T21:28:21.218Z"
     },
     "4": {
-      "state": "review",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 2,
-      "open": "T4.review.2",
+      "seq": 4,
+      "open": null,
       "after": [
         1,
         2,
@@ -102,9 +102,9 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": "review/T4-2.md",
+      "fix": "fix/T4-1.md",
+      "previous": "fix/T4-1.md",
+      "report": "review/T4-4.md",
       "why": "",
       "notes": [
         "- decision | a run whose session died with no END, resumed by `start` | counts as interrupted: the half-done files of the tasks at work are read from its session record before `beginRecord` closes it, and saved first",
@@ -112,9 +112,11 @@
         "- decision | a file of `before` an interrupted coder wrote | named and committed only when the task's literal `Files` hold it, as before; any other is the user's",
         "- decision | which coders of a resumed task get `half-done:` | each until one returns `DONE`; a fix round has its `fix:` file instead",
         "- decision | viber/agents/task-coder.md in `Files` | not changed: `half-done:` is explained by the part prompts/task-coder/half-done.md alone, as `shared:` is",
-        "- review | sent | a ## Contracts section"
+        "- review | Critical by kind | DoD 1",
+        "- review | sent | an earlier review found a Critical"
       ],
-      "started": "2026-12-31T21:28:21.554Z"
+      "started": "2026-12-31T21:28:21.554Z",
+      "ended": "2026-12-31T21:35:12.467Z"
     },
     "5": {
       "state": "todo",
@@ -276,7 +278,7 @@
         10
       ],
       "extra": [],
-      "sha": null,
+      "sha": "7c7ddee913afeb2db23724ca4ccdfd358d97b5aa",
       "fix": null,
       "previous": null,
       "report": "review/T11-2.md",
@@ -523,6 +525,10 @@
     {
       "review": "T2",
       "text": "- Critical | viber/skills/full-implementor/scripts/lib/build-tasks.ts:207 | DoD.4 | a file only the uncompleted task changed still enters the commit of an independent task whose `Files` glob matches it, when a glob of the stopped task matches it too and its coder returned no `FILES:`: `taskPaths` leaves out only the `claimed` of the other task, and `claimStrays` fills it from `strays`, which drops every path the stopped task's own `Files` match (`!globs.some((glob) => glob.test(path))`), so the file is never claimed. `orderOf` does not order the two tasks: the file is new, no tree file or literal path meets both globs. Ran through `runBuild` (run below) | on a return that is not `DONE` also claim the dirty recorded paths the globs of the task's own `Files` match (or let `taskPaths` leave out recorded glob matches of another unfinished task sent before, unless this coder reported them); add a test\n  build.parallel 1, T1 `Files: src/x/*.ts`, T2 `Files: src/b.ts, src/*/new-*.ts`: T1 creates and records src/x/new-half.ts, `T1.coder.1 STOPPED` with no files; T2 records src/b.ts, `T2.coder.1 DONE src/b.ts` prints `END`:\n  E [[\"T2 - task 2\",\"src/b.ts\",\"src/x/new-half.ts\"]] dirty []"
+    },
+    {
+      "review": "T4",
+      "text": "- Critical | viber/skills/full-implementor/scripts/lib/build-tasks.ts:404 | DoD.2 | After an ordinary stop of two coders at work, the lower task is handed the other task's own half-done file, and its commit takes it; the task that wrote the file is told nothing. `claimStrays` drops only files of a task still at work (`own(path) || !busy(path)`), so once T2 came back STOPPED, T1's return claims T2's literal `Files` path; `halfDone` now turns every claim into `half` with no check of whose `Files` name it, and `taskPaths` commits `half`. half-done.md also tells T1's coder to \"take out by an edit what does not belong to this task\", which can remove T2's work (D2, R8). Proven with the harness of build-run.test.ts, quoted below | In `halfDone` (or `claimStrays`) leave out a path that the literal `Files` of another uncompleted task name and this task's own `Files` do not, unless a coder of this task itself reported it in `FILES`; make sure that other task has it in its `half`. Add a test with both coders at work, T2 returning STOPPED before T1\n  Setup: T1 `Files: src/a.ts`, T2 `Files: src/b.ts`, parallel 2, the record holds both files; `stop \"\"`, `T2.coder.1 STOPPED`, `T1.coder.1 STOPPED`, `start s2`:\n  DISPATCH: viber:task-coder | id: T1.coder.2 | model: opus | effort: high\n  half-done: src/a.ts, src/b.ts\n  Then `T1.coder.2 DONE`: T2.coder.2 is dispatched with no `half-done:` line, and the commits are:\n  [[\"T1 - task 1\",\"src/a.ts\",\"src/b.ts\"]]\n  With T1 stopped before T2 the lines are right: T1 `half-done: src/a.ts`, T2 `half-done: src/b.ts`."
     }
   ]
 }

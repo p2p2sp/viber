@@ -103,6 +103,12 @@ describe("runLeftOf", () => {
     assert.deepEqual(runLeftOf(ctx), ["src/a.ts"]);
   });
 
+  it("a dirty literal Files path of a task a resume starts over is the run's", () => {
+    const ctx = withTask("todo", "src/a.ts", ["src/a.ts"]);
+    ctx.state.tasks["1"].seq = 1;
+    assert.deepEqual(runLeftOf(ctx), ["src/a.ts"]);
+  });
+
   it("R10: a path of before, of the run directory or under .temp/ is never the run's, though the record holds it", () => {
     const held = ["src/user.ts", "docs/specs/run1/P1/outcome.md", ".temp/x", "src/ok.ts"];
     const ctx = withTask("done", "src/user.ts, src/ok.ts", held, { before: ["src/user.ts"], record: held, extra: held });

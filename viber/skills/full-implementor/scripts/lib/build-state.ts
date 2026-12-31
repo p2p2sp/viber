@@ -46,6 +46,8 @@ export interface TaskRun {
   asked?: string[];
   /** The task's half-done work, never committed for it: the paths a coder of it whose return failed or was stopped named in `FILES`, and those its coders may have written, taken on that return or when it was held or interrupted in review. Absent: none. */
   claimed?: string[];
+  /** The files the coders of an interrupted run left half-done, set by the `start` that resumes the task: its next coder continues from them and its commit takes them. Each leaves with the commit that takes it. Absent: none, or a state saved before it. */
+  half?: string[];
   /** The paths the task changed and its commit did not take: in conflict, or not reported when its coder returned DONE with no other coder at work, also one in the `Files` of a task stopped before. Each leaves with the commit that takes it. Absent: none, or a state saved before it. */
   untaken?: string[];
   /** True once the task's coder was asked for files no task's `Files` hold: a run that leaves a new one each time would else be asked without end. */
@@ -283,8 +285,8 @@ export function leftOf(ctx: Ctx): string[] {
   return ownDirty(ctx, ["."]).filter((path) => !buildOwn(ctx, path) && !inTemp(path));
 }
 
-/** True for a task a coder of this run was sent for. */
-export const wasSent = (run: TaskRun): boolean => run.state !== "skipped" && (run.state !== "todo" || run.started !== undefined);
+/** True for a task a coder of this run was sent for, before a resume too. */
+export const wasSent = (run: TaskRun): boolean => run.state !== "skipped" && (run.state !== "todo" || run.started !== undefined || run.seq > 0);
 
 /**
  * What names a path as the run's own (R10): `reported` the paths the session record holds, a task's coder reported outside

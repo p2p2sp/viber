@@ -789,4 +789,116 @@ describe("a task that was not completed", () => {
     assert.match(call("T1.coder.2", "STOPPED"), /^END\n/);
     assert.deepEqual(commits().at(-1), [LEFT, "src/a.ts"]);
   });
+
+  describe("in a resumed run", () => {
+    const dispatched = (out: string): string[] => [...out.matchAll(/^DISPATCH: .*? \| id: (\S+)/gm)].map(([, id]) => id);
+    /** The `half-done:` line of the dispatch `id`; undefined with none. */
+    const halfOf = (out: string, id: string): string | undefined => /^half-done: .*$/m.exec(out.split(/\n\n(?=DISPATCH: )/).find((block) => block.includes(`| id: ${id} `)) ?? "")?.[0];
+
+    it("sends the coder of each uncompleted task whose turn has come and no agent for a completed one", () => {
+      const { call, edit } = run([...FOUR, block(5, "src/x/c.ts")], 3);
+      edit("src/a.ts", "src/b.ts", "src/c.ts");
+      call("T1.coder.1", "STOPPED");
+      call("T2.coder.1", "DONE");
+      call("T3.coder.1", "STOPPED");
+      assert.match(call("T5.coder.1", "DONE"), /^END\n/);
+      assert.deepEqual(dispatched(call("start", "s2")), ["T1.coder.2", "T3.coder.2"]);
+    });
+
+    it("the new coder is told the files the stopped one left, one only the closed session record held included", () => {
+      const { call, record } = run([block(1, "src/a.ts"), block(2, "src/b.ts")], 1);
+      record("src/a.ts", "src/half.ts");
+      call("T1.coder.1", "STOPPED");
+      assert.match(call("T2.coder.1", "STOPPED"), /^END\n/);
+      const resumed = call("start", "s2");
+      assert.equal(halfOf(resumed, "T1.coder.2"), "half-done: src/a.ts, src/half.ts");
+      assert.equal(halfOf(call("T1.coder.2", "STOPPED"), "T2.coder.2"), undefined);
+    });
+
+    it("each new coder is told only its own task's files when two were at work and the higher task stopped first", () => {
+      const { call, record } = run([block(1, "src/a.ts"), block(2, "src/b.ts, src/y/*.ts")], 2);
+      record("src/a.ts", "src/b.ts", "src/y/c.ts");
+      call("T2.coder.1", "STOPPED");
+      assert.match(call("T1.coder.1", "STOPPED"), /^END\n/);
+      const resumed = call("start", "s2");
+      assert.equal(halfOf(resumed, "T1.coder.2"), "half-done: src/a.ts");
+      assert.equal(halfOf(resumed, "T2.coder.2"), "half-done: src/b.ts, src/y/c.ts");
+    });
+
+    it("the new coder is told the files of one whose session died with no END", () => {
+      const { call, record } = run([block(1, "src/a.ts")], 1);
+      record("src/a.ts", "src/half.ts");
+      assert.equal(halfOf(call("start", "s2"), "T1.coder.2"), "half-done: src/a.ts, src/half.ts");
+    });
+
+    it("a file changed before the build that the stopped coder wrote is told only when the plan names it", () => {
+      const { fs, git, call } = run([block(1, "src/a.ts")], 1);
+      const state = JSON.parse(fs.readText(STATE) ?? "null");
+      fs.writeText(STATE, JSON.stringify({ ...state, before: ["src/a.ts", "src/half.ts"] }));
+      git.dirtyPaths.push("src/a.ts", "src/half.ts");
+      fs.writeText(recordOf("s1"), `${fs.readText(recordOf("s1"))}${ROOT}/src/a.ts\n${ROOT}/src/half.ts\n`);
+      call("T1.coder.1", "STOPPED", "src/half.ts");
+      assert.equal(halfOf(call("start", "s2"), "T1.coder.2"), "half-done: src/a.ts");
+    });
+
+    it("the files are told again over a second interruption, one put back to HEAD meanwhile is not", () => {
+      const { git, call, record } = run([block(1, "src/a.ts")], 1);
+      record("src/a.ts", "src/half.ts", "src/stray.ts");
+      call("T1.coder.1", "STOPPED");
+      call("start", "s2");
+      call("T1.coder.2", "STOPPED");
+      git.dirtyPaths = git.dirtyPaths.filter((path) => path !== "src/stray.ts");
+      assert.equal(halfOf(call("start", "s3"), "T1.coder.3"), "half-done: src/a.ts, src/half.ts");
+    });
+
+    it("a task that had failed twice is held again only after two more failed attempts", () => {
+      const { call } = run([block(1, "src/a.ts")], 1);
+      call("T1.coder.1", "BLOCKED");
+      assert.match(call("T1.coder.2", "BLOCKED"), /^END\n/);
+      assert.deepEqual(dispatched(call("start", "s2")), ["T1.coder.3"]);
+      assert.deepEqual(dispatched(call("T1.coder.3", "BLOCKED")), ["T1.coder.4"]);
+      assert.match(call("T1.coder.4", "BLOCKED"), /^END\n[^]*T1 - task 1: held \(coder blocked\)/);
+    });
+
+    it("the commit of the task takes its half-done files, unreported and changed by the user since, and no file of the user", () => {
+      const { fs, git, call, edit, record, commits } = run([block(1, "src/a.ts")], 1);
+      record("src/a.ts", "src/half.ts");
+      edit("src/mine-before.ts");
+      call("T1.coder.1", "STOPPED");
+      fs.writeText(`${ROOT}/src/half.ts`, "the user's fix");
+      edit("src/mine-after.ts");
+      call("start", "s2");
+      // It is asked once for the files nothing names, and leaves them out.
+      assert.deepEqual(dispatched(call("T1.coder.2", "DONE")), ["T1.coder.3"]);
+      call("T1.coder.3", "DONE");
+      assert.deepEqual(commits(), [["T1 - task 1", "src/a.ts", "src/half.ts"]]);
+      assert.equal(fs.readText(`${ROOT}/src/half.ts`), "the user's fix");
+      assert.deepEqual(git.dirtyPaths, ["src/mine-before.ts", "src/mine-after.ts"]);
+    });
+
+    it("two tasks that may have left the same file go one after the other, the first commit takes it", () => {
+      const { call, record, commits } = run([block(1, "src/a.ts"), block(2, "src/b.ts")], 2);
+      record("src/a.ts", "src/b.ts", "src/half.ts");
+      call("start", "s2");
+      const first = call("start", "s3");
+      assert.deepEqual(dispatched(first), ["T1.coder.3"]);
+      assert.equal(halfOf(first, "T1.coder.3"), "half-done: src/a.ts, src/half.ts");
+      const second = call("T1.coder.3", "DONE");
+      assert.equal(halfOf(second, "T2.coder.2"), "half-done: src/b.ts");
+      assert.deepEqual(commits(), [["T1 - task 1", "src/a.ts", "src/half.ts"]]);
+    });
+
+    it("the half-done file of a task not sent again yet stays out of the commit of another one that wrote it and leaves it out", () => {
+      const { fs, call, record, commits } = run([block(1, "src/x/*.ts"), block(2, "src/b.ts")], 1);
+      call("T1.coder.1", "STOPPED");
+      record("src/b.ts", "src/x/half.ts");
+      call("T2.coder.1", "STOPPED", "src/b.ts, src/x/half.ts");
+      call("start", "s2");
+      fs.writeText(recordOf("s2"), `${fs.readText(recordOf("s2"))}${ROOT}/src/x/half.ts\n`);
+      assert.deepEqual(dispatched(call("T1.coder.2", "DONE")), ["T1.coder.3"]);
+      const next = call("T1.coder.3", "DONE");
+      assert.deepEqual(commits(), []);
+      assert.equal(halfOf(next, "T2.coder.2"), "half-done: src/b.ts, src/x/half.ts");
+    });
+  });
 });

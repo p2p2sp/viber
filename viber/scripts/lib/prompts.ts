@@ -80,6 +80,7 @@ function taskCoder(labels: Labels, port: PromptsPort, checks: boolean): string[]
   const testing = proving || tested || (!labels.has("task") && !judging);
   return [
     ...when(!fixing, ...mine("build")),
+    ...when(labels.has("half-done"), ...mine("half-done")),
     ...when(fixing && !judging, ...mine("fix", labels.has("task") ? "fix-task" : "fix-spec")),
     // A failure of the final test run is a test already seen failing.
     ...when(fixing && testing && !judging && !labels.has("base"), ...mine("fix-test")),

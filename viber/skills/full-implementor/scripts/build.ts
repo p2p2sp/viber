@@ -35,7 +35,9 @@
  *                      its `END` or an interruption (a run that ended
  *                      any other way is closed, see end): a
  *                      task that is done stays done (its commit finished, see
- *                      git), every other starts over, a held one included.
+ *                      git), every other starts over, a held one included,
+ *                      with two new attempts and its half-done files (see
+ *                      `interrupted` below).
  *                      On another machine the run resumes from its commits:
  *                      <plan> is then <work>/plan.md.
  *                      <record-id> is the session id the skill hands
@@ -57,7 +59,8 @@
  *                      `-`, or only dots) or one whose record cannot be written
  *                      exits 2 with one stderr line and writes no state.
  *                      After a resume only the session of the current `start`
- *                      counts: a `start` whose id differs from the kept one
+ *                      counts, once the half-done files were read from the
+ *                      record of one that died: a `start` whose id differs from the kept one
  *                      removes the record file of the kept id while it is the
  *                      run's, opens a record with no entry for the new id and
  *                      keeps the new id; a `start` with the kept id whose
@@ -138,7 +141,7 @@
  *                      optional `proven` of a task (see `proof` below), the
  *                      optional `close.problems` and `close.phase` (see `phase` below), the
  *                      optional `close.tidy` (see `end` below), the
- *                      optional `untaken` of a task (see `interrupted` below), the
+ *                      optional `untaken` and `half` of a task (see `interrupted` below), the
  *                      optional `interrupted` (see `interrupted` below), the
  *                      optional `outdated` (see `outdated` below) and the
  *                      optional `findings` (see `register` below).
@@ -215,10 +218,10 @@
  *                      stay in the tree, for the next `start` or the close
  *                      commit below. One commit a task, `T<n> - <title>`,
  *                      of its literal `Files` paths, the paths its coder
- *                      reported and, of the files a glob of its `Files`
+ *                      reported, its half-done files (`half`) and, of the files a glob of its `Files`
  *                      matches, only those the session record of the call
  *                      holds, bar the half-done work of another task
- *                      (`claimed`), or a `FILES:` value named (a path a glob of its
+ *                      (`claimed`, `half`), or a `FILES:` value named (a path a glob of its
  *                      own `Files` matches is kept as named; one in the
  *                      `Files` or the reports of another unfinished task is
  *                      noted as `conflict` and left out, bar one those tasks
@@ -691,7 +694,15 @@
  *                       unfinished task changed is left in the tree: its
  *                       `Files`, what its coders reported and what nobody had
  *                       named when its coder failed or was stopped, or its
- *                       review was interrupted (`claimed`).
+ *                       review was interrupted (`claimed`). A resumed `start`
+ *                       keeps of these, and of what the record of a session
+ *                       that died with no `END` holds, each that still differs
+ *                       from HEAD as `half` of its task, none of `before` that
+ *                       its `Files` do not name. The body of its coders has
+ *                       them, until one returned `DONE`, in the line
+ *                       `half-done: <path>, <path>`, none without one, and the
+ *                       commit of the task takes them as they stand. A task
+ *                       waits while one at work shares such a file with it.
  *              close  : once every task is done. The final review: with
  *                       a change, `viber:final-reviewer` and the `code-review`
  *                       skill (id `code-review.<n>`) start in one printout,
