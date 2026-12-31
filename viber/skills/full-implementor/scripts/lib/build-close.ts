@@ -14,6 +14,7 @@ import { checkFile, CHECKS_DIR, isOutdated, keptCheckFile, keptSentences, outdat
 import { REGISTER } from "../../../../scripts/lib/findings-register.ts";
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, MEMORY as MEMORY_SUBJECT, QA, RULES as RULES_SUBJECT } from "../../../../scripts/lib/step-subjects.ts";
+import { interruptedLines } from "../../../../scripts/lib/run-interruption.ts";
 import { isCheckRule, VIBER_DIR } from "../../../../scripts/lib/rule-globs.ts";
 import { firstUnbuilt, headingsOf, phaseDirOf, phasesFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { isReportedOnly, problemLine, supplementaryPhase, withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
@@ -22,7 +23,7 @@ import { configPath, extensionSteps, gatesLine, nextExtensions, qaOn, rulesOn, s
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
-import { committedHere, readFiles, restoreCoderChecks, withoutChecks } from "./build-tasks.ts";
+import { committedHere, readFiles, restoreCoderChecks, taskEvent, withoutChecks } from "./build-tasks.ts";
 import { growthOf, overLines, writerPaths } from "./build-growth.ts";
 import { isStepRule, matchingRules } from "./build-rules.ts";
 import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "./build-writers.ts";
@@ -376,8 +377,8 @@ export function finishClose({ root, fs, git }: Pick<OwnTree, "root" | "fs" | "gi
  * loses its work files and its .temp/viber/<key>/ directory (the plan as
  * started moves beside `intent.md`, unless its `Spec:` line names a spec), and its phase
  * directory is committed where it lies, with the phases file and the finished
- * changes moved to the directory of their year (tidy): no run stays open for a
- * user to resume. A run with every task done, whatever its tests, first
+ * changes moved to the directory of their year (tidy); only an interrupted run,
+ * which never gets here, stays open to be resumed. A run with every task done, whatever its tests, first
  * marks its phase built in the phases file of its change; one with a held or
  * skipped task leaves it unbuilt. Either records what it leaves unresolved there.
  * A phase left or a run not done adds a line saying why and
@@ -827,16 +828,46 @@ export function closeStep(ctx: Ctx): void {
   enter(ctx, close.partial ? "finalize" : "final-review");
 }
 
+/** Takes the close dispatch `id` off the awaited ones and returns its `FILES:` value without the checks a coder may not change; null for one the close does not await. */
+function returned(ctx: Ctx, id: string, value: string): string | null {
+  const close = ctx.state.close;
+  if (!close.open.includes(id)) return null;
+  close.open = close.open.filter((each) => each !== id);
+  if (!CLOSE_STEPS[close.step].coder) return value;
+  // Every coder of the close, whatever its word: its changes to checks are gone before a commit or the next run of the tests.
+  const files = restoreCoderChecks(ctx, close.notes, value);
+  keepOutdated(ctx, `notes/${close.step}.md`);
+  return files;
+}
+
 /** The return of the close dispatch `id`. One the close does not await changes nothing. */
 export function closeEvent(ctx: Ctx, id: string, word: string, value: string): void {
-  const close = ctx.state.close;
-  if (!close.open.includes(id)) return;
-  close.open = close.open.filter((each) => each !== id);
-  const step = CLOSE_STEPS[close.step];
-  // Every coder of the close, whatever its word: its changes to checks are gone before a commit or the next run of the tests.
-  const files = step.coder ? restoreCoderChecks(ctx, close.notes, value) : value;
-  if (step.coder) keepOutdated(ctx, `notes/${close.step}.md`);
-  step.back?.(ctx, word, files, id);
+  const files = returned(ctx, id, value);
+  if (files !== null) CLOSE_STEPS[ctx.state.close.step].back?.(ctx, word, files, id);
+}
+
+/**
+ * The return of the dispatch `id` of an interrupted run, whatever its word: it was stopped, and a result that came in
+ * meanwhile would call for a commit or another agent. A task in review is held, never committed unreviewed; a step of the
+ * close stays the one the run is at. What the agent changed stays in the tree.
+ */
+export function interruptedEvent(ctx: Ctx, id: string, value: string): void {
+  const num = Number(/^T(\d+)\./.exec(id)?.[1] ?? Number.NaN);
+  if (Number.isNaN(num)) return void returned(ctx, id, value);
+  const run = runOf(ctx, num);
+  if (run?.state !== "review" || run.open !== id) return taskEvent(ctx, num, id, "STOPPED", value);
+  run.state = "held";
+  run.open = null;
+  run.ended = ctx.now().toISOString();
+  run.why = "review stopped by the user";
+  run.notes.push(`- held | ${run.why}`);
+}
+
+/** Ends an interrupted run, which stays open: its session record is closed, its work directory and its phase are left as they are. Returns the lines of END. */
+export function endInterrupted(ctx: Ctx, reason: string[]): string[] {
+  endRecord(ctx.fs, ctx.root, ctx.name);
+  const states = ctx.tasks.map((task) => `T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
+  return interruptedLines({ flow: "full", plan: rel(ctx, `${ctx.work}/plan.md`), reason, states });
 }
 
 /** The return of the final reviewer: its Critical and Minor findings go to the fix, ahead of those of the code review. */

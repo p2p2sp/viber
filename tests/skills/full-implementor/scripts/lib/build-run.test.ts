@@ -373,3 +373,125 @@ describe("a plan with a `Spec:` line", () => {
     assert.match(call("T1.coder.2", "BLOCKED").stdout, new RegExp(`DISPATCH: viber:finalizer .*\\nspec: ${SPEC_DIR}/spec\\.md\\n`));
   });
 });
+
+describe("a stop that names no step", () => {
+  const block = (num: number, title: string, file: string): string => `### T${num} - ${title}\nDelivers: x\nCovers: R1\nFiles: ${file}\nBlocked-by: none\nTDD: optional\nTests: unit\nDoD:\n- it works (R1)\nVerify: true => all tests pass\n`;
+  const THREE = `Spec: docs/specs/run1/P1/spec.md\n\n# Plan\n\n## Tasks\n\n${[block(1, "one", "src/a.ts"), block(2, "two", "src/b.ts"), block(3, "three", "src/c.ts")].join("\n")}`;
+  const UNBUILT = "### P1 - One\n";
+
+  function run(files: Record<string, string>) {
+    const fs = fakeFs({ [`${ROOT}/plan.md`]: THREE, [`${SPEC_DIR}/spec.md`]: "Phases: docs/specs/run1/phases.md\n", [PHASES]: UNBUILT, [`${ROOT}/src/a.ts`]: "a", [`${ROOT}/src/b.ts`]: "b", [`${ROOT}/src/c.ts`]: "c", ...files });
+    const git = fakeGit([]);
+    git.changesText = "M\tsrc/a.ts";
+    const call = (...args: string[]) => runBuild(["plan.md", ...args], ROOT, { fs, git, gh: fakeGh(), runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => ["src/a.ts", "src/b.ts", "src/c.ts"] } }).stdout;
+    const stateOf = () => JSON.parse(fs.readText(STATE) ?? "null");
+    return { fs, git, call, stateOf };
+  }
+
+  /** The first task in review, the second with its coder, the third waiting for a free place. */
+  function building() {
+    const all = run({ [`${ROOT}/.claude/viber.yml`]: "build:\n  parallel: 1\n" });
+    all.call("start", "s1");
+    all.git.dirtyPaths.push("src/a.ts", "src/b.ts");
+    assert.match(all.call("T1.coder.1", "DONE"), /id: T1\.review\.2[^]*id: T2\.coder\.1/);
+    return all;
+  }
+
+  /** Every task done, the close at the step as given. */
+  function closing(close: Partial<Close>) {
+    const done = { ...freshTask([], 2), state: "done", sha: "abc1234" };
+    return run({ [STATE]: JSON.stringify({ base: "base000", before: [], tasks: { "1": done, "2": done, "3": done }, close: { ...freshClose(7), ...close } }) });
+  }
+
+  it("stops every coder and reviewer, starts no independent task and ends the run once each came back", () => {
+    const { call } = building();
+    assert.equal(call("stop", ""), "STOP\nT1.review.2\nT2.coder.1\n");
+    assert.equal(call("T1.review.2", "STOPPED"), "WAIT\n");
+    assert.match(call("T2.coder.1", "STOPPED"), /^END\n/);
+  });
+
+  it("ends on the reason, the state of each task and the commands that resume and abandon the run", () => {
+    const { call } = building();
+    call("stop", "");
+    call("T1.review.2", "STOPPED");
+    assert.equal(
+      call("T2.coder.1", "STOPPED"),
+      [
+        "END",
+        "The run is interrupted and stays open.",
+        "The user stopped the run.",
+        "T1 - one: held (review stopped by the user)",
+        "T2 - two: held (stopped by the user)",
+        "T3 - three: todo",
+        "To resume the run:",
+        '/viber:full-implementor "docs/specs/run1/P1/work/plan.md"',
+        "To abandon the run:",
+        '/viber:full-implementor abandon "docs/specs/run1/P1/work/plan.md"',
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("leaves what a stopped coder changed in the tree and in no commit, the work directory in place", () => {
+    const { fs, git, call } = building();
+    call("stop", "");
+    call("T1.review.2", "STOPPED");
+    assert.match(call("T2.coder.1", "STOPPED", "src/b.ts"), /^END\n/);
+    assert.deepEqual(git.commits.map(({ message }) => message), ["chore(viber): start run1/P1"]);
+    assert.ok(!git.restores.flat().includes("src/b.ts"));
+    assert.ok(fs.exists(STATE));
+    assert.equal(fs.readText(PHASES), UNBUILT);
+  });
+
+  it("takes a result that comes in after it as that of a stopped agent", () => {
+    const { git, call } = building();
+    call("stop", "");
+    assert.equal(call("T1.review.2", "PASS"), "WAIT\n");
+    assert.match(call("T2.coder.1", "DONE"), /^END\n/);
+    assert.equal(git.commits.length, 1);
+  });
+
+  for (const [step, open] of [
+    ["final-review", ["final-review.6", "code-review.7"]],
+    ["test-fix", ["test-fix.7"]],
+    ["writers", ["memory.5", "rules.6", "checks.7"]],
+    ["finalize", ["finalize.7"]],
+  ] as const)
+    it(`in the step ${step} stops ${open.join(", ")}, runs no further step and leaves the run open`, () => {
+      const { fs, git, call, stateOf } = closing({ step, open: [...open] });
+      assert.equal(call("stop", ""), `${["STOP", ...open].join("\n")}\n`);
+      const answers = open.map((id) => call(id, "STOPPED"));
+      assert.deepEqual(answers.slice(0, -1), open.slice(1).map(() => "WAIT\n"));
+      assert.match(answers[answers.length - 1], /^END\nThe run is interrupted and stays open\./);
+      assert.deepEqual(git.commits, []);
+      assert.deepEqual([stateOf().close.step, stateOf().close.open], [step, []]);
+      assert.equal(fs.readText(PHASES), UNBUILT);
+    });
+
+  it("ends at once with no agent awaited", () => {
+    assert.match(closing({ step: "writers" }).call("stop", ""), /^END\nThe run is interrupted/);
+  });
+
+  it("lets a later start go on with the run", () => {
+    const { call, stateOf } = building();
+    call("stop", "");
+    call("T1.review.2", "STOPPED");
+    call("T2.coder.1", "STOPPED");
+    assert.deepEqual(stateOf().interrupted, ["The user stopped the run."]);
+    assert.match(call("start", "s2"), /DISPATCH: viber:task-coder \| id: T1\.coder\.3 /);
+    assert.equal("interrupted" in stateOf(), false);
+  });
+
+  it("a stop naming tests, then one naming qa, skips each alone and the run closes in full", () => {
+    const { fs, git, call } = closing({ step: "tests", open: ["tests.7"] });
+    fs.writeText(`${ROOT}/.claude/viber.yml`, "build:\n  qa: true\n");
+    assert.equal(call("stop", "tests"), "STOP\ntests.7\n");
+    assert.match(call("tests.7", "STOPPED"), /id: memory\.8\n[^]*id: qa\.9\n/);
+    assert.equal(call("stop", "qa"), "STOP\nqa.9\n");
+    call("qa.9", "STOPPED");
+    assert.match(call("memory.8", "NONE"), /DISPATCH: viber:finalizer \| id: finalize\.10/);
+    assert.match(call("finalize.10", "DONE"), /^END\nTasks: 3\. With problems: 0\./);
+    assert.equal(git.commits.at(-1)?.message, "chore(viber): close run1/P1");
+    assert.match(fs.readText(PHASES) ?? "", /^### P1 - One \(built\)\n/);
+  });
+});

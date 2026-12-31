@@ -10,10 +10,11 @@ import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { phasesLine } from "../../../full-planner/scripts/lib/plan-split.ts";
 import { isAbsolutePath, recordFile, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { aside, givePrompts, printed, refuse, said, type Result } from "../../../../scripts/lib/build-call.ts";
+import { stopsRun } from "../../../../scripts/lib/stop.ts";
 import { isIssueLink } from "../../../../scripts/lib/issue-link.ts";
 import { blocksOf, MOCKUP, mockupFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { landRecords, recordTargets } from "./build-adr.ts";
-import { BaseUnreadable, closeEvent, closeStep, finishClose, pendingClose } from "./build-close.ts";
+import { BaseUnreadable, closeEvent, closeStep, endInterrupted, finishClose, interruptedEvent, pendingClose } from "./build-close.ts";
 import { beginRecord, readRecord } from "./build-record.ts";
 import { cutTask, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
@@ -127,6 +128,7 @@ function begin(ctx: Ctx, run: Named, at: string): Result | null {
     ctx.state.before = leftOf(ctx);
   }
   ctx.state.started = at;
+  delete ctx.state.interrupted;
 
   // A task that is done stays done (its commit finished below when its call died in it); every other starts over, which resumes a run and retries its held tasks.
   const order = orderOf(ctx.tasks, ctx.files());
@@ -181,6 +183,16 @@ function takeReturn(ctx: Ctx, words: string[]): number[] | Result {
   if (owner) taskEvent(ctx, Number(owner[1]), id, word, words[2] ?? "");
   else closeEvent(ctx, id, word, words[2] ?? "");
   return finished;
+}
+
+/** A call on an interrupted run, `words` its arguments from `stop` or the id on: the agents to stop, `WAIT` until each came back, then its END. Nothing is dispatched or committed. */
+function interruptedCall(ctx: Ctx, words: string[], reason: string[]): Result {
+  const stopping = words[0] === "stop";
+  if (!stopping) interruptedEvent(ctx, words[0].trim(), words[2] ?? "");
+  if (!save(ctx)) return refuse(`build.sh: cannot write ${ctx.work}/state.json`);
+  const open = awaitedIds(ctx);
+  if (open.length === 0) return said(["END", ...endInterrupted(ctx, reason)]);
+  return said(stopping ? ["STOP", ...open] : ["WAIT"]);
 }
 
 /** A call on a closed run: makes the commit a killed call left to make and prints its END; with none, the refusal, nothing written. */
@@ -265,8 +277,11 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
       tree,
     };
 
-    const answer = aside(argv.slice(1), awaitedIds(ctx), listOf(ctx));
+    const stopping = argv[1] === "stop" && stopsRun(argv[2]) && ctx.state.close.step !== "end";
+    if (stopping) ctx.state.interrupted ??= ["The user stopped the run."];
+    const answer = stopping ? null : aside(argv.slice(1), awaitedIds(ctx), listOf(ctx));
     if (answer !== null) return answer;
+    if (!starting && ctx.state.interrupted !== undefined) return interruptedCall(ctx, argv.slice(1), ctx.state.interrupted);
 
     // A start lists every entry: the session it runs in holds none of them.
     let before = starting ? [] : listOf(ctx);

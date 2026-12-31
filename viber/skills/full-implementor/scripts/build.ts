@@ -32,7 +32,8 @@
  *                      lines and the `Issue:`, `ADR:` and `Phases:` ones are
  *                      read only above the first `## ` heading of the plan.
  *            start   : opens the run, or resumes one a session left before
- *                      its `END` (a run that ended is closed, see end): a
+ *                      its `END` or an interruption (a run that ended
+ *                      any other way is closed, see end): a
  *                      task that is done stays done (its commit finished, see
  *                      git), every other starts over, a held one included.
  *                      On another machine the run resumes from its commits:
@@ -68,7 +69,8 @@
  *                      the user stopped the agent (the skill sends it for an
  *                      agent it stopped with TaskStop at the user's word).
  *                      For the `code-review` skill: `FOUND`, or `LOST` when it
- *                      gave no numbers; the user cannot stop it.
+ *                      gave no numbers, `STOPPED` when a stop of the
+ *                      whole run stopped it.
  *            <FILES> : the value of its `FILES:` line, when it returned one:
  *                      repo-relative paths separated by commas. With
  *                      `FOUND` the two numbers `<findings> <important>`.
@@ -78,6 +80,8 @@
  *                      stop and report as `STOPPED`, or one line `SAY: Nothing
  *                      stopped.` or `SAY: That step already finished.`. Never
  *                      names code-review or the finalizer. Changes nothing.
+ *                      With no name (`stop ""`) it interrupts the run (see
+ *                      `interrupted` below).
  *            INTERIM : as <WORD>, an agent that will return again: `WAIT`,
  *                      nothing changes.
  *            A return no step awaits (a repeat, an unknown id) changes nothing
@@ -134,6 +138,7 @@
  *                      optional `proven` of a task (see `proof` below), the
  *                      optional `close.problems` and `close.phase` (see `phase` below), the
  *                      optional `close.tidy` (see `end` below), the
+ *                      optional `interrupted` (see `interrupted` below), the
  *                      optional `outdated` (see `outdated` below) and the
  *                      optional `findings` (see `register` below).
  *            <work>/tasks/T<n>.md  : the cut of a task: its block without
@@ -269,8 +274,8 @@
  *                      no change list, `before` or `Left uncommitted` line
  *                      names them.
  *            end    : every run lying in the repository, one with a held or
- *                      skipped task or failing tests too, so no run stays
- *                      open for a user to resume: <work> and
+ *                      skipped task or failing tests too, none that is
+ *                      interrupted: <work> and
  *                      <root>/.temp/viber/<name> are removed, of the run nothing is
  *                      moved but <work>/plan.md to <spec dir>/plan.md (not that
  *                      of a plan with a `Spec:` line), and <spec dir> is
@@ -642,6 +647,19 @@
  *              held   : the outcome takes the findings left and the paths left
  *                       in the tree, every task running after it is skipped,
  *                       the rest of the plan goes on.
+ *              interrupted : `stop ""` keeps the reason in `interrupted` and
+ *                       prints `STOP` with every id awaited, a reviewer,
+ *                       code-review and the finalizer included. Until the
+ *                       next `start`, which removes the field, no call
+ *                       dispatches or commits anything, and every return, whatever
+ *                       its word, counts as `STOPPED`: a coder's task and one
+ *                       in review are held, a step of the close stays the one
+ *                       the run is at. Each prints `WAIT`, the last one `END`
+ *                       with the reason, `T<n> - <title>: <state>` for each
+ *                       task and the commands that resume and abandon the run
+ *                       (scripts/lib/run-interruption.ts). <work> stays, no
+ *                       phase is marked, what the agents changed is left in
+ *                       the tree.
  *              close  : once no task is in flight and none can start. With a
  *                       held or skipped task: the finalizer alone, then the
  *                       end. Else the final review: with

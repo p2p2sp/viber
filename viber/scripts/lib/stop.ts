@@ -7,7 +7,7 @@
 import { STOPPABLE } from "./step-subjects.ts";
 
 const WRITERS = ["memory", "rules", "qa", "checks"];
-/** Never stopped: the close needs its return, or it is no agent. */
+/** Never stopped by name: the close needs its return, or it is no agent. */
 const KEPT = /^(finalize|review|code-review|commit)\./;
 /** The names in the user's words, `all writers` as the writers it stands for. */
 const namesIn = (words: string): string[] =>
@@ -26,6 +26,9 @@ function means(name: string, id: string): boolean {
   if (name === "tests") return /^(tests|test-fix|test-judge)\./.test(low);
   return low === name || low.startsWith(`${name}.`) || low.startsWith(`ext.${name}.`);
 }
+
+/** True for a stop that names nothing: it is meant for the whole run. */
+export const stopsRun = (words: string): boolean => namesIn(words).length === 0;
 
 /** The lines answering a word to stop: `open` the ids awaited, `list` the task list as `<status> | <subject>`. */
 export function stopLines(open: string[], list: string[], words: string): string[] {

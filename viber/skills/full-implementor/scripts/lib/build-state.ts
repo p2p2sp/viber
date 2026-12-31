@@ -140,6 +140,8 @@ export interface State {
   findings?: Finding[];
   /** The Minor findings of the task reviews no coder was sent, until the final fix coder returns. Kept over a resumed `start` as `outdated` is. Absent: none, or a state saved before it. */
   minor?: string[];
+  /** Why the run is interrupted, as lines of its `END`: it dispatches nothing until the next `start`. Absent: the run goes on, or a state saved before it. */
+  interrupted?: string[];
   /** The time of the last `start`, ISO 8601: a resumed run is timed from its resume. A state written before this field has none. */
   started?: string;
 }

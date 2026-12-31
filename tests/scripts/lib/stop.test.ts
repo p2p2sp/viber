@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { stopLines } from "../../../viber/scripts/lib/stop.ts";
+import { stopLines, stopsRun } from "../../../viber/scripts/lib/stop.ts";
 
 const NONE = ["SAY: Nothing stopped."];
 const OVER = ["SAY: That step already finished."];
@@ -19,3 +19,6 @@ for (const [words, open, list, lines] of [
   ["T1", ["T2.coder.1"], ["pending | T1 - a"], NONE],
 ] as const)
   it(`'${words}' with ${open.join(", ")} running: ${lines.join(" ")}`, () => assert.deepEqual(stopLines([...open], [...list], words), lines));
+
+for (const [words, whole] of [["", true], [" , ", true], ["tests", false], ["T3, qa", false]] as const)
+  it(`a stop on '${words}' ${whole ? "stops the whole run" : "leaves the run going"}`, () => assert.equal(stopsRun(words), whole));

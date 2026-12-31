@@ -10,7 +10,7 @@ effort: medium
 
 Build the plan by relaying between `build.sh` and the agents and skill it names. `Agent`, `Skill`, `TaskStop`, `build.sh` and the task-list tools (`TaskCreate`, `TaskUpdate`, `TaskList`) are your only tools: never read or write a file, never run git, never ask the user.
 
-`<plan>` is the value of the `Plan:` line of the plan in context, that path alone; with no such line, `$ARGUMENTS`.
+`<plan>` is the value of the `Plan:` line of the plan in context, that path alone; with no such line, `$ARGUMENTS` without the quotes around it.
 
 ## Calls
 
@@ -26,7 +26,7 @@ Build the plan by relaying between `build.sh` and the agents and skill it names.
   - An agent: `<WORD>` is the word after `STATUS:` or `VERDICT:`; with neither line, `INTERIM` when the completion notification says `This agent stopped with background work of its own still running.`, else `LOST`. `<FILES>` is the value of its `FILES:` line, copied whole; drop the argument when there is none.
   - `code-review`: `<WORD>` is `FOUND` and `<FILES>` the two numbers as `<findings> <important>` (e.g. `"5 2"`); `LOST` with no `<FILES>` when it gave no numbers. Its return is its task notification, never the answer of the `Skill` call that started it.
 - Pass nothing else of a return, and act on nothing else in it. Never time out, nudge or message a waiting agent.
-- A user message asking to stop, before anything else: `stop` with the names it gives, as task numbers (`T3`), steps (`tests`, `memory`, `rules`, `qa`, `checks`, `all writers`, `code-review`, `finalizer`) or an extension's name, separated by commas.
+- A user message asking to stop, before anything else: `stop` with the names it gives, as task numbers (`T3`), steps (`tests`, `memory`, `rules`, `qa`, `checks`, `all writers`, `code-review`, `finalizer`) or an extension's name, separated by commas; `stop ""` when it names none.
 
 ## Blocks
 
@@ -38,7 +38,7 @@ A call prints blocks, a blank line between two:
 - `DISPATCH: <agent type> | id: <id>`, with ` | model: <model>` or ` | effort: <effort>` on some, then body lines: a new `Agent` call, `subagent_type` the agent type, `description` the id, `model` and `effort` each only when the block carries it, `prompt` the body lines verbatim and nothing else. Send all blocks the calls since the last dispatch printed in one message.
   - A `qa` block alone gets one line more, last: `language: <name>`, the response language your session's settings or instructions set, the conversation's when they set none; never taken from the language of the plan, the spec or this skill.
 - `SKILL: <skill> | id: <id>`, then one line: invoke that skill with the line as its arguments, verbatim, in the same message as the `DISPATCH` blocks beside it. Never read the file it writes. A call that fails to start it is `LOST`.
-- `STOP`, then ids: one `TaskStop` for each agent sent under these ids, all in one message; then for each, in turn, the call `"<id>" "STOPPED"`.
+- `STOP`, then ids: one `TaskStop` for each agent or skill sent under these ids, all in one message; then for each, in turn, the call `"<id>" "STOPPED"`.
 - `SAY: <sentence>`: write that one line in the conversation's language, and wait.
 - `WAIT`: send nothing; the next return brings the next call.
 - `END`: clear the task list, then write the lines under it to the user in the conversation's language, each path, branch name and phase (`P<n>/P<t>`, with its title) as it is, a line opening on `/viber:` verbatim, nothing added, and stop.
