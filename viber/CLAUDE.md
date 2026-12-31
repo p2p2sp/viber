@@ -29,7 +29,7 @@
 
 ## Host checks
 
-- The runner and checks import no plugin file: a host's CI has no plugin.
+- Checks import no plugin file: a host's CI has no plugin.
 - Setup never edits a host's workflow: it installs the action `viber-checks` and prints the job to add (`checks-ci.sh`). That advice asks for a workflow with no path filter: on a required status it can block a pull request for good.
 
 ## Guardrails
@@ -40,7 +40,6 @@
 
 ## Host verification
 
-- The runner (`skills/verification/templates/run.test.mts`) imports no plugin file: a host's CI has no plugin.
 - It runs only in GitHub Actions and no build or script runs a verification test: a definition's `run` is a command an agent wrote, which in a session would pass the user's `deny` rules by.
 - Nothing reads the nightly result back: the runner opens the issue.
 - The runner takes only an issue the job opened (`creator=github-actions[bot]`) and trusts a marker in a comment only of the job or of a writer of the repository: anyone may open an issue or comment. It masks in the issue the token and the variables the workflow file sets from `secrets.`: the log is masked by Actions, an issue is not.
@@ -57,7 +56,6 @@
 
 ## Check hook
 
-- `check-gate.sh` repeats rules of the runner (globs, skipped files, `known`), because importing the runner runs it: change `scripts/lib/checks.ts` and `skills/setup/templates/run.test.mts` together.
 - It runs at the end, not per `Edit`: mid-change or in TDD's red phase a file breaks checks for a moment.
 - It must fail open and hold once (`stop_hook_active`): a coder that cannot satisfy a check would never end its build. The final test run still runs every check.
 - It holds only for more violations than the file held at HEAD: the instruction offers no way out for an old one.
