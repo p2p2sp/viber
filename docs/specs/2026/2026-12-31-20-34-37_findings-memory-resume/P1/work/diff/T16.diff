@@ -1,0 +1,319 @@
+diff --git a/tests/scripts/lib/phase-dir.test.ts b/tests/scripts/lib/phase-dir.test.ts
+index 0c8414cc..a42f3549 100644
+--- a/tests/scripts/lib/phase-dir.test.ts
++++ b/tests/scripts/lib/phase-dir.test.ts
+@@ -4,7 +4,7 @@
+  */
+ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+-import { comparePhaseDirs, headingsOf, nextPhaseDir, oldPhases, type PhaseFs } from "../../../viber/scripts/lib/phase-dir.ts";
++import { comparePhaseDirs, currentPhase, headingsOf, nextPhaseDir, oldPhases, type PhaseFs } from "../../../viber/scripts/lib/phase-dir.ts";
+ 
+ const CHANGE = "/r/docs/specs/2026-01-01-00-00-00_a";
+ const OUTCOME = `${CHANGE}/P1/outcome.md`;
+@@ -96,6 +96,31 @@ describe("nextPhaseDir", () => {
+   });
+ });
+ 
++describe("a change with an open run", () => {
++  const FULL = "# A\n\n```\n## 1. quoted\n```\n\n## Tasks\n\n### T1 - one\n";
++  const SIMPLE = "Facts.\n\n```\n### T1 - quoted\n```\n\n## 1. First\n";
++  const refusal = (flow: string, dir: string): string => `the run is still open: ${dir}/outcome.md - resume it with /viber:${flow}-implementor "${dir}/work/plan.md"`;
++
++  for (const { title, flow, plan } of [
++    { title: "an open Full run refuses the current and the next phase with its resume command, its state file unusable", flow: "full", plan: FULL },
++    { title: "an open Simple run refuses the current and the next phase with its resume command, its state file unusable", flow: "simple", plan: SIMPLE },
++  ]) {
++    it(title, () => {
++      const fs = memFs({ [OUTCOME]: "o", [`${CHANGE}/phases.md`]: PHASES, [`${CHANGE}/P2/work/plan.md`]: plan, [`${CHANGE}/P2/work/state.json`]: "{" });
++      const message = refusal(flow, `${CHANGE}/P2`);
++      assert.deepEqual(currentPhase(OUTCOME, fs), { message });
++      assert.deepEqual(nextPhaseDir(OUTCOME, fs), { kind: "refused", message });
++    });
++  }
++
++  it("a run that wrote no outcome yet is refused as open, not as unreadable", () => {
++    const fs = memFs({ [`${CHANGE}/P1/work/plan.md`]: SIMPLE });
++    const message = refusal("simple", `${CHANGE}/P1`);
++    assert.deepEqual(currentPhase(OUTCOME, fs), { message });
++    assert.deepEqual(nextPhaseDir(OUTCOME, fs), { kind: "refused", message });
++  });
++});
++
+ describe("comparePhaseDirs", () => {
+   it("orders by phase number, then attempt", () => {
+     assert.deepEqual(["P10", "P2-2", "P1", "P2", "P10-2"].sort(comparePhaseDirs), ["P1", "P2", "P2-2", "P10", "P10-2"]);
+diff --git a/tests/skills/intent/scripts/spec-paths.test.ts b/tests/skills/intent/scripts/spec-paths.test.ts
+index c99da257..12ae0fe0 100644
+--- a/tests/skills/intent/scripts/spec-paths.test.ts
++++ b/tests/skills/intent/scripts/spec-paths.test.ts
+@@ -50,10 +50,14 @@ describe("spec-paths.sh --phase", () => {
+   const CHANGE = "docs/specs/2026-01-01-00-00-00_a";
+   const SLICE = ["Shared.", "", "### P2 - two", "", "- b", "", "## Later phases, titles only", "", "- P3 - three"];
+ 
+-  it("prints the shared facts, the current phase and the titles behind it, a run still open or not", () => {
++  // Changed on purpose: a run still open refuses the interview's first call.
++  it("prints the shared facts, the current phase and the titles behind it, nothing while a run is open", () => {
+     dir = tempDir(true);
+-    writeFiles(dir, { [`${CHANGE}/P1/outcome.md`]: "o", [`${CHANGE}/P1/work/state.json`]: "{}", [`${CHANGE}/phases.md`]: "Shared.\n\n### P1 - one (built)\n\n- a\n\n### P2 - two\n\n- b\n\n### P3 - three\n\n- c\n" });
++    writeFiles(dir, { [`${CHANGE}/P1/outcome.md`]: "o", [`${CHANGE}/phases.md`]: "Shared.\n\n### P1 - one (built)\n\n- a\n\n### P2 - two\n\n- b\n\n### P3 - three\n\n- c\n" });
+     assert.deepEqual(run(["--phase", `${CHANGE}/P1/outcome.md`]), { lines: SLICE, stderr: "", status: 0 });
++    writeFiles(dir, { [`${CHANGE}/P2/work/plan.md`]: "## 1. First\n" });
++    const open = `${dir}/${CHANGE}/P2`;
++    assert.deepEqual(run(["--phase", `${CHANGE}/P1/outcome.md`]), { lines: [""], stderr: `spec-paths.sh: the run is still open: ${open}/outcome.md - resume it with /viber:simple-implementor "${open}/work/plan.md"\n`, status: 1 });
+   });
+ 
+   it("reads the section of an old outcome and writes nothing", () => {
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+index f7ca7f68..52c84c2b 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+@@ -916,6 +916,16 @@ describe("runSimple", () => {
+     assert.equal(state(fs), null);
+   });
+ 
++  it("a start in a change with an open run names the command that resumes it, by a Phases or an Understanding line", () => {
++    const file = `${CHANGE}/P1/intent.md`;
++    const disk = { [file]: "u", [`${CHANGE}/P1/outcome.md`]: "o", [`${CHANGE}/phases.md`]: "### P1 - One\n", [`${CHANGE}/P1/work/plan.md`]: "## Tasks\n\n### T1 - One\n" };
++    for (const line of [`Phases: ${CHANGE}/phases.md`, `Understanding: ${file}`]) {
++      const { fs, call } = later(`${line}\n\n## 1. First\n`, Object.keys(disk), disk);
++      assert.deepEqual(call("start", "r1"), { stdout: "", stderr: `the run is still open: ${CHANGE}/P1/outcome.md - resume it with /viber:full-implementor "${CHANGE}/P1/work/plan.md"\n`, exit: 2 });
++      assert.equal(state(fs), null);
++    }
++  });
++
+   it("a Phases line naming no file and no Gaps of line: refused", () => {
+     const { call } = later(`Phases: ${CHANGE}/phases.md\n\n## 1. First\n`, [`${CHANGE}/P1/outcome.md`]);
+     assert.deepEqual(call("start", "r1"), { stdout: "", stderr: `cannot read the phases file: ${CHANGE}/phases.md\n`, exit: 2 });
+diff --git a/viber/scripts/lib/phase-dir.ts b/viber/scripts/lib/phase-dir.ts
+index 78520330..4c23a070 100644
+--- a/viber/scripts/lib/phase-dir.ts
++++ b/viber/scripts/lib/phase-dir.ts
+@@ -7,7 +7,7 @@
+  * split change and `prototype.html`, the one mockup of all its phases, beside
+  * them. The choice of the next phase's directory, read by
+  * the intent skill's spec-paths.sh (through scripts/phase-dir.ts) and by
+- * simple.sh start (openRun, phaseDirFor, gapsPhase and oldPhases on the change of a
++ * simple.sh start (openRefusal, phaseDirFor, gapsPhase and oldPhases on the change of a
+  * plan's `Phases:` line: it starts from no outcome).
+  *
+  * Contract of nextPhaseDir(outcome):
+@@ -15,9 +15,11 @@
+  *             or of a change of the old layout, `<stamp>_<slug>/outcome.md`
+  *             (the directory is the change, its `## Phases` section the
+  *             phases file while `phases.md` is missing: `migrate`).
+- *   refuses : `cannot read the outcome: <path>` for a missing file or one in
+- *             neither place; `the run is still open: <outcome>` while a P dir
+- *             of the change (or the old directory itself) holds `work/`.
++ *   refuses : `the run is still open: <outcome>`, then the command that
++ *             resumes it (openRefusal), while a P dir of the change (or the old
++ *             directory itself) holds `work/`, <outcome> written yet or not;
++ *             `cannot read the outcome: <path>` for a missing file or one in
++ *             neither place.
+  *   phase   : the number of the first `### P<n> - <title>` heading outside a
+  *             code block of `<change>/phases.md` not ending in ` (built)`; with
+  *             no file or no such heading (only a plan of an earlier version
+@@ -30,9 +32,11 @@
+  * A phases file grows with every split and keeps its built phases, so no agent
+  * is handed it whole: phaseSlice cuts out what the current phase needs, for the
+  * plan writer and its reviewer (plan-run.ts) and for the interview
+- * (currentPhase, through spec-paths.sh --phase).
++ * (currentPhase, through spec-paths.sh --phase, refusing as nextPhaseDir does).
+  */
+ 
++import { resumeCommand, type Flow } from "./run-interruption.ts";
++
+ /** The file system as the choice reads it: absolute paths with `/`. */
+ export interface PhaseFs {
+   readText(path: string): string | null;
+@@ -168,10 +172,28 @@ export function oldPhases(text: string): string | null {
+   return `${body.join("\n")}\n`;
+ }
+ 
+-/** The outcome.md of the first phase directory of a change (absolute, `/`) that still holds `work/`: a run still open; null with none. */
++/** The directory of the first run of a change (absolute, `/`) that still holds `work/`: the change itself in the old layout, else a phase directory; null with none open. */
+ export function openRun(change: string, fs: PhaseFs): string | null {
++  if (fs.exists(`${change}/work`)) return change;
+   const open = fs.list(change).filter((name) => phaseDirOf(name) !== null && fs.exists(`${change}/${name}/work`)).sort(comparePhaseDirs);
+-  return open.length === 0 ? null : `${change}/${open[0]}/outcome.md`;
++  return open.length === 0 ? null : `${change}/${open[0]}`;
++}
++
++/** The flow whose plan `text` is, by its first task (`### T<n> - `) or stage (`## <n>. `) heading outside a code block; null with neither. */
++function flowOf(text: string): Flow | null {
++  const lines = text.split(/\r?\n/);
++  const { inside } = blocksOf(lines);
++  const heading = lines.find((line, index) => !inside[index] && /^(?:### T\d+ - |## +\d+\. +)\S/.test(line));
++  return heading === undefined ? null : heading.startsWith("###") ? "full" : "simple";
++}
++
++/** The refusal of a change (absolute, `/`) with a run still open, its resume command on the same line, left out when no `work/plan.md` tells the flow; null with none open. `shown` turns an absolute path into the one printed. */
++export function openRefusal(change: string, fs: PhaseFs, shown: (path: string) => string = (path) => path): string | null {
++  const run = openRun(change, fs);
++  if (run === null) return null;
++  const plan = `${run}/work/plan.md`;
++  const flow = flowOf(fs.readText(plan) ?? "");
++  return `the run is still open: ${shown(`${run}/outcome.md`)}${flow === null ? "" : ` - resume it with ${resumeCommand(flow, shown(plan))}`}`;
+ }
+ 
+ /** The name of the next phase directory of a change (absolute, `/`) whose phases file holds `text` (empty with none), by the rule of the header. */
+@@ -183,22 +205,26 @@ export function phaseDirFor(change: string, text: string, fs: PhaseFs): string {
+   return phaseDirName(phase, attempt);
+ }
+ 
+-/** The change whose phase wrote `outcome` (absolute, `/`) and its phases: `read` the text of its phases file, `migrate` the `## Phases` section standing in for a missing one in the old layout; null for no readable outcome of a change. */
+-function changeAt(outcome: string, fs: PhaseFs): { old: boolean; change: string; phases: string; read: string | null; migrate: string | null } | null {
++/** The change whose phase wrote `outcome` (absolute, `/`) and its phases: `read` the text of its phases file, `migrate` the `## Phases` section standing in for a missing one in the old layout; the refusal of a run still open or of no readable outcome of a change. */
++function changeAt(outcome: string, fs: PhaseFs): { change: string; phases: string; read: string | null; migrate: string | null } | { message: string } {
+   const parts = outcome.split("/");
+   const old = parts.length >= 2 && phaseDirOf(parts[parts.length - 2]) === null && CHANGE_RE.test(parts[parts.length - 2]);
+   const change = parts.slice(0, old ? -1 : -2).join("/");
++  const unreadable = { message: `cannot read the outcome: ${outcome}` };
++  if (!old && (parts.length < 3 || phaseDirOf(parts[parts.length - 2]) === null)) return unreadable;
++  const open = openRefusal(change, fs);
++  if (open !== null) return { message: open };
+   const outcomeText = fs.readText(outcome);
+-  if ((!old && (parts.length < 3 || phaseDirOf(parts[parts.length - 2]) === null)) || outcomeText === null) return null;
++  if (outcomeText === null) return unreadable;
+   const phases = `${change}/phases.md`;
+   const read = fs.readText(phases);
+-  return { old, change, phases, read, migrate: read === null && old ? oldPhases(outcomeText) : null };
++  return { change, phases, read, migrate: read === null && old ? oldPhases(outcomeText) : null };
+ }
+ 
+-/** The slice of the phase to interview next in the change whose previous phase wrote `outcome` (absolute, `/`): `text` null when none is left. A run still open does not refuse it. */
++/** The slice of the phase to interview next in the change whose previous phase wrote `outcome` (absolute, `/`): `text` null when none is left. */
+ export function currentPhase(outcome: string, fs: PhaseFs): { text: string | null } | { message: string } {
+   const found = changeAt(outcome, fs);
+-  if (found === null) return { message: `cannot read the outcome: ${outcome}` };
++  if ("message" in found) return found;
+   const text = found.read ?? found.migrate ?? "";
+   return { text: firstUnbuilt(text) === null ? null : phaseSlice(text) };
+ }
+@@ -206,10 +232,8 @@ export function currentPhase(outcome: string, fs: PhaseFs): { text: string | nul
+ /** The directory of the next phase of the change whose previous phase wrote `outcome` (absolute, `/`). */
+ export function nextPhaseDir(outcome: string, fs: PhaseFs): NextPhase {
+   const found = changeAt(outcome, fs);
+-  if (found === null) return { kind: "refused", message: `cannot read the outcome: ${outcome}` };
+-  const { old, change, phases, read, migrate } = found;
+-  const open = old && fs.exists(`${change}/work`) ? outcome : openRun(change, fs);
+-  if (open !== null) return { kind: "refused", message: `the run is still open: ${open}` };
++  if ("message" in found) return { kind: "refused", message: found.message };
++  const { change, phases, read, migrate } = found;
+   const dir = phaseDirFor(change, read ?? migrate ?? "", fs);
+   return { kind: "dir", change, dir, phases, migrate };
+ }
+diff --git a/viber/skills/intent/references/next-phase.md b/viber/skills/intent/references/next-phase.md
+index 12fdb2b6..0b600ff6 100644
+--- a/viber/skills/intent/references/next-phase.md
++++ b/viber/skills/intent/references/next-phase.md
+@@ -1,6 +1,6 @@
+ # Next phase
+ 
+-Read the `outcome.md` before the first round, then run `<spec-paths.sh> --phase "<outcome path>"`. It prints what this phase needs of the change's phases file, a split already settled: the shared facts, the current phase `### P<n> - <title>` and the titles of the later ones. Never read the phases file (`phases.md`) itself: Grep it for one term when a line relies on an earlier phase.
++Before anything else run `<spec-paths.sh> --phase "<outcome path>"`. It fails: show the user its stderr line, a `/viber:` command in it verbatim, and stop: no question, no branch step. Otherwise read the `outcome.md` before the first round. The call prints what this phase needs of the change's phases file, a split already settled: the shared facts, the current phase `### P<n> - <title>` and the titles of the later ones. Never read the phases file (`phases.md`) itself: Grep it for one term when a line relies on an earlier phase.
+ 
+ - `NO PHASE LEFT`: say every phase is built and stop, whatever the outcome notes.
+ - The lines of the current phase and the shared facts are settled: never ask them again. Ask only what they leave open, and what the built phases changed in the code (have `Explore` check each fact a line relies on) that a line no longer fits.
+diff --git a/viber/skills/intent/scripts/phase-dir.ts b/viber/skills/intent/scripts/phase-dir.ts
+index 18b883f4..1f611867 100644
+--- a/viber/skills/intent/scripts/phase-dir.ts
++++ b/viber/skills/intent/scripts/phase-dir.ts
+@@ -10,7 +10,8 @@
+  *            `NO PHASE LEFT`; with `--new` `<stamp>_<slug>`.
+  *   writes : <change>/phases.md from the `## Phases` section of an outcome of
+  *            the old layout, when the file is missing.
+- *   stderr : `spec-paths.sh: <refusal>`.
++ *   stderr : `spec-paths.sh: <refusal>`, with `--phase` too while a run of the
++ *            change is still open.
+  *   exit   : 0 ok, 1 refused, 2 bad usage.
+  */
+ 
+diff --git a/viber/skills/intent/scripts/spec-paths.sh b/viber/skills/intent/scripts/spec-paths.sh
+index c561ac56..9d6f47d2 100755
+--- a/viber/skills/intent/scripts/spec-paths.sh
++++ b/viber/skills/intent/scripts/spec-paths.sh
+@@ -20,8 +20,7 @@
+ #   --phase  : names no file, writes nothing: prints what the next phase of that
+ #              change needs of its phases file, which holds every built phase
+ #              too: the shared facts, the first phase without ` (built)`, the
+-#              titles of those behind it; `NO PHASE LEFT` with none. A run
+-#              still open does not refuse it.
++#              titles of those behind it; `NO PHASE LEFT` with none.
+ #   reads  : <root>/.claude/viber.yml, `build.specifications`, a direct
+ #            child of `build:`: the directory under docs/ holding the changes.
+ #            No file, no key, or a value that is empty, `.`, `..` or holds a
+@@ -38,10 +37,12 @@
+ #            <phase dir> of a new change:
+ #            <root>/docs/<specifications>/<year>/<change>/P1, <year> the first
+ #            four digits of the stamp (changeDir of viber/scripts/lib/spec-years.ts).
+-#   stderr : `spec-paths.sh: the run is still open: <outcome>` while a phase
+-#            directory of the change holds work/ (<outcome> its outcome.md);
++#   stderr : with --phase and --next, `spec-paths.sh: the run is still open:
++#            <outcome> - resume it with <command>` while a phase directory of
++#            the change holds work/ (<outcome> its outcome.md, written yet or
++#            not; no command when no work/plan.md tells the flow);
+ #            `spec-paths.sh: cannot read the outcome: <outcome>`.
+-#   exit  : 0 ok, 1 the copy failed or --next refused, 2 bad usage or an
++#   exit  : 0 ok, 1 the copy failed, --phase or --next refused, 2 bad usage or an
+ #           unreadable <mockup>
+ # Dependencies: bash 3.2+, awk, mkdir, cp, node 22.18+; git when
+ # the working directory is a repository.
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-phases.ts b/viber/skills/simple-implementor/scripts/lib/simple-phases.ts
+index 907170fe..7cf2ba52 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-phases.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-phases.ts
+@@ -6,7 +6,7 @@
+  * header of ../simple.ts.
+  */
+ 
+-import { firstUnbuilt, gapsPhase, oldPhases, openRun, phaseDirFor, phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
++import { firstUnbuilt, gapsPhase, oldPhases, openRefusal, phaseDirFor, phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
+ import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
+ import { changeDir, newChange } from "../../../../scripts/lib/spec-years.ts";
+ import { phasesOf } from "../../../full-implementor/scripts/lib/build-state.ts";
+@@ -60,9 +60,10 @@ function phasesBody(text: string): string | null {
+  */
+ export function phasePlace(input: PhaseInput, root: string, specifications: string, name: string, fs: PhaseFs): PhasePlace {
+   const open = (change: string): PhasePlace | null => {
+-    const run = openRun(`${root}/${change}`, fs);
+-    return run === null ? null : { kind: "refused", message: `the run is still open: ${relativeTo(root, run) ?? run}` };
++    const message = openRefusal(`${root}/${change}`, fs, (path) => relativeTo(root, path) ?? path);
++    return message === null ? null : { kind: "refused", message };
+   };
++  let understood: string | null = null;
+   let own: { change: string; dir: string; path: string } | null = null;
+   if (input.understanding !== null) {
+     const path = repoPath(root, input.understanding);
+@@ -70,12 +71,13 @@ export function phasePlace(input: PhaseInput, root: string, specifications: stri
+     const parts = path.split("/");
+     const [change, dir] = [parts.slice(0, -2).join("/"), parts.at(-2) ?? ""];
+     if (change === "" || phaseDirOf(dir) === null) return { kind: "refused", message: `the understanding lies in no phase directory of a change: ${input.understanding}` };
++    understood = change;
+     if (!fs.exists(`${root}/${change}/${dir}/outcome.md`)) own = { change, dir, path };
+   }
+   const understanding = own?.path ?? null;
+   if (input.phases === null) {
+     const change = own?.change ?? changeDir(specifications, name);
+-    const refused = own === null ? null : open(change);
++    const refused = understood === null ? null : open(understood);
+     if (refused !== null) return refused;
+     const body = phasesBody(input.text);
+     return { kind: "place", change, dir: own?.dir ?? "P1", phases: body === null ? null : `${change}/phases.md`, write: body, understanding };
+diff --git a/viber/skills/simple-implementor/scripts/simple.ts b/viber/skills/simple-implementor/scripts/simple.ts
+index 1658288e..7a87fd53 100644
+--- a/viber/skills/simple-implementor/scripts/simple.ts
++++ b/viber/skills/simple-implementor/scripts/simple.ts
+@@ -197,8 +197,10 @@
+  *                           <change>/phases.md. A `Phases:` line: the change
+  *                           is the directory holding that file; the start
+  *                           fails with `the run is still open: <change>/<P
+- *                           dir>/outcome.md` while a phase directory of it
+- *                           holds `work/` (a run not closed),
++ *                           dir>/outcome.md - resume it with <command>`
++ *                           while a phase directory of it holds `work/` (a
++ *                           run not closed; no command when no `plan.md`
++ *                           there tells the flow),
+  *                           with `cannot read the phases file: <path>` when
+  *                           the file is missing, no `outcome.md` of the old
+  *                           layout in the change holds a `## Phases` section

@@ -916,6 +916,16 @@ describe("runSimple", () => {
     assert.equal(state(fs), null);
   });
 
+  it("a start in a change with an open run names the command that resumes it, by a Phases or an Understanding line", () => {
+    const file = `${CHANGE}/P1/intent.md`;
+    const disk = { [file]: "u", [`${CHANGE}/P1/outcome.md`]: "o", [`${CHANGE}/phases.md`]: "### P1 - One\n", [`${CHANGE}/P1/work/plan.md`]: "## Tasks\n\n### T1 - One\n" };
+    for (const line of [`Phases: ${CHANGE}/phases.md`, `Understanding: ${file}`]) {
+      const { fs, call } = later(`${line}\n\n## 1. First\n`, Object.keys(disk), disk);
+      assert.deepEqual(call("start", "r1"), { stdout: "", stderr: `the run is still open: ${CHANGE}/P1/outcome.md - resume it with /viber:full-implementor "${CHANGE}/P1/work/plan.md"\n`, exit: 2 });
+      assert.equal(state(fs), null);
+    }
+  });
+
   it("a Phases line naming no file and no Gaps of line: refused", () => {
     const { call } = later(`Phases: ${CHANGE}/phases.md\n\n## 1. First\n`, [`${CHANGE}/P1/outcome.md`]);
     assert.deepEqual(call("start", "r1"), { stdout: "", stderr: `cannot read the phases file: ${CHANGE}/phases.md\n`, exit: 2 });

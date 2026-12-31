@@ -7,7 +7,7 @@
  * split change and `prototype.html`, the one mockup of all its phases, beside
  * them. The choice of the next phase's directory, read by
  * the intent skill's spec-paths.sh (through scripts/phase-dir.ts) and by
- * simple.sh start (openRun, phaseDirFor, gapsPhase and oldPhases on the change of a
+ * simple.sh start (openRefusal, phaseDirFor, gapsPhase and oldPhases on the change of a
  * plan's `Phases:` line: it starts from no outcome).
  *
  * Contract of nextPhaseDir(outcome):
@@ -15,9 +15,11 @@
  *             or of a change of the old layout, `<stamp>_<slug>/outcome.md`
  *             (the directory is the change, its `## Phases` section the
  *             phases file while `phases.md` is missing: `migrate`).
- *   refuses : `cannot read the outcome: <path>` for a missing file or one in
- *             neither place; `the run is still open: <outcome>` while a P dir
- *             of the change (or the old directory itself) holds `work/`.
+ *   refuses : `the run is still open: <outcome>`, then the command that
+ *             resumes it (openRefusal), while a P dir of the change (or the old
+ *             directory itself) holds `work/`, <outcome> written yet or not;
+ *             `cannot read the outcome: <path>` for a missing file or one in
+ *             neither place.
  *   phase   : the number of the first `### P<n> - <title>` heading outside a
  *             code block of `<change>/phases.md` not ending in ` (built)`; with
  *             no file or no such heading (only a plan of an earlier version
@@ -30,8 +32,10 @@
  * A phases file grows with every split and keeps its built phases, so no agent
  * is handed it whole: phaseSlice cuts out what the current phase needs, for the
  * plan writer and its reviewer (plan-run.ts) and for the interview
- * (currentPhase, through spec-paths.sh --phase).
+ * (currentPhase, through spec-paths.sh --phase, refusing as nextPhaseDir does).
  */
+
+import { resumeCommand, type Flow } from "./run-interruption.ts";
 
 /** The file system as the choice reads it: absolute paths with `/`. */
 export interface PhaseFs {
@@ -168,10 +172,28 @@ export function oldPhases(text: string): string | null {
   return `${body.join("\n")}\n`;
 }
 
-/** The outcome.md of the first phase directory of a change (absolute, `/`) that still holds `work/`: a run still open; null with none. */
+/** The directory of the first run of a change (absolute, `/`) that still holds `work/`: the change itself in the old layout, else a phase directory; null with none open. */
 export function openRun(change: string, fs: PhaseFs): string | null {
+  if (fs.exists(`${change}/work`)) return change;
   const open = fs.list(change).filter((name) => phaseDirOf(name) !== null && fs.exists(`${change}/${name}/work`)).sort(comparePhaseDirs);
-  return open.length === 0 ? null : `${change}/${open[0]}/outcome.md`;
+  return open.length === 0 ? null : `${change}/${open[0]}`;
+}
+
+/** The flow whose plan `text` is, by its first task (`### T<n> - `) or stage (`## <n>. `) heading outside a code block; null with neither. */
+function flowOf(text: string): Flow | null {
+  const lines = text.split(/\r?\n/);
+  const { inside } = blocksOf(lines);
+  const heading = lines.find((line, index) => !inside[index] && /^(?:### T\d+ - |## +\d+\. +)\S/.test(line));
+  return heading === undefined ? null : heading.startsWith("###") ? "full" : "simple";
+}
+
+/** The refusal of a change (absolute, `/`) with a run still open, its resume command on the same line, left out when no `work/plan.md` tells the flow; null with none open. `shown` turns an absolute path into the one printed. */
+export function openRefusal(change: string, fs: PhaseFs, shown: (path: string) => string = (path) => path): string | null {
+  const run = openRun(change, fs);
+  if (run === null) return null;
+  const plan = `${run}/work/plan.md`;
+  const flow = flowOf(fs.readText(plan) ?? "");
+  return `the run is still open: ${shown(`${run}/outcome.md`)}${flow === null ? "" : ` - resume it with ${resumeCommand(flow, shown(plan))}`}`;
 }
 
 /** The name of the next phase directory of a change (absolute, `/`) whose phases file holds `text` (empty with none), by the rule of the header. */
@@ -183,22 +205,26 @@ export function phaseDirFor(change: string, text: string, fs: PhaseFs): string {
   return phaseDirName(phase, attempt);
 }
 
-/** The change whose phase wrote `outcome` (absolute, `/`) and its phases: `read` the text of its phases file, `migrate` the `## Phases` section standing in for a missing one in the old layout; null for no readable outcome of a change. */
-function changeAt(outcome: string, fs: PhaseFs): { old: boolean; change: string; phases: string; read: string | null; migrate: string | null } | null {
+/** The change whose phase wrote `outcome` (absolute, `/`) and its phases: `read` the text of its phases file, `migrate` the `## Phases` section standing in for a missing one in the old layout; the refusal of a run still open or of no readable outcome of a change. */
+function changeAt(outcome: string, fs: PhaseFs): { change: string; phases: string; read: string | null; migrate: string | null } | { message: string } {
   const parts = outcome.split("/");
   const old = parts.length >= 2 && phaseDirOf(parts[parts.length - 2]) === null && CHANGE_RE.test(parts[parts.length - 2]);
   const change = parts.slice(0, old ? -1 : -2).join("/");
+  const unreadable = { message: `cannot read the outcome: ${outcome}` };
+  if (!old && (parts.length < 3 || phaseDirOf(parts[parts.length - 2]) === null)) return unreadable;
+  const open = openRefusal(change, fs);
+  if (open !== null) return { message: open };
   const outcomeText = fs.readText(outcome);
-  if ((!old && (parts.length < 3 || phaseDirOf(parts[parts.length - 2]) === null)) || outcomeText === null) return null;
+  if (outcomeText === null) return unreadable;
   const phases = `${change}/phases.md`;
   const read = fs.readText(phases);
-  return { old, change, phases, read, migrate: read === null && old ? oldPhases(outcomeText) : null };
+  return { change, phases, read, migrate: read === null && old ? oldPhases(outcomeText) : null };
 }
 
-/** The slice of the phase to interview next in the change whose previous phase wrote `outcome` (absolute, `/`): `text` null when none is left. A run still open does not refuse it. */
+/** The slice of the phase to interview next in the change whose previous phase wrote `outcome` (absolute, `/`): `text` null when none is left. */
 export function currentPhase(outcome: string, fs: PhaseFs): { text: string | null } | { message: string } {
   const found = changeAt(outcome, fs);
-  if (found === null) return { message: `cannot read the outcome: ${outcome}` };
+  if ("message" in found) return found;
   const text = found.read ?? found.migrate ?? "";
   return { text: firstUnbuilt(text) === null ? null : phaseSlice(text) };
 }
@@ -206,10 +232,8 @@ export function currentPhase(outcome: string, fs: PhaseFs): { text: string | nul
 /** The directory of the next phase of the change whose previous phase wrote `outcome` (absolute, `/`). */
 export function nextPhaseDir(outcome: string, fs: PhaseFs): NextPhase {
   const found = changeAt(outcome, fs);
-  if (found === null) return { kind: "refused", message: `cannot read the outcome: ${outcome}` };
-  const { old, change, phases, read, migrate } = found;
-  const open = old && fs.exists(`${change}/work`) ? outcome : openRun(change, fs);
-  if (open !== null) return { kind: "refused", message: `the run is still open: ${open}` };
+  if ("message" in found) return { kind: "refused", message: found.message };
+  const { change, phases, read, migrate } = found;
   const dir = phaseDirFor(change, read ?? migrate ?? "", fs);
   return { kind: "dir", change, dir, phases, migrate };
 }

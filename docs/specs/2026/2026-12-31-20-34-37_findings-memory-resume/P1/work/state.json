@@ -478,12 +478,12 @@
       "ended": "2026-12-31T22:13:11.484Z"
     },
     "16": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T16.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         1,
         9,
@@ -494,14 +494,24 @@
         14,
         15
       ],
-      "extra": [],
+      "extra": [
+        "tests/skills/intent/scripts/spec-paths.test.ts"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T16-2.md",
       "why": "",
-      "notes": [],
-      "started": "2026-12-31T22:13:11.752Z"
+      "notes": [
+        "- decision | an open run whose work/ holds no plan.md, or one with neither a task nor a stage heading | the refusal stands without a command: nothing tells the flow",
+        "- decision | an Understanding line beside an outcome.md already written and no Phases line, its change holding an open run (an interrupted Full run writes outcome.md) | refused too, where the start went on into a new change",
+        "- decision | an open run of the old layout (work/ in the change itself) on the start of a Simple run | refused as in spec-paths.sh, by openRun itself",
+        "- review | sent | a ## Contracts section",
+        "- Nit | viber/scripts/lib/spec-years.ts:73 | `fs.exists(`${at}/work`) ||` is needless now: `openRun` itself answers a change that holds `work/`",
+        "- Nit | viber/skills/simple-implementor/scripts/simple.ts:201 | \"while a phase directory of it holds `work/`\" leaves out the old layout, where `work/` in the change itself now refuses the start too"
+      ],
+      "started": "2026-12-31T22:13:11.752Z",
+      "ended": "2026-12-31T22:16:14.353Z"
     },
     "17": {
       "state": "done",
@@ -558,7 +568,7 @@
         15
       ],
       "extra": [],
-      "sha": null,
+      "sha": "4d2975d066795c4a175c63dba69b515d2ec1ad1a",
       "fix": "fix/T19-1.md",
       "previous": "fix/T19-1.md",
       "report": "review/T19-4.md",

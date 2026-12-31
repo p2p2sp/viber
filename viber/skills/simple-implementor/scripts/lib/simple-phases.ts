@@ -6,7 +6,7 @@
  * header of ../simple.ts.
  */
 
-import { firstUnbuilt, gapsPhase, oldPhases, openRun, phaseDirFor, phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
+import { firstUnbuilt, gapsPhase, oldPhases, openRefusal, phaseDirFor, phaseDirOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { changeDir, newChange } from "../../../../scripts/lib/spec-years.ts";
 import { phasesOf } from "../../../full-implementor/scripts/lib/build-state.ts";
@@ -60,9 +60,10 @@ function phasesBody(text: string): string | null {
  */
 export function phasePlace(input: PhaseInput, root: string, specifications: string, name: string, fs: PhaseFs): PhasePlace {
   const open = (change: string): PhasePlace | null => {
-    const run = openRun(`${root}/${change}`, fs);
-    return run === null ? null : { kind: "refused", message: `the run is still open: ${relativeTo(root, run) ?? run}` };
+    const message = openRefusal(`${root}/${change}`, fs, (path) => relativeTo(root, path) ?? path);
+    return message === null ? null : { kind: "refused", message };
   };
+  let understood: string | null = null;
   let own: { change: string; dir: string; path: string } | null = null;
   if (input.understanding !== null) {
     const path = repoPath(root, input.understanding);
@@ -70,12 +71,13 @@ export function phasePlace(input: PhaseInput, root: string, specifications: stri
     const parts = path.split("/");
     const [change, dir] = [parts.slice(0, -2).join("/"), parts.at(-2) ?? ""];
     if (change === "" || phaseDirOf(dir) === null) return { kind: "refused", message: `the understanding lies in no phase directory of a change: ${input.understanding}` };
+    understood = change;
     if (!fs.exists(`${root}/${change}/${dir}/outcome.md`)) own = { change, dir, path };
   }
   const understanding = own?.path ?? null;
   if (input.phases === null) {
     const change = own?.change ?? changeDir(specifications, name);
-    const refused = own === null ? null : open(change);
+    const refused = understood === null ? null : open(understood);
     if (refused !== null) return refused;
     const body = phasesBody(input.text);
     return { kind: "place", change, dir: own?.dir ?? "P1", phases: body === null ? null : `${change}/phases.md`, write: body, understanding };

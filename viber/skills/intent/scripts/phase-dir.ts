@@ -10,7 +10,8 @@
  *            `NO PHASE LEFT`; with `--new` `<stamp>_<slug>`.
  *   writes : <change>/phases.md from the `## Phases` section of an outcome of
  *            the old layout, when the file is missing.
- *   stderr : `spec-paths.sh: <refusal>`.
+ *   stderr : `spec-paths.sh: <refusal>`, with `--phase` too while a run of the
+ *            change is still open.
  *   exit   : 0 ok, 1 refused, 2 bad usage.
  */
 

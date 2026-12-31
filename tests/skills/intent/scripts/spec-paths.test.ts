@@ -50,10 +50,14 @@ describe("spec-paths.sh --phase", () => {
   const CHANGE = "docs/specs/2026-01-01-00-00-00_a";
   const SLICE = ["Shared.", "", "### P2 - two", "", "- b", "", "## Later phases, titles only", "", "- P3 - three"];
 
-  it("prints the shared facts, the current phase and the titles behind it, a run still open or not", () => {
+  // Changed on purpose: a run still open refuses the interview's first call.
+  it("prints the shared facts, the current phase and the titles behind it, nothing while a run is open", () => {
     dir = tempDir(true);
-    writeFiles(dir, { [`${CHANGE}/P1/outcome.md`]: "o", [`${CHANGE}/P1/work/state.json`]: "{}", [`${CHANGE}/phases.md`]: "Shared.\n\n### P1 - one (built)\n\n- a\n\n### P2 - two\n\n- b\n\n### P3 - three\n\n- c\n" });
+    writeFiles(dir, { [`${CHANGE}/P1/outcome.md`]: "o", [`${CHANGE}/phases.md`]: "Shared.\n\n### P1 - one (built)\n\n- a\n\n### P2 - two\n\n- b\n\n### P3 - three\n\n- c\n" });
     assert.deepEqual(run(["--phase", `${CHANGE}/P1/outcome.md`]), { lines: SLICE, stderr: "", status: 0 });
+    writeFiles(dir, { [`${CHANGE}/P2/work/plan.md`]: "## 1. First\n" });
+    const open = `${dir}/${CHANGE}/P2`;
+    assert.deepEqual(run(["--phase", `${CHANGE}/P1/outcome.md`]), { lines: [""], stderr: `spec-paths.sh: the run is still open: ${open}/outcome.md - resume it with /viber:simple-implementor "${open}/work/plan.md"\n`, status: 1 });
   });
 
   it("reads the section of an old outcome and writes nothing", () => {

@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { comparePhaseDirs, headingsOf, nextPhaseDir, oldPhases, type PhaseFs } from "../../../viber/scripts/lib/phase-dir.ts";
+import { comparePhaseDirs, currentPhase, headingsOf, nextPhaseDir, oldPhases, type PhaseFs } from "../../../viber/scripts/lib/phase-dir.ts";
 
 const CHANGE = "/r/docs/specs/2026-01-01-00-00-00_a";
 const OUTCOME = `${CHANGE}/P1/outcome.md`;
@@ -93,6 +93,31 @@ describe("nextPhaseDir", () => {
     const gaps = nextPhaseDir(flat, memFs({ [flat]: "# Outcome: a\n" }));
     assert.equal(gaps.kind === "dir" && `${gaps.dir}|${gaps.migrate}`, "P2|null");
     assert.deepEqual(nextPhaseDir(flat, memFs({ [flat]: "o", [`${CHANGE}/work/state.json`]: "{}" })), { kind: "refused", message: `the run is still open: ${flat}` });
+  });
+});
+
+describe("a change with an open run", () => {
+  const FULL = "# A\n\n```\n## 1. quoted\n```\n\n## Tasks\n\n### T1 - one\n";
+  const SIMPLE = "Facts.\n\n```\n### T1 - quoted\n```\n\n## 1. First\n";
+  const refusal = (flow: string, dir: string): string => `the run is still open: ${dir}/outcome.md - resume it with /viber:${flow}-implementor "${dir}/work/plan.md"`;
+
+  for (const { title, flow, plan } of [
+    { title: "an open Full run refuses the current and the next phase with its resume command, its state file unusable", flow: "full", plan: FULL },
+    { title: "an open Simple run refuses the current and the next phase with its resume command, its state file unusable", flow: "simple", plan: SIMPLE },
+  ]) {
+    it(title, () => {
+      const fs = memFs({ [OUTCOME]: "o", [`${CHANGE}/phases.md`]: PHASES, [`${CHANGE}/P2/work/plan.md`]: plan, [`${CHANGE}/P2/work/state.json`]: "{" });
+      const message = refusal(flow, `${CHANGE}/P2`);
+      assert.deepEqual(currentPhase(OUTCOME, fs), { message });
+      assert.deepEqual(nextPhaseDir(OUTCOME, fs), { kind: "refused", message });
+    });
+  }
+
+  it("a run that wrote no outcome yet is refused as open, not as unreadable", () => {
+    const fs = memFs({ [`${CHANGE}/P1/work/plan.md`]: SIMPLE });
+    const message = refusal("simple", `${CHANGE}/P1`);
+    assert.deepEqual(currentPhase(OUTCOME, fs), { message });
+    assert.deepEqual(nextPhaseDir(OUTCOME, fs), { kind: "refused", message });
   });
 });
 

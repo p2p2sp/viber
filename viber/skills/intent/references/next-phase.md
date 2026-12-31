@@ -1,6 +1,6 @@
 # Next phase
 
-Read the `outcome.md` before the first round, then run `<spec-paths.sh> --phase "<outcome path>"`. It prints what this phase needs of the change's phases file, a split already settled: the shared facts, the current phase `### P<n> - <title>` and the titles of the later ones. Never read the phases file (`phases.md`) itself: Grep it for one term when a line relies on an earlier phase.
+Before anything else run `<spec-paths.sh> --phase "<outcome path>"`. It fails: show the user its stderr line, a `/viber:` command in it verbatim, and stop: no question, no branch step. Otherwise read the `outcome.md` before the first round. The call prints what this phase needs of the change's phases file, a split already settled: the shared facts, the current phase `### P<n> - <title>` and the titles of the later ones. Never read the phases file (`phases.md`) itself: Grep it for one term when a line relies on an earlier phase.
 
 - `NO PHASE LEFT`: say every phase is built and stop, whatever the outcome notes.
 - The lines of the current phase and the shared facts are settled: never ask them again. Ask only what they leave open, and what the built phases changed in the code (have `Explore` check each fact a line relies on) that a line no longer fits.

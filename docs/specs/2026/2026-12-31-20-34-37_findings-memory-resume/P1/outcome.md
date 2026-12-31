@@ -19,10 +19,10 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T13 - Resume a Simple run at its interrupted final step: done 6f8a607
 - T14 - Recover a Simple run from its commits on the branch: done 5b3bbc1
 - T15 - Abandon an interrupted Simple run: done 8f9ccaa
-- T16 - Refuse an interview on an open run at once: coder
+- T16 - Refuse an interview on an open run at once: done
 - T17 - Prove the recovery reads against a real git repository: done 920e2d9
 - T18 - Prove a Full run resumes and is abandoned in a real clone: done f6a331a
-- T19 - Prove a Simple run resumes and is abandoned in a real clone: done
+- T19 - Prove a Simple run resumes and is abandoned in a real clone: done 4d2975d
 - T20 - Prove the open-run refusal through spec-paths.sh: todo
 
 ## Notes
@@ -183,6 +183,15 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | an abandoning killed in its commit | finished from .temp/viber/<change>-<P dir>/abandon.json by the next `abandon` or `start` of that path; every later one exits 2
 - decision | `abandon` with a plan that is no work/plan.md, such as the plan-mode file | exit 2: the commands an interrupted run prints name work/plan.md
 - review | sent | a ## Contracts section
+
+### T16
+
+- decision | an open run whose work/ holds no plan.md, or one with neither a task nor a stage heading | the refusal stands without a command: nothing tells the flow
+- decision | an Understanding line beside an outcome.md already written and no Phases line, its change holding an open run (an interrupted Full run writes outcome.md) | refused too, where the start went on into a new change
+- decision | an open run of the old layout (work/ in the change itself) on the start of a Simple run | refused as in spec-paths.sh, by openRun itself
+- review | sent | a ## Contracts section
+- Nit | viber/scripts/lib/spec-years.ts:73 | `fs.exists(`${at}/work`) ||` is needless now: `openRun` itself answers a change that holds `work/`
+- Nit | viber/skills/simple-implementor/scripts/simple.ts:201 | "while a phase directory of it holds `work/`" leaves out the old layout, where `work/` in the change itself now refuses the start too
 
 ### T17
 

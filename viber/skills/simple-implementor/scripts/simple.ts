@@ -197,8 +197,10 @@
  *                           <change>/phases.md. A `Phases:` line: the change
  *                           is the directory holding that file; the start
  *                           fails with `the run is still open: <change>/<P
- *                           dir>/outcome.md` while a phase directory of it
- *                           holds `work/` (a run not closed),
+ *                           dir>/outcome.md - resume it with <command>`
+ *                           while a phase directory of it holds `work/` (a
+ *                           run not closed; no command when no `plan.md`
+ *                           there tells the flow),
  *                           with `cannot read the phases file: <path>` when
  *                           the file is missing, no `outcome.md` of the old
  *                           layout in the change holds a `## Phases` section

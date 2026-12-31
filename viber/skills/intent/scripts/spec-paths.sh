@@ -20,8 +20,7 @@
 #   --phase  : names no file, writes nothing: prints what the next phase of that
 #              change needs of its phases file, which holds every built phase
 #              too: the shared facts, the first phase without ` (built)`, the
-#              titles of those behind it; `NO PHASE LEFT` with none. A run
-#              still open does not refuse it.
+#              titles of those behind it; `NO PHASE LEFT` with none.
 #   reads  : <root>/.claude/viber.yml, `build.specifications`, a direct
 #            child of `build:`: the directory under docs/ holding the changes.
 #            No file, no key, or a value that is empty, `.`, `..` or holds a
@@ -38,10 +37,12 @@
 #            <phase dir> of a new change:
 #            <root>/docs/<specifications>/<year>/<change>/P1, <year> the first
 #            four digits of the stamp (changeDir of viber/scripts/lib/spec-years.ts).
-#   stderr : `spec-paths.sh: the run is still open: <outcome>` while a phase
-#            directory of the change holds work/ (<outcome> its outcome.md);
+#   stderr : with --phase and --next, `spec-paths.sh: the run is still open:
+#            <outcome> - resume it with <command>` while a phase directory of
+#            the change holds work/ (<outcome> its outcome.md, written yet or
+#            not; no command when no work/plan.md tells the flow);
 #            `spec-paths.sh: cannot read the outcome: <outcome>`.
-#   exit  : 0 ok, 1 the copy failed or --next refused, 2 bad usage or an
+#   exit  : 0 ok, 1 the copy failed, --phase or --next refused, 2 bad usage or an
 #           unreadable <mockup>
 # Dependencies: bash 3.2+, awk, mkdir, cp, node 22.18+; git when
 # the working directory is a repository.
