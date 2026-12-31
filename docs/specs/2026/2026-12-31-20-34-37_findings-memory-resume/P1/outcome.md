@@ -5,14 +5,14 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 ## Tasks
 
 - T1 - Interrupt a Full run on a stop that names no step: done 6b65fd5
-- T2 - Interrupt a Full run once its independent tasks are built: review
+- T2 - Interrupt a Full run once its independent tasks are built: done
 - T3 - Send a lost agent of a Full run again without an attempt: todo
 - T4 - Resume the uncompleted tasks of a Full run: todo
 - T5 - Resume a Full run at its interrupted final step: todo
 - T6 - Finish an interrupted repair of a Full run: todo
 - T7 - Recover a Full run from its commits on the branch: todo
 - T8 - Abandon an interrupted Full run: todo
-- T9 - Keep the state of a Simple run in its work directory: done
+- T9 - Keep the state of a Simple run in its work directory: done 35e16a3
 - T10 - Interrupt a Simple run on a stop or an uncompleted stage: todo
 - T11 - Send a lost agent of a Simple run again without an attempt: todo
 - T12 - Resume the stages of a Simple run from its work directory: todo
@@ -40,7 +40,11 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | a path in conflict that an uncompleted task changed too | committed whole: commits go per file
 - decision | an interruption during the close | commits nothing: the tasks' files were committed on entering it, what is left is the half-done work of a step
 - decision | `close.partial` and the end of a run with a held task | kept readable, never set any more: a state an earlier version saved in its finalizer still closes
-- review | sent | a ## Contracts section
+- review | Critical by kind | DoD 2
+- decision | a file the session record holds that no coder reported, written while two coders were at work | the coder that returns DONE is asked for it once, also when the other was stopped before; one it leaves out counts as the half-done work of the uncompleted task and stays in the tree. With no other coder at work it is the returning task's, kept in `untaken` before the next dispatch
+- review | Critical by kind | DoD 2
+- decision | a recorded file in the `Files` of a task still at work or in review that the returning coder does not name | taken as that other task's, not asked: `busy:` keeps every other coder off it, and asking would cost a round on each parallel return. Only a glob match of both tasks is asked
+- review | sent | an earlier review found a Critical
 
 ### T9
 

@@ -13,7 +13,7 @@
 
 - A coder clears whatever keeps its `Verify` red, in a file of a task not at work too, and its task commits it. A build stopped whole when a widened type broke a file of a task waiting for that very task: the coder knew the one-line fix and was not allowed to make it.
 - Only a file of a task at work is out of reach: two coders in one file undo each other. The wait for it counts as no failed return, once a path, so it always ends.
-- An unclaimed changed file is asked about only with no other coder at work: `FILES:` comes on the return, so before it another's file looks like nobody's.
+- An unclaimed changed file the session record does not hold is asked about only with no other coder at work: `FILES:` comes on the return, so before it another's file looks like nobody's. A recorded one is asked of every coder that may have written it: one stopped later names nothing.
 - `lostLines` judges the result, so it sees a script's change, which the hook's note misses; it sees no line lost before its task was committed, none in a binary file. It names no culprit: any coder at work may have taken the lines out. Rejected: checking once no other task holds the file (the first commit takes the loss into HEAD), globs in `viber.yml` (no user knows them before the plan).
 - A commit takes a shared file whole, other tasks' lines included: accepted for lists each task only adds to.
 

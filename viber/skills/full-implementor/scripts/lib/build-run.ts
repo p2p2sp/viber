@@ -185,14 +185,20 @@ function takeReturn(ctx: Ctx, words: string[]): number[] | Result {
   return finished;
 }
 
-/** A call on an interrupted run, `words` its arguments from `stop` or the id on: the agents to stop, `WAIT` until each came back, then its END. Nothing is dispatched or committed. */
+/** A call on an interrupted run, `words` its arguments from `stop` or the id on: the agents to stop, `WAIT` until each came back, then its END. Nothing is dispatched. */
 function interruptedCall(ctx: Ctx, words: string[], reason: string[]): Result {
   const stopping = words[0] === "stop";
   if (!stopping) interruptedEvent(ctx, words[0].trim(), words[2] ?? "");
   if (!save(ctx)) return refuse(`build.sh: cannot write ${ctx.work}/state.json`);
   const open = awaitedIds(ctx);
-  if (open.length === 0) return said(["END", ...endInterrupted(ctx, reason)]);
+  if (open.length === 0) return interruptedEnd(ctx, reason);
   return said(stopping ? ["STOP", ...open] : ["WAIT"]);
+}
+
+/** The END of an interrupted run whose state is saved; saved again after its commit. */
+function interruptedEnd(ctx: Ctx, reason: string[]): Result {
+  const lines = endInterrupted(ctx, reason);
+  return save(ctx) ? said(["END", ...lines]) : refuse(`build.sh: cannot write ${ctx.work}/state.json`);
 }
 
 /** A call on a closed run: makes the commit a killed call left to make and prints its END; with none, the refusal, nothing written. */
@@ -297,6 +303,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
 
     dispatchReady(ctx);
     if (ctx.out.length === 0 && !tasksInFlight(ctx)) closeStep(ctx);
+    if (ctx.state.interrupted !== undefined) return save(ctx) ? interruptedEnd(ctx, ctx.state.interrupted) : refuse(`build.sh: cannot write ${work}/state.json`);
 
     givePrompts(ctx.out, `${root}/.temp/viber/${name}/prompts`, root, fs);
 

@@ -134,7 +134,7 @@ describe("start and the record id", () => {
     assert.equal(result.exit, 0);
     // Changed on purpose: an opened record names its run on the first line, which is no entry.
     assert.equal(fs.readText(recordOf("sess-1")), OWNED);
-    assert.deepEqual(JSON.parse(fs.readText(KEPT) ?? "null"), { record: "sess-1" });
+    assert.equal(JSON.parse(fs.readText(KEPT) ?? "null").record, "sess-1");
     assert.deepEqual(Object.keys(JSON.parse(fs.readText(STATE) ?? "null")).sort(), ["base", "before", "close", "started", "tasks"]);
   });
 
@@ -152,14 +152,14 @@ describe("start and the record id", () => {
     assert.equal(fs.exists(recordOf("s1")), false);
     // Changed on purpose: the owner line.
     assert.equal(fs.readText(recordOf("s2")), OWNED);
-    assert.deepEqual(JSON.parse(fs.readText(KEPT) ?? "null"), { record: "s2" });
+    assert.equal(JSON.parse(fs.readText(KEPT) ?? "null").record, "s2");
   });
 
   it("R5: a resumed start in the same session keeps what its record holds", () => {
     const { fs, result } = started(["plan.md", "start", "s1"], { [KEPT]: JSON.stringify({ record: "s1" }), [recordOf("s1")]: `${OWNED}/r/a.ts\n` });
     assert.equal(result.exit, 0);
     assert.equal(fs.readText(recordOf("s1")), `${OWNED}/r/a.ts\n`);
-    assert.deepEqual(JSON.parse(fs.readText(KEPT) ?? "null"), { record: "s1" });
+    assert.equal(JSON.parse(fs.readText(KEPT) ?? "null").record, "s1");
   });
 
   it("R3.1: a start with no record id exits 2 with one stderr line and leaves no state.json", () => {
@@ -343,10 +343,12 @@ describe("a plan with an `Intent:` line", () => {
   });
 
   it("hands the close agents the plan as their `spec:`", () => {
-    const { call } = begin();
+    const { git, call } = begin({ [`${ROOT}/src/a.ts`]: "a" });
+    git.changesText = "M\tsrc/a.ts";
     call("plan.md", "start", "s1");
-    call("plan.md", "T1.coder.1", "BLOCKED");
-    assert.match(call("plan.md", "T1.coder.2", "BLOCKED").stdout, new RegExp(`DISPATCH: viber:finalizer .*\\nspec: ${WORK}/plan\\.md\\n`));
+    call("plan.md", "T1.coder.1", "DONE");
+    // Changed on purpose: a blocked task interrupts the run, no close agent is sent then.
+    assert.match(call("plan.md", "T1.review.2", "PASS").stdout, new RegExp(`DISPATCH: viber:final-reviewer .*\\nspec: ${WORK}/plan\\.md\\n`));
   });
 
   it("is found among bare paths by that line", () => {
@@ -367,10 +369,12 @@ describe("a plan with a `Spec:` line", () => {
   });
 
   it("hands the close agents its spec", () => {
-    const { fs } = started(["plan.md", "start", "s1"]);
-    const call = (...argv: string[]) => runBuild(["plan.md", ...argv], ROOT, { fs, git: fakeGit([]), gh: fakeGh(), runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] } });
-    call("T1.coder.1", "BLOCKED");
-    assert.match(call("T1.coder.2", "BLOCKED").stdout, new RegExp(`DISPATCH: viber:finalizer .*\\nspec: ${SPEC_DIR}/spec\\.md\\n`));
+    const { fs } = started(["plan.md", "start", "s1"], { [`${ROOT}/src/a.ts`]: "a" });
+    const git = fakeGit([]);
+    git.changesText = "M\tsrc/a.ts";
+    const call = (...argv: string[]) => runBuild(["plan.md", ...argv], ROOT, { fs, git, gh: fakeGh(), runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] } });
+    call("T1.coder.1", "DONE");
+    assert.match(call("T1.review.2", "PASS").stdout, new RegExp(`DISPATCH: viber:final-reviewer .*\\nspec: ${SPEC_DIR}/spec\\.md\\n`));
   });
 });
 
@@ -493,5 +497,296 @@ describe("a stop that names no step", () => {
     assert.match(call("finalize.10", "DONE"), /^END\nTasks: 3\. With problems: 0\./);
     assert.equal(git.commits.at(-1)?.message, "chore(viber): close run1/P1");
     assert.match(fs.readText(PHASES) ?? "", /^### P1 - One \(built\)\n/);
+  });
+});
+
+describe("a task that was not completed", () => {
+  const block = (num: number, files: string, after = "none"): string => `### T${num} - task ${num}\nDelivers: x\nCovers: R1\nFiles: ${files}\nBlocked-by: ${after}\nTDD: none (no-runtime)\nTests: none\nDoD:\n- it works (R1)\nVerify: true => all tests pass\n`;
+  const LEFT = "chore(viber): files the tasks left";
+  const START = "chore(viber): start run1/P1";
+
+  /** A run of these tasks whose commits clean the paths they take; `edit` makes files differ from HEAD, a new one created, `record` notes them as written by an agent. */
+  function run(blocks: string[], parallel: number) {
+    const paths = ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/stray.ts", "src/half.ts", "src/x/c.ts", "src/x/half.ts"];
+    const fs = fakeFs({
+      [`${ROOT}/plan.md`]: `Spec: docs/specs/run1/P1/spec.md\n\n# Plan\n\n## Tasks\n\n${blocks.join("\n")}`,
+      [`${SPEC_DIR}/spec.md`]: "Phases: docs/specs/run1/phases.md\n",
+      [PHASES]: "### P1 - One\n",
+      [`${ROOT}/.claude/viber.yml`]: `build:\n  parallel: ${parallel}\n`,
+      ...Object.fromEntries(paths.map((path) => [`${ROOT}/${path}`, "x"])),
+    });
+    const git = fakeGit([]);
+    git.changesText = "M\tsrc/b.ts";
+    const commit = git.commit;
+    git.commit = (root, message, taken) => {
+      git.dirtyPaths = git.dirtyPaths.filter((path) => !taken.includes(path));
+      return commit(root, message, taken);
+    };
+    const call = (...args: string[]) => runBuild(["plan.md", ...args], ROOT, { fs, git, gh: fakeGh(), runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => paths } }).stdout;
+    const edit = (...files: string[]) => {
+      git.dirtyPaths.push(...files);
+      for (const path of files.filter((each) => !paths.includes(each))) {
+        paths.push(path);
+        fs.writeText(`${ROOT}/${path}`, "x");
+      }
+    };
+    const record = (...files: string[]) => {
+      edit(...files);
+      fs.writeText(recordOf("s1"), `${fs.readText(recordOf("s1"))}${files.map((path) => `${ROOT}/${path}\n`).join("")}`);
+    };
+    /** Each commit but that of the start, as its subject and the source files it took. */
+    const commits = () => git.commits.filter(({ message }) => message !== START).map(({ message, paths: taken }) => [message, ...taken.filter((path) => path.startsWith("src/"))]);
+    call("start", "s1");
+    return { fs, git, call, edit, record, commits };
+  }
+
+  const FOUR = [block(1, "src/a.ts"), block(2, "src/b.ts"), block(3, "src/c.ts"), block(4, "src/d.ts", "T1")];
+
+  const uncompleted: Array<[string, string, (call: (...args: string[]) => string) => string]> = [
+    ["stopped by its name", "stopped by the user", (call) => (call("stop", "T1"), call("T1.coder.1", "STOPPED"))],
+    ["failed twice", "coder blocked", (call) => (call("T1.coder.1", "BLOCKED"), call("T1.coder.2", "BLOCKED"))],
+  ];
+  for (const [name, why, fail] of uncompleted)
+    it(`${name}: the independent tasks are built, one not started yet too, then the run is interrupted`, () => {
+      const { fs, git, call, edit, commits } = run(FOUR, 1);
+      edit("src/a.ts");
+      assert.match(fail(call), /DISPATCH: viber:task-coder \| id: T2\.coder\.1 /);
+      edit("src/b.ts");
+      assert.match(call("T2.coder.1", "DONE"), /DISPATCH: viber:task-coder \| id: T3\.coder\.1 /);
+      edit("src/c.ts");
+      assert.equal(
+        call("T3.coder.1", "DONE"),
+        [
+          "END",
+          "The run is interrupted and stays open.",
+          `T1 - task 1 was not completed: ${why}.`,
+          `T1 - task 1: held (${why})`,
+          "T2 - task 2: done abc1234",
+          "T3 - task 3: done abc1234",
+          "T4 - task 4: skipped (after T1)",
+          "To resume the run:",
+          '/viber:full-implementor "docs/specs/run1/P1/work/plan.md"',
+          "To abandon the run:",
+          '/viber:full-implementor abandon "docs/specs/run1/P1/work/plan.md"',
+          "",
+        ].join("\n"),
+      );
+      assert.deepEqual(commits(), [["T2 - task 2", "src/b.ts"], ["T3 - task 3", "src/c.ts"]]);
+      assert.deepEqual(git.dirtyPaths, ["src/a.ts"]);
+      assert.ok(fs.exists(STATE));
+      assert.equal(fs.readText(PHASES), "### P1 - One\n");
+    });
+
+  const TWO = [block(1, "src/a.ts, src/d.ts"), block(2, "src/b.ts")];
+
+  for (const words of ["T1", ""])
+    it(`a path in conflict a completed task changed is committed before END, the files of the other are not (stop "${words}")`, () => {
+      const { git, call, edit, commits } = run(TWO, 2);
+      edit("src/a.ts", "src/b.ts", "src/d.ts");
+      call("T2.coder.1", "DONE", "src/b.ts, src/a.ts");
+      call("stop", words);
+      assert.match(call("T1.coder.1", "STOPPED"), /^END\n/);
+      assert.deepEqual(commits(), [["T2 - task 2", "src/b.ts"], [LEFT, "src/a.ts"]]);
+      assert.deepEqual(git.dirtyPaths, ["src/d.ts"]);
+    });
+
+  it("a path in conflict the other task's commit took is not committed again with a third one's half-done change", () => {
+    const { git, call, edit, commits } = run([...TWO, block(3, "src/a.ts", "T1")], 2);
+    edit("src/a.ts", "src/b.ts");
+    call("T2.coder.1", "DONE", "src/b.ts, src/a.ts");
+    assert.match(call("T1.coder.1", "DONE"), /id: T3\.coder\.1 /);
+    edit("src/a.ts");
+    assert.match(call("T3.coder.1", "STOPPED"), /^END\n/);
+    assert.deepEqual(commits(), [["T2 - task 2", "src/b.ts"], ["T1 - task 1", "src/a.ts", "src/d.ts"]]);
+    assert.deepEqual(git.dirtyPaths, ["src/a.ts"]);
+  });
+
+  it("a file a completed task did not report is committed, one a stopped coder wrote outside its Files is not", () => {
+    const { git, call, record, commits } = run([block(1, "src/a.ts"), block(2, "src/b.ts", "T1")], 1);
+    record("src/a.ts", "src/stray.ts");
+    call("T1.coder.1", "DONE");
+    record("src/b.ts", "src/half.ts");
+    assert.match(call("T2.coder.1", "STOPPED"), /^END\n/);
+    assert.deepEqual(commits(), [["T1 - task 1", "src/a.ts"], [LEFT, "src/stray.ts"]]);
+    assert.deepEqual(git.dirtyPaths, ["src/b.ts", "src/half.ts"]);
+  });
+
+  it("a file a completed task did not report is committed too when another coder started before its review ended", () => {
+    const { git, call, record, commits } = run([block(1, "src/a.ts").replace("none (no-runtime)", "optional"), block(2, "src/b.ts")], 1);
+    record("src/a.ts", "src/stray.ts");
+    assert.match(call("T1.coder.1", "DONE", "src/a.ts"), /id: T2\.coder\.1 /);
+    record("src/b.ts");
+    call("T1.review.2", "PASS");
+    assert.match(call("T2.coder.1", "STOPPED"), /^END\n/);
+    assert.deepEqual(commits(), [["T1 - task 1", "src/a.ts"], [LEFT, "src/stray.ts"]]);
+    assert.deepEqual(git.dirtyPaths, ["src/b.ts"]);
+  });
+
+  const asked: Array<[string, string, string[], string[]]> = [
+    ["names it: it is in its commit", "src/stray.ts", ["src/a.ts", "src/stray.ts"], ["src/b.ts"]],
+    ["leaves it out: it stays in the tree with the uncompleted task", "", ["src/a.ts"], ["src/stray.ts", "src/b.ts"]],
+  ];
+  for (const [name, files, taken, left] of asked) {
+    it(`an unreported file written with two coders at work is asked for, the completed one ${name}`, () => {
+      const { fs, git, call, record, commits } = run([block(1, "src/a.ts"), block(2, "src/b.ts")], 2);
+      record("src/a.ts", "src/stray.ts", "src/b.ts");
+      assert.match(call("T1.coder.1", "DONE", "src/a.ts"), /id: T1\.coder\.2 /);
+      assert.match(fs.readText(`${WORK}/fix/T1-check.md`) ?? "", /^- Critical \| src\/stray\.ts \| Files \| .*\n$/);
+      call("T1.coder.2", "DONE", files);
+      assert.match(call("T2.coder.1", "STOPPED"), /^END\n/);
+      assert.deepEqual(commits(), [["T1 - task 1", ...taken]]);
+      assert.deepEqual(git.dirtyPaths, left);
+    });
+
+    it(`an unreported file is asked for after the other coder was stopped too, the completed one ${name}`, () => {
+      const { git, call, record, commits } = run([block(1, "src/a.ts"), block(2, "src/b.ts")], 2);
+      record("src/a.ts", "src/stray.ts", "src/b.ts");
+      call("T2.coder.1", "STOPPED");
+      assert.match(call("T1.coder.1", "DONE", "src/a.ts"), /id: T1\.coder\.2 /);
+      assert.match(call("T1.coder.2", "DONE", files), /^END\n/);
+      assert.deepEqual(commits(), [["T1 - task 1", ...taken]]);
+      assert.deepEqual(git.dirtyPaths, left);
+    });
+  }
+
+  it("a file its blocked coder left and the next one did not report is committed with what the completed tasks left", () => {
+    const { git, call, record, commits } = run([block(1, "src/a.ts"), block(2, "src/b.ts")], 1);
+    record("src/a.ts", "src/stray.ts");
+    call("T1.coder.1", "BLOCKED");
+    call("T1.coder.2", "DONE");
+    record("src/b.ts");
+    assert.match(call("T2.coder.1", "STOPPED"), /^END\n/);
+    assert.deepEqual(commits(), [["T1 - task 1", "src/a.ts"], [LEFT, "src/stray.ts"]]);
+    assert.deepEqual(git.dirtyPaths, ["src/b.ts"]);
+  });
+
+  it("a file only a stopped coder wrote stays out of the commit of a task whose glob matches it", () => {
+    const { git, call, record, commits } = run([block(1, "src/a.ts"), block(2, "src/x/*.ts")], 1);
+    record("src/a.ts", "src/x/half.ts");
+    call("T1.coder.1", "STOPPED");
+    record("src/x/c.ts");
+    assert.match(call("T2.coder.1", "DONE", "src/x/c.ts"), /^END\n/);
+    assert.deepEqual(commits(), [["T2 - task 2", "src/x/c.ts"]]);
+    assert.deepEqual(git.dirtyPaths, ["src/a.ts", "src/x/half.ts"]);
+  });
+
+  const later: Array<[string, string, string, string]> = [
+    ["a literal path", "src/a.ts, src/d.ts", "src/a.ts", "src/d.ts"],
+    ["a glob", "src/x/*.ts", "src/x/half.ts", "src/x/c.ts"],
+  ];
+  for (const [name, files, half, written] of later)
+    it(`a file ${name} of a stopped task's Files holds is committed when only a later coder wrote it, unreported`, () => {
+      const { git, call, record, commits } = run([block(1, files), block(2, "src/b.ts")], 1);
+      record(half);
+      call("T1.coder.1", "STOPPED");
+      record("src/b.ts", written);
+      assert.match(call("T2.coder.1", "DONE", "src/b.ts"), /^END\n/);
+      assert.deepEqual(commits(), [["T2 - task 2", "src/b.ts"], [LEFT, written]]);
+      assert.deepEqual(git.dirtyPaths, [half]);
+    });
+
+  it("a file of a stopped task's Files is committed when a blocked coder of a later task wrote it and its next one did not report it", () => {
+    const { git, call, record, commits } = run(TWO, 1);
+    record("src/a.ts");
+    call("T1.coder.1", "STOPPED");
+    record("src/b.ts", "src/d.ts");
+    call("T2.coder.1", "BLOCKED");
+    assert.match(call("T2.coder.2", "DONE"), /^END\n/);
+    assert.deepEqual(commits(), [["T2 - task 2", "src/b.ts"], [LEFT, "src/d.ts"]]);
+    assert.deepEqual(git.dirtyPaths, ["src/a.ts"]);
+  });
+
+  const both: Array<[string, string, string[], string[]]> = [
+    ["names it: it is in its commit", "src/b.ts, src/d.ts", ["src/b.ts", "src/d.ts"], ["src/a.ts"]],
+    ["leaves it out: it stays in the tree", "src/b.ts", ["src/b.ts"], ["src/a.ts", "src/d.ts"]],
+  ];
+  for (const [name, files, taken, left] of both)
+    it(`a file of a stopped task's Files that its coder and a later one wrote is asked for, the later one ${name}`, () => {
+      const { fs, git, call, record, commits } = run(TWO, 1);
+      record("src/a.ts", "src/d.ts");
+      call("T1.coder.1", "STOPPED");
+      fs.writeText(recordOf("s1"), `${fs.readText(recordOf("s1"))}${ROOT}/src/d.ts\n`);
+      record("src/b.ts");
+      assert.match(call("T2.coder.1", "DONE", "src/b.ts"), /id: T2\.coder\.2 /);
+      assert.match(fs.readText(`${WORK}/fix/T2-check.md`) ?? "", /^- Critical \| src\/d\.ts \| Files \| .*\n$/);
+      assert.match(call("T2.coder.2", "DONE", files), /^END\n/);
+      assert.deepEqual(commits(), [["T2 - task 2", ...taken]]);
+      assert.deepEqual(git.dirtyPaths, left);
+    });
+
+  const CROSSED = [block(1, "src/x/*.ts"), block(2, "src/b.ts, src/*/new-*.ts")];
+
+  it("a file only a stopped coder wrote stays out of the commit of a task when a glob of both matches it", () => {
+    const { git, call, record, commits } = run(CROSSED, 1);
+    record("src/x/new-half.ts");
+    call("T1.coder.1", "STOPPED");
+    record("src/b.ts");
+    assert.match(call("T2.coder.1", "DONE", "src/b.ts"), /^END\n/);
+    assert.deepEqual(commits(), [["T2 - task 2", "src/b.ts"]]);
+    assert.deepEqual(git.dirtyPaths, ["src/x/new-half.ts"]);
+  });
+
+  it("a file a glob of two tasks at work matches is asked for, one the completed task leaves out stays in the tree with the uncompleted one", () => {
+    const { git, call, record, commits } = run(CROSSED, 2);
+    record("src/b.ts", "src/x/new-half.ts");
+    assert.match(call("T2.coder.1", "DONE", "src/b.ts"), /id: T2\.coder\.2 /);
+    call("T2.coder.2", "DONE", "src/b.ts");
+    assert.match(call("T1.coder.1", "STOPPED"), /^END\n/);
+    assert.deepEqual(commits(), [["T2 - task 2", "src/b.ts"]]);
+    assert.deepEqual(git.dirtyPaths, ["src/x/new-half.ts"]);
+  });
+
+  it("a glob match of a task in review is in its commit when a coder of a task whose glob matches it too was sent again meanwhile", () => {
+    const reviewed = (files: string, num: number) => block(num, files).replace("none (no-runtime)", "optional");
+    const { fs, git, call, record, commits } = run([reviewed("src/x/*.ts", 1), reviewed("src/*/new-*.ts", 2)], 1);
+    record("src/x/c.ts");
+    assert.match(call("T1.coder.1", "DONE"), /id: T2\.coder\.1 /);
+    record("src/x/new-half.ts");
+    call("T2.coder.1", "DONE");
+    fs.writeText(`${WORK}/review/T1-2.md`, "- Critical | src/x/c.ts:1 | DoD.1 | wrong | fix\n");
+    assert.match(call("T1.review.2", "FAIL"), /id: T1\.coder\.3 /);
+    call("T2.review.2", "PASS");
+    assert.match(call("T1.coder.3", "STOPPED"), /^END\n/);
+    assert.deepEqual(commits(), [["T2 - task 2", "src/x/new-half.ts"]]);
+    assert.deepEqual(git.dirtyPaths, ["src/x/c.ts"]);
+  });
+
+  it("the files of a task held after its review stay in the tree when a coder at work meanwhile does not name them", () => {
+    const { fs, git, call, record, commits } = run([block(1, "src/a.ts").replace("none (no-runtime)", "optional"), block(2, "src/b.ts")], 2);
+    record("src/a.ts", "src/b.ts");
+    for (const seq of [1, 3, 5]) {
+      call(`T1.coder.${seq}`, "DONE");
+      fs.writeText(`${WORK}/review/T1-${seq + 1}.md`, "- Critical | src/a.ts:1 | DoD.1 | wrong | fix\n");
+      call(`T1.review.${seq + 1}`, "FAIL");
+    }
+    assert.match(call("T2.coder.1", "DONE"), /id: T2\.coder\.2 /);
+    assert.match(call("T2.coder.2", "DONE"), /^END\n/);
+    assert.deepEqual(commits(), [["T2 - task 2", "src/b.ts"]]);
+    assert.deepEqual(git.dirtyPaths, ["src/a.ts"]);
+  });
+
+  it("a file two uncompleted returns may have left stays in the tree when the coder sent again does not name it", () => {
+    const { git, call, record, commits } = run([block(1, "src/a.ts"), block(2, "src/b.ts")], 2);
+    record("src/a.ts", "src/b.ts", "src/stray.ts");
+    call("T2.coder.1", "BLOCKED");
+    call("T1.coder.1", "STOPPED");
+    call("T2.coder.2", "DONE");
+    assert.match(call("T2.coder.3", "DONE"), /^END\n/);
+    assert.deepEqual(commits(), [["T2 - task 2", "src/b.ts"]]);
+    assert.deepEqual(git.dirtyPaths, ["src/a.ts", "src/stray.ts"]);
+  });
+
+  it("a refused commit of what the completed tasks left is noted and tried again at the next interruption", () => {
+    const { fs, git, call, edit, commits } = run(TWO, 2);
+    edit("src/a.ts", "src/b.ts");
+    call("T2.coder.1", "DONE", "src/b.ts, src/a.ts");
+    const { commit } = git;
+    git.commit = () => ({ kind: "refused", output: "no" });
+    assert.match(call("T1.coder.1", "STOPPED"), /^END\n/);
+    assert.match(JSON.parse(fs.readText(STATE) ?? "null").close.notes.join("\n"), /git refused the commit of the files the tasks left \| src\/a\.ts/);
+    git.commit = commit;
+    assert.match(call("start", "s2"), /id: T1\.coder\.2 /);
+    assert.match(call("T1.coder.2", "STOPPED"), /^END\n/);
+    assert.deepEqual(commits().at(-1), [LEFT, "src/a.ts"]);
   });
 });

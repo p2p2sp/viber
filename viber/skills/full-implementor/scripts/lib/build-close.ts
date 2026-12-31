@@ -1,10 +1,10 @@
 /*
- * build-close.ts - the close of a run, entered once no task is in flight and
- * none can start: the final review, the tests, the project memory, the project
+ * build-close.ts - the close of a run, entered once every task is done (a run
+ * with one that is not is interrupted instead): the final review, the tests, the project memory, the project
  * rules and the QA scenarios together, beside them, once the rules are done, the
  * checks reported as outdated, the register of recurring problems and the checks
  * of those that recur, the host's extensions, the summary, then the end, one step after the other. The close
- * first commits what the tasks left in the tree; the end strips every run of its work files and commits its phase directory where it lies, a run with a held or skipped task too,
+ * first commits what the tasks left in the tree; the end strips every run of its work files and commits its phase directory where it lies,
  * with the finished changes of before the year directories, which it moves there (spec-years.ts).
  */
 
@@ -23,7 +23,7 @@ import { configPath, extensionSteps, gatesLine, nextExtensions, qaOn, rulesOn, s
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
-import { committedHere, readFiles, restoreCoderChecks, taskEvent, withoutChecks } from "./build-tasks.ts";
+import { claimStrays, committedHere, readFiles, restoreCoderChecks, taskEvent, untakenPaths, withoutChecks } from "./build-tasks.ts";
 import { growthOf, overLines, writerPaths } from "./build-growth.ts";
 import { isStepRule, matchingRules } from "./build-rules.ts";
 import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "./build-writers.ts";
@@ -238,16 +238,12 @@ export function removeEmptied(ctx: Pick<OwnTree, "root" | "fs">, paths: string[]
   ctx.fs.removeEmptyDir(`${ctx.root}/${VIBER_DIR.slice(0, -1)}`);
 }
 
-/** What the finalizer cannot derive from the files it reads: the state of each task, the requirements left undelivered, the test verdict, the commits. */
+/** What the finalizer cannot derive from the files it reads: the state of each task, the test verdict, the commits. */
 function facts(ctx: Ctx): string {
   const done = ctx.tasks.filter((task) => runOf(ctx, task.num).state === "done").length;
   const out = ["# Facts", "", `tasks: ${done}/${ctx.tasks.length} done`, `tests: ${ctx.state.close.tests}`, `base: ${ctx.state.base}`, "", "## Tasks", ""];
   for (const task of ctx.tasks) out.push(`- T${task.num} | ${statusOf(runOf(ctx, task.num))} | ${task.title}`);
-  out.push("", "## Not delivered", "");
-  const open = ctx.tasks
-    .filter((task) => runOf(ctx, task.num).state !== "done")
-    .flatMap((task) => [...(task.fields.get("Covers")?.value ?? "").matchAll(/\bR\d+\b/g)].map((id) => `- ${id[0]} | T${task.num} ${runOf(ctx, task.num).state}`));
-  out.push(...(open.length > 0 ? open : ["- none"]), "", "## Commits", "", read(ctx.git.log(ctx.root, ctx.state.base), ctx.state.base) || "none");
+  out.push("", "## Commits", "", read(ctx.git.log(ctx.root, ctx.state.base), ctx.state.base) || "none");
   return `${out.join("\n")}\n`;
 }
 
@@ -281,12 +277,12 @@ function unresolved(ctx: Ctx): Problem[] {
     }
   }
   for (const detail of conflicts.values()) out.push({ kind: "conflict", detail });
-  // Still there only when no final fix coder got them: a run that ends with a held task.
+  // Still there only when no final fix coder got them: a run an earlier version closed with a held task.
   out.push(...findingProblems(ctx.state.minor ?? []));
   const kept = close.problems ?? [];
   out.push(...kept);
   out.push(...(close.notStarted ?? []).map((each): Problem => ({ kind: "test", detail: `integration tests did not run | ${each}` })));
-  // A run with a held or skipped task runs no tests.
+  // Such a run ran no tests.
   if (close.partial || close.tests === "PASS" || close.tests === "SKIP" || kept.some(({ kind }) => kind === "test")) return out;
   if (close.tests === "STOPPED") out.push({ kind: "stopped", detail: "tests" });
   else out.push({ kind: "test", detail: close.tests === "FAIL" ? "the final test run fails, the outcome holds what it reported" : close.tests === "UNKNOWN" ? "the result of the final test run could not be read" : NO_VERDICT });
@@ -379,9 +375,9 @@ export function finishClose({ root, fs, git }: Pick<OwnTree, "root" | "fs" | "gi
  * directory is committed where it lies, with the phases file and the finished
  * changes moved to the directory of their year (tidy); only an interrupted run,
  * which never gets here, stays open to be resumed. A run with every task done, whatever its tests, first
- * marks its phase built in the phases file of its change; one with a held or
- * skipped task leaves it unbuilt. Either records what it leaves unresolved there.
- * A phase left or a run not done adds a line saying why and
+ * marks its phase built in the phases file of its change and records what it
+ * leaves unresolved there. One an earlier version began to close with a held or
+ * skipped task (`close.partial`) leaves it unbuilt. A phase left or such a run adds a line saying why and
  * `/viber:intent <outcome>` last: the next intent run goes on from the outcome.
  * Any other run, on a branch matching a type of the `branching:` group, ends on
  * the two lines of the pull request hint (build-hint.ts). The table of the
@@ -812,20 +808,33 @@ function enter(ctx: Ctx, step: Step): void {
   CLOSE_STEPS[step].enter(ctx);
 }
 
+/** Why a task is held, as END says it. */
+const causeOf = (why: string): string => ({ review: "its review still fails after the fix rounds", "tree check": "the tree does not match its Files after its coder" })[why] ?? why;
+
 /**
  * Moves the close on. Entering it, what the tasks left in the tree of the run's own paths (R10: a path their commits did
- * not take, unreported, in conflict, of a held task) is committed; no other dirty path is. A run with a held or
- * skipped task goes straight to its summary.
+ * not take, unreported or in conflict) is committed; no other dirty path is. A run with a task not done is interrupted instead.
  */
 export function closeStep(ctx: Ctx): void {
   const close = ctx.state.close;
   if (close.open.length > 0 || close.step === "end") return;
   if (close.step !== "tasks") return enter(ctx, close.step);
+  if (ctx.tasks.some((task) => runOf(ctx, task.num).state !== "done")) {
+    // A skipped task is told by the held one it runs after, and in the states of END.
+    ctx.state.interrupted = ctx.tasks.filter((task) => runOf(ctx, task.num).state === "held").map((task) => `T${task.num} - ${task.title} was not completed: ${causeOf(runOf(ctx, task.num).why)}.`);
+    return;
+  }
   // Only the run's own paths (R10): a file nothing attributes, a parallel edit of the user, stays in the tree.
   const left = withoutChecks(ctx, runLeftOf(ctx));
-  if (left.length > 0 && commitRun(ctx, "chore(viber): files the tasks left", left, () => false).kind === "refused") note(ctx, `- close | git refused the commit of the files the tasks left | ${left.join(", ")}`);
-  close.partial = ctx.tasks.some((task) => runOf(ctx, task.num).state !== "done");
-  enter(ctx, close.partial ? "finalize" : "final-review");
+  commitLeft(ctx, left);
+  enter(ctx, "final-review");
+}
+
+/** Commits the files the tasks left; false when git refused, which is noted. */
+function commitLeft(ctx: Ctx, left: string[]): boolean {
+  if (left.length === 0 || commitRun(ctx, "chore(viber): files the tasks left", left, () => false).kind !== "refused") return true;
+  note(ctx, `- close | git refused the commit of the files the tasks left | ${left.join(", ")}`);
+  return false;
 }
 
 /** Takes the close dispatch `id` off the awaited ones and returns its `FILES:` value without the checks a coder may not change; null for one the close does not await. */
@@ -861,10 +870,18 @@ export function interruptedEvent(ctx: Ctx, id: string, value: string): void {
   run.ended = ctx.now().toISOString();
   run.why = "review stopped by the user";
   run.notes.push(`- held | ${run.why}`);
+  const task = ctx.tasks.find((each) => each.num === num);
+  if (task !== undefined) claimStrays(ctx, task);
 }
 
-/** Ends an interrupted run, which stays open: its session record is closed, its work directory and its phase are left as they are. Returns the lines of END. */
+/**
+ * Ends an interrupted run, which stays open: what its done tasks left in the tree is committed, what the others changed is
+ * not, its session record is closed, its work directory and its phase are left as they are. Returns the lines of END.
+ */
 export function endInterrupted(ctx: Ctx, reason: string[]): string[] {
+  // Past the tasks their files are committed already, and what is left is the work of a step.
+  if (ctx.state.close.step === "tasks" && commitLeft(ctx, untakenPaths(ctx)))
+    for (const task of ctx.tasks) if (runOf(ctx, task.num).state === "done") delete runOf(ctx, task.num).untaken;
   endRecord(ctx.fs, ctx.root, ctx.name);
   const states = ctx.tasks.map((task) => `T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
   return interruptedLines({ flow: "full", plan: rel(ctx, `${ctx.work}/plan.md`), reason, states });

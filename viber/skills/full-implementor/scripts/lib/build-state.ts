@@ -38,12 +38,14 @@ export interface TaskRun {
   waits?: number[];
   /** The paths its coders waited for, once each: a second wait for one is a failed return. Absent: none, or a state saved before it. */
   waited?: string[];
-  /** The paths outside `Files` its coder reported in `FILES:`. */
+  /** The paths its coder reported in `FILES:` beside the literal ones of `Files`, and the glob matches of `Files` settled as the task's when its coder returned DONE. */
   extra: string[];
-  /** The paths the tree check sent back once each: glob matches of its `Files` named by nothing, `shared:` files that lost lines. Absent: none, or a state saved before it. */
+  /** The paths the tree check sent back once each: glob matches of its `Files` named by nothing, `shared:` files that lost lines, files its coder may have written and did not name. Absent: none, or a state saved before it. */
   asked?: string[];
-  /** The paths a coder of the task that did not return DONE named in `FILES`: the task's half-done work, never committed for it, and nobody else's. Absent: none. */
+  /** The task's half-done work, never committed for it: the paths a coder of it whose return failed or was stopped named in `FILES`, and those its coders may have written, taken on that return or when it was held or interrupted in review. Absent: none. */
   claimed?: string[];
+  /** The paths the task changed and its commit did not take: in conflict, or not reported when its coder returned DONE with no other coder at work, also one in the `Files` of a task stopped before. Each leaves with the commit that takes it. Absent: none, or a state saved before it. */
+  untaken?: string[];
   /** True once the task's coder was asked for files no task's `Files` hold: a run that leaves a new one each time would else be asked without end. */
   askedStray?: true;
   sha: string | null;
@@ -93,7 +95,7 @@ export interface Close {
   judging?: { unseen: string[]; failing: string[] };
   /** The check-writer, from its first dispatch on. Absent: never sent, or a state saved before it. */
   checks?: ChecksStep;
-  /** True when a task is held or skipped: the run is summed up and closed with its phase left unbuilt. */
+  /** Set by earlier versions only, on a run closed with a held or skipped task: its phase is left unbuilt. Still read, for a state saved then. */
   partial: boolean;
   /** What the final review step hands its fix coder, kept until that returns: the Critical and Minor findings of final-reviewer, then the `important` ones of code-review, each gathered as its review returns, then the Minor ones the task reviews left. */
   found: string[];
@@ -277,10 +279,13 @@ export function leftOf(ctx: Ctx): string[] {
   return ownDirty(ctx, ["."]).filter((path) => !buildOwn(ctx, path) && !inTemp(path));
 }
 
+/** True for a task a coder of this run was sent for. */
+export const wasSent = (run: TaskRun): boolean => run.state !== "skipped" && (run.state !== "todo" || run.started !== undefined);
+
 /**
  * What names a path as the run's own (R10): `reported` the paths the session record holds, a task's coder reported outside
- * its `Files` or noted as `- conflict | <path> | ...`; `own` the literal `Files` paths of a task whose coder was sent (on
- * entering the close: `done` or `held`, never `skipped`) and the decision records the plan names, which `start` moves
+ * its `Files` or noted as `- conflict | <path> | ...` and those kept in `untaken`; `own` the literal `Files` paths of a task
+ * whose coder was sent and the decision records the plan names, which `start` moves
  * with no agent (a refused records commit leaves them to the close). A glob match of `Files` is no literal path.
  */
 export function namedOf(ctx: Ctx): { reported: string[]; own: string[] } {
@@ -289,12 +294,12 @@ export function namedOf(ctx: Ctx): { reported: string[]; own: string[] } {
   for (const task of ctx.tasks) {
     const run = runOf(ctx, task.num);
     if (run === undefined) continue;
-    for (const path of run.extra) reported.add(path);
+    for (const path of [...run.extra, ...(run.untaken ?? [])]) reported.add(path);
     for (const note of run.notes) {
       const conflict = /^- conflict \| ([^|]*?) \|/.exec(note);
       if (conflict !== null) reported.add(conflict[1]);
     }
-    if (run.state === "skipped") continue;
+    if (!wasSent(run)) continue;
     for (const entry of fileEntries(task.fields.get("Files")?.value ?? "").entries) if (entry.kind !== "glob") own.add(entry.path);
   }
   return { reported: [...reported], own: [...own] };
@@ -375,7 +380,7 @@ export function renderOutcome(ctx: Ctx): string {
   const out = [`# Outcome: ${ctx.title}`, ...(head.length === 0 ? [] : ["", ...head]), "", "## Tasks", ""];
   for (const task of ctx.tasks) out.push(`- T${task.num} - ${task.title}: ${statusOf(runOf(ctx, task.num))}`);
   const noted = ctx.tasks.filter((task) => runOf(ctx, task.num).notes.length > 0);
-  // Still there only when no final fix coder got them: a run that ends with a held task.
+  // Still there only while no final fix coder got them.
   const minor = (ctx.state.minor ?? []).flatMap(under);
   const closing = [...ctx.state.close.notes, ...testLines(ctx.state.close), ...outdatedNotes(ctx.state.outdated ?? []), ...(minor.length > 0 ? ["- task reviews | not fixed:", ...minor] : [])];
   if (noted.length > 0 || closing.length > 0) out.push("", "## Notes");
@@ -451,7 +456,7 @@ export function phaseCount(text: string): number {
   return lines.filter((line, i) => !fenced[i] && PHASE_HEADING_RE.test(line)).length;
 }
 
-/** The line END prints before `/viber:intent` for a run that did not close in full: a held or skipped task, a stage not done. */
+/** The line END prints before `/viber:intent` for a run closed unfinished: a stage not done. */
 export const UNFINISHED_LINE = "The build did not finish. To go on from its outcome, run:";
 
 /**

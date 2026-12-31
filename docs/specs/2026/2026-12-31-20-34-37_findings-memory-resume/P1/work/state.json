@@ -25,31 +25,37 @@
       "ended": "2026-12-31T21:05:33.577Z"
     },
     "2": {
-      "state": "review",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 2,
       "lost": 0,
-      "seq": 2,
-      "open": "T2.review.2",
+      "seq": 6,
+      "open": null,
       "after": [
         1
       ],
       "extra": [
-        "README.md"
+        "README.md",
+        "viber/CLAUDE.build.md"
       ],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": "review/T2-2.md",
+      "fix": "fix/T2-2.md",
+      "previous": "fix/T2-2.md",
+      "report": "review/T2-6.md",
       "why": "",
       "notes": [
         "- decision | a file the session record holds that no coder reported, written while a completed and an uncompleted task were both at work | counts as half-done and stays in the tree, unless the completed task was done with no other in flight: the record names no writer and a stopped coder returns no FILES",
         "- decision | a path in conflict that an uncompleted task changed too | committed whole: commits go per file",
         "- decision | an interruption during the close | commits nothing: the tasks' files were committed on entering it, what is left is the half-done work of a step",
         "- decision | `close.partial` and the end of a run with a held task | kept readable, never set any more: a state an earlier version saved in its finalizer still closes",
-        "- review | sent | a ## Contracts section"
+        "- review | Critical by kind | DoD 2",
+        "- decision | a file the session record holds that no coder reported, written while two coders were at work | the coder that returns DONE is asked for it once, also when the other was stopped before; one it leaves out counts as the half-done work of the uncompleted task and stays in the tree. With no other coder at work it is the returning task's, kept in `untaken` before the next dispatch",
+        "- review | Critical by kind | DoD 2",
+        "- decision | a recorded file in the `Files` of a task still at work or in review that the returning coder does not name | taken as that other task's, not asked: `busy:` keeps every other coder off it, and asking would cost a round on each parallel return. Only a glob match of both tasks is asked",
+        "- review | sent | an earlier review found a Critical"
       ],
-      "started": "2026-12-31T21:05:33.835Z"
+      "started": "2026-12-31T21:05:33.835Z",
+      "ended": "2026-12-31T21:23:04.855Z"
     },
     "3": {
       "state": "todo",
@@ -189,7 +195,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "35e16a398c10573720dd9c9a89215d5c1b446fb0",
       "fix": "fix/T9-1.md",
       "previous": "fix/T9-1.md",
       "report": "review/T9-4.md",
@@ -460,6 +466,22 @@
     {
       "review": "T9",
       "text": "- Critical | viber/skills/simple-implementor/scripts/lib/simple-run.ts:895 | DoD.5 | A closing call killed after `saveState` wrote `<dir>/state.json` and before (or during) its removal of `work/` is taken for a commit that was made, once HEAD moved by any other commit: `closeAgain` tests `head !== state.head && removalsLeft(ctx).length === 0`, and `removalsLeft` (line 72) keeps only paths with `!ctx.fs.exists(...)`, so a directory still on disk counts as \"no removal left\". The closing commit is then never asked for, END reports the foreign commit as its own, `work/` is deleted afterwards with its removal uncommitted (DoD.4) and not named. Reproduced with the fake ports: `finalize.5 DONE`, both files of `work/` put back (killed before the removal), HEAD set to an unrelated `3333333cccc`, `finalize.5 DONE` again. The existing test of a foreign commit covers only the directory already gone. | Do not let the disk decide once the run is closing: for `isClosing(state)` count every file of `work/` HEAD still holds as a removal left (or remove the directory before `removalsLeft` is read), and add the test: killed before the directory was gone, HEAD moved by another commit, the same closing block is printed again.\n  Output of the second `finalize.5 DONE`:\n    END\n    ...\n    The writers' files are committed: 3333333.\n    Left uncommitted: docs/specs/2026/2026-11-28-15-04-05_first/P1/outcome.md\n  and `work/` no longer exists while HEAD still holds `work/state.json` and `work/plan.md`."
+    },
+    {
+      "review": "T2",
+      "text": "- Critical | viber/skills/full-implementor/scripts/lib/build-tasks.ts:542 | DoD.3 | a file a completed task changed and did not report stays uncommitted at the interrupted `END` whenever another task is in flight at its commit, and the uncompleted task then claims it: `if (runOf(ctx, task.num).state !== \"done\" || flying(ctx).length > 0) return;`, then `claimStrays` in `hold`. It happens even where the writer is certain, the other coder being sent only after the first one returned. Ran through `runBuild` with the `run`/`record` helpers of build-run.test.ts (runs below) | settle whose an unreported recorded path is when the coder returns `DONE`, before the next dispatch: with no other coder at work keep `strays` in `untaken` there, not at the commit after the review; with another coder at work ask the returning coder for the recorded paths nobody named, as `unclaimed` does for unrecorded ones, and never let `claimStrays` take a path kept so; add a test of each case\n  build.parallel 1, T1 reviewed (`TDD: optional`), T2 independent: T1's coder records src/a.ts and src/stray.ts, `T1.coder.1 DONE src/a.ts` (prints T1.review.2 and T2.coder.1), T2 records src/b.ts, `T1.review.2 PASS`, `T2.coder.1 STOPPED`:\n  A commits [[\"T1 - task 1\",\"src/a.ts\"]] dirty [\"src/stray.ts\",\"src/b.ts\"]\n  build.parallel 2, no review, both coders at work, src/stray.ts recorded, `T1.coder.1 DONE src/a.ts`, `T2.coder.1 STOPPED`:\n  C commits [[\"T1 - task 1\",\"src/a.ts\"]] dirty [\"src/b.ts\",\"src/stray.ts\"]"
+    },
+    {
+      "review": "T2",
+      "text": "- Critical | viber/skills/full-implementor/scripts/lib/build-tasks.ts:205 | DoD.4 | a file only the uncompleted task changed enters the commit of an independent task whose `Files` glob matches it: `taskPaths` takes every recorded glob match (`literal.has(path) || recorded.has(path)`) and never looks at the `claimed` of the held task, which build-state.ts describes as \"never committed for it, and nobody else's\". Ran through `runBuild`, build.parallel 1, T1 `Files: src/a.ts`, T2 `Files: src/x/*.ts` (run below) | leave out of the glob matches of `taskPaths` each path in `claimed` of another task not done, unless the task's own coder reported it (`extra`); add a test\n  T1's coder records src/a.ts and src/x/half.ts, `T1.coder.1 STOPPED`; T2 records src/x/c.ts, `T2.coder.1 DONE src/x/c.ts` prints `END`:\n  B commits [[\"T2 - task 2\",\"src/x/half.ts\",\"src/x/c.ts\"]] dirty [\"src/a.ts\"]"
+    },
+    {
+      "review": "T2",
+      "text": "- Critical | viber/skills/full-implementor/scripts/lib/build-tasks.ts:298 | DoD.3 | a file a completed task changed and did not report still stays uncommitted at the interrupted `END`, though its writer is certain, when it lies in the `Files` of a task held before: `strays` drops it (`!theirs.has(path) && !globs.some((glob) => glob.test(path))`, `theirs` holding `literalFiles` of every unfinished task sent), and `doubtful` asks only for paths in `claimed`, so the coder is not even asked. Ran through `runBuild` with the `run`/`record` helpers of build-run.test.ts (runs below) | when a coder returns `DONE`, treat each dirty path recorded since its mark (`recordedSince`) that lies in the `Files` of a held task and that its `FILES` does not name like the other unreported ones: keep it in `untaken` when only this coder can have written it, else ask for it; add a test\n  build.parallel 1, T1 `Files: src/a.ts, src/d.ts`, T2 `Files: src/b.ts`: T1 records src/a.ts, `T1.coder.1 STOPPED`; only then T2 is sent and records src/b.ts and src/d.ts, `T2.coder.1 DONE src/b.ts` prints `END` with no ask:\n  D [[\"T2 - task 2\",\"src/b.ts\"]] dirty [\"src/a.ts\",\"src/d.ts\"]\n  the same with T1 `Files: src/x/*.ts`, T1 recording src/x/half.ts and T2 src/x/c.ts:\n  C [[\"T2 - task 2\",\"src/b.ts\"]] dirty [\"src/x/half.ts\",\"src/x/c.ts\"]"
+    },
+    {
+      "review": "T2",
+      "text": "- Critical | viber/skills/full-implementor/scripts/lib/build-tasks.ts:207 | DoD.4 | a file only the uncompleted task changed still enters the commit of an independent task whose `Files` glob matches it, when a glob of the stopped task matches it too and its coder returned no `FILES:`: `taskPaths` leaves out only the `claimed` of the other task, and `claimStrays` fills it from `strays`, which drops every path the stopped task's own `Files` match (`!globs.some((glob) => glob.test(path))`), so the file is never claimed. `orderOf` does not order the two tasks: the file is new, no tree file or literal path meets both globs. Ran through `runBuild` (run below) | on a return that is not `DONE` also claim the dirty recorded paths the globs of the task's own `Files` match (or let `taskPaths` leave out recorded glob matches of another unfinished task sent before, unless this coder reported them); add a test\n  build.parallel 1, T1 `Files: src/x/*.ts`, T2 `Files: src/b.ts, src/*/new-*.ts`: T1 creates and records src/x/new-half.ts, `T1.coder.1 STOPPED` with no files; T2 records src/b.ts, `T2.coder.1 DONE src/b.ts` prints `END`:\n  E [[\"T2 - task 2\",\"src/b.ts\",\"src/x/new-half.ts\"]] dirty []"
     }
   ]
 }

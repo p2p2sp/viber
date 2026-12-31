@@ -122,12 +122,12 @@
  *                      to the `### P<n> - <title>` heading of its phase (n of
  *                      <spec dir> `P<n>` or `P<n>-<k>`; a run in no phase
  *                      directory: the first heading without it) when it lacks
- *                      it; one with a held or skipped task leaves it unmarked.
+ *                      it.
  *                      Then what the run leaves unresolved is recorded (see
  *                      `phase` below). With no file it is created, beside the
  *                      phase directory (a run in no phase directory: inside
  *                      it), as `### P1 - <title of the outcome>`, for a run
- *                      with a problem to record or a held or skipped task.
+ *                      with a problem to record.
  *            <work>/state.json     : the run between two calls: `base` (HEAD
  *                      at the first start), `before` (the files that differed
  *                      from HEAD then), each task's state (todo, coder,
@@ -138,6 +138,7 @@
  *                      optional `proven` of a task (see `proof` below), the
  *                      optional `close.problems` and `close.phase` (see `phase` below), the
  *                      optional `close.tidy` (see `end` below), the
+ *                      optional `untaken` of a task (see `interrupted` below), the
  *                      optional `interrupted` (see `interrupted` below), the
  *                      optional `outdated` (see `outdated` below) and the
  *                      optional `findings` (see `register` below).
@@ -180,7 +181,9 @@
  *                      no record of its name here, or that cannot be moved, is
  *                      noted in the outcome.
  *            <root>/.temp/viber/<name>/record.json : `{"record": "<id>"}`,
- *                      the record id of the last `start`.
+ *                      the record id of the last `start`, and `marks`, the
+ *                      record length when a coder of a task (`T<n>`) or a step
+ *                      of the close was last sent.
  *            <root>/.temp/viber/<name>/prompts/<id>.md : the prompts of a dispatch
  *                      (scripts/lib/prompts.ts), the first line of its body,
  *                      `prompts: <path>`: the parts of its agent's instructions that
@@ -214,7 +217,8 @@
  *                      of its literal `Files` paths, the paths its coder
  *                      reported and, of the files a glob of its `Files`
  *                      matches, only those the session record of the call
- *                      holds or a `FILES:` value named (a path a glob of its
+ *                      holds, bar the half-done work of another task
+ *                      (`claimed`), or a `FILES:` value named (a path a glob of its
  *                      own `Files` matches is kept as named; one in the
  *                      `Files` or the reports of another unfinished task is
  *                      noted as `conflict` and left out, bar one those tasks
@@ -238,13 +242,15 @@
  *                      .temp/: a path is the run's when the session record
  *                      holds it, a task's coder reported it outside its
  *                      `Files` or it is noted as `conflict`, or it is a
- *                      literal `Files` path of a task done or held (a skipped
+ *                      literal `Files` path of a task whose coder was sent (another
  *                      task's only by the record or a report; a glob match
  *                      only by the record or a report) or the docs/adr/ path
  *                      of an `ADR:` line of the plan. Any other dirty path,
  *                      a parallel edit of the user, stays uncommitted and no
  *                      commit is made when no path of the run is left; a
- *                      refusal is noted in the outcome. Then
+ *                      refusal is noted in the outcome. An interrupted run
+ *                      makes it before its `END`, of what its done tasks left
+ *                      alone (see `interrupted`). Then
  *                      `fix(viber): final review`,
  *                      `fix(viber): post-test repair`, `docs(viber):
  *                      project memory`, `docs(viber): project rules`,
@@ -273,8 +279,8 @@
  *                      The phases file and the mockup are the build's own, as <spec dir> is:
  *                      no change list, `before` or `Left uncommitted` line
  *                      names them.
- *            end    : every run lying in the repository, one with a held or
- *                      skipped task or failing tests too, none that is
+ *            end    : every run lying in the repository, one with
+ *                      failing tests too, none that is
  *                      interrupted: <work> and
  *                      <root>/.temp/viber/<name> are removed, of the run nothing is
  *                      moved but <work>/plan.md to <spec dir>/plan.md (not that
@@ -318,7 +324,7 @@
  *            or the single line `WAIT` (agents are in flight, nothing to
  *            send), or `END` followed by the summary lines, plain sentences
  *            the skill writes in the conversation's language: first `Tasks:
- *            <total>. With problems: <held and skipped>.`, `The tests fail.`
+ *            <total>. With problems: 0.`, `The tests fail.`
  *            on FAIL, `The test result could not be read.` on UNKNOWN,
  *            `The user stopped the tests.` on STOPPED,
  *            `Changes of a coder to checks restored to HEAD: <paths>.` and
@@ -365,16 +371,14 @@
  *            state saved before that field; from a state that holds no task
  *            time, `Build time: <time>.` in place of the table), and last `/viber:intent <spec
  *            dir>/outcome.md`, when a phase heading without ` (built)` is left,
- *            the supplementary phase included, or a task is held or skipped:
+ *            the supplementary phase included:
  *            the next intent run goes on from the outcome,
- *            no step is handed to the user. The line before it says why: `The
- *            build did not finish. To go on from its outcome, run:` for a run
- *            with a held or skipped task, `Phase P<n>/P<t> is built. Left to build: P<m>/P<t> - <title>.
+ *            no step is handed to the user. The line before it says why: `Phase P<n>/P<t> is built. Left to build: P<m>/P<t> - <title>.
  *            Run:` for a phase left (P<n> the phase marked built, P<m> the
  *            first heading without ` (built)`, <t> the number of
  *            `### P<n> - <title>` headings), `A phase is left
  *            to build. Run:` when either heading is off `### P<n> - <title>`.
- *            A run with no held or skipped task and no phase left, on a git
+ *            A run with no phase left, on a git
  *            branch matching a type of the `branching:` group of
  *            .claude/viber.yml (by the prefix rule of `pr-create`, lib/
  *            build-hint.ts), ends instead on two lines after the table: `The
@@ -431,7 +435,11 @@
  *                       which no task's `Files` hold and neither the session
  *                       record nor a coder names, a blocked one too: asked of one
  *                       task alone, once a task, and only on a return with no other coder at work, who may
- *                       still name it. A
+ *                       still name it. One an agent of the run wrote and
+ *                       nobody named is asked of a task, once a path, on a
+ *                       return with another coder at work, or when an
+ *                       uncompleted task counts it as its own (`claimed`) and
+ *                       it was written since the returning coder was sent. A
  *                       file of `shared:`, none of `before` that no task of
  *                       the run committed yet, whose diff against HEAD takes
  *                       out a line and does not put it back in the same place,
@@ -484,8 +492,7 @@
  *                       with the reason and the command (see stdout) and
  *                       `### Close` notes `- checks | outdated, left as it is |
  *                       <id> | <reason> | <command>`: with `build.checks:
- *                       false`, without the runner, with a held or skipped task,
- *                       and after the writer was stopped or its change undone.
+ *                       false`, without the runner and after the writer was stopped or its change undone.
  *              settle : once the rules writer returned for the last time (it
  *                       shares .claude/rules/viber/), together with the memory
  *                       and QA writers when none is sent: with a report of a check that
@@ -566,8 +573,7 @@
  *                       `chore(viber): project checks`, not when it is of
  *                       `before`. With no report and no check of `recur` every
  *                       file the writer changed is put back and no run of the
- *                       checks sends it again. A run that goes straight to the
- *                       finalizer writes no line.
+ *                       checks sends it again.
  *              recur  : a class the register holds a line of from another build
  *                       (another <name>) recurs; several findings of it in one
  *                       build count once, and one whose line dropped out is new.
@@ -630,8 +636,7 @@
  *                       lines, a flaw with no effect on behaviour, join
  *                       that file beside a Critical one; alone they fail no
  *                       task and go to the final fix coder (`minor` in the
- *                       state; the outcome lists them when the run ends
- *                       before it). Nit and
+ *                       state; the outcome lists them until then). Nit and
  *                       malformed lines go to the outcome, and for each review
  *                       the note `- review | Critical by kind | <kind> <count>,
  *                       ...` of its Critical findings the round before did not
@@ -646,23 +651,35 @@
  *                       task. Past them the task is held.
  *              held   : the outcome takes the findings left and the paths left
  *                       in the tree, every task running after it is skipped,
- *                       the rest of the plan goes on.
- *              interrupted : `stop ""` keeps the reason in `interrupted` and
+ *                       the rest of the plan goes on, a task not started yet
+ *                       included, and then the run is interrupted.
+ *              interrupted : once no task is in flight and none can start,
+ *                       a run with a held task keeps `T<n> - <title> was not
+ *                       completed: <cause>.` of each in `interrupted` and ends
+ *                       at once: no step of the close, no finalizer, no
+ *                       `close` commit. `stop ""` keeps the reason in `interrupted` and
  *                       prints `STOP` with every id awaited, a reviewer,
  *                       code-review and the finalizer included. Until the
  *                       next `start`, which removes the field, no call
- *                       dispatches or commits anything, and every return, whatever
+ *                       dispatches anything, and every return, whatever
  *                       its word, counts as `STOPPED`: a coder's task and one
  *                       in review are held, a step of the close stays the one
  *                       the run is at. Each prints `WAIT`, the last one `END`
  *                       with the reason, `T<n> - <title>: <state>` for each
  *                       task and the commands that resume and abandon the run
  *                       (scripts/lib/run-interruption.ts). <work> stays, no
- *                       phase is marked, what the agents changed is left in
- *                       the tree.
- *              close  : once no task is in flight and none can start. With a
- *                       held or skipped task: the finalizer alone, then the
- *                       end. Else the final review: with
+ *                       phase is marked. Interrupted before the close, the run
+ *                       first commits (`files the tasks left`, see git) what its
+ *                       done tasks changed and their commits did not take: the
+ *                       optional `untaken` of a task, its paths in conflict no
+ *                       commit took since and those nobody named when its
+ *                       coder returned DONE with no other coder at work, and each other path
+ *                       of the run no unfinished task explains. What an
+ *                       unfinished task changed is left in the tree: its
+ *                       `Files`, what its coders reported and what nobody had
+ *                       named when its coder failed or was stopped, or its
+ *                       review was interrupted (`claimed`).
+ *              close  : once every task is done. The final review: with
  *                       a change, `viber:final-reviewer` and the `code-review`
  *                       skill (id `code-review.<n>`) start in one printout,
  *                       their returns come in any order and the step goes on

@@ -570,8 +570,8 @@ describe("phases at the end", () => {
     assert.equal(ctx.state.close.end.filter((line) => line === "The user stopped the tests.").length, 1);
   });
 
-  // Changed on purpose: a run with a held or skipped task is closed like any other, its phase left unmarked.
-  it("a held task: closed, no mark, the intent command last", () => {
+  // Such a run is interrupted now: only a state an earlier version saved in its finalizer still closes so.
+  it("a held task under a state of an earlier version: closed, no mark, the intent command last", () => {
     const phases = "### P1 - One\n\n### P2 - Two\n";
     const { end, outcome } = ending("not run", phases, true);
     assert.equal(outcome, phases);
@@ -670,7 +670,7 @@ describe("what the build leaves unresolved at the end", () => {
     assert.equal(ctx.fs.readText(PHASES), `### P1 - One (built)\n${left(2, "unreviewed | T1 - t1 | from P1", "conflict | a.ts | in Files of T3, left out of the commit of T1 | from P1")}`);
   });
 
-  it("a held task: the phase stays unbuilt, what is known is recorded all the same, no test entry", () => {
+  it("a held task under a state of an earlier version: the phase stays unbuilt, what is known is recorded all the same, no test entry", () => {
     const ctx = finalizing("### P1 - One\n");
     ctx.state.close.partial = true;
     ctx.state.close.tests = "not run";
@@ -681,7 +681,7 @@ describe("what the build leaves unresolved at the end", () => {
     assert.equal(ctx.state.close.end.at(-2), "The build did not finish. To go on from its outcome, run:");
   });
 
-  it("no phases file and a held task: created unbuilt, named in the outcome and left out of the uncommitted files", () => {
+  it("no phases file and a held task under a state of an earlier version: created unbuilt, named in the outcome and left out of the uncommitted files", () => {
     const ctx = finalizing();
     ctx.state.close.partial = true;
     ctx.git.dirtyPaths = ["docs/specs/run1/phases.md"];
@@ -755,7 +755,7 @@ describe("what the build leaves unresolved at the end", () => {
     ]);
   });
 
-  it("a held task: the Minor findings no fix coder got are recorded", () => {
+  it("a held task under a state of an earlier version: the Minor findings no fix coder got are recorded", () => {
     const ctx = finalizing("### P1 - One\n");
     ctx.state.close.partial = true;
     ctx.state.minor = ["- Minor | e.ts:5 | Docs | untrue | fix"];
@@ -851,7 +851,7 @@ describe("the pull request hint at the end", () => {
   });
 
   for (const [label, opts] of [
-    ["a held or skipped task", { partial: true, tests: "not run" }],
+    ["a held or skipped task under a state of an earlier version", { partial: true, tests: "not run" }],
     ["tests FAIL", { tests: "FAIL" }],
     ["tests UNKNOWN", { tests: "UNKNOWN" }],
   ] as Array<[string, Opts]>) {
@@ -1241,14 +1241,15 @@ describe("final review and code review together", () => {
   });
 
   for (const state of ["held", "skipped"] as const) {
-    it(`a ${state} task: neither review starts`, () => {
+    // Changed on purpose: no finalizer either, the run is interrupted.
+    it(`a ${state} task: no step of the close starts`, () => {
       const git = fakeGit();
       git.changesText = "M\tlib/x.ts";
       const ctx = fakeCtx({ git });
       ctx.tasks = [task(1, "true", "none")];
       ctx.state.tasks = { "1": { ...freshTask([], 0), state } };
       closeStep(ctx);
-      assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
+      assert.deepEqual([ctx.out, ctx.state.close.step], [[], "tasks"]);
     });
   }
 });
@@ -2315,17 +2316,6 @@ describe("a check reported as outdated", () => {
     assert.match(ctx.fs.readText(PHASES) ?? "", /\(built\)/);
     assert.ok(!ctx.state.close.end.some((line) => line.startsWith("/viber:intent")));
   });
-
-  it("with a held task: the close goes straight to the finalizer and END names it the same", () => {
-    const ctx = fakeCtx();
-    ctx.tasks = [task(1, "true", "none")];
-    ctx.state.tasks["1"] = { ...freshTask([], 1), state: "held" };
-    ctx.state.outdated = KEPT;
-    closeStep(ctx);
-    assert.equal(ctx.state.close.step, "finalize");
-    closeEvent(ctx, ctx.state.close.open[0], "DONE", "");
-    assert.ok(ctx.state.close.end.includes(SAID));
-  });
 });
 
 describe("the check-writer on the checks reported as outdated", () => {
@@ -2408,16 +2398,6 @@ describe("the check-writer on the checks reported as outdated", () => {
       assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
     });
   }
-
-  it("a held task: not sent, though the runner is there and the switch on", () => {
-    const ctx = atTests();
-    ctx.state.close = freshClose(0);
-    ctx.tasks = [task(1, "true", "none")];
-    ctx.state.tasks["1"] = { ...freshTask([], 1), state: "held" };
-    closeStep(ctx);
-    assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
-    assert.ok(closed(ctx).some((line) => line.startsWith("The check no-foo is outdated and was left as it is")));
-  });
 
   it("corrected: the ruling with its old violations in the outcome, one commit of its own, no command in END", () => {
     const ctx = sent();
@@ -2929,16 +2909,6 @@ describe("the check-writer on the checks reported as outdated", () => {
         assert.equal(ctx.fs.readText(at(REGISTER)), null);
       });
     }
-
-    it("a held task: no writer, no register", () => {
-      const ctx = found();
-      ctx.state.close = freshClose(0);
-      ctx.tasks = [task(1, "true", "none")];
-      ctx.state.tasks["1"] = { ...freshTask([], 1), state: "held" };
-      closeStep(ctx);
-      assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
-      assert.equal(ctx.fs.readText(at(REGISTER)), null);
-    });
   });
 
   it("a state saved past the step by an earlier version closes with the command", () => {

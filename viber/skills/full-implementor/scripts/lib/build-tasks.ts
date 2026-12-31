@@ -12,7 +12,8 @@ import { inTemp, isProjectDoc } from "../../../simple-implementor/scripts/lib/si
 import { configPath, parallelOf } from "./build-config.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { failedIn, standsIn } from "./build-proof.ts";
-import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, namedOf, ownDirty, runOf, under, type Ctx, type OwnTree } from "./build-state.ts";
+import { markRecord, recordedSince } from "./build-record.ts";
+import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, namedOf, ownDirty, runLeftOf, runOf, under, wasSent, type Ctx, type OwnTree } from "./build-state.ts";
 
 // Coder returns that may fail in a row: the second runs on the strongest model, a third would repeat it.
 const MAX_ATTEMPTS = 2;
@@ -196,13 +197,17 @@ export function restoreCoderChecks(ctx: Ctx, notes: string[], files: string): st
 /**
  * What the task commits: its literal `Files`, the paths its coder reported, and
  * of the tree files only a glob of its `Files` matches those the session record
- * of the call holds: a parallel edit of any other match stays out, and so does
- * a check no coder may change.
+ * of the call holds: a parallel edit of any other match stays out, and so do
+ * a check no coder may change and, unless its coder reported it, what another
+ * task not done has as its own or, at work, matches by a glob too.
  */
 function taskPaths(ctx: Ctx, task: Task): string[] {
   const literal = literalFiles(task);
   const recorded = new Set(ctx.recorded);
-  const globbed = [...ownedFiles(task, ctx.files())].filter((path) => literal.has(path) || recorded.has(path));
+  const others = otherUnfinished(ctx, task);
+  const theirs = new Set(others.flatMap((each) => [...runOf(ctx, each.num).extra, ...(runOf(ctx, each.num).claimed ?? [])]));
+  const globs = others.filter((each) => runOf(ctx, each.num).state === "coder").flatMap(globsOf);
+  const globbed = [...ownedFiles(task, ctx.files())].filter((path) => literal.has(path) || (recorded.has(path) && !theirs.has(path) && !globs.some((glob) => glob.test(path))));
   return withoutChecks(ctx, [...new Set([...literal, ...globbed, ...runOf(ctx, task.num).extra])]);
 }
 
@@ -274,11 +279,110 @@ export function lostLines(patch: string): string[] {
 /** Whether a task of this run committed the path: HEAD then holds what the user had changed there before the build. */
 export const committedHere = (ctx: Ctx, path: string): boolean => ctx.tasks.some((each) => runOf(ctx, each.num).sha !== null && taskPaths(ctx, each).includes(path));
 
+/** Keeps the paths as taken by a commit: no task has them left. */
+function taken(ctx: Ctx, paths: string[]): void {
+  for (const task of ctx.tasks) {
+    const run = runOf(ctx, task.num);
+    if (run?.untaken !== undefined) run.untaken = run.untaken.filter((path) => !paths.includes(path));
+  }
+}
+
 const globsOf = (task: Task): RegExp[] => fileEntries(task.fields.get("Files")?.value ?? "").entries.filter((entry) => entry.kind === "glob").map((entry) => globRegex(entry.path));
+
+/** The tasks a coder was sent for that are not done. */
+const unfinished = (ctx: Ctx): Task[] => ctx.tasks.filter((task) => runOf(ctx, task.num).state !== "done" && wasSent(runOf(ctx, task.num)));
+
+const otherUnfinished = (ctx: Ctx, task: Task): Task[] => unfinished(ctx).filter((each) => each.num !== task.num);
+
+/** Whether the `Files` of one of the tasks, or a return of its coder, hold the path. */
+function heldBy(ctx: Ctx, tasks: Task[]): (path: string) => boolean {
+  const named = new Set(tasks.flatMap((task) => [...literalFiles(task), ...runOf(ctx, task.num).extra]));
+  const globs = tasks.flatMap(globsOf);
+  return (path) => named.has(path) || globs.some((glob) => glob.test(path));
+}
+
+const claimedBy = (ctx: Ctx, tasks: Task[]): Set<string> => new Set(tasks.flatMap((task) => runOf(ctx, task.num).claimed ?? []));
+
+const untakenOf = (ctx: Ctx): Set<string> => new Set(ctx.tasks.flatMap((task) => runOf(ctx, task.num).untaken ?? []));
+
+/** The run's own paths that differ from HEAD and that no task explains: one sent and not done by its `Files` or a return, any by its `untaken`. */
+function strays(ctx: Ctx): string[] {
+  const tasks = unfinished(ctx);
+  const held = heldBy(ctx, tasks);
+  const [claimed, untaken] = [claimedBy(ctx, tasks), untakenOf(ctx)];
+  return withoutChecks(ctx, runLeftOf(ctx)).filter((path) => !claimed.has(path) && !untaken.has(path) && !held(path));
+}
+
+/** The paths that differ from HEAD and that an agent wrote since the task's first coder was sent, bar those kept in `untaken`: the task's coders may have written each. */
+function writtenSince(ctx: Ctx, task: Task): string[] {
+  const since = new Set(recordedSince(ctx.fs, ctx.root, ctx.name, `T${task.num}`));
+  const untaken = untakenOf(ctx);
+  return withoutChecks(ctx, leftOf(ctx)).filter((path) => since.has(path) && !untaken.has(path));
+}
+
+/** Whether a coder of another task is at work: it may have written what nobody named, and names its files only on its return. */
+const othersAtWork = (ctx: Ctx, task: Task): boolean => ctx.tasks.some((each) => each.num !== task.num && runOf(ctx, each.num).state === "coder");
+
+/**
+ * What nothing explains when the task's coder returns DONE, bar what the task commits: the strays, what an earlier coder of the
+ * task left, and what was written since its first coder in the `Files` of a task then no longer at work. None that another task
+ * claims: it may be that one's half-done work.
+ */
+function unnamed(ctx: Ctx, task: Task): string[] {
+  const own = new Set(taskPaths(ctx, task));
+  const others = otherUnfinished(ctx, task);
+  const theirs = claimedBy(ctx, others);
+  const mine = claimedBy(ctx, [task]);
+  const busy = heldBy(ctx, flying(ctx).filter((each) => each.num !== task.num));
+  const idle = heldBy(ctx, others.filter((each) => !flying(ctx).includes(each)));
+  const paths = [...strays(ctx), ...withoutChecks(ctx, leftOf(ctx)).filter((path) => mine.has(path)), ...writtenSince(ctx, task).filter((path) => idle(path) && !busy(path))];
+  return [...new Set(paths)].filter((path) => !own.has(path) && !theirs.has(path));
+}
+
+/**
+ * The paths of an agent of the run that the returning coder may have written and did not name: what nothing explains while another
+ * coder is at work, and of what was written since its first coder that which another task claims (one not held has its own `Files`
+ * for certain) or a glob of both matches.
+ */
+function doubtful(ctx: Ctx, task: Task): string[] {
+  const own = new Set(taskPaths(ctx, task));
+  const others = otherUnfinished(ctx, task);
+  const claimed = claimedBy(ctx, others);
+  const certain = heldBy(ctx, others.filter((each) => runOf(ctx, each.num).state !== "held"));
+  const globs = globsOf(task);
+  const shared = writtenSince(ctx, task).filter((path) => globs.some((glob) => glob.test(path)) || (claimed.has(path) && !certain(path)));
+  const paths = [...(othersAtWork(ctx, task) ? unnamed(ctx, task) : []), ...shared];
+  return [...new Set(paths)].filter((path) => !own.has(path) && !ctx.adr.includes(path) && readFiles(ctx, path).paths.includes(path));
+}
+
+/**
+ * Counts as the half-done work of a task not completed what its coders may have written, as a stopped one names no files: what
+ * nothing explains, what its `Files` name, and what was written since its first coder, bar what only another task at work holds.
+ */
+export function claimStrays(ctx: Ctx, task: Task): void {
+  const run = runOf(ctx, task.num);
+  const named = new Set([...literalFiles(task), ...run.extra]);
+  const own = heldBy(ctx, [task]);
+  const busy = heldBy(ctx, flying(ctx).filter((each) => each.num !== task.num));
+  const written = writtenSince(ctx, task).filter((path) => own(path) || !busy(path));
+  const claimed = [...new Set([...(run.claimed ?? []), ...strays(ctx), ...withoutChecks(ctx, leftOf(ctx)).filter((path) => named.has(path)), ...written])];
+  if (claimed.length > 0) run.claimed = claimed;
+}
+
+/** What the done tasks changed and their commits did not take: the paths kept in `untaken`, those of a commit a call died in, and those no unfinished task explains. */
+export function untakenPaths(ctx: Ctx): string[] {
+  const named = new Set(strays(ctx));
+  for (const task of ctx.tasks) {
+    const run = runOf(ctx, task.num);
+    if (run.state !== "done") continue;
+    for (const path of [...(run.untaken ?? []), ...(run.sha === null && !run.why.includes("no-change") ? taskPaths(ctx, task) : [])]) named.add(path);
+  }
+  return withoutChecks(ctx, leftOf(ctx)).filter((path) => named.has(path));
+}
 
 /** The files that differ from HEAD, that `FILES` could name (no submodule, no directory), that lead to no task, by its `Files`, the session record or a return, and that no task was asked for yet. None while another coder is at work, nor for a task asked before. */
 function unclaimed(ctx: Ctx, task: Task): string[] {
-  if (runOf(ctx, task.num).askedStray || ctx.tasks.some((each) => each.num !== task.num && runOf(ctx, each.num).state === "coder")) return [];
+  if (runOf(ctx, task.num).askedStray || othersAtWork(ctx, task)) return [];
   const { reported, own } = namedOf(ctx);
   // `own` leaves out the Files of a skipped task: they still tell whose the file is.
   const known = new Set([...reported, ...own, ...ctx.tasks.flatMap((each) => [...literalFiles(each), ...(runOf(ctx, each.num).asked ?? []), ...(runOf(ctx, each.num).claimed ?? [])])]);
@@ -298,7 +402,8 @@ function unclaimed(ctx: Ctx, task: Task): string[] {
  * command's) or a parallel edit: it is sent back once, and one the coder leaves
  * out again stays out of the commit. So is a file that differs from HEAD, none of
  * `before`, which no task's `Files` hold and nothing names, asked of one task
- * alone, once a task, and only when no other coder is at work, who may still name it. A `shared:` file that lost lines of HEAD is
+ * alone, once a task, and only when no other coder is at work, who may still name it. One an agent of the run wrote and
+ * nobody named is asked of each task whose coder may have written it, once a path. A `shared:` file that lost lines of HEAD is
  * sent back once too, whatever tool changed it: its tasks only add to it. One of
  * `before` is not, until a task of the run committed it. Lines still gone after
  * that are noted.
@@ -340,6 +445,7 @@ function treeCheck(ctx: Ctx, task: Task, value: string): { wrong: string[]; asks
       const where = ownedBy(owner).has(path) ? "in Files of" : "reported by";
       const note = `- conflict | ${path} | ${where} T${owner.num}, left out of the commit of T${task.num}`;
       if (!run.notes.includes(note)) run.notes.push(note);
+      run.untaken = [...new Set([...(run.untaken ?? []), path])];
     }
   }
   const shared = sharedPaths(ctx, task);
@@ -375,6 +481,11 @@ function treeCheck(ctx: Ctx, task: Task, value: string): { wrong: string[]; asks
     // Nothing ties it to this task, and the user may be at work in the tree: a wrong claim would commit another's change.
     item(path, "no task's Files hold it, it differs from HEAD and neither the session record nor FILES names it", "name it in FILES only when this task changed it, by a command too; in doubt leave it out", asks);
   }
+  for (const path of doubtful(ctx, task)) {
+    if (asked.includes(path) || run.notes.some((note) => note.startsWith(`- conflict | ${path} |`))) continue;
+    asked.push(path);
+    item(path, "an agent of this build wrote it while the coder of this task was at work, and FILES does not name it", "name it in FILES when this task changed it; leave it out when it did not: what changed in it tells", asks);
+  }
   if (asked.length > 0) run.asked = asked;
   return { wrong, asks };
 }
@@ -386,6 +497,8 @@ function sendCoder(ctx: Ctx, task: Task): void {
   const heavy = run.seq > 0 || task.fields.has("Hard");
   run.state = "coder";
   delete run.waits;
+  // Not at a later coder: what the one before it wrote and nobody named is the task's to answer for too.
+  if (run.started === undefined) markRecord(ctx.fs, ctx.root, ctx.name, `T${task.num}`);
   // Timed from its first coder to the commit or the hold: a fix round goes on with the same start.
   run.started ??= ctx.now().toISOString();
   delete run.ended;
@@ -465,7 +578,10 @@ function retry(ctx: Ctx, task: Task, why: string): void {
 /** Opens a fix round on the findings, or holds the task when its rounds are spent. */
 function fixRound(ctx: Ctx, task: Task, why: string, findings: string): void {
   const run = runOf(ctx, task.num);
-  if (run.round >= MAX_ROUNDS) return hold(ctx, task, why, findings);
+  if (run.round >= MAX_ROUNDS) {
+    claimStrays(ctx, task);
+    return hold(ctx, task, why, findings);
+  }
   run.round++;
   run.fix = `fix/T${task.num}-${run.round}.md`;
   run.previous = run.fix;
@@ -483,6 +599,7 @@ function commitDone(ctx: Ctx, task: Task, paths: string[]): void {
     return fixRound(ctx, task, "commit refused", `${[item, ...under(done.output)].join("\n")}\n`);
   }
   run.sha = done.kind === "done" ? done.sha : null;
+  taken(ctx, paths);
 }
 
 /**
@@ -516,6 +633,7 @@ export function finishCommits(ctx: Ctx, log: string[]): number[] {
     if (run.state !== "done" || run.sha !== null || run.why.includes("no-change")) continue;
     run.sha = log.find((line) => line.slice(line.indexOf(" ") + 1) === `T${task.num} - ${task.title}`)?.split(" ")[0] ?? null;
     if (run.sha !== null) {
+      taken(ctx, taskPaths(ctx, task));
       finished.push(task.num);
       continue;
     }
@@ -550,9 +668,12 @@ function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
   const run = runOf(ctx, task.num);
   // Whatever the word: a held task's change to a check would stay in the tree of the others.
   const files = restoreCoderChecks(ctx, run.notes, value);
-  // Whatever the word too: the summary of a run with a held task names the report.
+  // Whatever the word too: the report outlives a held task.
   keepOutdated(ctx, `notes/T${task.num}.md`);
-  if (word !== "DONE") run.claimed = [...new Set([...(run.claimed ?? []), ...readFiles(ctx, files).paths])];
+  if (word !== "DONE") {
+    run.claimed = [...new Set([...(run.claimed ?? []), ...readFiles(ctx, files).paths])];
+    claimStrays(ctx, task);
+  }
   // The user stopped the coder: its task is held at once, with no second try.
   if (word === "STOPPED") return hold(ctx, task, STOPPED_WHY, "");
   if (word === "BLOCKED" && waitsFor(ctx, task)) return;
@@ -563,10 +684,17 @@ function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
     const standing = run.previous === null ? "" : (ctx.fs.readText(`${ctx.work}/${run.previous}`) ?? "");
     run.fix = `fix/T${task.num}-check.md`;
     ctx.fs.writeText(`${ctx.work}/${run.fix}`, `${[...wrong, ...asks].join("\n")}\n${standing}`);
+    if (wrong.length > 0) claimStrays(ctx, task);
     // An ask alone is no failure: after a lost or blocked coder it would hold the task unasked.
     return wrong.length > 0 ? retry(ctx, task, "tree check") : sendCoder(ctx, task);
   }
   run.attempt = 0;
+  // Settled before the next dispatch: from then on a path nobody named may be the next coder's half-done work.
+  const left = othersAtWork(ctx, task) ? [] : unnamed(ctx, task);
+  if (left.length > 0) run.untaken = [...new Set([...(run.untaken ?? []), ...left])];
+  // So are the glob matches it commits: a coder sent before that commit may have a glob matching one too.
+  const [dirty, literal] = [new Set(leftOf(ctx)), literalFiles(task)];
+  run.extra = [...new Set([...run.extra, ...taskPaths(ctx, task).filter((path) => dirty.has(path) && !literal.has(path))])];
   // The work directory is removed at the end: what the coder settled reaches the outcome here.
   run.notes.push(...decisionsOf(ctx, `notes/T${task.num}.md`, run.notes));
   ctx.fs.remove(`${ctx.work}/blocked/T${task.num}.md`);
