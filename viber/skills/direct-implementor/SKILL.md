@@ -89,4 +89,4 @@ Mirror the build in the task list, every subject in the conversation's language:
 
 - After the split, before the first stage, `TaskCreate` in one message an entry per stage, in order, then one `Code review`, one `Final test run` and one for the commit. A stage's subject is `T<n> - <its goal in a few words>`; `description` repeats the subject.
 - `TaskUpdate` an entry to `in_progress` in the message that starts its step, to `completed` once the step is done, `Code review` once it returned, with a result or without, or was skipped. An entry tried again stays `in_progress`.
-- Clear the task list: `TaskList`, then `TaskUpdate` to `deleted` every entry you created.
+- Clear the task list: `TaskList`, then in one message a `TaskUpdate` to `deleted` for every entry you created, never one a message.

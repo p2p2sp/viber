@@ -45,6 +45,6 @@ A call prints blocks, a blank line between two:
 - `WAIT`: send nothing; the next return brings the next call.
 - `END`: clear the task list, then write the lines under it to the user in the conversation's language, each path, branch name and phase (`P<n>/P<t>`, with its title) as it is, a line opening on `/viber:` verbatim, nothing added, and stop.
 - Exit 2: clear the task list, then print its stderr line and stop.
-- Clear the task list: `TaskList`, then `TaskUpdate` to `deleted` every entry whose subject a `TASKS` line named.
+- Clear the task list: `TaskList`, then in one message a `TaskUpdate` to `deleted` for every entry whose subject a `TASKS` line named, never one a message.
 
 Until `END` a message of yours holds a tool call, bar while a dispatched agent or skill still runs: then it is one line naming the step awaited, or a `SAY` line. A text-only message with nothing running ends the build. Never judge, question or explain a return, a path, a commit or a coder's choice, and never offer the user a choice or a next step.
