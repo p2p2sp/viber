@@ -19,11 +19,11 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T13 - Resume a Simple run at its interrupted final step: done 6f8a607
 - T14 - Recover a Simple run from its commits on the branch: done 5b3bbc1
 - T15 - Abandon an interrupted Simple run: done 8f9ccaa
-- T16 - Refuse an interview on an open run at once: done
+- T16 - Refuse an interview on an open run at once: done b2ee3c9
 - T17 - Prove the recovery reads against a real git repository: done 920e2d9
 - T18 - Prove a Full run resumes and is abandoned in a real clone: done f6a331a
 - T19 - Prove a Simple run resumes and is abandoned in a real clone: done 4d2975d
-- T20 - Prove the open-run refusal through spec-paths.sh: todo
+- T20 - Prove the open-run refusal through spec-paths.sh: done
 
 ## Notes
 
@@ -204,6 +204,10 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 ### T19
 
 - review | Critical by kind | Test 1
+- review | sent | TDD: none (integration)
+
+### T20
+
 - review | sent | TDD: none (integration)
 
 ### Close

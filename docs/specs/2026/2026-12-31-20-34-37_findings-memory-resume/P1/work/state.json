@@ -497,7 +497,7 @@
       "extra": [
         "tests/skills/intent/scripts/spec-paths.test.ts"
       ],
-      "sha": null,
+      "sha": "b2ee3c98b0188c543504d3ace671e0d9bac5f8fc",
       "fix": null,
       "previous": null,
       "report": "review/T16-2.md",
@@ -581,11 +581,11 @@
       "ended": "2026-12-31T22:15:10.607Z"
     },
     "20": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         16
@@ -594,9 +594,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T20-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- review | sent | TDD: none (integration)"
+      ],
+      "started": "2026-12-31T22:16:14.623Z",
+      "ended": "2026-12-31T22:17:13.756Z"
     }
   },
   "close": {
