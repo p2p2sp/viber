@@ -2533,7 +2533,7 @@ describe("the check-writer on the checks reported as outdated", () => {
       assert.equal(ctx.state.close.step, "finalize");
     });
 
-    it("resumed with its return kept: sent again on the same copy, the kept return not judged", () => {
+    it("the writers all sent afresh with its return kept: sent again on the same copy, the kept return not judged", () => {
       const ctx = beside();
       closeEvent(ctx, "rules.3", "NONE", "");
       ctx.fs.writeText(at(FOO), "allows foo");

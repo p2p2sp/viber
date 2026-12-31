@@ -24,6 +24,16 @@ describe("listOf", () => {
     assert.ok(entries.includes("completed | Final review"));
   });
 
+  it("the final test run repeated on a resume: the steps before the interrupted one and the writers that had returned stay completed", () => {
+    const entries = (step: "writers" | "finalize", names: string[]): string[] => {
+      const ctx = fakeCtx({ fs: fakeFs({}), step: "tests" });
+      ctx.state.close.resume = { step, names };
+      return listOf(ctx);
+    };
+    assert.deepEqual(entries("writers", ["rules"]), ["completed | Final review", "in_progress | Final test run", "completed | Update project memory", "pending | Update project rules", "pending | Finalize"]);
+    assert.deepEqual(entries("finalize", ["finalize"]), ["completed | Final review", "in_progress | Final test run", "completed | Update project memory", "completed | Update project rules", "pending | Finalize"]);
+  });
+
   it("no config: the rules writer, no QA writer, no extensions", () => {
     assert.deepEqual(list(null), ["pending | Final review", "pending | Final test run", "pending | Update project memory", "pending | Update project rules", "pending | Finalize"]);
   });

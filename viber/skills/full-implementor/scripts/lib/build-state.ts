@@ -114,6 +114,16 @@ export interface Close {
   phase?: number | null;
   /** The changes the end moves to the directory of their year and the files it corrects for that, saved before the first move: an end run again after an interruption finishes them. Kept over a resumed `start`. Absent: nothing to move, the end not reached, or a state saved before it. */
   tidy?: Tidy;
+  /** The dispatches an interruption broke off, whose results count for nothing: the next `start` sends their agents again. Absent: none, or a state saved before it. */
+  cut?: string[];
+  /** The half-done files of the agents of `cut`, by the name of the agent: a fix coder, `memory` or `rules`. Absent: none, or a state saved before it. */
+  half?: Record<string, string[]>;
+  /** The step a resumed run goes on at and the names of its agents to send again, kept while the final test run is repeated first. Absent: the run was not resumed, went on already, or a state saved before it. */
+  resume?: { step: Step; names: string[] };
+  /** The code the last final test run was sent on: HEAD, and a hash of each file that differed from it. Absent: never sent, or a state saved before it. */
+  tested?: { head: string; dirty: Record<string, string> };
+  /** The failures handed to the repair coder, kept until it returns: a resume, whose start removes the work files, sends them again. Absent: none awaited, or a state saved before it. */
+  failing?: string[];
   /** The lines under END. */
   end: string[];
 }

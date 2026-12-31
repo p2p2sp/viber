@@ -1,0 +1,970 @@
+diff --git a/tests/skills/full-implementor/scripts/lib/build-close.test.ts b/tests/skills/full-implementor/scripts/lib/build-close.test.ts
+index b7521f69..c12c4087 100644
+--- a/tests/skills/full-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/full-implementor/scripts/lib/build-close.test.ts
+@@ -2533,7 +2533,7 @@ describe("the check-writer on the checks reported as outdated", () => {
+       assert.equal(ctx.state.close.step, "finalize");
+     });
+ 
+-    it("resumed with its return kept: sent again on the same copy, the kept return not judged", () => {
++    it("the writers all sent afresh with its return kept: sent again on the same copy, the kept return not judged", () => {
+       const ctx = beside();
+       closeEvent(ctx, "rules.3", "NONE", "");
+       ctx.fs.writeText(at(FOO), "allows foo");
+diff --git a/tests/skills/full-implementor/scripts/lib/build-list.test.ts b/tests/skills/full-implementor/scripts/lib/build-list.test.ts
+index 53525fc2..a66a03f1 100644
+--- a/tests/skills/full-implementor/scripts/lib/build-list.test.ts
++++ b/tests/skills/full-implementor/scripts/lib/build-list.test.ts
+@@ -24,6 +24,16 @@ describe("listOf", () => {
+     assert.ok(entries.includes("completed | Final review"));
+   });
+ 
++  it("the final test run repeated on a resume: the steps before the interrupted one and the writers that had returned stay completed", () => {
++    const entries = (step: "writers" | "finalize", names: string[]): string[] => {
++      const ctx = fakeCtx({ fs: fakeFs({}), step: "tests" });
++      ctx.state.close.resume = { step, names };
++      return listOf(ctx);
++    };
++    assert.deepEqual(entries("writers", ["rules"]), ["completed | Final review", "in_progress | Final test run", "completed | Update project memory", "pending | Update project rules", "pending | Finalize"]);
++    assert.deepEqual(entries("finalize", ["finalize"]), ["completed | Final review", "in_progress | Final test run", "completed | Update project memory", "completed | Update project rules", "pending | Finalize"]);
++  });
++
+   it("no config: the rules writer, no QA writer, no extensions", () => {
+     assert.deepEqual(list(null), ["pending | Final review", "pending | Final test run", "pending | Update project memory", "pending | Update project rules", "pending | Finalize"]);
+   });
+diff --git a/tests/skills/full-implementor/scripts/lib/build-run.test.ts b/tests/skills/full-implementor/scripts/lib/build-run.test.ts
+index 1f21385f..9481b878 100644
+--- a/tests/skills/full-implementor/scripts/lib/build-run.test.ts
++++ b/tests/skills/full-implementor/scripts/lib/build-run.test.ts
+@@ -268,28 +268,20 @@ describe("the final review step over calls and resumes", () => {
+     return { fs, call, closeOf };
+   }
+ 
+-  for (const step of ["final-review", "final-fix"] as const) {
+-    it(`a start resumed in ${step} prints both blocks, waits for both and holds nothing of the earlier try`, () => {
+-      const kept = "- run directory | git refused the commit, x is left uncommitted";
+-      const { fs, call, closeOf } = saved({
+-        step,
+-        open: ["code-review.7"],
+-        found: ["- important | src/old.ts:1 | earlier"],
+-        notes: [kept, "  hook said no", "- final review | stopped by the user", "- code review | returned no result"],
+-      });
+-      const out = call("start", "s1").stdout;
+-      assert.match(out, /\n\nDISPATCH: viber:final-reviewer \| id: final-review\.8\n[^]*\n\nSKILL: code-review \| id: code-review\.9\nhigh [^\n]*\n$/);
+-      assert.deepEqual(closeOf().found, []);
+-      assert.deepEqual(closeOf().notes, [kept, "  hook said no"]);
+-      // A late return of the earlier try is awaited by nothing.
+-      assert.equal(call("code-review.7", "FOUND", "1 1").stdout, "WAIT\n");
+-      fs.writeText(`${WORK}/review/code-review.md`, "- important | src/a.ts:1 | now\n");
+-      assert.equal(call("code-review.9", "FOUND", "1 1").stdout, "WAIT\n");
+-      fs.writeText(`${WORK}/review/final.md`, "");
+-      assert.match(call("final-review.8", "PASS").stdout, /^DISPATCH: viber:task-coder \| id: final-fix\.10 /);
+-      assert.equal(fs.readText(FIX), "- important | src/a.ts:1 | now\n");
+-    });
+-  }
++  it("a start with both reviews awaited prints both blocks, waits for both and keeps the notes of the other steps", () => {
++    const kept = "- run directory | git refused the commit, x is left uncommitted";
++    const { fs, call, closeOf } = saved({ step: "final-review", open: ["final-review.6", "code-review.7"], notes: [kept, "  hook said no"] });
++    const out = call("start", "s1").stdout;
++    assert.match(out, /\n\nDISPATCH: viber:final-reviewer \| id: final-review\.8\n[^]*\n\nSKILL: code-review \| id: code-review\.9\nhigh [^\n]*\n$/);
++    assert.deepEqual(closeOf().notes, [kept, "  hook said no"]);
++    // A late return of the earlier try is awaited by nothing.
++    assert.equal(call("code-review.7", "FOUND", "1 1").stdout, "WAIT\n");
++    fs.writeText(`${WORK}/review/code-review.md`, "- important | src/a.ts:1 | now\n");
++    assert.equal(call("code-review.9", "FOUND", "1 1").stdout, "WAIT\n");
++    fs.writeText(`${WORK}/review/final.md`, "");
++    assert.match(call("final-review.8", "PASS").stdout, /^DISPATCH: viber:task-coder \| id: final-fix\.10 /);
++    assert.equal(fs.readText(FIX), "- important | src/a.ts:1 | now\n");
++  });
+ 
+   it("a state of an older version awaiting the final reviewer alone goes on after that one return", () => {
+     const { fs, call } = saved({ step: "final-review", open: ["final-review.7"] });
+@@ -902,3 +894,225 @@ describe("a task that was not completed", () => {
+     });
+   });
+ });
++
++describe("a run resumed in a final step", () => {
++  const CRITICAL = "- Critical | src/a.ts:1 | Bug | x | y\n";
++  const FAILURE = "- Critical | src/a.ts:1 | Test | adds: 1 is not 2 | npm test\n";
++  const TWO_EXTENSIONS = "build:\n  rules: false\n  extensions:\n    - docs\n    - lint\n";
++  const agents = { [`${ROOT}/.claude/agents/docs.md`]: "x", [`${ROOT}/.claude/agents/lint.md`]: "x" };
++
++  /** A run whose one task is done, resumed at `step`, over a git that knows the text of each file at each commit. */
++  function resumed(step: Close["step"], yaml = "build:\n  rules: false\n  qa: true\n", files: Record<string, string> = {}, extra: object = {}) {
++    const state = { base: "c0", before: [], tasks: { "1": { ...freshTask([], 2), state: "done", sha: "abc1234" } }, close: { ...freshClose(0), step }, ...extra };
++    const fs = fakeFs({ [`${ROOT}/plan.md`]: PLAN, [`${SPEC_DIR}/spec.md`]: "spec", [STATE]: JSON.stringify(state), [`${ROOT}/.claude/viber.yml`]: yaml, [`${ROOT}/src/a.ts`]: "a", ...files });
++    const tree = (): Map<string, string> => new Map([...fs.files].filter(([path]) => !path.startsWith(`${ROOT}/.temp/`)).map(([path, text]) => [path.slice(ROOT.length + 1), text]));
++    // The task's commit c1 changed src/a.ts since the base c0.
++    const history = [new Map([...tree(), ["src/a.ts", "old"]]), tree()];
++    const differing = (one: Map<string, string>, other: Map<string, string>): string[] => [...new Set([...one.keys(), ...other.keys()])].filter((path) => one.get(path) !== other.get(path));
++    const under = (path: string, paths: string[]): boolean => paths.some((each) => each === "." || path === each || path.startsWith(`${each.replace(/\/$/, "")}/`));
++    const git = fakeGit();
++    git.head = () => `c${history.length - 1}`;
++    git.dirty = (_root, paths) => differing(history[history.length - 1], tree()).filter((path) => under(path, paths));
++    git.changes = (_root, base) => differing(history[Number(base.slice(1))], history[history.length - 1]).map((path) => `M\t${path}`).join("\n");
++    git.sizeAtHead = (_root, path) => history[history.length - 1].get(path)?.length ?? null;
++    git.commit = (_root, message, paths) => {
++      const next = new Map(history[history.length - 1]);
++      for (const path of git.dirty(ROOT, paths)) {
++        const text = tree().get(path);
++        if (text === undefined) next.delete(path);
++        else next.set(path, text);
++      }
++      history.push(next);
++      git.commits.push({ message, paths });
++      return { kind: "done", sha: `c${history.length - 1}` };
++    };
++    let session = 1;
++    const call = (...args: string[]): string => {
++      const { stdout, stderr } = runBuild(["plan.md", ...args], ROOT, { fs, git, gh: fakeGh(), runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => ["src/a.ts"] } });
++      assert.equal(stderr, "");
++      return stdout;
++    };
++    const write = (path: string, text: string): void => void fs.writeText(`${ROOT}/${path}`, text);
++    /** An agent's write, which the hook records. */
++    const record = (path: string, text: string): void => {
++      write(path, text);
++      fs.writeText(recordOf(`s${session}`), `${fs.readText(recordOf(`s${session}`))}${ROOT}/${path}\n`);
++    };
++    const open = (): string[] => JSON.parse(fs.readText(STATE) ?? "null").close.open;
++    /** The return of the awaited agent `name`. */
++    const back = (name: string, word: string, value = ""): string => call(open().find((id) => id.startsWith(`${name}.`)) ?? name, word, value);
++    const start = (): string => call("start", `s${++session}`);
++    /** The user stops the whole run, every agent comes back and the run ends. */
++    const interrupt = (): void => {
++      let out = call("stop", "");
++      for (const id of open()) out = call(id, "STOPPED");
++      assert.match(out, /^END\nThe run is interrupted/);
++    };
++    call("start", "s1");
++    return { fs, git, call, write, record, back, start, interrupt };
++  }
++
++  /** The names of the agents a printout dispatches. */
++  const sent = (out: string): string[] => [...out.matchAll(/^(?:DISPATCH|SKILL): \S+ \| id: (\S+)\.\d+/gm)].map((match) => match[1]);
++
++  /** At the writers, the final test run passed on the tree as it stands: memory and qa awaited. */
++  function atWriters(files: Record<string, string> = {}, before: (run: ReturnType<typeof resumed>) => void = () => {}) {
++    const run = resumed("final-review", undefined, files);
++    before(run);
++    run.back("final-review", "PASS");
++    run.back("code-review", "FOUND", "0 0");
++    assert.deepEqual(sent(run.back("tests", "PASS")), ["memory", "qa"]);
++    return run;
++  }
++
++  it("interrupted while the final fix is made: its coder alone is sent, with the findings and the half-done files its commit then takes", () => {
++    const { fs, git, record, back, start, interrupt } = resumed("final-review");
++    fs.writeText(`${WORK}/review/final.md`, CRITICAL);
++    back("final-review", "FAIL");
++    assert.deepEqual(sent(back("code-review", "FOUND", "0 0")), ["final-fix"]);
++    record("src/half.ts", "half");
++    interrupt();
++    const out = start();
++    assert.deepEqual(sent(out), ["final-fix"]);
++    assert.match(out, /^half-done: src\/half\.ts$/m);
++    assert.equal(fs.readText(`${WORK}/fix/final-review.md`), CRITICAL);
++    assert.deepEqual(sent(back("final-fix", "DONE")), ["tests"]);
++    assert.ok(git.commits.find(({ message }) => message === "fix(viber): final review")?.paths.includes("src/half.ts"));
++  });
++
++  it("interrupted while a failure is repaired, nothing changed: the repair coder alone is sent, with the failure", () => {
++    const { fs, back, start, interrupt } = resumed("tests");
++    fs.writeText(`${WORK}/review/tests.md`, FAILURE);
++    assert.deepEqual(sent(back("tests", "FAIL")), ["test-fix"]);
++    interrupt();
++    assert.deepEqual(sent(start()), ["test-fix"]);
++    assert.equal(fs.readText(`${WORK}/fix/tests-1.md`), FAILURE);
++  });
++
++  it("interrupted while the outcome is finalized: the finalizer alone is sent", () => {
++    const { back, start, interrupt } = atWriters();
++    back("memory", "NONE");
++    assert.deepEqual(sent(back("qa", "NONE")), ["finalize"]);
++    interrupt();
++    assert.deepEqual(sent(start()), ["finalize"]);
++  });
++
++  it("one final review had returned: the other alone is sent and the findings of the first are fixed", () => {
++    const { fs, back, start, interrupt } = resumed("final-review");
++    fs.writeText(`${WORK}/review/final.md`, CRITICAL);
++    back("final-review", "FAIL");
++    interrupt();
++    assert.deepEqual(sent(start()), ["code-review"]);
++    assert.deepEqual(sent(back("code-review", "FOUND", "0 0")), ["final-fix"]);
++    assert.equal(fs.readText(`${WORK}/fix/final-review.md`), CRITICAL);
++  });
++
++  for (const [how, ends] of [["interrupted", true], ["left by a session that died", false]] as const)
++    it(`one writer had returned, the run ${how}: the other alone is sent`, () => {
++      const { back, start, interrupt } = atWriters();
++      back("qa", "NONE");
++      if (ends) interrupt();
++      assert.deepEqual(sent(start()), ["memory"]);
++      assert.deepEqual(sent(back("memory", "NONE")), ["finalize"]);
++    });
++
++  it("a memory writer sent again is told the files the interrupted one wrote", () => {
++    const { fs, record, start, interrupt } = atWriters();
++    record("src/CLAUDE.md", "# src\n");
++    interrupt();
++    start();
++    assert.match(fs.readText(`${WORK}/memory-changes.md`) ?? "", /^W\tsrc\/CLAUDE\.md$/m);
++  });
++
++  it("the check-writer had returned beside another writer: it is not sent again and its work is committed after that one", () => {
++    const check = ".claude/checks/defs/no-foo.mts";
++    const rule = ".claude/rules/viber/check-no-foo.md";
++    const files = { [`${ROOT}/.claude/checks/run.test.mts`]: "runner", [`${ROOT}/${check}`]: "violated", [`${ROOT}/${rule}`]: "---\npaths: **\n---\nNever foo.\n" };
++    const { fs, git, record, back, start, interrupt } = resumed("tests", undefined, files, { outdated: [{ check: "no-foo", reason: "R1 orders foo" }] });
++    assert.deepEqual(sent(back("tests", "PASS")), ["memory", "qa", "checks"]);
++    record(check, "allows foo");
++    fs.writeText(`${WORK}/checks.md`, "ruled: no-foo | corrected | known: 0 | a\n");
++    back("checks", "DONE");
++    back("qa", "NONE");
++    interrupt();
++    assert.deepEqual(sent(start()), ["memory"]);
++    assert.deepEqual(sent(back("memory", "NONE")), ["finalize"]);
++    assert.ok(git.commits.find(({ message }) => message === "chore(viber): project checks")?.paths.includes(check));
++  });
++
++  it("one extension of a step had returned: the other alone is sent, then the finalizer", () => {
++    const { back, start, interrupt } = resumed("tests", TWO_EXTENSIONS, agents);
++    back("tests", "PASS");
++    assert.deepEqual(sent(back("memory", "NONE")), ["ext.docs", "ext.lint"]);
++    back("ext.docs", "NONE");
++    interrupt();
++    assert.deepEqual(sent(start()), ["ext.lint"]);
++    assert.deepEqual(sent(back("ext.lint", "NONE")), ["finalize"]);
++  });
++
++  for (const [name, change] of [
++    ["a commit", ({ git, write }) => (write("src/a.ts", "new"), void git.commit(ROOT, "mine", ["src/a.ts"]))],
++    ["an uncommitted edit", ({ write }) => write("src/a.ts", "new")],
++    ["a further edit of a file not committed at the test run", ({ write }) => write("src/open.ts", "two")],
++  ] as Array<[string, (run: ReturnType<typeof resumed>) => void]>)
++    it(`${name} after the final test run: the tester is sent once, then the writer that had not returned`, () => {
++      const run = atWriters({}, ({ write }) => write("src/open.ts", "one"));
++      run.back("qa", "NONE");
++      run.interrupt();
++      change(run);
++      assert.deepEqual(sent(run.start()), ["tests"]);
++      assert.deepEqual(sent(run.back("tests", "PASS")), ["memory"]);
++      run.interrupt();
++      assert.deepEqual(sent(run.start()), ["memory"]);
++    });
++
++  it("the repeated final test run fails: a repair round opens, then the run goes on at the interrupted step, a second interruption meanwhile or not", () => {
++    const { fs, write, back, start, interrupt } = atWriters();
++    back("qa", "NONE");
++    interrupt();
++    write("src/a.ts", "new");
++    start();
++    interrupt();
++    assert.deepEqual(sent(start()), ["tests"]);
++    fs.writeText(`${WORK}/review/tests.md`, FAILURE);
++    assert.deepEqual(sent(back("tests", "FAIL")), ["test-fix"]);
++    assert.deepEqual(sent(back("test-fix", "DONE")), ["tests"]);
++    assert.deepEqual(sent(back("tests", "PASS")), ["memory"]);
++  });
++
++  it("a half-done repair is tested first and committed once the tests pass", () => {
++    const { fs, git, record, back, start, interrupt } = resumed("tests");
++    fs.writeText(`${WORK}/review/tests.md`, FAILURE);
++    back("tests", "FAIL");
++    record("src/a.ts", "repaired");
++    interrupt();
++    assert.deepEqual(sent(start()), ["tests"]);
++    assert.deepEqual(sent(back("tests", "PASS")), ["memory", "qa"]);
++    assert.ok(git.commits.find(({ message }) => message === "fix(viber): post-test repair")?.paths.includes("src/a.ts"));
++  });
++
++  for (const [name, change] of [
++    ["nothing", () => {}],
++    ["a memory file, a rule and a check", ({ write }) => {
++      for (const path of ["src/CLAUDE.md", ".claude/rules/viber/a.md", ".claude/checks/findings.md"]) write(path, "x");
++    }],
++    ["the qa.md of the run", ({ write }) => write("docs/specs/run1/P1/qa.md", "x")],
++    ["the phases file the end creates for a plan that names none", ({ write }) => write("docs/specs/run1/phases.md", "x")],
++    ["the commit of a file as it was tested", ({ git }) => void git.commit(ROOT, "mine", ["src/open.ts"])],
++  ] as Array<[string, (run: ReturnType<typeof resumed>) => void]>)
++    it(`${name} changed after the final test run: no tester is sent`, () => {
++      const run = atWriters({}, ({ write }) => write("src/open.ts", "one"));
++      run.back("qa", "NONE");
++      run.interrupt();
++      change(run);
++      assert.deepEqual(sent(run.start()), ["memory"]);
++    });
++
++  it("the start lists the steps completed before the interruption as completed", () => {
++    const { back, start, interrupt } = atWriters();
++    back("qa", "NONE");
++    interrupt();
++    const out = start();
++    for (const line of ["completed | T1 - one", "completed | Final review", "completed | Final test run", "in_progress | Update project memory", "completed | Write QA scenarios", "pending | Finalize"]) assert.ok(out.includes(`${line}\n`), line);
++  });
++});
+diff --git a/viber/skills/full-implementor/scripts/build.ts b/viber/skills/full-implementor/scripts/build.ts
+index 6244a9a8..961fe22b 100644
+--- a/viber/skills/full-implementor/scripts/build.ts
++++ b/viber/skills/full-implementor/scripts/build.ts
+@@ -37,7 +37,8 @@
+  *                      task that is done stays done (its commit finished, see
+  *                      git), every other starts over, a held one included,
+  *                      with two new attempts and its half-done files (see
+- *                      `interrupted` below).
++ *                      `interrupted` below), and a run interrupted in a step
++ *                      of the close goes on there (see `resumed` below).
+  *                      On another machine the run resumes from its commits:
+  *                      <plan> is then <work>/plan.md.
+  *                      <record-id> is the session id the skill hands
+@@ -141,6 +142,8 @@
+  *                      optional `proven` of a task (see `proof` below), the
+  *                      optional `close.problems` and `close.phase` (see `phase` below), the
+  *                      optional `close.tidy` (see `end` below), the
++ *                      optional `cut`, `half`, `resume`, `tested` and
++ *                      `failing` of `close` (see `resumed` below), the
+  *                      optional `untaken` and `half` of a task (see `interrupted` below), the
+  *                      optional `interrupted` (see `interrupted` below), the
+  *                      optional `outdated` (see `outdated` below) and the
+@@ -549,9 +552,9 @@
+  *                       stopped by the user` and puts its files back. None of
+  *                       these leaves the phase unbuilt. State: the optional
+  *                       `ruling` of an entry of `outdated` and the optional
+- *                       `close.checks`. A run resumed in the step, or in that of
+- *                       the other writers, sends the
+- *                       writer again, a kept return dropped, on the same copy when it is still there,
++ *                       `close.checks`. A run resumed before the
++ *                       writer returned sends it again, on the same copy when it is still there;
++ *                       a kept return is judged against that copy, without it the writer is sent again;
+  *                       and one that died in the commit makes that commit alone.
+  *              register : the Critical findings of every task review and of the
+  *                       final review, and the `important` and `pre_existing`
+@@ -703,6 +706,28 @@
+  *                       `half-done: <path>, <path>`, none without one, and the
+  *                       commit of the task takes them as they stand. A task
+  *                       waits while one at work shares such a file with it.
++ *              resumed : a `start` on a run interrupted in a step of the
++ *                       close goes on at that step, none before it repeated.
++ *                       Of agents sent together (the two final reviews, the
++ *                       writers, the extensions of one step) only those that
++ *                       had not returned are sent again (`close.cut`, the
++ *                       dispatches broken off, and those still awaited when a
++ *                       session died); what the others returned stands. A fix
++ *                       coder is sent the same findings again (`close.failing`
++ *                       those of the repair coder) with the line `half-done:`
++ *                       naming the files the one before it left (`close.half`),
++ *                       which its commit takes. When the code is no longer what
++ *                       the last final test run was sent on (`close.tested`:
++ *                       HEAD and a hash of each file that differed from it; a
++ *                       commit or an uncommitted edit since, none of the run's
++ *                       own files, the memory, the rules under
++ *                       .claude/rules/viber/ and the checks), the tester runs
++ *                       once more first and the run then goes on at the
++ *                       interrupted step, kept in `close.resume` meanwhile, its
++ *                       repair rounds counted anew unless a repair coder was
++ *                       interrupted. A half-done repair such a run finds good is
++ *                       committed as `fix(viber): post-test repair`. A state
++ *                       with no `tested` sends no tester.
+  *              close  : once every task is done. The final review: with
+  *                       a change, `viber:final-reviewer` and the `code-review`
+  *                       skill (id `code-review.<n>`) start in one printout,
+@@ -742,9 +767,7 @@
+  *                       leave `- code review | returned <n> findings, <m>
+  *                       important; its file holds <n> readable, <m> important`, each
+  *                       list line off the format `- code review | malformed |
+- *                       <line>`. A run
+- *                       resumed in the step or its fix starts both afresh, the
+- *                       notes of the earlier try dropped. (The
++ *                       <line>`. (The
+  *                       findings are fixed once, not reviewed again; a
+  *                       fix coder's return notes the findings it was sent, those
+  *                       of each review under its own line, `- final review |
+@@ -780,8 +803,8 @@
+  *                       rules writer is done (see `settle`),
+  *                       each extension step (the entries of `build.extensions`
+  *                       together, one named `<name>!` alone, after those above it
+- *                       and before those below), the finalizer, the end. A run resumed in that step, or
+- *                       from a state whose close step is `memory` or `rules`,
++ *                       and before those below), the finalizer, the end. A run resumed
++ *                       from a state whose close step is `memory` or `rules`
+  *                       sends the trio again. The commit of a fix coder (final
+  *                       review, post-test repair) takes the files it reported
+  *                       and each file that differs from HEAD after its return,
+diff --git a/viber/skills/full-implementor/scripts/lib/build-close.ts b/viber/skills/full-implementor/scripts/lib/build-close.ts
+index 8283686d..43218179 100644
+--- a/viber/skills/full-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/full-implementor/scripts/lib/build-close.ts
+@@ -8,6 +8,7 @@
+  * with the finished changes of before the year directories, which it moves there (spec-years.ts).
+  */
+ 
++import { createHash } from "node:crypto";
+ import type { Block } from "../../../../scripts/lib/build-call.ts";
+ import { isCheckPath, judgeChecks } from "../../../../scripts/lib/check-judgement.ts";
+ import { checkFile, CHECKS_DIR, isOutdated, keptCheckFile, keptSentences, outdatedSentences, restoreSentences, RUNNER, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
+@@ -28,7 +29,7 @@ import { growthOf, overLines, writerPaths } from "./build-growth.ts";
+ import { isStepRule, matchingRules } from "./build-rules.ts";
+ import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "./build-writers.ts";
+ import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
+-import { isProjectDoc } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
++import { inTemp, isProjectDoc } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+ import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
+ import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "../../../simple-implementor/scripts/lib/simple-review.ts";
+ import { buildOwn, commitRun, decisionsOf, endLeftLines, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, mockupRel, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, timeLines, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type OwnTree, type Step } from "./build-state.ts";
+@@ -157,7 +158,7 @@ interface Limited extends LimitedWriter {
+ 
+ const MEMORY: Limited = {
+   ...MEMORY_WRITER,
+-  paths: (ctx, named) => writerPaths(ctx, "memory", named),
++  paths: (ctx, named) => writerPaths(ctx, "memory", [...named, ...keptHalf(ctx, "memory")]),
+   brief: (ctx) => [`spec: ${ctx.spec}`, `notes: ${ctx.work}/notes`, `changes: ${ctx.work}/${LIST.memory}`, `suggest: ${ctx.work}/suggest.md`, ...overLines(ctx, pathsListed(ctx, LIST.memory))],
+   message: "docs(viber): project memory",
+   hook: (ctx, paths) => removeEmptied(ctx, paths),
+@@ -165,7 +166,7 @@ const MEMORY: Limited = {
+ 
+ const RULES: Limited = {
+   ...RULES_WRITER,
+-  paths: (ctx, named) => writerPaths(ctx, "rules", named),
++  paths: (ctx, named) => writerPaths(ctx, "rules", [...named, ...keptHalf(ctx, "rules")]),
+   brief: (ctx) => [`spec: ${ctx.spec}`, `changes: ${ctx.work}/${LIST.rules}`, `rules notes: ${ctx.work}/rules.md`],
+   message: "docs(viber): project rules",
+   hook: (ctx, paths) => removeEmptied(ctx, paths),
+@@ -221,6 +222,23 @@ const fresh = (ctx: Ctx, key: string): string[] => {
+   return withoutChecks(ctx, leftOf(ctx)).filter((path) => !ctx.state.close.left.includes(path) && since.includes(path));
+ };
+ 
++/** What an interrupted agent `name` left half-done, as kept by cutOff. */
++const keptHalf = (ctx: Ctx, name: string): string[] => ctx.state.close.half?.[name] ?? [];
++
++function dropHalf(ctx: Ctx, name: string): void {
++  const { [name]: _, ...rest } = ctx.state.close.half ?? {};
++  if (Object.keys(rest).length > 0) ctx.state.close.half = rest;
++  else delete ctx.state.close.half;
++}
++
++/** The files an interrupted fix coder left half-done that still differ from HEAD: the next one continues from them and its commit takes them. */
++const halfOf = (ctx: Ctx, name: string): string[] => withoutChecks(ctx, leftOf(ctx)).filter((path) => keptHalf(ctx, name).includes(path));
++
++function halfLine(ctx: Ctx, name: string): string[] {
++  const half = halfOf(ctx, name);
++  return half.length === 0 ? [] : [`half-done: ${half.join(", ")}`];
++}
++
+ /**
+  * Commits the reported files `keep` lets through, and `more`, with the run's own files and the work files `own` lets through.
+  * A file of `before` is noted and left, unless a task committed it: HEAD then holds the user's change already.
+@@ -440,11 +458,14 @@ function end(ctx: Ctx): void {
+   close.end = finishClose(ctx, ctx.name, ctx.work, pending);
+ }
+ 
+-/** The notes without those of the two final reviews, the lines indented under each included. */
+-function withoutReviews(notes: string[]): string[] {
++const REVIEW_NOTE = /^- (?:final|code) review \| /;
++const VERDICT_NOTE = /^- tests \| (?:failing|stopped by the user|the tester)/;
++
++/** The notes without those `stale` matches, the lines indented under each included. */
++function withoutNotes(notes: string[], stale: RegExp): string[] {
+   let dropping = false;
+   return notes.filter((line) => {
+-    if (!line.startsWith("  ")) dropping = /^- (?:final|code) review \| /.test(line);
++    if (!line.startsWith("  ")) dropping = stale.test(line);
+     return !dropping;
+   });
+ }
+@@ -461,12 +482,14 @@ function sendFinalReviewer(ctx: Ctx): void {
+   send(ctx, "viber:final-reviewer", "final-review", [specLine(ctx), planLine(ctx), `base: ${ctx.state.base}`, `changes: ${ctx.work}/changes.md`, ...provenLines(ctx), `report: ${report}`]);
+ }
+ 
++const resendReview = (ctx: Ctx, name: string): void => (name === "code-review" ? sendCodeReview(ctx) : sendFinalReviewer(ctx));
++
+ function sendFinalFix(ctx: Ctx): void {
+   const work = ctx.work;
+   // No task file tells this coder of a screen: the mockup of the change and a task with `UI` do.
+   const drawn = mockupRel(ctx);
+   const look = [...(drawn === null ? [] : [`mockup: ${drawn}`]), ...(ctx.tasks.some((task) => task.fields.has("UI")) ? ["ui: yes"] : [])];
+-  send(ctx, "viber:task-coder", "final-fix", [specLine(ctx), `fix: ${work}/fix/final-review.md`, ...look, `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus", "high");
++  send(ctx, "viber:task-coder", "final-fix", [specLine(ctx), `fix: ${work}/fix/final-review.md`, ...look, ...halfLine(ctx, "final-fix"), `notes: ${work}/notes/final-fix.md`, `blocked: ${work}/blocked/final-fix.md`], "opus", "high");
+ }
+ 
+ function sendTestFix(ctx: Ctx): void {
+@@ -477,7 +500,7 @@ function sendTestFix(ctx: Ctx): void {
+     ctx,
+     "viber:task-coder",
+     "test-fix",
+-    [specLine(ctx), `fix: ${work}/fix/tests-${ctx.state.close.round}.md`, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, `notes: ${work}/notes/test-fix.md`, `blocked: ${work}/blocked/test-fix.md`],
++    [specLine(ctx), `fix: ${work}/fix/tests-${ctx.state.close.round}.md`, `base: ${ctx.state.base}`, `changes: ${work}/changes.md`, ...halfLine(ctx, "test-fix"), `notes: ${work}/notes/test-fix.md`, `blocked: ${work}/blocked/test-fix.md`],
+     "opus",
+     "high",
+   );
+@@ -521,6 +544,8 @@ export interface CloseStep {
+   enter(ctx: Ctx): void;
+   /** Sends its lost agent `name`, the id without its number, once more. Absent: the step is entered again. */
+   resend?(ctx: Ctx, name: string): void;
++  /** Goes on with an interrupted step that sends several agents together: those of `names` alone, the ones that had not returned. Absent: the step is entered again. */
++  resume?(ctx: Ctx, names: string[]): void;
+   /** The return of its dispatch `id`, no longer awaited: `STOPPED` when the user stopped the agent. */
+   back?(ctx: Ctx, word: string, files: string, id: string): void;
+ }
+@@ -552,25 +577,27 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+     entries: [{ subject: FINAL_REVIEW }],
+     enter(ctx) {
+       const close = ctx.state.close;
+-      // A resumed step starts both reviews afresh: what an earlier try found or noted is gone.
++      // Both reviews start afresh: what an earlier try found or noted is gone.
+       close.found = [];
+-      close.notes = withoutReviews(close.notes);
++      close.notes = withoutNotes(close.notes, REVIEW_NOTE);
+       forget(ctx, ({ kind }) => kind === "Critical" || kind === "important" || kind === "Minor");
+       if (changes(ctx) === "") return enter(ctx, "tests");
+       sendFinalReviewer(ctx);
+       sendCodeReview(ctx);
+     },
+-    resend: (ctx, name) => (name === "code-review" ? sendCodeReview(ctx) : sendFinalReviewer(ctx)),
++    resend: resendReview,
++    resume(ctx, names) {
++      changes(ctx);
++      for (const name of ["final-review", "code-review"]) if (names.includes(name)) resendReview(ctx, name);
++    },
+     back(ctx, word, files, id) {
+       const close = ctx.state.close;
+-      const work = ctx.work;
+       // The two reviews return in any order, each read on its own return; the step moves on with the last.
+       if (id.startsWith("code-review.")) codeReviewEvent(ctx, word, files);
+       else finalReviewEvent(ctx, word);
+       if (close.open.length > 0) return;
+       close.found.push(...(ctx.state.minor ?? []).filter((each) => !close.found.includes(each)));
+       if (close.found.length === 0) return enter(ctx, "tests");
+-      ctx.fs.writeText(`${work}/fix/final-review.md`, fixText(close.found));
+       enter(ctx, "final-fix");
+     },
+   },
+@@ -578,11 +605,12 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+     within: "final-review",
+     coder: true,
+     enter(ctx) {
++      ctx.fs.writeText(`${ctx.work}/fix/final-review.md`, fixText(ctx.state.close.found));
+       ctx.state.close.left = leftOf(ctx);
+       markRecord(ctx.fs, ctx.root, ctx.name, "final-fix");
+       sendFinalFix(ctx);
+     },
+-    // Never entered again: a new mark would leave what the lost coder wrote out of the commit.
++    // Not entered again: a new mark would leave what the lost coder wrote out of the commit.
+     resend: sendFinalFix,
+     back(ctx, word, files) {
+       const close = ctx.state.close;
+@@ -601,7 +629,8 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+       close.found = [];
+       delete ctx.state.minor;
+       note(ctx, ...decisionsOf(ctx, "notes/final-fix.md", close.notes));
+-      if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", CODE_REVIEW, "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, fresh(ctx, "final-fix"));
++      if (word === "DONE") commitFiles(ctx, "final review", "fix(viber): final review", readFiles(ctx, files), named("review/final.md", CODE_REVIEW, "fix/final-review.md", "notes/final-fix.md", "blocked/final-fix.md"), () => true, [...fresh(ctx, "final-fix"), ...halfOf(ctx, "final-fix")]);
++      dropHalf(ctx, "final-fix");
+       enter(ctx, "tests");
+     },
+   },
+@@ -617,6 +646,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+       ctx.fs.writeText(`${work}/${COMMANDS}`, commandsOf(ctx));
+       // The changed paths name the packages the tester builds: never the whole repository. Written afresh on every entry, so a repair round's files are in it.
+       changes(ctx);
++      ctx.state.close.tested = codeNow(ctx);
+       send(ctx, "viber:final-tester", "tests", [`report: ${work}/review/tests.md`, `commands: ${work}/${COMMANDS}`, `changes: ${work}/changes.md`, ...gatesLine(ctx.root, ctx.fs.readText(configPath(ctx.root)))]);
+     },
+     back(ctx, word) {
+@@ -633,35 +663,35 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+       else delete close.notStarted;
+       if (word === "PASS" || word === "SKIP") {
+         close.tests = word;
+-        return enter(ctx, "writers");
++        return testsOver(ctx);
+       }
+       if (word === "STOPPED") {
+         // The user stopped the tester: the tests are unknown to the build, no repair coder is sent.
+         close.tests = "STOPPED";
+         note(ctx, "- tests | stopped by the user");
+-        return enter(ctx, "writers");
++        return testsOver(ctx);
+       }
+       if (word === "UNKNOWN") {
+         // The tester could not read its own run: no repair coder can mend that, so the reason goes to the outcome.
+         close.tests = "UNKNOWN";
+         note(ctx, "- tests | the tester could not read the result:", ...under(report));
+-        return enter(ctx, "writers");
++        return testsOver(ctx);
+       }
+       if (word !== "FAIL" && found.critical.length === 0) {
+         note(ctx, "- tests | the tester returned no verdict");
+         leave(ctx, { kind: "test", detail: NO_VERDICT });
+-        return enter(ctx, "writers");
++        return testsOver(ctx);
+       }
+       // A failure the repair coder judged old, parallel or unstable, or one of a check reported as outdated, is listed, never repaired, and holds the run back no more.
+       const unsettled = found.critical.filter((finding) => !isSettled(ctx, finding));
+       if (found.critical.length > 0 && unsettled.length === 0) {
+         close.tests = "PASS";
+-        return enter(ctx, "writers");
++        return testsOver(ctx);
+       }
+       close.tests = "FAIL";
+       if (unsettled.length > 0 && close.round < MAX_REPAIRS) {
+         close.round++;
+-        ctx.fs.writeText(`${work}/fix/tests-${close.round}.md`, fixText(unsettled));
++        close.failing = unsettled;
+         return enter(ctx, "test-fix");
+       }
+       // A failure that first shows after the last repair round is judged once, never repaired; one an earlier run reported closes the run as it stands.
+@@ -672,14 +702,16 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+       }
+       note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...unsettled.flatMap((finding) => under(finding)));
+       leave(ctx, ...testProblems(unsettled));
+-      enter(ctx, "writers");
++      testsOver(ctx);
+     },
+   },
+   "test-fix": {
+     within: "tests",
+     coder: true,
+     enter(ctx) {
+-      ctx.state.close.left = leftOf(ctx);
++      const close = ctx.state.close;
++      if (close.failing !== undefined) ctx.fs.writeText(`${ctx.work}/fix/tests-${close.round}.md`, fixText(close.failing));
++      close.left = leftOf(ctx);
+       markRecord(ctx.fs, ctx.root, ctx.name, "test-fix");
+       sendTestFix(ctx);
+     },
+@@ -687,18 +719,20 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+     back(ctx, word, files) {
+       const close = ctx.state.close;
+       const work = ctx.work;
++      delete close.failing;
+       if (word !== "DONE") {
+         // `STOPPED` (the user stopped the coder) is worded on its own; `close.tests` stays `FAIL`.
+         const why = word === "STOPPED" ? "was stopped by the user" : `returned ${word}`;
+         const failing = ctx.fs.readText(`${work}/fix/tests-${close.round}.md`) ?? "";
+         note(ctx, `- tests | failing, the repair coder ${why}:`, ...under(failing));
+         leave(ctx, ...testProblems(readFindings(failing).critical));
+-        return enter(ctx, "writers");
++        return testsOver(ctx);
+       }
+       note(ctx, ...decisionsOf(ctx, "notes/test-fix.md", close.notes));
+       const judged = judgedOf(ctx, "notes/test-fix.md");
+       if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
+-      commitFiles(ctx, "tests", "fix(viber): post-test repair", readFiles(ctx, files), named("review/tests.md", `fix/tests-${close.round}.md`, "notes/test-fix.md", "blocked/test-fix.md"), () => true, fresh(ctx, "test-fix"));
++      commitFiles(ctx, "tests", "fix(viber): post-test repair", readFiles(ctx, files), named("review/tests.md", `fix/tests-${close.round}.md`, "notes/test-fix.md", "blocked/test-fix.md"), () => true, [...fresh(ctx, "test-fix"), ...halfOf(ctx, "test-fix")]);
++      dropHalf(ctx, "test-fix");
+       enter(ctx, "tests");
+     },
+   },
+@@ -732,7 +766,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+         const why = word === "STOPPED" ? "was stopped by the user" : `returned ${word}`;
+         note(ctx, `- tests | failing, the judging coder ${why}:`, ...failing.flatMap((finding) => under(finding)));
+         leave(ctx, ...testProblems(failing));
+-        return enter(ctx, "writers");
++        return testsOver(ctx);
+       }
+       note(ctx, ...decisionsOf(ctx, "notes/test-judge.md", close.notes));
+       const judged = judgedOf(ctx, "notes/test-judge.md");
+@@ -744,7 +778,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+         note(ctx, `- tests | failing after ${close.round} repair rounds:`, ...left.flatMap((finding) => under(finding)));
+         leave(ctx, ...testProblems(left));
+       }
+-      enter(ctx, "writers");
++      testsOver(ctx);
+     },
+   },
+   writers: {
+@@ -755,7 +789,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+     ],
+     enter(ctx) {
+       const close = ctx.state.close;
+-      // Entered afresh, a resume too: the writes of an earlier try stay in the tree and count toward the limits; the files of `before` never count.
++      // Entered afresh: the writes of an earlier try stay in the tree and count toward the limits; the files of `before` never count.
+       close.overruns = { memory: 0, rules: 0 };
+       // The check-writer is sent again too: a return an earlier try kept is not judged.
+       delete close.checks?.back;
+@@ -771,6 +805,17 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+       writersOver(ctx);
+     },
+     resend: resendWriter,
++    resume(ctx, names) {
++      const close = ctx.state.close;
++      markRecord(ctx.fs, ctx.root, ctx.name, "writers");
++      changes(ctx);
++      for (const name of names) if (name !== "checks") resendWriter(ctx, name);
++      // A kept return of the check-writer is judged against the copy of the checks: without it, on another machine, it is sent again.
++      const unjudged = close.checks?.back !== undefined && !ctx.fs.exists(checksCopy(ctx));
++      if (unjudged) delete close.checks?.back;
++      if (unjudged || names.includes("checks")) startChecks(ctx);
++      writersOver(ctx);
++    },
+     back: writersBack,
+   },
+   checks: {
+@@ -807,6 +852,15 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+       for (const name of next.names) sendExtension(ctx, name);
+     },
+     resend: (ctx, name) => sendExtension(ctx, name.slice("ext.".length)),
++    resume(ctx, names) {
++      // Every one had returned: the call that took the last died before the next step.
++      if (names.length === 0) {
++        ctx.state.close.ext++;
++        return enter(ctx, "extensions");
++      }
++      changes(ctx);
++      for (const name of names) sendExtension(ctx, name.slice("ext.".length));
++    },
+     back(ctx, word, files, id) {
+       const close = ctx.state.close;
+       const work = ctx.work;
+@@ -847,6 +901,123 @@ function enter(ctx: Ctx, step: Step): void {
+   CLOSE_STEPS[step].enter(ctx);
+ }
+ 
++/** The hash of a file of the tree; empty for one that is gone. */
++function hashOf(ctx: Ctx, path: string): string {
++  const text = ctx.fs.readText(`${ctx.root}/${path}`);
++  return text === null ? "" : createHash("sha1").update(text).digest("hex");
++}
++
++/** True for a path whose change calls for the final test run again: none of the run's own files, nor one the writers write. An end cut off may have created a phases file the plan does not name. */
++const isCode = (ctx: Ctx, path: string): boolean => !buildOwn(ctx, path) && path !== rel(ctx, ctx.phases ?? phasesFileOf(ctx.specDir)) && !inTemp(path) && !isMemoryFile(path) && !isStepRule(path) && !isCheckPath(path);
++
++const dirtyCode = (ctx: Ctx): string[] => ctx.git.dirty(ctx.root, ["."]).filter((path) => isCode(ctx, path));
++
++const codeNow = (ctx: Ctx): { head: string; dirty: Record<string, string> } => ({
++  head: ctx.git.head(ctx.root) ?? "",
++  dirty: Object.fromEntries(dirtyCode(ctx).map((path) => [path, hashOf(ctx, path)])),
++});
++
++/** Whether the code differs from what the last final test run was sent on; false under a state that does not tell. A file of then committed as it stood is no change. */
++function codeChanged(ctx: Ctx): boolean {
++  const tested = ctx.state.close.tested;
++  if (tested === undefined) return false;
++  const committed = ctx.git.changes(ctx.root, tested.head);
++  if (committed === null) return true;
++  const since = [...committed.split("\n").flatMap((line) => line.split("\t").slice(1)), ...dirtyCode(ctx)];
++  return since.some((path) => isCode(ctx, path) && !Object.hasOwn(tested.dirty, path)) || Object.entries(tested.dirty).some(([path, hash]) => hashOf(ctx, path) !== hash);
++}
++
++/** Leaves the final test run: on to the writers, or back to the step an interruption broke off. */
++function testsOver(ctx: Ctx): void {
++  const close = ctx.state.close;
++  // Tested as they stand, with no repair coder left to take them.
++  if (close.tests === "PASS" || close.tests === "SKIP") commitFiles(ctx, "tests", "fix(viber): post-test repair", { paths: halfOf(ctx, "test-fix"), bad: [] }, named("notes/test-fix.md"));
++  dropHalf(ctx, "test-fix");
++  if (close.resume === undefined) enter(ctx, "writers");
++  else goOn(ctx, close.resume);
++}
++
++/** Goes on at the step an interruption broke off. */
++function goOn(ctx: Ctx, { step, names }: { step: Step; names: string[] }): void {
++  delete ctx.state.close.resume;
++  const resume = CLOSE_STEPS[step].resume;
++  if (resume === undefined) return enter(ctx, step);
++  ctx.state.close.step = step;
++  resume(ctx, names);
++}
++
++/** The name of the dispatch `id`: the id without its number. */
++const nameOf = (id: string): string => id.slice(0, id.lastIndexOf("."));
++
++/** Keeps what the agent `name` may have written, read from the session record before it closes; `value` its `FILES:` value. */
++function keepHalf(ctx: Ctx, name: string, value: string): void {
++  const close = ctx.state.close;
++  const reported = readFiles(ctx, value).paths;
++  const half = name === "final-fix" || name === "test-fix" ? [...reported, ...fresh(ctx, name), ...keptHalf(ctx, name)] : name === "memory" ? MEMORY.paths(ctx, reported) : name === "rules" ? RULES.paths(ctx, reported) : [];
++  if (half.length > 0) close.half = { ...close.half, [name]: [...new Set(half)] };
++}
++
++/** Keeps the files the check-writer wrote, read from the session record before it closes: its work is judged by them after a resume too. */
++function keepChecks(ctx: Ctx): void {
++  const checks = ctx.state.close.checks;
++  if (checks !== undefined) checks.files = [...new Set([...checks.files, ...recordedSince(ctx.fs, ctx.root, ctx.name, "checks").filter(isCheckPath)])];
++}
++
++/** Keeps the dispatch `id`, no longer awaited, as one the next `start` sends again. */
++function cutOff(ctx: Ctx, id: string, value: string): void {
++  const close = ctx.state.close;
++  (close.cut ??= []).push(id);
++  keepHalf(ctx, nameOf(id), value);
++  keepChecks(ctx);
++  // The next repair coder opens the round anew: this one uses up none.
++  if (id.startsWith("test-fix.") && close.round > 0) close.round--;
++}
++
++/** Keeps the half-done files of the agents a session that died left at work; false with none. Read from its record, so before the next one opens. */
++export function claimHalf(ctx: Ctx): boolean {
++  const open = ctx.state.close.open;
++  for (const id of open) keepHalf(ctx, nameOf(id), "");
++  if (open.length > 0) keepChecks(ctx);
++  return open.length > 0;
++}
++
++/**
++ * Sets the close of a resumed run to the step it was interrupted in, with the agents of that step that had not returned.
++ * The final test run comes first once more when the code changed since it was completed; one interrupted itself starts anew.
++ */
++export function resumeClose(ctx: Ctx): void {
++  const close = ctx.state.close;
++  for (const id of close.open.splice(0)) cutOff(ctx, id, "");
++  const names = [...new Set((close.cut ?? []).sort((a, b) => Number(a.slice(a.lastIndexOf(".") + 1)) - Number(b.slice(b.lastIndexOf(".") + 1))).map(nameOf))];
++  delete close.cut;
++  const step = close.step;
++  if (step === "tasks" || step === "end" || step === "tests") return;
++  if (step === "final-review") {
++    if (names.length > 0) close.resume = { step, names };
++    return;
++  }
++  if (step === "final-fix") {
++    // Its findings go as its coder returns: the call that took the return died before the tests.
++    if (close.found.length === 0) close.step = "tests";
++    return;
++  }
++  const changed = codeChanged(ctx);
++  if (step === "test-fix") {
++    if (changed || close.failing === undefined) close.step = "tests";
++    else close.round++;
++    return;
++  }
++  if (step !== "test-judge") close.resume = { step, names };
++  if (!changed) return;
++  // The verdict was on other code: this run gives its own, with its own repair rounds.
++  close.step = "tests";
++  close.tests = "not run";
++  close.round = 0;
++  delete close.seen;
++  delete close.judging;
++  close.notes = withoutNotes(close.notes, VERDICT_NOTE);
++}
++
+ /** Why a task is held, as END says it. */
+ const causeOf = (why: string): string => ({ review: "its review still fails after the fix rounds", "tree check": "the tree does not match its Files after its coder", [CODER_LOST]: "its coder was lost twice in a row", [REVIEWER_LOST]: "its reviewer was lost twice in a row" })[why] ?? why;
+ 
+@@ -859,6 +1030,7 @@ export function closeStep(ctx: Ctx): void {
+   if (ctx.state.interrupted !== undefined || close.open.length > 0 || close.step === "end") return;
+   // Only a resumed run gets here past the tasks: its agents are sent anew.
+   delete close.justLost;
++  if (close.resume?.step === close.step) return goOn(ctx, close.resume);
+   if (close.step !== "tasks") return enter(ctx, close.step);
+   if (ctx.tasks.some((task) => runOf(ctx, task.num).state !== "done")) {
+     // A skipped task is told by the held one it runs after, and in the states of END.
+@@ -896,7 +1068,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
+   if (files === null) return;
+   const close = ctx.state.close;
+   const step = CLOSE_STEPS[close.step];
+-  const name = id.slice(0, id.lastIndexOf("."));
++  const name = nameOf(id);
+   const lost = close.justLost ?? [];
+   const others = lost.filter((each) => each !== name);
+   if (word !== "LOST") {
+@@ -908,8 +1080,7 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
+     close.justLost = [...lost, name];
+     return step.resend === undefined ? step.enter(ctx) : step.resend(ctx, name);
+   }
+-  // A resume enters the tests again, which open the round anew: the loss uses up none.
+-  if (close.step === "test-fix" && close.round > 0) close.round--;
++  cutOff(ctx, id, files);
+   ctx.state.interrupted = [`The step "${stepName(name)}" was not completed: its agent was lost twice in a row.`];
+ }
+ 
+@@ -920,7 +1091,10 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
+  */
+ export function interruptedEvent(ctx: Ctx, id: string, value: string): void {
+   const num = Number(/^T(\d+)\./.exec(id)?.[1] ?? Number.NaN);
+-  if (Number.isNaN(num)) return void returned(ctx, id, value);
++  if (Number.isNaN(num)) {
++    const files = returned(ctx, id, value);
++    return files === null ? undefined : cutOff(ctx, id, files);
++  }
+   const run = runOf(ctx, num);
+   if (run?.state !== "review" || run.open !== id) return taskEvent(ctx, num, id, "STOPPED", value);
+   run.state = "held";
+@@ -996,7 +1170,7 @@ function trioEvent(ctx: Ctx, id: string, word: string, files: string): void {
+  */
+ function stoppedWriter(ctx: Ctx, id: string, files: string): void {
+   const name = id.slice(0, id.indexOf("."));
+-  const paths = writerPaths(ctx, name === "memory" || name === "rules" ? name : "qa", readFiles(ctx, files).paths);
++  const paths = writerPaths(ctx, name === "memory" || name === "rules" ? name : "qa", [...readFiles(ctx, files).paths, ...keptHalf(ctx, name)]);
+   stopped(ctx, name);
+   if (!ctx.git.restore(ctx.root, paths)) note(ctx, `- ${name} | restore to HEAD failed, the files are left in the tree`);
+ }
+diff --git a/viber/skills/full-implementor/scripts/lib/build-list.ts b/viber/skills/full-implementor/scripts/lib/build-list.ts
+index 150a0b2a..27f4e45d 100644
+--- a/viber/skills/full-implementor/scripts/lib/build-list.ts
++++ b/viber/skills/full-implementor/scripts/lib/build-list.ts
+@@ -24,6 +24,10 @@ export function listOf(ctx: Ctx): string[] {
+   // A step within another shows as that one.
+   const step = CLOSE_STEPS[close.step].within ?? close.step;
+   const at = step === "end" ? CLOSE.length : CLOSE.findIndex((entry) => entry.step === step);
++  // The final test run repeated on a resume: the steps before the interrupted one, and the writers that had returned, stay completed.
++  const back = step === "tests" ? close.resume : undefined;
++  const from = CLOSE.findIndex((entry) => entry.step === back?.step);
++  const over = (entry: ListEntry & { step: Step }, index: number): boolean => index > at && (index < from || (entry.step === back?.step && entry.id !== undefined && !back.names.some((name) => `${name}.` === entry.id)));
+   CLOSE.forEach((entry, index) => {
+     if (entry.on?.(ctx) === false) return;
+     // A partial run closes on its summary alone: no step before it runs.
+@@ -33,7 +37,7 @@ export function listOf(ctx: Ctx): string[] {
+     const done = now && entry.id !== undefined && !close.open.some((id) => id.startsWith(entry.id ?? ""));
+     // The check-writer starts beside the other writers: in progress from its dispatch until its work is judged.
+     const early = entry.step === "checks" && step === "writers" && (close.open.some((id) => id.startsWith("checks.")) || close.checks?.back !== undefined);
+-    out.push(`${early ? "in_progress" : !runs || (index > at && !now) ? "pending" : now && !done ? "in_progress" : "completed"} | ${entry.subject}`);
++    out.push(`${early ? "in_progress" : !runs || (index > at && !now && !over(entry, index)) ? "pending" : now && !done ? "in_progress" : "completed"} | ${entry.subject}`);
+   });
+   return out;
+ }
+diff --git a/viber/skills/full-implementor/scripts/lib/build-run.ts b/viber/skills/full-implementor/scripts/lib/build-run.ts
+index 8e01feee..3e2e7f59 100644
+--- a/viber/skills/full-implementor/scripts/lib/build-run.ts
++++ b/viber/skills/full-implementor/scripts/lib/build-run.ts
+@@ -14,7 +14,7 @@ import { stopsRun } from "../../../../scripts/lib/stop.ts";
+ import { isIssueLink } from "../../../../scripts/lib/issue-link.ts";
+ import { blocksOf, MOCKUP, mockupFileOf } from "../../../../scripts/lib/phase-dir.ts";
+ import { landRecords, recordTargets } from "./build-adr.ts";
+-import { BaseUnreadable, closeEvent, closeStep, endInterrupted, finishClose, interruptedEvent, pendingClose } from "./build-close.ts";
++import { BaseUnreadable, claimHalf, closeEvent, closeStep, endInterrupted, finishClose, interruptedEvent, pendingClose, resumeClose } from "./build-close.ts";
+ import { beginRecord, readRecord } from "./build-record.ts";
+ import { cutTask, readSpec } from "./build-cut.ts";
+ import { listOf } from "./build-list.ts";
+@@ -144,9 +144,8 @@ function begin(ctx: Ctx, run: Named, at: string): Result | null {
+   if (read === null) return unreadable(ctx.state.base);
+   ctx.state.tasks = tasks;
+   const allDone = ctx.tasks.every((task) => tasks[String(task.num)].state === "done");
+-  // A close resumed mid-way re-enters its step; a fix step goes back to the check that writes its fix file.
+-  const step = ctx.state.close.step === "final-fix" ? "final-review" : ctx.state.close.step === "test-fix" ? "tests" : ctx.state.close.step;
+-  ctx.state.close = allDone ? { ...ctx.state.close, step, open: [] } : { ...freshClose(ctx.state.close.seq), ...(ctx.state.close.tidy === undefined ? {} : { tidy: ctx.state.close.tidy }) };
++  if (allDone) resumeClose(ctx);
++  else ctx.state.close = { ...freshClose(ctx.state.close.seq), ...(ctx.state.close.tidy === undefined ? {} : { tidy: ctx.state.close.tidy }) };
+ 
+   for (const dir of ["tasks", "diff", "review", "fix", "blocked"]) ctx.fs.remove(`${work}/${dir}`);
+   const cut = run.old ? readSpec(run.sourceText, true) : readSpec(run.landed);
+@@ -278,7 +277,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
+ 
+     if (starting) {
+       // Saved before the record of the session that died is closed: a call killed after that would lose what only it held.
+-      if (state !== null && claimAbandoned(ctx) && !save(ctx)) return refuse(`build.sh: cannot write ${work}/state.json`);
++      if (state !== null && [claimAbandoned(ctx), claimHalf(ctx)].includes(true) && !save(ctx)) return refuse(`build.sh: cannot write ${work}/state.json`);
+       // Before any other write of the run: a record that cannot be opened leaves no state.
+       const refused = beginRecord(fs, root, name, record);
+       if (refused !== null) return refuse(refused);
+diff --git a/viber/skills/full-implementor/scripts/lib/build-state.ts b/viber/skills/full-implementor/scripts/lib/build-state.ts
+index 6cee5a9f..2a727193 100644
+--- a/viber/skills/full-implementor/scripts/lib/build-state.ts
++++ b/viber/skills/full-implementor/scripts/lib/build-state.ts
+@@ -114,6 +114,16 @@ export interface Close {
+   phase?: number | null;
+   /** The changes the end moves to the directory of their year and the files it corrects for that, saved before the first move: an end run again after an interruption finishes them. Kept over a resumed `start`. Absent: nothing to move, the end not reached, or a state saved before it. */
+   tidy?: Tidy;
++  /** The dispatches an interruption broke off, whose results count for nothing: the next `start` sends their agents again. Absent: none, or a state saved before it. */
++  cut?: string[];
++  /** The half-done files of the agents of `cut`, by the name of the agent: a fix coder, `memory` or `rules`. Absent: none, or a state saved before it. */
++  half?: Record<string, string[]>;
++  /** The step a resumed run goes on at and the names of its agents to send again, kept while the final test run is repeated first. Absent: the run was not resumed, went on already, or a state saved before it. */
++  resume?: { step: Step; names: string[] };
++  /** The code the last final test run was sent on: HEAD, and a hash of each file that differed from it. Absent: never sent, or a state saved before it. */
++  tested?: { head: string; dirty: Record<string, string> };
++  /** The failures handed to the repair coder, kept until it returns: a resume, whose start removes the work files, sends them again. Absent: none awaited, or a state saved before it. */
++  failing?: string[];
+   /** The lines under END. */
+   end: string[];
+ }

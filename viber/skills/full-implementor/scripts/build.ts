@@ -37,7 +37,8 @@
  *                      task that is done stays done (its commit finished, see
  *                      git), every other starts over, a held one included,
  *                      with two new attempts and its half-done files (see
- *                      `interrupted` below).
+ *                      `interrupted` below), and a run interrupted in a step
+ *                      of the close goes on there (see `resumed` below).
  *                      On another machine the run resumes from its commits:
  *                      <plan> is then <work>/plan.md.
  *                      <record-id> is the session id the skill hands
@@ -141,6 +142,8 @@
  *                      optional `proven` of a task (see `proof` below), the
  *                      optional `close.problems` and `close.phase` (see `phase` below), the
  *                      optional `close.tidy` (see `end` below), the
+ *                      optional `cut`, `half`, `resume`, `tested` and
+ *                      `failing` of `close` (see `resumed` below), the
  *                      optional `untaken` and `half` of a task (see `interrupted` below), the
  *                      optional `interrupted` (see `interrupted` below), the
  *                      optional `outdated` (see `outdated` below) and the
@@ -549,9 +552,9 @@
  *                       stopped by the user` and puts its files back. None of
  *                       these leaves the phase unbuilt. State: the optional
  *                       `ruling` of an entry of `outdated` and the optional
- *                       `close.checks`. A run resumed in the step, or in that of
- *                       the other writers, sends the
- *                       writer again, a kept return dropped, on the same copy when it is still there,
+ *                       `close.checks`. A run resumed before the
+ *                       writer returned sends it again, on the same copy when it is still there;
+ *                       a kept return is judged against that copy, without it the writer is sent again;
  *                       and one that died in the commit makes that commit alone.
  *              register : the Critical findings of every task review and of the
  *                       final review, and the `important` and `pre_existing`
@@ -703,6 +706,28 @@
  *                       `half-done: <path>, <path>`, none without one, and the
  *                       commit of the task takes them as they stand. A task
  *                       waits while one at work shares such a file with it.
+ *              resumed : a `start` on a run interrupted in a step of the
+ *                       close goes on at that step, none before it repeated.
+ *                       Of agents sent together (the two final reviews, the
+ *                       writers, the extensions of one step) only those that
+ *                       had not returned are sent again (`close.cut`, the
+ *                       dispatches broken off, and those still awaited when a
+ *                       session died); what the others returned stands. A fix
+ *                       coder is sent the same findings again (`close.failing`
+ *                       those of the repair coder) with the line `half-done:`
+ *                       naming the files the one before it left (`close.half`),
+ *                       which its commit takes. When the code is no longer what
+ *                       the last final test run was sent on (`close.tested`:
+ *                       HEAD and a hash of each file that differed from it; a
+ *                       commit or an uncommitted edit since, none of the run's
+ *                       own files, the memory, the rules under
+ *                       .claude/rules/viber/ and the checks), the tester runs
+ *                       once more first and the run then goes on at the
+ *                       interrupted step, kept in `close.resume` meanwhile, its
+ *                       repair rounds counted anew unless a repair coder was
+ *                       interrupted. A half-done repair such a run finds good is
+ *                       committed as `fix(viber): post-test repair`. A state
+ *                       with no `tested` sends no tester.
  *              close  : once every task is done. The final review: with
  *                       a change, `viber:final-reviewer` and the `code-review`
  *                       skill (id `code-review.<n>`) start in one printout,
@@ -742,9 +767,7 @@
  *                       leave `- code review | returned <n> findings, <m>
  *                       important; its file holds <n> readable, <m> important`, each
  *                       list line off the format `- code review | malformed |
- *                       <line>`. A run
- *                       resumed in the step or its fix starts both afresh, the
- *                       notes of the earlier try dropped. (The
+ *                       <line>`. (The
  *                       findings are fixed once, not reviewed again; a
  *                       fix coder's return notes the findings it was sent, those
  *                       of each review under its own line, `- final review |
@@ -780,8 +803,8 @@
  *                       rules writer is done (see `settle`),
  *                       each extension step (the entries of `build.extensions`
  *                       together, one named `<name>!` alone, after those above it
- *                       and before those below), the finalizer, the end. A run resumed in that step, or
- *                       from a state whose close step is `memory` or `rules`,
+ *                       and before those below), the finalizer, the end. A run resumed
+ *                       from a state whose close step is `memory` or `rules`
  *                       sends the trio again. The commit of a fix coder (final
  *                       review, post-test repair) takes the files it reported
  *                       and each file that differs from HEAD after its return,

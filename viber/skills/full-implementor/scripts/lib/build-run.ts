@@ -14,7 +14,7 @@ import { stopsRun } from "../../../../scripts/lib/stop.ts";
 import { isIssueLink } from "../../../../scripts/lib/issue-link.ts";
 import { blocksOf, MOCKUP, mockupFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { landRecords, recordTargets } from "./build-adr.ts";
-import { BaseUnreadable, closeEvent, closeStep, endInterrupted, finishClose, interruptedEvent, pendingClose } from "./build-close.ts";
+import { BaseUnreadable, claimHalf, closeEvent, closeStep, endInterrupted, finishClose, interruptedEvent, pendingClose, resumeClose } from "./build-close.ts";
 import { beginRecord, readRecord } from "./build-record.ts";
 import { cutTask, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
@@ -144,9 +144,8 @@ function begin(ctx: Ctx, run: Named, at: string): Result | null {
   if (read === null) return unreadable(ctx.state.base);
   ctx.state.tasks = tasks;
   const allDone = ctx.tasks.every((task) => tasks[String(task.num)].state === "done");
-  // A close resumed mid-way re-enters its step; a fix step goes back to the check that writes its fix file.
-  const step = ctx.state.close.step === "final-fix" ? "final-review" : ctx.state.close.step === "test-fix" ? "tests" : ctx.state.close.step;
-  ctx.state.close = allDone ? { ...ctx.state.close, step, open: [] } : { ...freshClose(ctx.state.close.seq), ...(ctx.state.close.tidy === undefined ? {} : { tidy: ctx.state.close.tidy }) };
+  if (allDone) resumeClose(ctx);
+  else ctx.state.close = { ...freshClose(ctx.state.close.seq), ...(ctx.state.close.tidy === undefined ? {} : { tidy: ctx.state.close.tidy }) };
 
   for (const dir of ["tasks", "diff", "review", "fix", "blocked"]) ctx.fs.remove(`${work}/${dir}`);
   const cut = run.old ? readSpec(run.sourceText, true) : readSpec(run.landed);
@@ -278,7 +277,7 @@ export function runBuild(argv: string[], rawCwd: string, ports: Ports): Result {
 
     if (starting) {
       // Saved before the record of the session that died is closed: a call killed after that would lose what only it held.
-      if (state !== null && claimAbandoned(ctx) && !save(ctx)) return refuse(`build.sh: cannot write ${work}/state.json`);
+      if (state !== null && [claimAbandoned(ctx), claimHalf(ctx)].includes(true) && !save(ctx)) return refuse(`build.sh: cannot write ${work}/state.json`);
       // Before any other write of the run: a record that cannot be opened leaves no state.
       const refused = beginRecord(fs, root, name, record);
       if (refused !== null) return refuse(refused);

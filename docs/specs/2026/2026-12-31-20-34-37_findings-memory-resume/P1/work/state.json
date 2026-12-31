@@ -101,7 +101,7 @@
         3
       ],
       "extra": [],
-      "sha": null,
+      "sha": "42f6484a0860c0d7a4bce22c1831d00b2c5da00c",
       "fix": "fix/T4-1.md",
       "previous": "fix/T4-1.md",
       "report": "review/T4-4.md",
@@ -119,11 +119,11 @@
       "ended": "2026-12-31T21:35:12.467Z"
     },
     "5": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 0,
+      "seq": 4,
       "open": null,
       "after": [
         1,
@@ -133,11 +133,23 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T5-1.md",
+      "previous": "fix/T5-1.md",
+      "report": "review/T5-4.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | an interrupted agent's result that comes in after the stop | it counts as not returned, its agent is sent again",
+        "- decision | the interrupted step when a coder of the final review or of the final test run was at work | that coder is sent again with its findings; the reviews and, with no change, the tester are not repeated",
+        "- decision | whether a half-done repair of the final test run is a change of the code | yes, it is an uncommitted edit after the run: the tester goes first, and a half-done repair that passes is committed",
+        "- decision | whether a commit of an extension after the test run is a change of the code | yes, unless it holds only files of the run, memory, rules or checks: the tester runs once more",
+        "- decision | the writers' own files | any memory file below the root, .claude/rules/viber/ and .claude/checks/, whoever changed them: a user's edit there is not told apart",
+        "- decision | a state saved before `close.tested` | what the test run saw is unknown: no tester is sent",
+        "- Nit | viber/skills/full-implementor/scripts/lib/build-close.ts:920 | the comment \"A file of then committed as it stood is no change\" is hard to read",
+        "- review | Critical by kind | DoD 1",
+        "- review | sent | an earlier review found a Critical"
+      ],
+      "started": "2026-12-31T21:35:12.824Z",
+      "ended": "2026-12-31T21:45:26.138Z"
     },
     "6": {
       "state": "todo",
@@ -294,12 +306,12 @@
       "ended": "2026-12-31T21:33:10.229Z"
     },
     "12": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 3,
+      "open": "T12.coder.3",
       "after": [
         4,
         9,
@@ -308,11 +320,21 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T12-1.md",
+      "previous": "fix/T12-1.md",
+      "report": "review/T12-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | a run whose session died with no END | counts as interrupted, as in Full: what its record holds is read and saved before that record is closed",
+        "- decision | `before` after a resume | drops what no longer differs from HEAD, so a coder's change to it is committed; resumed from a commit nothing was sent after, it is what differs from HEAD then (the user's files of the other computer)",
+        "- decision | the mockup once the first stage took it | committed as the phases file is: a later change of it goes with the next commit, and a first stage with no file of its own still commits it",
+        "- decision | deviations of the completed stages | kept in the state beside `changed`: with .temp/ empty the writers and END would lose them",
+        "- decision | a resumed run whose state cannot be read | exit 2 with `simple.sh: cannot read <file>`, until T14 recovers it",
+        "- decision | viber/agents/simple-coder.md in `Files` | not changed: `half-done:` is explained by the part prompts/simple-coder/half-done.md alone, as in Full",
+        "- review | sent | a ## Contracts section",
+        "- review | Critical by kind | Bug 1"
+      ],
+      "started": "2026-12-31T21:35:12.824Z"
     },
     "13": {
       "state": "todo",
@@ -529,6 +551,14 @@
     {
       "review": "T4",
       "text": "- Critical | viber/skills/full-implementor/scripts/lib/build-tasks.ts:404 | DoD.2 | After an ordinary stop of two coders at work, the lower task is handed the other task's own half-done file, and its commit takes it; the task that wrote the file is told nothing. `claimStrays` drops only files of a task still at work (`own(path) || !busy(path)`), so once T2 came back STOPPED, T1's return claims T2's literal `Files` path; `halfDone` now turns every claim into `half` with no check of whose `Files` name it, and `taskPaths` commits `half`. half-done.md also tells T1's coder to \"take out by an edit what does not belong to this task\", which can remove T2's work (D2, R8). Proven with the harness of build-run.test.ts, quoted below | In `halfDone` (or `claimStrays`) leave out a path that the literal `Files` of another uncompleted task name and this task's own `Files` do not, unless a coder of this task itself reported it in `FILES`; make sure that other task has it in its `half`. Add a test with both coders at work, T2 returning STOPPED before T1\n  Setup: T1 `Files: src/a.ts`, T2 `Files: src/b.ts`, parallel 2, the record holds both files; `stop \"\"`, `T2.coder.1 STOPPED`, `T1.coder.1 STOPPED`, `start s2`:\n  DISPATCH: viber:task-coder | id: T1.coder.2 | model: opus | effort: high\n  half-done: src/a.ts, src/b.ts\n  Then `T1.coder.2 DONE`: T2.coder.2 is dispatched with no `half-done:` line, and the commits are:\n  [[\"T1 - task 1\",\"src/a.ts\",\"src/b.ts\"]]\n  With T1 stopped before T2 the lines are right: T1 `half-done: src/a.ts`, T2 `half-done: src/b.ts`."
+    },
+    {
+      "review": "T5",
+      "text": "- Critical | viber/skills/full-implementor/scripts/lib/build-close.ts:911 | DoD.3 | The phases file the run itself created counts as a code change, so a resume of a run killed in its end sends the final tester though no code changed (DoD.3 \"the files of the run count as no such change\", DoD.4). `isCode` relies on `buildOwn`, which knows the file only by `path === phasesRel(ctx)`; `recordPhases` creates it under `ctx.phases ??= phasesFileOf(ctx.specDir)`, a value of that call alone, never saved: at the next `start` of a plan with no `Phases:` line `ctx.phases` is null again and `phases.md`, which lies beside the run directory, is code. | In `isCode` also leave out `rel(ctx, phasesFileOf(ctx.specDir))` when `ctx.phases` is null, and add a case to the \"no tester is sent\" tests: the phases file the end created.\n  Proof, with the `resumed` harness of build-run.test.ts in a scratch copy: tests returned STOPPED, writers NONE, `finalize` DONE with the call killed at the removal of the work directory; then `git.dirty` holds beside the files of docs/specs/run1/P1/ only 'docs/specs/run1/phases.md', and the next `start` dispatches [ 'tests' ]. The same kill with tests PASS, where the end creates no phases file, dispatches [ 'finalize' ]."
+    },
+    {
+      "review": "T12",
+      "text": "- Critical | viber/skills/simple-implementor/scripts/lib/simple-run.ts:1163 | Bug | Resuming a run whose session died with an agent out (no END) takes in the leftovers of another run. `resume` calls `takeCoder(ctx, state.open, \"\")` before `fs.remove(dir)`, and `takeCoder` reads `deviationsFile(ctx)` and `reportFile(ctx, id)` under the `<dir>` of the resuming session. That is not the dead session's directory: it still holds the files of an earlier Simple run of the resuming session, since END leaves `<dir>` in place. The foreign deviations are saved in the committed state, written back to deviations.md, handed to every later coder and the writers, and printed by END as `Settled by the build, off the plan:`. A foreign report under the same id (`stage2.3.md`, `tests.3.md`) is read the same way into `outdated` and `judged`. | Read the report and the deviations only when `<dir>` belongs to the run being resumed (its work.md names `work`); otherwise clear `<dir>` before `takeCoder`. Add a unit test: session s2 holds a deviations.md of another run, then resumes a dead run of s1.\n  Reproduced with the fakes of the tests: s1 awaits stage2.3 and dies; `.temp/viber/s2/simple/deviations.md` holds `OTHER RUN: used Redis instead of Postgres`; `<work>/plan.md s2 start r2` gives:\n  deviations.md: OTHER RUN: used Redis instead of Postgres\n  state: [ 'OTHER RUN: used Redis instead of Postgres' ]\n  Without that leftover file: deviations.md null, state undefined. A separate one-stage run taken to END still has its deviations.md in `<dir>` afterwards."
     }
   ]
 }

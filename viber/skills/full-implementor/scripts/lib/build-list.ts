@@ -24,6 +24,10 @@ export function listOf(ctx: Ctx): string[] {
   // A step within another shows as that one.
   const step = CLOSE_STEPS[close.step].within ?? close.step;
   const at = step === "end" ? CLOSE.length : CLOSE.findIndex((entry) => entry.step === step);
+  // The final test run repeated on a resume: the steps before the interrupted one, and the writers that had returned, stay completed.
+  const back = step === "tests" ? close.resume : undefined;
+  const from = CLOSE.findIndex((entry) => entry.step === back?.step);
+  const over = (entry: ListEntry & { step: Step }, index: number): boolean => index > at && (index < from || (entry.step === back?.step && entry.id !== undefined && !back.names.some((name) => `${name}.` === entry.id)));
   CLOSE.forEach((entry, index) => {
     if (entry.on?.(ctx) === false) return;
     // A partial run closes on its summary alone: no step before it runs.
@@ -33,7 +37,7 @@ export function listOf(ctx: Ctx): string[] {
     const done = now && entry.id !== undefined && !close.open.some((id) => id.startsWith(entry.id ?? ""));
     // The check-writer starts beside the other writers: in progress from its dispatch until its work is judged.
     const early = entry.step === "checks" && step === "writers" && (close.open.some((id) => id.startsWith("checks.")) || close.checks?.back !== undefined);
-    out.push(`${early ? "in_progress" : !runs || (index > at && !now) ? "pending" : now && !done ? "in_progress" : "completed"} | ${entry.subject}`);
+    out.push(`${early ? "in_progress" : !runs || (index > at && !now && !over(entry, index)) ? "pending" : now && !done ? "in_progress" : "completed"} | ${entry.subject}`);
   });
   return out;
 }

@@ -7,15 +7,15 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T1 - Interrupt a Full run on a stop that names no step: done 6b65fd5
 - T2 - Interrupt a Full run once its independent tasks are built: done 760426f
 - T3 - Send a lost agent of a Full run again without an attempt: done f57102d
-- T4 - Resume the uncompleted tasks of a Full run: done
-- T5 - Resume a Full run at its interrupted final step: todo
+- T4 - Resume the uncompleted tasks of a Full run: done 42f6484
+- T5 - Resume a Full run at its interrupted final step: done
 - T6 - Finish an interrupted repair of a Full run: todo
 - T7 - Recover a Full run from its commits on the branch: todo
 - T8 - Abandon an interrupted Full run: todo
 - T9 - Keep the state of a Simple run in its work directory: done 35e16a3
 - T10 - Interrupt a Simple run on a stop or an uncompleted stage: done cd1c94c
 - T11 - Send a lost agent of a Simple run again without an attempt: done 7c7ddee
-- T12 - Resume the stages of a Simple run from its work directory: todo
+- T12 - Resume the stages of a Simple run from its work directory: coder
 - T13 - Resume a Simple run at its interrupted final step: todo
 - T14 - Recover a Simple run from its commits on the branch: todo
 - T15 - Abandon an interrupted Simple run: todo
@@ -65,6 +65,18 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - review | Critical by kind | DoD 1
 - review | sent | an earlier review found a Critical
 
+### T5
+
+- decision | an interrupted agent's result that comes in after the stop | it counts as not returned, its agent is sent again
+- decision | the interrupted step when a coder of the final review or of the final test run was at work | that coder is sent again with its findings; the reviews and, with no change, the tester are not repeated
+- decision | whether a half-done repair of the final test run is a change of the code | yes, it is an uncommitted edit after the run: the tester goes first, and a half-done repair that passes is committed
+- decision | whether a commit of an extension after the test run is a change of the code | yes, unless it holds only files of the run, memory, rules or checks: the tester runs once more
+- decision | the writers' own files | any memory file below the root, .claude/rules/viber/ and .claude/checks/, whoever changed them: a user's edit there is not told apart
+- decision | a state saved before `close.tested` | what the test run saw is unknown: no tester is sent
+- Nit | viber/skills/full-implementor/scripts/lib/build-close.ts:920 | the comment "A file of then committed as it stood is no change" is hard to read
+- review | Critical by kind | DoD 1
+- review | sent | an earlier review found a Critical
+
 ### T9
 
 - decision | which files of the run move to `work/` | only `state.json` and `plan.md`, as the Contracts table says; changed.md, stages/, report/, kept/ and the rest stay in `.temp/viber/<session>/simple/` (`<dir>`), and `<dir>/work.md` names the work directory to later calls and to the check hook
@@ -94,6 +106,17 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | a `LOST` commit | no loss: the word of a commit is not read, HEAD tells whether it was made
 - decision | the count of losses over an interruption | dropped when the run is interrupted, so a resumed run counts anew
 - review | sent | nobody saw the test of DoD.1 fail
+
+### T12
+
+- decision | a run whose session died with no END | counts as interrupted, as in Full: what its record holds is read and saved before that record is closed
+- decision | `before` after a resume | drops what no longer differs from HEAD, so a coder's change to it is committed; resumed from a commit nothing was sent after, it is what differs from HEAD then (the user's files of the other computer)
+- decision | the mockup once the first stage took it | committed as the phases file is: a later change of it goes with the next commit, and a first stage with no file of its own still commits it
+- decision | deviations of the completed stages | kept in the state beside `changed`: with .temp/ empty the writers and END would lose them
+- decision | a resumed run whose state cannot be read | exit 2 with `simple.sh: cannot read <file>`, until T14 recovers it
+- decision | viber/agents/simple-coder.md in `Files` | not changed: `half-done:` is explained by the part prompts/simple-coder/half-done.md alone, as in Full
+- review | sent | a ## Contracts section
+- review | Critical by kind | Bug 1
 
 ### Close
 
