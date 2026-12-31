@@ -7,13 +7,13 @@
  */
 
 import type { Outdated } from "../../../../scripts/lib/checks.ts";
-import type { Finding } from "../../../../scripts/lib/findings-register.ts";
+import type { Finding } from "../../../../scripts/lib/review-findings.ts";
 import type { Tidy } from "../../../../scripts/lib/spec-years.ts";
 import type { Block } from "../../../../scripts/lib/build-call.ts";
 import type { Fs, Git, Runner } from "../../../full-implementor/scripts/lib/ports.ts";
 import type { Stage } from "./simple-stages.ts";
 
-/** The step in flight; `writers` the memory and rules writers and, once the rules writer returned, the check-writer on the checks reported as outdated and the findings of the review, `checks` that check-writer after the last of them, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
+/** The step in flight; `writers` the memory and rules writers and, once the rules writer returned, the check-writer on the checks reported as outdated, `checks` that check-writer after the last of them, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the writers' and extensions' files and the outcome, `end` once END was printed. */
 type Step = (typeof STEPS)[number];
 const STEPS = ["stage", "tests", "review", "fix", "writers", "checks", "extensions", "finalize", "commit", "end"] as const;
 
@@ -29,9 +29,7 @@ interface ChecksStep {
   files: string[];
   /** The entries of the session record when it was first sent: a later one can be its own. 0 after a resume, whose record begins anew. */
   record: number;
-  /** The checks that were there, changed by the writer with no ruling to do so and put back, repo-relative, their rule files left out: over the red round too, none counts as catching a class that recurs. */
-  reverted?: string[];
-  /** The files of its proven work, both of a pair or neither, and the register once the script changed it, none of `before`: the commit after the finalizer takes those that differ from HEAD. */
+  /** The files of its proven work, both of a pair or neither, none of `before`: the commit after the finalizer takes those that differ from HEAD. */
   accepted?: string[];
   /** The files put back after the second red run, both of each pair it changed. */
   undone?: string[];
@@ -152,7 +150,7 @@ export interface State {
   judged?: string[];
   /** The checks a coder reported as outdated, each once. Absent: none, or a state saved by an earlier version. */
   outdated?: Outdated[];
-  /** The findings of the review other than `nit`, each once, for the register of recurring problems. Absent: none, or a state saved by an earlier version. */
+  /** The findings of the review other than `nit`, each once. Absent: none, or a state saved by an earlier version. */
   findings?: Finding[];
   /** Absent: the check-writer was not sent, or a state saved by an earlier version. */
   checks?: ChecksStep;

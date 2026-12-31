@@ -157,7 +157,7 @@
  *                      optional `interrupted` (see `interrupted` below), the
  *                      optional `issued` (see `recovered` below), the
  *                      optional `outdated` (see `outdated` below) and the
- *                      optional `findings` (see `register` below).
+ *                      optional `findings` (see `kept findings` below).
  *            <work>/tasks/T<n>.md  : the cut of a task: its block without
  *                      `Model:`, `Blocked-by:` and `Consumes:`, each DoD clause as
  *                      `- DoD.<k>:`, the `R` items its `Covers`
@@ -185,11 +185,8 @@
  *            <work>/changes.md, facts.md : the inputs of the close agents;
  *                      memory-changes.md, rules-changes.md, qa-changes.md : the
  *                      change list of each writer of the trio.
- *            <work>/checks-brief.md, checks-changes.md, checks-findings.md :
- *                      the inputs of the check-writer, checks.md its note (see
- *                      `settle` and `register`).
- *            <root>/.claude/checks/findings.md : the register of recurring
- *                      problems (see `register`).
+ *            <work>/checks-brief.md, checks-changes.md : the inputs of the
+ *                      check-writer, checks.md its note (see `settle`).
  *            docs/adr/<name>       : on `start`, each file an `ADR:` line of
  *                      the plan names (repo-relative or absolute) is moved
  *                      here under its own name, a record of that name
@@ -334,7 +331,7 @@
  *            test run`, `Update project memory`, `Update project rules` (not
  *            with `build.rules: false`), `Write QA scenarios` (only with
  *            `build.qa: true`), `Settle outdated checks` (only with a report
- *            or a finding of a review, the runner installed and `build.checks` on), `Run extensions` (only with a
+ *            of an outdated check, the runner installed and `build.checks` on), `Run extensions` (only with a
  *            `build.extensions` step), `Finalize`. The three writers' entries
  *            turn `in_progress` together, each `completed` on the last return
  *            of its own writer; `Settle outdated checks` turns `in_progress` as
@@ -544,8 +541,8 @@
  *                       other writer at work. On each return
  *                       but `STOPPED`, whatever the word, the script puts back
  *                       the runner and both files of each check of its files not
- *                       ruled corrected or removed nor written for a problem that
- *                       recurs (see `recur`), then runs the checks itself and
+ *                       ruled corrected or removed, one it added included: a
+ *                       build adds none. Then it runs the checks itself and
  *                       verifies the pair of each check left to it: the rule file
  *                       exists, or is gone with its check, its `paths:` equal the
  *                       check's `files`, its text is one line of at most 150
@@ -574,54 +571,17 @@
  *                       `close.checks`. A run resumed before the
  *                       writer returned sends it again, on the same copy when it is still there;
  *                       a kept return is judged against that copy, without it the writer is sent again;
+ *                       with no report left to rule on (an earlier version sent it for
+ *                       findings) what it wrote goes back to that copy and none is sent;
  *                       and one that died in the commit makes that commit alone.
- *              register : the Critical findings of every task review and of the
+ *              kept findings : the Critical findings of every task review and of the
  *                       final review, and the `important` and `pre_existing`
  *                       findings of `code-review` as `- <severity> | <file> | <problem>`, are kept in
  *                       the optional `findings` of state.json (`{ review, text }`,
  *                       `review` being `T<n>`, or `final` for both reviews of the
  *                       final step, read with `?? []`), one a later round of the same
  *                       review repeats once; a resumed `start` leaves them in
- *                       place. With one, the runner installed and `build.checks`
- *                       not `false`, the step `checks` sends the check-writer also
- *                       with no report, its brief with the lines `findings:
- *                       <work>/checks-findings.md`, `register:
- *                       <root>/.claude/checks/findings.md` and `build: <name>`
- *                       before `note:`. It
- *                       notes one line `class: <class> | <file>` per class of
- *                       problem a check could catch; a finding of no class
- *                       gets no line. On its last return but `STOPPED`, red or
- *                       not, the script (scripts/lib/findings-register.ts) adds
- *                       to the register, which it alone writes, one line `- <class>
- *                       | <file> | <YYYY-MM-DD> | <name>` for each class it lacks,
- *                       the day that of the last `start`; past 50 lines the oldest
- *                       drops out. The register rides in the commit
- *                       `chore(viber): project checks`, not when it is of
- *                       `before`. With no report and no check of `recur` every
- *                       file the writer changed is put back and no run of the
- *                       checks sends it again.
- *              recur  : a class the register holds a line of from another build
- *                       (another <name>) recurs; several findings of it in one
- *                       build count once, and one whose line dropped out is new.
- *                       The check-writer compares the findings with the lines
- *                       and notes, besides `class:`, one line a class that
- *                       recurs: `recurring: <class> | written | <id> | known:
- *                       <n>`, `recurring: <class> | covered | <id>` (a check
- *                       that was there catches it as it is; one the writer
- *                       changed for it is put back and does not count) or
- *                       `recurring: <class> | refused | <reason>`. A line of
- *                       a class that does not
- *                       recur or naming no check of the tree counts as none. Of
- *                       the new checks the first 2 stay, each further one is
- *                       taken back. They are proven, sent back once, undone and
- *                       committed as in `settle`. Once the checks are proven,
- *                       every line of a class written or covered leaves the
- *                       register; refused, taken back or undone, it stays.
- *                       `### Close` notes `- checks | written for a recurring
- *                       problem | <id> | <class> | old violations: <n>`,
- *                       `- checks | a recurring problem is already caught | <id>
- *                       | <class>` and `- checks | no check for a recurring
- *                       problem | <class> | <reason>`.
+ *                       place.
  *              proof  : on a coder's `DONE` the script decides whether the task
  *                       is reviewed; `TDD: none (no-runtime)` never is and gets
  *                       no line. A task its tests prove is committed with no
@@ -844,7 +804,7 @@
  *                       coder returned <word>`; on `DONE` a finding whose
  *                       place a `DISPUTE | <place> | <proof>` line of
  *                       notes/final-fix.md names stands under `not fixed,
- *                       disputed by the coder` and leaves the register (with
+ *                       disputed by the coder` and leaves the kept findings (with
  *                       fewer such lines than findings of that place, all of
  *                       them count as fixed), one
  *                       whose place an `UNFIXED | <place> | <reason>` line

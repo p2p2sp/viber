@@ -302,7 +302,7 @@
  *                      change's phases file, repo-relative, see phase), the
  *                      optional `understanding` (see phase) and `mockup` (see mockup), the
  *                      optional `outdated` (see outdated), the optional
- *                      `findings` (see register), the optional
+ *                      `findings` (see kept findings), the optional
  *                      `checks` and the `ruling` of an `outdated` entry (see
  *                      settle), the optional `tidy` (see years).
  *            <root>/<change>/prototype.html : the mockup of the change (see
@@ -344,8 +344,6 @@
  *                      Never a file of `before`. A coder's changes to checks
  *                      are restored to HEAD (see checks), the check-writer's
  *                      to the copy made before it (see settle).
- *            <root>/.claude/checks/findings.md : the register of recurring
- *                      problems (see register).
  *            <root>/<change>/phases.md : the phases file (see phase),
  *                      written on `start` from the plan's `## Phases`
  *                      section or with the phase of gaps; on the
@@ -377,22 +375,20 @@
  *                      <reason>` (the lines of the Full flow's outcome), the
  *                      findings of the review (see findings), and
  *                      the restored checks (see checks), the outdated
- *                      ones (see outdated), the rulings on them (see
- *                      settle) and the checks of problems that recur (see
- *                      recur).
+ *                      ones (see outdated) and the rulings on them (see
+ *                      settle).
  *                      The finalizer inserts
  *                      `## Summary`.
  *            <dir>/outcome-changes.md : the writers' change list, written
  *                      for the finalizer on entering the finalize step.
- *            <dir>/checks-brief.md, <dir>/checks-changes.md,
- *                      <dir>/checks-findings.md : the inputs of the
+ *            <dir>/checks-brief.md, <dir>/checks-changes.md : the inputs of the
  *                      check-writer, <store>/checks-before/ and
  *                      <store>/checks-before-rules/ the copies of
  *                      .claude/checks/ and of the rule files of checks made
  *                      before it, <dir>/checks-red.log the
  *                      output of its red run with the mismatches of its
  *                      pairs, <dir>/checks.md, not written by the
- *                      script, its note (see settle, register, recur); the
+ *                      script, its note (see settle); the
  *                      note and the log are copied to <store> on a return
  *                      judged later or red, for a resume.
  *            <dir>/ext-changes.md : the extensions' change list, rewritten
@@ -444,7 +440,7 @@
  *                      <severity> is important, pre_existing or nit, further
  *                      lines of a finding are indented under it. Read by the
  *                      coder of the fix, and by the script on the review's
- *                      return (see register) through
+ *                      return (see kept findings) through
  *                      `reviewFindings` of lib/simple-review.ts: a line off the
  *                      format is no finding, a missing file holds none. The
  *                      numbers in END come from the review's return, not from
@@ -472,9 +468,9 @@
  *            review`, `in_progress` through the fix of its findings too;
  *            `Update project memory`; `Update project rules`, unless
  *            `build.rules` of .claude/viber.yml is `false`; `Settle outdated
- *            checks`, only with a report or a finding other than `nit`, the
+ *            checks`, only with a report of an outdated check, the
  *            runner installed and `build.checks` on, first printed by the call
- *            that read the first of them, `in_progress` from the dispatch of the
+ *            that read the first one, `in_progress` from the dispatch of the
  *            check-writer until its work is judged; `Run extensions`,
  *            only with a `build.extensions` step, `in_progress` while an
  *            extension is awaited; `Finalize`,
@@ -846,7 +842,7 @@
  *                       fix that returned DONE), `not fixed, disputed by the
  *                       coder` (by a line `DISPUTE | <place> | <proof>`, one
  *                       for each finding of that place, else they count as fixed; the
- *                       finding leaves the register), `not fixed, stopped by the
+ *                       finding leaves the kept findings), `not fixed, stopped by the
  *                       user`, `not fixed, the coder returned <word>` or `not
  *                       fixed, the review returned no numbers`; each such line as
  *                       `- unfixed | <place> | <reason>` or `- dispute | <place>
@@ -938,16 +934,15 @@
  *              settle : once the rules writer returned for the last time (it
  *                       shares .claude/rules/viber/), together with the memory
  *                       writer when none is sent:
- *                       with a report of a check that exists or a finding of the
- *                       review (see register),
+ *                       with a report of a check that exists,
  *                       .claude/checks/run.test.mts installed and
  *                       `build.checks` not `false`, the script copies
  *                       .claude/checks/ and the rule file of each check,
  *                       .claude/rules/viber/check-<id>.md, and sends one `viber:check-writer`, never while
  *                       a stage, the final test run or the fix runs. Its brief
  *                       holds the lines `root:`, `runner:`, `spec: <plan>`,
- *                       `changes:`, one `outdated: <id> | <reason>` a report,
- *                       with a finding those of register, and `note:`. It writes to `note:` one line a report: `ruled:
+ *                       `changes:`, one `outdated: <id> | <reason>` a report
+ *                       and `note:`. It writes to `note:` one line a report: `ruled:
  *                       <id> | corrected | known: <n> | <reason>`, `ruled: <id> |
  *                       removed | <reason>` or `ruled: <id> | kept | <reason>`; one
  *                       the tree contradicts counts as none. Its files are those
@@ -961,9 +956,8 @@
  *                       writer at work. On each return but
  *                       `STOPPED`, whatever the word, the script puts back the
  *                       runner and both files of each check of its files not
- *                       ruled corrected
- *                       or removed nor written for a problem that recurs (see
- *                       recur), then runs the checks itself and verifies the
+ *                       ruled corrected or removed, one it added included: a
+ *                       build adds none. Then it runs the checks itself and verifies the
  *                       pair of each check left to it: the rule file exists, or
  *                       is gone with its check, its `paths:` equal the check's
  *                       `files`, its text is one line of at most 150 bytes. The
@@ -989,45 +983,10 @@
  *                       `STOPPED` puts its files back and, as for the other
  *                       writers, is a problem: `- checks | stopped by the user`
  *                       under END and `## Notes`.
- *              register : on the review's return, its word neither `LOST` nor `STOPPED`, the
- *                       findings of its file other than `nit` are kept in the
- *                       optional `findings` of state.json (`{ review, text }`,
- *                       `review` being `review`), each once. With one, the
- *                       runner installed and `build.checks` not `false`, the
- *                       check-writer is sent also with no report, its brief with
- *                       the lines `findings: <dir>/checks-findings.md`,
- *                       `register: <root>/.claude/checks/findings.md` and
- *                       `build: <change name>-<P dir>` before `note:`. It notes
- *                       one line `class: <class> | <file>` per class of problem
- *                       a check could catch; a finding of no class gets no line.
- *                       On its last return but `STOPPED`, red or not, the script
- *                       (scripts/lib/findings-register.ts) adds to the register,
- *                       which it alone writes, one line `- <class> | <file> |
- *                       <YYYY-MM-DD> | <build>` for each class it lacks, the day
- *                       that of `start`; past 50 lines the oldest drops out. The
- *                       register rides in the commit after the finalizer, not
- *                       when it is of `before`. With no report and no check of
- *                       recur every file the writer changed is put back and no
- *                       run of the checks sends it again.
- *              recur  : a class the register holds a line of from another build
- *                       recurs; several findings of it in one build count once.
- *                       The check-writer notes, besides `class:`, one line a
- *                       class that recurs: `recurring: <class> | written | <id> |
- *                       known: <n>`, `recurring: <class> | covered | <id>` (a
- *                       check that was there catches it as it is; one the writer
- *                       changed for it is put back and does not count) or
- *                       `recurring: <class> | refused | <reason>`. A line of a
- *                       class that does not recur or naming no check of the tree
- *                       counts as none. Of the new checks the first 2 stay, each
- *                       further one is taken back. They are proven, sent back
- *                       once, undone and committed as in settle. Once the checks
- *                       are proven, every line of a class written or covered
- *                       leaves the register; refused, taken back or undone, it
- *                       stays. The outcome notes `- checks | written for a
- *                       recurring problem | <id> | <class> | old violations:
- *                       <n>`, `- checks | a recurring problem is already caught |
- *                       <id> | <class>` and `- checks | no check for a recurring
- *                       problem | <class> | <reason>`. None of these is a problem.
+ *              kept findings : on the review's return, its word neither `LOST` nor
+ *                       `STOPPED`, the findings of its file other than `nit` are
+ *                       kept in the optional `findings` of state.json
+ *                       (`{ review, text }`, `review` being `review`), each once.
  *              review : `FOUND` with two numbers records them; any other
  *                       word but `LOST` and `STOPPED` (see stopped) or a value
  *                       that is not two numbers is a review that gave no
@@ -1100,8 +1059,8 @@
  *                       once when it holds no path. After the finalizer: the
  *                       files a writer changed since entering the writers
  *                       step and may write, none of `before`, an agent of the
- *                       run wrote (see protect), then the check-writer's and the
- *                       register (see settle, register), then the paths
+ *                       run wrote (see protect), then the
+ *                       check-writer's (see settle), then the paths
  *                       the extensions reported that differ from HEAD, then
  *                       the outcome, the mockup and the
  *                       understanding, each when it differs from HEAD, then the phases

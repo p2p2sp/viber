@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { isCheckPath } from "../../../../scripts/lib/check-judgement.ts";
 import { CHECKS_DIR, isGuarded, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, undoneSentence } from "../../../../scripts/lib/checks.ts";
-import { withFindings } from "../../../../scripts/lib/findings-register.ts";
+import { withFindings } from "../../../../scripts/lib/review-findings.ts";
 import { blocksOf, headingsOf, MOCKUP, mockupFileOf, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { aside, givePrompts, printed, refuse, said, type Result } from "../../../../scripts/lib/build-call.ts";
 import { interruptedLines } from "../../../../scripts/lib/run-interruption.ts";
@@ -651,7 +651,7 @@ function writers(ctx: Ctx): void {
   state.mark = markNow(ctx);
   if (state.listed.length > 0) sendWriter(ctx, MEMORY);
   if (rulesOn(ctx.fs.readText(configPath(ctx.root))) && matchingRules(ctx, state.listed.join("\n")).length > 0) sendWriter(ctx, RULES);
-  if (!isAwaited(ctx, "rules.")) startChecks(ctx, buildName(ctx), () => changeList(ctx));
+  if (!isAwaited(ctx, "rules.")) startChecks(ctx, () => changeList(ctx));
   writersOver(ctx);
 }
 
@@ -668,7 +668,7 @@ function resumeWriters(ctx: Ctx, names: string[]): void {
   for (const writer of [MEMORY, RULES]) if (names.includes(writer.name)) resendWriter(ctx, writer);
   const unjudged = state.checks?.back !== undefined && !hasChecksCopy(ctx);
   if (unjudged) delete state.checks?.back;
-  if (unjudged || names.includes("checks")) startChecks(ctx, buildName(ctx), () => changeList(ctx));
+  if (unjudged || names.includes("checks")) startChecks(ctx, () => changeList(ctx));
   writersOver(ctx);
 }
 
@@ -688,7 +688,7 @@ function writersEvent(ctx: Ctx, id: string, word: string, value: string): void {
     keepChecksReturn(ctx);
   } else {
     writerEvent(ctx, id, word, value);
-    if (id.startsWith("rules.") && !isAwaited(ctx, "rules.")) startChecks(ctx, buildName(ctx), () => changeList(ctx));
+    if (id.startsWith("rules.") && !isAwaited(ctx, "rules.")) startChecks(ctx, () => changeList(ctx));
   }
   writersOver(ctx);
 }
@@ -763,7 +763,7 @@ function readWriter(ctx: Ctx, writer: Writer, word: string, value: string): void
   else note(`- ${name} | the writer returned ${word}`);
 }
 
-/** The run as the register names it: `<change>-<P dir>`, as a Full build. */
+/** The name of the run: `<change>-<P dir>`, as a Full build. */
 const buildName = (ctx: Ctx): string => phaseDirOfRun(ctx).split("/").slice(-2).join("-");
 
 /** The place after the memory and rules writers: the check-writer's return is judged, one still at work awaited alone, one not sent yet sent; without one, the extensions. */
@@ -777,12 +777,15 @@ function checks(ctx: Ctx): void {
     delete state.checks.back;
     return checksEvent(ctx, back.word, back.files);
   }
-  if (state.open === "" && !startChecks(ctx, buildName(ctx), () => changeList(ctx))) extensions(ctx);
+  if (state.open !== "" || startChecks(ctx, () => changeList(ctx))) return;
+  // Broken off with nothing left to rule on, as an earlier version sent it for findings: what it wrote goes back.
+  if (state.checks !== undefined && hasChecksCopy(ctx)) checksBack(ctx, "DONE", "", []);
+  extensions(ctx);
 }
 
 /** The return of the check-writer, judged by simple-checks.ts: awaited once more after a red run, else the extensions follow. */
 function checksEvent(ctx: Ctx, word: string, value: string): void {
-  const files = checksBack(ctx, buildName(ctx), word, value);
+  const files = checksBack(ctx, word, value);
   if (files === null) return;
   // The run's paths from here on, one removed through Bash too: END names one left uncommitted.
   if (files.length > 0) addChanged(ctx, files.join(","));
@@ -865,7 +868,7 @@ function tidy(ctx: Ctx, written: string[], dirty: string[]): string[] {
   return [...new Set([...written, ...state.tidy.files].filter((path) => !path.startsWith(`${top}/`))), top];
 }
 
-/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work and the register, of the outcome with the mockup and intent.md, of the changes moved to the directory of their year, and of the removal of the work directory. No such file: the end. */
+/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work, of the outcome with the mockup and intent.md, of the changes moved to the directory of their year, and of the removal of the work directory. No such file: the end. */
 function commitWriters(ctx: Ctx): void {
   const dirty = treeDirty(ctx);
   const outcome = outcomeFiles(ctx, dirty);
@@ -991,7 +994,7 @@ function leaveFindings(ctx: Ctx, result: string): void {
   state.unfixed = [...found, ...(lost > 0 ? [`- important | - | findings the review counted and its file does not hold readable: ${lost}`] : [])];
 }
 
-/** The fix returned `DONE`: its report names the findings it left standing, for the supplementary phase, and those it proved wrong, no problem for the register either. It ran the tests again: a final test run that did not finish counts no more. */
+/** The fix returned `DONE`: its report names the findings it left standing, for the supplementary phase, and those it proved wrong, which are not kept. It ran the tests again: a final test run that did not finish counts no more. */
 function closeFix(ctx: Ctx, report: string | null): void {
   const { state } = ctx;
   const { fixed, unfixed, disputed, notes } = fixResults(importantOf(ctx), report);

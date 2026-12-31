@@ -9,7 +9,7 @@ import type { Task } from "../../../full-planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { inTemp, leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { outdatedNotes, RUNNER, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
-import { withFindings, type Finding } from "../../../../scripts/lib/findings-register.ts";
+import { withFindings, type Finding } from "../../../../scripts/lib/review-findings.ts";
 import { blocksOf, BUILT, headingsOf, mockupFileOf, PHASE_HEADING_RE, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import type { Block } from "../../../../scripts/lib/build-call.ts";
 import type { Problem } from "../../../../scripts/lib/unresolved-phase.ts";
@@ -149,8 +149,6 @@ export interface ChecksStep {
   back?: { word: string; files: string };
   /** The files its returns named, repo-relative. */
   files: string[];
-  /** The checks that were there, changed by the writer with no ruling to do so and put back, repo-relative: over the red round too, none counts as catching a class that recurs. */
-  reverted?: string[];
   /** The files of its proven work, to commit: a call killed in that commit makes it on the resume. */
   accepted?: string[];
   /** The files put back after the second red run. */
@@ -166,7 +164,7 @@ export interface State {
   close: Close;
   /** The checks a coder reported as outdated, each once. Beside the tasks and the close, which a resumed `start` begins anew. Absent: none, or a state saved before it. */
   outdated?: Outdated[];
-  /** The Critical findings of the task reviews and the final review and the `important` and `pre_existing` ones of code-review, for the register of recurring problems. Kept over a resumed `start` as `outdated` is, which removes the reports. Absent: none, or a state saved before it. */
+  /** The Critical findings of the task reviews and the final review and the `important` and `pre_existing` ones of code-review. Kept over a resumed `start` as `outdated` is, which removes the reports. Absent: none, or a state saved before it. */
   findings?: Finding[];
   /** The Minor findings of the task reviews no coder was sent, until the final fix coder returns. Kept over a resumed `start` as `outdated` is. Absent: none, or a state saved before it. */
   minor?: string[];
@@ -485,13 +483,13 @@ export function keepOutdated(ctx: Ctx, file: string): void {
   if (reported.length > 0) ctx.state.outdated = reported;
 }
 
-/** Keeps the findings of one round of a review (`T<n>`, or `final` for both reviews of the final step) for the register. */
+/** Keeps the findings of one round of a review (`T<n>`, or `final` for both reviews of the final step). */
 export function keepFindings(ctx: Ctx, review: string, texts: string[]): void {
   if (texts.length > 0) ctx.state.findings = withFindings(ctx.state.findings ?? [], review, texts);
 }
 
-/** True when the check-writer has work at the end of this run: a report of an outdated check or a finding of a review, the runner installed and `build.checks` on. */
-export const settlesChecks = (ctx: Ctx): boolean => (ctx.state.outdated ?? []).length + (ctx.state.findings ?? []).length > 0 && ctx.fs.exists(`${ctx.root}/${RUNNER}`) && checksOn(ctx.fs.readText(configPath(ctx.root)));
+/** True when the check-writer has work at the end of this run: a report of an outdated check, the runner installed and `build.checks` on. */
+export const settlesChecks = (ctx: Ctx): boolean => (ctx.state.outdated ?? []).length > 0 && ctx.fs.exists(`${ctx.root}/${RUNNER}`) && checksOn(ctx.fs.readText(configPath(ctx.root)));
 
 /** The outcome's `- tests | ...` lines of the lists a final test run leaves: `notStarted` entries `<command> | <reason>`, `judged` entries `<test> | <kind> | <reason>`. */
 export const testLines = (lists: { notStarted?: string[]; judged?: string[] }): string[] => [

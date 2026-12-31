@@ -2,7 +2,7 @@
 
 ## Reviews
 
-- A `Minor` alone waits for the `final-fix` coder, never in the register: a round of fix, review and tests for one comment line costs more than it proves.
+- A `Minor` alone waits for the `final-fix` coder: a round of fix, review and tests for one comment line costs more than it proves.
 - `spec:` stays a label beside `plan:` because extensions in users' repositories read it.
 - An `after` test always means a review: a review of tasks with such tests found wrong behaviour their tests had missed. No reviewer orders a red run for a test that stands: it costs a round and changes nothing.
 - No reviewer checks the states-a-type-cannot-hold rule: another design no more correct is never a finding.

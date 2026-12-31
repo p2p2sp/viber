@@ -1,6 +1,6 @@
 ---
 paths:
-  - "viber/scripts/lib/{checks,findings-register}.ts"
+  - "viber/scripts/lib/checks.ts"
   - "viber/skills/{full-implementor,simple-implementor,rules}/scripts/lib/*.ts"
 ---
 

@@ -20,7 +20,7 @@ afterEach(() => removeDir(dir));
 const readCheck = (name: string): string => fs.readFileSync(`${dir}/.claude/checks/${name}`, "utf-8");
 
 test("only the files of the defs directory are checks, and without it there is none", () => {
-  writeFiles(dir, { ".claude/checks/run.test.mts": "", ".claude/checks/findings.md": "" });
+  writeFiles(dir, { ".claude/checks/run.test.mts": "", ".claude/checks/notes.md": "" });
   assert.deepEqual(checkIds(dir), []);
 
   writeFiles(dir, { ".claude/checks/defs/b.mts": "", ".claude/checks/defs/a.mts": "", ".claude/checks/defs/data.json": "" });

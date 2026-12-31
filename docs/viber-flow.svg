@@ -476,7 +476,7 @@
   <rect x="916" y="2318" width="58" height="16" rx="8" class="badge-opt"/>
   <text x="945" y="2330" class="badge-o" text-anchor="middle">optional</text>
   <text x="604" y="2338" class="mono-t">check-writer</text>
-  <text x="604" y="2360" class="desc">Settles outdated checks, writes one for a recurring problem.</text>
+  <text x="604" y="2360" class="desc">Corrects, removes or keeps the checks reported as outdated.</text>
   <text x="604" y="2383" class="desc-s">only with the runner installed · <tspan class="sw">build.checks</tspan> false: skipped</text>
   <path d="M300 2268 L300 2448" class="link l-n" marker-end="url(#ar-n)"/>
   <path d="M300 2268 L300 2448" class="flow l-n"/>

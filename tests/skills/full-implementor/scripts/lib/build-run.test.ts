@@ -1142,7 +1142,7 @@ describe("a run resumed in a final step", () => {
   for (const [name, change] of [
     ["nothing", () => {}],
     ["a memory file, a rule and a check", ({ write }) => {
-      for (const path of ["src/CLAUDE.md", ".claude/rules/viber/a.md", ".claude/checks/findings.md"]) write(path, "x");
+      for (const path of ["src/CLAUDE.md", ".claude/rules/viber/a.md", ".claude/checks/defs/no-foo.mts"]) write(path, "x");
     }],
     ["the qa.md of the run", ({ write }) => write("docs/specs/run1/P1/qa.md", "x")],
     ["the phases file the end creates for a plan that names none", ({ write }) => write("docs/specs/run1/phases.md", "x")],

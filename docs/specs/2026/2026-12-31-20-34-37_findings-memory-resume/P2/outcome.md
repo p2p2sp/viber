@@ -4,7 +4,7 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 
 ## Tasks
 
-- T1 - Builds create no new checks and keep no findings registry: todo
+- T1 - Builds create no new checks and keep no findings registry: done
 - T2 - Full builds no longer save memory and rules: todo
 - T3 - Simple builds no longer save memory and rules: todo
 - T4 - Let /viber:rules create checks whatever build.checks says: todo
@@ -20,3 +20,10 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T14 - Prove the setup migration on a real project: todo
 - T15 - Prove the log of a Full build in a real repository: todo
 - T16 - Prove the log of a Simple build in a real repository: todo
+
+## Notes
+
+### T1
+
+- decision | a check-writer of an earlier version broken off by an interruption, with no report left to rule on | the step `checks` judges it as a return with no report: what it wrote goes back to the copy, none is sent
+- review | sent | a ## Contracts section

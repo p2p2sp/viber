@@ -164,20 +164,18 @@ function checkWriter(labels: Labels, port: PromptsPort): string[] {
   const mine = (...names: string[]): string[] => own("check-writer", ...names);
   const brief = port.readText(labels.get("brief") ?? "") ?? "";
   const holds = (label: string): boolean => new RegExp(`^${label}:`, "m").test(brief);
-  const [request, candidates, unpaired, outdated, findings] = [labels.has("request"), holds("candidate"), holds("no rule file"), holds("outdated"), holds("findings")];
+  const [request, candidates, unpaired, outdated] = [labels.has("request"), holds("candidate"), holds("no rule file"), holds("outdated")];
   return [
     ...when(request, ...mine("request")),
     ...when(candidates, ...mine("candidates")),
     ...when(unpaired, ...mine("unpaired")),
     ...when(outdated, ...mine("outdated")),
-    ...when(findings, ...mine("findings")),
     ...when(request || candidates, ...mine("notes")),
-    ...when(outdated || findings, ...mine("files")),
+    ...when(outdated, ...mine("files")),
     ...when(labels.has("red"), ...mine("red")),
     ...when(labels.has("red") && candidates, ...mine("red-candidates")),
     ...when(labels.has("red") && unpaired, ...mine("red-unpaired")),
     ...when(labels.has("red") && outdated, ...mine("red-outdated")),
-    ...when(labels.has("red") && findings, ...mine("red-findings")),
   ];
 }
 

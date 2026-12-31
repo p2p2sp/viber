@@ -1,1 +1,0 @@
-A check for a class that does not recur, a third new check and a change of a check no report names were undone before that run: never write them again. A recurring class whose check you cannot make green: delete it and note the class `refused`.

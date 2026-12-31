@@ -2,8 +2,7 @@
  * build-close.ts - the close of a run, entered once every task is done (a run
  * with one that is not is interrupted instead): the final review, the tests, the project memory, the project
  * rules and the QA scenarios together, beside them, once the rules are done, the
- * checks reported as outdated, the register of recurring problems and the checks
- * of those that recur, the host's extensions, the summary, then the end, one step after the other. The close
+ * checks reported as outdated, the host's extensions, the summary, then the end, one step after the other. The close
  * first commits what the tasks left in the tree; the end strips every run of its work files and commits its phase directory where it lies,
  * with the finished changes of before the year directories, which it moves there (spec-years.ts).
  */
@@ -12,7 +11,6 @@ import { createHash } from "node:crypto";
 import type { Block } from "../../../../scripts/lib/build-call.ts";
 import { isCheckPath, judgeChecks } from "../../../../scripts/lib/check-judgement.ts";
 import { checkFile, CHECKS_DIR, isOutdated, keptCheckFile, keptSentences, outdatedSentences, restoreSentences, RUNNER, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
-import { REGISTER } from "../../../../scripts/lib/findings-register.ts";
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, MEMORY as MEMORY_SUBJECT, QA, RULES as RULES_SUBJECT } from "../../../../scripts/lib/step-subjects.ts";
 import { interruptedLines } from "../../../../scripts/lib/run-interruption.ts";
@@ -652,7 +650,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       // One fix and no second review: the findings stay in the outcome either way.
       // `STOPPED` (the user stopped the coder) is worded on its own and, like any word but `DONE`, commits nothing.
       const outcome = word === "DONE" ? "fixed, not reviewed again" : word === "STOPPED" ? "not fixed, stopped by the user" : `not fixed, the coder returned ${word}`;
-      // A finding the coder proved wrong is not fixed, and no problem for the register either.
+      // A finding the coder proved wrong is not fixed, and not kept either.
       const { fixed, unfixed, disputed, notes } = fixResults(close.found, word === "DONE" ? ctx.fs.readText(`${work}/notes/final-fix.md`) : null);
       leave(ctx, ...findingProblems(word === "DONE" ? unfixed : close.found));
       for (const [result, all] of [[outcome, fixed], ["not fixed, left by the coder", unfixed], ["not fixed, disputed by the coder", disputed]] as const)
@@ -867,7 +865,10 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
         return checksEvent(ctx, close.checks, back.word, back.files);
       }
       // Sent beside the other writers and still at work, else sent now: a resume, or nothing to send.
-      if (!isAwaited(ctx, "checks.") && !startChecks(ctx)) enter(ctx, "extensions");
+      if (isAwaited(ctx, "checks.") || startChecks(ctx)) return;
+      // Broken off with nothing left to rule on, as an earlier version sent it for findings: what it wrote goes back.
+      if (close.checks !== undefined && ctx.fs.exists(checksCopy(ctx))) return checksEvent(ctx, close.checks, "DONE", "", []);
+      enter(ctx, "extensions");
     },
     resend: resendWriter,
     back(ctx, word, files) {
@@ -1239,7 +1240,7 @@ function finalReviewEvent(ctx: Ctx, word: string): void {
   keepFindings(ctx, "final", found.critical);
 }
 
-/** The return of the code review, `FOUND` with `<findings> <important>`, with nothing when it gave no numbers, or `STOPPED`: its `important` findings go to the fix, they and the `pre_existing` ones to the register, each `pre_existing` and `nit` to the outcome as not fixed. The file decides, the word only helps. */
+/** The return of the code review, `FOUND` with `<findings> <important>`, with nothing when it gave no numbers, or `STOPPED`: its `important` findings go to the fix, they and the `pre_existing` ones are kept in the state, each `pre_existing` and `nit` to the outcome as not fixed. The file decides, the word only helps. */
 function codeReviewEvent(ctx: Ctx, word: string, value: string): void {
   if (word === "STOPPED") return stopped(ctx, "code-review");
   const report = ctx.fs.readText(`${ctx.work}/${CODE_REVIEW}`);
@@ -1307,10 +1308,9 @@ function limitedEvent(ctx: Ctx, writer: Limited, word: string, value: string): v
   } else if (word !== "NONE") note(ctx, `- ${name} | the writer returned ${word}`);
 }
 
-// The check-writer's note in the work directory: its rulings, the classes it names and what it did about those that recur. Its brief and the findings of the reviews lie beside it.
+// The check-writer's note in the work directory: its rulings. Its brief lies beside it.
 const CHECKS_NOTE = "checks.md";
 const CHECKS_BRIEF = "checks-brief.md";
-const CHECKS_FINDINGS = "checks-findings.md";
 
 /** The copy of the checks and, beside it, of their rule files as they were before the check-writer, never committed; the log of a red run lies beside it. */
 const checksCopy = (ctx: Ctx): string => `${ctx.root}/.temp/viber/${ctx.name}/checks-before`;
@@ -1326,7 +1326,7 @@ const unruled = (ctx: Ctx): Outdated[] =>
 /** Copies the checks and sends the check-writer; false when it has no work. */
 function startChecks(ctx: Ctx): boolean {
   const close = ctx.state.close;
-  if (!settlesChecks(ctx) || (unruled(ctx).length === 0 && (ctx.state.findings ?? []).length === 0)) return false;
+  if (!settlesChecks(ctx) || unruled(ctx).length === 0) return false;
   // Resumed with the copy still here: the tree may hold an earlier try, so the copy, the only state before the writer, stays as it is.
   if (close.checks === undefined || !ctx.fs.exists(checksCopy(ctx))) {
     ctx.runner.save(ctx.root, checksCopy(ctx));
@@ -1342,28 +1342,25 @@ function startChecks(ctx: Ctx): boolean {
 function sendCheckWriter(ctx: Ctx, red: boolean): void {
   const { root, work } = ctx;
   changes(ctx, LIST.checks);
-  const findings = ctx.state.findings ?? [];
-  if (findings.length > 0) ctx.fs.writeText(`${work}/${CHECKS_FINDINGS}`, fixText(findings.map(({ text }) => text)));
   const brief = [
     `root: ${root}`,
     `runner: ${root}/${RUNNER}`,
     `spec: ${ctx.spec}`,
     `changes: ${work}/${LIST.checks}`,
     ...unruled(ctx).map(({ check, reason }) => `outdated: ${check} | ${reason}`),
-    ...(findings.length > 0 ? [`findings: ${work}/${CHECKS_FINDINGS}`, `register: ${root}/${REGISTER}`, `build: ${ctx.name}`] : []),
     `note: ${work}/${CHECKS_NOTE}`,
   ];
   ctx.fs.writeText(`${work}/${CHECKS_BRIEF}`, `${brief.join("\n")}\n`);
   send(ctx, "viber:check-writer", "checks", [`brief: ${work}/${CHECKS_BRIEF}`, ...(red ? [`red: ${checksLog(ctx)}`] : [])]);
 }
 
-/** Commits the check-writer's files and the register, none of `before`. */
+/** Commits the check-writer's files, none of `before`. */
 function commitChecks(ctx: Ctx, paths: string[]): void {
   commitFiles(ctx, "checks", "chore(viber): project checks", { paths, bad: [] }, [CHECKS_NOTE]);
 }
 
 /** The return of the check-writer (R17.2), judged by check-judgement.ts: sent once more after a red run, else what stands is committed and the extensions follow. */
-function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): void {
+function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string, reports: Outdated[] = unruled(ctx)): void {
   const { root, fs, runner } = ctx;
   const reported = readFiles(ctx, value);
   // As the writer named it, absolute perhaps: a file it added and removed again exists nowhere.
@@ -1383,13 +1380,9 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string): v
     word,
     named: reported.paths.filter(isCheckPath),
     recorded: recordedSince(fs, root, ctx.name, "checks"),
-    reports: unruled(ctx),
+    reports,
     note: fs.readText(`${ctx.work}/${CHECKS_NOTE}`) ?? "",
-    findings: (ctx.state.findings ?? []).length > 0,
     before: ctx.state.before ?? [],
-    build: ctx.name,
-    // The last `start`.
-    date: (ctx.state.started ?? new Date().toISOString()).slice(0, 10),
   });
   note(ctx, ...judged.notes);
   if (judged.kind === "red") return sendCheckWriter(ctx, true);

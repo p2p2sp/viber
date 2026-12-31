@@ -2,20 +2,28 @@
   "base": "3988e9212941eed9d5f1e02e07f4c64e8e155eb6",
   "tasks": {
     "1": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [],
-      "extra": [],
+      "extra": [
+        "viber/skills/simple-implementor/scripts/lib/simple-list.ts",
+        "tests/scripts/lib/checks.test.ts"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T1-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | a check-writer of an earlier version broken off by an interruption, with no report left to rule on | the step `checks` judges it as a return with no report: what it wrote goes back to the copy, none is sent",
+        "- review | sent | a ## Contracts section"
+      ],
+      "started": "2026-12-31T23:40:02.439Z",
+      "ended": "2026-12-31T23:44:53.098Z"
     },
     "2": {
       "state": "todo",

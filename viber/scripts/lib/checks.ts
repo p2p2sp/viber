@@ -19,7 +19,7 @@ import { isCheckRule, pathsOf, VIBER_DIR } from "./rule-globs.ts";
 /** Repo-relative, as every path here. */
 export const CHECKS_DIR = ".claude/checks";
 export const RUNNER = `${CHECKS_DIR}/run.test.mts`;
-/** Holds the files of the checks alone, apart from the runner and the register. */
+/** Holds the files of the checks alone, apart from the runner. */
 const DEFS_DIR = `${CHECKS_DIR}/defs`;
 
 /** The rule file of a check. */
