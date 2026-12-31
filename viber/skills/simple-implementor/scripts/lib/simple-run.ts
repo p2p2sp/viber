@@ -22,7 +22,7 @@ import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "..
 import { markBuilt, nextPhase, phaseCount, phaseLeftLine, timeLines, under, UNFINISHED_LINE, type OwnTree } from "../../../full-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../full-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git, Runner } from "../../../full-implementor/scripts/lib/ports.ts";
-import { changePaths, commitLine, covers, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
+import { changePaths, commitLine, covers, isProjectDoc, leftLines, listable, pathsOf, runDirty } from "./simple-commit.ts";
 import { FIXED_AND_RAN, FIXED_IN_PART, FIX_RUN_GOAL, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
 import { applyOutdated, applyReport, fixResults, outcomeLines, type Lists } from "./simple-report.ts";
 import { listOf, TESTS_STOP } from "./simple-list.ts";
@@ -733,7 +733,7 @@ function tidy(ctx: Ctx, written: string[], dirty: string[]): string[] {
 function commitWriters(ctx: Ctx): void {
   const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
   const outcome = outcomeFiles(ctx, dirty);
-  const extended = ctx.state.written.filter((path) => dirty.includes(path));
+  const extended = ctx.state.written.filter((path) => dirty.includes(path) && !isProjectDoc(path));
   const settled = (ctx.state.checks?.accepted ?? []).filter((path) => dirty.includes(path));
   const written = [...new Set([...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...settled, ...extended, ...outcome])].filter(listable);
   const paths = tidy(ctx, written, dirty);

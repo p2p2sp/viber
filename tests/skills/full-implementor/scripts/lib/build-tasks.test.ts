@@ -483,6 +483,19 @@ describe("a task coder's changes to checks", () => {
     assert.equal(ctx.fs.exists(`/r/${C}/defs/new.mts`), true);
   });
 
+  it("a project document its Files name and its coder reports reaches no commit and stays in the tree", () => {
+    const DOC = "PROJECT.PRODUCT.md";
+    const git = fakeGit(["src/lit.ts", DOC]);
+    const ctx = fakeCtx({ fs: fakeFs({ "/r/src/lit.ts": "x", [`/r/${DOC}`]: "x" }), git, files: ["src/lit.ts", DOC], record: "rec1", entries: ["src/lit.ts", DOC] });
+    ctx.tasks = parsePlan(`# T\n\n## Tasks\n\n${globTask(1, `src/lit.ts, ${DOC}`)}`).tasks;
+    ctx.state.tasks["1"] = freshTask([], 0);
+    dispatchReady(ctx);
+    taskEvent(ctx, 1, "T1.coder.1", "DONE", `src/lit.ts, ${DOC}`);
+    const paths = git.commits.flatMap((commit) => commit.paths);
+    assert.ok(paths.includes("src/lit.ts") && !paths.includes(DOC));
+    assert.deepEqual(git.restores, []);
+  });
+
   it("that git refuses to restore are noted and reach no commit, the task is done", () => {
     const ctx = checksRun();
     ctx.git.restoreOk = false;

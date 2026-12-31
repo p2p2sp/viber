@@ -90,6 +90,16 @@ describe("runSimple extensions", () => {
     );
   });
 
+  it("a project document an extension wrote is left out of the commit and named by END", () => {
+    const { call, write, close } = run("build:\n  extensions:\n    one:\n", agent("one"));
+    close();
+    write("docs/one.md");
+    write("PROJECT.PRODUCT.md");
+    call("ext.one.4", "WRITTEN", "docs/one.md, PROJECT.PRODUCT.md");
+    assert.match(call("finalize.5", "DONE"), new RegExp(`^SKILL: viber:commit \\| id: commit\\.6\\ndocs/one\\.md ${OUTCOME}\\n$`));
+    assert.match(call("commit.6", "DONE"), /\nLeft uncommitted, project documents only the user commits: PROJECT\.PRODUCT\.md\n/);
+  });
+
   it("a step that did not finish runs no extension", () => {
     const { call } = run("build:\n  extensions:\n    one:\n", agent("one"));
     call("start", "r1");

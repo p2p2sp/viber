@@ -26,6 +26,7 @@ import { growthOf, overLines, writerPaths } from "./build-growth.ts";
 import { isStepRule, matchingRules } from "./build-rules.ts";
 import { MEMORY_WRITER, RULES_WRITER, withinLimit, type LimitedWriter } from "./build-writers.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
+import { isProjectDoc } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "../../../simple-implementor/scripts/lib/simple-review.ts";
 import { buildOwn, commitRun, decisionsOf, endLeftLines, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, mockupRel, named, nextPhase, phaseCount, phaseLeftLine, phasesRel, rel, runLabel, runLeftOf, runOf, settlesChecks, statusOf, timeLines, under, UNFINISHED_LINE, type ChecksStep, type Ctx, type OwnTree, type Step } from "./build-state.ts";
@@ -212,15 +213,16 @@ const fresh = (ctx: Ctx, key: string): string[] => {
 /**
  * Commits the reported files `keep` lets through, and `more`, with the run's own files and the work files `own` lets through.
  * A file of `before` is noted and left, unless a task committed it: HEAD then holds the user's change already.
- * None of them changed: no commit. A refusal is noted and the change stays in the tree.
+ * A project document is noted and left too. None of them changed: no commit. A refusal is noted and the change stays in the tree.
  */
 function commitFiles(ctx: Ctx, label: string, message: string, files: { paths: string[]; bad: string[] }, own: (file: string) => boolean, keep: (path: string) => boolean = () => true, more: string[] = []): void {
   const user = files.paths.filter((path) => (ctx.state.before ?? []).includes(path) && !committedHere(ctx, path));
   if (user.length > 0) note(ctx, `- ${label} | not committed, the user's file before the run | ${user.join(", ")}`);
   const ours = files.paths.filter((path) => !user.includes(path));
-  const left = [...files.bad, ...ours.filter((path) => !keep(path))];
+  const keeps = (path: string): boolean => keep(path) && !isProjectDoc(path);
+  const left = [...files.bad, ...ours.filter((path) => !keeps(path))];
   if (left.length > 0) note(ctx, `- ${label} | not committed, outside what this step may write | ${left.join(", ")}`);
-  const kept = [...new Set([...ours.filter(keep), ...more])];
+  const kept = [...new Set([...ours.filter(keeps), ...more])];
   if (ctx.git.dirty(ctx.root, kept).length === 0) return;
   const done = commitRun(ctx, message, kept, own);
   if (done.kind === "refused") note(ctx, `- ${label} | git refused the commit, the change is left in the tree`, ...under(done.output).slice(0, REFUSAL_LINES));

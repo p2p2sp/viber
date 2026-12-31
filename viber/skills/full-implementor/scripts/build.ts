@@ -331,7 +331,7 @@
  *            year: <n> changes.` when `end` moved some, `Git refused the commit:
  *            <dir> is left uncommitted.` (`..., with the changes moved to the
  *            directory of their year.` with such moves) when the `close` commit
- *            was refused, up to three lines naming the files that differ from
+ *            was refused, up to four lines naming the files that differ from
  *            HEAD, none of <spec dir> or .temp/ (a group with no path prints
  *            no line): `Left uncommitted: <paths>` (the run's own paths: the
  *            session record holds them, or a `FILES:` line, a conflict note,
@@ -339,7 +339,10 @@
  *            named them), `Left
  *            uncommitted, changed before the run too: <paths>` (a file of
  *            `before` the record holds or a `FILES:` line named; it is only
- *            named, never committed or restored) and `Left uncommitted,
+ *            named, never committed or restored), `Left uncommitted, project
+ *            documents only the user commits: <paths>` (each root
+ *            PROJECT.*.md none of `before`, whoever wrote it: no commit of
+ *            the run takes one, none is restored) and `Left uncommitted,
  *            written by no agent of this run: <paths>` (every other file,
  *            none of `before`; the phase is still
  *            marked built and the pull request hint stays), when the run

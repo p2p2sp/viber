@@ -578,6 +578,9 @@
  *                commits) and those a commit block named, none of `before`;
  *                `Left uncommitted, changed before the run too: <paths>`:
  *                the paths of `before` the record holds or a coder reported;
+ *                `Left uncommitted, project documents only the user commits:
+ *                <paths>`: each root PROJECT.*.md none of `before`, whoever
+ *                wrote it: no commit takes one, none is restored;
  *                `Left uncommitted, written by no agent of this run:
  *                <paths>`: the rest, none of `before`; the run stays clean.
  *              A path of `before` neither recorded nor reported is never

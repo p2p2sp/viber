@@ -309,6 +309,14 @@ describe("runDirect", () => {
       assert.deepEqual(git.dirtyPaths, [EDITED, "src/a.ts"]);
     });
 
+    it("a project document a coder changed is neither handed over nor restored, and END names it", () => {
+      const { git, call } = built();
+      git.dirtyPaths = ["src/a.ts", "PROJECT.PRODUCT.md"];
+      assert.equal(call("done", "src/a.ts, PROJECT.PRODUCT.md").stdout, "SKILL: viber:commit\nsrc/a.ts\n");
+      assert.ok(git.dirtyPaths.includes("PROJECT.PRODUCT.md"));
+      assert.ok(call("committed").stdout.includes("\nLeft uncommitted, project documents only the user commits: PROJECT.PRODUCT.md\n"));
+    });
+
     it("one git cannot restore is not handed over, and END names it", () => {
       const { git, call } = built();
       git.restoreOk = false;

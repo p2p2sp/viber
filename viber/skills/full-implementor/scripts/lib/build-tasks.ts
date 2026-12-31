@@ -8,7 +8,7 @@ import { addedFiles, fileEntries, globRegex, isIntegration, modelOf, ownedFiles,
 import { specSections, type Task } from "../../../full-planner/scripts/lib/plan-parse.ts";
 import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
-import { inTemp } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+import { inTemp, isProjectDoc } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { failedIn, standsIn } from "./build-proof.ts";
 import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, namedOf, runOf, under, type Ctx, type OwnTree } from "./build-state.ts";
@@ -140,10 +140,10 @@ const literalFiles = (task: Task): Set<string> =>
 /** The checks every coder may change: those a task of the plan, any of them, names literally (coders run at once in one tree) and those that differed from HEAD before the build. */
 const exemptChecks = (ctx: Ctx): string[] => [...(ctx.state.before ?? []), ...ctx.tasks.flatMap((task) => [...literalFiles(task)])];
 
-/** The paths without the checks no coder may change: one git could not restore reaches no commit. */
+/** The paths without the checks no coder may change, one git could not restore reaching no commit, and without the project documents. */
 export function withoutChecks(ctx: Ctx, paths: string[]): string[] {
   const exempt = exemptChecks(ctx);
-  return paths.filter((path) => !isGuarded(path, exempt));
+  return paths.filter((path) => !isGuarded(path, exempt) && !isProjectDoc(path));
 }
 
 /**

@@ -1346,6 +1346,13 @@ describe("runSimple, a coder's changes to checks", () => {
     });
   }
 
+  it("a project document is neither committed nor restored, though the plan names it", () => {
+    const { git, call, write } = started("## 1. First\nFiles: src/a.ts, PROJECT.PRODUCT.md\n");
+    write("src/a.ts", "PROJECT.PRODUCT.md");
+    assert.equal(asked(call("stage1.1", "DONE", "src/a.ts, PROJECT.PRODUCT.md").stdout), "src/a.ts");
+    assert.ok(git.dirtyPaths.includes("PROJECT.PRODUCT.md"));
+  });
+
   it("a file no agent wrote is left", () => {
     const { fs, git, call, write } = started();
     write(EDITED);

@@ -1393,6 +1393,20 @@ describe("the commits of the fix coders (R13)", () => {
     });
   }
 
+  for (const step of ["final-fix", "test-fix", "extensions"] as const) {
+    it(`${step}: a reported project document is noted and left`, () => {
+      const git = fakeGit(["src/a.ts", "PROJECT.PRODUCT.md"]);
+      git.changesText = "M\tlib/x.ts";
+      const ctx = fakeCtx({ fs: fakeFs({ [`${ROOT}/src/a.ts`]: "x", [`${ROOT}/PROJECT.PRODUCT.md`]: "x" }), git, step });
+      const id = step === "extensions" ? "ext.docs.1" : `${step}.1`;
+      ctx.state.close.open = [id];
+      closeEvent(ctx, id, step === "extensions" ? "WRITTEN" : "DONE", "src/a.ts, PROJECT.PRODUCT.md");
+      const paths = git.commits.flatMap((commit) => commit.paths);
+      assert.ok(paths.includes("src/a.ts") && !paths.includes("PROJECT.PRODUCT.md"));
+      assert.ok(ctx.state.close.notes.some((line) => line.endsWith("| not committed, outside what this step may write | PROJECT.PRODUCT.md")));
+    });
+  }
+
   it("R7: with no readable record.json the commit takes the reported files only", () => {
     const { ctx, fs, git } = reviewed([], [], false);
     assert.equal(fs.exists(kept), false);

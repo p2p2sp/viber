@@ -19,6 +19,23 @@ describe("pathsOf", () => {
   });
 });
 
+describe("project documents", () => {
+  const DOC = "PROJECT.SECURITY.md";
+  const dirty = ["src/a.ts", DOC, "docs/PROJECT.SECURITY.md"];
+
+  it("are never in the change, though the run names them; a file of that name below the root is", () => {
+    assert.deepEqual(changePaths(dirty, [], dirty), ["src/a.ts", "docs/PROJECT.SECURITY.md"]);
+  });
+
+  it("stand in a line of their own, whoever wrote them, bar one of before", () => {
+    const line = `Left uncommitted, project documents only the user commits: ${DOC}`;
+    assert.deepEqual(leftLines([DOC], [], [DOC], []), [line]);
+    assert.deepEqual(leftLines([DOC], [], [], []), [line]);
+    assert.deepEqual(leftLines([DOC], [DOC], [], []), []);
+    assert.deepEqual(leftLines([DOC], [DOC], [DOC], []), [`Left uncommitted, changed before the run too: ${DOC}`]);
+  });
+});
+
 describe("own paths naming a directory", () => {
   const dirty = ["src/gen/a.ts", "src/gen/b.ts", "src/generated.ts", "ok.ts"];
 

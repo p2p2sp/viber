@@ -174,6 +174,9 @@
  *              `Left uncommitted, changed before the run too: <paths>`: the
  *              recorded or reported paths of `before`, never committed: git
  *              cannot tell the user's change from the agent's;
+ *              `Left uncommitted, project documents only the user commits:
+ *              <paths>`: each root PROJECT.*.md none of `before`, whoever
+ *              wrote it: never committed or restored;
  *              `Left uncommitted, written by no agent of this run: <paths>`:
  *              the paths that differ from HEAD, none of `before`, that the
  *              record does not hold and no return named;
