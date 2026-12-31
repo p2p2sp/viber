@@ -18,7 +18,7 @@ A root holds, in this order:
 7. The lint command for given files, only where the project has a linter: the linter's own command with a `<file>` placeholder, for example `npx eslint <file>`. No linter, no item.
 8. The typecheck command, only where the project has a type checker that neither the targeted build nor item 4 runs (Vite, esbuild and Babel check no types), for example `npx tsc --noEmit`. In a repository of several packages, that of one package. Never one `build.gates` of `.claude/viber.yml` lists.
 9. One line `Analysis of the whole repository: <commands>`, only where the project has such a tool configured: import boundaries or dead code, for example `npx depcruise src`, `npx knip`. Never a command `build.gates` of `.claude/viber.yml` lists: with every such command listed there, no line.
-10. At most 3 traps spanning the whole repository that no code, comment or test shows.
+10. Where `docs/adr/` exists: the line ``- Before a change of structure, a contract, a dependency or the framework: read the records in `docs/adr/`.``, and no trap. Elsewhere: the traps spanning the whole repository that no code, comment or test shows, only those the root already held, at most 3. Never add one.
 11. The lines ``- <when>: read `PROJECT.<DOC>.md`.`` the root already held, word for word, each whose file exists. Never add one.
 
 ## Never

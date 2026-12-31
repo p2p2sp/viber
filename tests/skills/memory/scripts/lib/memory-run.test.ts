@@ -1,7 +1,7 @@
 /*
  * Characterization of the node-or-section pattern of memory-run.ts (on a file
  * name, the root directory excluded), driven through `memory.sh prepare
- * <id> rewrite .`: it refuses every untracked node or section below the root.
+ * <id> rewrite all`: it refuses every untracked node or section below the root.
  */
 
 import assert from "node:assert/strict";
@@ -31,7 +31,7 @@ describe("memory-run: the node or section pattern", () => {
   before(() => {
     dir = tempDir(true);
     writeFiles(dir, Object.fromEntries(TABLE.map(([path]) => [path, "x\n"])));
-    refused = runEntry("viber/skills/memory/scripts/memory.ts", ["prepare", "t1", "rewrite", "."], dir);
+    refused = runEntry("viber/skills/memory/scripts/memory.ts", ["prepare", "t1", "rewrite", "all"], dir);
   });
   after(() => removeDir(dir));
 
@@ -63,7 +63,7 @@ describe("memory-run: the specs: and adr: lines of the briefs", () => {
 
   it("every target brief names both directories when they exist", () => {
     fresh({ "CLAUDE.md": "x\n", "a/f.txt": "x\n", "docs/specs/s/spec.md": "x\n", "docs/adr/0001.md": "x\n" });
-    runEntry(ENTRY, ["prepare", "r1", "update", "a", "."], dir);
+    runEntry(ENTRY, ["prepare", "r1", "update", "a", "all"], dir);
     for (const k of [1, 2]) {
       assert.deepEqual(labelled(`brief-${k}.md`, "specs"), [`specs: ${dir}/docs/specs`], `brief-${k}.md`);
       assert.deepEqual(labelled(`brief-${k}.md`, "adr"), [`adr: ${dir}/docs/adr`], `brief-${k}.md`);
@@ -79,7 +79,7 @@ describe("memory-run: the specs: and adr: lines of the briefs", () => {
 
   it("specs: follows the specifications directory of .claude/viber.yml", () => {
     fresh({ "CLAUDE.md": "x\n", ".claude/viber.yml": "build:\n  specifications: archive\n", "docs/archive/s/spec.md": "x\n", "docs/specs/s/spec.md": "x\n" });
-    runEntry(ENTRY, ["prepare", "r1", "update"], dir);
+    runEntry(ENTRY, ["prepare", "r1", "update", "all"], dir);
     assert.deepEqual(labelled("brief-1.md", "specs"), [`specs: ${dir}/docs/archive`]);
   });
 
@@ -119,11 +119,78 @@ describe("memory-run: the root the run writes", () => {
     assert.ok(!text("brief-root.md").includes("root: rewrite"));
   });
 
-  it("a committed root and the target .: written anew, with specs: and adr:", () => {
+  it("a committed root and all: written anew, with specs: and adr:", () => {
     fresh({ "CLAUDE.md": "x\n", "a/f.txt": "x\n", "docs/specs/s/spec.md": "x\n", "docs/adr/0001.md": "x\n" });
-    assert.deepEqual(call("prepare", "r1", "update", "."), [`ROOT: ${work()}/brief-root.md`]);
+    assert.deepEqual(call("prepare", "r1", "update", "all"), [`ROOT: ${work()}/brief-root.md`]);
     assert.equal(text("brief-root.md"), `mode: root\nrepo: ${dir}\nnote: .temp/viber/r1/memory/note-root.md\nroot: rewrite\nspecs: ${dir}/docs/specs\nadr: ${dir}/docs/adr\n`);
+    assert.ok(text("brief-1.md").includes("\ntarget: .\n"));
     assert.ok(text("brief-1.md").includes("\nroot: new\n"));
+  });
+
+  // [the words after the mode]
+  for (const words of [["."], []]) {
+    it(`rewrite ${words.join(" ") || "with no word"}: the root alone, no target brief, every node below stays`, () => {
+      fresh({ "CLAUDE.md": "x\n", "a/f.txt": "x\n", "a/CLAUDE.md": "old\n", "a/CLAUDE.api.md": "old\n", "gone/CLAUDE.md": "old\n" });
+      assert.deepEqual(call("prepare", "r1", "rewrite", ...words), [`ROOT: ${work()}/brief-root.md`]);
+      assert.ok(text("brief-root.md").includes("\nroot: rewrite\n"));
+      assert.ok(!fs.existsSync(`${work()}/brief-1.md`));
+      for (const path of ["a/CLAUDE.md", "a/CLAUDE.api.md", "gone/CLAUDE.md"]) assert.ok(fs.existsSync(`${dir}/${path}`), path);
+      assert.deepEqual(call("root", "r1"), []);
+      assert.deepEqual(call("check", "r1"), ["DONE"]);
+      assert.deepEqual(call("report", "r1"), []);
+    });
+  }
+
+  it("rewrite all deletes every committed node below the root", () => {
+    fresh({ "CLAUDE.md": "x\n", "a/f.txt": "x\n", "a/CLAUDE.md": "old\n", "a/CLAUDE.api.md": "old\n" });
+    call("prepare", "r1", "rewrite", "all");
+    assert.ok(fs.existsSync(`${dir}/CLAUDE.md`));
+    assert.ok(!fs.existsSync(`${dir}/a/CLAUDE.md`) && !fs.existsSync(`${dir}/a/CLAUDE.api.md`));
+  });
+
+  it("a directory named all is ./all", () => {
+    fresh({ "CLAUDE.md": "x\n", "all/f.txt": "x\n" });
+    assert.deepEqual(call("prepare", "r1", "update", "./all"), [`BRIEF: ${work()}/brief-1.md`]);
+    assert.ok(text("brief-1.md").includes("\ntarget: all\n"));
+  });
+
+  it("a root alone: a move line no target holds is asked with no directory", () => {
+    fresh({ "CLAUDE.md": "# P\n", "a/f.txt": "x\n" });
+    call("prepare", "r1", "update", ".");
+    writeFiles(dir, { ".temp/viber/r1/memory/note-root.md": "ask: a | one\nmove: a | two\n" });
+    assert.deepEqual(call("root", "r1"), ["ASK: 1 | a | one", "ASK: 2 | - | two"]);
+    assert.deepEqual(call("answer", "r1", "1=delete", "2=keep"), []);
+    assert.equal(fs.readFileSync(`${dir}/CLAUDE.md`, "utf-8"), "# P\n- two\n");
+  });
+
+  it("reset .: the root is deleted for the agent, root gives back the pointers of existing documents, nothing asked", () => {
+    const old = "# P\n- a trap\n- before a test: read `PROJECT.TESTING.md`.\r\n- before a screen: read `PROJECT.GONE.md`.\n- before a design: read `PROJECT.DESIGN.md`.";
+    fresh({ "CLAUDE.md": old, "PROJECT.TESTING.md": "x\n", "PROJECT.DESIGN.md": "x\n", "a/f.txt": "x\n", "a/CLAUDE.md": "old\n", "docs/specs/s/spec.md": "x\n" });
+    assert.deepEqual(call("prepare", "r1", "reset", "."), [`ROOT: ${work()}/brief-root.md`]);
+    assert.equal(text("brief-root.md"), `mode: root\nrepo: ${dir}\nnote: .temp/viber/r1/memory/note-root.md\n`);
+    assert.ok(!fs.existsSync(`${dir}/CLAUDE.md`));
+    assert.ok(fs.existsSync(`${dir}/a/CLAUDE.md`));
+    writeFiles(dir, { "CLAUDE.md": "# New" });
+    assert.deepEqual(call("root", "r1"), []);
+    const pointers = "- before a test: read `PROJECT.TESTING.md`.\r\n- before a design: read `PROJECT.DESIGN.md`.\n";
+    assert.equal(fs.readFileSync(`${dir}/CLAUDE.md`, "utf-8"), `# New\n${pointers}`);
+    assert.deepEqual(call("root", "r1"), []);
+    assert.equal(fs.readFileSync(`${dir}/CLAUDE.md`, "utf-8"), `# New\n${pointers}`);
+  });
+
+  it("reset of a directory is rewrite: its nodes deleted, mode: rewrite in the brief, the root left alone", () => {
+    fresh({ "CLAUDE.md": "x\n", "a/f.txt": "x\n", "a/CLAUDE.md": "old\n", "b/f.txt": "x\n", "b/CLAUDE.md": "old\n" });
+    assert.deepEqual(call("prepare", "r1", "reset", "a"), [`BRIEF: ${work()}/brief-1.md`]);
+    assert.ok(text("brief-1.md").startsWith("mode: rewrite\n"));
+    const left = ["CLAUDE.md", "a/CLAUDE.md", "b/CLAUDE.md"].filter((path) => fs.existsSync(`${dir}/${path}`));
+    assert.deepEqual(left, ["CLAUDE.md", "b/CLAUDE.md"]);
+  });
+
+  it("reset refuses an uncommitted root and deletes nothing", () => {
+    fresh({ "CLAUDE.md": "x\n", "a/f.txt": "x\n" });
+    writeFiles(dir, { "CLAUDE.md": "edited\n" });
+    assert.deepEqual(call("prepare", "r1", "reset", "."), ["REFUSED: CLAUDE.md"]);
+    assert.equal(fs.readFileSync(`${dir}/CLAUDE.md`, "utf-8"), "edited\n");
   });
 
   it("a committed root and no target .: the root is left alone", () => {
@@ -142,7 +209,7 @@ describe("memory-run: the root the run writes", () => {
 
   it("root: move lines go to the deepest target, ask lines are printed; answer applies them", () => {
     fresh({ "CLAUDE.md": "# P\n", "a/b/f.txt": "x\n" });
-    call("prepare", "r1", "update", ".", "a");
+    call("prepare", "r1", "update", "all", "a");
     writeFiles(dir, {
       ".temp/viber/r1/memory/note-root.md": "file: CLAUDE.md | x\nmove: a/b | one | two\nmove: ./c/ | three\nask: a | four\nask: - | five\nask: . | six\n",
     });
@@ -238,10 +305,17 @@ describe("memory-run: the nodes a run deletes and measures", () => {
     commitAll(dir);
   };
 
+  it("an orphan node outside the targets stays", () => {
+    fresh({ "a/f.txt": "x\n", "a/gone/CLAUDE.md": "old\n", "gone/CLAUDE.md": "old\n" });
+    call("prepare", "r1", "update", "a");
+    assert.equal(fs.existsSync(`${dir}/gone/CLAUDE.md`), true);
+    assert.deepEqual(call("report", "r1"), ["## Orphan nodes", "deleted: a/gone/CLAUDE.md"]);
+  });
+
   it("update deletes a committed orphan node and keeps an uncommitted one, naming both", () => {
     fresh({ "a/f.txt": "x\n", "gone/CLAUDE.md": "old\n", "mine/CLAUDE.md": "old\n" });
     writeFiles(dir, { "mine/CLAUDE.md": "edited\n" });
-    call("prepare", "r1", "update", "a");
+    call("prepare", "r1", "update", "all");
     assert.equal(fs.existsSync(`${dir}/gone/CLAUDE.md`), false);
     assert.equal(fs.readFileSync(`${dir}/mine/CLAUDE.md`, "utf-8"), "edited\n");
     assert.deepEqual(call("report", "r1"), ["## Orphan nodes", "deleted: gone/CLAUDE.md", "kept, uncommitted: mine/CLAUDE.md"]);
@@ -270,7 +344,7 @@ describe("memory-run: the nodes a run deletes and measures", () => {
 
   it("the note of the root agent is read with bullets, indents and CRLF", () => {
     fresh({ "src/api/f.txt": "x\n" });
-    call("prepare", "r1", "update", ".", "src/api");
+    call("prepare", "r1", "update", "all", "src/api");
     writeFiles(dir, { ".temp/viber/r1/memory/note-root.md": "- move: src/api | Handlers never throw\r\n  * ask: - | Prefer small modules\r\n- missing: the test command\r\n" });
     assert.deepEqual(call("root", "r1"), ["ASK: 1 | - | Prefer small modules"]);
     assert.equal(fs.readFileSync(`${work()}/moved-2.md`, "utf-8"), "move: src/api | Handlers never throw\n");

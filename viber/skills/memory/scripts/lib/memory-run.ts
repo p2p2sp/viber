@@ -19,6 +19,8 @@ const CLAUDE_FILE = /^CLAUDE.*\.md$/;
 const ROOT_BUDGET = 1000;
 /** A root line pointing to a document of the project skill, its line end included: the user agreed to it, so it counts toward no root budget. */
 const POINTER = /^- .*: read `PROJECT\.[A-Z]+\.md`\.\r?(?:\n|$)/gm;
+/** The document a POINTER line names. */
+const POINTED = /`(PROJECT\.[A-Z]+\.md)`\.\s*$/;
 /** The work of one agent: a target holding more tracked text files or bytes of its own is split. */
 const SPLIT_FILES = 250;
 const SPLIT_BYTES = 1_000_000;
@@ -63,18 +65,18 @@ function statusPaths(root: string): string[] {
 }
 
 /**
- * The orphans of R31 in the whole repository below the root: a node or section
+ * The orphans of R31 in the targets and below them, never the root directory: a node or section
  * whose directory and its subdirectories hold no tracked file other than
  * CLAUDE*.md. An orphan that git status lists is kept; any other is deleted
  * from the work tree. Returns one report line per orphan, in path order.
  */
-function orphans(root: string, status: string[]): string[] {
+function orphans(root: string, status: string[], dirs: string[]): string[] {
   const listed = git(root, ["ls-files", "-z"]);
   if (listed.exit !== 0) throw new Usage("git ls-files failed");
   const tracked = listed.out.split("\0").filter((path) => path !== "");
   const dirty = new Set(status);
   // A path gone from the work tree, deleted by an earlier run, is no orphan to report again.
-  const candidates = [...new Set([...tracked, ...status])].filter((path) => nodeBelow(path, [""]) && fs.existsSync(`${root}/${path}`)).sort();
+  const candidates = [...new Set([...tracked, ...status])].filter((path) => nodeBelow(path, dirs) && fs.existsSync(`${root}/${path}`)).sort();
   // Every directory with a tracked file other than CLAUDE*.md in it or below it.
   const alive = new Set<string>();
   for (const path of tracked) {
@@ -101,6 +103,12 @@ function readOrNull(path: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Appends whole lines to the root CLAUDE.md, after a line end. */
+function appendRoot(root: string, lines: string): void {
+  const text = readOrNull(`${root}/CLAUDE.md`) ?? "";
+  fs.writeFileSync(`${root}/CLAUDE.md`, `${text}${text === "" || text.endsWith("\n") ? "" : "\n"}${lines}`);
 }
 
 /** The brief line `<name>: <absolute dir>` when dir is a directory, else "". */
@@ -162,21 +170,32 @@ function split(dirs: string[], files: Weighed[]): string[] {
 function prepare(root: string, cwd: string, args: string[]): string[] {
   const work = workDir(args[0], "memory");
   const mode = args[1];
-  if (mode !== "update" && mode !== "rewrite") throw new Usage(`mode must be update or rewrite: ${mode ?? "none"}`);
-  const dirs = [...new Set(args.slice(2).map((arg) => norm(root, cwd, arg)))];
-  if (dirs.length === 0) dirs.push("");
+  if (mode !== "update" && mode !== "rewrite" && mode !== "reset") throw new Usage(`mode must be update, rewrite or reset: ${mode ?? "none"}`);
+  const words = args.slice(2);
+  // `all` is the root directory as a target; `.` and no word name the root CLAUDE.md alone.
+  const whole = words.includes("all");
+  const named = [...new Set(words.map((arg) => (arg === "all" ? "" : norm(root, cwd, arg))))];
+  const dirs = named.filter((dir) => dir !== "" || whole);
   for (const dir of dirs) if (!fs.statSync(abs(root, dir), { throwIfNoEntry: false })?.isDirectory()) throw new Usage(`no directory: ${label(dir)}`);
+  const anew = mode !== "update";
   const status = statusPaths(root);
   const rootNew = !fs.existsSync(`${root}/CLAUDE.md`);
-  // An existing root is written anew only when the root directory is a target.
-  const rootRewrite = !rootNew && dirs.includes("");
-  const refused = status.filter((path) => (mode === "rewrite" && nodeBelow(path, dirs)) || (rootRewrite && path === "CLAUDE.md")).sort();
+  // An existing root is written anew only when the root is named.
+  const rootRewrite = !rootNew && (words.length === 0 || named.includes(""));
+  const refused = status.filter((path) => (anew && nodeBelow(path, dirs)) || (rootRewrite && path === "CLAUDE.md")).sort();
   if (refused.length > 0) return refused.map((path) => `REFUSED: ${path}`);
 
   fs.rmSync(`${root}/${work}`, { recursive: true, force: true });
   fs.mkdirSync(`${root}/${work}`, { recursive: true });
-  fs.writeFileSync(`${root}/${work}/orphans.txt`, orphans(root, status).map((line) => `${line}\n`).join(""));
-  if (mode === "rewrite") for (const path of committedBelow(root, dirs)) fs.rmSync(`${root}/${path}`, { force: true });
+  fs.writeFileSync(`${root}/${work}/orphans.txt`, orphans(root, status, dirs).map((line) => `${line}\n`).join(""));
+  if (anew) for (const path of committedBelow(root, dirs)) fs.rmSync(`${root}/${path}`, { force: true });
+  // reset: the root agent finds no root and creates it; `root` gives back the pointer lines of the old one.
+  const rootReset = rootRewrite && mode === "reset";
+  if (rootReset) {
+    const pointers = (fs.readFileSync(`${root}/CLAUDE.md`, "utf-8").match(POINTER) ?? []).filter((line) => fs.existsSync(`${root}/${POINTED.exec(line)?.[1]}`));
+    if (pointers.length > 0) fs.writeFileSync(`${root}/${work}/pointers.txt`, pointers.map((line) => (line.endsWith("\n") ? line : `${line}\n`)).join(""));
+    fs.rmSync(`${root}/CLAUDE.md`, { force: true });
+  }
   // The specifications directory (finished and open runs) and the ADR records, each named only when it exists.
   const specsLine = dirLine("specs", `${root}/docs/${specificationsOf(readOrNull(configPath(root)))}`);
   const adrLine = dirLine("adr", `${root}/docs/adr`);
@@ -186,13 +205,13 @@ function prepare(root: string, cwd: string, args: string[]): string[] {
     const brief = `${work}/brief-${i + 1}.md`;
     const note = `${work}/note-${i + 1}.md`;
     const others = targets.filter((other) => inside(other, dir)).map((other) => `other: ${label(other)}\n`).join("");
-    fs.writeFileSync(`${root}/${brief}`, `mode: ${mode}\nrepo: ${root}\ntarget: ${label(dir)}\nnote: ${note}\n${specsLine}${adrLine}${rootStep ? "root: new\n" : ""}${others}`);
+    fs.writeFileSync(`${root}/${brief}`, `mode: ${anew ? "rewrite" : "update"}\nrepo: ${root}\ntarget: ${label(dir)}\nnote: ${note}\n${specsLine}${adrLine}${rootStep ? "root: new\n" : ""}${others}`);
     return `BRIEF: ${abs(root, brief)}`;
   });
   if (!rootStep) return lines;
   // The root agent runs alone, before the targets: `root` hands them what it took out of the root.
   const brief = `${work}/brief-root.md`;
-  fs.writeFileSync(`${root}/${brief}`, `mode: root\nrepo: ${root}\nnote: ${work}/note-root.md\n${rootRewrite ? `root: rewrite\n${specsLine}` : ""}${adrLine}`);
+  fs.writeFileSync(`${root}/${brief}`, `mode: root\nrepo: ${root}\nnote: ${work}/note-root.md\n${rootRewrite && !rootReset ? `root: rewrite\n${specsLine}` : ""}${adrLine}`);
   return [`ROOT: ${abs(root, brief)}`];
 }
 
@@ -214,36 +233,42 @@ function addLine(brief: string, line: string): void {
   if (!text.split("\n").includes(line)) fs.writeFileSync(brief, `${text}${line}\n`);
 }
 
-/** Appends `line` to the moved file of the deepest target holding dir and names that file in the target's brief; no target holds it: dropped. */
-function hand(root: string, id: string | undefined, dir: string, line: string): void {
+/** Appends `line` to the moved file of the deepest target holding dir and names that file in the target's brief; false when no target holds it. */
+function hand(root: string, id: string | undefined, dir: string, line: string): boolean {
   const briefs = briefsOf(root, id);
   const target = deepest(dir, briefs.map((brief) => brief.dir));
   const k = briefs.findIndex((brief) => brief.dir === target);
-  if (k < 0) return;
+  if (k < 0) return false;
   const moved = `${workDir(id, "memory")}/moved-${k + 1}.md`;
   fs.appendFileSync(`${root}/${moved}`, `${line}\n`);
   addLine(briefs[k].brief, `moved: ${moved}`);
+  return true;
 }
 
 const briefLines = (root: string, id: string | undefined): string[] => briefsOf(root, id).map(({ brief }) => `BRIEF: ${brief}`);
 
 /**
- * After the root agent: hands each `move:` line of its note to the target holding its directory and lists the
- * `ask:` lines in <work>/asks.txt. Prints them as ASK lines, or the BRIEF lines of the targets when there is none.
+ * After the root agent: gives a reset root its pointer lines back, hands each `move:` line of the note to the target
+ * holding its directory and lists the `ask:` lines, and each `move:` line no target holds as one with no directory, in
+ * <work>/asks.txt. Prints them as ASK lines, or the BRIEF lines of the targets when there is none.
  */
 function afterRoot(root: string, args: string[]): string[] {
   const work = `${root}/${workDir(args[0], "memory")}`;
   const briefs = briefsOf(root, args[0]);
   for (const k of briefs.keys()) fs.rmSync(`${work}/moved-${k + 1}.md`, { force: true });
-  const note = noteLines(readOrNull(`${work}/note-root.md`) ?? "");
-  const of = (name: string): { dir: string; sentence: string }[] =>
-    note.flatMap((line) => {
-      const entry = line.startsWith(`${name}: `) ? placed(line.slice(name.length + 2)) : null;
-      return entry === null ? [] : [entry];
-    });
-  for (const { dir, sentence } of of("move")) if (dir !== "-") hand(root, args[0], dir, `move: ${label(dir)} | ${sentence}`);
-  // A sentence with no directory below the root has nowhere to move: `-`.
-  const asks = of("ask").map(({ dir, sentence }) => `${dir === "" ? "-" : dir} | ${sentence}`);
+  const pointers = readOrNull(`${work}/pointers.txt`);
+  if (pointers !== null) {
+    appendRoot(root, pointers);
+    fs.rmSync(`${work}/pointers.txt`);
+  }
+  const asks: string[] = [];
+  for (const line of noteLines(readOrNull(`${work}/note-root.md`) ?? "")) {
+    const move = line.startsWith("move: ") ? placed(line.slice(6)) : null;
+    const ask = line.startsWith("ask: ") ? placed(line.slice(5)) : null;
+    // A sentence no target takes, or with no directory below the root, has nowhere to move: `-`.
+    if (move !== null && move.dir !== "-" && !hand(root, args[0], move.dir, `move: ${label(move.dir)} | ${move.sentence}`)) asks.push(`- | ${move.sentence}`);
+    if (ask !== null) asks.push(`${ask.dir === "" ? "-" : ask.dir} | ${ask.sentence}`);
+  }
   fs.writeFileSync(`${work}/asks.txt`, asks.map((line) => `${line}\n`).join(""));
   return asks.length > 0 ? asks.map((line, i) => `ASK: ${i + 1} | ${line}`) : briefLines(root, args[0]);
 }
@@ -275,9 +300,7 @@ function answer(root: string, args: string[]): string[] {
     if (word === "move") hand(root, args[0], ask.dir, `user: ${label(ask.dir)} | ${ask.sentence}`);
   });
   if (kept.length > 0) {
-    const file = `${root}/CLAUDE.md`;
-    const text = readOrNull(file) ?? "";
-    fs.writeFileSync(file, `${text}${text === "" || text.endsWith("\n") ? "" : "\n"}${kept.join("")}`);
+    appendRoot(root, kept.join(""));
     fs.appendFileSync(`${work}/kept.txt`, kept.join(""));
     addLine(`${work}/brief-root.md`, `kept: ${workDir(args[0], "memory")}/kept.txt`);
   }
@@ -299,7 +322,7 @@ function report(root: string, args: string[]): string[] {
   return sections.flatMap((section, i) => (i === 0 ? section : ["", ...section]));
 }
 
-/** The briefs of prepare <id> in order: each absolute brief and note path with its target directory, "" for the root. */
+/** The briefs of prepare <id> in order: each absolute brief and note path with its target directory, "" for the root; none for a run of the root CLAUDE.md alone. */
 function briefsOf(root: string, id: string | undefined): { brief: string; note: string; dir: string }[] {
   const work = workDir(id, "memory");
   const found: { brief: string; note: string; dir: string }[] = [];
@@ -310,7 +333,7 @@ function briefsOf(root: string, id: string | undefined): { brief: string; note: 
     const dir = line.slice("target: ".length);
     found.push({ brief: abs(root, `${work}/brief-${k}.md`), note: abs(root, `${work}/note-${k}.md`), dir: dir === "." ? "" : dir });
   }
-  if (found.length === 0) throw new Usage(`no prepare for ${id}`);
+  if (found.length === 0 && !fs.existsSync(`${root}/${work}/brief-root.md`)) throw new Usage(`no prepare for ${id}`);
   return found;
 }
 
@@ -403,7 +426,7 @@ export function run(args: string[], cwd: string): number {
     else if (command === "answer") out = answer(root, rest);
     else if (command === "check") out = check(root, rest);
     else if (command === "report") out = report(root, rest);
-    else throw new Usage("usage: memory.sh prepare <id> update|rewrite [<dir>...] | root <id> | answer <id> <n>=<move|delete|keep>... | check <id> | report <id>");
+    else throw new Usage("usage: memory.sh prepare <id> update|rewrite|reset [.|all|<dir>...] | root <id> | answer <id> <n>=<move|delete|keep>... | check <id> | report <id>");
     if (out.length > 0) process.stdout.write(`${out.join("\n")}\n`);
     return 0;
   } catch (error) {
