@@ -10,7 +10,7 @@
       "open": null,
       "after": [],
       "extra": [],
-      "sha": null,
+      "sha": "6b65fd577f7afdb3eaa60fc5de767cde8f1e2b4c",
       "fix": null,
       "previous": null,
       "report": "review/T1-2.md",
@@ -25,22 +25,31 @@
       "ended": "2026-12-31T21:05:33.577Z"
     },
     "2": {
-      "state": "todo",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 2,
+      "open": "T2.review.2",
       "after": [
         1
       ],
-      "extra": [],
+      "extra": [
+        "README.md"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T2-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | a file the session record holds that no coder reported, written while a completed and an uncompleted task were both at work | counts as half-done and stays in the tree, unless the completed task was done with no other in flight: the record names no writer and a stopped coder returns no FILES",
+        "- decision | a path in conflict that an uncompleted task changed too | committed whole: commits go per file",
+        "- decision | an interruption during the close | commits nothing: the tasks' files were committed on entering it, what is left is the half-done work of a step",
+        "- decision | `close.partial` and the end of a run with a held task | kept readable, never set any more: a state an earlier version saved in its finalizer still closes",
+        "- review | sent | a ## Contracts section"
+      ],
+      "started": "2026-12-31T21:05:33.835Z"
     },
     "3": {
       "state": "todo",
@@ -172,21 +181,32 @@
       "notes": []
     },
     "9": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 1,
-      "open": "T9.coder.1",
+      "seq": 4,
+      "open": null,
       "after": [],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": null,
+      "fix": "fix/T9-1.md",
+      "previous": "fix/T9-1.md",
+      "report": "review/T9-4.md",
       "why": "",
-      "notes": [],
-      "started": "2026-12-31T21:00:52.319Z"
+      "notes": [
+        "- decision | which files of the run move to `work/` | only `state.json` and `plan.md`, as the Contracts table says; changed.md, stages/, report/, kept/ and the rest stay in `.temp/viber/<session>/simple/` (`<dir>`), and `<dir>/work.md` names the work directory to later calls and to the check hook",
+        "- decision | where the state lies while the closing commit removes its directory | in `<dir>/state.json`, saved before the removal; when both exist `<dir>/state.json` wins (`stateFileOf`), `saveState` removes the other place on every save",
+        "- decision | a stage that changed no file | no commit, as before: the state and the plan ride with the files of a step, never alone; the commits of the final test run, the fix and a stage that did not finish carry them too",
+        "- decision | a run with a stage that did not finish (closed until T10 interrupts it) | keeps `work/` (R15), its closing commit does not take the two files, and no finished change is moved to its year directory then: that commit would name `docs/<specifications>` whole and take `work/` along",
+        "- decision | a closing commit returned with the removal still not in HEAD | asked for once more under the same id, a second such return ends the run with `Left uncommitted: ...`",
+        "- decision | \"exempt checks\" of DoD.3 | the checks in `outdated` of the state, the only field the hook reads for a Simple coder; the `before` list is read for a Full task alone, as it was",
+        "- Nit | tests/skills/simple-implementor/scripts/lib/simple-run.test.ts:5 | The header lost its joining word: \"the checks a coder reports as outdated / what END names as left uncommitted\" reads as one item, a comma is missing.",
+        "- review | Critical by kind | DoD 1",
+        "- review | sent | an earlier review found a Critical"
+      ],
+      "started": "2026-12-31T21:00:52.319Z",
+      "ended": "2026-12-31T21:11:03.146Z"
     },
     "10": {
       "state": "todo",
@@ -435,5 +455,11 @@
   "started": "2026-12-31T21:00:51.993Z",
   "minor": [
     "- Minor | viber/skills/full-implementor/scripts/build.ts:661 | Docs | The new contract says \"<work> stays, no phase is marked, what the agents changed is left in the tree\", and the comment of `interruptedEvent` in lib/build-close.ts \"What the agent changed stays in the tree\". Untrue for a check a coder may not change: `interruptedEvent` goes through `returned` and `taskEvent` -> `coderBack`, and both call `restoreCoderChecks`, which runs `restoreToHead(ctx.git, ctx.root, exempt, written)` | In both places add the exception: a coder's change to a check it may not change is restored to HEAD, as after every coder return"
+  ],
+  "findings": [
+    {
+      "review": "T9",
+      "text": "- Critical | viber/skills/simple-implementor/scripts/lib/simple-run.ts:895 | DoD.5 | A closing call killed after `saveState` wrote `<dir>/state.json` and before (or during) its removal of `work/` is taken for a commit that was made, once HEAD moved by any other commit: `closeAgain` tests `head !== state.head && removalsLeft(ctx).length === 0`, and `removalsLeft` (line 72) keeps only paths with `!ctx.fs.exists(...)`, so a directory still on disk counts as \"no removal left\". The closing commit is then never asked for, END reports the foreign commit as its own, `work/` is deleted afterwards with its removal uncommitted (DoD.4) and not named. Reproduced with the fake ports: `finalize.5 DONE`, both files of `work/` put back (killed before the removal), HEAD set to an unrelated `3333333cccc`, `finalize.5 DONE` again. The existing test of a foreign commit covers only the directory already gone. | Do not let the disk decide once the run is closing: for `isClosing(state)` count every file of `work/` HEAD still holds as a removal left (or remove the directory before `removalsLeft` is read), and add the test: killed before the directory was gone, HEAD moved by another commit, the same closing block is printed again.\n  Output of the second `finalize.5 DONE`:\n    END\n    ...\n    The writers' files are committed: 3333333.\n    Left uncommitted: docs/specs/2026/2026-11-28-15-04-05_first/P1/outcome.md\n  and `work/` no longer exists while HEAD still holds `work/state.json` and `work/plan.md`."
+    }
   ]
 }

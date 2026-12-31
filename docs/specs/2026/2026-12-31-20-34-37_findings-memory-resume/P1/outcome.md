@@ -4,15 +4,15 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 
 ## Tasks
 
-- T1 - Interrupt a Full run on a stop that names no step: done
-- T2 - Interrupt a Full run once its independent tasks are built: todo
+- T1 - Interrupt a Full run on a stop that names no step: done 6b65fd5
+- T2 - Interrupt a Full run once its independent tasks are built: review
 - T3 - Send a lost agent of a Full run again without an attempt: todo
 - T4 - Resume the uncompleted tasks of a Full run: todo
 - T5 - Resume a Full run at its interrupted final step: todo
 - T6 - Finish an interrupted repair of a Full run: todo
 - T7 - Recover a Full run from its commits on the branch: todo
 - T8 - Abandon an interrupted Full run: todo
-- T9 - Keep the state of a Simple run in its work directory: coder
+- T9 - Keep the state of a Simple run in its work directory: done
 - T10 - Interrupt a Simple run on a stop or an uncompleted stage: todo
 - T11 - Send a lost agent of a Simple run again without an attempt: todo
 - T12 - Resume the stages of a Simple run from its work directory: todo
@@ -33,6 +33,26 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | a return other than STOPPED (a DONE that crossed the stop) in an interrupted run | counts as STOPPED: acting on it would commit or dispatch
 - decision | the files a stopped writer of the close changed | left in the tree, not restored to HEAD as after a stop by name: the resumed step takes them up
 - review | sent | a ## Contracts section
+
+### T2
+
+- decision | a file the session record holds that no coder reported, written while a completed and an uncompleted task were both at work | counts as half-done and stays in the tree, unless the completed task was done with no other in flight: the record names no writer and a stopped coder returns no FILES
+- decision | a path in conflict that an uncompleted task changed too | committed whole: commits go per file
+- decision | an interruption during the close | commits nothing: the tasks' files were committed on entering it, what is left is the half-done work of a step
+- decision | `close.partial` and the end of a run with a held task | kept readable, never set any more: a state an earlier version saved in its finalizer still closes
+- review | sent | a ## Contracts section
+
+### T9
+
+- decision | which files of the run move to `work/` | only `state.json` and `plan.md`, as the Contracts table says; changed.md, stages/, report/, kept/ and the rest stay in `.temp/viber/<session>/simple/` (`<dir>`), and `<dir>/work.md` names the work directory to later calls and to the check hook
+- decision | where the state lies while the closing commit removes its directory | in `<dir>/state.json`, saved before the removal; when both exist `<dir>/state.json` wins (`stateFileOf`), `saveState` removes the other place on every save
+- decision | a stage that changed no file | no commit, as before: the state and the plan ride with the files of a step, never alone; the commits of the final test run, the fix and a stage that did not finish carry them too
+- decision | a run with a stage that did not finish (closed until T10 interrupts it) | keeps `work/` (R15), its closing commit does not take the two files, and no finished change is moved to its year directory then: that commit would name `docs/<specifications>` whole and take `work/` along
+- decision | a closing commit returned with the removal still not in HEAD | asked for once more under the same id, a second such return ends the run with `Left uncommitted: ...`
+- decision | "exempt checks" of DoD.3 | the checks in `outdated` of the state, the only field the hook reads for a Simple coder; the `before` list is read for a Full task alone, as it was
+- Nit | tests/skills/simple-implementor/scripts/lib/simple-run.test.ts:5 | The header lost its joining word: "the checks a coder reports as outdated / what END names as left uncommitted" reads as one item, a comma is missing.
+- review | Critical by kind | DoD 1
+- review | sent | an earlier review found a Critical
 
 ### Close
 

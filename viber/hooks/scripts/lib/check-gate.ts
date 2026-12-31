@@ -9,6 +9,7 @@ import type { Worker } from "node:worker_threads";
 import { hostCheck, matches, newViolations, withOutdated, type FileViolations, type HostCheck, type Outdated } from "../../../scripts/lib/checks.ts";
 import { agentRecordFile, isAbsolutePath, normalPath, relativeTo } from "../../../scripts/lib/session-record.ts";
 import { fileEntries, globRegex } from "../../../skills/full-planner/scripts/lib/plan-order.ts";
+import { stateFileOf } from "../../../skills/simple-implementor/scripts/lib/simple-state.ts";
 import { CODER, rootAbove } from "./write-record.ts";
 
 /** The outside world the gate reads, and the one file it writes. */
@@ -157,12 +158,12 @@ function ownFiles(input: Record<string, unknown>, prompt: string, roots: string[
 }
 
 /** The ids of the checks this build has a report of. The prompt of the ending coder names the build: only its own files are read. */
-function reportedChecks(input: Record<string, unknown>, prompt: string, io: GateIo): Set<string> {
+function reportedChecks(input: Record<string, unknown>, prompt: string, root: string, io: GateIo): Set<string> {
   const value = lineOf(prompt, text(input.agent_type).endsWith("task-coder") ? "notes" : "report");
   if (isAbsolutePath(value)) {
-    // Full: <work>/notes/<name>.md, Simple: <dir>/report/<id>.md, the state of the run one directory up.
+    // Full: <work>/notes/<name>.md, the state one directory up. Simple: <dir>/report/<id>.md, the state where <dir> says.
     const file = normalPath(value);
-    const state = parsed(io.text(file.replace(/\/[^/]+\/[^/]+$/, "/state.json")))?.outdated;
+    const state = parsed(io.text(stateFileOf(root, file.replace(/\/[^/]+\/[^/]+$/, ""), (path) => io.text(path))))?.outdated;
     const kept = Array.isArray(state) ? (state as Outdated[]).map((each) => text(each?.check)) : [];
     return new Set([...kept, ...withOutdated([], io.text(file) ?? "").map((each) => each.check)]);
   }
@@ -239,7 +240,7 @@ export async function gateAnswer(raw: string, projectDir: string, io: GateIo, lo
     const recorded = new Set((io.text(record) ?? "").split(/\r?\n/).flatMap((line) => relativeTo(top, line) ?? []));
     const transcript = text(input.agent_transcript_path);
     const prompt = promptOf(transcript === "" ? null : io.text(transcript));
-    const violated = await violatedChecks(root, ownFiles(input, prompt, [root, top], recorded, io), reportedChecks(input, prompt, io), io, loadLimitMs);
+    const violated = await violatedChecks(root, ownFiles(input, prompt, [root, top], recorded, io), reportedChecks(input, prompt, root, io), io, loadLimitMs);
     if (violated.length === 0) return null;
     return holdAnswer(violated, (list) => {
       const file = listFile(root, text(input.session_id), text(input.agent_id));

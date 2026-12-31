@@ -288,6 +288,10 @@ describe("gateAnswer", () => {
     assert.equal(await reasonWith(SIMPLE, { "/b/simple/state.json": STATE }), null);
   });
 
+  it("skips a check the state in the work directory of the Simple run holds as reported", async () => {
+    assert.equal(await reasonWith(SIMPLE, { "/b/simple/work.md": "docs/specs/x/P1/work\n", "/r/docs/specs/x/P1/work/state.json": STATE }), null);
+  });
+
   it("skips a check reported in the report file of the ending coder", async () => {
     assert.equal(await reasonWith(SIMPLE, { "/b/simple/report/stage1.1.md": `${LINE}\n` }), null);
   });

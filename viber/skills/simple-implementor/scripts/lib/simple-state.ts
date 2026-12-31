@@ -1,6 +1,8 @@
 /*
  * simple-state.ts - the run of the simple flow between two calls, kept in
- * <root>/.temp/viber/<session-id>/simple/state.json, never committed.
+ * state.json of its work directory, <phase directory>/work/, beside plan.md, and
+ * committed with each coder step. The closing commit takes the removal of that
+ * directory: from there on the state lies in <dir>, <root>/.temp/viber/<session-id>/simple/.
  */
 
 import type { Outdated } from "../../../../scripts/lib/checks.ts";
@@ -41,7 +43,7 @@ export interface State {
   open: string;
   /** The sequence number of the last id issued. */
   seq: number;
-  /** The returns of the dispatch in flight that were no `DONE`. */
+  /** The returns of the dispatch in flight that were no `DONE`; at `commit`, those of the closing commit that made none. */
   tries: number;
   /** The repo-relative paths that differed from HEAD at `start`: the user's own files. */
   before: string[];
@@ -163,6 +165,24 @@ export const freshState = (before: string[], base: string, started: string): Sta
   end: [],
 });
 
+const pointerOf = (dir: string): string => `${dir}/work.md`;
+
+/** Names the run's work directory, repo-relative, to every later call of the session and to the check hook. */
+export const nameWork = (dir: string, work: string, fs: Pick<Fs, "writeText">): boolean => fs.writeText(pointerOf(dir), `${work}\n`);
+
+/** The repo-relative work directory of the run whose files lie in `dir`; null for a run started by an earlier version. */
+export const workOf = (dir: string, readText: Fs["readText"]): string | null => readText(pointerOf(dir))?.trim() || null;
+
+/** The state file of the run whose files lie in `dir`: the one there, of a run being closed or of an earlier version, wins over that of the work directory. */
+export function stateFileOf(root: string, dir: string, readText: Fs["readText"]): string {
+  const own = `${dir}/state.json`;
+  const work = workOf(dir, readText);
+  return work === null || readText(own) !== null ? own : `${root}/${work}/state.json`;
+}
+
+/** True once every step is over and the closing commit is asked for or made: the work directory goes. Never after a stage that did not finish. */
+export const isClosing = (state: State): boolean => state.failed === undefined && (state.step === "commit" || state.step === "end");
+
 /** The context one call works in. */
 export interface Ctx {
   root: string;
@@ -172,6 +192,8 @@ export interface Ctx {
   stages: Stage[];
   /** <root>/.temp/viber/<session-id>/simple */
   dir: string;
+  /** The run's work directory, repo-relative; null for a run an earlier version closed. */
+  work: string | null;
   /** The review file under <root>/.temp/viber/<session-id>/code-review/. */
   review: string;
   state: State;

@@ -55,16 +55,17 @@
  *            <record-id>  : `${CLAUDE_SESSION_ID}`, the key of the session
  *                           record (viber/scripts/lib/session-record.ts,
  *                           <root>/.temp/viber/records/<record-id>), kept in
- *                           state.json. Missing, naming no file, or a record
+ *                           state.json (see work). Missing, naming no file, or a record
  *                           that cannot be written: exit 2, no build runs.
  *            stop, and INTERIM as <WORD> : as in build.ts of the
  *                           full-implementor skill (scripts/lib/stop.ts).
  *            prompts      : the first line of the body of a coder and of the
  *                           check-writer, `prompts: <dir>/prompts/<id>.md`
  *                           (scripts/lib/prompts.ts), as in build.ts too.
- *            start        : opens the run at stage 1, always: no resume, an
- *                           earlier state and work files of the session, and
- *                           its review file, are removed first. With a
+ *            start        : opens the run at stage 1, always: no resume;
+ *                           <dir> of an earlier run of the session and its
+ *                           review file are removed first, its work directory
+ *                           is left. With a
  *                           `Mockup:` line the file is kept as
  *                           <change>/prototype.html (see mockup); one that
  *                           cannot be read
@@ -75,6 +76,19 @@
  *                           phase); a refusal there fails the start with its
  *                           line and no build runs. It opens the record
  *                           anew; every END closes it.
+ *            work         : <work>, the work directory of the run, `work/` in its
+ *                           phase directory (see phase), made on `start`. It
+ *                           holds state.json and plan.md, the plan as started,
+ *                           and stays while the run is open, after a stage that
+ *                           did not finish too. Every commit of a coder step
+ *                           takes the two; no other file there is handed to a
+ *                           commit, listed or named by END. On the finalizer's
+ *                           return of a run with every stage done the state is
+ *                           saved to <dir>/state.json, <work> is removed and the
+ *                           closing commit takes the removal: a call killed on
+ *                           either side of that commit is taken again from
+ *                           there (see commits). A run an earlier version left
+ *                           in flight in <dir>/state.json goes on from <work>.
  *            mockup       : one file a change, <change>/prototype.html, beside
  *                           the phase directories, read by every phase. The
  *                           plan's `Mockup:` file is written there on `start`
@@ -114,7 +128,7 @@
  *                           is the directory holding that file; the start
  *                           fails with `the run is still open: <change>/<P
  *                           dir>/outcome.md` while a phase directory of it
- *                           holds `work/` (a run of the Full flow not closed),
+ *                           holds `work/` (a run not closed),
  *                           with `cannot read the phases file: <path>` when
  *                           the file is missing, no `outcome.md` of the old
  *                           layout in the change holds a `## Phases` section
@@ -161,7 +175,8 @@
  *                           `FOUND`: the two numbers as `<findings> <important>`
  *                           (e.g. `"5 2"`).
  *            A return whose <id> is not the one awaited (a stale or repeated
- *            return, an unknown id) changes nothing: it prints `WAIT`, or the
+ *            return, an unknown id) changes nothing: it prints `WAIT`, the
+ *            closing commit again for the finalizer's (see commits), or the
  *            END again once the run ended.
  *   cwd    : any directory inside the host project, a git repository with a
  *            commit.
@@ -176,7 +191,12 @@
  *            .claude/rules/ and the memory files and rule files the writers
  *            wrote.
  *   writes : <dir> is <root>/.temp/viber/<session-id>/simple/, never committed.
- *            <dir>/state.json : the run between two calls: the step, the stage
+ *            <work>/plan.md : the plan, written on `start` alone.
+ *            <dir>/work.md : the repo-relative path of <work>, written on `start`:
+ *                      by it the later calls of the session and the check hook
+ *                      (viber/hooks/scripts/check-gate.ts) find the state.
+ *            <work>/state.json, from the closing commit on <dir>/state.json
+ *                      (see work) : the run between two calls: the step, the stage
  *                      in flight, the awaited ids and their sequence number,
  *                      the tries of the dispatch in flight, `before` (the
  *                      repo-relative paths that differed from HEAD at `start`:
@@ -457,7 +477,7 @@
  *              SKILL: code-review | id: <id>
  *              <one line: the arguments of the skill, verbatim>
  *            its line: `high --include-pre-existing --include-nits
- *            review the diff that git diff <base> prints (the commits of the run and the work tree), write the result to one
+ *            review the diff that git diff <base> prints (the commits of the run and the work tree, without the files of the run itself under <work>/), write the result to one
  *            markdown file at <review file>, <the format>, and return only the
  *            number of findings and the number of them that are important`,
  *            `high` being the level of the review, the first argument of the
@@ -581,7 +601,8 @@
  *              what still differs from HEAD, none under .temp/, paths
  *              separated by `, `:
  *                `Left uncommitted: <paths>`: the run's paths (see
- *                commits) and those a commit block named, none of `before`;
+ *                commits) and those a commit block named, none of `before`,
+ *                of <work> only a removal the closing commit did not take;
  *                `Left uncommitted, changed before the run too: <paths>`:
  *                the paths of `before` the record holds or a coder reported;
  *                `Left uncommitted, project documents only the user commits:
@@ -914,7 +935,8 @@
  *                       `Files:` entry of a stage sent so far or to the
  *                       `Test:` path (a directory or glob entry names none),
  *                       and the phases file; never a check no coder may
- *                       change (see checks);
+ *                       change (see checks); with them, never alone, the
+ *                       two files of <work> (see work);
  *                       a run's path an earlier commit did not take rides
  *                       along;
  *                       the next step follows its return, or the `DONE` at
@@ -927,8 +949,13 @@
  *                       the outcome, the mockup, the
  *                       understanding when it differs from HEAD, then the phases
  *                       file, one the end created too, when it differs from
- *                       HEAD and is none of `before`, then the changes of
- *                       years. A path holding
+ *                       HEAD and is none of `before`, then, with every stage
+ *                       done, the removal of the files of <work> HEAD holds,
+ *                       then the changes of years. The finalizer's return
+ *                       taken again prints that block once more under its id,
+ *                       or END when git made it since; its own return with that
+ *                       removal still to commit prints it once more too, a
+ *                       second one ends the run. A path holding
  *                       a blank, a comma or an apostrophe is in none: the
  *                       commit skill cannot read it in a list. The script never reads what the skill
  *                       returned: a commit is made when HEAD moved.
@@ -940,8 +967,9 @@
  *                       viber/scripts/lib/spec-years.ts says which are. The
  *                       commit then names docs/<specifications> in place of
  *                       every path below it, so none is moved while a file
- *                       there differs from HEAD that the commit would not take:
- *                       a later build does it. `tidy` holds the moves and the
+ *                       there differs from HEAD that the commit would not take,
+ *                       nor by a run with a stage that did not finish, whose
+ *                       <work> stays: a later build does it. `tidy` holds the moves and the
  *                       files, saved before the first one: the same return
  *                       taken again after an interruption finishes them.
  *   stderr : one line naming the cause when the exit is 2, the usage on a call

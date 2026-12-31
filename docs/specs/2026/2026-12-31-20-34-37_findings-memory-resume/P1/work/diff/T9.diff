@@ -1,0 +1,958 @@
+diff --git a/tests/hooks/scripts/lib/check-gate.test.ts b/tests/hooks/scripts/lib/check-gate.test.ts
+index 2ce20e54..8afc0102 100644
+--- a/tests/hooks/scripts/lib/check-gate.test.ts
++++ b/tests/hooks/scripts/lib/check-gate.test.ts
+@@ -288,6 +288,10 @@ describe("gateAnswer", () => {
+     assert.equal(await reasonWith(SIMPLE, { "/b/simple/state.json": STATE }), null);
+   });
+ 
++  it("skips a check the state in the work directory of the Simple run holds as reported", async () => {
++    assert.equal(await reasonWith(SIMPLE, { "/b/simple/work.md": "docs/specs/x/P1/work\n", "/r/docs/specs/x/P1/work/state.json": STATE }), null);
++  });
++
+   it("skips a check reported in the report file of the ending coder", async () => {
+     assert.equal(await reasonWith(SIMPLE, { "/b/simple/report/stage1.1.md": `${LINE}\n` }), null);
+   });
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+index 9b675231..c02e12bf 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-run.test.ts
+@@ -3,7 +3,7 @@
+  * coder, the close of a run whose step did not finish, stale ids, the changed
+  * file, the deviations, the review's numbers, the commit after each coder step,
+  * the restore of the checks a coder changed, the checks a coder reports as outdated
+- * and what END names as left uncommitted.
++ * what END names as left uncommitted, and the work directory the run keeps its state in.
+  */
+ 
+ import assert from "node:assert/strict";
+@@ -24,6 +24,9 @@ const LEFT_LINE = "Phase P1/P2 is built. Left to build: P2/P2 - Fix what the bui
+ /** The supplementary phase `P<n>` holding these lines, as the end appends it. */
+ const left = (n: number, ...lines: string[]): string => `\n### P${n} - Fix what the builds left unresolved\n\n${lines.map((line) => `- ${line}\n`).join("")}`;
+ const NOW = () => new Date(2026, 10, 28, 15, 4, 5);
++const WORK = OUTCOME.replace("outcome.md", "work");
++/** The run's own files, as the commit of every coder step names them. */
++const WORK_FILES = `${WORK}/state.json ${WORK}/plan.md`;
+ 
+ function run() {
+   const fs = fakeFs({ [PLAN]: "Plan: x\nFacts.\n\n## 1. First\nFiles: a.ts\n\n## 2. Second\n" });
+@@ -38,7 +41,13 @@ function toEnd(call: (...args: string[]) => { stdout: string }, out: string): st
+   return out;
+ }
+ 
+-const state = (fs: FakeFs) => JSON.parse(fs.readText(`${DIR}/state.json`) ?? "null");
++/** Where the state of the session's run lies: in its work directory, from its closing commit on under .temp/. */
++function statePath(fs: FakeFs): string {
++  const work = fs.readText(`${DIR}/work.md`);
++  return work === null || fs.exists(`${DIR}/state.json`) ? `${DIR}/state.json` : `${ROOT}/${work.trim()}/state.json`;
++}
++
++const state = (fs: FakeFs) => JSON.parse(fs.readText(statePath(fs)) ?? "null");
+ 
+ const RECORD = `${ROOT}/.temp/viber/records/r1`;
+ 
+@@ -336,7 +345,7 @@ describe("runSimple, the lists of the final test run", () => {
+     call("stage1.1", "DONE");
+     const saved = state(fs);
+     for (const key of ["missing", "notStarted", "judged"]) delete saved[key];
+-    fs.writeText(`${DIR}/state.json`, JSON.stringify(saved));
++    fs.writeText(statePath(fs), JSON.stringify(saved));
+     call("tests.2", "DONE");
+     const end = toEnd(call, call("review.3", "FOUND", "0 0").stdout);
+     assert.match(end, /^END\n/);
+@@ -420,7 +429,7 @@ describe("runSimple", () => {
+     const { fs, call } = run();
+     assert.deepEqual(call("start"), { stdout: "", stderr: "simple.sh: start takes the record id: simple.sh <plan> <session-id> start <record-id>\n", exit: 2 });
+     assert.deepEqual(call("start", ".."), { stdout: "", stderr: "simple.sh: .. is no record id\n", exit: 2 });
+-    assert.equal(fs.readText(`${DIR}/state.json`), null);
++    assert.equal(state(fs), null);
+   });
+ 
+   it("start: a record that cannot be written is refused", () => {
+@@ -448,7 +457,7 @@ describe("runSimple", () => {
+     call("start", "r1");
+     git.dirtyPaths.push("src/gen/a.ts", "src/b.ts", "src/gen/c.ts");
+     hook(fs, "src/gen/c.ts");
+-    assert.equal(call("stage1.1", "DONE").stdout, "SKILL: viber:commit | id: commit.2\nsrc/gen/c.ts\n");
++    assert.equal(call("stage1.1", "DONE").stdout, `SKILL: viber:commit | id: commit.2\nsrc/gen/c.ts ${WORK_FILES}\n`);
+   });
+ 
+   it("a state saved with no record id: the commit takes only what FILES and the plan name", () => {
+@@ -456,10 +465,10 @@ describe("runSimple", () => {
+     call("start", "r1");
+     const { record, ...old } = state(fs);
+     assert.equal(record, "r1");
+-    fs.writeText(`${DIR}/state.json`, JSON.stringify(old));
++    fs.writeText(statePath(fs), JSON.stringify(old));
+     git.dirtyPaths.push("src/a.ts", "a.ts", "src/c.ts");
+     hook(fs, "src/c.ts");
+-    assert.equal(call("stage1.1", "DONE", "src/a.ts").stdout, "SKILL: viber:commit | id: commit.2\nsrc/a.ts a.ts\n");
++    assert.equal(call("stage1.1", "DONE", "src/a.ts").stdout, `SKILL: viber:commit | id: commit.2\nsrc/a.ts a.ts ${WORK_FILES}\n`);
+   });
+ 
+   it("a plan with no stage heading is refused", () => {
+@@ -490,7 +499,7 @@ describe("runSimple", () => {
+       call("tests.3", "DONE").stdout,
+       // Changed on purpose: the request spells out the format of the result file.
+       // Changed on purpose: the stages are committed by now, so the review is told where the change starts.
+-      `TASKS\ncompleted | Final test run\nin_progress | Code review\n\nSKILL: code-review | id: review.4\nhigh --include-pre-existing --include-nits review the diff that git diff base000 prints (the commits of the run and the work tree), write the result to one markdown file at ${REVIEW}, one line for each finding as \`- <severity> | <path>:<line> | <problem>\`, <severity> one of important, pre_existing or nit, <path> repo-relative, \`-\` in place of <path>:<line> when no one file holds it, <problem> what is wrong and the fix, any further line of the finding indented under it, and return only the number of findings and the number of them that are important\n`,
++      `TASKS\ncompleted | Final test run\nin_progress | Code review\n\nSKILL: code-review | id: review.4\nhigh --include-pre-existing --include-nits review the diff that git diff base000 prints (the commits of the run and the work tree, without the files of the run itself under ${WORK}/), write the result to one markdown file at ${REVIEW}, one line for each finding as \`- <severity> | <path>:<line> | <problem>\`, <severity> one of important, pre_existing or nit, <path> repo-relative, \`-\` in place of <path>:<line> when no one file holds it, <problem> what is wrong and the fix, any further line of the finding indented under it, and return only the number of findings and the number of them that are important\n`,
+     );
+     assert.equal(
+       call("review.4", "FOUND", "5 2").stdout,
+@@ -584,13 +593,12 @@ describe("runSimple", () => {
+     };
+     call(0, "start", "r1");
+     git.dirtyPaths.push("src/a.ts");
+-    assert.equal(call(60, "stage1.1", "DONE", "src/a.ts"), "SKILL: viber:commit | id: commit.2\nsrc/a.ts\n");
++    assert.equal(call(60, "stage1.1", "DONE", "src/a.ts"), `SKILL: viber:commit | id: commit.2\nsrc/a.ts ${state(fs).phaseDir}/work/state.json ${state(fs).phaseDir}/work/plan.md\n`);
+     made(git, ["src/a.ts"], "1111111aaaa");
+     call(5, "commit.2", "DONE");
+     call(30, "stage2.3", "LOST");
+     const end = toEnd((...args) => ({ stdout: call(0, ...args) }), call(40, "stage2.4", "LOST")).split("\n");
+-    const state = JSON.parse(fs.readText(`${ROOT}/.temp/viber/s1/simple/state.json`) ?? "{}");
+-    assert.deepEqual(state.times, [
++    assert.deepEqual(state(fs).times, [
+       { started: "2026-01-01T00:00:00.000Z", ended: "2026-01-01T00:01:05.000Z" },
+       { started: "2026-01-01T00:01:05.000Z", ended: "2026-01-01T00:02:15.000Z" },
+     ]);
+@@ -641,7 +649,7 @@ describe("runSimple", () => {
+     git.dirtyPaths.push("src/b.ts");
+     hook(fs, "src/b.ts");
+     const out = call("stage2.3", "STOPPED").stdout;
+-    assert.equal(out, "SKILL: viber:commit | id: commit.4\nsrc/b.ts\n");
++    assert.equal(out, `SKILL: viber:commit | id: commit.4\nsrc/b.ts ${WORK_FILES}\n`);
+     made(git, ["src/b.ts"], "2222222bbbb");
+     const next = call("commit.4", "DONE").stdout;
+     assert.match(next, /DISPATCH: viber:finalizer \| id: finalize\.5\n/);
+@@ -670,7 +678,7 @@ describe("runSimple", () => {
+     call("stage1.1", "DONE");
+     git.dirtyPaths.push("src/t.ts");
+     hook(fs, "src/t.ts");
+-    assert.equal(call("tests.2", "STOPPED").stdout, "SKILL: viber:commit | id: commit.3\nsrc/t.ts\n");
++    assert.equal(call("tests.2", "STOPPED").stdout, `SKILL: viber:commit | id: commit.3\nsrc/t.ts ${WORK_FILES}\n`);
+     made(git, ["src/t.ts"], "3333333ccc");
+     assert.match(call("commit.3", "DONE").stdout, /SKILL: code-review \| id: review\.4\n/);
+     const next = call("review.4", "FOUND", "0 0").stdout;
+@@ -703,7 +711,7 @@ describe("runSimple", () => {
+     call("review.3", "FOUND", "5 2");
+     git.dirtyPaths.push("src/f.ts");
+     hook(fs, "src/f.ts");
+-    assert.equal(call("fix.4", "STOPPED").stdout, "SKILL: viber:commit | id: commit.5\nsrc/f.ts\n");
++    assert.equal(call("fix.4", "STOPPED").stdout, `SKILL: viber:commit | id: commit.5\nsrc/f.ts ${WORK_FILES}\n`);
+     made(git, ["src/f.ts"], "4444444ddd");
+     git.changesText = "A\tsrc/f.ts";
+     const next = call("commit.5", "DONE").stdout;
+@@ -742,9 +750,9 @@ describe("runSimple", () => {
+     const { fs, call } = run();
+     call("start", "r1");
+     call("stage1.1", "LOST");
+-    const saved = fs.readText(`${DIR}/state.json`);
++    const saved = fs.readText(statePath(fs));
+     assert.equal(call("stage1.1", "DONE", "x.ts").stdout, "WAIT\n");
+-    assert.equal(fs.readText(`${DIR}/state.json`), saved);
++    assert.equal(fs.readText(statePath(fs)), saved);
+     assert.equal(fs.readText(`${DIR}/changed.md`), "");
+   });
+ 
+@@ -771,15 +779,15 @@ describe("runSimple", () => {
+     hook(fs, "src/gen.ts");
+     // The stage's entry stays in_progress through its commit: no TASKS block.
+     // Changed on purpose: only the run's files are committed, a file no agent of the run wrote stays.
+-    assert.equal(call("stage1.1", "DONE", "src/a.ts, mine.ts, my file.ts").stdout, "SKILL: viber:commit | id: commit.2\nsrc/a.ts src/gen.ts a.ts\n");
++    assert.equal(call("stage1.1", "DONE", "src/a.ts, mine.ts, my file.ts").stdout, `SKILL: viber:commit | id: commit.2\nsrc/a.ts src/gen.ts a.ts ${WORK_FILES}\n`);
+     assert.equal(call("stage1.1", "DONE").stdout, "WAIT\n");
+     made(git, ["src/a.ts", "src/gen.ts", "a.ts"], "1111111aaaa");
+     assert.match(call("commit.2", "DONE").stdout, /^TASKS\ncompleted \| T1 - First\nin_progress \| T2 - Second\n\nDISPATCH: viber:simple-coder \| id: stage2\.3\n/);
+     git.dirtyPaths.push("src/b.ts");
+-    assert.equal(call("stage2.3", "DONE", "src/b.ts").stdout, "SKILL: viber:commit | id: commit.4\nsrc/b.ts\n");
++    assert.equal(call("stage2.3", "DONE", "src/b.ts").stdout, `SKILL: viber:commit | id: commit.4\nsrc/b.ts ${WORK_FILES}\n`);
+     // HEAD did not move: stage 2 is not committed, its file goes with the next commit.
+     assert.match(call("commit.4", "LOST").stdout, /DISPATCH: viber:simple-coder \| id: tests\.5\n/);
+-    assert.equal(call("tests.5", "DONE").stdout, "SKILL: viber:commit | id: commit.6\nsrc/b.ts\n");
++    assert.equal(call("tests.5", "DONE").stdout, `SKILL: viber:commit | id: commit.6\nsrc/b.ts ${WORK_FILES}\n`);
+     made(git, ["src/b.ts"], "2222222bbbb");
+     assert.match(call("commit.6", "DONE").stdout, /^TASKS\ncompleted \| Final test run\nin_progress \| Code review\n\nSKILL: code-review \| id: review\.7\n/);
+     git.changesText = "A\tsrc/a.ts\nA\tsrc/b.ts";
+@@ -818,7 +826,7 @@ describe("runSimple", () => {
+     call("tests.3", "DONE");
+     call("review.4", "FOUND", "2 1");
+     git.dirtyPaths.push("src/a.ts");
+-    assert.equal(call("fix.5", "DONE", "src/a.ts").stdout, "SKILL: viber:commit | id: commit.6\nsrc/a.ts\n");
++    assert.equal(call("fix.5", "DONE", "src/a.ts").stdout, `SKILL: viber:commit | id: commit.6\nsrc/a.ts ${WORK_FILES}\n`);
+     made(git, ["src/a.ts"], "3333333cccc");
+     assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The important findings were fixed, and the final test run ran once more\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\n(\|.*\n)+\| Total time \| 0 s \|\n$/);
+   });
+@@ -832,7 +840,7 @@ describe("runSimple", () => {
+     fs.writeText(`${DIR}/blocked/tests.md`, "a.test.ts fails:\n```\nboom\n");
+     assert.match(call("tests.2", "BLOCKED").stdout, /^DISPATCH: viber:simple-coder \| id: tests\.3\n/);
+     git.dirtyPaths.push("src/t.ts");
+-    assert.equal(call("tests.3", "BLOCKED", "src/t.ts").stdout, "SKILL: viber:commit | id: commit.4\nsrc/t.ts\n");
++    assert.equal(call("tests.3", "BLOCKED", "src/t.ts").stdout, `SKILL: viber:commit | id: commit.4\nsrc/t.ts ${WORK_FILES}\n`);
+     made(git, ["src/t.ts"], "3333333ccc");
+     assert.match(call("commit.4", "DONE").stdout, /^TASKS\ncompleted \| Final test run\nin_progress \| Code review\n\nSKILL: code-review \| id: review\.5\n/);
+     const end = toEnd(call, call("review.5", "FOUND", "0 0").stdout);
+@@ -857,7 +865,7 @@ describe("runSimple", () => {
+     git.dirtyPaths.push("src/b.ts", "stray.log");
+     assert.match(call("stage2.3", "BLOCKED", "src/b.ts").stdout, /DISPATCH: viber:simple-coder \| id: stage2\.4\n/);
+     // Changed on purpose: a file no agent of the run wrote stays out of the commit of a step that did not finish too.
+-    assert.equal(call("stage2.4", "BLOCKED").stdout, "SKILL: viber:commit | id: commit.5\nsrc/b.ts\n");
++    assert.equal(call("stage2.4", "BLOCKED").stdout, `SKILL: viber:commit | id: commit.5\nsrc/b.ts ${WORK_FILES}\n`);
+     made(git, ["src/b.ts"], "2222222bbbb");
+     assert.equal(
+       toEnd(call, call("commit.5", "DONE").stdout),
+@@ -886,7 +894,7 @@ describe("runSimple", () => {
+     fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\n");
+     call("start", "r1");
+     git.dirtyPaths.push(PHASES);
+-    assert.equal(call("stage1.1", "DONE").stdout, `SKILL: viber:commit | id: commit.2\n${PHASES}\n`);
++    assert.equal(call("stage1.1", "DONE").stdout, `SKILL: viber:commit | id: commit.2\n${PHASES} ${WORK_FILES}\n`);
+     const before = run();
+     before.git.dirtyPaths.push(PHASES);
+     before.fs.writeText(PLAN, "## Phases\n\n### P1 - One\n\n## 1. First\n");
+@@ -917,7 +925,7 @@ describe("runSimple", () => {
+     const { lead, ...old } = state(fs);
+     // Changed on purpose: the phase line counts the phases (P<n>/P<t>).
+     assert.equal(lead, "Phase P1/P2 is built. Left to build: P2/P2 - Two. Run:");
+-    fs.writeText(`${DIR}/state.json`, JSON.stringify(old));
++    fs.writeText(statePath(fs), JSON.stringify(old));
+     assert.deepEqual(toEnd(call, out).split("\n").slice(-3, -1), ["A phase is left to build. Run:", `/viber:intent ${OUTCOME}`]);
+   });
+ 
+@@ -961,7 +969,7 @@ describe("runSimple", () => {
+   it("a Phases line while a phase directory of the change still holds work/: refused, no build runs", () => {
+     const { fs, call } = later(`Phases: ${CHANGE}/phases.md\n\n## 1. First\n`, [`${CHANGE}/P1/work/state.json`], { [`${CHANGE}/phases.md`]: "### P1 - One\n### P2 - Two\n", [`${CHANGE}/P1/work/state.json`]: "{}" });
+     assert.deepEqual(call("start", "r1"), { stdout: "", stderr: `the run is still open: ${CHANGE}/P1/outcome.md\n`, exit: 2 });
+-    assert.equal(fs.readText(`${DIR}/state.json`), null);
++    assert.equal(state(fs), null);
+   });
+ 
+   it("a Phases line naming no file and no Gaps of line: refused", () => {
+@@ -974,7 +982,7 @@ describe("runSimple", () => {
+     call("start", "r1");
+     assert.equal(fs.readText(`${ROOT}/${CHANGE}/phases.md`), "### P1 - Outcome: c/P1 (built)\n\n### P2 - Fix the gaps\n\n- Fix the gaps\n");
+     git.dirtyPaths.push(`${CHANGE}/phases.md`);
+-    assert.equal(call("stage1.1", "DONE").stdout, `SKILL: viber:commit | id: commit.2\n${CHANGE}/phases.md\n`);
++    assert.equal(call("stage1.1", "DONE").stdout, `SKILL: viber:commit | id: commit.2\n${CHANGE}/phases.md ${CHANGE}/P2/work/state.json ${CHANGE}/P2/work/plan.md\n`);
+     git.dirtyPaths.length = 0;
+     call("commit.2", "DONE");
+     call("tests.3", "DONE");
+@@ -1121,7 +1129,7 @@ describe("runSimple", () => {
+     const { fs, call } = run();
+     fs.writeText(PLAN, "Mockup: gone.html\n\n## 1. First\n");
+     assert.deepEqual(call("start", "r1"), { stdout: "", stderr: "cannot read the mockup: gone.html\n", exit: 2 });
+-    assert.equal(fs.readText(`${DIR}/state.json`), null);
++    assert.equal(state(fs), null);
+   });
+ 
+   it("a run started by an earlier version: its copy moves to the change and is handed on", () => {
+@@ -1295,10 +1303,10 @@ describe("runSimple, what the run leaves unresolved", () => {
+     call("stage1.1", "DONE");
+     call("tests.2", "STOPPED");
+     call("review.3", "FOUND", "0 0");
+-    const saved = fs.readText(`${DIR}/state.json`) ?? "";
++    const saved = fs.readText(statePath(fs)) ?? "";
+     const end = toEnd(call, call("finalize.4", "DONE").stdout);
+     const first = texts(fs);
+-    fs.writeText(`${DIR}/state.json`, saved);
++    fs.writeText(statePath(fs), saved);
+     assert.equal(toEnd(call, call("finalize.4", "DONE").stdout), end);
+     assert.deepEqual(texts(fs), first);
+   });
+@@ -1333,8 +1341,8 @@ describe("runSimple, a coder's changes to checks", () => {
+     return { fs, git, call, write };
+   }
+ 
+-  /** The paths of the commit a printout asks for. */
+-  const asked = (out: string): string | undefined => /SKILL: viber:commit \| id: \S+\n(.*)/.exec(out)?.[1];
++  /** The paths of the commit a printout asks for, the run's own state and plan left out. */
++  const asked = (out: string): string | undefined => /SKILL: viber:commit \| id: \S+\n(.*)/.exec(out)?.[1].split(" ").filter((path) => !path.includes("/work/")).join(" ");
+ 
+   /** A run whose coder of `step` is awaited. */
+   function at(step: string) {
+@@ -1626,6 +1634,157 @@ describe("runSimple, a writer the user stopped", () => {
+   });
+ });
+ 
++describe("runSimple, the work directory of the run", () => {
++  const STATE = `${ROOT}/${WORK}/state.json`;
++  const COPY = `${ROOT}/${WORK}/plan.md`;
++
++  /** The commit skill made the commit: HEAD moves, the paths no longer differ from it. */
++  function made(git: FakeGit, sha: string, paths: string): void {
++    git.head = () => sha;
++    git.dirtyPaths = git.dirtyPaths.filter((path) => !paths.split(" ").includes(path));
++    git.heads.clear();
++  }
++
++  /** A one-stage run up to its finalizer, awaited as `finalize.5`, the state and the plan committed with the stage. */
++  function finalizing() {
++    const ran = run();
++    const { fs, git, call } = ran;
++    fs.writeText(PLAN, "## 1. First\n");
++    call("start", "r1");
++    git.dirtyPaths.push("src/a.ts", ...WORK_FILES.split(" "));
++    call("stage1.1", "DONE", "src/a.ts");
++    made(git, "1111111aaaa", `src/a.ts ${WORK}/plan.md`);
++    for (const path of WORK_FILES.split(" ")) git.heads.set(path, 1);
++    call("commit.2", "DONE");
++    call("tests.3", "DONE");
++    assert.match(call("review.4", "FOUND", "0 0").stdout, /id: finalize\.5\n/);
++    git.dirtyPaths.push(OUTCOME);
++    return ran;
++  }
++
++  /** As finalizing, the closing commit asked for as `commit.6`: the removal of the committed files differs from HEAD. */
++  function closing() {
++    const ran = finalizing();
++    const asked = ran.call("finalize.5", "DONE").stdout;
++    ran.git.dirtyPaths = ran.git.dirtyPaths.filter((path) => !path.startsWith(`${WORK}/`)).concat(WORK_FILES.split(" "));
++    return { ...ran, asked };
++  }
++
++  const CLOSING = `SKILL: viber:commit | id: commit.6\n${OUTCOME} ${WORK_FILES}\n`;
++  const COMMITTED = /\nStage 1 is committed: 1111111\.\nThe writers' files are committed: 2222222\.\n\| Stage \|/;
++
++  it("start writes the plan and the state there and the next call goes on from them", () => {
++    const { fs, call } = run();
++    call("start", "r1");
++    assert.equal(fs.readText(COPY), fs.readText(PLAN));
++    assert.equal(JSON.parse(fs.readText(STATE) ?? "{}").open, "stage1.1");
++    assert.equal(fs.exists(`${DIR}/state.json`), false);
++    assert.match(call("stage1.1", "DONE").stdout, /id: stage2\.2\n/);
++    assert.equal(JSON.parse(fs.readText(STATE) ?? "{}").open, "stage2.2");
++  });
++
++  it("any other file there is handed to no commit and not named by END, though a coder reports it", () => {
++    const { git, call } = run();
++    call("start", "r1");
++    git.dirtyPaths.push("src/a.ts", `${WORK}/state.json`, `${WORK}/plan.md`, `${WORK}/draft.md`);
++    assert.equal(call("stage1.1", "DONE", `src/a.ts, ${WORK}/draft.md`).stdout, `SKILL: viber:commit | id: commit.2\nsrc/a.ts ${WORK_FILES}\n`);
++    made(git, "1111111aaaa", `src/a.ts ${WORK_FILES}`);
++    call("commit.2", "DONE");
++    call("stage2.3", "DONE");
++    call("tests.4", "DONE");
++    const out = call("review.5", "FOUND", "0 0").stdout;
++    const end = toEnd(call, /id: memory/.test(out) ? call("memory.6", "NONE").stdout : out);
++    assert.match(end, /^END\n/);
++    assert.ok(!end.includes(`${WORK}/`));
++  });
++
++  it("a run done in full: the closing commit takes the removal of the directory, gone once it is asked for", () => {
++    const { fs, git, call, asked } = closing();
++    assert.equal(asked, CLOSING);
++    assert.equal(fs.exists(`${ROOT}/${WORK}`), false);
++    made(git, "2222222bbbb", `${OUTCOME} ${WORK_FILES}`);
++    const end = call("commit.6", "DONE").stdout;
++    assert.match(end, COMMITTED);
++    assert.ok(!end.includes("Left uncommitted: "));
++    assert.equal(fs.exists(`${ROOT}/${WORK}`), false);
++  });
++
++  it("the closing commit asked for by a call that was killed: the finalizer's return taken again asks for the same one", () => {
++    const { fs, git, call } = closing();
++    // Killed before the directory was gone.
++    fs.writeText(STATE, "{}");
++    assert.equal(call("finalize.5", "DONE").stdout, CLOSING);
++    assert.equal(fs.exists(`${ROOT}/${WORK}`), false);
++    made(git, "2222222bbbb", `${OUTCOME} ${WORK_FILES}`);
++    assert.match(call("commit.6", "DONE").stdout, COMMITTED);
++  });
++
++  it("the closing commit asked for by a call killed before the directory was gone: a foreign commit since then is not taken for it", () => {
++    const { fs, git, call } = closing();
++    fs.writeText(STATE, "{}");
++    fs.writeText(COPY, "## 1. First\n");
++    git.head = () => "3333333cccc";
++    assert.equal(call("finalize.5", "DONE").stdout, CLOSING);
++    assert.equal(fs.exists(`${ROOT}/${WORK}`), false);
++    made(git, "2222222bbbb", `${OUTCOME} ${WORK_FILES}`);
++    assert.match(call("commit.6", "DONE").stdout, COMMITTED);
++  });
++
++  it("the closing commit made before its return was read: any call that comes again ends the run with no second one", () => {
++    for (const id of ["finalize.5", "commit.6"]) {
++      const { fs, git, call } = closing();
++      made(git, "2222222bbbb", `${OUTCOME} ${WORK_FILES}`);
++      const saved = new Map(fs.files);
++      const end = call(id, "DONE").stdout;
++      assert.match(end, COMMITTED);
++      // Killed before anything of that call was saved.
++      fs.files.clear();
++      for (const [path, text] of saved) fs.files.set(path, text);
++      assert.equal(call(id, "DONE").stdout, end);
++      assert.equal(call(id, "DONE").stdout, end);
++    }
++  });
++
++  it("the closing commit not made: asked for once more, then END names what is left", () => {
++    const { call } = closing();
++    assert.equal(call("commit.6", "DONE").stdout, CLOSING);
++    const end = call("commit.6", "DONE").stdout;
++    assert.match(end, /\nThe writers' files are not committed\.\n/);
++    assert.ok(end.includes(`\nLeft uncommitted: ${OUTCOME}, ${WORK}/state.json, ${WORK}/plan.md\n`));
++    const second = closing();
++    // Another commit moved HEAD meanwhile: not the one that takes the removal.
++    second.git.head = () => "3333333cccc";
++    assert.equal(second.call("commit.6", "DONE").stdout, CLOSING);
++    made(second.git, "2222222bbbb", `${OUTCOME} ${WORK_FILES}`);
++    assert.match(second.call("commit.6", "DONE").stdout, COMMITTED);
++  });
++
++  it("a run with a stage that did not finish keeps the directory, its closing commit without it", () => {
++    const { fs, git, call } = run();
++    call("start", "r1");
++    call("stage1.1", "STOPPED");
++    git.dirtyPaths.push(OUTCOME, ...WORK_FILES.split(" "));
++    assert.equal(call("finalize.2", "DONE").stdout, `SKILL: viber:commit | id: commit.3\n${OUTCOME}\n`);
++    const end = call("commit.3", "DONE").stdout;
++    assert.match(end, /^END\n/);
++    assert.ok(!end.includes(`${WORK}/`));
++    assert.ok(fs.exists(STATE) && fs.exists(COPY));
++  });
++
++  it("a run saved by an earlier version under .temp/ goes on from the work directory", () => {
++    const { fs, call } = run();
++    call("start", "r1");
++    const saved = fs.readText(statePath(fs)) ?? "";
++    fs.remove(`${ROOT}/${WORK}`);
++    fs.remove(`${DIR}/work.md`);
++    fs.writeText(`${DIR}/state.json`, saved);
++    assert.match(call("stage1.1", "DONE").stdout, /id: stage2\.2\n/);
++    assert.equal(JSON.parse(fs.readText(STATE) ?? "{}").open, "stage2.2");
++    assert.equal(fs.readText(COPY), fs.readText(PLAN));
++    assert.equal(fs.exists(`${DIR}/state.json`), false);
++  });
++});
++
+ describe("mockupOf", () => {
+   it("takes off a bullet and one pair of backticks, quotes or angle brackets", () => {
+     for (const line of ["Mockup: a/m.html", "- Mockup: a/m.html", "* Mockup: a/m.html", "Mockup: `a/m.html`", 'Mockup: "a/m.html"', "Mockup: 'a/m.html'", "Mockup: <a/m.html>", "- Mockup: `a\\m.html`"]) {
+diff --git a/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts b/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
+index 935966b6..3da7f6ed 100644
+--- a/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
++++ b/tests/skills/simple-implementor/scripts/lib/simple-writers.test.ts
+@@ -831,6 +831,15 @@ describe("runSimple, the finished changes of before the year directories", () =>
+     assert.ok(!end(out).includes(LINE));
+   });
+ 
++  it("stay after a stage that did not finish: the run's work directory still lies below docs/<specifications>", () => {
++    const { fs, git, call } = run({ files: Object.keys(files), disk });
++    call("start", "r1");
++    call("stage1.1", "STOPPED");
++    git.dirtyPaths.push(OUTCOME);
++    assert.equal(call("finalize.2", "DONE").stdout, `SKILL: viber:commit | id: commit.3\n${OUTCOME}\n`);
++    assert.ok(fs.exists(`${ROOT}/${A}`));
++  });
++
+   it("a call killed after the first move: the finalizer's return taken again finishes them", () => {
+     const { fs, git, call, id } = finalizing();
+     const move = fs.move;
+diff --git a/viber/hooks/scripts/check-gate.ts b/viber/hooks/scripts/check-gate.ts
+index c2bb3458..60520d49 100644
+--- a/viber/hooks/scripts/check-gate.ts
++++ b/viber/hooks/scripts/check-gate.ts
+@@ -60,7 +60,8 @@
+  *                       the `OUTDATED | <check id> | <reason>` lines of the
+  *                       `notes:` file, <work>/notes/<name>.md.
+  *              Simple : `simple-coder` with a `report:` line. The `outdated`
+- *                       of <dir>/state.json and the same lines of the
++ *                       of the run's state.json (in the work directory
++ *                       <dir>/work.md names) and the same lines of the
+  *                       `report:` file, <dir>/report/<id>.md.
+  *              Direct : `simple-coder` without one. The ids of the prompt's
+  *                       `outdated:` line and the same lines of its return.
+diff --git a/viber/hooks/scripts/lib/check-gate.ts b/viber/hooks/scripts/lib/check-gate.ts
+index d84dec11..835ef96a 100644
+--- a/viber/hooks/scripts/lib/check-gate.ts
++++ b/viber/hooks/scripts/lib/check-gate.ts
+@@ -9,6 +9,7 @@ import type { Worker } from "node:worker_threads";
+ import { hostCheck, matches, newViolations, withOutdated, type FileViolations, type HostCheck, type Outdated } from "../../../scripts/lib/checks.ts";
+ import { agentRecordFile, isAbsolutePath, normalPath, relativeTo } from "../../../scripts/lib/session-record.ts";
+ import { fileEntries, globRegex } from "../../../skills/full-planner/scripts/lib/plan-order.ts";
++import { stateFileOf } from "../../../skills/simple-implementor/scripts/lib/simple-state.ts";
+ import { CODER, rootAbove } from "./write-record.ts";
+ 
+ /** The outside world the gate reads, and the one file it writes. */
+@@ -157,12 +158,12 @@ function ownFiles(input: Record<string, unknown>, prompt: string, roots: string[
+ }
+ 
+ /** The ids of the checks this build has a report of. The prompt of the ending coder names the build: only its own files are read. */
+-function reportedChecks(input: Record<string, unknown>, prompt: string, io: GateIo): Set<string> {
++function reportedChecks(input: Record<string, unknown>, prompt: string, root: string, io: GateIo): Set<string> {
+   const value = lineOf(prompt, text(input.agent_type).endsWith("task-coder") ? "notes" : "report");
+   if (isAbsolutePath(value)) {
+-    // Full: <work>/notes/<name>.md, Simple: <dir>/report/<id>.md, the state of the run one directory up.
++    // Full: <work>/notes/<name>.md, the state one directory up. Simple: <dir>/report/<id>.md, the state where <dir> says.
+     const file = normalPath(value);
+-    const state = parsed(io.text(file.replace(/\/[^/]+\/[^/]+$/, "/state.json")))?.outdated;
++    const state = parsed(io.text(stateFileOf(root, file.replace(/\/[^/]+\/[^/]+$/, ""), (path) => io.text(path))))?.outdated;
+     const kept = Array.isArray(state) ? (state as Outdated[]).map((each) => text(each?.check)) : [];
+     return new Set([...kept, ...withOutdated([], io.text(file) ?? "").map((each) => each.check)]);
+   }
+@@ -239,7 +240,7 @@ export async function gateAnswer(raw: string, projectDir: string, io: GateIo, lo
+     const recorded = new Set((io.text(record) ?? "").split(/\r?\n/).flatMap((line) => relativeTo(top, line) ?? []));
+     const transcript = text(input.agent_transcript_path);
+     const prompt = promptOf(transcript === "" ? null : io.text(transcript));
+-    const violated = await violatedChecks(root, ownFiles(input, prompt, [root, top], recorded, io), reportedChecks(input, prompt, io), io, loadLimitMs);
++    const violated = await violatedChecks(root, ownFiles(input, prompt, [root, top], recorded, io), reportedChecks(input, prompt, root, io), io, loadLimitMs);
+     if (violated.length === 0) return null;
+     return holdAnswer(violated, (list) => {
+       const file = listFile(root, text(input.session_id), text(input.agent_id));
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-run.ts b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+index f48bf643..f48f9e9d 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-run.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-run.ts
+@@ -30,7 +30,7 @@ import { CHECKS_NOTE, CHECKS_STOP, checksBack, settlesChecks, startChecks } from
+ import { changeName, phasePlace } from "./simple-phases.ts";
+ import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "./simple-review.ts";
+ import { cutStage, parseStages, unclosedBlock, type Stage } from "./simple-stages.ts";
+-import { findingsOf, freshState, type Ctx, type State } from "./simple-state.ts";
++import { findingsOf, freshState, isClosing, nameWork, stateFileOf, workOf, type Ctx, type State } from "./simple-state.ts";
+ 
+ const CODER = "viber:simple-coder";
+ const TESTS_GOAL = `goal: ${TEST_RUN_GOAL}`;
+@@ -60,6 +60,17 @@ const deviationsFile = (ctx: Ctx): string => `${ctx.dir}/deviations.md`;
+ const mockupOfRun = (ctx: Ctx): string | null => (ctx.state.mockup === undefined ? null : `${ctx.root}/${ctx.state.mockup}`);
+ const lines = (text: string | null): string[] => (text ?? "").split(/\r?\n/).filter((line) => line.trim() !== "");
+ 
++const inWork = (ctx: Ctx, path: string): boolean => ctx.work !== null && path.startsWith(`${ctx.work}/`);
++
++/** The files of the work directory a commit takes; none the commit skill cannot read in a list. */
++const workFiles = (ctx: Ctx): string[] => (ctx.work === null ? [] : [`${ctx.work}/state.json`, `${ctx.work}/plan.md`].filter(listable));
++
++/** What differs from HEAD, the work directory left out: a commit takes its files by workFiles alone. */
++const treeDirty = (ctx: Ctx): string[] => runDirty(ctx.git.dirty(ctx.root, ["."])).filter((path) => !inWork(ctx, path));
++
++/** The files of the work directory HEAD still holds once the run is closing: the closing commit did not take their removal. Never told by the disk, where a killed call leaves them. */
++const removalsLeft = (ctx: Ctx): string[] => (isClosing(ctx.state) ? workFiles(ctx).filter((path) => ctx.git.sizeAtHead(ctx.root, path) !== null) : []);
++
+ /** The report file of a coder's dispatch: its own, named by its id. */
+ const reportFile = (ctx: Ctx, id: string): string => `${ctx.dir}/report/${id}.md`;
+ 
+@@ -82,6 +93,7 @@ function send(ctx: Ctx): void {
+   if (state.step === "stage") (state.times ??= [])[state.stage] ??= { started: ctx.now().toISOString() };
+   if (state.step === "review") {
+     const drawn = mockupOfRun(ctx);
++    const own = ctx.work === null ? "" : `, without the files of the run itself under ${ctx.work}/`;
+     const against = drawn === null ? "" : `, check the diff against the mockup ${drawn} (that file itself is not under review), its viber:notes comment first when it has one: every element without data-mock binds its structure, order, texts, states, interactions, layout, proportions and visual hierarchy, not its exact sizes and colours; a Keep: item of the notes binds as shown, a Free: item nothing; the plan wins over the notes, the notes over the markup`;
+     ctx.out.push({
+       kind: "skill",
+@@ -89,7 +101,7 @@ function send(ctx: Ctx): void {
+       id: state.open,
+       model: "",
+       // The stages are committed by now: the review is told where the change starts.
+-      lines: [`${REVIEW_LEVEL} ${REVIEW_KINDS} review the diff that git diff ${state.base} prints (the commits of the run and the work tree), write the result to one markdown file at ${ctx.review}, ${REVIEW_FORMAT}${against}, and return only the number of findings and the number of them that are important`],
++      lines: [`${REVIEW_LEVEL} ${REVIEW_KINDS} review the diff that git diff ${state.base} prints (the commits of the run and the work tree${own}), write the result to one markdown file at ${ctx.review}, ${REVIEW_FORMAT}${against}, and return only the number of findings and the number of them that are important`],
+     });
+     return;
+   }
+@@ -436,7 +448,7 @@ function finalizeEvent(ctx: Ctx): void {
+ function finish(ctx: Ctx): void {
+   const { state } = ctx;
+   const made = state.committed.length === 0 ? ["Nothing to commit."] : state.committed;
+-  const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
++  const dirty = [...treeDirty(ctx), ...removalsLeft(ctx)];
+   const left = leftLines(dirty, state.before, writtenOf(ctx), [...state.handed, ...plannedOf(ctx, dirty)]);
+   // Every END closes the record: the hook then records nothing more for the session.
+   if (state.record !== undefined) closeRecord(ctx.fs, ctx.root, state.record);
+@@ -520,14 +532,14 @@ function sendWriter(ctx: Ctx, writer: Writer, over = 0): void {
+ /**
+  * The change list of the run, `<status>\t<path>` lines: what its commits hold, then the run's paths that still differ
+  * from HEAD: none of `before` and recorded by the hook, named by a FILES: line, named by the plan or handed to a commit;
+- * of `before`, only those the hook recorded or a FILES: line named. No other dirty path.
++ * of `before`, only those the hook recorded or a FILES: line named. No other dirty path, and none of the work directory.
+  */
+ function changeList(ctx: Ctx): string[] {
+   const { state } = ctx;
+   const status = (path: string): string => (!ctx.fs.exists(`${ctx.root}/${path}`) ? "D" : ctx.git.sizeAtHead(ctx.root, path) === null ? "A" : "M");
+-  const committed = lines(ctx.git.changes(ctx.root, state.base));
++  const committed = lines(ctx.git.changes(ctx.root, state.base)).filter((line) => !line.split("\t").slice(1).every((path) => inWork(ctx, path)));
+   const held = committed.flatMap((line) => line.split("\t").slice(1));
+-  const dirty = runDirty(ctx.git.dirty(ctx.root, ["."])).filter((path) => !held.includes(path));
++  const dirty = treeDirty(ctx).filter((path) => !held.includes(path));
+   const reported = reportedOf(ctx);
+   const own = [...state.handed, ...plannedOf(ctx, dirty)];
+   const run = dirty.filter((path) => covers(reported, path) || (!state.before.includes(path) && covers(own, path)));
+@@ -683,8 +695,21 @@ const reviewLine = (result: string): string => `- code review | ${result}:`;
+ 
+ const SUBJECT = { tests: TESTS_COMMIT, fix: "The fix of the findings is", commit: "The writers' files are" };
+ 
+-/** Writes the state for the next call; false when it could not be written. */
+-const saveState = (ctx: Ctx): boolean => ctx.fs.writeText(`${ctx.dir}/state.json`, `${JSON.stringify(ctx.state, null, 2)}\n`);
++/**
++ * Writes the state for the next call; false when it could not be written. It lies in one place at a time: in the work
++ * directory, from the closing commit on in `dir`. The other place goes after the write, so a call killed between leaves
++ * both, `dir` read first, and the next call removes what is left.
++ */
++function saveState(ctx: Ctx): boolean {
++  const { root, dir, work, state } = ctx;
++  const own = `${dir}/state.json`;
++  const text = `${JSON.stringify(state, null, 2)}\n`;
++  if (work === null) return ctx.fs.writeText(own, text);
++  const closing = isClosing(state);
++  if (!ctx.fs.writeText(closing ? own : `${root}/${work}/state.json`, text)) return false;
++  ctx.fs.remove(closing ? `${root}/${work}` : own);
++  return true;
++}
+ 
+ /** Asks the commit skill for the commit of the step in flight, the paths as the skill's arguments. */
+ function sendCommit(ctx: Ctx, paths: string[]): void {
+@@ -694,31 +719,36 @@ function sendCommit(ctx: Ctx, paths: string[]): void {
+   state.head = ctx.git.head(ctx.root) ?? "";
+   state.commit = paths;
+   state.handed.push(...paths.filter((path) => !state.handed.includes(path)));
+-  ctx.out.push({ kind: "skill", agent: "viber:commit", id: state.open, model: "", lines: [paths.join(" ")] });
++  askCommit(ctx);
+ }
+ 
++/** Prints the block of the commit awaited: one asked for again keeps its id, whether git made it is told by HEAD. */
++const askCommit = (ctx: Ctx): void => void ctx.out.push({ kind: "skill", agent: "viber:commit", id: ctx.state.open, model: "", lines: [(ctx.state.commit ?? []).join(" ")] });
++
+ /**
+  * A coder step returned `DONE`, or did not finish: the commit of the run's paths left in the tree, none of `before`:
+- * those the hook recorded, a FILES: line named or the plan names, never a check git could not restore. No such path: the next step at once.
++ * those the hook recorded, a FILES: line named or the plan names, never a check git could not restore, and with them the
++ * run's state and plan. No such path: the next step at once.
+  */
+ function commitStep(ctx: Ctx): void {
+-  const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
++  const dirty = treeDirty(ctx);
+   const paths = withoutChecks(ctx, changePaths(dirty, ctx.state.before, [...writtenOf(ctx), ...plannedOf(ctx, dirty)]));
+   if (paths.length === 0) advance(ctx);
+-  else sendCommit(ctx, paths);
++  else sendCommit(ctx, [...paths, ...workFiles(ctx)]);
+ }
+ 
+ /**
+  * Moves the finished changes to the directory of their year (spec-years.ts) and returns the commit's paths with them:
+  * docs/<specifications> as one path, since the commit skill copies the list word for word, so nothing is moved while a
+- * file below it differs from HEAD that `written`, the paths of this commit, does not name. The next build moves them then.
++ * file below it differs from HEAD that `written`, the paths of this commit, does not name, as the work directory of a run
++ * with a stage that did not finish does. The next build moves them then.
+  */
+ function tidy(ctx: Ctx, written: string[], dirty: string[]): string[] {
+   const { state } = ctx;
+   const specs = specsOf(ctx);
+   const top = `docs/${specs}`;
+   if (state.tidy === undefined) {
+-    if (!listable(top) || dirty.some((path) => path.startsWith(`${top}/`) && !written.includes(path))) return written;
++    if (state.failed !== undefined || !listable(top) || dirty.some((path) => path.startsWith(`${top}/`) && !written.includes(path))) return written;
+     const plan = planTidy(ctx.root, specs, phaseDirOfRun(ctx), ctx.files(), ctx);
+     if (plan.moves.length === 0) return written;
+     state.tidy = { ...plan, files: plan.files.filter((path) => path.startsWith(`${top}/`) || listable(path)) };
+@@ -733,23 +763,29 @@ function tidy(ctx: Ctx, written: string[], dirty: string[]): string[] {
+   return [...new Set([...written, ...state.tidy.files].filter((path) => !path.startsWith(`${top}/`))), top];
+ }
+ 
+-/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work and the register, of the outcome with the mockup and intent.md, and of the changes moved to the directory of their year. No such file: the end. */
++/** The place between the finalizer and the end: the commit of the files the writers wrote and may write, of those the extensions reported that differ from HEAD, of the check-writer's proven work and the register, of the outcome with the mockup and intent.md, of the changes moved to the directory of their year, and of the removal of the work directory. No such file: the end. */
+ function commitWriters(ctx: Ctx): void {
+-  const dirty = runDirty(ctx.git.dirty(ctx.root, ["."]));
++  const dirty = treeDirty(ctx);
+   const outcome = outcomeFiles(ctx, dirty);
+   const extended = ctx.state.written.filter((path) => dirty.includes(path) && !isProjectDoc(path));
+   const settled = (ctx.state.checks?.accepted ?? []).filter((path) => dirty.includes(path));
+-  const written = [...new Set([...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...settled, ...extended, ...outcome])].filter(listable);
++  // Gone from disk once the state is saved, so before the block is printed.
++  const removed = ctx.state.failed === undefined ? workFiles(ctx).filter((path) => ctx.git.sizeAtHead(ctx.root, path) !== null) : [];
++  const written = [...new Set([...writtenBy(ctx, MEMORY), ...writtenBy(ctx, RULES).filter((path) => RULES.may(ctx, path)), ...settled, ...extended, ...outcome, ...removed])].filter(listable);
+   const paths = tidy(ctx, written, dirty);
+   ctx.state.step = "commit";
+   if (paths.length === 0) finish(ctx);
+   else sendCommit(ctx, paths);
+ }
+ 
+-/** The commit skill's return, whatever it says: the commit is made when HEAD moved. Then the step after the one it closes, or the end. */
++/** The commit skill's return, whatever it says: the commit is made when HEAD moved. Then the step after the one it closes, or the end. A closing commit that did not take the removal of the work directory is asked for once more. */
+ function commitEvent(ctx: Ctx): void {
+   const { state } = ctx;
+   const closing = state.step === "commit";
++  if (closing && state.tries === 0 && removalsLeft(ctx).length > 0) {
++    state.tries = 1;
++    return askCommit(ctx);
++  }
+   const subject = closing ? SUBJECT.commit : state.failed !== undefined ? "The step that did not finish is" : state.step === "stage" ? `Stage ${ctx.stages[state.stage].num} is` : SUBJECT[state.step as keyof typeof SUBJECT];
+   state.committed.push(commitLine(subject, state.head ?? "", ctx.git.head(ctx.root)));
+   delete state.commit;
+@@ -854,6 +890,12 @@ function stoppedAndGoOn(ctx: Ctx): void {
+   commitStep(ctx);
+ }
+ 
++/** The finalizer's return taken again: the call that asked for the closing commit was killed. Made meanwhile, it is not asked for a second time. */
++function closeAgain(ctx: Ctx): void {
++  if ((ctx.git.head(ctx.root) ?? "") !== ctx.state.head && removalsLeft(ctx).length === 0) commitEvent(ctx);
++  else askCommit(ctx);
++}
++
+ /** The awaited return: its word moves the run on. */
+ function event(ctx: Ctx, id: string, word: string, value: string): void {
+   const { state } = ctx;
+@@ -909,10 +951,9 @@ interface Place {
+   root: string;
+   dir: string;
+   review: string;
+-  stateFile: string;
+ }
+ 
+-/** Begins a run: chooses its phase directory, clears what an earlier run of the session left and opens the record. The refusal of a start that cannot, a choice refused leaving everything as it was. */
++/** Begins a run: chooses its phase directory, clears what an earlier run of the session left under .temp/, opens the record and puts the plan into the work directory. The refusal of a start that cannot, a choice refused leaving everything as it was. */
+ function begin({ root, dir, review }: Place, text: string, stages: Stage[], record: string, at: Date, { fs, git, tree }: Ports): State | Result {
+   const base = git.head(root);
+   if (base === null) return refuse(`simple.sh: ${root} is no git repository with a commit`);
+@@ -955,11 +996,15 @@ function begin({ root, dir, review }: Place, text: string, stages: Stage[], reco
+   if (!fs.writeText(`${dir}/before.md`, state.before.map((path) => `${path}\n`).join(""))) return refuse(`simple.sh: cannot write ${dir}/before.md`);
+   // Begun anew: a record a run left open with no END counts for nothing.
+   if (!openRecord(fs, root, record)) return refuse(`simple.sh: cannot write ${recordFile(root, record)}`);
++  // Last: from here on the phase directory holds an open run.
++  const work = `${state.phaseDir}/work`;
++  if (!nameWork(dir, work, fs) || !fs.writeText(`${root}/${work}/plan.md`, text)) return refuse(`simple.sh: cannot write ${root}/${work}/plan.md`);
+   return state;
+ }
+ 
+ /** The state of the session's run; the refusal of one that cannot be read or was never started. */
+-function resume({ root, dir, stateFile }: Place, fs: Fs): State | Result {
++function resume({ root, dir }: Place, fs: Fs): State | Result {
++  const stateFile = stateFileOf(root, dir, fs.readText);
+   let state: State | null = null;
+   try {
+     state = JSON.parse(fs.readText(stateFile) ?? "null");
+@@ -976,6 +1021,13 @@ function resume({ root, dir, stateFile }: Place, fs: Fs): State | Result {
+   return state;
+ }
+ 
++/** A run an earlier version left in flight under .temp/ goes on from a work directory, where the save of this call puts its state. */
++function moveToWork(ctx: Ctx): void {
++  ctx.state.phaseDir = phaseDirOfRun(ctx);
++  const work = `${ctx.state.phaseDir}/work`;
++  if (ctx.fs.writeText(`${ctx.root}/${work}/plan.md`, ctx.text) && nameWork(ctx.dir, work, ctx.fs)) ctx.work = work;
++}
++
+ /** One call of simple.ts. Never throws. */
+ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result {
+   const { fs, git, runner, tree, now = () => new Date() } = ports;
+@@ -998,11 +1050,11 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result
+   if (stages.length === 0) return refuse(`simple.sh: ${argv[0]} holds no stage heading '## <n>. <goal>'`);
+ 
+   const dir = `${root}/.temp/viber/${session}/simple`;
+-  const place: Place = { root, dir, review: `${root}/.temp/viber/${session}/code-review/review.md`, stateFile: `${dir}/state.json` };
++  const place: Place = { root, dir, review: `${root}/.temp/viber/${session}/code-review/review.md` };
+   const state = starting ? begin(place, text, stages, record, now(), ports) : resume(place, fs);
+   if ("exit" in state) return state;
+ 
+-  const ctx: Ctx = { root, plan, text, stages, dir, review: place.review, state, fs, git, runner, files: () => tree.files(root), now, out: [] };
++  const ctx: Ctx = { root, plan, text, stages, dir, work: workOf(dir, fs.readText), review: place.review, state, fs, git, runner, files: () => tree.files(root), now, out: [] };
+   // A start lists every entry: the session holds none of them.
+   const yaml = fs.readText(configPath(root));
+   const rules = rulesOn(yaml);
+@@ -1010,14 +1062,16 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result
+   const before = starting ? [] : listOf(state, stages, rules, settlesChecks(ctx), extended);
+   const answer = aside(argv.slice(2), [state.open, ...state.waiting].filter((id) => id !== ""), before);
+   if (answer !== null) return answer;
++  if (ctx.work === null && state.step !== "commit" && state.step !== "end") moveToWork(ctx);
+   if (starting) send(ctx);
+   else {
+     const id = argv[2].trim();
+     if (state.step === "writers" || state.step === "extensions" ? state.waiting.includes(id) : state.step !== "end" && id === state.open) event(ctx, id, argv[3].trim().toUpperCase(), argv[4] ?? "");
++    else if (state.step === "commit" && id.startsWith("finalize.")) closeAgain(ctx);
+   }
+ 
+   givePrompts(ctx.out, `${dir}/prompts`, root, fs);
+-  if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${place.stateFile}`);
++  if (!saveState(ctx)) return refuse(`simple.sh: cannot write ${stateFileOf(root, dir, fs.readText)}`);
+   if (state.step === "end") return said(["END", ...state.end]);
+   return printed(ctx.out, listOf(state, stages, rules, settlesChecks(ctx), extended).filter((line) => !before.includes(line)));
+ }
+diff --git a/viber/skills/simple-implementor/scripts/lib/simple-state.ts b/viber/skills/simple-implementor/scripts/lib/simple-state.ts
+index f2b9dc3c..f6568c4d 100644
+--- a/viber/skills/simple-implementor/scripts/lib/simple-state.ts
++++ b/viber/skills/simple-implementor/scripts/lib/simple-state.ts
+@@ -1,6 +1,8 @@
+ /*
+  * simple-state.ts - the run of the simple flow between two calls, kept in
+- * <root>/.temp/viber/<session-id>/simple/state.json, never committed.
++ * state.json of its work directory, <phase directory>/work/, beside plan.md, and
++ * committed with each coder step. The closing commit takes the removal of that
++ * directory: from there on the state lies in <dir>, <root>/.temp/viber/<session-id>/simple/.
+  */
+ 
+ import type { Outdated } from "../../../../scripts/lib/checks.ts";
+@@ -41,7 +43,7 @@ export interface State {
+   open: string;
+   /** The sequence number of the last id issued. */
+   seq: number;
+-  /** The returns of the dispatch in flight that were no `DONE`. */
++  /** The returns of the dispatch in flight that were no `DONE`; at `commit`, those of the closing commit that made none. */
+   tries: number;
+   /** The repo-relative paths that differed from HEAD at `start`: the user's own files. */
+   before: string[];
+@@ -163,6 +165,24 @@ export const freshState = (before: string[], base: string, started: string): Sta
+   end: [],
+ });
+ 
++const pointerOf = (dir: string): string => `${dir}/work.md`;
++
++/** Names the run's work directory, repo-relative, to every later call of the session and to the check hook. */
++export const nameWork = (dir: string, work: string, fs: Pick<Fs, "writeText">): boolean => fs.writeText(pointerOf(dir), `${work}\n`);
++
++/** The repo-relative work directory of the run whose files lie in `dir`; null for a run started by an earlier version. */
++export const workOf = (dir: string, readText: Fs["readText"]): string | null => readText(pointerOf(dir))?.trim() || null;
++
++/** The state file of the run whose files lie in `dir`: the one there, of a run being closed or of an earlier version, wins over that of the work directory. */
++export function stateFileOf(root: string, dir: string, readText: Fs["readText"]): string {
++  const own = `${dir}/state.json`;
++  const work = workOf(dir, readText);
++  return work === null || readText(own) !== null ? own : `${root}/${work}/state.json`;
++}
++
++/** True once every step is over and the closing commit is asked for or made: the work directory goes. Never after a stage that did not finish. */
++export const isClosing = (state: State): boolean => state.failed === undefined && (state.step === "commit" || state.step === "end");
++
+ /** The context one call works in. */
+ export interface Ctx {
+   root: string;
+@@ -172,6 +192,8 @@ export interface Ctx {
+   stages: Stage[];
+   /** <root>/.temp/viber/<session-id>/simple */
+   dir: string;
++  /** The run's work directory, repo-relative; null for a run an earlier version closed. */
++  work: string | null;
+   /** The review file under <root>/.temp/viber/<session-id>/code-review/. */
+   review: string;
+   state: State;
+diff --git a/viber/skills/simple-implementor/scripts/simple.ts b/viber/skills/simple-implementor/scripts/simple.ts
+index 2c7a9881..2f815da3 100644
+--- a/viber/skills/simple-implementor/scripts/simple.ts
++++ b/viber/skills/simple-implementor/scripts/simple.ts
+@@ -55,16 +55,17 @@
+  *            <record-id>  : `${CLAUDE_SESSION_ID}`, the key of the session
+  *                           record (viber/scripts/lib/session-record.ts,
+  *                           <root>/.temp/viber/records/<record-id>), kept in
+- *                           state.json. Missing, naming no file, or a record
++ *                           state.json (see work). Missing, naming no file, or a record
+  *                           that cannot be written: exit 2, no build runs.
+  *            stop, and INTERIM as <WORD> : as in build.ts of the
+  *                           full-implementor skill (scripts/lib/stop.ts).
+  *            prompts      : the first line of the body of a coder and of the
+  *                           check-writer, `prompts: <dir>/prompts/<id>.md`
+  *                           (scripts/lib/prompts.ts), as in build.ts too.
+- *            start        : opens the run at stage 1, always: no resume, an
+- *                           earlier state and work files of the session, and
+- *                           its review file, are removed first. With a
++ *            start        : opens the run at stage 1, always: no resume;
++ *                           <dir> of an earlier run of the session and its
++ *                           review file are removed first, its work directory
++ *                           is left. With a
+  *                           `Mockup:` line the file is kept as
+  *                           <change>/prototype.html (see mockup); one that
+  *                           cannot be read
+@@ -75,6 +76,19 @@
+  *                           phase); a refusal there fails the start with its
+  *                           line and no build runs. It opens the record
+  *                           anew; every END closes it.
++ *            work         : <work>, the work directory of the run, `work/` in its
++ *                           phase directory (see phase), made on `start`. It
++ *                           holds state.json and plan.md, the plan as started,
++ *                           and stays while the run is open, after a stage that
++ *                           did not finish too. Every commit of a coder step
++ *                           takes the two; no other file there is handed to a
++ *                           commit, listed or named by END. On the finalizer's
++ *                           return of a run with every stage done the state is
++ *                           saved to <dir>/state.json, <work> is removed and the
++ *                           closing commit takes the removal: a call killed on
++ *                           either side of that commit is taken again from
++ *                           there (see commits). A run an earlier version left
++ *                           in flight in <dir>/state.json goes on from <work>.
+  *            mockup       : one file a change, <change>/prototype.html, beside
+  *                           the phase directories, read by every phase. The
+  *                           plan's `Mockup:` file is written there on `start`
+@@ -114,7 +128,7 @@
+  *                           is the directory holding that file; the start
+  *                           fails with `the run is still open: <change>/<P
+  *                           dir>/outcome.md` while a phase directory of it
+- *                           holds `work/` (a run of the Full flow not closed),
++ *                           holds `work/` (a run not closed),
+  *                           with `cannot read the phases file: <path>` when
+  *                           the file is missing, no `outcome.md` of the old
+  *                           layout in the change holds a `## Phases` section
+@@ -161,7 +175,8 @@
+  *                           `FOUND`: the two numbers as `<findings> <important>`
+  *                           (e.g. `"5 2"`).
+  *            A return whose <id> is not the one awaited (a stale or repeated
+- *            return, an unknown id) changes nothing: it prints `WAIT`, or the
++ *            return, an unknown id) changes nothing: it prints `WAIT`, the
++ *            closing commit again for the finalizer's (see commits), or the
+  *            END again once the run ended.
+  *   cwd    : any directory inside the host project, a git repository with a
+  *            commit.
+@@ -176,7 +191,12 @@
+  *            .claude/rules/ and the memory files and rule files the writers
+  *            wrote.
+  *   writes : <dir> is <root>/.temp/viber/<session-id>/simple/, never committed.
+- *            <dir>/state.json : the run between two calls: the step, the stage
++ *            <work>/plan.md : the plan, written on `start` alone.
++ *            <dir>/work.md : the repo-relative path of <work>, written on `start`:
++ *                      by it the later calls of the session and the check hook
++ *                      (viber/hooks/scripts/check-gate.ts) find the state.
++ *            <work>/state.json, from the closing commit on <dir>/state.json
++ *                      (see work) : the run between two calls: the step, the stage
+  *                      in flight, the awaited ids and their sequence number,
+  *                      the tries of the dispatch in flight, `before` (the
+  *                      repo-relative paths that differed from HEAD at `start`:
+@@ -457,7 +477,7 @@
+  *              SKILL: code-review | id: <id>
+  *              <one line: the arguments of the skill, verbatim>
+  *            its line: `high --include-pre-existing --include-nits
+- *            review the diff that git diff <base> prints (the commits of the run and the work tree), write the result to one
++ *            review the diff that git diff <base> prints (the commits of the run and the work tree, without the files of the run itself under <work>/), write the result to one
+  *            markdown file at <review file>, <the format>, and return only the
+  *            number of findings and the number of them that are important`,
+  *            `high` being the level of the review, the first argument of the
+@@ -581,7 +601,8 @@
+  *              what still differs from HEAD, none under .temp/, paths
+  *              separated by `, `:
+  *                `Left uncommitted: <paths>`: the run's paths (see
+- *                commits) and those a commit block named, none of `before`;
++ *                commits) and those a commit block named, none of `before`,
++ *                of <work> only a removal the closing commit did not take;
+  *                `Left uncommitted, changed before the run too: <paths>`:
+  *                the paths of `before` the record holds or a coder reported;
+  *                `Left uncommitted, project documents only the user commits:
+@@ -914,7 +935,8 @@
+  *                       `Files:` entry of a stage sent so far or to the
+  *                       `Test:` path (a directory or glob entry names none),
+  *                       and the phases file; never a check no coder may
+- *                       change (see checks);
++ *                       change (see checks); with them, never alone, the
++ *                       two files of <work> (see work);
+  *                       a run's path an earlier commit did not take rides
+  *                       along;
+  *                       the next step follows its return, or the `DONE` at
+@@ -927,8 +949,13 @@
+  *                       the outcome, the mockup, the
+  *                       understanding when it differs from HEAD, then the phases
+  *                       file, one the end created too, when it differs from
+- *                       HEAD and is none of `before`, then the changes of
+- *                       years. A path holding
++ *                       HEAD and is none of `before`, then, with every stage
++ *                       done, the removal of the files of <work> HEAD holds,
++ *                       then the changes of years. The finalizer's return
++ *                       taken again prints that block once more under its id,
++ *                       or END when git made it since; its own return with that
++ *                       removal still to commit prints it once more too, a
++ *                       second one ends the run. A path holding
+  *                       a blank, a comma or an apostrophe is in none: the
+  *                       commit skill cannot read it in a list. The script never reads what the skill
+  *                       returned: a commit is made when HEAD moved.
+@@ -940,8 +967,9 @@
+  *                       viber/scripts/lib/spec-years.ts says which are. The
+  *                       commit then names docs/<specifications> in place of
+  *                       every path below it, so none is moved while a file
+- *                       there differs from HEAD that the commit would not take:
+- *                       a later build does it. `tidy` holds the moves and the
++ *                       there differs from HEAD that the commit would not take,
++ *                       nor by a run with a stage that did not finish, whose
++ *                       <work> stays: a later build does it. `tidy` holds the moves and the
+  *                       files, saved before the first one: the same return
+  *                       taken again after an interruption finishes them.
+  *   stderr : one line naming the cause when the exit is 2, the usage on a call

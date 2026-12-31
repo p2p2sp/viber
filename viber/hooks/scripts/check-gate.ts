@@ -60,7 +60,8 @@
  *                       the `OUTDATED | <check id> | <reason>` lines of the
  *                       `notes:` file, <work>/notes/<name>.md.
  *              Simple : `simple-coder` with a `report:` line. The `outdated`
- *                       of <dir>/state.json and the same lines of the
+ *                       of the run's state.json (in the work directory
+ *                       <dir>/work.md names) and the same lines of the
  *                       `report:` file, <dir>/report/<id>.md.
  *              Direct : `simple-coder` without one. The ids of the prompt's
  *                       `outdated:` line and the same lines of its return.

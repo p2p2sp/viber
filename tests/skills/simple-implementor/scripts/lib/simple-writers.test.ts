@@ -831,6 +831,15 @@ describe("runSimple, the finished changes of before the year directories", () =>
     assert.ok(!end(out).includes(LINE));
   });
 
+  it("stay after a stage that did not finish: the run's work directory still lies below docs/<specifications>", () => {
+    const { fs, git, call } = run({ files: Object.keys(files), disk });
+    call("start", "r1");
+    call("stage1.1", "STOPPED");
+    git.dirtyPaths.push(OUTCOME);
+    assert.equal(call("finalize.2", "DONE").stdout, `SKILL: viber:commit | id: commit.3\n${OUTCOME}\n`);
+    assert.ok(fs.exists(`${ROOT}/${A}`));
+  });
+
   it("a call killed after the first move: the finalizer's return taken again finishes them", () => {
     const { fs, git, call, id } = finalizing();
     const move = fs.move;
