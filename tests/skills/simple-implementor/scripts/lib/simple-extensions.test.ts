@@ -51,7 +51,7 @@ describe("runSimple extensions", () => {
     assert.equal(call("finalize.5", "DONE"), `SKILL: viber:commit | id: commit.6\ndocs/help.md ${OUTCOME}\n`);
     git.dirtyPaths = [];
     git.head = () => "2222222bbbb";
-    assert.match(call("commit.6", "DONE"), /^END\n(.*\n)*- extension help-builder \| written \| docs\/help\.md\nThe writers' files are committed: 2222222\.\nBuild time: 0 s\.\n(\|.*\n)+$/);
+    assert.match(call("commit.6", "DONE"), /^END\n(.*\n)*- extension help-builder \| written \| docs\/help\.md\nThe writers' files are committed: 2222222\.\n(\|.*\n)+\| Total time \| 0 s \|\n$/);
   });
 
   it("the steps run one after the other, the agents of a step together; a later step lists what an earlier one wrote, never the outcome", () => {

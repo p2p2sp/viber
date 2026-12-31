@@ -166,15 +166,16 @@ export interface Timed {
 }
 
 /**
- * The lines of END on the time the run took, before the line of the next phase: `Build time:` (buildTimeLine), then the
- * table of `rows`, each with the time from its start to its end, `-` for one with no readable pair. No table with no
- * row timed: a state saved before the times were kept.
+ * The lines of END on the time the run took, before the line of the next phase: the table of `rows`, each with the time
+ * from its start to its end, `-` for one with no readable pair, closed by the row of the build time (none with no
+ * readable `started`). With no row timed, a state saved before the times were kept: buildTimeLine alone.
  */
 export function timeLines(head: string, started: string | undefined, now: Date, rows: Timed[]): string[] {
   const spans = rows.map((row) => secondsOf(row.started, row.ended));
   if (spans.every((span) => span === null)) return buildTimeLine(started, now);
   const cells = rows.map((row, index) => `| ${row.name.replaceAll("|", "\\|")} | ${spans[index] === null ? "-" : spanText(spans[index])} |`);
-  return [...buildTimeLine(started, now), `| ${head} | Time |`, "| --- | --- |", ...cells];
+  const total = secondsOf(started, now.toISOString());
+  return [`| ${head} | Time |`, "| --- | --- |", ...cells, ...(total === null ? [] : [`| Total time | ${spanText(total)} |`])];
 }
 
 export interface Ctx {

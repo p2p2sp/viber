@@ -22,9 +22,9 @@ describe("buildTimeLine", () => {
 describe("timeLines", () => {
   const at = (s: number) => new Date(Date.UTC(2026, 0, 1) + s * 1000).toISOString();
 
-  it("the build time, then a row a task with its time from start to end, `-` for one never sent", () => {
+  it("a row a task with its time from start to end, `-` for one never sent, then the row of the build time", () => {
     const rows = [{ name: "T1 - One", started: at(0), ended: at(65) }, { name: "T2 - a | b", started: at(10), ended: at(3700) }, { name: "T3 - Three" }];
-    assert.deepEqual(timeLines("Task", at(0), new Date(at(4000)), rows), ["Build time: 1 h 6 min 40 s.", "| Task | Time |", "| --- | --- |", "| T1 - One | 1 min 5 s |", "| T2 - a \\| b | 1 h 1 min 30 s |", "| T3 - Three | - |"]);
+    assert.deepEqual(timeLines("Task", at(0), new Date(at(4000)), rows), ["| Task | Time |", "| --- | --- |", "| T1 - One | 1 min 5 s |", "| T2 - a \\| b | 1 h 1 min 30 s |", "| T3 - Three | - |", "| Total time | 1 h 6 min 40 s |"]);
   });
 
   it("a row started and not ended has no time", () => {

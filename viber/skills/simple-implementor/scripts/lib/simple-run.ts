@@ -428,7 +428,7 @@ function finalizeEvent(ctx: Ctx): void {
   commitWriters(ctx);
 }
 
-/** Ends the run: the lines under END, first those of a stage that did not finish, then those naming the commits and what still differs from HEAD, the build time with the table of the stages' times, last the line of the next intent run or the pull request hint of a run closed in full. */
+/** Ends the run: the lines under END, first those of a stage that did not finish, then those naming the commits and what still differs from HEAD, the table of the stages' times closed by the build time, last the line of the next intent run or the pull request hint of a run closed in full. */
 function finish(ctx: Ctx): void {
   const { state } = ctx;
   const made = state.committed.length === 0 ? ["Nothing to commit."] : state.committed;

@@ -207,5 +207,5 @@ export function fakeCtx(
   };
 }
 
-/** The END lines on the time of a Simple run: the build time of a clock that stands still, then the table of `rows`, each `<n>. <goal> | <time>`. */
-export const stageTimes = (...rows: string[]): string[] => ["Build time: 0 s.", "| Stage | Time |", "| --- | --- |", ...rows.map((row) => `| ${row} |`)];
+/** The END lines on the time of a Simple run: the table of `rows`, each `<n>. <goal> | <time>`, closed by the build time of a clock that stands still. */
+export const stageTimes = (...rows: string[]): string[] => ["| Stage | Time |", "| --- | --- |", ...rows.map((row) => `| ${row} |`), "| Total time | 0 s |"];

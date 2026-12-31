@@ -215,7 +215,7 @@ describe("runSimple, the lists of the final test run", () => {
     assert.ok(outcome.includes(`## Notes\n\n${NOTES.join("\n")}\n`));
     // Changed on purpose: failures judged leave no phase, so END names no intent command.
     assert.equal(end.at(-5), "The writers' files are not committed.");
-    assert.equal(end.at(-4), "Build time: 0 s.");
+    assert.equal(end.at(-1), "| Total time | 0 s |");
   });
 
   it("both tries of the step: the failures of both, the other lists of the last report", () => {
@@ -574,7 +574,7 @@ describe("runSimple", () => {
       { started: "2026-01-01T00:01:05.000Z", ended: "2026-01-01T00:02:15.000Z" },
     ]);
     // The outcome's directory is named by the local time of the clock: the command is read by its opening alone.
-    assert.deepEqual(end.slice(-9, -2), ["Build time: 2 min 15 s.", "| Stage | Time |", "| --- | --- |", "| 1. First | 1 min 5 s |", "| 2. Second | 1 min 10 s |", "| 3. Third | - |", "The build did not finish. To go on from its outcome, run:"]);
+    assert.deepEqual(end.slice(-9, -2), ["| Stage | Time |", "| --- | --- |", "| 1. First | 1 min 5 s |", "| 2. Second | 1 min 10 s |", "| 3. Third | - |", "| Total time | 2 min 15 s |", "The build did not finish. To go on from its outcome, run:"]);
     assert.match(end.at(-2) ?? "", /^\/viber:intent docs\/specs\/.*_first\/P1\/outcome\.md$/);
   });
 
@@ -799,7 +799,7 @@ describe("runSimple", () => {
     git.dirtyPaths.push("src/a.ts");
     assert.equal(call("fix.5", "DONE", "src/a.ts").stdout, "SKILL: viber:commit | id: commit.6\nsrc/a.ts\n");
     made(git, ["src/a.ts"], "3333333cccc");
-    assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The important findings were fixed, and the final test run ran once more\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\nBuild time: 0 s\.\n(\|.*\n)+$/);
+    assert.match(toEnd(call, call("commit.6", "DONE").stdout), /^END\n(.*\n)*The important findings were fixed, and the final test run ran once more\.\nThe fix of the findings is committed: 3333333\.\nThe writers' files are not committed\.\n(\|.*\n)+\| Total time \| 0 s \|\n$/);
   });
 
   // Changed on purpose: a final test run that returned no DONE twice no longer ends the run: its reason is noted and goes to the supplementary phase.

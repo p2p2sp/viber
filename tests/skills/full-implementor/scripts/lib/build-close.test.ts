@@ -468,7 +468,7 @@ describe("phases at the end", () => {
     assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/P2/outcome.md", "Phase P2/P3 is built. Left to build: P3/P3 - Three. Run:", "/viber:intent docs/specs/run1/P2/outcome.md"]);
   });
 
-  it("the build time and the table of the tasks' times stand after the outcome line, before the line of the next phase", () => {
+  it("the table of the tasks' times, closed by the build time, stands after the outcome line, before the line of the next phase", () => {
     const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: OUTCOME });
     const ctx = fakeCtx({ fs, step: "finalize", phases: "### P1 - One\n\n### P2 - Two\n" });
     ctx.tasks = [task(1, "", ""), task(2, "", "")];
@@ -482,11 +482,11 @@ describe("phases at the end", () => {
     const names = ctx.tasks.map((each) => `T${each.num} - ${each.title}`);
     assert.deepEqual(end.slice(end.indexOf("Outcome: docs/specs/run1/P1/outcome.md")), [
       "Outcome: docs/specs/run1/P1/outcome.md",
-      "Build time: 1 min 30 s.",
       "| Task | Time |",
       "| --- | --- |",
       `| ${names[0]} | 1 min 5 s |`,
       `| ${names[1]} | 4 s |`,
+      "| Total time | 1 min 30 s |",
       "Phase P1/P2 is built. Left to build: P2/P2 - Two. Run:",
       "/viber:intent docs/specs/run1/P1/outcome.md",
     ]);

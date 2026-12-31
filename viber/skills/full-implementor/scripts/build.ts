@@ -350,15 +350,15 @@
  *            <kind>, ...`, a line `- <kind> | <detail>` each and `Recommended:
  *            build the supplementary phase P<n> - <title>, which fixes these.`,
  *            or `None of these needs a phase of its own.` with only `Nit` and
- *            `pre_existing` ones, `Outcome: <spec dir>/outcome.md`, `Build
- *            time: [<h> h ][<m> min ]<s> s.`, from the last `start` (none
- *            from a state saved before that field), the table of the tasks'
+ *            `pre_existing` ones, `Outcome: <spec dir>/outcome.md`, the table of the tasks'
  *            times, one row a task in plan order: `| Task | Time |`, `| ---
  *            | --- |`, `| T<n> - <title> | [<h> h ][<m> min ]<s> s |` (each
  *            `|` of the title as `\|`), from the first coder of the task to
  *            its commit or its hold, its reviews and fix rounds included,
- *            `-` for a task never sent (no table from a state that holds no
- *            such time), and last `/viber:intent <spec
+ *            `-` for a task never sent, closed by the row `| Total time |
+ *            [<h> h ][<m> min ]<s> s |`, from the last `start` (none from a
+ *            state saved before that field; from a state that holds no task
+ *            time, `Build time: <time>.` in place of the table), and last `/viber:intent <spec
  *            dir>/outcome.md`, when a phase heading without ` (built)` is left,
  *            the supplementary phase included, or a task is held or skipped:
  *            the next intent run goes on from the outcome,

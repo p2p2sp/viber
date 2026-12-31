@@ -382,8 +382,8 @@ export function finishClose({ root, fs, git }: Pick<OwnTree, "root" | "fs" | "gi
  * A phase left or a run not done adds a line saying why and
  * `/viber:intent <outcome>` last: the next intent run goes on from the outcome.
  * Any other run, on a branch matching a type of the `branching:` group, ends on
- * the two lines of the pull request hint (build-hint.ts). The build time and the
- * table of the tasks' times (timeLines) stand after the `Outcome:` line, before either.
+ * the two lines of the pull request hint (build-hint.ts). The table of the
+ * tasks' times, closed by the build time (timeLines), stands after the `Outcome:` line, before either.
  */
 function end(ctx: Ctx): void {
   const close = ctx.state.close;

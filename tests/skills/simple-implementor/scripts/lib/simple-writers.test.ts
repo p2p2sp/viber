@@ -130,7 +130,7 @@ describe("runSimple writers", () => {
     const out = end(call("memory.6", "UPDATED", "src/CLAUDE.md").stdout);
     assert.deepEqual(git.restores, [["src/CLAUDE.md"]]);
     assert.equal(fs.readText(`${ROOT}/docs/CLAUDE.md`), "u".repeat(900));
-    assert.match(out, /\nLeft uncommitted, written by no agent of this run: docs\/CLAUDE\.md\nBuild time: 0 s\.\n(\|.*\n)+$/);
+    assert.match(out, /\nLeft uncommitted, written by no agent of this run: docs\/CLAUDE\.md\n(\|.*\n)+\| Total time \| 0 s \|\n$/);
   });
 
   it("a node a coder wrote and the stage committed, edited by the user while the writer runs, is never measured or committed", () => {
@@ -200,7 +200,7 @@ describe("runSimple writers", () => {
     const last = call("memory.5", "NONE").stdout;
     assert.match(last, /DISPATCH: viber:finalizer \| id: finalize\.7\n/);
     assert.equal(call("finalize.7", "DONE").stdout, `SKILL: viber:commit | id: commit.8\n${OUTCOME}\n`);
-    assert.match(call("commit.8", "DONE").stdout, /^END\n(.*\n)*- memory \| nothing to update\nStage 1 is committed: 1111111\.\nThe writers' files are not committed\.\nBuild time: 0 s\.\n(\|.*\n)+$/);
+    assert.match(call("commit.8", "DONE").stdout, /^END\n(.*\n)*- memory \| nothing to update\nStage 1 is committed: 1111111\.\nThe writers' files are not committed\.\n(\|.*\n)+\| Total time \| 0 s \|\n$/);
   });
 
   it("memory first, then rules: WAIT, then the commit of the writers' files", () => {
@@ -248,7 +248,7 @@ describe("runSimple writers", () => {
     // Changed on purpose: the writer's FILES named the user's file, so END names it as changed before the run too; it is still never committed.
     assert.match(
       out,
-      /\n- memory \| updated \| src\/CLAUDE\.md, lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the final test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md, src\/CLAUDE\.md\nLeft uncommitted, changed before the run too: docs\/CLAUDE\.md\nBuild time: 0 s\.\n(\|.*\n)+$/,
+      /\n- memory \| updated \| src\/CLAUDE\.md, lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the final test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md, src\/CLAUDE\.md\nLeft uncommitted, changed before the run too: docs\/CLAUDE\.md\n(\|.*\n)+\| Total time \| 0 s \|\n$/,
     );
   });
 
@@ -259,7 +259,7 @@ describe("runSimple writers", () => {
     write("lib/CLAUDE.md", "k".repeat(1100));
     const out = end(call("memory.6", "UPDATED", "lib/CLAUDE.md").stdout);
     // Changed on purpose: a node both a coder and the writer changed is the writers' commit.
-    assert.match(out, /\n- memory \| updated \| lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the final test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md\nBuild time: 0 s\.\n(\|.*\n)+$/);
+    assert.match(out, /\n- memory \| updated \| lib\/CLAUDE\.md\nStage 1 is not committed\.\nThe fixes of the final test run are not committed\.\nThe writers' files are not committed\.\nLeft uncommitted: lib\/CLAUDE\.md\n(\|.*\n)+\| Total time \| 0 s \|\n$/);
   });
 
   it("over the limit only through a coder's file: sent back with take off and that file as W", () => {

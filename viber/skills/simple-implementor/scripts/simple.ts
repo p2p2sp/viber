@@ -585,13 +585,14 @@
  *                <paths>`: the rest, none of `before`; the run stays clean.
  *              A path of `before` neither recorded nor reported is never
  *              named.
- *              `Build time: [<h> h ][<m> min ]<s> s.`, from `start` to the
- *              end, then the table of the stages' times, one row a stage in
+ *              The table of the stages' times, one row a stage in
  *              plan order: `| Stage | Time |`, `| --- | --- |`, `| <n>.
  *              <goal> | [<h> h ][<m> min ]<s> s |` (each `|` of the goal as
  *              `\|`), from the first coder of the stage to its close, its
  *              second try and its commit included, `-` for a stage never
- *              sent; no table from a state that holds no `times`.
+ *              sent, closed by the row `| Total time | [<h> h ][<m> min ]<s>
+ *              s |`, from `start` to the end; from a state that holds no
+ *              `times`, `Build time: <time>.` in place of the table.
  *              Last, when a phase heading of the phases file is left without
  *              ` (built)`, the supplementary phase included, or a stage did
  *              not finish: the line saying why, then
