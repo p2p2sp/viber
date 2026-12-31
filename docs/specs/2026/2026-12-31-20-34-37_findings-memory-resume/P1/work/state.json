@@ -604,16 +604,16 @@
     }
   },
   "close": {
-    "step": "test-fix",
+    "step": "writers",
     "open": [],
-    "seq": 5,
+    "seq": 9,
     "round": 1,
     "overruns": {
       "memory": 0,
       "rules": 0
     },
     "ext": 0,
-    "tests": "FAIL",
+    "tests": "PASS",
     "partial": false,
     "found": [],
     "left": [],
@@ -649,7 +649,15 @@
     "seen": [
       "analysis unused-exports in viber/scripts/lib/run-interruption.ts",
       "analysis unused-exported-types in tests/fake-ports.ts"
-    ]
+    ],
+    "checks": {
+      "red": false,
+      "files": [],
+      "back": {
+        "word": "DONE",
+        "files": ""
+      }
+    }
   },
   "before": [],
   "started": "2026-12-31T21:00:51.993Z",

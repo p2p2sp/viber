@@ -17,6 +17,11 @@
 - `lostLines` judges the result, so it sees a script's change, which the hook's note misses; it sees no line lost before its task was committed, none in a binary file. It names no culprit: any coder at work may have taken the lines out. Rejected: checking once no other task holds the file (the first commit takes the loss into HEAD), globs in `viber.yml` (no user knows them before the plan).
 - A commit takes a shared file whole, other tasks' lines included: accepted for lists each task only adds to.
 
+## Interrupted runs (Full and Simple)
+
+- Rejected: reverting half-done files (the work is lost); in Full, finishing only the tasks already started.
+- Accepted: a user's fix in a coder's half-done file is not told apart and enters its commit.
+
 ## Final test run
 
 - A command of the whole repository is a gate (`build.gates`), never part of a `Verify`: two builds stopped whole on one, by a file of a later task and by an error older than the build, which no coder of one task could clear. Only the final test run tells what the build broke from what was there. Rejected: a `PROJECT.*.md` holding them (prose a planner copies again, and no agent may update it).
