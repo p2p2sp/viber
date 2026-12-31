@@ -9,12 +9,11 @@ import { specSections, type Task } from "../../../full-planner/scripts/lib/plan-
 import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { inTemp, isProjectDoc } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+import { configPath, parallelOf } from "./build-config.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { failedIn, standsIn } from "./build-proof.ts";
 import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, namedOf, runOf, under, type Ctx, type OwnTree } from "./build-state.ts";
 
-// Agents at once: past it their returns pile up in the one context that routes them.
-const MAX_FLIGHT = 5;
 // Coder returns that may fail in a row: the second runs on the strongest model, a third would repeat it.
 const MAX_ATTEMPTS = 2;
 // Fix rounds after a failed review or a refused commit: findings standing after two are not the coder's to settle.
@@ -564,13 +563,14 @@ function reviewBack(ctx: Ctx, task: Task, word: string): void {
   commitTask(ctx, task, "");
 }
 
-/** Starts every task whose turn has come: all it runs after are done, one integration task at a time. */
+/** Starts every task whose turn has come: all it runs after are done, at most `build.parallel` tasks at once, one integration task at a time. */
 export function dispatchReady(ctx: Ctx): void {
+  const limit = parallelOf(ctx.fs.readText(configPath(ctx.root)));
   for (const task of ctx.tasks) {
     const run = runOf(ctx, task.num);
     if (run.state !== "todo" || !run.after.every((num) => runOf(ctx, num)?.state === "done")) continue;
     const inFlight = flying(ctx);
-    if (inFlight.length >= MAX_FLIGHT) return;
+    if (inFlight.length >= limit) return;
     // Each run of integration tests starts the whole stack, and two at once break each other on it.
     if (isIntegration(task) && inFlight.some(isIntegration)) continue;
     sendCoder(ctx, task);

@@ -87,7 +87,7 @@
  *   reads  : the plan, for one with a `Spec:` line that spec, the phases file
  *            the `Phases: <path>` line of the plan (of that spec) names (absolute, or relative to the
  *            project root; none: a change never split), the tree,
- *            .claude/viber.yml (`build.rules`, `build.qa`,
+ *            .claude/viber.yml (`build.rules`, `build.qa`, `build.parallel`,
  *            `build.checks` and `build.extensions` only) and the files the agents wrote under
  *            <work>.
  *   writes : <spec dir> is the directory of `intent.md` (of the spec), the run directory: the
@@ -386,7 +386,8 @@
  *                       the other and each whose glob matches a literal path
  *                       of an earlier task that a glob of it matches too; a
  *                       file both tasks mark `~` holds neither back),
- *                       at most 5 agents at once, one `Tests:
+ *                       at most `build.parallel` tasks at once (3 with no
+ *                       such key or no whole number from 1 up), one `Tests:
  *                       integration` task at a time. Its coder runs on its
  *                       `Model:`, every later coder of the task on opus.
  *                       The bodies of a coder and a reviewer have the line

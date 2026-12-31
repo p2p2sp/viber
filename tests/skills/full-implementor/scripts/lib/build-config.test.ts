@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, it } from "node:test";
 import { REPO } from "../../../../temp-repo.ts";
-import { checksOn, extensionMap, extensionSteps, qaOn, rulesOn, specificationsOf, verificationKinds, VERIFICATION_RUNNER } from "../../../../../viber/skills/full-implementor/scripts/lib/build-config.ts";
+import { checksOn, extensionMap, extensionSteps, parallelOf, qaOn, rulesOn, specificationsOf, verificationKinds, VERIFICATION_RUNNER } from "../../../../../viber/skills/full-implementor/scripts/lib/build-config.ts";
 
 const SAMPLE = [
   "# viber config",
@@ -70,6 +70,28 @@ describe("checksOn", () => {
   for (const [name, yaml, expected] of cases) {
     it(name, () => assert.equal(checksOn(yaml), expected));
   }
+});
+
+describe("parallelOf", () => {
+  const cases: Array<[string, string | null, number]> = [
+    ["a whole number, quoted or commented", 'build:\n  parallel: "12"  # why\n', 12],
+    ["1: one task at a time", "build:\n  parallel: 1\n", 1],
+    ["0: the default", "build:\n  parallel: 0\n", 3],
+    ["a negative number: the default", "build:\n  parallel: -1\n", 3],
+    ["a fraction: the default", "build:\n  parallel: 2.5\n", 3],
+    ["no number: the default", "build:\n  parallel: many\n", 3],
+    ["an empty value: the default", "build:\n  parallel:\n", 3],
+    ["no key: the default", "build:\n  qa: true\n", 3],
+    ["a key outside build: is not read", "parallel: 2\n", 3],
+    ["no file: the default", null, 3],
+  ];
+  for (const [name, yaml, expected] of cases) {
+    it(name, () => assert.equal(parallelOf(yaml), expected));
+  }
+
+  it("the template of setup holds the default", () => {
+    assert.match(fs.readFileSync(`${REPO}/viber/skills/setup/templates/viber.yml`, "utf-8"), /^  parallel: 3$/m);
+  });
 });
 
 describe("extensionMap", () => {

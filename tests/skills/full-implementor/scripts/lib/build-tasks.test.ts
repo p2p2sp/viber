@@ -65,6 +65,34 @@ describe("a stopped task coder", () => {
   });
 });
 
+describe("the tasks running at once", () => {
+  /** Seven independent tasks, dispatched under this viber.yml. */
+  function dispatched(files: Record<string, string>): Ctx {
+    const nums = [1, 2, 3, 4, 5, 6, 7];
+    const ctx = fakeCtx({ fs: fakeFs(files) });
+    ctx.tasks = parsePlan(`# T\n\n## Tasks\n\n${nums.map((num) => task(num, `src/${num}.ts`, "none")).join("\n")}`).tasks;
+    for (const num of nums) ctx.state.tasks[String(num)] = freshTask([], 0);
+    dispatchReady(ctx);
+    return ctx;
+  }
+  const running = (ctx: Ctx): number[] => ctx.tasks.map(({ num }) => num).filter((num) => runOf(ctx, num).state === "coder");
+  const yaml = (value: number) => ({ "/r/.claude/viber.yml": `build:\n  parallel: ${value}\n` });
+
+  it("are at most build.parallel, 3 with no viber.yml", () => {
+    assert.deepEqual(running(dispatched({})), [1, 2, 3]);
+    assert.deepEqual(running(dispatched(yaml(1))), [1]);
+    assert.deepEqual(running(dispatched(yaml(2))), [1, 2]);
+    assert.deepEqual(running(dispatched(yaml(7))), [1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("the next one starts once one has ended", () => {
+    const ctx = dispatched(yaml(2));
+    taskEvent(ctx, 1, "T1.coder.1", "STOPPED", "");
+    dispatchReady(ctx);
+    assert.deepEqual(running(ctx), [2, 3]);
+  });
+});
+
 // T1 sits in review (its reviewer T1.review.2 is open); T2 runs after it.
 function inReview() {
   const plan = parsePlan(`# T\n\n## Tasks\n\n${task(1, "src/a.ts", "none")}\n${task(2, "src/b.ts", "T1")}`);
