@@ -73,7 +73,7 @@ Format:
 header: "Intent"
 question: "Is the understanding above correct? Which path?"
 options:
-  - label: "Plan -> Build"
+  - label: "Full plan -> Build"
     description: "Full path: requirements and a task plan written and reviewed by agents, build by agents"
   - label: "Short plan -> Build"
     description: "Lighter path: approve a short plan, build in a fresh context"
@@ -89,9 +89,9 @@ Any other path, in this order:
 
 1. Read `${CLAUDE_PLUGIN_ROOT}/skills/branch/references/before-build.md` whole and follow it. Its `<branch.sh>` is `"${CLAUDE_PLUGIN_ROOT}/skills/branch/scripts/branch.sh"`, run as one literal Bash line. It ended on `End`: stop.
 2. Do Intent file.
-3. Plan -> Build with parts: read `${CLAUDE_SKILL_DIR}/references/phases-file.md` whole and follow it. Otherwise write no phases file.
+3. Full plan -> Build with parts: read `${CLAUDE_SKILL_DIR}/references/phases-file.md` whole and follow it. Otherwise write no phases file.
 4. Invoke the skill of the path:
-   - Plan -> Build: `viber:full-planner` with the path of the `Understanding:` line, nothing else.
+   - Full plan -> Build: `viber:full-planner` with the path of the `Understanding:` line, nothing else.
    - Short plan -> Build: `viber:simple-planner`.
    - Build now: `viber:direct-implementor`.
 
@@ -99,7 +99,7 @@ Any other path, in this order:
 
 Ask the user nothing here.
 
-1. Run one of the two. `"<mockup>"` only on Plan -> Build with a `Mockup: <path>` line in the conversation: the last one's path. A refusal: show it to the user and stop.
+1. Run one of the two. `"<mockup>"` only on Full plan -> Build with a `Mockup: <path>` line in the conversation: the last one's path. A refusal: show it to the user and stop.
    - `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh" <slug> [--split] ["<mockup>"]`: the slug 2-4 lowercase words joined by hyphens, `--split` with parts.
    - Started from an `outcome.md`: `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh" --next "<outcome path>" ["<mockup>"]`.
 2. `Write` the confirmed understanding, verbatim as last printed, to the path of its `intent:` line.
