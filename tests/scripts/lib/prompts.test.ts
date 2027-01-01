@@ -111,6 +111,11 @@ describe("the prompts of a simple coder", () => {
     assert.deepEqual(look(["before: /x", "report: /r"]), []);
   });
 
+  it("hold the lines for the log of every coder with a report file, none of one without", () => {
+    for (const lines of [STAGE, ["before: /x", "report: /r"], ["before: /x", "findings: /f", "report: /r"]]) assert.ok(parts("simple-coder", lines).includes("simple-coder/log-report"), lines.join(" "));
+    for (const lines of [["goal: x", "logs: /l"], ["before: /x", "findings: /f"]]) assert.ok(!parts("simple-coder", lines).includes("simple-coder/log-report"), lines.join(" "));
+  });
+
   it("send what it judged and left to the report file, or to the return without one", () => {
     const filed = parts("simple-coder", ["before: /x", "findings: /f", "report: /r"], {}, true);
     const returned = parts("simple-coder", ["before: /x", "findings: /f"], {}, true);

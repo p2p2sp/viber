@@ -7,10 +7,12 @@
  */
 
 import type { Outdated } from "../../../../scripts/lib/checks.ts";
+import { findingCandidates, judgedTests, withCandidates, type Candidate, type FindingState } from "../../../../scripts/lib/log-candidates.ts";
 import type { Finding } from "../../../../scripts/lib/review-findings.ts";
 import type { Tidy } from "../../../../scripts/lib/spec-years.ts";
 import type { Block } from "../../../../scripts/lib/build-call.ts";
 import type { Fs, Git, Runner } from "../../../full-implementor/scripts/lib/ports.ts";
+import { findingTexts, reviewFindings } from "./simple-review.ts";
 import type { Stage } from "./simple-stages.ts";
 
 /** The step in flight; `writers` the place after the last coder step, saved there by an interruption or, with the memory and rules writers and the check-writer awaited, by an earlier version, `checks` the check-writer on the checks reported as outdated, `extensions` the host's agents of `build.extensions`, `finalize` the finalizer of the outcome, `commit` the commit of the check-writer's and extensions' files and the outcome, `end` once END was printed. */
@@ -143,6 +145,8 @@ export interface State {
   outdated?: Outdated[];
   /** The findings of the review other than `nit`, each once. Absent: none, or a state saved by an earlier version. */
   findings?: Finding[];
+  /** What the build's log may take: every finding of the review with its state, the tests judged old or unstable, the causes, traps and contradicted instructions the coders and the plan report. Absent: none, or a state saved by an earlier version, whose own findings and judged tests `withHeld` then puts here. */
+  candidates?: Candidate[];
   /** Absent: the check-writer was not sent, or a state saved by an earlier version. */
   checks?: ChecksStep;
   /** The changes the close moves to the directory of their year and the files it corrects for that, saved before the first move: the finalizer's return taken again after an interruption finishes them. Absent: nothing to move, the close not reached, or a state saved by an earlier version. */
@@ -183,6 +187,32 @@ export const freshState = (before: string[], base: string, started: string): Sta
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
+const allFindings = (text: string): string[] => findingTexts(reviewFindings(text), "important", "pre_existing", "nit");
+
+/** The findings the outcome's lines of the review list, in the state the result above them says. */
+function notedFindings(reviewed: string[]): Candidate[] {
+  const listed: Record<FindingState, string[]> = { open: [], fixed: [], refuted: [] };
+  let state: FindingState = "open";
+  for (const line of reviewed) {
+    const result = /^- code review \| (.*):$/.exec(line)?.[1];
+    if (result !== undefined) state = result.startsWith("fixed") ? "fixed" : result.includes("disputed") ? "refuted" : "open";
+    else listed[state].push(line.replace(/^ {2}/, ""));
+  }
+  return (["open", "fixed", "refuted"] as const).flatMap((each) => findingCandidates("review", allFindings(listed[each].join("\n")), each));
+}
+
+/** The state with the candidates for the log one saved before `candidates` still holds: its findings, open unless its notes tell what became of them, and its judged tests. */
+export function withHeld(state: State): State {
+  if (state.candidates !== undefined) return state;
+  const held = withCandidates([], [
+    ...findingCandidates("review", allFindings(state.reviewText ?? "")),
+    ...findingCandidates("review", findingsOf(state).map(({ text }) => text)),
+    ...notedFindings(state.reviewed ?? []),
+    ...judgedTests(state.judged ?? []),
+  ]);
+  return held.length === 0 ? state : { ...state, candidates: held };
+}
+
 /** The state a state.json holds; null for a text that is none, as one cut off or in a merge conflict. */
 export function readState(text: string | null): State | null {
   try {
@@ -190,7 +220,7 @@ export function readState(text: string | null): State | null {
     if (!isObject(read) || !STEPS.some((step) => step === read.step) || typeof read.base !== "string" || read.base === "" || typeof read.open !== "string") return null;
     const whole = [read.stage, read.seq, read.tries].every((count) => Number.isInteger(count) && Number(count) >= 0);
     const lists = [read.before, read.waiting, read.written, read.listed, read.notes, read.committed, read.handed, read.end];
-    return whole && lists.every(Array.isArray) ? (read as unknown as State) : null;
+    return whole && lists.every(Array.isArray) ? withHeld(read as unknown as State) : null;
   } catch {
     return null;
   }

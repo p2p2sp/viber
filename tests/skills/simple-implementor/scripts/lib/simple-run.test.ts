@@ -2,7 +2,7 @@
  * runSimple: the order of the steps, the single retry of a blocked coder, the
  * lost agents, the interruption of a run, stale ids, the changed
  * file, the deviations, the review's numbers, the commit after each coder step,
- * the restore of the checks a coder changed, the checks a coder reports as outdated
+ * the restore of the checks a coder changed, the checks a coder reports as outdated, the candidates for the log,
  * what END names as left uncommitted, the work directory the run keeps its state in, the
  * resume of an interrupted run from it, the recovery of one whose state is lost from its commits, and the abandoning of a run.
  */
@@ -1454,6 +1454,123 @@ describe("runSimple, a check reported as outdated", () => {
     call("tests.3", "DONE");
     assert.ok(toEnd(call, call("review.4", "FOUND", "0 0").stdout).includes(`${SAID}\n`));
     assert.ok((fs.readText(`${ROOT}/${OUTCOME}`) ?? "").includes(NOTE));
+  });
+});
+
+describe("runSimple, the candidates for the log", () => {
+  const A = "- important | src/a.ts:3 | broken loop\n  the quoted line";
+  const B = "- important | src/b.ts:4 | lost write";
+  const C = "- important | src/e.ts:1 | third";
+  const OLD = "- pre_existing | src/c.ts:7 | old leak";
+  const NIT = "- nit | src/d.ts:1 | a name";
+  const finding = (text: string, kind: string, state: string) => ({ kind, review: "review", text, state });
+  const STANDING = [finding(OLD, "pre-existing", "open"), finding(NIT, "nit", "open")];
+  const REPORT = `CAUSE | ${ROOT}/src/a.ts | the index began at 1\n- TRAP | - | the runner hides skipped tests\nINSTRUCTION | CLAUDE.md | Use a | b. | It uses c.\n`;
+  const REPORTED = [
+    { kind: "cause", path: "src/a.ts", text: "the index began at 1" },
+    { kind: "trap", path: "-", text: "the runner hides skipped tests" },
+    { kind: "instruction", path: "CLAUDE.md", quote: "Use a | b.", actual: "It uses c." },
+  ];
+  const FIX = "UNFIXED | src/a.ts:3 | needs a new API\nDISPUTE | src/b.ts:4 | the write is awaited\n";
+  const SETTLED = [finding(A, "critical", "open"), finding(B, "critical", "refuted"), finding(C, "critical", "fixed"), ...STANDING];
+
+  /** A one-stage run, the review awaited as `review.3`, its file written. */
+  function atReview(plan = "## 1. First\n") {
+    const each = run();
+    each.fs.writeText(PLAN, plan);
+    each.call("start", "r1");
+    each.call("stage1.1", "DONE");
+    each.call("tests.2", "DONE");
+    each.fs.writeText(REVIEW, `${[A, B, C, OLD, NIT].join("\n")}\n`);
+    return { ...each, report: (id: string, text: string): void => void each.fs.writeText(`${DIR}/report/${id}.md`, text) };
+  }
+  /** The next call finds the state as a version without the field saved it. */
+  const aged = (fs: FakeFs): void => void fs.writeText(statePath(fs), JSON.stringify({ ...state(fs), candidates: undefined }));
+  const again = (fs: FakeFs, git: FakeGit) => (...args: string[]) => runSimple([`${WORK}/plan.md`, "s2", ...args], ROOT, { fs, git, runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] }, now: NOW });
+
+  it("every finding of the review stands once, open, then each important one as the report of the fix says", () => {
+    const { fs, call, report } = atReview();
+    call("review.3", "FOUND", "5 3");
+    assert.deepEqual(state(fs).candidates, [finding(A, "critical", "open"), finding(B, "critical", "open"), finding(C, "critical", "open"), ...STANDING]);
+    report("fix.4", FIX);
+    call("fix.4", "DONE");
+    assert.deepEqual(state(fs).candidates, SETTLED);
+  });
+
+  for (const [how, returns] of [["stopped", [["fix.4", "STOPPED"]]], ["not finished", [["fix.4", "BLOCKED"], ["fix.5", "BLOCKED"]]]] as const)
+    it(`a fix ${how} leaves every important finding open`, () => {
+      const { fs, call, report } = atReview();
+      call("review.3", "FOUND", "5 3");
+      for (const [id, word] of returns) {
+        report(id, FIX);
+        call(id, word);
+      }
+      assert.deepEqual(state(fs).candidates, [finding(A, "critical", "open"), finding(B, "critical", "open"), finding(C, "critical", "open"), ...STANDING]);
+    });
+
+  it("a review that gave no numbers, so that no fix is sent, leaves its findings open", () => {
+    const { fs, call } = atReview();
+    call("review.3", "FOUND");
+    assert.deepEqual(state(fs).candidates, [finding(A, "critical", "open"), finding(B, "critical", "open"), finding(C, "critical", "open"), ...STANDING]);
+  });
+
+  for (const step of ["stage1.1", "tests.2", "fix.4"])
+    for (const word of ["DONE", "BLOCKED", "STOPPED", "LOST"])
+      it(`the lines in the report of ${step} are kept on ${word}`, () => {
+        const { fs, call } = run();
+        fs.writeText(PLAN, "## 1. First\n");
+        call("start", "r1");
+        for (const args of [["stage1.1", "DONE"], ["tests.2", "DONE"], ["review.3", "FOUND", "1 1"]]) if (args[0] < step || step === "fix.4") call(...args);
+        fs.writeText(`${DIR}/report/${step}.md`, REPORT);
+        call(step, word);
+        assert.deepEqual(state(fs).candidates, REPORTED);
+      });
+
+  it("the root cause of the plan is one cause over every call of the run", () => {
+    const { fs, call } = atReview("Root cause: the cache is never cleared\n\n## 1. First\n");
+    call("review.3", "FOUND", "0 0");
+    assert.deepEqual((state(fs).candidates ?? []).filter(({ kind }: { kind: string }) => kind === "cause"), [{ kind: "cause", path: "-", text: "the cache is never cleared" }]);
+  });
+
+  it("an interruption and a resume leave them as they were, none added twice", () => {
+    const { fs, git, call, report } = atReview("Root cause: the cache is never cleared\n\n## 1. First\n");
+    call("review.3", "FOUND", "5 3");
+    report("fix.4", `${REPORT}JUDGED | a: 1 | old | base\n`);
+    call("stop", "");
+    call("fix.4", "STOPPED");
+    const before = state(fs).candidates;
+    assert.equal(before?.length, 1 + 5 + REPORTED.length + 1);
+    const next = again(fs, git);
+    assert.match(next("start", "r2").stdout, /id: fix\.5\b/);
+    const resumed = () => JSON.parse(fs.readText(`${ROOT}/${WORK}/state.json`) ?? "null").candidates;
+    assert.deepEqual(resumed(), before);
+    fs.writeText(`${ROOT}/.temp/viber/s2/simple/report/fix.5.md`, `${REPORT}JUDGED | a: 1 | old | base\n`);
+    next("fix.5", "BLOCKED");
+    assert.deepEqual(resumed(), before);
+  });
+
+  it("a state of an earlier version gives the findings it holds, each in the state its notes tell, and its judged tests", () => {
+    const { fs, git, call, report } = atReview();
+    call("review.3", "FOUND", "5 3");
+    report("fix.4", `${FIX}${REPORT}JUDGED | a: 1 | old | base\nJUDGED | b: 2 | parallel | other session\n`);
+    call("fix.4", "DONE");
+    const held = [...SETTLED, { kind: "test", path: "-", text: "a: 1 | old | base" }];
+    aged(fs);
+    call("stop", "");
+    assert.deepEqual(state(fs).candidates, held);
+    call("finalize.5", "STOPPED");
+    aged(fs);
+    again(fs, git)("start", "r2");
+    assert.deepEqual(JSON.parse(fs.readText(`${ROOT}/${WORK}/state.json`) ?? "null").candidates, held);
+  });
+
+  it("a state of an earlier version saved before the fix gives its findings as open, those the fix then leaves as it says", () => {
+    const { fs, call, report } = atReview();
+    call("review.3", "FOUND", "5 3");
+    aged(fs);
+    report("fix.4", FIX);
+    call("fix.4", "DONE");
+    assert.deepEqual(state(fs).candidates, SETTLED);
   });
 });
 

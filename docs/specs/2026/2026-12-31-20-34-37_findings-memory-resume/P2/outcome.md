@@ -10,9 +10,9 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T4 - Let /viber:rules create checks whatever build.checks says: done 79fba92
 - T5 - Bring viber.yml to schema 8 with build.memory: done daf0b84
 - T6 - Remove the findings registry of users in /viber:setup: done 81b27e2
-- T7 - Keep the log candidates of a Full build in its state: done
-- T8 - Keep the log candidates of a Simple build in its state: todo
-- T9 - Turn log candidates into a valid log file: todo
+- T7 - Keep the log candidates of a Full build in its state: done 9134b58
+- T8 - Keep the log candidates of a Simple build in its state: done
+- T9 - Turn log candidates into a valid log file: coder
 - T10 - Write the findings log at the end of a Full build: todo
 - T11 - Report instructions and missed findings of a Full build: todo
 - T12 - Write the findings log at the end of a Simple build: todo
@@ -74,6 +74,13 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | the count of answered disputes has to outlive a `start`, which only build-run.ts, in no task's Files, can do | `begin` carries `disputes`, at most the DISPUTE lines the notes still hold, as another machine may have no notes; `fixRound` counts them also when it holds the task
 - decision | which findings in the notes of an older state count | of the close every finding listed under a result heading, in the heading's state (a disputed one is refuted), and each Nit; of a task its Nits and the Minor ones a hold listed, as its Critical ones are in `findings`
 - review | sent | an earlier review found a Critical
+
+### T8
+
+- decision | whether the file of a review the user stopped or that was lost gives candidates | none: the flow does not read it, it may hold half of the findings
+- decision | whether a resumed run of an old version takes the plan's `Root cause:` line | yes, as the Full flow does: it stands in the plan, not in the state
+- decision | whether simple-coder may still change a rule or a CLAUDE.md | only one the plan, `goal:` or `decisions:` order changed, or the rule file of a check it is ordered to change
+- review | sent | a ## Contracts section
 
 ### T14
 

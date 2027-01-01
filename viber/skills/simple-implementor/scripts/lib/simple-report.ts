@@ -1,12 +1,14 @@
 /*
  * simple-report.ts - what a coder writes to its `report:` file: the failures not repaired of a final test run, their merge
- * across the dispatches of a run and their lines in the outcome, the checks any coder reports as outdated, and the
- * findings a fix coder left. The line forms are those of the Full flow's coders, whose build-close.ts reads the findings
+ * across the dispatches of a run and their lines in the outcome, the checks any coder reports as outdated, the
+ * candidates for the log, and the findings a fix coder left. The line forms are those of the Full flow's coders, whose build-close.ts reads the findings
  * left by the same rule.
  */
 
 import { withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
+import { judgedTests, reportedIn, withCandidates, type Candidate } from "../../../../scripts/lib/log-candidates.ts";
 import { judgedIn, testLines } from "../../../full-implementor/scripts/lib/build-state.ts";
+import { repoPath } from "./simple-commit.ts";
 
 /** `judged` entries `<test> | <kind> | <reason>`. */
 export interface Lists {
@@ -19,11 +21,14 @@ export function readReport(text: string): Lists {
   return { judged: onePerTest(judgedIn(lf)) };
 }
 
-/** The entries with the first one of each test (the text before the first ` | `) kept. */
+/** The test of a `judged` entry. */
+const testOf = (entry: string): string => entry.split(" | ")[0];
+
+/** The entries with the first one of each test kept. */
 function onePerTest(entries: string[]): string[] {
   const seen = new Set<string>();
   return entries.filter((entry) => {
-    const test = entry.split(" | ")[0];
+    const test = testOf(entry);
     if (seen.has(test)) return false;
     seen.add(test);
     return true;
@@ -41,6 +46,14 @@ export const applyOutdated = (earlier: Outdated[], text: string | null): Outdate
 
 /** The `- tests | ...` lines of the lists for the outcome's `## Notes`: those of the Full flow. */
 export const outcomeLines = (lists: Lists): string[] => testLines(lists);
+
+/** The candidates for the log after a dispatch: the causes, traps and contradicted instructions its report text holds added, and, of a coder that `judges`, the tests it judged old or unstable, a test once whatever its reason, the paths repo-relative. */
+export function applyCandidates(root: string, known: Candidate[], text: string | null, judges: boolean): Candidate[] {
+  const reported = reportedIn(text ?? "").map((each) => ("path" in each ? { ...each, path: repoPath(root, each.path) ?? each.path } : each));
+  const judged = judges ? judgedTests(judgedIn(text ?? "")) : [];
+  const textsOf = (all: Candidate[]): string[] => all.flatMap((each) => (each.kind === "test" ? [each.text] : []));
+  return withCandidates(known, [...reported, ...judgedTests(onePerTest([...textsOf(known), ...textsOf(judged)]))]);
+}
 
 /** The place a finding, a `DISPUTE` or an `UNFIXED` line names: its second field, without backticks. */
 const placeOf = (line: string): string => (line.split("|")[1] ?? "").replace(/`/g, "").trim();

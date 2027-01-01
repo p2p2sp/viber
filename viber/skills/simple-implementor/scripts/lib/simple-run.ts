@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { isCheckPath } from "../../../../scripts/lib/check-judgement.ts";
 import { CHECKS_DIR, isGuarded, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, undoneSentence } from "../../../../scripts/lib/checks.ts";
+import { findingCandidates, settledAs, withCandidates, type Candidate } from "../../../../scripts/lib/log-candidates.ts";
 import { withFindings } from "../../../../scripts/lib/review-findings.ts";
 import { blocksOf, headingsOf, MOCKUP, mockupFileOf, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { aside, givePrompts, printed, refuse, said, type Result } from "../../../../scripts/lib/build-call.ts";
@@ -27,13 +28,13 @@ import { readFiles } from "../../../full-implementor/scripts/lib/build-tasks.ts"
 import type { Fs, Git, Runner } from "../../../full-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, inTemp, isProjectDoc, leftLines, listable, pathsOf, repoPath, runDirty } from "./simple-commit.ts";
 import { FIXED_AND_RAN, FIXED_IN_PART, FIX_RUN_GOAL, resultSentences, TESTS_COMMIT, TESTS_DONE, TESTS_FAILED, TEST_RUN_GOAL } from "../../../../scripts/lib/final-test-run.ts";
-import { applyOutdated, applyReport, fixResults, outcomeLines, type Lists } from "./simple-report.ts";
+import { applyCandidates, applyOutdated, applyReport, fixResults, outcomeLines, type Lists } from "./simple-report.ts";
 import { listOf, REVIEW_STOP, TESTS_STOP } from "./simple-list.ts";
 import { CHECKS_NOTE, CHECKS_STOP, checksBack, hasChecksCopy, keepChecksReturn, restoreChecksReturn, sendCheckWriter, settlesChecks, startChecks } from "./simple-checks.ts";
 import { changeName, phasePlace } from "./simple-phases.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "./simple-review.ts";
 import { cutStage, parseStages, unclosedBlock, type Stage } from "./simple-stages.ts";
-import { findingsOf, freshState, goneCommits, isClosing, nameWork, planCopyOf, readState, recoverState, stateFileOf, storeOf, workOf, type Ctx, type State } from "./simple-state.ts";
+import { findingsOf, freshState, goneCommits, isClosing, nameWork, planCopyOf, readState, recoverState, stateFileOf, storeOf, withHeld, workOf, type Ctx, type State } from "./simple-state.ts";
 
 const CODER = "viber:simple-coder";
 const TESTS_GOAL = `goal: ${TEST_RUN_GOAL}`;
@@ -111,6 +112,17 @@ const reportFile = (ctx: Ctx, id: string): string => `${ctx.dir}/report/${id}.md
 
 /** The lists of the final test run and the fix, as the reports gathered them so far. */
 const listsOf = (state: State): Lists => ({ judged: state.judged ?? [] });
+
+/** Keeps candidates for the log, each once. */
+function keepCandidates(state: State, more: Candidate[]): void {
+  if (more.length > 0) state.candidates = withCandidates(state.candidates ?? [], more);
+}
+
+/** Keeps the plan's `Root cause:` line as a candidate for the log. */
+function keepRootCause({ text, state }: Ctx): void {
+  const cause = factOf(text, "Root cause");
+  if (cause !== null) keepCandidates(state, [{ kind: "cause", path: "-", text: cause }]);
+}
 
 /** True at a step a coder works on. */
 const isCoderStep = ({ step }: State): boolean => step === "stage" || step === "tests" || step === "fix";
@@ -831,6 +843,7 @@ function closeFix(ctx: Ctx, report: string | null): void {
   if (notes.length > 0) (state.reviewed ??= []).push(...notes);
   if (unfixed.length > 0) state.unfixed = unfixed;
   if (disputed.length > 0) state.findings = findingsOf(ctx.state).filter(({ text }) => !disputed.includes(text));
+  if (state.candidates !== undefined) state.candidates = settledAs(settledAs(state.candidates, fixed, "fixed"), disputed, "refuted");
   if (state.testsFailed === undefined) return;
   delete state.testsFailed;
   state.tested = !(state.stops ?? []).includes(TESTS_STOP);
@@ -970,7 +983,7 @@ function closeAgain(ctx: Ctx): void {
   else askCommit(ctx);
 }
 
-/** What every return of a coder leaves, whatever its word: its changes to checks are gone before a commit, a second try or the next step, and its report is read, the outdated checks of any coder, the judged failures of the final test run and the fix. Returns the report. */
+/** What every return of a coder leaves, whatever its word: its changes to checks are gone before a commit, a second try or the next step, and its report is read, the outdated checks and the candidates for the log of any coder, the judged failures of the final test run and the fix. Returns the report. */
 function takeCoder(ctx: Ctx, id: string, value: string): string | null {
   const { state } = ctx;
   addChanged(ctx, restoreCoderChecks(ctx, value));
@@ -979,7 +992,10 @@ function takeCoder(ctx: Ctx, id: string, value: string): string | null {
   if (broken.length > 0) state.deviations = [...new Set([...(state.deviations ?? []), ...broken])];
   const outdated = applyOutdated(state.outdated ?? [], report);
   if (outdated.length > 0) state.outdated = outdated;
-  if (state.step === "tests" || state.step === "fix") state.judged = applyReport(listsOf(state), report).judged;
+  const judges = state.step === "tests" || state.step === "fix";
+  if (judges) state.judged = applyReport(listsOf(state), report).judged;
+  const candidates = applyCandidates(ctx.root, state.candidates ?? [], report, judges);
+  if (candidates.length > 0) state.candidates = candidates;
   return report;
 }
 
@@ -1048,6 +1064,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
     const found = reviewFindings(report);
     const kept = findingTexts(found, "important", "pre_existing");
     if (kept.length > 0) state.findings = withFindings(findingsOf(ctx.state), "review", kept);
+    keepCandidates(state, findingCandidates("review", findingTexts(found, "important", "pre_existing", "nit")));
     const notes = [...(numbers === null && found.length === 0 ? ["- code review | returned no result"] : []), ...reviewNotes(report, numbers)];
     if (notes.length > 0) state.reviewed = notes;
     state.review = numbers ?? "lost";
@@ -1381,7 +1398,7 @@ function savedState({ root, dir }: Place, fs: Fs): State | Result {
     state.mockup = `${(state.phaseDir ?? "").split("/").slice(0, -1).join("/")}/${MOCKUP}`;
     fs.writeText(`${root}/${state.mockup}`, old);
   }
-  return state;
+  return withHeld(state);
 }
 
 /** A run an earlier version left in flight under .temp/ goes on from a work directory, where the save of this call puts its state. */
@@ -1435,6 +1452,8 @@ export function runSimple(argv: string[], rawCwd: string, ports: Ports): Result 
 
   const ctx: Ctx = { root, plan, text, stages, dir, work: opened ?? workOf(dir, fs.readText), review: place.review, state, fs, git, runner, files: () => tree.files(root), now, out: [] };
   if (abandoning && opened !== null) return said(["END", ...abandonRun(ctx, place, opened, lost, gone)]);
+  // On every call: a run resumed from an older state has none yet.
+  keepRootCause(ctx);
   // A start lists every entry: the session holds none of them.
   const yaml = fs.readText(configPath(root));
   const extended = extensionSteps(yaml).steps.length > 0;

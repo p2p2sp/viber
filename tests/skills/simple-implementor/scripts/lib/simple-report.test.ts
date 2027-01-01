@@ -1,11 +1,11 @@
 /*
  * simple-report: the failures not repaired a test run's coder writes, the merge of a later report into the earlier ones,
- * the outcome's lines for them, the findings a fix coder left.
+ * the outcome's lines for them, the findings a fix coder left, the candidates for the log a report adds.
  */
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { applyReport, fixResults, mergeReport, outcomeLines, readReport } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-report.ts";
+import { applyCandidates, applyReport, fixResults, mergeReport, outcomeLines, readReport } from "../../../../../viber/skills/simple-implementor/scripts/lib/simple-report.ts";
 
 describe("readReport", () => {
   // Changed on purpose: the final test run runs only the touched tests again, so Missing and Not started lines are other lines.
@@ -75,5 +75,22 @@ describe("fixResults", () => {
     const [a, b] = ["- important | - | x", "- important | - | y"];
     assert.deepEqual(fixResults([a, b], "DISPUTE | - | y holds\n"), { fixed: [a, b], unfixed: [], disputed: [], notes: ["- dispute | - | y holds"] });
     assert.deepEqual(fixResults([a, b], "DISPUTE | - | x holds\nDISPUTE | - | y holds\n").disputed, [a, b]);
+  });
+});
+
+describe("applyCandidates", () => {
+  const A = { kind: "test" as const, path: "-", text: "a: 1 | old | base" };
+
+  it("adds the tests judged old or unstable, a test once whatever its reason, and none judged parallel", () => {
+    const text = "JUDGED | a: 1 | unstable | passed alone\nJUDGED | b: 2 | parallel | other session\nJUDGED | c: 3 | unstable | passed alone\n";
+    assert.deepEqual(applyCandidates("/repo", [A], text, true), [A, { kind: "test", path: "-", text: "c: 3 | unstable | passed alone" }]);
+  });
+
+  it("adds a test judged old after a parallel failure of it", () => {
+    assert.deepEqual(applyCandidates("/repo", [], "JUDGED | a: 1 | parallel | other session\nJUDGED | a: 1 | old | base\n", true), [A]);
+  });
+
+  it("adds no judged test of a coder that judges none, and no cause for a deviation or a decision", () => {
+    assert.deepEqual(applyCandidates("/repo", [], "JUDGED | a: 1 | old | base\nDEVIATION: the fact | the change\nDECISION | open | chosen\nCAUSE | src/a.ts | the index began at 1\n", false), [{ kind: "cause", path: "src/a.ts", text: "the index began at 1" }]);
   });
 });

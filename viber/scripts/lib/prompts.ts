@@ -127,6 +127,7 @@ function simpleCoder(labels: Labels, port: PromptsPort, checks: boolean): string
     ...when(!final || labels.has("findings"), ...shared("types", "modules")),
     ...when(final && checks, ...mine("run-checks")),
     ...when(checks, ...mine("checks", reported ? "outdated-report" : "outdated-return"), ...shared("check-pair")),
+    ...when(reported, ...mine("log-report")),
     ...mine("tests"),
     TESTING,
     GATE,

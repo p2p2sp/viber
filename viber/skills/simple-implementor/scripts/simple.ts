@@ -297,6 +297,7 @@
  *                      optional `understanding` (see phase) and `mockup` (see mockup), the
  *                      optional `outdated` (see outdated), the optional
  *                      `findings` (see kept findings), the optional
+ *                      `candidates` (see candidates), the optional
  *                      `checks` and the `ruling` of an `outdated` entry (see
  *                      settle), the optional `tidy` (see years).
  *            <root>/<change>/prototype.html : the mockup of the change (see
@@ -382,12 +383,14 @@
  *                      file of a coder's dispatch `<id>` (one file of its own
  *                      each), which the final test run's and the fix's coder
  *                      writes after every test run, a stage's only to report
- *                      an outdated check. Its lines, bar the `DISPUTE` and
+ *                      an outdated check or a line for the log. Its lines, bar the `DISPUTE` and
  *                      `UNFIXED` ones of a fix (see findings):
  *                      `JUDGED | <test> | old|parallel|unstable | <reason>` (a
- *                      failure not repaired; not read from a stage) and
+ *                      failure not repaired; not read from a stage),
  *                      `OUTDATED | <check id> | <reason>` (see
- *                      outdated); every other line is ignored. The
+ *                      outdated) and, for the log (see candidates), `CAUSE |
+ *                      <path or -> | <cause>`, `TRAP | <path or -> | <trap>`
+ *                      and `INSTRUCTION | <path> | <quote> | <actual state>`; every other line is ignored. The
  *                      script reads it on every return of that dispatch,
  *                      whatever the word, a missing file changing nothing: the
  *                      failures not repaired of every report are gathered, a
@@ -898,6 +901,21 @@
  *                       `STOPPED`, the findings of its file other than `nit` are
  *                       kept in the optional `findings` of state.json
  *                       (`{ review, text }`, `review` being `review`), each once.
+ *              candidates : what the log of the build may take, in the optional
+ *                       `candidates` of state.json, each once
+ *                       (viber/scripts/lib/log-candidates.ts), kept over an
+ *                       interruption and a resume. Every readable finding of
+ *                       the review, `nit` and `pre_existing` ones too, `open`
+ *                       on its return (none of a stopped or lost one); an
+ *                       `important` one, once the fix returned DONE, `fixed`,
+ *                       `open` (left by the coder) or `refuted` (disputed) by
+ *                       the same rule as the outcome (see findings). The tests
+ *                       judged `old` or `unstable`, a test once. The `Root
+ *                       cause:` line of the plan. The `CAUSE`, `TRAP` and
+ *                       `INSTRUCTION` lines of every coder's report file, read
+ *                       on its every return, whatever the word, one off the
+ *                       form skipped. A state without the field gives the
+ *                       findings and judged tests it holds.
  *              review : `FOUND` with two numbers records them; any other
  *                       word but `LOST` and `STOPPED` (see stopped) or a value
  *                       that is not two numbers is a review that gave no
