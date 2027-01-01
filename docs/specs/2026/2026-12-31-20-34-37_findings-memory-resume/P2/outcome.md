@@ -9,7 +9,7 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T3 - Simple builds no longer save memory and rules: done 14e3b75
 - T4 - Let /viber:rules create checks whatever build.checks says: done 79fba92
 - T5 - Bring viber.yml to schema 8 with build.memory: done daf0b84
-- T6 - Remove the findings registry of users in /viber:setup: done
+- T6 - Remove the findings registry of users in /viber:setup: done 81b27e2
 - T7 - Keep the log candidates of a Full build in its state: coder
 - T8 - Keep the log candidates of a Simple build in its state: todo
 - T9 - Turn log candidates into a valid log file: todo
@@ -17,7 +17,7 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T11 - Report instructions and missed findings of a Full build: todo
 - T12 - Write the findings log at the end of a Simple build: todo
 - T13 - Report open findings and instructions of a Simple build: todo
-- T14 - Prove the setup migration on a real project: todo
+- T14 - Prove the setup migration on a real project: done
 - T15 - Prove the log of a Full build in a real repository: todo
 - T16 - Prove the log of a Simple build in a real repository: todo
 
@@ -72,6 +72,10 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | JUDGED lines of a repair or judging coder that did not return DONE | no candidates, as the build ignores them today
 - review | sent | a ## Contracts section
 - review | Critical by kind | DoD 2
+
+### T14
+
+- review | sent | TDD: none (integration)
 
 ### Close
 

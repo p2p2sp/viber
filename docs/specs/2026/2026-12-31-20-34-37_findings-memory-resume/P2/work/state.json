@@ -144,7 +144,7 @@
         5
       ],
       "extra": [],
-      "sha": null,
+      "sha": "81b27e2a88975fb81e4177cbe60b0505f87a0b3c",
       "fix": null,
       "previous": null,
       "report": "review/T6-2.md",
@@ -331,11 +331,11 @@
       "notes": []
     },
     "14": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         5,
@@ -345,9 +345,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T14-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- review | sent | TDD: none (integration)"
+      ],
+      "started": "2027-01-01T00:06:00.628Z",
+      "ended": "2027-01-01T00:07:15.633Z"
     },
     "15": {
       "state": "todo",

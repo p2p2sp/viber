@@ -13,6 +13,7 @@ const SETUP = `${REPO.replaceAll("\\", "/")}/viber/skills/setup`;
 const RESET = `"${SETUP}/scripts/reset-file.sh"`;
 const RUNNER = ".claude/checks/run.test.mts";
 const ACTION = ".github/actions/viber-checks/action.yml";
+const REGISTRY = ".claude/checks/findings.md";
 const OLD_WORKFLOW = ".github/workflows/viber-checks.yml";
 const GITHUB = "https://github.com/acme/app.git";
 const INSTALL_BOTH = `ASK: checks | install -> ${RESET} run.test.mts viber-checks | skip`;
@@ -99,7 +100,7 @@ for (const [remote, line] of [
 }
 
 test("a viber.yml of an earlier schema is offered its migration first, and none once migrated", () => {
-  inProject(GITHUB, { ".claude/viber.yml": "schema: 3\nbuild:\n  qa: true\ndirectories:\n  specifications: changes\nbranching:\n  types:\n" }, (dir) => {
+  inProject(GITHUB, { ".claude/viber.yml": "schema: 3\nbuild:\n  # Rules after a build.\n  rules: false\n  qa: true\ndirectories:\n  specifications: changes\nbranching:\n  types:\n" }, (dir) => {
     const line = asks(dir)[0];
     assert.equal(line, `ASK: viber.yml | migrate -> "${SETUP}/scripts/migrate.sh" | reset -> ${RESET} viber.yml | keep`);
     const done = shell(dir, `"${SETUP}/scripts/migrate.sh"`);
@@ -107,6 +108,19 @@ test("a viber.yml of an earlier schema is offered its migration first, and none 
     assert.equal(read(dir, ".claude/viber.yml"), "schema: 8\nbuild:\n  specifications: changes\n  qa: true\nbranching:\n  types:\n");
     assert.match(read(dir, ".temp/viber/setup/viber.yml.bak"), /^schema: 3\n/);
     assert.equal(asks(dir)[0], `ASK: viber.yml | reset -> ${RESET} viber.yml | keep`);
+  });
+});
+
+test("a findings registry beside an up-to-date viber.yml is offered its removal, which keeps a copy, and none once removed", () => {
+  const config = `${template("viber.yml")}branching:\n  types:\n`;
+  inProject(GITHUB, { ".claude/viber.yml": config, [REGISTRY]: "- a finding\n" }, (dir) => {
+    const line = asks(dir)[0];
+    assert.equal(line, `ASK: viber.yml | migrate -> "${SETUP}/scripts/migrate.sh" | keep`);
+    choose(dir, line);
+    assert.equal(fs.existsSync(`${dir}/${REGISTRY}`), false);
+    assert.equal(read(dir, ".temp/viber/setup/findings.md.bak"), "- a finding\n");
+    assert.equal(read(dir, ".claude/viber.yml"), config);
+    assert.deepEqual(asks(dir).filter((ask) => ask.startsWith("ASK: viber.yml ")), []);
   });
 });
 
