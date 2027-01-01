@@ -1,1 +1,0 @@
-DECISION | the Contracts of the plan list `LOG_DIR` among the exports of findings-log.ts, yet no file imports it and the gate `npx knip` rejects it | made it module-private: callers reach the directory through `logFile` and `isLogFile`; a later file that needs it exports it again

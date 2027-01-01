@@ -24,7 +24,7 @@
 - Naprawione przypadki: przerwana naprawa testów lub znalezisk trafia do commita i nie zużywa rundy; plik ukończonego zadania zawsze trafia do commita; uszkodzony lub brakujący `state.json` nie blokuje runu; gdy na branchu brakuje commitów runu, `start` odmawia i podaje powód; `/viber:intent` na otwartym runie odmawia od razu i podaje polecenie wznowienia.
 - Ta faza jest pierwsza, bo log i lista napraw zależą od tego, kiedy build naprawdę się kończy.
 
-### P2 - Log znalezisk w Full i Simple
+### P2 - Log znalezisk w Full i Simple (built)
 
 - Jeden `memory-writer` działa tuż przed finalizerem, tylko w buildzie, który doszedł do końca. Bez kandydatów nie startuje. Znaleziska przerwanego runu czekają w jego stanie i trafiają do logu raz, po dokończeniu.
 - Do logu trafiają: znaleziska wszystkich recenzji, naprawione i otwarte, z nitami i `pre_existing`; stare i niestabilne testy; przyczyny naprawianych bugów i pułapki spoza kodu; instrukcje, którym build zaprzeczył. Pomijane są znaleziska obalone, duplikaty, decyzje coderów i wszystko, co widać w kodzie lub komentarzu. Odrzucone: tylko otwarte znaleziska, bo znika sygnał o błędach, które recenzja za każdym razem poprawia.
@@ -91,3 +91,16 @@
 - Wszystkie `check-<id>.md` znikają po jednej wspólnej zgodzie.
 - Stary rejestr `.claude/checks/findings.md` jest usuwany bez przenoszenia wpisów, bo nie mają one opisu ani stanu.
 - Do uruchomienia `clean` stare pliki nadal trafiają do agentów.
+
+### P8 - Fix what the builds left unresolved
+
+- stopped | memory | from P2
+- stopped | rules | from P2
+- Nit | README.md:146 | what `/viber:setup` offers to migrate does not mention that it also removes `.claude/checks/findings.md`, a copy kept in `.temp/viber/setup/` | from P2
+- pre_existing | viber/scripts/lib/check-judgement.ts:96 | A stray file the check-writer leaves under `.claude/checks/` (a helper `.ts`, a scratch `.md`) is accepted and committed with the project's checks. Once a report is ruled on, `putBack` takes back only `.mts` files and rule files of checks, while `mine()` returns every claimed file that differs from the copy, so the rest ends in `step.accepted`; the header says whatever it added goes back. Fix: put back every path of `mine()` that is not in `settled`, whatever its extension. | from P2
+- Nit | viber/skills/simple-implementor/scripts/lib/simple-run.ts:482 | In a Simple build the writer of the findings log, lost on its second try and sent again, may be judged by the answers of the lost one. `memory()` sends the kept brief anew without removing `<dir>/log-entries.md`, so a half-written file is read when the new writer returns without writing its own; the Full flow clears its directory in `sendLog` for this reason. Fix: remove the answers file before sending the kept brief again. | from P2
+- Nit | viber/skills/simple-implementor/scripts/lib/simple-run.ts:470 | A Simple build whose only candidates were disputed by the coder shows the task `Write findings log` and marks it completed though no log is written. `logsFindings` counts `refuted` candidates, while the header of `simple.ts` and `writesLog` of the Full flow ask for one that is not refuted. Fix: use the same condition as `writesLog`. | from P2
+- Nit | viber/skills/simple-implementor/scripts/lib/simple-run.ts:1089 | The committed outcome of a Simple run abandoned at the findings log says `not completed from the step "memory" on`, a name the user sees nowhere else; the Full flow writes `findings log`. `subjectOf` got no case for the new step `memory`. Fix: map `memory` to `findings log` there. | from P2
+- Nit | viber/skills/simple-implementor/scripts/lib/simple-state.ts:80 | The state fields `kept`, `gone` and `overruns` were dropped, against `.claude/rules/viber/run-state.md`: "Never rename or drop a state field, value or step: keep the old one typed and readable." A run of an earlier version resumed right after a commit then takes memory and rule files its coder left uncommitted, once excluded by `state.kept` in `resume`, for the user's own in `before`. Fix: keep the fields typed as optional and read `state.kept ?? []` in that filter. `reverted` of `ChecksStep` was dropped here and in `build-state.ts` too. | from P2
+- Nit | README.md:74 | The README says the findings log holds `traps of the code`, but the coders are told to report the opposite: a `TRAP` is "a fact from outside the code" of a tool, a library, a service or the environment (`viber/agents/task-coder.md`, `viber/prompts/simple-coder/log-report.md`). Fix: write `traps of tools, libraries, services and the environment`. | from P2
+- Nit | .claude/rules/viber/markdown-lines.md:3 | The rule on reading `LABEL |` lines of agents tolerantly no longer loads where the new parsers of such lines stand. Its `paths:` lost `findings-register.ts` but did not gain `viber/scripts/lib/findings-log.ts` and `viber/scripts/lib/log-candidates.ts`, which read `LOG |`, `SKIP |`, `CAUSE |`, `TRAP |` and `INSTRUCTION |`. Fix: make the glob `viber/scripts/lib/{checks,findings-log,log-candidates}.ts`. | from P2

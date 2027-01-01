@@ -2,6 +2,29 @@
 
 Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 
+## Summary
+
+Delivered:
+- R1-R6: znaleziska recenzji w Full i Simple (także `Minor` naprawione w zadaniu), testy stare i niestabilne, przyczyny bugów, pułapki, zaprzeczone instrukcje i linie `Root cause` z planu są kandydatami do logu.
+- R7-R10: obalone, duplikaty, decyzje coderów i to, co widać w kodzie, nie trafiają do logu; kandydaci przetrwają przerwanie i wznowienie.
+- R11-R23: po dokończeniu builda, po rozszerzeniach i przed finalizerem, `memory-writer` nadaje klasy i pisze zdania; porzucony run i build bez kandydatów nie dają logu.
+- R24-R31: każdy build ma własny plik w `.claude/memory/log/`, wchodzący do commita zamykającego, z najwyżej 10 wpisami (więcej tylko przy ponad 10 otwartych `critical`), sprawdzonymi przez skrypt.
+- R32-R37: błąd, zatrzymanie (`stop memory`) lub utrata writera nie przerywa builda; przy ignorowanym katalogu logu END mówi, że log nie trafił do commita.
+- R38-R43: END wypisuje nierozwiązane znaleziska, unieważnione instrukcje (także w `## Notes` w `outcome.md`) i liczbę znalezisk, które nie trafiły do logu.
+- R44-R48: buildy nie zapisują już pamięci ani reguł, nie tworzą checków i nie prowadzą rejestru znalezisk; runy ze starej wersji kończą się bez błędu.
+- R49-R56: `viber.yml` w schemacie 8 ma `build.memory`; `/viber:setup` usuwa `build.rules` i plik rejestru (z kopią), a `/viber:rules update` i `rewrite` tworzą checki niezależnie od `build.checks`.
+- R57: README, diagram, szablon, opisy w `viber/` i testy opisują nowe zachowanie.
+
+Not delivered: none
+
+Spec drift:
+- "The script rejects an entry in each of these cases." z "R30.2: it has code characters: a backtick, curly braces, a semicolon, `=>` or `()`": skrypt sprawdza pod tym kątem tylko zdanie, więc wpis ze ścieżką zawierającą klamry lub średnik jest zapisywany.
+- "The agents of a build never change rules or any `CLAUDE.md`.": coder nadal zmienia regułę lub `CLAUDE.md`, jeśli zmianę nakazuje plan lub zadanie, a także plik reguły checka, który kazano mu zmienić.
+- "R38: END lists every unresolved finding on a separate line.": w Simple znaleziska policzone przez recenzję, ale nieczytelne w jej pliku, stoją jako jedna linia z ich liczbą.
+
+Next:
+- Pliki `viber/CLAUDE.md`, `viber/CLAUDE.hooks.md`, `viber/CLAUDE.hosts.md`, `viber/CLAUDE.planner.md` i `viber/CLAUDE.simple.md` są nadal usunięte z drzewa roboczego (bez commita, w HEAD nienaruszone); nie wiadomo, kto je usunął. Trzeba potwierdzić, czy to zamierzone, zanim ktoś zacommituje to usunięcie.
+
 ## Tasks
 
 - T1 - Builds create no new checks and keep no findings registry: done 1080217
