@@ -376,7 +376,7 @@
       "extra": [
         "viber/skills/simple-implementor/scripts/lib/simple-state.ts"
       ],
-      "sha": null,
+      "sha": "ad965ba75828d871a59947634b737fc0ab9e5d53",
       "fix": null,
       "previous": null,
       "report": "review/T13-2.md",
@@ -436,11 +436,11 @@
       "ended": "2027-01-01T00:25:58.924Z"
     },
     "16": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         13
@@ -449,9 +449,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T16-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- review | sent | TDD: none (integration)"
+      ],
+      "started": "2027-01-01T00:28:36.248Z",
+      "ended": "2027-01-01T00:30:12.019Z"
     }
   },
   "close": {
