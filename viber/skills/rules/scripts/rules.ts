@@ -88,9 +88,9 @@
  *                other: <path>              one per target nested in this one:
  *                                           its agent covers it
  *                checks: on                 only with the runner
- *                                           .claude/checks/run.test.mts installed
- *                                           and `build.checks` of
- *                                           .claude/viber.yml not `false`
+ *                                           .claude/checks/run.test.mts
+ *                                           installed, whatever `build.checks`
+ *                                           of .claude/viber.yml says
  *                note: <work>/note-<k>.md   the note file the agent writes
  *              and <work>/state.json: per target its directory, brief, note,
  *              rules and room; the hash and byte size of every rule of viber/

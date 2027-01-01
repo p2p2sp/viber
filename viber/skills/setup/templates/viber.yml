@@ -5,9 +5,10 @@ build:
   # other value: it runs when a changed path matches a rule's `paths:` glob.
   rules: true
 
-  # false: no build and no `/viber:rules` `update` or `rewrite` writes a check
-  # into .claude/checks/. true, or any other value: they do. The checks already
-  # there run either way.
+  # false: a build neither corrects nor removes a check its change made
+  # outdated, it only lists it at the end. true, or any other value: a build
+  # corrects, removes or keeps it. Builds only: `/viber:rules` creates checks
+  # and the checks already there run either way.
   checks: true
 
   # true: full-implementor's close writes the QA scenarios of a build (qa.md

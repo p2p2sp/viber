@@ -65,7 +65,7 @@
         "viber/scripts/lib/checks.ts",
         "viber/scripts/lib/rule-globs.ts"
       ],
-      "sha": null,
+      "sha": "14e3b75aa751c4197c21da8aaaaf61baa83ce80a",
       "fix": null,
       "previous": null,
       "report": "review/T3-2.md",
@@ -82,11 +82,11 @@
       "ended": "2026-12-31T23:58:42.385Z"
     },
     "4": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
@@ -96,9 +96,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T4-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- review | sent | a ## Contracts section"
+      ],
+      "started": "2026-12-31T23:58:42.653Z",
+      "ended": "2027-01-01T00:01:43.539Z"
     },
     "5": {
       "state": "todo",
@@ -139,12 +143,12 @@
       "notes": []
     },
     "7": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T7.coder.1",
       "after": [
         1,
         2,
@@ -156,7 +160,8 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [],
+      "started": "2026-12-31T23:58:42.653Z"
     },
     "8": {
       "state": "todo",

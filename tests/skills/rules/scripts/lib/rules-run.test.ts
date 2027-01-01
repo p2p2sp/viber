@@ -179,19 +179,23 @@ for (const mode of ["update", "rewrite"]) {
     assert.ok(rules("report", "r1").some((line) => line.startsWith(`- ${RULE} | ${LINES[0]} - its check was put back`)));
   });
 
-  for (const [what, off] of [
-    ["no runner", () => fs.rmSync(`${dir}/${RUNNER}`)],
-    ["build.checks: false", () => writeFiles(dir, { ".claude/viber.yml": "build:\n  checks: false\n" })],
-  ] as Array<[string, () => void]>) {
-    test(`${mode} with ${what} sends no check-writer and only proposes checks`, () => {
-      off();
-      rules("prepare", "r1", mode);
-      assert.equal(text(`${WORK}/brief-1.md`), `mode: ${mode}\ntarget: ${dir}\nrule limit: 2000 bytes\nroom: 20000 bytes\nnote: ${dir}/${WORK}/note-1.md\n`);
-      editorNote("check: no-console", `checkable: ${RULE} | x`);
-      assert.deepEqual(rules("turn", "r1"), ["DONE"]);
-      assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Proposed checks", "- no-console"]);
-    });
-  }
+  test(`${mode} hands the checkable rules to the check-writer although build.checks is false`, () => {
+    writeFiles(dir, { ".claude/viber.yml": "build:\n  checks: false\n" });
+    edited(mode);
+    assert.ok(text(`${WORK}/brief-1.md`).includes("\nchecks: on\n"));
+    assert.deepEqual(rules("turn", "r1"), [`BRIEF: ${dir}/${WORK}/check-brief.md`, `PROMPTS: ${dir}/${WORK}/check-prompts.md`]);
+    const candidates = text(`${WORK}/check-brief.md`).split("\n").filter((line) => line.startsWith("candidate:"));
+    assert.deepEqual(candidates, LINES.slice(0, 3).map((line, i) => `candidate: ${i + 1} | ${dir}/${RULE} | ${line}`));
+  });
+
+  test(`${mode} with no runner sends no check-writer and only proposes checks`, () => {
+    fs.rmSync(`${dir}/${RUNNER}`);
+    rules("prepare", "r1", mode);
+    assert.equal(text(`${WORK}/brief-1.md`), `mode: ${mode}\ntarget: ${dir}\nrule limit: 2000 bytes\nroom: 20000 bytes\nnote: ${dir}/${WORK}/note-1.md\n`);
+    editorNote("check: no-console", `checkable: ${RULE} | x`);
+    assert.deepEqual(rules("turn", "r1"), ["DONE"]);
+    assert.deepEqual(rules("report", "r1"), ["# Rules report", "## Proposed checks", "- no-console"]);
+  });
 }
 
 test("a part the check covers reaches the cut as that part, and a check that is not there cuts nothing", () => {
@@ -369,11 +373,12 @@ test("after rewrite turn briefs the candidates and no check with no rule file", 
   assert.deepEqual(missingIn(), []);
 });
 
-test("with build.checks false an update briefs no check with no rule file", () => {
+test("with build.checks false an update still briefs each check with no rule file", () => {
   unpaired();
   writeFiles(dir, { ".claude/viber.yml": "build:\n  checks: false\n" });
   rules("prepare", "r1", "update");
-  assert.deepEqual(rules("turn", "r1"), ["DONE"]);
+  assert.deepEqual(rules("turn", "r1"), [`BRIEF: ${dir}/${WORK}/check-brief.md`, `PROMPTS: ${dir}/${WORK}/check-prompts.md`]);
+  assert.deepEqual(missingIn(), ["no rule file: old", "no rule file: third"]);
 });
 
 test("an update with every check paired and no candidate briefs no check-writer", () => {

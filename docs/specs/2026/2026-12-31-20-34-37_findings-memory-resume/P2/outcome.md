@@ -6,11 +6,11 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 
 - T1 - Builds create no new checks and keep no findings registry: done 1080217
 - T2 - Full builds no longer save memory and rules: done 16f52b2
-- T3 - Simple builds no longer save memory and rules: done
-- T4 - Let /viber:rules create checks whatever build.checks says: todo
+- T3 - Simple builds no longer save memory and rules: done 14e3b75
+- T4 - Let /viber:rules create checks whatever build.checks says: done
 - T5 - Bring viber.yml to schema 8 with build.memory: todo
 - T6 - Remove the findings registry of users in /viber:setup: todo
-- T7 - Keep the log candidates of a Full build in its state: todo
+- T7 - Keep the log candidates of a Full build in its state: coder
 - T8 - Keep the log candidates of a Simple build in its state: todo
 - T9 - Turn log candidates into a valid log file: todo
 - T10 - Write the findings log at the end of a Full build: todo
@@ -42,6 +42,10 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | `stop rules` while an old state awaits `rules.<n>` | it stops nothing: `KEPT` in stop.ts holds the prefix
 - decision | build-growth.ts holds nothing on growth any more | kept under its name with `qaPaths` alone, as Files names it to change and not to delete
 - decision | viber/agents/memory-writer.md and its lines in full-implementor/CLAUDE.md describe a writer no build sends now, the subject `MEMORY` too | left to T9, whose Files name that agent and step-subjects.ts; the comments of the viber.yml template (R57.3) to T5
+- review | sent | a ## Contracts section
+
+### T4
+
 - review | sent | a ## Contracts section
 
 ### Close

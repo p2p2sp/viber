@@ -10,7 +10,6 @@ import { relative, resolve } from "node:path";
 import { isCheckRule, pathsOf, RULES_DIR, VIBER_DIR } from "../../../../scripts/lib/rule-globs.ts";
 import { git, norm, Usage, workDir } from "../../../../scripts/lib/tree-call.ts";
 import { matchingRules } from "../../../full-implementor/scripts/lib/build-rules.ts";
-import { checksOn, configPath } from "../../../full-implementor/scripts/lib/build-config.ts";
 import { changedChecks, checkFile, checkIdOf, checkIds, checkRule, failingChecks, hasRunner, isProven, loadableChecks, mismatches, regularText, restoreChecks, runChecks, RUNNER, saveChecks } from "../../../../scripts/lib/checks.ts";
 import { withPrompts, type PromptsPort } from "../../../../scripts/lib/prompts.ts";
 import { inside, ownerOf, roomsOf } from "./rules-owner.ts";
@@ -36,7 +35,7 @@ interface State {
   /** Every rule of viberRules at prepare: its hash and byte size. */
   files: Record<string, { hash: string; size: number }>;
   dead: string[];
-  /** Set by prepare when checkable rules become checks: the runner is installed and `build.checks` is on. */
+  /** Set by prepare when checkable rules become checks: the runner is installed. */
   turns?: boolean;
   /** Set by prepare in the mode update: `turn` looks for checks with no rule file. */
   update?: boolean;
@@ -219,7 +218,7 @@ function write(root: string, work: string, mode: string, dirs: string[], owner: 
   const others = own(root);
   const names = namesOf(dirs);
   const state: State = { targets: [], files: {}, dead: deadLines };
-  if (hasRunner(root) && checksOn(read(root, configPath(root).slice(root.length + 1)))) state.turns = true;
+  if (hasRunner(root)) state.turns = true;
   if (mode === "update") state.update = true;
   for (const path of after) state.files[path] = { hash: hashOf(root, path) ?? "", size: sizeOf(root, path) };
   const out: string[] = [];
