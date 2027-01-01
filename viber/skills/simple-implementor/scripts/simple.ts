@@ -237,9 +237,9 @@
  *                           `STOPPED` when the user stopped it (see stopped).
  *                           The review's return: `FOUND`, `LOST` when it did
  *                           not start or failed. A writer's return: the
- *                           word of its `STATUS:` line (`UPDATED`, `NONE`; the
- *                           check-writer `DONE`, that of the findings log
- *                           `WRITTEN` or `NONE`).
+ *                           word of its `STATUS:` line (the check-writer
+ *                           `DONE`, the writer of the findings log `WRITTEN`
+ *                           or `NONE`).
  *                           An extension's return: the word of its `VERDICT:`
  *                           line (`WRITTEN`, `NONE`, `FAIL`).
  *                           A commit's return: `DONE`; the word is not read.

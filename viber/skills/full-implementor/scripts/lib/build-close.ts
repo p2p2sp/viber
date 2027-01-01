@@ -129,14 +129,14 @@ function sendCodeReview(ctx: Ctx): void {
 
 /**
  * Writes the list of files the run changed so far to `file` of the work directory and returns it. The run directory, the
- * phases file and the mockup stay out: their files are the build's own. Each path of `written`, the writes of an agent's earlier try outside `before`, follows as a `W` line.
+ * phases file and the mockup stay out: their files are the build's own.
  */
-function changes(ctx: Ctx, file = "changes.md", written: string[] = []): string {
+function changes(ctx: Ctx, file = "changes.md"): string {
   const list = read(ctx.git.changes(ctx.root, ctx.state.base), ctx.state.base)
     .split("\n")
     .filter((line) => !buildOwn(ctx, line.slice(line.indexOf("\t") + 1)))
     .join("\n");
-  ctx.fs.writeText(`${ctx.work}/${file}`, `${[list, ...written.map((path) => `W\t${path}`)].filter((line) => line !== "").join("\n")}\n`);
+  ctx.fs.writeText(`${ctx.work}/${file}`, `${list}\n`);
   return list;
 }
 

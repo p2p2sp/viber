@@ -490,7 +490,7 @@ export function runLeftOf(ctx: Ctx): string[] {
 /**
  * The lines END names the files left in the tree in (R15), worded by leftLines: the run's own paths, the files of `before`
  * the record holds or a `FILES:` line named, and every other dirty file. None names a file of the run directory, its phases
- * file or a file of .temp/. `half`: the half-done files of a run that ends unfinished, the run's own too. Nothing is restored, committed or removed.
+ * file or a file of .temp/. `half`: the half-done files of a run that ends unfinished, of a completed one those a memory or rules writer of an earlier version left, the run's own too. Nothing is restored, committed or removed.
  */
 export function endLeftLines(ctx: Ctx, half: string[] = []): string[] {
   const dirty = runDirty(ctx.git.dirty(ctx.root, ["."])).filter((path) => !buildOwn(ctx, path));

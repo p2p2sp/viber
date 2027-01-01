@@ -84,6 +84,11 @@ test("an entry is saved with the build and the local day, its path relative to t
   assert.deepEqual(entries(fs), [`- stale-cache-entry | cause | src/a.ts | fixed | The cache outlived the session | ${TAIL}`]);
 });
 
+test("an entry of a file whose path has curly braces or a semicolon is saved under that path", () => {
+  const { fs } = judged([finding("x")], ["LOG | 1 | some-class | critical | {{cookiecutter.name}}/a;b.py | open | It broke"]);
+  assert.deepEqual(entries(fs), [`- some-class | critical | {{cookiecutter.name}}/a;b.py | open | It broke | ${TAIL}`]);
+});
+
 for (const [candidate, written, state] of [
   [coded("cause", "x"), "open", "fixed"],
   [coded("test", "x"), "fixed", "open"],

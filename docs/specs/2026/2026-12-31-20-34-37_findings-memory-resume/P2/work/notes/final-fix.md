@@ -1,0 +1,2 @@
+`viber/CLAUDE.md`, `CLAUDE.hooks.md`, `CLAUDE.hosts.md`, `CLAUDE.planner.md` and `CLAUDE.simple.md` are still missing from the work tree, deleted by an unknown hand, intact at HEAD: left as they are and not named in FILES, so that their deletion is not committed. Whoever deleted them has to say whether that was meant.
+DECISION | R30.2 says an entry "has code characters", T9's DoD speaks of its sentence | the sentence alone is tested, a path may hold curly braces or a semicolon; a `|` in a path already breaks the fields of the line and is rejected

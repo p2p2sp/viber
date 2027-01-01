@@ -149,7 +149,7 @@ function entryOf(root: string, candidate: Candidate, number: number, fields: str
     path === null || path === "" ? "the path is not one of the repository" : "",
     length > SENTENCE_LENGTH ? `the sentence has ${length} characters, at most ${SENTENCE_LENGTH} are allowed` : "",
     said.length > 1 ? "the sentence has the character |" : "",
-    CODE_RE.test(`${path} ${sentence}`) ? "code characters: a backtick, a curly brace, a semicolon, => or ()" : "",
+    CODE_RE.test(sentence) ? "code characters: a backtick, a curly brace, a semicolon, => or ()" : "",
   ].filter((each) => each !== "");
   return wrong.length > 0 || path === null ? wrong.join("; ") : { number, class: name, kind: candidate.kind, path, state: stateOf(candidate), sentence };
 }

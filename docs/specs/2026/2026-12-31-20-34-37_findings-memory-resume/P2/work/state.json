@@ -459,9 +459,9 @@
     }
   },
   "close": {
-    "step": "tasks",
+    "step": "final-fix",
     "open": [],
-    "seq": 0,
+    "seq": 3,
     "round": 0,
     "overruns": {
       "memory": 0,
@@ -471,16 +471,40 @@
     "tests": "not run",
     "partial": false,
     "found": [],
-    "left": [],
-    "notes": [],
+    "left": [
+      "viber/CLAUDE.hooks.md",
+      "viber/CLAUDE.hosts.md",
+      "viber/CLAUDE.md",
+      "viber/CLAUDE.planner.md",
+      "viber/CLAUDE.simple.md"
+    ],
+    "notes": [
+      "- final review | Nit | README.md:146 | what `/viber:setup` offers to migrate does not mention that it also removes `.claude/checks/findings.md`, a copy kept in `.temp/viber/setup/`",
+      "- code review | not fixed, pre_existing:",
+      "  - pre_existing | viber/scripts/lib/check-judgement.ts:96 | A stray file the check-writer leaves under `.claude/checks/` (a helper `.ts`, a scratch `.md`) is accepted and committed with the project's checks. Once a report is ruled on, `putBack` takes back only `.mts` files and rule files of checks, while `mine()` returns every claimed file that differs from the copy, so the rest ends in `step.accepted`; the header says whatever it added goes back. Fix: put back every path of `mine()` that is not in `settled`, whatever its extension.",
+      "- code review | not fixed, nit:",
+      "  - nit | viber/skills/simple-implementor/scripts/lib/simple-run.ts:482 | In a Simple build the writer of the findings log, lost on its second try and sent again, may be judged by the answers of the lost one. `memory()` sends the kept brief anew without removing `<dir>/log-entries.md`, so a half-written file is read when the new writer returns without writing its own; the Full flow clears its directory in `sendLog` for this reason. Fix: remove the answers file before sending the kept brief again.",
+      "  - nit | viber/skills/simple-implementor/scripts/lib/simple-run.ts:470 | A Simple build whose only candidates were disputed by the coder shows the task `Write findings log` and marks it completed though no log is written. `logsFindings` counts `refuted` candidates, while the header of `simple.ts` and `writesLog` of the Full flow ask for one that is not refuted. Fix: use the same condition as `writesLog`.",
+      "  - nit | viber/skills/simple-implementor/scripts/lib/simple-run.ts:1089 | The committed outcome of a Simple run abandoned at the findings log says `not completed from the step \"memory\" on`, a name the user sees nowhere else; the Full flow writes `findings log`. `subjectOf` got no case for the new step `memory`. Fix: map `memory` to `findings log` there.",
+      "  - nit | viber/skills/simple-implementor/scripts/lib/simple-state.ts:80 | The state fields `kept`, `gone` and `overruns` were dropped, against `.claude/rules/viber/run-state.md`: \"Never rename or drop a state field, value or step: keep the old one typed and readable.\" A run of an earlier version resumed right after a commit then takes memory and rule files its coder left uncommitted, once excluded by `state.kept` in `resume`, for the user's own in `before`. Fix: keep the fields typed as optional and read `state.kept ?? []` in that filter. `reverted` of `ChecksStep` was dropped here and in `build-state.ts` too.",
+      "  - nit | README.md:74 | The README says the findings log holds `traps of the code`, but the coders are told to report the opposite: a `TRAP` is \"a fact from outside the code\" of a tool, a library, a service or the environment (`viber/agents/task-coder.md`, `viber/prompts/simple-coder/log-report.md`). Fix: write `traps of tools, libraries, services and the environment`.",
+      "  - nit | .claude/rules/viber/markdown-lines.md:3 | The rule on reading `LABEL |` lines of agents tolerantly no longer loads where the new parsers of such lines stand. Its `paths:` lost `findings-register.ts` but did not gain `viber/scripts/lib/findings-log.ts` and `viber/scripts/lib/log-candidates.ts`, which read `LOG |`, `SKIP |`, `CAUSE |`, `TRAP |` and `INSTRUCTION |`. Fix: make the glob `viber/scripts/lib/{checks,findings-log,log-candidates}.ts`.",
+      "- final review | fixed, not reviewed again:",
+      "  - Critical | viber/CLAUDE.md:6 | R57 | HEAD no longer holds `viber/CLAUDE.build.md` and `viber/CLAUDE.checks.md`: commit e2d1d9af `chore(viber): files the tasks left` deletes both whole, 36 and 7 lines. No task orders it (T1 and T3 list them under `Files` with no `-`), and the text T1 and T3 corrected for R57.4 is lost with them. The index at HEAD still sends a reader there: \"`CLAUDE.build.md`: Full flow, tests, reviews.\" and, line 7, \"`CLAUDE.checks.md`: checks, check-writer.\" The notes of T4, T7 and T9 say eight `viber/CLAUDE*.md` files vanished from the work tree at 01:00 during the build, by no command of theirs, and ask for a check before they are committed as deleted; `before` in state.json is empty, so they were there at the start | write both files back with their text of commit 250ac0d2 (`git show 250ac0d2:viber/CLAUDE.build.md`, `git show 250ac0d2:viber/CLAUDE.checks.md`) and name them in `FILES:`; never commit the deletion of `viber/CLAUDE.md`, `CLAUDE.hooks.md`, `CLAUDE.hosts.md`, `CLAUDE.planner.md` and `CLAUDE.simple.md`, still missing from the work tree",
+      "  - Minor | README.md:74 | Docs | the README says the log takes \"traps of the code\", while R4.2 and the coder prompts take the opposite: `viber/agents/task-coder.md` \"a fact from outside the code that cost you a wrong turn and that neither the code nor a comment shows\", and `memory-writer.md` leaves out \"What the code or a comment already tells its reader\" | write \"traps from outside the code\" (a tool, a library, a service, the environment)",
+      "  - Minor | viber/skills/simple-implementor/scripts/simple.ts:240 | Docs | the header says \"A writer's return: the word of its `STATUS:` line (`UPDATED`, `NONE`; the check-writer `DONE`, that of the findings log `WRITTEN` or `NONE`)\", but the only writers that returned `UPDATED` were the memory and rules writers the build removed; `memory-writer.md` now returns `STATUS: WRITTEN | NONE` | drop `UPDATED`, `NONE`: the check-writer `DONE`, the writer of the findings log `WRITTEN` or `NONE`",
+      "  - Minor | viber/skills/full-implementor/scripts/lib/build-close.ts:131 | Leftover | the parameter `written` of `changes` is dead: the diff removed `sendLimited`, its only caller passing one (`changes(ctx, LIST[writer.name], earlier)`); every call left is `changes(ctx)`, `changes(ctx, LIST.qa)` or `changes(ctx, LIST.checks)`, yet line 136 still maps `W\\t${path}` and the doc at line 129 says \"Each path of `written`, the writes of an agent's earlier try outside `before`, follows as a `W` line\" | drop the parameter, the `W` mapping and that sentence of the doc",
+      "  - Minor | viber/skills/full-implementor/scripts/lib/build-state.ts:444 | Docs | the doc of `endLeftLines` says \"`half`: the half-done files of a run that ends unfinished\", but the diff's `end` now passes them for a completed run too: `close.end.push(...endLeftLines(ctx, Object.values(close.half ?? {}).flat()))` (build-close.ts:418) | say that `half` also holds, for a completed run, the files a memory or rules writer of an earlier version left",
+      "- code review | fixed, not reviewed again:",
+      "  - important | viber/CLAUDE.md:6 | The plugin's developer notes name two files that no longer exist. Commit e2d1d9af (`chore(viber): files the tasks left`) deleted `viber/CLAUDE.build.md` and `viber/CLAUDE.checks.md` whole, although T1 and T3 of this same build had just updated them, and lines 6 and 7 still order them read before changing the Full flow, tests, reviews, checks or the check-writer. Their 43 lines of rejected designs and invariants went nowhere else. Fix: restore both files as of 250ac0d2, or, if the deletion is meant, move what still holds and drop the two lines.",
+      "  - important | viber/agents/simple-coder.md:22 | In a Direct build a `CLAUDE.md` or rule the change made untrue is now neither corrected nor reported to anyone. The new sentence forbids the coder to correct it but, unlike the `PROJECT.*.md` sentence before it, orders no `DEVIATION:` line, and the `INSTRUCTION` line comes only with `prompts/simple-coder/log-report.md`, which `prompts.ts` adds only to a dispatch with a `report:` line, which a Direct dispatch lacks. Fix: without a `report:` line have the coder name the untrue sentence in a `DEVIATION:` line.",
+      "  - important | viber/scripts/lib/findings-log.ts:152 | A finding in a file whose path holds a curly brace or a semicolon (`{{cookiecutter.name}}/main.py` of a template repository) can never enter the findings log under its true path. `entryOf` runs `CODE_RE` on the path and the sentence together, so the correct LOG line is rejected on both tries, an open critical one included, and only counted as missed. Fix: test `CODE_RE` on the sentence alone; for the path refuse only what breaks the line format, a `|` or a line break.",
+      "- decision | R30.2 says an entry \"has code characters\", T9's DoD speaks of its sentence | the sentence alone is tested, a path may hold curly braces or a semicolon; a `|` in a path already breaks the fields of the line and is rejected"
+    ],
     "end": []
   },
   "before": [],
   "started": "2026-12-31T23:40:02.141Z",
-  "minor": [
-    "- Minor | viber/skills/full-implementor/scripts/lib/build-close.ts:131 | Leftover | the parameter `written` of `changes` is dead: the diff removed `sendLimited`, its only caller passing one (`changes(ctx, LIST[writer.name], earlier)`); every call left is `changes(ctx)`, `changes(ctx, LIST.qa)` or `changes(ctx, LIST.checks)`, yet line 136 still maps `W\\t${path}` and the doc at line 129 says \"Each path of `written`, the writes of an agent's earlier try outside `before`, follows as a `W` line\" | drop the parameter, the `W` mapping and that sentence of the doc",
-    "- Minor | viber/skills/full-implementor/scripts/lib/build-state.ts:444 | Docs | the doc of `endLeftLines` says \"`half`: the half-done files of a run that ends unfinished\", but the diff's `end` now passes them for a completed run too: `close.end.push(...endLeftLines(ctx, Object.values(close.half ?? {}).flat()))` (build-close.ts:418) | say that `half` also holds, for a completed run, the files a memory or rules writer of an earlier version left"
-  ],
   "findings": [
     {
       "review": "T7",
@@ -497,6 +521,26 @@
     {
       "review": "T11",
       "text": "- Critical | viber/skills/full-implementor/scripts/lib/build-state.ts:563 | DoD.3 | END omits the findings that reached the candidates after the writer's last judged return. A run interrupted in the finalizer with its code changed repeats the final tests, and its repair coder may add candidates; no writer is sent again (rightly, T10 DoD.9), yet `const { instructions, missed } = logReport(candidates, step);` counts only what the old step knows (`step.pending.length + distinct(step.entries).length - step.saved`). R41.3 (no writer) asks for them. Run with the fake ports (T11-2.gap.log): one trap logged, then resumed at finalize, test-fix reports two more traps; 3 candidates, 1 in the log, END has no line where `Findings that did not get into the findings log: 2.` is due. | Count as missed also each not refuted candidate added after the writer was briefed, e.g. keep the number of candidates known to the log step in the state and add those past it; still send no second writer. Add a test of this resume to build-close.test.ts.\n  resumed -> tests [ 'tests.3' ]\n  FAIL -> test-fix [ 'test-fix.4' ]\n  DONE -> tests [ 'tests.5' ]\n  PASS -> finalize [ 'finalize.6' ]\n  END: 'Tasks: 0. With problems: 0.', 'The findings log did not get into the commit, git ignores it: .claude/memory/log/run1-P1.md', 'Outcome: docs/specs/run1/P1/outcome.md'"
+    },
+    {
+      "review": "final",
+      "text": "- Critical | viber/CLAUDE.md:6 | R57 | HEAD no longer holds `viber/CLAUDE.build.md` and `viber/CLAUDE.checks.md`: commit e2d1d9af `chore(viber): files the tasks left` deletes both whole, 36 and 7 lines. No task orders it (T1 and T3 list them under `Files` with no `-`), and the text T1 and T3 corrected for R57.4 is lost with them. The index at HEAD still sends a reader there: \"`CLAUDE.build.md`: Full flow, tests, reviews.\" and, line 7, \"`CLAUDE.checks.md`: checks, check-writer.\" The notes of T4, T7 and T9 say eight `viber/CLAUDE*.md` files vanished from the work tree at 01:00 during the build, by no command of theirs, and ask for a check before they are committed as deleted; `before` in state.json is empty, so they were there at the start | write both files back with their text of commit 250ac0d2 (`git show 250ac0d2:viber/CLAUDE.build.md`, `git show 250ac0d2:viber/CLAUDE.checks.md`) and name them in `FILES:`; never commit the deletion of `viber/CLAUDE.md`, `CLAUDE.hooks.md`, `CLAUDE.hosts.md`, `CLAUDE.planner.md` and `CLAUDE.simple.md`, still missing from the work tree"
+    },
+    {
+      "review": "final",
+      "text": "- important | viber/CLAUDE.md:6 | The plugin's developer notes name two files that no longer exist. Commit e2d1d9af (`chore(viber): files the tasks left`) deleted `viber/CLAUDE.build.md` and `viber/CLAUDE.checks.md` whole, although T1 and T3 of this same build had just updated them, and lines 6 and 7 still order them read before changing the Full flow, tests, reviews, checks or the check-writer. Their 43 lines of rejected designs and invariants went nowhere else. Fix: restore both files as of 250ac0d2, or, if the deletion is meant, move what still holds and drop the two lines."
+    },
+    {
+      "review": "final",
+      "text": "- important | viber/agents/simple-coder.md:22 | In a Direct build a `CLAUDE.md` or rule the change made untrue is now neither corrected nor reported to anyone. The new sentence forbids the coder to correct it but, unlike the `PROJECT.*.md` sentence before it, orders no `DEVIATION:` line, and the `INSTRUCTION` line comes only with `prompts/simple-coder/log-report.md`, which `prompts.ts` adds only to a dispatch with a `report:` line, which a Direct dispatch lacks. Fix: without a `report:` line have the coder name the untrue sentence in a `DEVIATION:` line."
+    },
+    {
+      "review": "final",
+      "text": "- important | viber/scripts/lib/findings-log.ts:152 | A finding in a file whose path holds a curly brace or a semicolon (`{{cookiecutter.name}}/main.py` of a template repository) can never enter the findings log under its true path. `entryOf` runs `CODE_RE` on the path and the sentence together, so the correct LOG line is rejected on both tries, an open critical one included, and only counted as missed. Fix: test `CODE_RE` on the sentence alone; for the path refuse only what breaks the line format, a `|` or a line break."
+    },
+    {
+      "review": "final",
+      "text": "- pre_existing | viber/scripts/lib/check-judgement.ts:96 | A stray file the check-writer leaves under `.claude/checks/` (a helper `.ts`, a scratch `.md`) is accepted and committed with the project's checks. Once a report is ruled on, `putBack` takes back only `.mts` files and rule files of checks, while `mine()` returns every claimed file that differs from the copy, so the rest ends in `step.accepted`; the header says whatever it added goes back. Fix: put back every path of `mine()` that is not in `settled`, whatever its extension."
     }
   ]
 }

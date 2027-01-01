@@ -42,7 +42,7 @@ It is all the sub-agent will know. Carry these lines:
 - `outdated:` the check ids of the `OUTDATED` lines so far, joined with commas; no `outdated:` line with none.
 - `mockup:` the path of the last `Mockup: <path>` line of the conversation, as it is, in every stage prompt; no `mockup:` line when the conversation has none.
 
-It returns `STATUS: DONE` or `STATUS: BLOCKED`, with `FILES:`, `CHECK:`, one line `OUTDATED | <check id> | <reason>` for each project check the ordered change breaks on purpose, a `DEVIATION:` line for each assumed fact it broke, each choice it made where the prompt left one open and each part of the goal it delivered narrower or by another method and, for `BLOCKED`, `REASON:`.
+It returns `STATUS: DONE` or `STATUS: BLOCKED`, with `FILES:`, `CHECK:`, one line `OUTDATED | <check id> | <reason>` for each project check the ordered change breaks on purpose, a `DEVIATION:` line for each assumed fact it broke, each choice it made where the prompt left one open, each part of the goal it delivered narrower or by another method and each sentence of a rule, a `CLAUDE.md` or a `PROJECT.*.md` its change left untrue and, for `BLOCKED`, `REASON:`.
 
 ## Outdated checks
 
