@@ -1,5 +1,7 @@
 // migrate.ts - brings the host project's .claude/viber.yml of an earlier schema
-// to the one of the setup template. The entry holds no logic:
+// to the one of the setup template. A file below schema 8 loses `build.rules`
+// with the comment right above it; its value is not carried over to
+// `build.memory`, which is on while missing. The entry holds no logic:
 // lib/migrate-config.ts does all of it; the wrapper migrate.sh runs it.
 //
 // Contract:

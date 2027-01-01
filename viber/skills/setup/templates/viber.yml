@@ -1,9 +1,11 @@
-schema: 7
+schema: 8
 
 build:
-  # false: full-implementor's close never runs the rules writer. true, or any
-  # other value: it runs when a changed path matches a rule's `paths:` glob.
-  rules: true
+  # false: a full or short path build writes no findings log. true, or any
+  # other value: at its end the memory writer logs what went wrong in it, in a
+  # file of its own under .claude/memory/log/, committed with the build. No
+  # build changes a CLAUDE.md or a rule of yours either way.
+  memory: true
 
   # false: a build neither corrects nor removes a check its change made
   # outdated, it only lists it at the end. true, or any other value: a build

@@ -7,8 +7,8 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T1 - Builds create no new checks and keep no findings registry: done 1080217
 - T2 - Full builds no longer save memory and rules: done 16f52b2
 - T3 - Simple builds no longer save memory and rules: done 14e3b75
-- T4 - Let /viber:rules create checks whatever build.checks says: done
-- T5 - Bring viber.yml to schema 8 with build.memory: todo
+- T4 - Let /viber:rules create checks whatever build.checks says: done 79fba92
+- T5 - Bring viber.yml to schema 8 with build.memory: done
 - T6 - Remove the findings registry of users in /viber:setup: todo
 - T7 - Keep the log candidates of a Full build in its state: coder
 - T8 - Keep the log candidates of a Simple build in its state: todo
@@ -46,6 +46,13 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 
 ### T4
 
+- review | sent | a ## Contracts section
+
+### T5
+
+- decision | the blank lines around a removed build.rules | they stay, as every byte beside the key and its comment does; the removal of `directories:` still closes its gap as before
+- decision | tests/skills/setup/scripts/checks-install.test.ts asserts schema 7 after a migration and no task names it here | its two literals now say 8 (R57.5); not run, as it is outside Verify
+- decision | tests outside Files that write `build.rules` (build-close, simple-writers, build-list) | left: they give it as a leftover key that changes nothing, none asserts it as a setting
 - review | sent | a ## Contracts section
 
 ### Close

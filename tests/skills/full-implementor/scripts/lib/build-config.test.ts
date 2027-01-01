@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { describe, it } from "node:test";
 import { REPO } from "../../../../temp-repo.ts";
-import { checksOn, extensionMap, extensionSteps, gatesLine, gatesOf, parallelOf, qaOn, specificationsOf, verificationKinds, VERIFICATION_RUNNER } from "../../../../../viber/skills/full-implementor/scripts/lib/build-config.ts";
+import { checksOn, extensionMap, extensionSteps, gatesLine, gatesOf, memoryOn, parallelOf, qaOn, specificationsOf, verificationKinds, VERIFICATION_RUNNER } from "../../../../../viber/skills/full-implementor/scripts/lib/build-config.ts";
 
 const SAMPLE = [
   "# viber config",
@@ -58,12 +58,27 @@ describe("checksOn", () => {
     ["false: off", "build:\n  checks: false\n", false],
     ["true: on", "build:\n  checks: true\n", true],
     ["any other value: on", "build:\n  checks: no\n", true],
-    ["no key: on", "build:\n  rules: false\n", true],
+    ["no key: on", "build:\n  qa: false\n", true],
     ["no group: on", "branching:\n  types:\n", true],
     ["no file: on", null, true],
   ];
   for (const [name, yaml, expected] of cases) {
     it(name, () => assert.equal(checksOn(yaml), expected));
+  }
+});
+
+describe("memoryOn", () => {
+  const cases: Array<[string, string | null, boolean]> = [
+    ["memory false: off", "build:\n  memory: false\n", false],
+    ["memory true: on", "build:\n  memory: true\n", true],
+    ["memory of any other value: on", "build:\n  memory: no\n", true],
+    ["memory with no value: on", "build:\n  memory:\n", true],
+    ["no memory key: on", "build:\n  checks: false\n", true],
+    ["memory with no build group: on", "memory: false\n", true],
+    ["memory with no file: on", null, true],
+  ];
+  for (const [name, yaml, expected] of cases) {
+    it(name, () => assert.equal(memoryOn(yaml), expected));
   }
 });
 

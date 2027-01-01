@@ -19,6 +19,8 @@ interface Group {
   indent: number;
   /** The value of its direct child `specifications`; null with none. */
   specifications: string | null;
+  /** The lines of its direct children `rules`. */
+  rules: number[];
 }
 
 function groupOf(text: string, name: string): Group | null {
@@ -27,10 +29,11 @@ function groupOf(text: string, name: string): Group | null {
   for (const { at, indent, key, value } of linesOf(text)) {
     if (indent === 0) {
       inside = key === name;
-      if (inside) group ??= { at, indent: -1, specifications: null };
+      if (inside) group ??= { at, indent: -1, specifications: null, rules: [] };
     } else if (inside && group !== null) {
       if (group.indent < 0) group.indent = indent;
       if (indent === group.indent && key === "specifications") group.specifications = value;
+      if (indent === group.indent && key === "rules") group.rules.push(at);
     }
   }
   return group;
@@ -47,14 +50,29 @@ function withoutGroup(lines: string[], at: number): string[] {
   return [...head, ...rest];
 }
 
+/** The text without each `rules` key of `build:` and the comment lines right above it. */
+function withoutRules(text: string): string {
+  // Each line keeps its own end, so a removed last line leaves no lone `\r` behind.
+  const lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const gone = new Set<number>();
+  for (const at of groupOf(text, "build")?.rules ?? []) {
+    gone.add(at);
+    for (let i = at - 1; i >= 0 && lines[i].trimStart().startsWith("#"); i--) gone.add(i);
+  }
+  return lines.filter((_, at) => !gone.has(at)).join("");
+}
+
 /**
  * The text of viber.yml at the schema of the template, null with nothing to migrate or a file of a newer schema. The value of
  * `directories.specifications` (schema 1 to 3) goes to `build.specifications`, unless that key is there or the value is no
  * directory name; the `directories:` group goes; every other line stays as it is. Schema 5 added `build.verification`, off
- * while missing, schema 6 `build.parallel`, 3 while missing, schema 7 `build.gates`, none while missing: a file of schema 4 to 6 gains the number alone.
+ * while missing, schema 6 `build.parallel`, 3 while missing, schema 7 `build.gates`, none while missing. Schema 8 dropped
+ * `build.rules`, which goes with the comment right above it, and added `build.memory`, on while missing and never set from the
+ * value of `build.rules`: a file of schema 4 to 7 without `build.rules` gains the number alone.
  */
-export function migrated(text: string, template: string): string | null {
-  const [from, to] = [schemaOf(text), schemaOf(template)];
+export function migrated(source: string, template: string): string | null {
+  const [from, to] = [schemaOf(source), schemaOf(template)];
+  const text = from < 8 ? withoutRules(source) : source;
   const old = groupOf(text, "directories");
   if (from > to || (from === to && old === null)) return null;
   const eol = text.includes("\r\n") ? "\r\n" : "\n";

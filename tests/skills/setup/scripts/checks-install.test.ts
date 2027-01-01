@@ -103,8 +103,8 @@ test("a viber.yml of an earlier schema is offered its migration first, and none 
     const line = asks(dir)[0];
     assert.equal(line, `ASK: viber.yml | migrate -> "${SETUP}/scripts/migrate.sh" | reset -> ${RESET} viber.yml | keep`);
     const done = shell(dir, `"${SETUP}/scripts/migrate.sh"`);
-    assert.equal(done.stdout, "viber.yml: migrated to schema 7 (previous file saved to .temp/viber/setup/viber.yml.bak)\n");
-    assert.equal(read(dir, ".claude/viber.yml"), "schema: 7\nbuild:\n  specifications: changes\n  qa: true\nbranching:\n  types:\n");
+    assert.equal(done.stdout, "viber.yml: migrated to schema 8 (previous file saved to .temp/viber/setup/viber.yml.bak)\n");
+    assert.equal(read(dir, ".claude/viber.yml"), "schema: 8\nbuild:\n  specifications: changes\n  qa: true\nbranching:\n  types:\n");
     assert.match(read(dir, ".temp/viber/setup/viber.yml.bak"), /^schema: 3\n/);
     assert.equal(asks(dir)[0], `ASK: viber.yml | reset -> ${RESET} viber.yml | keep`);
   });

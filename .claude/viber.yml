@@ -1,7 +1,6 @@
-schema: 7
+schema: 8
 
 build:
-  rules: true
   qa: false
   gates:
     - npx tsc

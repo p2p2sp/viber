@@ -1,6 +1,7 @@
 /*
  * build-config.ts - reads the settings a build takes from
- * .claude/viber.yml: `build.checks`, whether it corrects or removes an
+ * .claude/viber.yml: `build.memory`, whether it writes the findings log,
+ * `build.checks`, whether it corrects or removes an
  * outdated check, `build.qa`, whether it runs the QA writer,
  * `build.parallel`, how many coders it runs at once,
  * `build.extensions`, the host agents it runs at its close,
@@ -61,6 +62,9 @@ function buildValue(yaml: string | null, name: string): string | null {
  * Off, a build only lists an outdated check. It governs neither `/viber:rules` nor the running of checks.
  */
 export const checksOn = (yaml: string | null): boolean => buildValue(yaml, "checks")?.toLowerCase() !== "false";
+
+/** `build.memory`: off only when the key reads `false`, then a build sends no memory writer and writes no findings log. No file, no `build:`, no key or any other value: on. */
+export const memoryOn = (yaml: string | null): boolean => buildValue(yaml, "memory")?.toLowerCase() !== "false";
 
 /** `build.qa`: on only when the key reads `true`. No file, no `build:`, no key or any other value: off. */
 export const qaOn = (yaml: string | null): boolean => buildValue(yaml, "qa")?.toLowerCase() === "true";

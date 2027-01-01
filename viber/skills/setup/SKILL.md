@@ -27,7 +27,7 @@ The lines above are the result. Report them as they stand, never re-check them.
   2. the lines `checks`, `run.test.mts` and `viber-checks`, never joined with call 1, and always, with none of them too, the question of Guardrails.
 
   The options:
-  - migrate - move the settings an earlier version kept elsewhere to where this one reads them, their values and every other line kept; the old file is kept in `.temp/viber/setup/`.
+  - migrate - move the settings an earlier version kept elsewhere to where this one reads them, their values kept, and remove `build.rules` with the comment right above it, its value not carried over to `build.memory`, which is on while missing; every other line stays, the old file is kept in `.temp/viber/setup/`.
   - merge - fill in what is missing: the template's value wins a conflict, lists only gain entries, a template entry in `permissions.ask` leaves the host's `permissions.deny`, a key the template lacks is never touched.
   - reset - replace the file with the template; the old one is kept in `.temp/viber/setup/`.
   - replace - as reset.
