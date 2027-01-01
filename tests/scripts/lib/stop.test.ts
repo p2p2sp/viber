@@ -17,7 +17,7 @@ for (const [words, open, list, lines] of [
   ["finalizer", ["finalize.3"], [], NONE],
   ["finalizer, tests", ["finalize.3", "tests.2"], [], ["STOP", "tests.2"]],
   ["T1", ["T2.coder.1"], ["completed | T1 [TDD] - a"], OVER],
-  ["memory", ["qa.2"], ["completed | Update project memory"], OVER],
+  ["memory", ["qa.2"], ["completed | Write findings log"], OVER],
   ["T1", ["T2.coder.1"], ["pending | T1 - a"], NONE],
 ] as const)
   it(`'${words}' with ${open.join(", ")} running: ${lines.join(" ")}`, () => assert.deepEqual(stopLines([...open], [...list], words), lines));

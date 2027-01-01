@@ -216,7 +216,7 @@
       "extra": [
         "viber/skills/full-implementor/CLAUDE.md"
       ],
-      "sha": null,
+      "sha": "54daed69e02762542bbc98e15375d2d48a10e497",
       "fix": null,
       "previous": null,
       "report": "review/T8-2.md",
@@ -231,24 +231,37 @@
       "ended": "2027-01-01T00:11:51.377Z"
     },
     "9": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T9.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         3,
         7
       ],
-      "extra": [],
+      "extra": [
+        "viber/skills/full-implementor/CLAUDE.md"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T9-2.md",
       "why": "",
-      "notes": [],
-      "started": "2027-01-01T00:08:04.988Z"
+      "notes": [
+        "- decision | what `build` of `LogRun` and `logFile` is | the directory of the run (absolute or repo-relative) or the name made of it (`<change>-P<n>`): both give the same file, so a flow passes its spec directory",
+        "- decision | where the brief holds the rejected entries | in the file its `candidates:` line names, each with its reason; the class names stand in the `classes:` line itself",
+        "- decision | the writer wrote a known kind that is not the candidate's | the kind of the candidate is saved, as the state of it is; only an unknown kind is rejected",
+        "- decision | a class that is not 2-5 words in kebab-case, or a path outside the repository | the entry is rejected as off the form",
+        "- decision | a logged instruction without a proposed correction | its entry is saved and it goes back once for the correction; still without one it is reported as unchecked",
+        "- decision | a duplicate and `missed` | a duplicate falls under R7.2 and is not counted, a merged entry cut by the limit counts once",
+        "- decision | entries a failed write of the log file kept out | counted in `missed`",
+        "- decision | viber/CLAUDE.memory.md was deleted in the work tree, uncommitted, before this task, as the notes of T4 and T7 say, and DoD.14 needs it | written again from its text in HEAD with the log section added",
+        "- review | sent | a ## Contracts section"
+      ],
+      "started": "2027-01-01T00:08:04.988Z",
+      "ended": "2027-01-01T00:13:40.571Z"
     },
     "10": {
       "state": "todo",

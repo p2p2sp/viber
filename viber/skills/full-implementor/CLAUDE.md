@@ -17,7 +17,7 @@
 
 - `<test>:` opening the fourth field of a failure (`testOf`, `isJudged`): `final-tester`, `task-coder`.
 - `WAIT |` (`waitsFor`), `busy:`: `task-coder`.
-- `JUDGED |` (`judgedIn`): `task-coder`, `simple-coder`. `DECISION |` (`decisionsOf`): `task-coder`, `memory-writer`.
+- `JUDGED |` (`judgedIn`): `task-coder`, `simple-coder`. `DECISION |` (`decisionsOf`): `task-coder`.
 - `CAUSE |`, `TRAP |`, `INSTRUCTION |` (`reportedIn`, `scripts/lib/log-candidates.ts`): `task-coder`, `simple-coder`.
 - `run:`, `expect:`, `- Not started |`: `final-tester`.
 - `## Summary`: `finalizer`. The next interview reads problems from the supplementary phase (`close.problems`), not from outcome notes: a new way to leave a problem is recorded there too.

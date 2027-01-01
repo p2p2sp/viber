@@ -11,6 +11,8 @@ export interface Fs {
   writeText(path: string, text: string): boolean;
   /** True for an existing file or directory. */
   exists(path: string): boolean;
+  /** The names of the entries of a directory; none for an absent one. */
+  list(dir: string): string[];
   /** Removes the file or the whole directory; an absent path is done already. */
   remove(path: string): void;
   /** Removes the directory only when it holds no entry; a non-empty, absent or non-directory path is left as it is. */

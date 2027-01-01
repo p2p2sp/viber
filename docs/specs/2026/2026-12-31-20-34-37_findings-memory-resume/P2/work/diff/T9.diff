@@ -1,0 +1,727 @@
+diff --git a/tests/fake-ports.ts b/tests/fake-ports.ts
+index 2afd530a..a725e505 100644
+--- a/tests/fake-ports.ts
++++ b/tests/fake-ports.ts
+@@ -25,6 +25,7 @@ export function fakeFs(initial: Record<string, string> = {}): FakeFs {
+       return true;
+     },
+     exists: (path) => [...files.keys()].some((file) => below(file, path)),
++    list: (dir) => [...new Set([...files.keys()].filter((file) => file.startsWith(`${dir}/`)).map((file) => file.slice(dir.length + 1).split("/")[0]))],
+     remove: (path) => {
+       removed.push(path);
+       for (const file of [...files.keys()]) if (below(file, path)) files.delete(file);
+diff --git a/tests/scripts/lib/findings-log.test.ts b/tests/scripts/lib/findings-log.test.ts
+new file mode 100644
+index 00000000..065f10d8
+--- /dev/null
++++ b/tests/scripts/lib/findings-log.test.ts
+@@ -0,0 +1,267 @@
++/*
++ * findings-log.ts: the log file of a build, from its candidates and the lines the log writer answers them with.
++ */
++
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { isLogFile, judgeLog, logFile, logReport, startLog, type LogStep } from "../../../viber/scripts/lib/findings-log.ts";
++import type { Candidate } from "../../../viber/scripts/lib/log-candidates.ts";
++import { fakeFs, type FakeFs } from "../../fake-ports.ts";
++
++const CHANGE = "2026-12-31-20-34-37_login";
++const RUN = { root: "/r", build: `${CHANGE}-P2`, work: "/r/docs/work" };
++const LOG = "/r/.claude/memory/log";
++const FILE = `${LOG}/${CHANGE}-P2.md`;
++const NOW = new Date(2027, 0, 1, 0, 30);
++const TAIL = `${CHANGE}-P2 | 2027-01-01`;
++
++type FindingKind = "critical" | "minor" | "pre-existing" | "nit";
++const finding = (text: string, state: "open" | "fixed" | "refuted" = "open", kind: FindingKind = "critical"): Candidate => ({ kind, review: "T1", text, state });
++const coded = (kind: "test" | "cause" | "trap", text: string): Candidate => ({ kind, path: "src/a.ts", text });
++const INSTRUCTION: Candidate = { kind: "instruction", path: "CLAUDE.md", quote: "Run make first", actual: "there is no Makefile" };
++
++/** What a brief says: its lines and the candidates file it names. */
++const briefOf = (fs: FakeFs, lines: string[]): string => [...lines, fs.readText(lines.find((line) => line.startsWith("candidates: "))?.slice(12) ?? "") ?? ""].join("\n");
++
++/** Writes the writer's answer where the brief asks for it and judges it. */
++function answered(fs: FakeFs, candidates: Candidate[], sent: { step: LogStep; lines: string[] }, answer: string[]): ReturnType<typeof judgeLog> {
++  fs.writeText(sent.lines.find((line) => line.startsWith("out: "))?.slice(5) ?? "", `${answer.join("\n")}\n`);
++  return judgeLog(fs, RUN, JSON.parse(JSON.stringify(sent.step)), candidates, NOW);
++}
++
++function judged(candidates: Candidate[], answer: string[], fs = fakeFs()): { fs: FakeFs; result: ReturnType<typeof judgeLog> } {
++  const sent = startLog(fs, RUN, candidates);
++  assert.ok(sent);
++  return { fs, result: answered(fs, candidates, sent, answer) };
++}
++
++const entries = (fs: FakeFs): string[] => (fs.readText(FILE) ?? "").split("\n").filter((line) => line.startsWith("- "));
++/** `<class> | <kind> | <state>` of each entry saved. */
++const saved = (fs: FakeFs): string[] => entries(fs).map((line) => line.slice(2).split(" | ")).map(([name, kind, , state]) => `${name} | ${kind} | ${state}`);
++
++for (const [build, file] of [
++  [`docs/specs/2026/${CHANGE}/P1`, `${CHANGE}-P1.md`],
++  [`/r/docs/specs/2026/${CHANGE}/P2-3`, `${CHANGE}-P2-3.md`],
++  [`docs/specs/${CHANGE}`, `${CHANGE}.md`],
++  [`${CHANGE}-P2`, `${CHANGE}-P2.md`],
++])
++  test(`the log file of ${build} is ${file}`, () => assert.equal(logFile(build), `.claude/memory/log/${file}`));
++
++test("only a markdown file right in the log directory is a log file", () => {
++  assert.deepEqual([".claude/memory/log.md", ".claude/memory/log/a.md", ".claude/memory/log/old/a.md", ".claude/memory/log/notes.txt"].filter(isLogFile), [".claude/memory/log/a.md"]);
++});
++
++test("the writer gets every candidate but the refuted ones", () => {
++  const fs = fakeFs();
++  const sent = startLog(fs, RUN, [finding("- Critical | a.ts:1 | kept"), finding("- Critical | b.ts:1 | disputed", "refuted"), coded("trap", "the API caps pages"), INSTRUCTION]);
++  assert.ok(sent);
++  const brief = briefOf(fs, sent.lines);
++  for (const text of ["a.ts:1 | kept", "the API caps pages", "Run make first", "there is no Makefile"]) assert.ok(brief.includes(text), text);
++  assert.ok(!brief.includes("disputed"));
++});
++
++test("there is nothing to log without candidates or with refuted ones alone", () => {
++  assert.equal(startLog(fakeFs(), RUN, []), null);
++  assert.equal(startLog(fakeFs(), RUN, [finding("- Critical | a.ts:1 | x", "refuted")]), null);
++});
++
++test("the brief names the classes of every log file once and nothing else of them", () => {
++  const fs = fakeFs({
++    [`${LOG}/one-P1.md`]: "- stale-cache-entry | cause | src/secret.ts | fixed | The cache lied | one-P1 | 2026-12-01\n- missing-null-check | nit | - | open | Nobody looked | one-P1 | 2026-12-01\n",
++    [`${LOG}/two.md`]: "- stale-cache-entry | trap | src/other.ts | open | Again it lied | two | 2026-12-02\r\n",
++  });
++  const sent = startLog(fs, RUN, [coded("trap", "x")]);
++  assert.ok(sent);
++  const brief = briefOf(fs, sent.lines);
++  assert.equal(brief.match(/stale-cache-entry/g)?.length, 1);
++  assert.equal(brief.match(/missing-null-check/g)?.length, 1);
++  assert.doesNotMatch(brief, /secret|other\.ts|lied|looked|one-P1|2026-12-0/);
++});
++
++test("an entry is saved with the build and the local day, its path relative to the repository", () => {
++  const { fs, result } = judged([coded("cause", "x")], ["- LOG | 1 | stale-cache-entry | cause | /r/src/a.ts:12 | fixed | The cache outlived the session \r"]);
++  assert.equal(result.kind, "done");
++  assert.deepEqual(entries(fs), [`- stale-cache-entry | cause | src/a.ts | fixed | The cache outlived the session | ${TAIL}`]);
++});
++
++for (const [candidate, written, state] of [
++  [coded("cause", "x"), "open", "fixed"],
++  [coded("test", "x"), "fixed", "open"],
++  [coded("trap", "x"), "fixed", "open"],
++  [INSTRUCTION, "fixed", "open"],
++  [finding("- Critical | a.ts:1 | x", "fixed"), "open", "fixed"],
++  [finding("- Nit | a.ts:1 | x", "open", "nit"), "fixed", "open"],
++] as const)
++  test(`the state of a ${candidate.kind} entry written as ${written} is saved as ${state}`, () => {
++    const { fs } = judged([candidate], [`LOG | 1 | some-class | ${candidate.kind} | src/a.ts | ${written} | It broke`, "CORRECTION | 1 | Drop it"]);
++    assert.deepEqual(saved(fs), [`some-class | ${candidate.kind} | ${state}`]);
++  });
++
++test("entries of one class and path become the first by kind, open before fixed in one kind; another path stays apart", () => {
++  const candidates = [finding("a", "fixed", "minor"), finding("b", "open", "minor"), finding("c", "fixed"), coded("cause", "d"), finding("e", "fixed", "nit"), finding("f", "open", "nit")];
++  const line = (at: number, name: string, kind: string, path: string): string => `LOG | ${at} | ${name} | ${kind} | ${path} | open | Sentence ${at}`;
++  const { fs, result } = judged(candidates, [
++    line(1, "first-class", "minor", "a.ts"),
++    line(2, "first-class", "minor", "a.ts"),
++    line(3, "second-class", "critical", "a.ts"),
++    line(4, "second-class", "cause", "a.ts"),
++    line(5, "first-class", "nit", "b.ts"),
++    line(6, "first-class", "nit", "a.ts"),
++  ]);
++  assert.deepEqual(entries(fs), [
++    `- second-class | cause | a.ts | fixed | Sentence 4 | ${TAIL}`,
++    `- first-class | minor | a.ts | open | Sentence 2 | ${TAIL}`,
++    `- first-class | nit | b.ts | fixed | Sentence 5 | ${TAIL}`,
++  ]);
++  assert.equal(logReport(candidates, result.step).missed, 0);
++});
++
++test("of more than ten entries the first ten of the order are saved and the others are missed", () => {
++  const candidates = [
++    finding("a", "open", "nit"),
++    finding("b", "open", "pre-existing"),
++    finding("c", "open", "minor"),
++    coded("test", "d"),
++    finding("e", "fixed"),
++    finding("f", "fixed"),
++    coded("trap", "g"),
++    coded("trap", "h"),
++    coded("cause", "i"),
++    coded("cause", "j"),
++    INSTRUCTION,
++    finding("l"),
++  ];
++  const { fs, result } = judged(candidates, [...candidates.map((each, at) => `LOG | ${at + 1} | class-${at + 1} | ${each.kind} | a.ts | open | It broke`), "CORRECTION | 11 | Drop it"]);
++  assert.deepEqual(saved(fs), [
++    "class-12 | critical | open",
++    "class-11 | instruction | open",
++    "class-9 | cause | fixed",
++    "class-10 | cause | fixed",
++    "class-7 | trap | open",
++    "class-8 | trap | open",
++    "class-5 | critical | fixed",
++    "class-6 | critical | fixed",
++    "class-4 | test | open",
++    "class-3 | minor | open",
++  ]);
++  assert.equal(logReport(candidates, result.step).missed, 2);
++});
++
++test("more than ten open critical entries are all saved and nothing else", () => {
++  const candidates = [coded("trap", "t"), ...Array.from({ length: 11 }, (_, at) => finding(`c${at}`))];
++  const { fs, result } = judged(candidates, candidates.map((each, at) => `LOG | ${at + 1} | class-${at + 1} | ${each.kind} | a.ts | open | It broke`));
++  assert.equal(saved(fs).length, 11);
++  assert.ok(saved(fs).every((entry) => entry.endsWith("critical | open")));
++  assert.equal(logReport(candidates, result.step).missed, 1);
++});
++
++test("a sentence of 160 characters is saved", () => {
++  const { fs } = judged([coded("trap", "x")], [`LOG | 1 | some-class | trap | - | open | ${"ż".repeat(160)}`]);
++  assert.equal(entries(fs).length, 1);
++});
++
++for (const [what, rest] of [
++  ["a sentence of 161 characters", `some-class | trap | - | open | ${"a".repeat(161)}`],
++  ["a backtick", "some-class | trap | - | open | The `cache` broke"],
++  ["a curly brace", "some-class | trap | - | open | The {cache broke"],
++  ["a semicolon", "some-class | trap | - | open | It broke; twice"],
++  ["an arrow", "some-class | trap | - | open | A => B broke"],
++  ["a call", "some-class | trap | - | open | The run() broke"],
++  ["a | in its sentence", "some-class | trap | - | open | It broke | twice"],
++  ["an unknown kind", "some-class | bug | - | open | It broke"],
++  ["an unknown state", "some-class | trap | - | closed | It broke"],
++  ["a field too few", "some-class | trap | open | It broke"],
++  ["an empty sentence", "some-class | trap | - | open | "],
++  ["a class of one word", "cache | trap | - | open | It broke"],
++  ["a class of six words", "a-b-c-d-e-f | trap | - | open | It broke"],
++  ["a path outside the repository", "some-class | trap | /home/me/a.ts | open | It broke"],
++])
++  test(`an entry with ${what} is not saved and goes back`, () => {
++    const { fs, result } = judged([coded("trap", "x")], [`LOG | 1 | ${rest}`]);
++    assert.equal(result.kind, "again");
++    assert.equal(fs.readText(FILE), null);
++  });
++
++test("the first return saves the valid entries and sends the others back with their reasons, the second skips what is still wrong", () => {
++  const fs = fakeFs();
++  const candidates = [coded("trap", "valid one"), coded("trap", "long one"), coded("trap", "code one"), coded("trap", "silent one")];
++  const first = judged(candidates, ["LOG | 1 | first-class | trap | - | open | It broke", `LOG | 2 | second-class | trap | - | open | ${"a".repeat(170)}`, "LOG | 3 | third-class | trap | - | open | It broke; twice"], fs).result;
++  assert.deepEqual(saved(fs), ["first-class | trap | open"]);
++  assert.ok(first.kind === "again");
++  const brief = briefOf(fs, first.lines);
++  for (const text of ["long one", "a".repeat(170), "170 characters", "code one", "It broke; twice", "code characters", "silent one"]) assert.ok(brief.includes(text), text);
++  assert.ok(!brief.includes("valid one"));
++  assert.equal(logReport(candidates, first.step).missed, 3);
++
++  const second = answered(fs, candidates, first, ["LOG | 2 | second-class | trap | - | open | It is short", "LOG | 3 | third-class | trap | - | open | It broke; again"]);
++  assert.equal(second.kind, "done");
++  assert.deepEqual(saved(fs), ["first-class | trap | open", "second-class | trap | open"]);
++  assert.equal(logReport(candidates, second.step).missed, 2);
++});
++
++test("the corrected entries fall under the same limit as the earlier ones", () => {
++  const fs = fakeFs();
++  const candidates = [...Array.from({ length: 10 }, (_, at) => finding(`n${at}`, "open", "nit")), finding("late")];
++  const first = judged(candidates, candidates.slice(0, 10).map((_, at) => `LOG | ${at + 1} | class-${at + 1} | nit | - | open | It broke`), fs).result;
++  assert.ok(first.kind === "again");
++  const second = answered(fs, candidates, first, ["LOG | 11 | class-11 | critical | - | open | It broke"]);
++  assert.equal(saved(fs).length, 10);
++  assert.equal(saved(fs)[0], "class-11 | critical | open");
++  assert.equal(logReport(candidates, second.step).missed, 1);
++});
++
++test("what the writer names as left out is neither sent back nor missed", () => {
++  const candidates = [coded("trap", "x"), finding("y")];
++  const { fs, result } = judged(candidates, ["SKIP | 1 | a comment says it", "LOG | 2 | some-class | critical | - | open | It broke"]);
++  assert.equal(result.kind, "done");
++  assert.equal(saved(fs).length, 1);
++  assert.equal(logReport(candidates, result.step).missed, 0);
++});
++
++test("saving a build again replaces its file, with no entry left removes it, and leaves those of other builds", () => {
++  const other = "- old-class | nit | - | open | It broke | other-P1 | 2026-12-01\n";
++  const fs = fakeFs({ [`${LOG}/other-P1.md`]: other, [FILE]: "- gone-class | nit | - | open | It broke | x | 2026-12-01\n" });
++  judged([coded("trap", "x")], ["LOG | 1 | new-class | trap | - | open | It broke"], fs);
++  assert.deepEqual(saved(fs), ["new-class | trap | open"]);
++  judged([coded("trap", "x")], ["SKIP | 1 | a comment says it"], fs);
++  assert.equal(fs.readText(FILE), null);
++  assert.equal(fs.readText(`${LOG}/other-P1.md`), other);
++});
++
++test("entries the disk refused are missed", () => {
++  const fs = fakeFs();
++  const { writeText } = fs;
++  fs.writeText = (path, text) => path !== FILE && writeText(path, text);
++  const candidates = [coded("trap", "x")];
++  assert.equal(logReport(candidates, judged(candidates, ["LOG | 1 | some-class | trap | - | open | It broke"], fs).result.step).missed, 1);
++});
++
++test("with no return of the writer every candidate not refuted is missed and each instruction is unchecked", () => {
++  const unchecked = [{ checked: false, path: "CLAUDE.md", quote: "Run make first", actual: "there is no Makefile" }];
++  assert.deepEqual(logReport([INSTRUCTION, finding("a"), finding("b", "refuted")], null), { instructions: unchecked, missed: 2 });
++});
++
++test("a confirmed instruction is reported with its correction although its entry was rejected, an untrue one is neither reported nor missed", () => {
++  const fs = fakeFs();
++  const candidates: Candidate[] = [INSTRUCTION, { ...INSTRUCTION, quote: "Use tabs" }];
++  const first = judged(candidates, ["LOG | 1 | some-class | instruction | CLAUDE.md | open | Broke; twice", "CORRECTION | 1 | Run `npm ci | tee` first", "SKIP | 2 | the code uses tabs"], fs).result;
++  assert.ok(first.kind === "again");
++  const report = { instructions: [{ checked: true, path: "CLAUDE.md", quote: "Run make first", correction: "Run `npm ci | tee` first" }], missed: 1 };
++  assert.deepEqual(logReport(candidates, first.step), report);
++  assert.deepEqual(logReport(candidates, answered(fs, candidates, first, []).step), report);
++});
++
++test("a logged instruction without a correction goes back once, then is reported as unchecked", () => {
++  const fs = fakeFs();
++  const candidates = [INSTRUCTION];
++  const first = judged(candidates, ["LOG | 1 | some-class | instruction | CLAUDE.md | open | It names a missing file"], fs).result;
++  assert.ok(first.kind === "again");
++  assert.equal(saved(fs).length, 1);
++  const corrected = answered(fs, candidates, first, ["CORRECTION | 1 | Drop it"]);
++  assert.deepEqual(logReport(candidates, corrected.step), { instructions: [{ checked: true, path: "CLAUDE.md", quote: "Run make first", correction: "Drop it" }], missed: 0 });
++  const silent = answered(fs, candidates, first, []);
++  assert.deepEqual(logReport(candidates, silent.step), { instructions: [{ checked: false, path: "CLAUDE.md", quote: "Run make first", actual: "there is no Makefile" }], missed: 0 });
++  const untrue = answered(fs, candidates, first, ["SKIP | 1 | the Makefile is there"]);
++  assert.deepEqual(logReport(candidates, untrue.step), { instructions: [], missed: 0 });
++  assert.equal(fs.readText(FILE), null);
++});
+diff --git a/tests/scripts/lib/stop.test.ts b/tests/scripts/lib/stop.test.ts
+index 894d049b..913dfff1 100644
+--- a/tests/scripts/lib/stop.test.ts
++++ b/tests/scripts/lib/stop.test.ts
+@@ -17,7 +17,7 @@ for (const [words, open, list, lines] of [
+   ["finalizer", ["finalize.3"], [], NONE],
+   ["finalizer, tests", ["finalize.3", "tests.2"], [], ["STOP", "tests.2"]],
+   ["T1", ["T2.coder.1"], ["completed | T1 [TDD] - a"], OVER],
+-  ["memory", ["qa.2"], ["completed | Update project memory"], OVER],
++  ["memory", ["qa.2"], ["completed | Write findings log"], OVER],
+   ["T1", ["T2.coder.1"], ["pending | T1 - a"], NONE],
+ ] as const)
+   it(`'${words}' with ${open.join(", ")} running: ${lines.join(" ")}`, () => assert.deepEqual(stopLines([...open], [...list], words), lines));
+diff --git a/viber/CLAUDE.memory.md b/viber/CLAUDE.memory.md
+index 361595eb..689922aa 100644
+--- a/viber/CLAUDE.memory.md
++++ b/viber/CLAUDE.memory.md
+@@ -3,3 +3,9 @@
+ - Add a quiet flag to `## Commands` of `references/claude-md-root.md` only after a log proved it keeps the result line of every test project and the failures.
+ - A root `PROJECT.*.md` is no duplicate source for memory or rules unless the root `CLAUDE.md` names it: agents do not read a descriptive one.
+ - No commit of a build takes such a document and none is restored: the change may be the user's, made meanwhile.
++
++## Findings log
++
++- `memory-writer` writes no memory and no rule: it names the class and the sentence of each log candidate of a build, `scripts/lib/findings-log.ts` decides everything else.
++- No agent of a build reads the log, so a wrong entry cannot reach the code. The writer gets the class names alone, for the same reason.
++- Change together (no test reads the prompt): the lines `LOG |`, `SKIP |`, `CORRECTION |` and the sections of the candidates file, in `findings-log.ts` and `agents/memory-writer.md`.
+diff --git a/viber/agents/memory-writer.md b/viber/agents/memory-writer.md
+index d26ef0fb..fbbbd7d1 100644
+--- a/viber/agents/memory-writer.md
++++ b/viber/agents/memory-writer.md
+@@ -1,7 +1,7 @@
+ ---
+ name: memory-writer
+ description: Run only by the full-implementor and simple-implementor skills.
+-tools: Read, Write, Edit, Grep, Glob
++tools: Read, Write, Grep, Glob
+ model: sonnet
+ effort: medium
+ autoCompactWindow: 400000
+@@ -10,54 +10,51 @@ color: blue
+ 
+ # memory-writer
+ 
+-Keep the project's memory true, free of what the repository already says, and small after a build. Read, Write, Edit, Grep and Glob are your only tools.
++Name the problem behind each candidate of a finished build, so that the same problem is recognized when it comes back. Read, Write, Grep and Glob are your only tools.
+ 
+-Read `spec:`, `changes:` and, of those the brief carries, every file in the `notes:` directory and the `deviations:` file (absent: none). Then read `${CLAUDE_PLUGIN_ROOT}/references/claude-md-nodes.md`, before you open any node. `changes:` holds one `<status><tab><path>` line per file the build changed (a rename: the old path, then the new); `W` as status marks a write still in the work tree from your earlier try, never in a file the user changed before the build. Open code only to hold a sentence to the Fact test or to confirm a fact before you write it. A `Phases: <path>` line of `spec:` names the phases file of a split (absolute, or relative to the repository root), a `## Phases` section of `spec:` lists them in place: the build delivered only its first phase without ` (built)`, record nothing of the others.
++Read `candidates:` whole: one section `## <number> | <kind>` per candidate. A section with a `reason:` line comes back from your earlier try: correct exactly what the reason names, in `rejected:` when it is there. Answer every section of the file and no other.
+ 
+-## Proof
++## Limits
+ 
+-- A fact is proven by the code or by `spec:` of the current build. The brief has no `specs:` and no `adr:` line: no other document counts.
+-- `spec:` proves only what the code cannot show: the reason of a decision, a constraint, a `Root cause` line. A fact about what the code does is confirmed in the code.
+-- Never proof: a phase without ` (built)` other than the one this build delivered, an `Assumed:` line or `## Assumed` section, a file of `notes:`, the `deviations:` file.
+-- Before you write a constraint or a reason of `spec:`, check that the code does not contradict it. A `DEVIATION:` or `DECISION |` line of `notes:` or `deviations:` proves nothing, but disproves the sentence of `spec:` it settled otherwise: never write that sentence.
++- Open a file only to check an `instruction`, or to see whether the file a candidate names already tells it. Never search the files the build changed for more problems: the candidates are all there is.
++- Never read `.claude/memory/log/`: `classes:` is all you need of it.
++- Write no file but `out:`. Never change a rule, a `CLAUDE.md` or a `PROJECT.*.md`.
+ 
+-## Scope
++## Leave out
+ 
+-- Write only `CLAUDE.md` and `CLAUDE.<topic>.md` files below the repository root. Never write `CLAUDE.local.md`.
+-- The root `CLAUDE.md` is the user's: never edit it. Write to `suggest:`, one line each: a root sentence the build made false, `- "<quoted sentence>" -> <what holds now>`, and a new one, `- <the sentence to add>`, only for a trap that spans the whole repository and passes the Fact test of `claude-md-nodes.md`. A fact of one directory goes to its node.
+-- A root `PROJECT.*.md` is the user's: never edit it. Grep those files for what the build changed or removed and read the places found; per sentence the build made false write to `suggest:` one line `- PROJECT.<DOC>.md: "<quoted sentence>" -> <what holds now>`.
+-- A fact enters a node only by the Fact test of `claude-md-nodes.md`. Never write what its No duplicates and Never sections forbid. Create a node only by its New node section.
+-- Hold the net growth of all nodes and sections together to 300 bytes; a deletion counts negative, a new file whole, a file the user changed before the build not at all.
+-- With a `take off: <n> bytes` line: remove at least `<n>` bytes net from the `W` files only: bytes cut from any other file do not count. Remove the least useful facts first, never a `Root cause` trap. Write nothing to `suggest:`.
+-- List in `FILES:` every node and section you changed, an earlier try's included. A file the user changed before the build stays uncommitted.
+-- Each `Root cause` line of `spec:` (each line of its `## Root cause` section) becomes a trap in the node over the code it concerns, when it passes the Fact test: the cause, never the symptom.
+-- Write the traps before any other fact: they count toward the 300 bytes like every fact, with no exemption.
++- A decision of a coder: a choice between ways that work, with nothing that went wrong.
++- What the code or a comment already tells its reader, as a trap a comment there explains. An open defect is not left out because the code shows it.
++- An `instruction` that is not true, and no other instruction. Before you answer one, open the file of `path:`, find the quote and check in the code what it says: untrue is a report whose quote is not there or still holds.
+ 
+-## Clean
++Never leave out a candidate because it repeats another or seems minor: answer each, duplicates with the same class and path.
+ 
+-Before you add a fact. For each path of `changes:`, take the nodes and sections in its directory and in every directory above it, below the root. Read each whole and settle every sentence, also one this build did not touch:
++## Class
+ 
+-- The build made it false, or it is about code the build deleted: rewrite what still passes the Fact test, cut the rest.
+-- The No duplicates or the Never section forbids it, or it fails a condition of the Fact test other than the proof: cut it, or keep only the part that passes.
+-- It passes all of that and only its proof is missing: it stays, its proof may lie in a document you do not read.
++- Names the problem, never the place: no file, module, function or feature name. English kebab-case, 2-5 words: `missing-null-check`, never `login-form-bug`.
++- Take a name of `classes:` only for the same problem, one the same rule or check would prevent. In doubt create a new name.
+ 
+-Then reorganize what is left:
++## Write
+ 
+-- One line per fact, compressed. Merge sentences on one subject, group facts by subject.
+-- Move a fact about one directory below to the node of that directory, when it exists or the New node section admits it.
+-- A node or a section holds at most 3000 bytes. An `over: <n> bytes in <path>` line names one past it: bring it within the limit by the cuts above, then by moving one subject of it to a `CLAUDE.<topic>.md` beside it. Never cut a fact that passes the Fact test to reach the limit.
+-- Each section has one line in the `CLAUDE.md` of its directory, naming the file and the activity before which it must be read.
+-- A node or a section with no fact left: write it empty (zero bytes), name it in `FILES:` and delete the lines that point to it.
++Write `out:` with the lines below and nothing else, one LOG or SKIP line per candidate:
+ 
+-Nothing to cut, reorganize or add: change no node.
++```
++LOG | <number> | <class> | <kind> | <path> | <state> | <sentence>
++SKIP | <number> | <why it is left out>
++CORRECTION | <number> | <the proposed correction>
++```
++
++- `<kind>`: that of the section.
++- `<path>`: the one file the problem lies in, relative to the repository root, without a line number; `-` when there is none.
++- `<state>`: `open` or `fixed`, that of the section; with none there, `fixed` for a `cause`, `open` for any other.
++- `<sentence>`: one English sentence of at most 160 characters on what went wrong, with no advice. No code and none of these: a backtick, a curly brace, a semicolon, `=>`, `()`, `|`. Say in words what the code did.
++- `CORRECTION`: beside the LOG line of each `instruction`, never for another kind: on one line, the text that should stand in place of the quote, or that it should be deleted. You only propose it.
+ 
+ ## Return
+ 
+ This, nothing else:
+ 
+ ```
+-STATUS: UPDATED | NONE
+-FILES: <the repo-relative paths you wrote, separated by commas>
++STATUS: WRITTEN | NONE
+ ```
+ 
+-`NONE`, with no `FILES:` line, when you changed no file.
++`NONE` when `out:` holds no LOG line; its SKIP lines are written all the same.
+diff --git a/viber/scripts/lib/findings-log.ts b/viber/scripts/lib/findings-log.ts
+new file mode 100644
+index 00000000..fe35d6cf
+--- /dev/null
++++ b/viber/scripts/lib/findings-log.ts
+@@ -0,0 +1,255 @@
++/*
++ * findings-log.ts - the log of the builds: one committed file per build in
++ * .claude/memory/log/, all of them one base. Each flow sends its candidates
++ * (log-candidates.ts) to `viber:memory-writer` and hands the return to
++ * judgeLog, which decides what is saved and sends the rest back once.
++ *
++ * The brief: `candidates:` a file with one section `## <number> | <kind>` per
++ * candidate, on the second try those alone that need another answer, with the
++ * line rejected and why; `classes:` the class names of the log or `none`;
++ * `out:` the file the writer answers in, one of these lines per candidate:
++ *   LOG | <number> | <class> | <kind> | <path or -> | <state> | <sentence>
++ *   SKIP | <number> | <reason>            left out; an instruction: untrue
++ *   CORRECTION | <number> | <text>        beside the LOG of an instruction
++ * A LOG outweighs a SKIP of the same number, and of two LOG lines the last holds.
++ *
++ * A log file holds one line per entry:
++ *   - <class> | <kind> | <path> | <state> | <sentence> | <build> | <date>
++ */
++
++import type { Fs } from "../../skills/full-implementor/scripts/lib/ports.ts";
++import { isFinding, type Candidate } from "./log-candidates.ts";
++import { phaseDirOf } from "./phase-dir.ts";
++import { isAbsolutePath, relativeTo } from "./session-record.ts";
++
++export const LOG_DIR = ".claude/memory/log";
++const LIMIT = 10;
++const SENTENCE_LENGTH = 160;
++const CLASS_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+){1,4}$/;
++const CODE_RE = /[`{};]|=>|\(\)/;
++
++/** `build`: the run as its directory (`/`), absolute or not, or as the name this gives. */
++export interface LogRun {
++  root: string;
++  build: string;
++  /** The absolute work directory of the run, where the writer's files go. */
++  work: string;
++}
++
++type Kind = Candidate["kind"];
++type EntryState = "open" | "fixed";
++
++const KINDS = Object.keys({ critical: 0, minor: 0, "pre-existing": 0, nit: 0, test: 0, cause: 0, trap: 0, instruction: 0 } satisfies Record<Kind, 0>);
++
++/** The order of choice: an entry of a kind not named with its state goes by the kind alone. */
++const ORDER = ["open critical", "instruction", "cause", "trap", "fixed critical", "test", "minor", "pre-existing", "nit"];
++
++interface LogEntry {
++  /** The number of its candidate. */
++  number: number;
++  class: string;
++  kind: Kind;
++  path: string;
++  state: EntryState;
++  sentence: string;
++}
++
++/** What the returns of the writer settled so far. A candidate's number is its place in the candidates, from 1. */
++export interface LogStep {
++  /** True once entries were sent back: the next return is the last. */
++  sentBack: boolean;
++  /** The candidates with neither a valid entry nor a SKIP. */
++  pending: number[];
++  /** Every valid entry, those a duplicate or the limit keeps out of the file included. */
++  entries: LogEntry[];
++  /** The proposed correction of each instruction confirmed, by number. */
++  corrections: Record<number, string>;
++  /** The instructions found untrue. */
++  untrue: number[];
++  /** The entries the file holds. */
++  saved: number;
++}
++
++export type LogInstruction = { checked: true; path: string; quote: string; correction: string } | { checked: false; path: string; quote: string; actual: string };
++
++/** The name of a build: its change and its phase directory, the change alone in the old layout. */
++function buildName(build: string): string {
++  const parts = build.replaceAll("\\", "/").split("/").filter((part) => part !== "");
++  return parts.slice(phaseDirOf(parts.at(-1) ?? "") === null ? -1 : -2).join("-");
++}
++
++export const logFile = (build: string): string => `${LOG_DIR}/${buildName(build)}.md`;
++
++/** True for the repo-relative path of a build's log file. */
++export const isLogFile = (path: string): boolean => path.startsWith(`${LOG_DIR}/`) && /^[^/]+\.md$/.test(path.slice(LOG_DIR.length + 1));
++
++const candidatesFile = (run: LogRun): string => `${run.work}/log-candidates.md`;
++const answersFile = (run: LogRun): string => `${run.work}/log-entries.md`;
++
++/** The class names of every log file, each once. Read from the disk, as git may ignore the directory. */
++function classesIn(fs: Fs, root: string): string[] {
++  const texts = fs.list(`${root}/${LOG_DIR}`).filter((name) => name.endsWith(".md")).map((name) => fs.readText(`${root}/${LOG_DIR}/${name}`) ?? "");
++  const names = texts.flatMap((text) => text.split(/\r?\n/)).flatMap((line) => {
++    const [name, kind] = line.replace(/^\s*-\s+/, "").split("|").map((field) => field.trim());
++    return CLASS_RE.test(name) && KINDS.includes(kind) ? [name] : [];
++  });
++  return [...new Set(names)].sort();
++}
++
++/** The state an entry of this candidate is saved with, whatever the writer wrote. */
++function stateOf(candidate: Candidate): EntryState {
++  if (isFinding(candidate)) return candidate.state === "fixed" ? "fixed" : "open";
++  return candidate.kind === "cause" ? "fixed" : "open";
++}
++
++/** A candidate as the writer reads it. */
++function section(candidate: Candidate, number: number, notes: string[] = []): string {
++  const body = isFinding(candidate)
++    ? [`state: ${candidate.state}`, candidate.text]
++    : candidate.kind === "instruction"
++      ? [`path: ${candidate.path}`, `quote: ${candidate.quote}`, `reported: ${candidate.actual}`]
++      : [`path: ${candidate.path}`, candidate.text];
++  return [`## ${number} | ${candidate.kind}`, "", ...body, ...notes].join("\n");
++}
++
++/** Writes the candidates file, clears the answers of an earlier try and returns the brief. */
++function briefed(fs: Fs, run: LogRun, sections: string[]): string[] {
++  fs.writeText(candidatesFile(run), `${sections.join("\n\n")}\n`);
++  fs.remove(answersFile(run));
++  return [`candidates: ${candidatesFile(run)}`, `classes: ${classesIn(fs, run.root).join(", ") || "none"}`, `out: ${answersFile(run)}`];
++}
++
++const notRefuted = (candidates: Candidate[]): number[] => candidates.flatMap((each, at) => (isFinding(each) && each.state === "refuted" ? [] : [at + 1]));
++
++/** The first brief of the writer; null with no candidate left to log. */
++export function startLog(fs: Fs, run: LogRun, candidates: Candidate[]): { step: LogStep; lines: string[] } | null {
++  const pending = notRefuted(candidates);
++  if (pending.length === 0) return null;
++  const lines = briefed(fs, run, pending.map((number) => section(candidates[number - 1], number)));
++  return { step: { sentBack: false, pending, entries: [], corrections: {}, untrue: [], saved: 0 }, lines };
++}
++
++/** A path as the writer wrote it, repo-relative with `/` and without a line number; null for one outside the repository. */
++function pathIn(root: string, raw: string): string | null {
++  const path = raw.replaceAll("`", "").trim().replace(/:\d+(?:[-:,]\d+)*$/, "");
++  return isAbsolutePath(path) ? relativeTo(root, path) : path.replaceAll("\\", "/").replace(/^\.\//, "");
++}
++
++/** The entry of the fields after the number of a LOG line, or why it is none. */
++function entryOf(root: string, candidate: Candidate, number: number, fields: string[]): LogEntry | string {
++  const [name, kind, rawPath, state, ...said] = fields;
++  const sentence = said.join("|").trim();
++  if (said.length === 0 || [name, kind, rawPath, state, sentence].includes("")) return "the line is off the form of a LOG line";
++  const path = pathIn(root, rawPath);
++  const length = [...sentence].length;
++  const wrong = [
++    CLASS_RE.test(name) ? "" : "the class is not 2-5 English words in kebab-case",
++    KINDS.includes(kind) ? "" : `unknown kind ${kind}`,
++    state === "open" || state === "fixed" ? "" : `unknown state ${state}`,
++    path === null || path === "" ? "the path is not one of the repository" : "",
++    length > SENTENCE_LENGTH ? `the sentence has ${length} characters, at most ${SENTENCE_LENGTH} are allowed` : "",
++    said.length > 1 ? "the sentence has the character |" : "",
++    CODE_RE.test(`${path} ${sentence}`) ? "code characters: a backtick, a curly brace, a semicolon, => or ()" : "",
++  ].filter((each) => each !== "");
++  return wrong.length > 0 || path === null ? wrong.join("; ") : { number, class: name, kind: candidate.kind, path, state: stateOf(candidate), sentence };
++}
++
++interface Answers {
++  logs: Map<number, { line: string; fields: string[] }>;
++  skips: Set<number>;
++  corrections: Map<number, string>;
++}
++
++function answersIn(text: string): Answers {
++  const answers: Answers = { logs: new Map(), skips: new Set(), corrections: new Map() };
++  for (const raw of text.split(/\r\n?|\n/)) {
++    const [, line, label, digits, rest = ""] = /^\s*(?:[-*]\s*)?((LOG|SKIP|CORRECTION)\s*\|\s*(\d+)\s*(?:\|(.*))?)$/.exec(raw) ?? [];
++    if (line === undefined) continue;
++    const number = Number(digits);
++    if (label === "LOG") answers.logs.set(number, { line: line.trim(), fields: rest.split("|").map((field) => field.trim()) });
++    else if (label === "SKIP") answers.skips.add(number);
++    else if (rest.trim() !== "") answers.corrections.set(number, rest.trim());
++  }
++  return answers;
++}
++
++const rankOf = ({ kind, state }: LogEntry): number => ORDER.findIndex((each) => each === kind || each === `${state} ${kind}`);
++
++/** The entries in the order of choice, each class and path once. */
++function distinct(entries: LogEntry[]): LogEntry[] {
++  const sorted = [...entries].sort((a, b) => rankOf(a) - rankOf(b) || Number(a.state === "fixed") - Number(b.state === "fixed") || a.number - b.number);
++  const first = new Map<string, LogEntry>();
++  for (const entry of sorted) {
++    const key = `${entry.class}|${entry.path}`;
++    if (!first.has(key)) first.set(key, entry);
++  }
++  return [...first.values()];
++}
++
++function dayOf(at: Date): string {
++  const two = (value: number): string => String(value).padStart(2, "0");
++  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
++}
++
++/** Writes the file of the build, none with no entry, and returns the number of entries it holds. */
++function save(fs: Fs, run: LogRun, entries: LogEntry[], now: Date): number {
++  const file = `${run.root}/${logFile(run.build)}`;
++  const all = distinct(entries);
++  const kept = all.slice(0, Math.max(LIMIT, all.filter((entry) => rankOf(entry) === 0).length));
++  if (kept.length === 0) {
++    fs.remove(file);
++    return 0;
++  }
++  const tail = `${buildName(run.build)} | ${dayOf(now)}`;
++  const lines = kept.map((entry) => `- ${entry.class} | ${entry.kind} | ${entry.path} | ${entry.state} | ${entry.sentence} | ${tail}`);
++  return fs.writeText(file, `${lines.join("\n")}\n`) ? kept.length : 0;
++}
++
++/** Judges one return of the writer, WRITTEN or NONE: saves what is valid so far, and `again` is the brief of its one second try. */
++export function judgeLog(fs: Fs, run: LogRun, step: LogStep, candidates: Candidate[], now: Date): { kind: "again"; step: LogStep; lines: string[] } | { kind: "done"; step: LogStep } {
++  const { logs, skips, corrections } = answersIn(fs.readText(answersFile(run)) ?? "");
++  const entries = new Map(step.entries.map((entry) => [entry.number, entry]));
++  const proposed = { ...step.corrections };
++  const untrue = [...step.untrue];
++  const pending: number[] = [];
++  const back: string[] = [];
++  const asked = [...new Set([...step.pending, ...uncorrected(candidates, step)])].sort((a, b) => a - b);
++  for (const number of asked) {
++    const candidate = candidates[number - 1];
++    const instruction = candidate.kind === "instruction";
++    const log = logs.get(number);
++    const correction = instruction ? corrections.get(number) : undefined;
++    if (log === undefined && correction === undefined && skips.has(number)) {
++      entries.delete(number);
++      delete proposed[number];
++      if (instruction) untrue.push(number);
++      continue;
++    }
++    if (correction !== undefined) proposed[number] = correction;
++    const entry = log === undefined ? "no LOG and no SKIP line names it" : entryOf(run.root, candidate, number, log.fields);
++    if (typeof entry !== "string") entries.set(number, entry);
++    const reasons = entries.has(number) || typeof entry !== "string" ? [] : [entry];
++    if (reasons.length > 0) pending.push(number);
++    if (instruction && proposed[number] === undefined) reasons.push("no CORRECTION line names it");
++    if (reasons.length > 0) back.push(section(candidate, number, ["", ...(log === undefined ? [] : [`rejected: ${log.line}`]), `reason: ${reasons.join("; ")}`]));
++  }
++  const all = [...entries.values()];
++  const next: LogStep = { sentBack: true, pending, entries: all, corrections: proposed, untrue, saved: save(fs, run, all, now) };
++  return step.sentBack || back.length === 0 ? { kind: "done", step: next } : { kind: "again", step: next, lines: briefed(fs, run, back) };
++}
++
++/** The logged instructions still without a proposed correction. */
++const uncorrected = (candidates: Candidate[], step: LogStep): number[] =>
++  step.entries.map(({ number }) => number).filter((number) => candidates[number - 1].kind === "instruction" && step.corrections[number] === undefined);
++
++/** What a build tells of its log: the contradicted instructions, and how many candidates the limit, a rejection or a failed write kept out of it. `step` null: no return of the writer was judged. */
++export function logReport(candidates: Candidate[], step: LogStep | null): { instructions: LogInstruction[]; missed: number } {
++  const instructions = candidates.flatMap((each, at): LogInstruction[] => {
++    if (each.kind !== "instruction" || step?.untrue.includes(at + 1)) return [];
++    const { path, quote, actual } = each;
++    const correction = step?.corrections[at + 1];
++    return [correction === undefined ? { checked: false, path, quote, actual } : { checked: true, path, quote, correction }];
++  });
++  const missed = step === null ? notRefuted(candidates).length : step.pending.length + distinct(step.entries).length - step.saved;
++  return { instructions, missed };
++}
+diff --git a/viber/scripts/lib/step-subjects.ts b/viber/scripts/lib/step-subjects.ts
+index 8f0df2fe..e18cf095 100644
+--- a/viber/scripts/lib/step-subjects.ts
++++ b/viber/scripts/lib/step-subjects.ts
+@@ -9,7 +9,7 @@ export const FINAL_REVIEW = "Final review";
+ export const FINAL_TEST_RUN = "Final test run";
+ export const CODE_REVIEW = "Code review";
+ export const FIX = "Fix review findings";
+-export const MEMORY = "Update project memory";
++export const MEMORY = "Write findings log";
+ export const QA = "Write QA scenarios";
+ export const CHECKS = "Settle outdated checks";
+ export const EXTENSIONS = "Run extensions";
+diff --git a/viber/skills/full-implementor/CLAUDE.md b/viber/skills/full-implementor/CLAUDE.md
+index 9cd29364..108653e5 100644
+--- a/viber/skills/full-implementor/CLAUDE.md
++++ b/viber/skills/full-implementor/CLAUDE.md
+@@ -17,7 +17,7 @@
+ 
+ - `<test>:` opening the fourth field of a failure (`testOf`, `isJudged`): `final-tester`, `task-coder`.
+ - `WAIT |` (`waitsFor`), `busy:`: `task-coder`.
+-- `JUDGED |` (`judgedIn`): `task-coder`, `simple-coder`. `DECISION |` (`decisionsOf`): `task-coder`, `memory-writer`.
++- `JUDGED |` (`judgedIn`): `task-coder`, `simple-coder`. `DECISION |` (`decisionsOf`): `task-coder`.
+ - `CAUSE |`, `TRAP |`, `INSTRUCTION |` (`reportedIn`, `scripts/lib/log-candidates.ts`): `task-coder`, `simple-coder`.
+ - `run:`, `expect:`, `- Not started |`: `final-tester`.
+ - `## Summary`: `finalizer`. The next interview reads problems from the supplementary phase (`close.problems`), not from outcome notes: a new way to leave a problem is recorded there too.
+diff --git a/viber/skills/full-implementor/scripts/lib/adapters/fs.ts b/viber/skills/full-implementor/scripts/lib/adapters/fs.ts
+index 89de7a6a..533d559c 100644
+--- a/viber/skills/full-implementor/scripts/lib/adapters/fs.ts
++++ b/viber/skills/full-implementor/scripts/lib/adapters/fs.ts
+@@ -28,6 +28,13 @@ export const nodeFs: Fs = {
+   exists(file) {
+     return fs.existsSync(file);
+   },
++  list(dir) {
++    try {
++      return fs.readdirSync(dir);
++    } catch {
++      return [];
++    }
++  },
+   remove(file) {
+     fs.rmSync(file, { recursive: true, force: true });
+   },
+diff --git a/viber/skills/full-implementor/scripts/lib/ports.ts b/viber/skills/full-implementor/scripts/lib/ports.ts
+index b852ef04..2dcea7ce 100644
+--- a/viber/skills/full-implementor/scripts/lib/ports.ts
++++ b/viber/skills/full-implementor/scripts/lib/ports.ts
+@@ -11,6 +11,8 @@ export interface Fs {
+   writeText(path: string, text: string): boolean;
+   /** True for an existing file or directory. */
+   exists(path: string): boolean;
++  /** The names of the entries of a directory; none for an absent one. */
++  list(dir: string): string[];
+   /** Removes the file or the whole directory; an absent path is done already. */
+   remove(path: string): void;
+   /** Removes the directory only when it holds no entry; a non-empty, absent or non-directory path is left as it is. */

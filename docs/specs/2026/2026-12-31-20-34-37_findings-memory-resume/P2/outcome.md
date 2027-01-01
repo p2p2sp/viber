@@ -11,8 +11,8 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T5 - Bring viber.yml to schema 8 with build.memory: done daf0b84
 - T6 - Remove the findings registry of users in /viber:setup: done 81b27e2
 - T7 - Keep the log candidates of a Full build in its state: done 9134b58
-- T8 - Keep the log candidates of a Simple build in its state: done
-- T9 - Turn log candidates into a valid log file: coder
+- T8 - Keep the log candidates of a Simple build in its state: done 54daed6
+- T9 - Turn log candidates into a valid log file: done
 - T10 - Write the findings log at the end of a Full build: todo
 - T11 - Report instructions and missed findings of a Full build: todo
 - T12 - Write the findings log at the end of a Simple build: todo
@@ -80,6 +80,18 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | whether the file of a review the user stopped or that was lost gives candidates | none: the flow does not read it, it may hold half of the findings
 - decision | whether a resumed run of an old version takes the plan's `Root cause:` line | yes, as the Full flow does: it stands in the plan, not in the state
 - decision | whether simple-coder may still change a rule or a CLAUDE.md | only one the plan, `goal:` or `decisions:` order changed, or the rule file of a check it is ordered to change
+- review | sent | a ## Contracts section
+
+### T9
+
+- decision | what `build` of `LogRun` and `logFile` is | the directory of the run (absolute or repo-relative) or the name made of it (`<change>-P<n>`): both give the same file, so a flow passes its spec directory
+- decision | where the brief holds the rejected entries | in the file its `candidates:` line names, each with its reason; the class names stand in the `classes:` line itself
+- decision | the writer wrote a known kind that is not the candidate's | the kind of the candidate is saved, as the state of it is; only an unknown kind is rejected
+- decision | a class that is not 2-5 words in kebab-case, or a path outside the repository | the entry is rejected as off the form
+- decision | a logged instruction without a proposed correction | its entry is saved and it goes back once for the correction; still without one it is reported as unchecked
+- decision | a duplicate and `missed` | a duplicate falls under R7.2 and is not counted, a merged entry cut by the limit counts once
+- decision | entries a failed write of the log file kept out | counted in `missed`
+- decision | viber/CLAUDE.memory.md was deleted in the work tree, uncommitted, before this task, as the notes of T4 and T7 say, and DoD.14 needs it | written again from its text in HEAD with the log section added
 - review | sent | a ## Contracts section
 
 ### T14

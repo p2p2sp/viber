@@ -28,6 +28,13 @@ export const nodeFs: Fs = {
   exists(file) {
     return fs.existsSync(file);
   },
+  list(dir) {
+    try {
+      return fs.readdirSync(dir);
+    } catch {
+      return [];
+    }
+  },
   remove(file) {
     fs.rmSync(file, { recursive: true, force: true });
   },

@@ -25,6 +25,7 @@ export function fakeFs(initial: Record<string, string> = {}): FakeFs {
       return true;
     },
     exists: (path) => [...files.keys()].some((file) => below(file, path)),
+    list: (dir) => [...new Set([...files.keys()].filter((file) => file.startsWith(`${dir}/`)).map((file) => file.slice(dir.length + 1).split("/")[0]))],
     remove: (path) => {
       removed.push(path);
       for (const file of [...files.keys()]) if (below(file, path)) files.delete(file);
