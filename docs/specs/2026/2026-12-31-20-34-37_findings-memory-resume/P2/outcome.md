@@ -14,11 +14,11 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T8 - Keep the log candidates of a Simple build in its state: done 54daed6
 - T9 - Turn log candidates into a valid log file: done 217a2fe
 - T10 - Write the findings log at the end of a Full build: done c34948f
-- T11 - Report instructions and missed findings of a Full build: done
+- T11 - Report instructions and missed findings of a Full build: done 0c4fdec
 - T12 - Write the findings log at the end of a Simple build: done fe636bc
-- T13 - Report open findings and instructions of a Simple build: todo
+- T13 - Report open findings and instructions of a Simple build: coder
 - T14 - Prove the setup migration on a real project: done 4df2d97
-- T15 - Prove the log of a Full build in a real repository: todo
+- T15 - Prove the log of a Full build in a real repository: done
 - T16 - Prove the log of a Simple build in a real repository: todo
 
 ## Notes
@@ -118,6 +118,10 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - review | sent | an earlier review found a Critical
 
 ### T14
+
+- review | sent | TDD: none (integration)
+
+### T15
 
 - review | sent | TDD: none (integration)
 

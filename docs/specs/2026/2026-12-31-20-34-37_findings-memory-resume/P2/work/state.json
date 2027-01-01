@@ -309,7 +309,7 @@
         10
       ],
       "extra": [],
-      "sha": null,
+      "sha": "0c4fdec548819a087e430d34d9006df5e30809d9",
       "fix": "fix/T11-1.md",
       "previous": "fix/T11-1.md",
       "report": "review/T11-4.md",
@@ -356,12 +356,12 @@
       "ended": "2027-01-01T00:20:46.715Z"
     },
     "13": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T13.coder.1",
       "after": [
         1,
         3,
@@ -379,7 +379,8 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [],
+      "started": "2027-01-01T00:24:11.507Z"
     },
     "14": {
       "state": "done",
@@ -405,11 +406,11 @@
       "ended": "2027-01-01T00:07:15.633Z"
     },
     "15": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         11
@@ -418,9 +419,13 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T15-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- review | sent | TDD: none (integration)"
+      ],
+      "started": "2027-01-01T00:24:11.507Z",
+      "ended": "2027-01-01T00:25:58.924Z"
     },
     "16": {
       "state": "todo",
