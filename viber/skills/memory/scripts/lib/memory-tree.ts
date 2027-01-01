@@ -209,7 +209,7 @@ export const rulesOf = (root: string, files: string[]): Map<string, string[]> =>
 const undotted = (path: string): string => path.replace(/(^|\/)(?=\.(?!\.?(?:\/|$)))/g, "$1\u0001");
 
 /** A glob of `paths:` from the root: the harness takes one without a slash at any depth, one opening on a slash in the root alone. */
-const rooted = (glob: string): string => (glob.startsWith("/") ? glob.slice(1) : glob.includes("/") ? glob : `**/${glob}`);
+const rooted = (glob: string): string => (glob.includes("/") ? glob.replace(/^\//, "") : `**/${glob}`);
 
 /** True when a glob of `paths:` in the list matches one of the files, one whose name or directory opens on a dot too. */
 export function matchesAny(globs: string[], files: string[]): boolean {
