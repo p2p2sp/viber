@@ -31,7 +31,7 @@ import { inTemp, isProjectDoc } from "../../../simple-implementor/scripts/lib/si
 import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "../../../simple-implementor/scripts/lib/simple-review.ts";
 import { specSections } from "../../../full-planner/scripts/lib/plan-parse.ts";
-import { buildOwn, commitRun, decisionsOf, endLeftLines, freshTask, inRepo, judgedOf, keepCandidates, keepFindings, keepOutdated, keepReported, leftOf, markBuilt, mockupRel, named, nextPhase, ownCommit, phaseCount, phaseLeftLine, phasesRel, rel, renderOutcome, runLabel, runLeftOf, runOf, settlesChecks, statusOf, timeLines, under, unmarkBuilt, UNFINISHED_LINE, type ChecksStep, type CloseCommit, type Ctx, type OwnTree, type Step } from "./build-state.ts";
+import { buildOwn, commitRun, decisionsOf, endLeftLines, freshTask, inRepo, judgedOf, keepCandidates, keepFindings, keepOutdated, keepReported, leftOf, logSentences, markBuilt, mockupRel, named, nextPhase, ownCommit, phaseCount, phaseLeftLine, phasesRel, rel, renderOutcome, runLabel, runLeftOf, runOf, settlesChecks, statusOf, timeLines, under, unmarkBuilt, UNFINISHED_LINE, type ChecksStep, type CloseCommit, type Ctx, type OwnTree, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -410,7 +410,7 @@ function end(ctx: Ctx): void {
   const phases = recordPhases(ctx);
   // Every END closes the session record: the hook then records nothing more for the session. Read before the run's .temp directory goes.
   endRecord(ctx.fs, ctx.root, ctx.name);
-  close.end.push(...logLeftLines(ctx));
+  close.end.push(...logSentences(ctx.state.candidates ?? [], close.log ?? null, memoryOn(ctx.fs.readText(configPath(ctx.root)))), ...logLeftLines(ctx));
   // The files left in the tree, in the three lines of R15; a file no agent of the run wrote holds nothing back (R16).
   // Of `half` only what a writer of RETIRED left is still there.
   close.end.push(...endLeftLines(ctx, Object.values(close.half ?? {}).flat()));
@@ -1156,7 +1156,6 @@ export function abandonRun(ctx: Ctx, told: string[]): string[] {
   const close = state.close;
   const dir = rel(ctx, specDir);
   const phases = (ctx.phases ??= phasesFileOf(specDir));
-  dropLog(ctx);
   // Read before the states are settled and the record goes: both tell whose a file is.
   const half = [...Object.values(state.tasks).flatMap((run) => [...(run.claimed ?? []), ...(run.half ?? [])]), ...Object.values(close.half ?? {}).flat(), ...(close.commit?.paths ?? [])];
   const left = endLeftLines(ctx, half);
@@ -1164,6 +1163,7 @@ export function abandonRun(ctx: Ctx, told: string[]): string[] {
   note(ctx, "- run | abandoned by the user, its phase is not built", ...told.map((sentence) => `- run | ${sentence}`));
   if (ctx.tasks.every((task) => runOf(ctx, task.num).state === "done")) note(ctx, `- run | not completed from the step "${stepName(close.step === "tasks" ? "final-review" : close.step)}" on`);
   fs.writeText(`${specDir}/outcome.md`, renderOutcome(ctx));
+  dropLog(ctx);
 
   // An end cut off may have marked the phase built and begun to move the finished changes.
   const marked = fs.readText(phases);
@@ -1362,7 +1362,8 @@ function sendLog(ctx: Ctx): void {
 }
 
 function logJudged(ctx: Ctx, judged: ReturnType<typeof judgeLog>): void {
-  ctx.state.close.log = judged.step;
+  const { close, candidates = [] } = ctx.state;
+  close.log = { ...judged.step, known: close.log?.known ?? candidates.length };
   if (judged.kind === "again") send(ctx, "viber:memory-writer", "memory", judged.lines);
   else enter(ctx, "finalize");
 }

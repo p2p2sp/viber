@@ -10,7 +10,7 @@ import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { inTemp, leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { outdatedNotes, RUNNER, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { findingCandidates, judgedTests, reportedIn, withCandidates, type Candidate, type FindingState } from "../../../../scripts/lib/log-candidates.ts";
-import { logFile, type LogStep } from "../../../../scripts/lib/findings-log.ts";
+import { logFile, logReport, type LogStep } from "../../../../scripts/lib/findings-log.ts";
 import { withFindings, type Finding } from "../../../../scripts/lib/review-findings.ts";
 import { blocksOf, BUILT, headingsOf, mockupFileOf, PHASE_HEADING_RE, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import type { Block } from "../../../../scripts/lib/build-call.ts";
@@ -78,6 +78,9 @@ export interface TaskRun {
 // `writers` sends the QA writer and the check-writer together, `checks` judges the work of the second after both, `log` sends the writer of the findings log under the id `memory.<n>`. `memory` and `rules` are read only, the steps of a state an earlier version saved: resumed as `writers`.
 export type Step = "tasks" | "final-review" | "final-fix" | "tests" | "test-fix" | "test-judge" | "writers" | "memory" | "rules" | "checks" | "extensions" | "log" | "finalize" | "end";
 
+/** `known`: the number of candidates its writer was briefed on; a later one is at a higher place. Absent: a state saved before it, all of them taken as known. */
+export type KnownLog = LogStep & { known?: number };
+
 export interface Close {
   step: Step;
   /** The ids of the dispatches awaited. */
@@ -106,7 +109,7 @@ export interface Close {
   /** The check-writer, from its first dispatch on. Absent: never sent, or a state saved before it. */
   checks?: ChecksStep;
   /** The findings log: set when its writer is sent, then the step each judged return of it gives. Absent: never sent, ended before any return was judged, or a state saved before it. */
-  log?: LogStep;
+  log?: KnownLog;
   /** Its phase is left unbuilt: a run being abandoned, never saved, or one an earlier version closed with a held or skipped task, still read for a state saved then. */
   partial: boolean;
   /** What the final review step hands its fix coder, kept until that returns: the Critical and Minor findings of final-reviewer, then the `important` ones of code-review, each gathered as its review returns, then the Minor ones the task reviews left. */
@@ -552,6 +555,26 @@ export const testLines = (lists: { notStarted?: string[]; judged?: string[] }): 
   ...(lists.judged ?? []).map((each) => `- tests | not repaired | ${each}`),
 ];
 
+/** The outcome's `- instruction | ...` lines of the contradicted instructions; `step` as in logReport. */
+export const instructionNotes = (candidates: Candidate[], step: LogStep | null): string[] =>
+  logReport(candidates, step).instructions.map((each) =>
+    each.checked ? `- instruction | ${each.path} | ${each.quote} | correction: ${each.correction}` : `- instruction | not verified, reported by a coder | ${each.path} | ${each.quote} | actual state: ${each.actual}`,
+  );
+
+/** The sentences of END on the contradicted instructions and, with `memory` (`build.memory`) on, on the findings the log lacks, those its writer never got included; `step` as in logReport. */
+export function logSentences(candidates: Candidate[], step: KnownLog | null, memory: boolean): string[] {
+  const { instructions, missed: unsaved } = logReport(candidates, step);
+  const missed = unsaved + (step === null ? 0 : logReport(candidates.slice(step.known ?? candidates.length), null).missed);
+  return [
+    ...instructions.map((each) =>
+      each.checked
+        ? `The instruction "${each.quote}" in ${each.path} no longer holds. Proposed correction: ${each.correction}`
+        : `Reported by a coder, not verified: the instruction "${each.quote}" in ${each.path} no longer holds. Actual state: ${each.actual}`,
+    ),
+    ...(memory && missed > 0 ? [`Findings that did not get into the findings log: ${missed}.`] : []),
+  ];
+}
+
 export function renderOutcome(ctx: Ctx): string {
   // The issue travels in the outcome: the agent of the next phase reads it from there.
   const issue = ctx.issue === null ? [] : [`Issue: ${/^\d+$/.test(ctx.issue) ? `#${ctx.issue}` : ctx.issue}`];
@@ -563,7 +586,7 @@ export function renderOutcome(ctx: Ctx): string {
   const noted = ctx.tasks.filter((task) => runOf(ctx, task.num).notes.length > 0);
   // Still there only while no final fix coder got them.
   const minor = (ctx.state.minor ?? []).flatMap(under);
-  const closing = [...ctx.state.close.notes, ...testLines(ctx.state.close), ...outdatedNotes(ctx.state.outdated ?? []), ...(minor.length > 0 ? ["- task reviews | not fixed:", ...minor] : [])];
+  const closing = [...ctx.state.close.notes, ...testLines(ctx.state.close), ...outdatedNotes(ctx.state.outdated ?? []), ...instructionNotes(ctx.state.candidates ?? [], ctx.state.close.log ?? null), ...(minor.length > 0 ? ["- task reviews | not fixed:", ...minor] : [])];
   if (noted.length > 0 || closing.length > 0) out.push("", "## Notes");
   for (const task of noted) out.push("", `### T${task.num}`, "", ...runOf(ctx, task.num).notes);
   if (closing.length > 0) out.push("", "### Close", "", ...closing);

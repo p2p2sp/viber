@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { resultSentences } from "../../../../../viber/scripts/lib/final-test-run.ts";
+import type { Candidate } from "../../../../../viber/scripts/lib/log-candidates.ts";
 import { abandonRun, closeEvent, closeStep, notStartedOf, resumeClose } from "../../../../../viber/skills/full-implementor/scripts/lib/build-close.ts";
 import { runBuild } from "../../../../../viber/skills/full-implementor/scripts/lib/build-run.ts";
 import { freshClose, freshTask, phaseCount, phaseLeftLine, renderOutcome, type Step } from "../../../../../viber/skills/full-implementor/scripts/lib/build-state.ts";
@@ -2778,6 +2779,87 @@ describe("the findings log", () => {
     assert.deepEqual(ctx.git.commits.map(({ paths }) => paths), [["docs/specs/run1/P1"]]);
     assert.equal(ctx.fs.readText(`${ROOT}/${LOG}`), entry);
     assert.ok(ctx.state.close.end.includes(`The findings log did not get into the commit, git ignores it: ${LOG}`));
+  });
+
+  const STALE: Candidate = { kind: "instruction", path: "CLAUDE.md", quote: "Run npm test | always", actual: "the script is gone" };
+  const UNTRUE: Candidate = { kind: "instruction", path: "docs/a.md", quote: "Use tabs", actual: "spaces are used" };
+  const REFUTED: Candidate = { kind: "nit", review: "T1", text: "- Nit | a | b", state: "refuted" };
+  const MISSED = "Findings that did not get into the findings log: ";
+  const trap = (at: number): Candidate => ({ kind: "trap", path: `src/${at}.ts`, text: `trap ${at}` });
+  const logged = (number: number, path: string): string => `LOG | ${number} | capped-page-size | trap | ${path} | open | The pages are capped.`;
+
+  /** A run with these candidates, its writer's returns each as its word and answers: the outcome as the finalizer gets it, and END. */
+  function reported(candidates: Candidate[], returns: Array<[string, ...string[]]>, yaml = "") {
+    const { ctx, back, answer } = atExtensions(yaml);
+    ctx.state.candidates = candidates;
+    back("NONE");
+    for (const [word, ...answers] of returns) {
+      if (answers.length > 0) answer(...answers);
+      back(word);
+    }
+    assert.equal(ctx.state.close.step, "finalize");
+    const outcome = renderOutcome(ctx);
+    back("DONE");
+    return { notes: outcome.slice(outcome.indexOf("## Notes")).split("\n"), end: ctx.state.close.end };
+  }
+
+  it("an instruction the writer confirmed is in END and the notes of the outcome with its correction, one found untrue in neither", () => {
+    const answers = ["LOG | 1 | dead-test-script | instruction | CLAUDE.md | open | The named script is gone.", "CORRECTION | 1 | Run node --test", "SKIP | 2 | untrue"];
+    const { notes, end } = reported([STALE, UNTRUE], [["WRITTEN", ...answers]]);
+    assert.ok(end.includes('The instruction "Run npm test | always" in CLAUDE.md no longer holds. Proposed correction: Run node --test'));
+    assert.deepEqual(notes.filter((line) => line.startsWith("- instruction")), ["- instruction | CLAUDE.md | Run npm test | always | correction: Run node --test"]);
+    assert.ok(!end.some((line) => line.includes("Use tabs") || line.startsWith(MISSED)));
+  });
+
+  for (const [name, returns, yaml] of [["turned off", [], "  memory: false\n"], ["stopped", [["STOPPED"]], ""], ["lost twice", [["LOST"], ["LOST"]], ""], ["in error", [["ERROR"]], ""]] as Array<[string, Array<[string]>, string]>) {
+    it(`with the writer ${name} END and the notes of the outcome list the instructions as unverified reports`, () => {
+      const { notes, end } = reported([STALE], returns, yaml);
+      assert.ok(end.includes('Reported by a coder, not verified: the instruction "Run npm test | always" in CLAUDE.md no longer holds. Actual state: the script is gone'));
+      assert.deepEqual(notes.filter((line) => line.startsWith("- instruction")), ["- instruction | not verified, reported by a coder | CLAUDE.md | Run npm test | always | actual state: the script is gone"]);
+    });
+  }
+
+  const twelve = Array.from({ length: 12 }, (_, at) => trap(at + 1));
+  for (const [name, candidates, returns, missed] of [
+    ["the limit kept out", twelve, [["WRITTEN", ...twelve.map((_, at) => logged(at + 1, `src/${at + 1}.ts`))]], 2],
+    ["rejected twice, none skipped, repeated or refuted", [trap(1), trap(2), trap(3), trap(4), REFUTED], [["WRITTEN", logged(1, "src/1.ts"), logged(2, "src/1.ts"), "SKIP | 3 | a comment tells it", "LOG | 4 | bad"], ["WRITTEN", "LOG | 4 | bad"]], 1],
+    ["no writer logged, none refuted", [trap(1), trap(2), REFUTED], [["STOPPED"]], 2],
+  ] as Array<[string, Candidate[], Array<[string, ...string[]]>, number]>) {
+    it(`END gives the number of the findings ${name}`, () => {
+      assert.deepEqual(reported(candidates, returns).end.filter((line) => line.startsWith(MISSED)), [`${MISSED}${missed}.`]);
+    });
+  }
+
+  it("END counts the findings reported after the writer, by the repair of a final test run a resume repeats", () => {
+    const { ctx, fs, back, answer } = atExtensions();
+    back("NONE");
+    answer(FIRST, "SKIP | 2 | a comment tells it");
+    back("WRITTEN");
+    ctx.state.close.tested = { head: "base000", dirty: { "src/a.ts": "changed since" } };
+    resumeClose(ctx);
+    closeStep(ctx);
+    fs.writeText(`${WORK}/review/tests.md`, "- Critical | tests/a.test.ts:1 | Test | a works: 1 is not 2 | repair it\n");
+    assert.deepEqual(back("FAIL"), ["test-fix.5"]);
+    fs.writeText(`${WORK}/notes/test-fix.md`, "TRAP | src/b.ts | ids start at 1\nTRAP | src/c.ts | dates are local\n");
+    back("DONE");
+    assert.deepEqual(back("PASS"), ["finalize.7"]);
+    back("DONE");
+    assert.deepEqual(ctx.state.close.end.filter((line) => line.startsWith(MISSED)), [`${MISSED}2.`]);
+  });
+
+  it("with build.memory off END lists the instructions without a number of missed findings", () => {
+    const { end } = reported([STALE, trap(1)], [], "  memory: false\n");
+    assert.deepEqual([end.filter((line) => line.includes("Run npm test")).length, end.filter((line) => line.startsWith(MISSED))], [1, []]);
+  });
+
+  it("the outcome of an abandoned run keeps the correction of an instruction confirmed before", () => {
+    const { ctx, fs, back, answer } = atExtensions();
+    ctx.state.candidates = [STALE, trap(1)];
+    back("NONE");
+    answer("LOG | 1 | dead-test-script | instruction | CLAUDE.md | open | The named script is gone.", "CORRECTION | 1 | Run node --test");
+    back("WRITTEN");
+    abandonRun(ctx, []);
+    assert.match(fs.readText(`${SPEC_DIR}/outcome.md`) ?? "", /^- instruction \| CLAUDE\.md \| .* \| correction: Run node --test$/m);
   });
 
   it("an abandoned run leaves no log, one written before it included", () => {

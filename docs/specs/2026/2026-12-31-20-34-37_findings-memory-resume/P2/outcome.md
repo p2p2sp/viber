@@ -14,8 +14,8 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T8 - Keep the log candidates of a Simple build in its state: done 54daed6
 - T9 - Turn log candidates into a valid log file: done 217a2fe
 - T10 - Write the findings log at the end of a Full build: done c34948f
-- T11 - Report instructions and missed findings of a Full build: coder
-- T12 - Write the findings log at the end of a Simple build: done
+- T11 - Report instructions and missed findings of a Full build: done
+- T12 - Write the findings log at the end of a Simple build: done fe636bc
 - T13 - Report open findings and instructions of a Simple build: todo
 - T14 - Prove the setup migration on a real project: done 4df2d97
 - T15 - Prove the log of a Full build in a real repository: todo
@@ -99,6 +99,13 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | a resume in the correction round with the final tests repeated first, which may add candidates | the file is taken back and every candidate is asked for anew
 - decision | the log of a run whose directory lies outside the repository, which makes no closing commit | the file stays on disk and END names it as left uncommitted
 - review | sent | a ## Contracts section
+
+### T11
+
+- decision | END with no finding missing from the log | no line with the number
+- decision | what an abandoned run tells of the instructions | its outcome lists them, with the corrections confirmed before, so the log is dropped only after the outcome is written; its END stays as it was
+- review | Critical by kind | DoD 1
+- review | sent | an earlier review found a Critical
 
 ### T12
 

@@ -123,7 +123,12 @@
  *                      returned; each `DECISION | <open> | <chosen>` line of
  *                      a coder's notes file as the note `- decision | <open>
  *                      | <chosen>`, once, read when that coder returns `DONE`
- *                      (a final-review fix coder: on any return); the line `Issue: <#n or link>` under its
+ *                      (a final-review fix coder: on any return); under
+ *                      `### Close` a line `- instruction | <path> | <quote> |
+ *                      correction: <text>` for each contradicted instruction,
+ *                      `- instruction | not verified, reported by a coder |
+ *                      <path> | <quote> | actual state: <text>` for one the
+ *                      writer of the findings log did not verify; the line `Issue: <#n or link>` under its
  *                      title when the run has an issue; the
  *                      `Phases: <path>` line under it (or under the title)
  *                      when the change has one, added at `end` when that
@@ -362,6 +367,14 @@
  *            it is (<reason>). To settle it, run: /viber:rules check "The check
  *            <id> is outdated, correct or remove it: <reason>"` (each `"` of
  *            the reason in the command written as `'`),
+ *            for each instruction the build found contradicted `The
+ *            instruction "<quote>" in <path> no longer holds. Proposed
+ *            correction: <correction>`, for one the writer of the findings log
+ *            did not verify `Reported by a coder, not verified: the instruction
+ *            "<quote>" in <path> no longer holds. Actual state: <actual>`,
+ *            `Findings that did not get into the findings log: <n>.` (by the
+ *            limit, a rejection, with no writer or reported after it; none
+ *            with `build.memory: false` or with none missing),
  *            `The findings log did not get into the commit, git ignores it:
  *            <path>` (of a run outside the repository `The findings log is left
  *            uncommitted: <path>`), each only when one was written,
@@ -1008,8 +1021,9 @@
  *                       its writer was lost twice in a row`, leave no problem
  *                       for the supplementary phase and lead to the finalizer,
  *                       the entries saved from a first return kept. State: the
- *                       optional `close.log`, what the judged returns settled,
- *                       set as the writer is sent and absent once it ended
+ *                       optional `close.log`, what the judged returns settled
+ *                       and the number of candidates the writer was sent
+ *                       (`known`), set as the writer is sent and absent once it ended
  *                       with none judged. A resumed run sends the writer again,
  *                       for the entries sent back alone when some were, for
  *                       all of them, the file removed, when the final test run is repeated first.
