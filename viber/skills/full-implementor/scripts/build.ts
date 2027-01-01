@@ -156,8 +156,9 @@
  *                      optional `untaken` and `half` of a task (see `interrupted` below), the
  *                      optional `interrupted` (see `interrupted` below), the
  *                      optional `issued` (see `recovered` below), the
- *                      optional `outdated` (see `outdated` below) and the
- *                      optional `findings` (see `kept findings` below).
+ *                      optional `outdated` (see `outdated` below), the
+ *                      optional `findings` (see `kept findings` below) and the
+ *                      optional `candidates` (see `candidates` below).
  *            <work>/tasks/T<n>.md  : the cut of a task: its block without
  *                      `Model:`, `Blocked-by:` and `Consumes:`, each DoD clause as
  *                      `- DoD.<k>:`, the `R` items its `Covers`
@@ -575,6 +576,25 @@
  *                       final step, read with `?? []`), one a later round of the same
  *                       review repeats once; a resumed `start` leaves them in
  *                       place.
+ *              candidates : what the log of the build may take, in the optional
+ *                       `candidates` of state.json, each once, left in place by
+ *                       a resumed `start` (log-candidates.ts). Every readable
+ *                       finding of a task review, the final review and the code
+ *                       review, Nit and `pre_existing` ones too, with its state:
+ *                       `open`; `fixed` once the next review of its task does
+ *                       not repeat it, `refuted` when the coder noted a
+ *                       `DISPUTE` of it since; one handed to the final fix
+ *                       coder as its notes say on `DONE`, else `open`. A Nit
+ *                       stays `open`, as does a Minor until the final fix when
+ *                       it was left to it. The `JUDGED` tests kept as below,
+ *                       bar the parallel ones. The `Root cause` section of the
+ *                       plan. The lines of a coder's `notes:` file (a task's,
+ *                       `final-fix`, `test-fix`, `test-judge`), read on its
+ *                       every return, whatever the word, one off the form
+ *                       skipped: `CAUSE | <path or -> | <cause>`, `TRAP |
+ *                       <path or -> | <trap>`, `INSTRUCTION | <path> | <quote>
+ *                       | <actual state>`. A state without the field gives the
+ *                       findings and judged tests it holds.
  *              proof  : on a coder's `DONE` the script decides whether the task
  *                       is reviewed; `TDD: none (no-runtime)` never is and gets
  *                       no line. A task its tests prove is committed with no

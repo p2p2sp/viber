@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { closeEvent } from "../../../../../viber/skills/full-implementor/scripts/lib/build-close.ts";
 import { planArgument, runBuild } from "../../../../../viber/skills/full-implementor/scripts/lib/build-run.ts";
-import { freshClose, freshTask, type Close } from "../../../../../viber/skills/full-implementor/scripts/lib/build-state.ts";
+import { freshClose, freshTask, readState, type Close } from "../../../../../viber/skills/full-implementor/scripts/lib/build-state.ts";
 import { fakeCtx, fakeFs, fakeGh, fakeGit, fakeRunner, keepTrail, NAME, OWNED, PHASES, pushCommit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
 
 // Changed on purpose: a run is closed in its phase directory, no longer archived: the refusal of an unfinished archive commit is gone.
@@ -246,7 +246,7 @@ describe("a report of an outdated check over a resume", () => {
   });
 });
 
-describe("the findings kept for the register over a resume", () => {
+describe("the kept findings over a resume", () => {
   it("stay in the state when start begins its task and the close anew; a state with no such field is read", () => {
     const { fs } = started(["plan.md", "start", "s1"]);
     const ports = { fs, git: fakeGit([]), gh: fakeGh(), runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] } };
@@ -258,6 +258,126 @@ describe("the findings kept for the register over a resume", () => {
     assert.equal(runBuild(["plan.md", "T1.review.2", "FAIL"], ROOT, ports).exit, 0);
     assert.equal(runBuild(["plan.md", "start", "s2"], ROOT, ports).exit, 0);
     assert.deepEqual(JSON.parse(fs.readText(STATE) ?? "").findings, [finding]);
+  });
+});
+
+describe("the log candidates over a resume", () => {
+  const BUG = "- Critical | src/a.ts:3 | Bug | c | fix";
+  const ports = (fs: ReturnType<typeof fakeFs>) => ({ fs, git: fakeGit([]), gh: fakeGh(), runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] } });
+  const candidates = (fs: ReturnType<typeof fakeFs>) => JSON.parse(fs.readText(STATE) ?? "").candidates;
+
+  it("are the same after an interruption and a start, and after the same lines and findings are read again", () => {
+    const { fs } = started(["plan.md", "start", "s1"]);
+    const call = (...args: string[]) => assert.equal(runBuild(["plan.md", ...args], ROOT, ports(fs)).exit, 0);
+    const reviewed = (seq: number): void => {
+      const state = JSON.parse(fs.readText(STATE) ?? "");
+      fs.writeText(STATE, JSON.stringify({ ...state, tasks: { "1": { ...state.tasks["1"], state: "review", seq, open: `T1.review.${seq}`, report: `review/T1-${seq}.md` } } }));
+      fs.writeText(`${WORK}/review/T1-${seq}.md`, `${BUG}\n`);
+      call(`T1.review.${seq}`, "FAIL");
+    };
+    fs.writeText(`${WORK}/notes/T1.md`, "TRAP | - | the API caps pages\n");
+    call("T1.coder.1", "LOST");
+    reviewed(3);
+    const kept = [{ kind: "trap", path: "-", text: "the API caps pages" }, { kind: "critical", review: "T1", text: BUG, state: "open" }];
+    assert.deepEqual(candidates(fs), kept);
+    call("stop", "");
+    call("T1.coder.4", "STOPPED");
+    call("start", "s2");
+    assert.deepEqual(candidates(fs), kept);
+    reviewed(6);
+    assert.deepEqual(candidates(fs), kept);
+  });
+
+  /** A run whose coder disputed BUG in `round`, the next review repeating it, resumed by a `start`. */
+  function rejected(round: number) {
+    const { fs } = started(["plan.md", "start", "s1"]);
+    const call = (...args: string[]) => assert.equal(runBuild(["plan.md", ...args], ROOT, ports(fs)).exit, 0);
+    const review = (seq: number, report: string, word: string, run: object = {}): void => {
+      const state = JSON.parse(fs.readText(STATE) ?? "");
+      fs.writeText(STATE, JSON.stringify({ ...state, tasks: { "1": { ...state.tasks["1"], ...run, state: "review", seq, open: `T1.review.${seq}`, report: `review/T1-${seq}.md` } } }));
+      fs.writeText(`${WORK}/review/T1-${seq}.md`, report);
+      call(`T1.review.${seq}`, word);
+    };
+    review(3, `${BUG}\n`, "FAIL");
+    fs.writeText(`${WORK}/notes/T1.md`, "DISPUTE | src/a.ts:3 | c is awaited\n");
+    review(5, `${BUG}\n`, "FAIL", { round });
+    call("start", "s2");
+    return { fs, review };
+  }
+
+  for (const [left, round] of [["at work", 1], ["held", 2]] as const)
+    it(`a dispute a review rejected refutes nothing after the start of a task left ${left}`, () => {
+      const { fs, review } = rejected(round);
+      review(9, "", "PASS");
+      assert.deepEqual(candidates(fs), [{ kind: "critical", review: "T1", text: BUG, state: "fixed" }]);
+    });
+
+  it("a dispute after a start that found no notes of the task, as on another machine, refutes the finding", () => {
+    const { fs, review } = rejected(1);
+    fs.remove(`${WORK}/notes`);
+    assert.equal(runBuild(["plan.md", "start", "s3"], ROOT, ports(fs)).exit, 0);
+    fs.writeText(`${WORK}/notes/T1.md`, "DISPUTE | src/a.ts:3 | c is awaited\n");
+    review(9, "", "PASS");
+    assert.deepEqual(candidates(fs), [{ kind: "critical", review: "T1", text: BUG, state: "refuted" }]);
+  });
+
+  it("a state saved before them gives the findings its notes hold, their further lines too, in the state the notes tell", () => {
+    const close = {
+      ...freshClose(7),
+      step: "finalize",
+      tests: "PASS",
+      notes: [
+        "- final review | Nit | b.ts:4 | n\n  quoted",
+        "- code review | not fixed, nit:",
+        "  - nit | c.ts:2 | a name",
+        "    quoted",
+        "- final review | fixed, not reviewed again:",
+        "  - Minor | c.ts:1 | Docs | says 200 | say 256",
+        "    quoted",
+        "- final review | not fixed, left by the coder:",
+        "  - Minor | d.ts:1 | Docs | says 1 | say 2",
+        "- final review | not fixed, disputed by the coder:",
+        "  - Critical | e.ts:1 | Bug | x | y",
+        "- dispute | e.ts:1 | x holds",
+      ],
+    };
+    const held = ["- Nit | a.ts:4 | m\n  quoted", "- held | review", "- Critical | f.ts:1 | Bug | x | y", "- Minor | f.ts:2 | Docs | x | y", "  quoted"];
+    const state = readState(JSON.stringify({ base: "base000", tasks: { "1": { ...freshTask([], 2), state: "held", why: "review", notes: held } }, close }));
+    assert.deepEqual(state?.candidates, [
+      { kind: "nit", review: "T1", text: "- Nit | a.ts:4 | m\n  quoted", state: "open" },
+      { kind: "minor", review: "T1", text: "- Minor | f.ts:2 | Docs | x | y\n  quoted", state: "open" },
+      { kind: "nit", review: "final", text: "- Nit | b.ts:4 | n\n  quoted", state: "open" },
+      { kind: "nit", review: "final", text: "- nit | c.ts:2 | a name\n  quoted", state: "open" },
+      { kind: "minor", review: "final", text: "- Minor | c.ts:1 | Docs | says 200 | say 256\n  quoted", state: "fixed" },
+      { kind: "minor", review: "final", text: "- Minor | d.ts:1 | Docs | says 1 | say 2", state: "open" },
+      { kind: "critical", review: "final", text: "- Critical | e.ts:1 | Bug | x | y", state: "refuted" },
+    ]);
+  });
+
+  it("a state saved before them gives the findings and the judged tests it holds", () => {
+    const MINOR = "- Minor | src/b.ts:1 | Docs | says 200 | say 256";
+    const OLD = "- pre_existing | src/b.ts:7 | old leak";
+    const [fixed, left] = ["- Critical | x | Bug | z | w", "- important | src/a.ts:9 | loop"];
+    const state = {
+      base: "base000",
+      before: [],
+      tasks: { "1": { ...freshTask([], 2), state: "done", sha: "abc1234", notes: ["- Nit | src/a.ts:4 | m"] } },
+      findings: [{ review: "T1", text: BUG }, { review: "final", text: fixed }, { review: "final", text: left }, { review: "final", text: OLD }],
+      minor: [MINOR],
+      close: { ...freshClose(7), step: "finalize", tests: "PASS", judged: ["A | old | at base", "B | parallel | other"], problems: [{ kind: "important", detail: "src/a.ts:9 | loop" }], notes: ["- code review | not fixed, nit:", "  - nit | src/c.ts:1 | a name"] },
+    };
+    const { fs, result } = started(["plan.md", "start", "s1"], { [STATE]: JSON.stringify(state) });
+    assert.equal(result.exit, 0);
+    assert.deepEqual(candidates(fs), [
+      { kind: "critical", review: "T1", text: BUG, state: "fixed" },
+      { kind: "critical", review: "final", text: fixed, state: "fixed" },
+      { kind: "critical", review: "final", text: left, state: "open" },
+      { kind: "pre-existing", review: "final", text: OLD, state: "open" },
+      { kind: "minor", review: "tasks", text: MINOR, state: "open" },
+      { kind: "nit", review: "T1", text: "- Nit | src/a.ts:4 | m", state: "open" },
+      { kind: "nit", review: "final", text: "- nit | src/c.ts:1 | a name", state: "open" },
+      { kind: "test", path: "-", text: "A | old | at base" },
+    ]);
   });
 });
 

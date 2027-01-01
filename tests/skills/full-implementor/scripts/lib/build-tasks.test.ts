@@ -217,7 +217,7 @@ describe("a task review with Critical findings", () => {
 describe("a task review with Minor findings", () => {
   const MINOR = "- Minor | src/a.ts:1 | Docs | says 200 | say 256";
 
-  it("alone they fail no task: it is done, they are kept for the final fix, not for the register", () => {
+  it("alone they fail no task: it is done, they are kept for the final fix, not among the Critical ones", () => {
     const ctx = inReview();
     ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, `${MINOR}\n`);
     taskEvent(ctx, 1, "T1.review.2", "PASS", "");
@@ -242,6 +242,80 @@ describe("a task review with Minor findings", () => {
     assert.ok(runOf(ctx, 1).notes.includes("- malformed | Minor | src/a.ts:1 | says 200"));
     assert.equal(ctx.state.minor, undefined);
   });
+});
+
+describe("the log candidates of a task", () => {
+  const BUG = "- Critical | src/a.ts:3 | Bug | c | fix";
+  const MINOR = "- Minor | src/a.ts:1 | Docs | says 200 | say 256";
+  const NIT = "- Nit | src/a.ts:4 | m";
+  const states = (ctx: Ctx) => (ctx.state.candidates ?? []).map((each) => ("state" in each ? [each.kind, each.review, each.text, each.state] : [each.kind]));
+  const review = (ctx: Ctx, seq: number, report: string, word: string): void => {
+    ctx.fs.writeText(`${ctx.work}/review/T1-${seq}.md`, report);
+    taskEvent(ctx, 1, `T1.review.${seq}`, word, "");
+  };
+  const notes = (ctx: Ctx, text: string): void => void ctx.fs.writeText(`${ctx.work}/notes/T1.md`, text);
+
+  it("each finding of its review is one, the Minor and the Nit too", () => {
+    const ctx = inReview();
+    review(ctx, 2, `${BUG}\n${MINOR}\n${NIT}\n`, "FAIL");
+    assert.deepEqual(states(ctx), [["critical", "T1", BUG, "open"], ["minor", "T1", MINOR, "open"], ["nit", "T1", NIT, "open"]]);
+  });
+
+  it("what the next review does not repeat is fixed, a Minor too; a repeated finding and a Nit no coder got stay open", () => {
+    const ctx = inReview();
+    const other = "- Critical | src/a.ts:9 | Bug | d | fix";
+    review(ctx, 2, `${BUG}\n${other}\n${MINOR}\n${NIT}\n`, "FAIL");
+    taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
+    review(ctx, 4, `${other}\n`, "FAIL");
+    assert.deepEqual(states(ctx).map((each) => each[3]), ["fixed", "open", "fixed", "open"]);
+  });
+
+  it("a disputed finding the next review drops is refuted, one a review repeats stays open and is fixed once the coder gives in", () => {
+    const ctx = inReview();
+    const other = "- Critical | src/a.ts:9 | Bug | d | fix";
+    review(ctx, 2, `${BUG}\n${other}\n`, "FAIL");
+    notes(ctx, "- DISPUTE | `src/a.ts:3` | c is awaited\nDISPUTE | src/a.ts:9 | d is checked\n");
+    taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
+    review(ctx, 4, `${other}\n`, "FAIL");
+    assert.deepEqual(states(ctx).map((each) => each[3]), ["refuted", "open"]);
+    taskEvent(ctx, 1, "T1.coder.5", "DONE", "");
+    review(ctx, 6, "", "PASS");
+    assert.deepEqual(states(ctx).map((each) => each[3]), ["refuted", "fixed"]);
+  });
+
+  it("a disputed finding no later review saw stays open", () => {
+    const ctx = inReview();
+    review(ctx, 2, `${BUG}\n`, "FAIL");
+    notes(ctx, "DISPUTE | src/a.ts:3 | c is awaited\n");
+    taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
+    taskEvent(ctx, 1, "T1.review.4", "STOPPED", "");
+    assert.equal(runOf(ctx, 1).why, "unreviewed");
+    assert.deepEqual(states(ctx), [["critical", "T1", BUG, "open"]]);
+  });
+
+  it("a Minor left to the final fix stays open over the review after a refused commit", () => {
+    const ctx = inReview();
+    const commit = ctx.git.commit;
+    ctx.git.commit = () => ({ kind: "refused", output: "lint" });
+    review(ctx, 2, `${MINOR}\n`, "PASS");
+    ctx.git.commit = commit;
+    taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
+    review(ctx, 4, "", "PASS");
+    assert.equal(runOf(ctx, 1).state, "done");
+    assert.deepEqual(states(ctx), [["minor", "T1", MINOR, "open"]]);
+  });
+
+  for (const word of ["DONE", "BLOCKED", "STOPPED", "LOST"])
+    it(`the lines in the notes of its coder are some when it returns ${word}, a decision is none`, () => {
+      const ctx = started();
+      notes(ctx, "CAUSE | /r/src/a.ts | stale key\nTRAP | - | the API caps pages\nINSTRUCTION | CLAUDE.md | use a | a is gone\nDECISION | open | chosen\n");
+      taskEvent(ctx, 1, "T1.coder.1", word, "");
+      assert.deepEqual(ctx.state.candidates, [
+        { kind: "cause", path: "src/a.ts", text: "stale key" },
+        { kind: "trap", path: "-", text: "the API caps pages" },
+        { kind: "instruction", path: "CLAUDE.md", quote: "use a", actual: "a is gone" },
+      ]);
+    });
 });
 
 describe("a lost agent of a task", () => {

@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import type { Block } from "../../../../scripts/lib/build-call.ts";
 import { isCheckPath, judgeChecks } from "../../../../scripts/lib/check-judgement.ts";
 import { checkFile, CHECKS_DIR, isOutdated, keptCheckFile, keptSentences, outdatedSentences, restoreSentences, RUNNER, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
+import { findingCandidates, judgedTests, settledAs } from "../../../../scripts/lib/log-candidates.ts";
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, QA } from "../../../../scripts/lib/step-subjects.ts";
 import { interruptedLines } from "../../../../scripts/lib/run-interruption.ts";
@@ -28,7 +29,8 @@ import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { inTemp, isProjectDoc } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
 import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "../../../simple-implementor/scripts/lib/simple-review.ts";
-import { buildOwn, commitRun, decisionsOf, endLeftLines, freshTask, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, mockupRel, named, nextPhase, ownCommit, phaseCount, phaseLeftLine, phasesRel, rel, renderOutcome, runLabel, runLeftOf, runOf, settlesChecks, statusOf, timeLines, under, unmarkBuilt, UNFINISHED_LINE, type ChecksStep, type CloseCommit, type Ctx, type OwnTree, type Step } from "./build-state.ts";
+import { specSections } from "../../../full-planner/scripts/lib/plan-parse.ts";
+import { buildOwn, commitRun, decisionsOf, endLeftLines, freshTask, inRepo, judgedOf, keepCandidates, keepFindings, keepOutdated, keepReported, leftOf, markBuilt, mockupRel, named, nextPhase, ownCommit, phaseCount, phaseLeftLine, phasesRel, rel, renderOutcome, runLabel, runLeftOf, runOf, settlesChecks, statusOf, timeLines, under, unmarkBuilt, UNFINISHED_LINE, type ChecksStep, type CloseCommit, type Ctx, type OwnTree, type Step } from "./build-state.ts";
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
@@ -608,6 +610,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
         for (const [review, findings] of [["final", all.filter((each) => !isCodeReview(each))], ["code", all.filter(isCodeReview)]] as const)
           if (findings.length > 0) note(ctx, `- ${review} review | ${result}:`, ...findings.flatMap((finding) => under(finding)));
       note(ctx, ...notes);
+      if (word === "DONE" && ctx.state.candidates !== undefined) ctx.state.candidates = settledAs(settledAs(ctx.state.candidates, fixed, "fixed"), disputed, "refuted");
       if (disputed.length > 0) ctx.state.findings = (ctx.state.findings ?? []).filter((each) => each.review !== "final" || !disputed.includes(each.text));
       close.found = [];
       delete ctx.state.minor;
@@ -714,6 +717,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       note(ctx, ...decisionsOf(ctx, "notes/test-fix.md", close.notes));
       const judged = judgedOf(ctx, "notes/test-fix.md");
       if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
+      keepCandidates(ctx, judgedTests(judged));
       commitFiles(ctx, "tests", "fix(viber): post-test repair", readFiles(ctx, files), ["review/tests.md", `fix/tests-${close.round}.md`, "notes/test-fix.md", "blocked/test-fix.md"], () => true, [...fresh(ctx, "test-fix"), ...halfOf(ctx, "test-fix")]);
       dropHalf(ctx, "test-fix");
       enter(ctx, "tests");
@@ -754,6 +758,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       note(ctx, ...decisionsOf(ctx, "notes/test-judge.md", close.notes));
       const judged = judgedOf(ctx, "notes/test-judge.md");
       if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
+      keepCandidates(ctx, judgedTests(judged));
       // The last report still stands: what no judgement and no report of an outdated check covers is left.
       const left = failing.filter((finding) => !isSettled(ctx, finding));
       if (left.length === 0) close.tests = "PASS";
@@ -1008,6 +1013,8 @@ const causeOf = (why: string): string => ({ review: "its review still fails afte
 export function closeStep(ctx: Ctx): void {
   const close = ctx.state.close;
   if (ctx.state.interrupted !== undefined || close.open.length > 0 || close.step === "end") return;
+  // Also past the tasks: a run resumed from an older state has none yet.
+  keepRootCause(ctx);
   // Only a resumed run gets here past the tasks: its agents are sent anew.
   delete close.justLost;
   if (close.resume?.step === close.step) return goOn(ctx, close.resume);
@@ -1021,6 +1028,12 @@ export function closeStep(ctx: Ctx): void {
   const left = withoutChecks(ctx, runLeftOf(ctx));
   commitLeft(ctx, left);
   enter(ctx, "final-review");
+}
+
+/** Keeps the `Root cause` section of the plan, or of an older plan's spec, as a candidate for the log. */
+function keepRootCause(ctx: Ctx): void {
+  const cause = (specSections(ctx.fs.readText(ctx.spec) ?? "").get("Root cause") ?? []).map((line) => line.trim()).filter((line) => line !== "").join(" ");
+  if (cause !== "") keepCandidates(ctx, [{ kind: "cause", path: "-", text: cause }]);
 }
 
 /** Commits the files the tasks left; false when git refused, which is noted. */
@@ -1039,6 +1052,7 @@ function returned(ctx: Ctx, id: string, value: string): string | null {
   // Every coder of the close, whatever its word: its changes to checks are gone before a commit or the next run of the tests.
   const files = restoreCoderChecks(ctx, close.notes, value);
   keepOutdated(ctx, `notes/${close.step}.md`);
+  keepReported(ctx, `notes/${close.step}.md`);
   return files;
 }
 
@@ -1179,6 +1193,7 @@ function finalReviewEvent(ctx: Ctx, word: string): void {
   note(ctx, ...found.nit.map((line) => line.replace(/^- /, "- final review | ")), ...found.malformed.map((line) => `- final review | malformed | ${line.replace(/^- /, "")}`));
   ctx.state.close.found.unshift(...found.critical, ...found.minor);
   keepFindings(ctx, "final", found.critical);
+  keepCandidates(ctx, findingCandidates("final", [...found.critical, ...found.minor, ...found.nit]));
 }
 
 /** The return of the code review, `FOUND` with `<findings> <important>`, with nothing when it gave no numbers, or `STOPPED`: its `important` findings go to the fix, they and the `pre_existing` ones are kept in the state, each `pre_existing` and `nit` to the outcome as not fixed. The file decides, the word only helps. */
@@ -1194,6 +1209,7 @@ function codeReviewEvent(ctx: Ctx, word: string, value: string): void {
   note(ctx, ...reviewNotes(report, numbers));
   ctx.state.close.found.push(...findingTexts(found, "important"));
   keepFindings(ctx, "final", findingTexts(found, "important", "pre_existing"));
+  keepCandidates(ctx, findingCandidates("final", findingTexts(found, "important", "pre_existing", "nit")));
 }
 
 /** The return of the QA writer. */

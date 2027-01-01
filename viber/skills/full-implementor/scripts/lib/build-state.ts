@@ -9,6 +9,7 @@ import type { Task } from "../../../full-planner/scripts/lib/plan-parse.ts";
 import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { inTemp, leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { outdatedNotes, RUNNER, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
+import { findingCandidates, judgedTests, reportedIn, withCandidates, type Candidate, type FindingState } from "../../../../scripts/lib/log-candidates.ts";
 import { withFindings, type Finding } from "../../../../scripts/lib/review-findings.ts";
 import { blocksOf, BUILT, headingsOf, mockupFileOf, PHASE_HEADING_RE, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import type { Block } from "../../../../scripts/lib/build-call.ts";
@@ -28,6 +29,8 @@ export interface TaskRun {
   round: number;
   /** The reviews that returned no usable report, those of a lost reviewer not counted. */
   lost: number;
+  /** The DISPUTE lines its notes held at its last failed review or refused commit: a review answered them already. Kept over a resumed `start`. Absent: none, or a state saved before it. */
+  disputes?: number;
   /** True while the last return of its agents was LOST: a second one in a row holds it. Absent: it was not, or a state saved before it. */
   justLost?: true;
   /** The dispatches so far, kept over a restart so no id is ever issued twice. */
@@ -166,6 +169,8 @@ export interface State {
   outdated?: Outdated[];
   /** The Critical findings of the task reviews and the final review and the `important` and `pre_existing` ones of code-review. Kept over a resumed `start` as `outdated` is, which removes the reports. Absent: none, or a state saved before it. */
   findings?: Finding[];
+  /** What the build's log may take: every finding of its reviews with its state, the tests judged old or unstable, the causes, traps and contradicted instructions its coders and the plan report. Kept over a resumed `start` as `outdated` is. Absent: none, or a state saved before it, whose own findings and judged tests `readState` then puts here. */
+  candidates?: Candidate[];
   /** The Minor findings of the task reviews no coder was sent, until the final fix coder returns. Kept over a resumed `start` as `outdated` is. Absent: none, or a state saved before it. */
   minor?: string[];
   /** Set by a recovery, whose lost state may have issued any number of ids: no dispatch of a task takes a number up to this one. Absent: the state was never recovered. */
@@ -271,6 +276,41 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const isTaskRun = (value: unknown): boolean =>
   isObject(value) && TASK_STATES.some((state) => state === value.state) && Number.isInteger(value.seq) && (value.sha === null || typeof value.sha === "string") && typeof value.why === "string" && Array.isArray(value.extra) && Array.isArray(value.notes);
 
+/** The top-level list items of outcome notes, each with the lines indented under it. */
+const itemsOf = (notes: string[]): string[] => notes.join("\n").split(/\n(?=- )/);
+
+/** The findings the notes of a close hold: each Nit of the final reviewer, and those listed under the results of both reviews in the state the result says. */
+const notedFindings = (notes: string[]): Candidate[] =>
+  itemsOf(notes).flatMap((item) => {
+    const nit = /^- final review \| (Nit\b[\s\S]*)$/.exec(item)?.[1];
+    if (nit !== undefined) return findingCandidates("final", [`- ${nit}`]);
+    const [, result, listed] = /^- (?:final|code) review \| (.*):\n([\s\S]*)$/.exec(item) ?? [];
+    if (listed === undefined) return [];
+    const state: FindingState = result.startsWith("fixed") ? "fixed" : result.includes("disputed") ? "refuted" : "open";
+    return findingCandidates("final", itemsOf(listed.replace(/^ {2}/gm, "").split("\n")), state);
+  });
+
+/** The candidates for the log a state saved before `candidates` still holds: its kept findings, those of its notes and its judged tests, a finding open unless the state tells what became of it. */
+function heldCandidates({ tasks, close, findings = [], minor = [] }: State): Candidate[] {
+  const problems = close.problems ?? [];
+  const isOpen = ({ review, text }: Finding): boolean => {
+    if (review !== "final") return tasks[review.slice(1)]?.state !== "done" || tasks[review.slice(1)].why.includes("unreviewed");
+    return /^- pre_existing\b/.test(text) || ["tasks", "final-review", "final-fix"].includes(close.step) || problems.some(({ kind, detail }) => text.startsWith(`- ${kind} `) && text.endsWith(detail));
+  };
+  // No field tells the task a Minor finding is of.
+  const ofTasks = findingCandidates("tasks", minor);
+  const known = new Set([...minor, ...findings.map(({ text }) => text)]);
+  const ofFinal = [...(close.found ?? []), ...problems.filter(({ kind }) => kind === "Minor").map(({ detail }) => `- Minor | ${detail}`)].filter((text) => !known.has(text));
+  return withCandidates([], [
+    ...findings.flatMap((finding) => findingCandidates(finding.review, [finding.text], isOpen(finding) ? "open" : "fixed")),
+    ...ofTasks,
+    ...findingCandidates("final", ofFinal),
+    ...Object.entries(tasks).flatMap(([num, run]) => findingCandidates(`T${num}`, itemsOf(run.notes).filter((item) => /^- (?:Minor|Nit)\b/.test(item)))),
+    ...notedFindings(close.notes),
+    ...judgedTests(close.judged ?? []),
+  ]);
+}
+
 /** The state a state.json holds; null for a text that is none, as one cut off or in a merge conflict. */
 export function readState(text: string | null): State | null {
   try {
@@ -278,7 +318,10 @@ export function readState(text: string | null): State | null {
     if (!isObject(read) || typeof read.base !== "string" || read.base === "" || !isObject(read.tasks) || !isObject(read.close)) return null;
     const { step, seq, open, notes } = read.close;
     if (typeof step !== "string" || !Number.isInteger(seq) || !Array.isArray(open) || !Array.isArray(notes)) return null;
-    return Object.values(read.tasks).every(isTaskRun) ? (read as unknown as State) : null;
+    if (!Object.values(read.tasks).every(isTaskRun)) return null;
+    const state = read as unknown as State;
+    const held = state.candidates === undefined ? heldCandidates(state) : [];
+    return held.length === 0 ? state : { ...state, candidates: held };
   } catch {
     return null;
   }
@@ -482,6 +525,15 @@ export function keepOutdated(ctx: Ctx, file: string): void {
   const reported = withOutdated(ctx.state.outdated ?? [], ctx.fs.readText(`${ctx.work}/${file}`) ?? "");
   if (reported.length > 0) ctx.state.outdated = reported;
 }
+
+/** Keeps candidates for the log, each once. */
+export function keepCandidates(ctx: Ctx, more: Candidate[]): void {
+  if (more.length > 0) ctx.state.candidates = withCandidates(ctx.state.candidates ?? [], more);
+}
+
+/** Keeps the causes, traps and contradicted instructions a coder's notes file under <work> reports. */
+export const keepReported = (ctx: Ctx, file: string): void =>
+  keepCandidates(ctx, reportedIn(ctx.fs.readText(`${ctx.work}/${file}`) ?? "").map((each) => ("path" in each ? { ...each, path: rel(ctx, each.path) } : each)));
 
 /** Keeps the findings of one round of a review (`T<n>`, or `final` for both reviews of the final step). */
 export function keepFindings(ctx: Ctx, review: string, texts: string[]): void {

@@ -19,7 +19,7 @@ import { beginRecord, readRecord } from "./build-record.ts";
 import { cutTask, readSpec } from "./build-cut.ts";
 import { listOf } from "./build-list.ts";
 import { commitRun, freshClose, freshTask, goneCommits, inRepo, leftOf, mockupRel, phasesRel, readState, recoverState, rel, runKey, runOf, runLabel, save, under, type Ctx, type State } from "./build-state.ts";
-import { assumeSent, claimAbandoned, dispatchReady, finishCommits, halfDone, taskEvent, tasksInFlight } from "./build-tasks.ts";
+import { assumeSent, claimAbandoned, dispatchReady, disputesOf, finishCommits, halfDone, taskEvent, tasksInFlight } from "./build-tasks.ts";
 import type { Fs, Gh, Git, Runner } from "./ports.ts";
 
 // A call waits this long for the one before it: a commit whose hooks run the linter holds the lock for a while.
@@ -148,7 +148,9 @@ function begin(ctx: Ctx, run: Named, at: string): Result | null {
     const before = ctx.state.tasks[String(task.num)];
     const after = order.after.get(task.num) ?? [];
     const half = before?.state === "done" ? [] : halfDone(ctx, task);
-    tasks[String(task.num)] = before?.state === "done" ? { ...before, after } : { ...freshTask(after, before?.seq ?? 0), ...(half.length === 0 ? {} : { half }) };
+    // Fewer on a machine the notes never reached: the lines its coder writes there are new.
+    const disputes = Math.min(before?.disputes ?? 0, disputesOf(ctx, task).length);
+    tasks[String(task.num)] = before?.state === "done" ? { ...before, after } : { ...freshTask(after, before?.seq ?? 0), ...(half.length === 0 ? {} : { half }), ...(disputes === 0 ? {} : { disputes }) };
   }
   // Read before any write: the done tasks' commits are finished from it once the task files are cut.
   const read = ctx.git.log(ctx.root, ctx.state.base);

@@ -159,22 +159,24 @@
       "ended": "2027-01-01T00:06:00.367Z"
     },
     "7": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 1,
       "lost": 0,
-      "seq": 4,
-      "open": "T7.coder.4",
+      "seq": 5,
+      "open": null,
       "after": [
         1,
         2,
         3
       ],
-      "extra": [],
+      "extra": [
+        "viber/skills/full-implementor/scripts/lib/build-run.ts"
+      ],
       "sha": null,
       "fix": "fix/T7-1.md",
       "previous": "fix/T7-1.md",
-      "report": "review/T7-3.md",
+      "report": "review/T7-5.md",
       "why": "",
       "notes": [
         "- decision | DoD.3 taken literally makes a Nit, or a Minor already left to the final fix, fixed when the review after a fix round does not repeat it, though that review checks only the findings handed to the coder | both stay open: no coder got them yet",
@@ -183,8 +185,10 @@
         "- decision | what state the findings of an older state get | fixed for a task done after its review and for a final finding past the final fix that is no problem left, else open; its Minor findings name no task, so their review is `tasks`",
         "- decision | DoD.7 forbids a coder to correct a CLAUDE.md or a rule, plans may name one in Files | a file the task's Files name, and the rule file of a check it is ordered to change, stay the coder's",
         "- decision | JUDGED lines of a repair or judging coder that did not return DONE | no candidates, as the build ignores them today",
-        "- review | sent | a ## Contracts section",
-        "- review | Critical by kind | DoD 2"
+        "- review | Critical by kind | DoD 2",
+        "- decision | the count of answered disputes has to outlive a `start`, which only build-run.ts, in no task's Files, can do | `begin` carries `disputes`, at most the DISPUTE lines the notes still hold, as another machine may have no notes; `fixRound` counts them also when it holds the task",
+        "- decision | which findings in the notes of an older state count | of the close every finding listed under a result heading, in the heading's state (a disputed one is refuted), and each Nit; of a task its Nits and the Minor ones a hold listed, as its Critical ones are in `findings`",
+        "- review | sent | an earlier review found a Critical"
       ],
       "started": "2026-12-31T23:58:42.653Z",
       "askedStray": true,
@@ -194,7 +198,8 @@
         "viber/CLAUDE.md",
         "viber/CLAUDE.planner.md",
         "viber/CLAUDE.simple.md"
-      ]
+      ],
+      "ended": "2027-01-01T00:08:04.724Z"
     },
     "8": {
       "state": "todo",
@@ -342,7 +347,7 @@
         6
       ],
       "extra": [],
-      "sha": null,
+      "sha": "4df2d970e1122f4cc216f02a6a5492f46fc2b469",
       "fix": null,
       "previous": null,
       "report": "review/T14-2.md",

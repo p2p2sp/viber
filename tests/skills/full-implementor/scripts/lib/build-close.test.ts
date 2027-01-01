@@ -828,7 +828,7 @@ describe("final review", () => {
     assert.equal(ctx.state.close.step, "tests");
   });
 
-  it("its Critical findings are kept for the register beside those of the tasks", () => {
+  it("its Critical findings are kept beside those of the tasks", () => {
     const { ctx } = reviewing({ [`${WORK}/review/final.md`]: `${REVIEW}\n` });
     ctx.state.findings = [{ review: "T1", text: "- Critical | x | y | z | w" }];
     closeEvent(ctx, "final-review.1", "FAIL", "");
@@ -995,7 +995,7 @@ describe("final review and code review together", () => {
     });
   }
 
-  it("a finding the fix coder disputes is noted as not fixed with the proof, and leaves the register", () => {
+  it("a finding the fix coder disputes is noted as not fixed with the proof, and leaves the kept findings", () => {
     const { ctx } = run([["final-review", "FAIL"], ["code-review", "FOUND", "3 1"]], BOTH);
     ctx.fs.writeText(`${WORK}/notes/final-fix.md`, "- DISPUTE | `src/a.ts:3` | the loop ends at 5\n");
     closeEvent(ctx, ctx.out[0].id, "DONE", "");
@@ -1044,7 +1044,7 @@ describe("final review and code review together", () => {
     assert.deepEqual(ctx.state.close.notes, ["- code review | returned 5 findings, 0 important; its file holds 0 readable, 0 important"]);
   });
 
-  it("Minor findings of the task reviews and the final reviewer alone send the fix coder; unfixed they stay out of the register and go to the supplementary phase", () => {
+  it("Minor findings of the task reviews and the final reviewer alone send the fix coder; unfixed they stay out of the kept findings and go to the supplementary phase", () => {
     const [ofTask, ofFinal] = ["- Minor | src/a.ts:1 | Docs | says 200 | say 256", "- Minor | src/b.ts:2 | Docs | lists 3 codes | add the fourth"];
     const { ctx, sent } = run([]);
     ctx.state.minor = [ofTask];
@@ -1061,10 +1061,40 @@ describe("final review and code review together", () => {
     assert.deepEqual(ctx.state.close.problems, [{ kind: "Minor", detail: "src/b.ts:2 | Docs | lists 3 codes | add the fourth" }, { kind: "Minor", detail: "src/a.ts:1 | Docs | says 200 | say 256" }]);
   });
 
-  it("the register keeps the code review's findings but nit beside the Critical ones", () => {
+  it("the kept findings hold those of the code review but nit beside the Critical ones", () => {
     const { ctx } = run([["final-review", "FAIL"], ["code-review", "FOUND", "3 1"]], BOTH);
     assert.deepEqual(ctx.state.findings?.map(({ text }) => text), [CRITICAL, IMPORTANT, OLD]);
   });
+
+  const statesOf = (ctx: ReturnType<typeof fakeCtx>) => (ctx.state.candidates ?? []).map((each) => ("state" in each ? [each.kind, each.text, each.state] : [each.kind]));
+  const FINAL_NIT = "- Nit | src/d.ts:1 | a needless line";
+
+  it("each finding of both reviews is a log candidate, open until the repair", () => {
+    const { ctx } = run([["final-review", "FAIL"], ["code-review", "FOUND", "3 1"]], { [FINAL]: `${CRITICAL}\n${FINAL_NIT}\n`, [CODE]: CODE_REPORT });
+    assert.deepEqual(statesOf(ctx), [["critical", CRITICAL, "open"], ["nit", FINAL_NIT, "open"], ["critical", IMPORTANT, "open"], ["pre-existing", OLD, "open"], ["nit", NIT, "open"]]);
+  });
+
+  it("the repair leaves each log candidate it was handed fixed, open or refuted as its coder says, a Minor of a task too", () => {
+    const [left, minor] = ["- Critical | y | Bug | z | w", "- Minor | src/a.ts:1 | Docs | says 200 | say 256"];
+    const { ctx, sent } = run([]);
+    ctx.state.minor = [minor];
+    ctx.state.candidates = [{ kind: "minor", review: "T1", text: minor, state: "open" }];
+    ctx.fs.writeText(FINAL, `${CRITICAL}\n${left}\n`);
+    ctx.fs.writeText(CODE, CODE_REPORT);
+    closeEvent(ctx, sent[0].id, "FAIL", "");
+    closeEvent(ctx, sent[1].id, "FOUND", "3 1");
+    ctx.fs.writeText(`${WORK}/notes/final-fix.md`, "DISPUTE | src/a.ts:3 | the loop ends at 5\nUNFIXED | y | needs a new API\n");
+    closeEvent(ctx, ctx.out[0].id, "DONE", "");
+    assert.deepEqual(statesOf(ctx).map((each) => each[2]), ["fixed", "fixed", "open", "refuted", "open", "open"]);
+  });
+
+  for (const word of ["STOPPED", "BLOCKED"])
+    it(`the repair returning ${word} leaves every log candidate open, its notes disputing one or not`, () => {
+      const { ctx } = run([["final-review", "FAIL"], ["code-review", "FOUND", "3 1"]], BOTH);
+      ctx.fs.writeText(`${WORK}/notes/final-fix.md`, "DISPUTE | src/a.ts:3 | the loop ends at 5\n");
+      closeEvent(ctx, ctx.out[0].id, word, "");
+      assert.deepEqual(statesOf(ctx).map((each) => each[2]), ["open", "open", "open", "open"]);
+    });
 
   for (const state of ["held", "skipped"] as const) {
     // Changed on purpose: no finalizer either, the run is interrupted.
@@ -1603,6 +1633,11 @@ describe("final tester", () => {
       assert.deepEqual(ctx.state.close.judged, ["A old | old | fails the same at base"]);
     });
 
+    it("those judged old or unstable are log candidates, a parallel one is not", () => {
+      const { ctx } = repaired(`${JUDGED_A}JUDGED | B new | parallel | another session\n`);
+      assert.deepEqual(ctx.state.candidates, [{ kind: "test", path: "-", text: "A old | old | fails the same at base" }]);
+    });
+
     it("the judged failures stay listed when the next run returns PASS", () => {
       const { ctx, fs } = repaired(JUDGED_A);
       fs.writeText(`${WORK}/review/tests.md`, "");
@@ -1771,6 +1806,7 @@ describe("final tester", () => {
       assert.equal(ctx.state.close.tests, "PASS");
       assert.equal(ctx.state.close.round, 2);
       assert.deepEqual(ctx.state.close.judged, ["B new | unstable | passes alone"]);
+      assert.deepEqual(ctx.state.candidates, [{ kind: "test", path: "-", text: "B new | unstable | passes alone" }]);
       assert.equal(ctx.state.close.step, "finalize");
       assert.deepEqual(sent.map((block) => block.agent), ["viber:finalizer"]);
       assert.equal(commits, 0);
@@ -2040,6 +2076,14 @@ describe("a check reported as outdated", () => {
       assert.equal(ctx.state.close.tests, "PASS");
     });
   }
+
+  for (const step of ["final-fix", "test-fix", "test-judge"] as const)
+    for (const word of ["DONE", "BLOCKED", "STOPPED", "LOST"])
+      it(`a trap in the notes of the coder of ${step} is a log candidate when it returns ${word}`, () => {
+        const ctx = at(step, { [`${WORK}/notes/${step}.md`]: "TRAP | - | the API caps pages\n" });
+        closeEvent(ctx, `${step}.1`, word, "");
+        assert.deepEqual(ctx.state.candidates, [{ kind: "trap", path: "-", text: "the API caps pages" }]);
+      });
 
   it("reported by the judging coder: the last run is clean", () => {
     const ctx = at("test-judge", { [`${WORK}/notes/test-judge.md`]: LINE });
@@ -2628,5 +2672,23 @@ describe("an abandoned run whose end was cut off", () => {
     ctx.state.close.problems = [{ kind: "test", detail: "x fails" }];
     abandonRun(ctx, []);
     assert.equal(ctx.fs.readText(PHASES), `### P1 - One\n\n### P2 - Two\n${left(3, "test | x fails | from P1")}`);
+  });
+});
+
+describe("the root cause of the plan", () => {
+  const causes = (spec: string) => {
+    const git = fakeGit();
+    git.changesText = "M\tlib/x.ts";
+    const ctx = fakeCtx({ fs: fakeFs({ [`${SPEC_DIR}/spec.md`]: spec }), git });
+    closeStep(ctx);
+    return ctx.state.candidates;
+  };
+
+  it("is one log candidate, its lines joined", () => {
+    assert.deepEqual(causes("# P\n\n## Root cause\n\nThe cache outlives\nthe session.\n\n## Assumed\n\n- x\n"), [{ kind: "cause", path: "-", text: "The cache outlives the session." }]);
+  });
+
+  it("is none in a plan without the section", () => {
+    assert.equal(causes("# P\n\n```\n## Root cause\n\nquoted\n```\n"), undefined);
   });
 });

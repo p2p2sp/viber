@@ -10,14 +10,14 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T4 - Let /viber:rules create checks whatever build.checks says: done 79fba92
 - T5 - Bring viber.yml to schema 8 with build.memory: done daf0b84
 - T6 - Remove the findings registry of users in /viber:setup: done 81b27e2
-- T7 - Keep the log candidates of a Full build in its state: coder
+- T7 - Keep the log candidates of a Full build in its state: done
 - T8 - Keep the log candidates of a Simple build in its state: todo
 - T9 - Turn log candidates into a valid log file: todo
 - T10 - Write the findings log at the end of a Full build: todo
 - T11 - Report instructions and missed findings of a Full build: todo
 - T12 - Write the findings log at the end of a Simple build: todo
 - T13 - Report open findings and instructions of a Simple build: todo
-- T14 - Prove the setup migration on a real project: done
+- T14 - Prove the setup migration on a real project: done 4df2d97
 - T15 - Prove the log of a Full build in a real repository: todo
 - T16 - Prove the log of a Simple build in a real repository: todo
 
@@ -70,8 +70,10 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | what state the findings of an older state get | fixed for a task done after its review and for a final finding past the final fix that is no problem left, else open; its Minor findings name no task, so their review is `tasks`
 - decision | DoD.7 forbids a coder to correct a CLAUDE.md or a rule, plans may name one in Files | a file the task's Files name, and the rule file of a check it is ordered to change, stay the coder's
 - decision | JUDGED lines of a repair or judging coder that did not return DONE | no candidates, as the build ignores them today
-- review | sent | a ## Contracts section
 - review | Critical by kind | DoD 2
+- decision | the count of answered disputes has to outlive a `start`, which only build-run.ts, in no task's Files, can do | `begin` carries `disputes`, at most the DISPUTE lines the notes still hold, as another machine may have no notes; `fixRound` counts them also when it holds the task
+- decision | which findings in the notes of an older state count | of the close every finding listed under a result heading, in the heading's state (a disputed one is refuted), and each Nit; of a task its Nits and the Minor ones a hold listed, as its Critical ones are in `findings`
+- review | sent | an earlier review found a Critical
 
 ### T14
 

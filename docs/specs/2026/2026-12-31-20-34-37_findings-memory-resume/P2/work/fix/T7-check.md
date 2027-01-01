@@ -1,0 +1,5 @@
+- Critical | viber/CLAUDE.hooks.md | Files | no task's Files hold it, it differs from HEAD and neither the session record nor FILES names it | name it in FILES only when this task changed it, by a command too; in doubt leave it out
+- Critical | viber/CLAUDE.hosts.md | Files | no task's Files hold it, it differs from HEAD and neither the session record nor FILES names it | name it in FILES only when this task changed it, by a command too; in doubt leave it out
+- Critical | viber/CLAUDE.md | Files | no task's Files hold it, it differs from HEAD and neither the session record nor FILES names it | name it in FILES only when this task changed it, by a command too; in doubt leave it out
+- Critical | viber/CLAUDE.planner.md | Files | no task's Files hold it, it differs from HEAD and neither the session record nor FILES names it | name it in FILES only when this task changed it, by a command too; in doubt leave it out
+- Critical | viber/CLAUDE.simple.md | Files | no task's Files hold it, it differs from HEAD and neither the session record nor FILES names it | name it in FILES only when this task changed it, by a command too; in doubt leave it out

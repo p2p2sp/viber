@@ -1,0 +1,903 @@
+diff --git a/tests/scripts/lib/log-candidates.test.ts b/tests/scripts/lib/log-candidates.test.ts
+new file mode 100644
+index 00000000..158350ba
+--- /dev/null
++++ b/tests/scripts/lib/log-candidates.test.ts
+@@ -0,0 +1,50 @@
++/*
++ * log-candidates.ts: what a build keeps for its log, read from findings, judgements and the lines of a coder's notes.
++ */
++
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { findingCandidates, judgedTests, reportedIn, settledAs, withCandidates, type Candidate } from "../../../viber/scripts/lib/log-candidates.ts";
++
++const BUG = "- Critical | a.ts:1 | Bug | x | y";
++const TRAP: Candidate = { kind: "trap", path: "-", text: "the API caps pages at 50" };
++
++test("the severities of the reviews become the kinds of the log, important and Critical one kind", () => {
++  const texts = [BUG, "- important | a.ts:2 | b", "- Minor | a.ts:3 | Docs | c | d", "- pre_existing | a.ts:4 | e", "- Nit | a.ts:5 | f", "- nit | a.ts:6 | g"];
++  const found = findingCandidates("final", texts);
++  assert.deepEqual(found.map(({ kind }) => kind), ["critical", "critical", "minor", "pre-existing", "nit", "nit"]);
++  assert.deepEqual(found[0], { kind: "critical", review: "final", text: BUG, state: "open" });
++});
++
++test("a candidate stands once, the later state of a finding in place of the earlier, the same finding of another review beside it", () => {
++  const known = withCandidates([], [...findingCandidates("T1", [`${BUG}\n  quote`]), TRAP]);
++  const all = withCandidates(known, [TRAP, ...findingCandidates("T1", [BUG], "fixed"), ...findingCandidates("T2", [BUG])]);
++  assert.deepEqual(all, [{ kind: "critical", review: "T1", text: BUG, state: "fixed" }, TRAP, { kind: "critical", review: "T2", text: BUG, state: "open" }]);
++});
++
++test("a repair settles the open findings it was handed, never one settled before", () => {
++  const known = [...findingCandidates("T1", [BUG], "refuted"), ...findingCandidates("T2", [BUG]), ...findingCandidates("T2", ["- Nit | b.ts:1 | n"])];
++  assert.deepEqual(settledAs(known, [BUG], "fixed").map((each) => "state" in each && each.state), ["refuted", "fixed", "open"]);
++});
++
++test("the three line forms are read with a bullet, blanks and a carriage return around them", () => {
++  const text = "- CAUSE | src/a.ts | the cache outlives the session \r\n  TRAP|-|the API caps pages at 50\r\n* INSTRUCTION | ./docs\\CLAUDE.md | run `a | b` first | b is gone\r\n";
++  assert.deepEqual(reportedIn(text), [
++    { kind: "cause", path: "src/a.ts", text: "the cache outlives the session" },
++    TRAP,
++    { kind: "instruction", path: "docs/CLAUDE.md", quote: "run `a | b` first", actual: "b is gone" },
++  ]);
++});
++
++test("a line off the form is skipped, a decision is none", () => {
++  const text = "CAUSE | src/a.ts\nTRAP | | no path\nTRAP | - |\nINSTRUCTION | CLAUDE.md | quote alone\nINSTRUCTION | - | q | a\nDECISION | open | chosen\nthe CAUSE | a.ts | in prose\n";
++  assert.deepEqual(reportedIn(text), []);
++});
++
++test("the tests judged old or unstable are kept, a parallel one is not", () => {
++  const judged = ["A | old | fails at base", "B | parallel | another session", "C | unstable | passes alone"];
++  assert.deepEqual(judgedTests(judged), [
++    { kind: "test", path: "-", text: "A | old | fails at base" },
++    { kind: "test", path: "-", text: "C | unstable | passes alone" },
++  ]);
++});
+diff --git a/tests/skills/full-implementor/scripts/lib/build-close.test.ts b/tests/skills/full-implementor/scripts/lib/build-close.test.ts
+index e76d5e26..a02da0e2 100644
+--- a/tests/skills/full-implementor/scripts/lib/build-close.test.ts
++++ b/tests/skills/full-implementor/scripts/lib/build-close.test.ts
+@@ -828,7 +828,7 @@ describe("final review", () => {
+     assert.equal(ctx.state.close.step, "tests");
+   });
+ 
+-  it("its Critical findings are kept for the register beside those of the tasks", () => {
++  it("its Critical findings are kept beside those of the tasks", () => {
+     const { ctx } = reviewing({ [`${WORK}/review/final.md`]: `${REVIEW}\n` });
+     ctx.state.findings = [{ review: "T1", text: "- Critical | x | y | z | w" }];
+     closeEvent(ctx, "final-review.1", "FAIL", "");
+@@ -995,7 +995,7 @@ describe("final review and code review together", () => {
+     });
+   }
+ 
+-  it("a finding the fix coder disputes is noted as not fixed with the proof, and leaves the register", () => {
++  it("a finding the fix coder disputes is noted as not fixed with the proof, and leaves the kept findings", () => {
+     const { ctx } = run([["final-review", "FAIL"], ["code-review", "FOUND", "3 1"]], BOTH);
+     ctx.fs.writeText(`${WORK}/notes/final-fix.md`, "- DISPUTE | `src/a.ts:3` | the loop ends at 5\n");
+     closeEvent(ctx, ctx.out[0].id, "DONE", "");
+@@ -1044,7 +1044,7 @@ describe("final review and code review together", () => {
+     assert.deepEqual(ctx.state.close.notes, ["- code review | returned 5 findings, 0 important; its file holds 0 readable, 0 important"]);
+   });
+ 
+-  it("Minor findings of the task reviews and the final reviewer alone send the fix coder; unfixed they stay out of the register and go to the supplementary phase", () => {
++  it("Minor findings of the task reviews and the final reviewer alone send the fix coder; unfixed they stay out of the kept findings and go to the supplementary phase", () => {
+     const [ofTask, ofFinal] = ["- Minor | src/a.ts:1 | Docs | says 200 | say 256", "- Minor | src/b.ts:2 | Docs | lists 3 codes | add the fourth"];
+     const { ctx, sent } = run([]);
+     ctx.state.minor = [ofTask];
+@@ -1061,11 +1061,41 @@ describe("final review and code review together", () => {
+     assert.deepEqual(ctx.state.close.problems, [{ kind: "Minor", detail: "src/b.ts:2 | Docs | lists 3 codes | add the fourth" }, { kind: "Minor", detail: "src/a.ts:1 | Docs | says 200 | say 256" }]);
+   });
+ 
+-  it("the register keeps the code review's findings but nit beside the Critical ones", () => {
++  it("the kept findings hold those of the code review but nit beside the Critical ones", () => {
+     const { ctx } = run([["final-review", "FAIL"], ["code-review", "FOUND", "3 1"]], BOTH);
+     assert.deepEqual(ctx.state.findings?.map(({ text }) => text), [CRITICAL, IMPORTANT, OLD]);
+   });
+ 
++  const statesOf = (ctx: ReturnType<typeof fakeCtx>) => (ctx.state.candidates ?? []).map((each) => ("state" in each ? [each.kind, each.text, each.state] : [each.kind]));
++  const FINAL_NIT = "- Nit | src/d.ts:1 | a needless line";
++
++  it("each finding of both reviews is a log candidate, open until the repair", () => {
++    const { ctx } = run([["final-review", "FAIL"], ["code-review", "FOUND", "3 1"]], { [FINAL]: `${CRITICAL}\n${FINAL_NIT}\n`, [CODE]: CODE_REPORT });
++    assert.deepEqual(statesOf(ctx), [["critical", CRITICAL, "open"], ["nit", FINAL_NIT, "open"], ["critical", IMPORTANT, "open"], ["pre-existing", OLD, "open"], ["nit", NIT, "open"]]);
++  });
++
++  it("the repair leaves each log candidate it was handed fixed, open or refuted as its coder says, a Minor of a task too", () => {
++    const [left, minor] = ["- Critical | y | Bug | z | w", "- Minor | src/a.ts:1 | Docs | says 200 | say 256"];
++    const { ctx, sent } = run([]);
++    ctx.state.minor = [minor];
++    ctx.state.candidates = [{ kind: "minor", review: "T1", text: minor, state: "open" }];
++    ctx.fs.writeText(FINAL, `${CRITICAL}\n${left}\n`);
++    ctx.fs.writeText(CODE, CODE_REPORT);
++    closeEvent(ctx, sent[0].id, "FAIL", "");
++    closeEvent(ctx, sent[1].id, "FOUND", "3 1");
++    ctx.fs.writeText(`${WORK}/notes/final-fix.md`, "DISPUTE | src/a.ts:3 | the loop ends at 5\nUNFIXED | y | needs a new API\n");
++    closeEvent(ctx, ctx.out[0].id, "DONE", "");
++    assert.deepEqual(statesOf(ctx).map((each) => each[2]), ["fixed", "fixed", "open", "refuted", "open", "open"]);
++  });
++
++  for (const word of ["STOPPED", "BLOCKED"])
++    it(`the repair returning ${word} leaves every log candidate open, its notes disputing one or not`, () => {
++      const { ctx } = run([["final-review", "FAIL"], ["code-review", "FOUND", "3 1"]], BOTH);
++      ctx.fs.writeText(`${WORK}/notes/final-fix.md`, "DISPUTE | src/a.ts:3 | the loop ends at 5\n");
++      closeEvent(ctx, ctx.out[0].id, word, "");
++      assert.deepEqual(statesOf(ctx).map((each) => each[2]), ["open", "open", "open", "open"]);
++    });
++
+   for (const state of ["held", "skipped"] as const) {
+     // Changed on purpose: no finalizer either, the run is interrupted.
+     it(`a ${state} task: no step of the close starts`, () => {
+@@ -1603,6 +1633,11 @@ describe("final tester", () => {
+       assert.deepEqual(ctx.state.close.judged, ["A old | old | fails the same at base"]);
+     });
+ 
++    it("those judged old or unstable are log candidates, a parallel one is not", () => {
++      const { ctx } = repaired(`${JUDGED_A}JUDGED | B new | parallel | another session\n`);
++      assert.deepEqual(ctx.state.candidates, [{ kind: "test", path: "-", text: "A old | old | fails the same at base" }]);
++    });
++
+     it("the judged failures stay listed when the next run returns PASS", () => {
+       const { ctx, fs } = repaired(JUDGED_A);
+       fs.writeText(`${WORK}/review/tests.md`, "");
+@@ -1771,6 +1806,7 @@ describe("final tester", () => {
+       assert.equal(ctx.state.close.tests, "PASS");
+       assert.equal(ctx.state.close.round, 2);
+       assert.deepEqual(ctx.state.close.judged, ["B new | unstable | passes alone"]);
++      assert.deepEqual(ctx.state.candidates, [{ kind: "test", path: "-", text: "B new | unstable | passes alone" }]);
+       assert.equal(ctx.state.close.step, "finalize");
+       assert.deepEqual(sent.map((block) => block.agent), ["viber:finalizer"]);
+       assert.equal(commits, 0);
+@@ -2041,6 +2077,14 @@ describe("a check reported as outdated", () => {
+     });
+   }
+ 
++  for (const step of ["final-fix", "test-fix", "test-judge"] as const)
++    for (const word of ["DONE", "BLOCKED", "STOPPED", "LOST"])
++      it(`a trap in the notes of the coder of ${step} is a log candidate when it returns ${word}`, () => {
++        const ctx = at(step, { [`${WORK}/notes/${step}.md`]: "TRAP | - | the API caps pages\n" });
++        closeEvent(ctx, `${step}.1`, word, "");
++        assert.deepEqual(ctx.state.candidates, [{ kind: "trap", path: "-", text: "the API caps pages" }]);
++      });
++
+   it("reported by the judging coder: the last run is clean", () => {
+     const ctx = at("test-judge", { [`${WORK}/notes/test-judge.md`]: LINE });
+     ctx.state.close.tests = "FAIL";
+@@ -2630,3 +2674,21 @@ describe("an abandoned run whose end was cut off", () => {
+     assert.equal(ctx.fs.readText(PHASES), `### P1 - One\n\n### P2 - Two\n${left(3, "test | x fails | from P1")}`);
+   });
+ });
++
++describe("the root cause of the plan", () => {
++  const causes = (spec: string) => {
++    const git = fakeGit();
++    git.changesText = "M\tlib/x.ts";
++    const ctx = fakeCtx({ fs: fakeFs({ [`${SPEC_DIR}/spec.md`]: spec }), git });
++    closeStep(ctx);
++    return ctx.state.candidates;
++  };
++
++  it("is one log candidate, its lines joined", () => {
++    assert.deepEqual(causes("# P\n\n## Root cause\n\nThe cache outlives\nthe session.\n\n## Assumed\n\n- x\n"), [{ kind: "cause", path: "-", text: "The cache outlives the session." }]);
++  });
++
++  it("is none in a plan without the section", () => {
++    assert.equal(causes("# P\n\n```\n## Root cause\n\nquoted\n```\n"), undefined);
++  });
++});
+diff --git a/tests/skills/full-implementor/scripts/lib/build-run.test.ts b/tests/skills/full-implementor/scripts/lib/build-run.test.ts
+index 5e5506d1..4e970880 100644
+--- a/tests/skills/full-implementor/scripts/lib/build-run.test.ts
++++ b/tests/skills/full-implementor/scripts/lib/build-run.test.ts
+@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
+ import { describe, it } from "node:test";
+ import { closeEvent } from "../../../../../viber/skills/full-implementor/scripts/lib/build-close.ts";
+ import { planArgument, runBuild } from "../../../../../viber/skills/full-implementor/scripts/lib/build-run.ts";
+-import { freshClose, freshTask, type Close } from "../../../../../viber/skills/full-implementor/scripts/lib/build-state.ts";
++import { freshClose, freshTask, readState, type Close } from "../../../../../viber/skills/full-implementor/scripts/lib/build-state.ts";
+ import { fakeCtx, fakeFs, fakeGh, fakeGit, fakeRunner, keepTrail, NAME, OWNED, PHASES, pushCommit, ROOT, SPEC_DIR, WORK } from "../../../../fake-ports.ts";
+ 
+ // Changed on purpose: a run is closed in its phase directory, no longer archived: the refusal of an unfinished archive commit is gone.
+@@ -246,7 +246,7 @@ describe("a report of an outdated check over a resume", () => {
+   });
+ });
+ 
+-describe("the findings kept for the register over a resume", () => {
++describe("the kept findings over a resume", () => {
+   it("stay in the state when start begins its task and the close anew; a state with no such field is read", () => {
+     const { fs } = started(["plan.md", "start", "s1"]);
+     const ports = { fs, git: fakeGit([]), gh: fakeGh(), runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] } };
+@@ -261,6 +261,126 @@ describe("the findings kept for the register over a resume", () => {
+   });
+ });
+ 
++describe("the log candidates over a resume", () => {
++  const BUG = "- Critical | src/a.ts:3 | Bug | c | fix";
++  const ports = (fs: ReturnType<typeof fakeFs>) => ({ fs, git: fakeGit([]), gh: fakeGh(), runner: fakeRunner(fs), tree: { root: () => ROOT, files: () => [] } });
++  const candidates = (fs: ReturnType<typeof fakeFs>) => JSON.parse(fs.readText(STATE) ?? "").candidates;
++
++  it("are the same after an interruption and a start, and after the same lines and findings are read again", () => {
++    const { fs } = started(["plan.md", "start", "s1"]);
++    const call = (...args: string[]) => assert.equal(runBuild(["plan.md", ...args], ROOT, ports(fs)).exit, 0);
++    const reviewed = (seq: number): void => {
++      const state = JSON.parse(fs.readText(STATE) ?? "");
++      fs.writeText(STATE, JSON.stringify({ ...state, tasks: { "1": { ...state.tasks["1"], state: "review", seq, open: `T1.review.${seq}`, report: `review/T1-${seq}.md` } } }));
++      fs.writeText(`${WORK}/review/T1-${seq}.md`, `${BUG}\n`);
++      call(`T1.review.${seq}`, "FAIL");
++    };
++    fs.writeText(`${WORK}/notes/T1.md`, "TRAP | - | the API caps pages\n");
++    call("T1.coder.1", "LOST");
++    reviewed(3);
++    const kept = [{ kind: "trap", path: "-", text: "the API caps pages" }, { kind: "critical", review: "T1", text: BUG, state: "open" }];
++    assert.deepEqual(candidates(fs), kept);
++    call("stop", "");
++    call("T1.coder.4", "STOPPED");
++    call("start", "s2");
++    assert.deepEqual(candidates(fs), kept);
++    reviewed(6);
++    assert.deepEqual(candidates(fs), kept);
++  });
++
++  /** A run whose coder disputed BUG in `round`, the next review repeating it, resumed by a `start`. */
++  function rejected(round: number) {
++    const { fs } = started(["plan.md", "start", "s1"]);
++    const call = (...args: string[]) => assert.equal(runBuild(["plan.md", ...args], ROOT, ports(fs)).exit, 0);
++    const review = (seq: number, report: string, word: string, run: object = {}): void => {
++      const state = JSON.parse(fs.readText(STATE) ?? "");
++      fs.writeText(STATE, JSON.stringify({ ...state, tasks: { "1": { ...state.tasks["1"], ...run, state: "review", seq, open: `T1.review.${seq}`, report: `review/T1-${seq}.md` } } }));
++      fs.writeText(`${WORK}/review/T1-${seq}.md`, report);
++      call(`T1.review.${seq}`, word);
++    };
++    review(3, `${BUG}\n`, "FAIL");
++    fs.writeText(`${WORK}/notes/T1.md`, "DISPUTE | src/a.ts:3 | c is awaited\n");
++    review(5, `${BUG}\n`, "FAIL", { round });
++    call("start", "s2");
++    return { fs, review };
++  }
++
++  for (const [left, round] of [["at work", 1], ["held", 2]] as const)
++    it(`a dispute a review rejected refutes nothing after the start of a task left ${left}`, () => {
++      const { fs, review } = rejected(round);
++      review(9, "", "PASS");
++      assert.deepEqual(candidates(fs), [{ kind: "critical", review: "T1", text: BUG, state: "fixed" }]);
++    });
++
++  it("a dispute after a start that found no notes of the task, as on another machine, refutes the finding", () => {
++    const { fs, review } = rejected(1);
++    fs.remove(`${WORK}/notes`);
++    assert.equal(runBuild(["plan.md", "start", "s3"], ROOT, ports(fs)).exit, 0);
++    fs.writeText(`${WORK}/notes/T1.md`, "DISPUTE | src/a.ts:3 | c is awaited\n");
++    review(9, "", "PASS");
++    assert.deepEqual(candidates(fs), [{ kind: "critical", review: "T1", text: BUG, state: "refuted" }]);
++  });
++
++  it("a state saved before them gives the findings its notes hold, their further lines too, in the state the notes tell", () => {
++    const close = {
++      ...freshClose(7),
++      step: "finalize",
++      tests: "PASS",
++      notes: [
++        "- final review | Nit | b.ts:4 | n\n  quoted",
++        "- code review | not fixed, nit:",
++        "  - nit | c.ts:2 | a name",
++        "    quoted",
++        "- final review | fixed, not reviewed again:",
++        "  - Minor | c.ts:1 | Docs | says 200 | say 256",
++        "    quoted",
++        "- final review | not fixed, left by the coder:",
++        "  - Minor | d.ts:1 | Docs | says 1 | say 2",
++        "- final review | not fixed, disputed by the coder:",
++        "  - Critical | e.ts:1 | Bug | x | y",
++        "- dispute | e.ts:1 | x holds",
++      ],
++    };
++    const held = ["- Nit | a.ts:4 | m\n  quoted", "- held | review", "- Critical | f.ts:1 | Bug | x | y", "- Minor | f.ts:2 | Docs | x | y", "  quoted"];
++    const state = readState(JSON.stringify({ base: "base000", tasks: { "1": { ...freshTask([], 2), state: "held", why: "review", notes: held } }, close }));
++    assert.deepEqual(state?.candidates, [
++      { kind: "nit", review: "T1", text: "- Nit | a.ts:4 | m\n  quoted", state: "open" },
++      { kind: "minor", review: "T1", text: "- Minor | f.ts:2 | Docs | x | y\n  quoted", state: "open" },
++      { kind: "nit", review: "final", text: "- Nit | b.ts:4 | n\n  quoted", state: "open" },
++      { kind: "nit", review: "final", text: "- nit | c.ts:2 | a name\n  quoted", state: "open" },
++      { kind: "minor", review: "final", text: "- Minor | c.ts:1 | Docs | says 200 | say 256\n  quoted", state: "fixed" },
++      { kind: "minor", review: "final", text: "- Minor | d.ts:1 | Docs | says 1 | say 2", state: "open" },
++      { kind: "critical", review: "final", text: "- Critical | e.ts:1 | Bug | x | y", state: "refuted" },
++    ]);
++  });
++
++  it("a state saved before them gives the findings and the judged tests it holds", () => {
++    const MINOR = "- Minor | src/b.ts:1 | Docs | says 200 | say 256";
++    const OLD = "- pre_existing | src/b.ts:7 | old leak";
++    const [fixed, left] = ["- Critical | x | Bug | z | w", "- important | src/a.ts:9 | loop"];
++    const state = {
++      base: "base000",
++      before: [],
++      tasks: { "1": { ...freshTask([], 2), state: "done", sha: "abc1234", notes: ["- Nit | src/a.ts:4 | m"] } },
++      findings: [{ review: "T1", text: BUG }, { review: "final", text: fixed }, { review: "final", text: left }, { review: "final", text: OLD }],
++      minor: [MINOR],
++      close: { ...freshClose(7), step: "finalize", tests: "PASS", judged: ["A | old | at base", "B | parallel | other"], problems: [{ kind: "important", detail: "src/a.ts:9 | loop" }], notes: ["- code review | not fixed, nit:", "  - nit | src/c.ts:1 | a name"] },
++    };
++    const { fs, result } = started(["plan.md", "start", "s1"], { [STATE]: JSON.stringify(state) });
++    assert.equal(result.exit, 0);
++    assert.deepEqual(candidates(fs), [
++      { kind: "critical", review: "T1", text: BUG, state: "fixed" },
++      { kind: "critical", review: "final", text: fixed, state: "fixed" },
++      { kind: "critical", review: "final", text: left, state: "open" },
++      { kind: "pre-existing", review: "final", text: OLD, state: "open" },
++      { kind: "minor", review: "tasks", text: MINOR, state: "open" },
++      { kind: "nit", review: "T1", text: "- Nit | src/a.ts:4 | m", state: "open" },
++      { kind: "nit", review: "final", text: "- nit | src/c.ts:1 | a name", state: "open" },
++      { kind: "test", path: "-", text: "A | old | at base" },
++    ]);
++  });
++});
++
+ describe("the final review step over calls and resumes", () => {
+   const FIX = `${WORK}/fix/final-review.md`;
+ 
+diff --git a/tests/skills/full-implementor/scripts/lib/build-tasks.test.ts b/tests/skills/full-implementor/scripts/lib/build-tasks.test.ts
+index b8fb3adb..91d55edf 100644
+--- a/tests/skills/full-implementor/scripts/lib/build-tasks.test.ts
++++ b/tests/skills/full-implementor/scripts/lib/build-tasks.test.ts
+@@ -217,7 +217,7 @@ describe("a task review with Critical findings", () => {
+ describe("a task review with Minor findings", () => {
+   const MINOR = "- Minor | src/a.ts:1 | Docs | says 200 | say 256";
+ 
+-  it("alone they fail no task: it is done, they are kept for the final fix, not for the register", () => {
++  it("alone they fail no task: it is done, they are kept for the final fix, not among the Critical ones", () => {
+     const ctx = inReview();
+     ctx.fs.writeText(`${ctx.work}/review/T1-2.md`, `${MINOR}\n`);
+     taskEvent(ctx, 1, "T1.review.2", "PASS", "");
+@@ -244,6 +244,80 @@ describe("a task review with Minor findings", () => {
+   });
+ });
+ 
++describe("the log candidates of a task", () => {
++  const BUG = "- Critical | src/a.ts:3 | Bug | c | fix";
++  const MINOR = "- Minor | src/a.ts:1 | Docs | says 200 | say 256";
++  const NIT = "- Nit | src/a.ts:4 | m";
++  const states = (ctx: Ctx) => (ctx.state.candidates ?? []).map((each) => ("state" in each ? [each.kind, each.review, each.text, each.state] : [each.kind]));
++  const review = (ctx: Ctx, seq: number, report: string, word: string): void => {
++    ctx.fs.writeText(`${ctx.work}/review/T1-${seq}.md`, report);
++    taskEvent(ctx, 1, `T1.review.${seq}`, word, "");
++  };
++  const notes = (ctx: Ctx, text: string): void => void ctx.fs.writeText(`${ctx.work}/notes/T1.md`, text);
++
++  it("each finding of its review is one, the Minor and the Nit too", () => {
++    const ctx = inReview();
++    review(ctx, 2, `${BUG}\n${MINOR}\n${NIT}\n`, "FAIL");
++    assert.deepEqual(states(ctx), [["critical", "T1", BUG, "open"], ["minor", "T1", MINOR, "open"], ["nit", "T1", NIT, "open"]]);
++  });
++
++  it("what the next review does not repeat is fixed, a Minor too; a repeated finding and a Nit no coder got stay open", () => {
++    const ctx = inReview();
++    const other = "- Critical | src/a.ts:9 | Bug | d | fix";
++    review(ctx, 2, `${BUG}\n${other}\n${MINOR}\n${NIT}\n`, "FAIL");
++    taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
++    review(ctx, 4, `${other}\n`, "FAIL");
++    assert.deepEqual(states(ctx).map((each) => each[3]), ["fixed", "open", "fixed", "open"]);
++  });
++
++  it("a disputed finding the next review drops is refuted, one a review repeats stays open and is fixed once the coder gives in", () => {
++    const ctx = inReview();
++    const other = "- Critical | src/a.ts:9 | Bug | d | fix";
++    review(ctx, 2, `${BUG}\n${other}\n`, "FAIL");
++    notes(ctx, "- DISPUTE | `src/a.ts:3` | c is awaited\nDISPUTE | src/a.ts:9 | d is checked\n");
++    taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
++    review(ctx, 4, `${other}\n`, "FAIL");
++    assert.deepEqual(states(ctx).map((each) => each[3]), ["refuted", "open"]);
++    taskEvent(ctx, 1, "T1.coder.5", "DONE", "");
++    review(ctx, 6, "", "PASS");
++    assert.deepEqual(states(ctx).map((each) => each[3]), ["refuted", "fixed"]);
++  });
++
++  it("a disputed finding no later review saw stays open", () => {
++    const ctx = inReview();
++    review(ctx, 2, `${BUG}\n`, "FAIL");
++    notes(ctx, "DISPUTE | src/a.ts:3 | c is awaited\n");
++    taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
++    taskEvent(ctx, 1, "T1.review.4", "STOPPED", "");
++    assert.equal(runOf(ctx, 1).why, "unreviewed");
++    assert.deepEqual(states(ctx), [["critical", "T1", BUG, "open"]]);
++  });
++
++  it("a Minor left to the final fix stays open over the review after a refused commit", () => {
++    const ctx = inReview();
++    const commit = ctx.git.commit;
++    ctx.git.commit = () => ({ kind: "refused", output: "lint" });
++    review(ctx, 2, `${MINOR}\n`, "PASS");
++    ctx.git.commit = commit;
++    taskEvent(ctx, 1, "T1.coder.3", "DONE", "");
++    review(ctx, 4, "", "PASS");
++    assert.equal(runOf(ctx, 1).state, "done");
++    assert.deepEqual(states(ctx), [["minor", "T1", MINOR, "open"]]);
++  });
++
++  for (const word of ["DONE", "BLOCKED", "STOPPED", "LOST"])
++    it(`the lines in the notes of its coder are some when it returns ${word}, a decision is none`, () => {
++      const ctx = started();
++      notes(ctx, "CAUSE | /r/src/a.ts | stale key\nTRAP | - | the API caps pages\nINSTRUCTION | CLAUDE.md | use a | a is gone\nDECISION | open | chosen\n");
++      taskEvent(ctx, 1, "T1.coder.1", word, "");
++      assert.deepEqual(ctx.state.candidates, [
++        { kind: "cause", path: "src/a.ts", text: "stale key" },
++        { kind: "trap", path: "-", text: "the API caps pages" },
++        { kind: "instruction", path: "CLAUDE.md", quote: "use a", actual: "a is gone" },
++      ]);
++    });
++});
++
+ describe("a lost agent of a task", () => {
+   it("a lost coder is sent again and its task still gets two failed attempts", () => {
+     const ctx = started();
+diff --git a/viber/agents/final-reviewer.md b/viber/agents/final-reviewer.md
+index a162957f..5be8d282 100644
+--- a/viber/agents/final-reviewer.md
++++ b/viber/agents/final-reviewer.md
+@@ -29,7 +29,7 @@ A finding goes to `report:` when proven. After a summary replaced your context:
+ - A fact of an `Assumed` section or line the code proves false: it binds nothing.
+ - A plain bug, a wrong result inside the changed code. An `R` not delivered or a consumer left broken stays yours.
+ - Style, naming, architecture opinion.
+-- A root `PROJECT.*.md` the build left untrue or stale: only the user changes it.
++- A root `PROJECT.*.md`, a `CLAUDE.md` or a file under `.claude/rules/` the build left untrue or stale: no coder corrects them.
+ 
+ ## Proof
+ 
+diff --git a/viber/agents/task-coder.md b/viber/agents/task-coder.md
+index b6fcd043..1ace61c6 100644
+--- a/viber/agents/task-coder.md
++++ b/viber/agents/task-coder.md
+@@ -23,8 +23,8 @@ After a summary replaced your context: read the files the prompt names and `git
+ 
+ ## Limits
+ 
+-- Change only the paths of `Files`: `+` marks one to create, `-` one to delete, `~` one you only add your own entries to. A file outside `Files` only where a `DoD` clause cannot be met or `Verify` cannot pass without it, also when it is a file of another task that `busy:` does not name: the smallest edit, reported in `FILES:`. A comment, a developer note or a document your change made untrue, in `Files` or not: correct that text alone, reported in `FILES:`.
+-- Never change a root `PROJECT.*.md`, the user's own document, also when it is untrue or a clause or finding asks for it: that part stays undone, with a `DECISION` line.
++- Change only the paths of `Files`: `+` marks one to create, `-` one to delete, `~` one you only add your own entries to. A file outside `Files` only where a `DoD` clause cannot be met or `Verify` cannot pass without it, also when it is a file of another task that `busy:` does not name: the smallest edit, reported in `FILES:`. A comment, a developer note or a document your change made untrue, in `Files` or not: correct that text alone, reported in `FILES:`, never an instruction file of the next rule.
++- Never change a root `PROJECT.*.md`, the user's own document, nor, bar one the `Files` of `task:` name or the rule file of a check you are ordered to change, a file under `.claude/rules/` or a `CLAUDE.md`, also when it is untrue or a clause or finding asks for it: that part stays undone, with a `DECISION` line. What your change contradicts in one gets its `INSTRUCTION` line (Report).
+ - `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `rm`): one it does not name may stay out of the commit.
+ - Nothing under `Must not change` breaks; every `Contracts` shape is honoured exactly; every choice under `Decisions` is followed.
+ - Never build what `Out of scope` lists, nor a feature, test, doc or refactor the task does not name. Mention one in `notes:`.
+@@ -35,7 +35,7 @@ After a summary replaced your context: read the files the prompt names and `git
+ 
+ ## Settle
+ 
+-Append to `notes:` what the next reader cannot see in the diff: a decision the task left open and how you settled it, a trap of the code. Beside these only the lines these rules and `prompts:` name.
++Append to `notes:` what the next reader cannot see in the diff: a decision the task left open and how you settled it, a trap of the code. Beside these only the lines these rules, Report and `prompts:` name.
+ 
+ A choice is yours, no user decides during a build: where the task leaves one open, or a `DoD` clause contradicts the code or another clause, take the reading closest to the `R` lines the task covers, append to `notes:` one line `DECISION | <what was open> | <what you chose>`, then build it. Conflicts, ambiguities, plan defects - decide them. The plan is the binding authority and your judgment settles what neither answers.
+ 
+@@ -47,6 +47,14 @@ A file `busy:` names is being changed right now: never edit it. When you need it
+ 
+ Blocked otherwise means the job cannot be finished at all: the tests cannot run here after a second unread run, the integration tests of `Verify` cannot start, a read-only git `DoD` clause is false. Never settle one of these with a `DECISION` line. Write the reason to `blocked:`, with what you tried, and return `STATUS: BLOCKED`.
+ 
++## Report
++
++Append to `notes:` one line for each of these you met, before you return, whatever your `STATUS`. None met: no line. Each is one sentence in English on what is or was wrong, no advice, no code. `<path>`: repo-relative, no line number; `-` when no one file holds it.
++
++- `CAUSE | <path or -> | <cause>`: the cause, not the symptom, of a bug in the behaviour of the project you fixed, its file as `<path>`. Never a mistake of your own work on this task.
++- `TRAP | <path or -> | <trap>`: a fact from outside the code that cost you a wrong turn and that neither the code nor a comment shows: of a tool, a library, a service, the environment.
++- `INSTRUCTION | <path> | <quote> | <actual state>`: a sentence of a rule, a `CLAUDE.md` or a `PROJECT.*.md` that your change made untrue, or that the change contradicts as ordered: `<quote>` word for word from one line of that file, `<actual state>` what holds now, with no `|`. None for a file you corrected.
++
+ ## Return
+ 
+ This, nothing else:
+diff --git a/viber/agents/task-reviewer.md b/viber/agents/task-reviewer.md
+index 86f15fe7..0904ea53 100644
+--- a/viber/agents/task-reviewer.md
++++ b/viber/agents/task-reviewer.md
+@@ -17,7 +17,7 @@ A finding goes to `report:` when proven. After a summary replaced your context:
+ 
+ ## Proof
+ 
+-A finding is only what a command you ran showed, or what code of the diff you read shows, quoted. A conclusion you reached by guessing what the code does elsewhere is no finding: read that code or run the command, or drop it. Style, naming and another design that is no more correct are never findings. A fact under `## Assumed` binds nothing: departing from one the code proves false is no finding. Nor is a root `PROJECT.*.md` left untrue: only the user changes it.
++A finding is only what a command you ran showed, or what code of the diff you read shows, quoted. A conclusion you reached by guessing what the code does elsewhere is no finding: read that code or run the command, or drop it. Style, naming and another design that is no more correct are never findings. A fact under `## Assumed` binds nothing: departing from one the code proves false is no finding. Nor is a root `PROJECT.*.md` left untrue, nor a `CLAUDE.md` or a file under `.claude/rules/` the task's `Files` do not name: no coder corrects them.
+ 
+ - `Critical`: must change before the commit. A `Verify` that fails, a `DoD` clause the code does not make true, a missing or bad test, a spec item contradicted, a contract broken, a UI or mockup finding, a bug giving a wrong result, a leftover that changes behaviour.
+ - `Minor`: a real flaw with no effect on behaviour, worth a fix. A comment, a developer note or a document the diff left untrue, also where an `R` orders it corrected with the change; a leftover: dead code, a dead reference. It never fails the task. `Critical` instead: a description clients of a public API or tool read, and one a `DoD` clause names.
+diff --git a/viber/scripts/lib/log-candidates.ts b/viber/scripts/lib/log-candidates.ts
+new file mode 100644
+index 00000000..d21a165b
+--- /dev/null
++++ b/viber/scripts/lib/log-candidates.ts
+@@ -0,0 +1,69 @@
++/*
++ * log-candidates.ts - what a build may write to its log: the findings of its
++ * reviews with their state, the tests judged old or unstable, and the causes,
++ * traps and contradicted instructions its coders report. Pure: text in,
++ * candidates out; each flow keeps them in its state.
++ */
++
++export type FindingState = "open" | "fixed" | "refuted";
++
++interface FindingCandidate {
++  /** `critical`: rated `Critical` or `important`. */
++  kind: "critical" | "minor" | "pre-existing" | "nit";
++  /** The review it is of, whatever its round. */
++  review: string;
++  /** The finding as reported, the lines indented under it included. */
++  text: string;
++  /** `refuted`: its coder disputed it and no review repeated it. */
++  state: FindingState;
++}
++
++/** `path`: the file concerned, `-` for none. */
++export type Candidate = FindingCandidate | { kind: "test" | "cause" | "trap"; path: string; text: string } | { kind: "instruction"; path: string; quote: string; actual: string };
++
++const KINDS = new Map<string, FindingCandidate["kind"]>([["Critical", "critical"], ["important", "critical"], ["Minor", "minor"], ["pre_existing", "pre-existing"], ["Nit", "nit"], ["nit", "nit"]]);
++
++const firstLine = (text: string): string => text.split("\n")[0];
++
++export const isFinding = (candidate: Candidate): candidate is FindingCandidate => "state" in candidate;
++
++/** What tells a candidate from another: of a finding its review and first line, as a later round may quote the code anew. */
++const keyOf = (candidate: Candidate): string => JSON.stringify(isFinding(candidate) ? [candidate.review, firstLine(candidate.text)] : candidate);
++
++/** `known` with `more` added, each once: a finding reported again takes the place of the earlier one, its state included. */
++export const withCandidates = (known: Candidate[], more: Candidate[]): Candidate[] => [...new Map([...known, ...more].map((each) => [keyOf(each), each])).values()];
++
++/** The findings `- <severity> | ...` of one review as candidates; a text of no known severity is none. */
++export const findingCandidates = (review: string, texts: string[], state: FindingState = "open"): Candidate[] =>
++  texts.flatMap((text) => {
++    const kind = KINDS.get(/^- (\w+)/.exec(text)?.[1] ?? "");
++    return kind === undefined ? [] : [{ kind, review, text, state }];
++  });
++
++/** `known` with the open findings of `texts`, of whatever review, in this state: a repair is handed those of several reviews. */
++export function settledAs(known: Candidate[], texts: string[], state: FindingState): Candidate[] {
++  const settled = new Set(texts.map(firstLine));
++  return known.map((each) => (isFinding(each) && each.state === "open" && settled.has(firstLine(each.text)) ? { ...each, state } : each));
++}
++
++/** A path as a coder wrote it, without backticks, with `/`. */
++const pathIn = (raw: string): string => raw.replaceAll("`", "").trim().replaceAll("\\", "/").replace(/^\.\//, "");
++
++/** The lines `CAUSE | <path or -> | <cause>`, `TRAP | <path or -> | <trap>` and `INSTRUCTION | <path> | <quote> | <actual state>` of a coder's text; a `|` inside an instruction's quote belongs to it. */
++export const reportedIn = (text: string): Candidate[] =>
++  text.split(/\r\n?|\n/).flatMap((line): Candidate[] => {
++    const [, label, rest] = /^\s*(?:[-*]\s*)?(CAUSE|TRAP|INSTRUCTION)\s*\|(.*)$/.exec(line) ?? [];
++    if (label === undefined) return [];
++    const [first, ...fields] = rest.split("|");
++    const path = pathIn(first);
++    if (label !== "INSTRUCTION") {
++      const said = fields.join("|").trim();
++      return path === "" || said === "" ? [] : [{ kind: label === "CAUSE" ? "cause" : "trap", path, text: said }];
++    }
++    const actual = (fields.pop() ?? "").trim();
++    const quote = fields.join("|").trim();
++    return path === "" || path === "-" || quote === "" || actual === "" ? [] : [{ kind: "instruction", path, quote, actual }];
++  });
++
++/** The entries `<test> | <kind> | <reason>` of the tests judged old or unstable; a parallel one failed by another session's work, which says nothing of the test. */
++export const judgedTests = (judged: string[]): Candidate[] => judged.filter((entry) => /^.*? \| (?:old|unstable) \| /.test(entry)).map((entry) => ({ kind: "test", path: "-", text: entry }));
+diff --git a/viber/skills/full-implementor/CLAUDE.md b/viber/skills/full-implementor/CLAUDE.md
+index 0da3f38f..940d146d 100644
+--- a/viber/skills/full-implementor/CLAUDE.md
++++ b/viber/skills/full-implementor/CLAUDE.md
+@@ -18,6 +18,7 @@
+ - `<test>:` opening the fourth field of a failure (`testOf`, `isJudged`): `final-tester`, `task-coder`.
+ - `WAIT |` (`waitsFor`), `busy:`: `task-coder`.
+ - `JUDGED |` (`judgedIn`): `task-coder`, `simple-coder`. `DECISION |` (`decisionsOf`): `task-coder`, `memory-writer`.
++- `CAUSE |`, `TRAP |`, `INSTRUCTION |` (`reportedIn`, `scripts/lib/log-candidates.ts`): `task-coder`.
+ - `run:`, `expect:`, `- Not started |`: `final-tester`.
+ - `## Summary`: `finalizer`. The next interview reads problems from the supplementary phase (`close.problems`), not from outcome notes: a new way to leave a problem is recorded there too.
+ - Id prefixes of the close dispatches: `STOPPABLE` (`scripts/lib/step-subjects.ts`), `KEPT` (`scripts/lib/stop.ts`).
+diff --git a/viber/skills/full-implementor/scripts/build.ts b/viber/skills/full-implementor/scripts/build.ts
+index 9f2462cc..7dcc908d 100644
+--- a/viber/skills/full-implementor/scripts/build.ts
++++ b/viber/skills/full-implementor/scripts/build.ts
+@@ -156,8 +156,9 @@
+  *                      optional `untaken` and `half` of a task (see `interrupted` below), the
+  *                      optional `interrupted` (see `interrupted` below), the
+  *                      optional `issued` (see `recovered` below), the
+- *                      optional `outdated` (see `outdated` below) and the
+- *                      optional `findings` (see `kept findings` below).
++ *                      optional `outdated` (see `outdated` below), the
++ *                      optional `findings` (see `kept findings` below) and the
++ *                      optional `candidates` (see `candidates` below).
+  *            <work>/tasks/T<n>.md  : the cut of a task: its block without
+  *                      `Model:`, `Blocked-by:` and `Consumes:`, each DoD clause as
+  *                      `- DoD.<k>:`, the `R` items its `Covers`
+@@ -575,6 +576,25 @@
+  *                       final step, read with `?? []`), one a later round of the same
+  *                       review repeats once; a resumed `start` leaves them in
+  *                       place.
++ *              candidates : what the log of the build may take, in the optional
++ *                       `candidates` of state.json, each once, left in place by
++ *                       a resumed `start` (log-candidates.ts). Every readable
++ *                       finding of a task review, the final review and the code
++ *                       review, Nit and `pre_existing` ones too, with its state:
++ *                       `open`; `fixed` once the next review of its task does
++ *                       not repeat it, `refuted` when the coder noted a
++ *                       `DISPUTE` of it since; one handed to the final fix
++ *                       coder as its notes say on `DONE`, else `open`. A Nit
++ *                       stays `open`, as does a Minor until the final fix when
++ *                       it was left to it. The `JUDGED` tests kept as below,
++ *                       bar the parallel ones. The `Root cause` section of the
++ *                       plan. The lines of a coder's `notes:` file (a task's,
++ *                       `final-fix`, `test-fix`, `test-judge`), read on its
++ *                       every return, whatever the word, one off the form
++ *                       skipped: `CAUSE | <path or -> | <cause>`, `TRAP |
++ *                       <path or -> | <trap>`, `INSTRUCTION | <path> | <quote>
++ *                       | <actual state>`. A state without the field gives the
++ *                       findings and judged tests it holds.
+  *              proof  : on a coder's `DONE` the script decides whether the task
+  *                       is reviewed; `TDD: none (no-runtime)` never is and gets
+  *                       no line. A task its tests prove is committed with no
+diff --git a/viber/skills/full-implementor/scripts/lib/build-close.ts b/viber/skills/full-implementor/scripts/lib/build-close.ts
+index 12300a17..c3b63db3 100644
+--- a/viber/skills/full-implementor/scripts/lib/build-close.ts
++++ b/viber/skills/full-implementor/scripts/lib/build-close.ts
+@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
+ import type { Block } from "../../../../scripts/lib/build-call.ts";
+ import { isCheckPath, judgeChecks } from "../../../../scripts/lib/check-judgement.ts";
+ import { checkFile, CHECKS_DIR, isOutdated, keptCheckFile, keptSentences, outdatedSentences, restoreSentences, RUNNER, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
++import { findingCandidates, judgedTests, settledAs } from "../../../../scripts/lib/log-candidates.ts";
+ import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
+ import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, QA } from "../../../../scripts/lib/step-subjects.ts";
+ import { interruptedLines } from "../../../../scripts/lib/run-interruption.ts";
+@@ -28,7 +29,8 @@ import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
+ import { inTemp, isProjectDoc } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+ import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
+ import { findingProblems, findingTexts, REVIEW_FORMAT, REVIEW_KINDS, reviewFindings, reviewNotes } from "../../../simple-implementor/scripts/lib/simple-review.ts";
+-import { buildOwn, commitRun, decisionsOf, endLeftLines, freshTask, inRepo, judgedOf, keepFindings, keepOutdated, leftOf, markBuilt, mockupRel, named, nextPhase, ownCommit, phaseCount, phaseLeftLine, phasesRel, rel, renderOutcome, runLabel, runLeftOf, runOf, settlesChecks, statusOf, timeLines, under, unmarkBuilt, UNFINISHED_LINE, type ChecksStep, type CloseCommit, type Ctx, type OwnTree, type Step } from "./build-state.ts";
++import { specSections } from "../../../full-planner/scripts/lib/plan-parse.ts";
++import { buildOwn, commitRun, decisionsOf, endLeftLines, freshTask, inRepo, judgedOf, keepCandidates, keepFindings, keepOutdated, keepReported, leftOf, markBuilt, mockupRel, named, nextPhase, ownCommit, phaseCount, phaseLeftLine, phasesRel, rel, renderOutcome, runLabel, runLeftOf, runOf, settlesChecks, statusOf, timeLines, under, unmarkBuilt, UNFINISHED_LINE, type ChecksStep, type CloseCommit, type Ctx, type OwnTree, type Step } from "./build-state.ts";
+ 
+ // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
+ const MAX_REPAIRS = 2;
+@@ -608,6 +610,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+         for (const [review, findings] of [["final", all.filter((each) => !isCodeReview(each))], ["code", all.filter(isCodeReview)]] as const)
+           if (findings.length > 0) note(ctx, `- ${review} review | ${result}:`, ...findings.flatMap((finding) => under(finding)));
+       note(ctx, ...notes);
++      if (word === "DONE" && ctx.state.candidates !== undefined) ctx.state.candidates = settledAs(settledAs(ctx.state.candidates, fixed, "fixed"), disputed, "refuted");
+       if (disputed.length > 0) ctx.state.findings = (ctx.state.findings ?? []).filter((each) => each.review !== "final" || !disputed.includes(each.text));
+       close.found = [];
+       delete ctx.state.minor;
+@@ -714,6 +717,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+       note(ctx, ...decisionsOf(ctx, "notes/test-fix.md", close.notes));
+       const judged = judgedOf(ctx, "notes/test-fix.md");
+       if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
++      keepCandidates(ctx, judgedTests(judged));
+       commitFiles(ctx, "tests", "fix(viber): post-test repair", readFiles(ctx, files), ["review/tests.md", `fix/tests-${close.round}.md`, "notes/test-fix.md", "blocked/test-fix.md"], () => true, [...fresh(ctx, "test-fix"), ...halfOf(ctx, "test-fix")]);
+       dropHalf(ctx, "test-fix");
+       enter(ctx, "tests");
+@@ -754,6 +758,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
+       note(ctx, ...decisionsOf(ctx, "notes/test-judge.md", close.notes));
+       const judged = judgedOf(ctx, "notes/test-judge.md");
+       if (judged.length > 0) close.judged = [...new Set([...(close.judged ?? []), ...judged])];
++      keepCandidates(ctx, judgedTests(judged));
+       // The last report still stands: what no judgement and no report of an outdated check covers is left.
+       const left = failing.filter((finding) => !isSettled(ctx, finding));
+       if (left.length === 0) close.tests = "PASS";
+@@ -1008,6 +1013,8 @@ const causeOf = (why: string): string => ({ review: "its review still fails afte
+ export function closeStep(ctx: Ctx): void {
+   const close = ctx.state.close;
+   if (ctx.state.interrupted !== undefined || close.open.length > 0 || close.step === "end") return;
++  // Also past the tasks: a run resumed from an older state has none yet.
++  keepRootCause(ctx);
+   // Only a resumed run gets here past the tasks: its agents are sent anew.
+   delete close.justLost;
+   if (close.resume?.step === close.step) return goOn(ctx, close.resume);
+@@ -1023,6 +1030,12 @@ export function closeStep(ctx: Ctx): void {
+   enter(ctx, "final-review");
+ }
+ 
++/** Keeps the `Root cause` section of the plan, or of an older plan's spec, as a candidate for the log. */
++function keepRootCause(ctx: Ctx): void {
++  const cause = (specSections(ctx.fs.readText(ctx.spec) ?? "").get("Root cause") ?? []).map((line) => line.trim()).filter((line) => line !== "").join(" ");
++  if (cause !== "") keepCandidates(ctx, [{ kind: "cause", path: "-", text: cause }]);
++}
++
+ /** Commits the files the tasks left; false when git refused, which is noted. */
+ function commitLeft(ctx: Ctx, left: string[]): boolean {
+   if (left.length === 0 || commitRun(ctx, "chore(viber): files the tasks left", left, () => false).kind !== "refused") return true;
+@@ -1039,6 +1052,7 @@ function returned(ctx: Ctx, id: string, value: string): string | null {
+   // Every coder of the close, whatever its word: its changes to checks are gone before a commit or the next run of the tests.
+   const files = restoreCoderChecks(ctx, close.notes, value);
+   keepOutdated(ctx, `notes/${close.step}.md`);
++  keepReported(ctx, `notes/${close.step}.md`);
+   return files;
+ }
+ 
+@@ -1179,6 +1193,7 @@ function finalReviewEvent(ctx: Ctx, word: string): void {
+   note(ctx, ...found.nit.map((line) => line.replace(/^- /, "- final review | ")), ...found.malformed.map((line) => `- final review | malformed | ${line.replace(/^- /, "")}`));
+   ctx.state.close.found.unshift(...found.critical, ...found.minor);
+   keepFindings(ctx, "final", found.critical);
++  keepCandidates(ctx, findingCandidates("final", [...found.critical, ...found.minor, ...found.nit]));
+ }
+ 
+ /** The return of the code review, `FOUND` with `<findings> <important>`, with nothing when it gave no numbers, or `STOPPED`: its `important` findings go to the fix, they and the `pre_existing` ones are kept in the state, each `pre_existing` and `nit` to the outcome as not fixed. The file decides, the word only helps. */
+@@ -1194,6 +1209,7 @@ function codeReviewEvent(ctx: Ctx, word: string, value: string): void {
+   note(ctx, ...reviewNotes(report, numbers));
+   ctx.state.close.found.push(...findingTexts(found, "important"));
+   keepFindings(ctx, "final", findingTexts(found, "important", "pre_existing"));
++  keepCandidates(ctx, findingCandidates("final", findingTexts(found, "important", "pre_existing", "nit")));
+ }
+ 
+ /** The return of the QA writer. */
+diff --git a/viber/skills/full-implementor/scripts/lib/build-run.ts b/viber/skills/full-implementor/scripts/lib/build-run.ts
+index 884c786e..b9c2f777 100644
+--- a/viber/skills/full-implementor/scripts/lib/build-run.ts
++++ b/viber/skills/full-implementor/scripts/lib/build-run.ts
+@@ -19,7 +19,7 @@ import { beginRecord, readRecord } from "./build-record.ts";
+ import { cutTask, readSpec } from "./build-cut.ts";
+ import { listOf } from "./build-list.ts";
+ import { commitRun, freshClose, freshTask, goneCommits, inRepo, leftOf, mockupRel, phasesRel, readState, recoverState, rel, runKey, runOf, runLabel, save, under, type Ctx, type State } from "./build-state.ts";
+-import { assumeSent, claimAbandoned, dispatchReady, finishCommits, halfDone, taskEvent, tasksInFlight } from "./build-tasks.ts";
++import { assumeSent, claimAbandoned, dispatchReady, disputesOf, finishCommits, halfDone, taskEvent, tasksInFlight } from "./build-tasks.ts";
+ import type { Fs, Gh, Git, Runner } from "./ports.ts";
+ 
+ // A call waits this long for the one before it: a commit whose hooks run the linter holds the lock for a while.
+@@ -148,7 +148,9 @@ function begin(ctx: Ctx, run: Named, at: string): Result | null {
+     const before = ctx.state.tasks[String(task.num)];
+     const after = order.after.get(task.num) ?? [];
+     const half = before?.state === "done" ? [] : halfDone(ctx, task);
+-    tasks[String(task.num)] = before?.state === "done" ? { ...before, after } : { ...freshTask(after, before?.seq ?? 0), ...(half.length === 0 ? {} : { half }) };
++    // Fewer on a machine the notes never reached: the lines its coder writes there are new.
++    const disputes = Math.min(before?.disputes ?? 0, disputesOf(ctx, task).length);
++    tasks[String(task.num)] = before?.state === "done" ? { ...before, after } : { ...freshTask(after, before?.seq ?? 0), ...(half.length === 0 ? {} : { half }), ...(disputes === 0 ? {} : { disputes }) };
+   }
+   // Read before any write: the done tasks' commits are finished from it once the task files are cut.
+   const read = ctx.git.log(ctx.root, ctx.state.base);
+diff --git a/viber/skills/full-implementor/scripts/lib/build-state.ts b/viber/skills/full-implementor/scripts/lib/build-state.ts
+index 86bc51a8..ad37cf0d 100644
+--- a/viber/skills/full-implementor/scripts/lib/build-state.ts
++++ b/viber/skills/full-implementor/scripts/lib/build-state.ts
+@@ -9,6 +9,7 @@ import type { Task } from "../../../full-planner/scripts/lib/plan-parse.ts";
+ import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
+ import { inTemp, leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+ import { outdatedNotes, RUNNER, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
++import { findingCandidates, judgedTests, reportedIn, withCandidates, type Candidate, type FindingState } from "../../../../scripts/lib/log-candidates.ts";
+ import { withFindings, type Finding } from "../../../../scripts/lib/review-findings.ts";
+ import { blocksOf, BUILT, headingsOf, mockupFileOf, PHASE_HEADING_RE, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
+ import type { Block } from "../../../../scripts/lib/build-call.ts";
+@@ -28,6 +29,8 @@ export interface TaskRun {
+   round: number;
+   /** The reviews that returned no usable report, those of a lost reviewer not counted. */
+   lost: number;
++  /** The DISPUTE lines its notes held at its last failed review or refused commit: a review answered them already. Kept over a resumed `start`. Absent: none, or a state saved before it. */
++  disputes?: number;
+   /** True while the last return of its agents was LOST: a second one in a row holds it. Absent: it was not, or a state saved before it. */
+   justLost?: true;
+   /** The dispatches so far, kept over a restart so no id is ever issued twice. */
+@@ -166,6 +169,8 @@ export interface State {
+   outdated?: Outdated[];
+   /** The Critical findings of the task reviews and the final review and the `important` and `pre_existing` ones of code-review. Kept over a resumed `start` as `outdated` is, which removes the reports. Absent: none, or a state saved before it. */
+   findings?: Finding[];
++  /** What the build's log may take: every finding of its reviews with its state, the tests judged old or unstable, the causes, traps and contradicted instructions its coders and the plan report. Kept over a resumed `start` as `outdated` is. Absent: none, or a state saved before it, whose own findings and judged tests `readState` then puts here. */
++  candidates?: Candidate[];
+   /** The Minor findings of the task reviews no coder was sent, until the final fix coder returns. Kept over a resumed `start` as `outdated` is. Absent: none, or a state saved before it. */
+   minor?: string[];
+   /** Set by a recovery, whose lost state may have issued any number of ids: no dispatch of a task takes a number up to this one. Absent: the state was never recovered. */
+@@ -271,6 +276,41 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
+ const isTaskRun = (value: unknown): boolean =>
+   isObject(value) && TASK_STATES.some((state) => state === value.state) && Number.isInteger(value.seq) && (value.sha === null || typeof value.sha === "string") && typeof value.why === "string" && Array.isArray(value.extra) && Array.isArray(value.notes);
+ 
++/** The top-level list items of outcome notes, each with the lines indented under it. */
++const itemsOf = (notes: string[]): string[] => notes.join("\n").split(/\n(?=- )/);
++
++/** The findings the notes of a close hold: each Nit of the final reviewer, and those listed under the results of both reviews in the state the result says. */
++const notedFindings = (notes: string[]): Candidate[] =>
++  itemsOf(notes).flatMap((item) => {
++    const nit = /^- final review \| (Nit\b[\s\S]*)$/.exec(item)?.[1];
++    if (nit !== undefined) return findingCandidates("final", [`- ${nit}`]);
++    const [, result, listed] = /^- (?:final|code) review \| (.*):\n([\s\S]*)$/.exec(item) ?? [];
++    if (listed === undefined) return [];
++    const state: FindingState = result.startsWith("fixed") ? "fixed" : result.includes("disputed") ? "refuted" : "open";
++    return findingCandidates("final", itemsOf(listed.replace(/^ {2}/gm, "").split("\n")), state);
++  });
++
++/** The candidates for the log a state saved before `candidates` still holds: its kept findings, those of its notes and its judged tests, a finding open unless the state tells what became of it. */
++function heldCandidates({ tasks, close, findings = [], minor = [] }: State): Candidate[] {
++  const problems = close.problems ?? [];
++  const isOpen = ({ review, text }: Finding): boolean => {
++    if (review !== "final") return tasks[review.slice(1)]?.state !== "done" || tasks[review.slice(1)].why.includes("unreviewed");
++    return /^- pre_existing\b/.test(text) || ["tasks", "final-review", "final-fix"].includes(close.step) || problems.some(({ kind, detail }) => text.startsWith(`- ${kind} `) && text.endsWith(detail));
++  };
++  // No field tells the task a Minor finding is of.
++  const ofTasks = findingCandidates("tasks", minor);
++  const known = new Set([...minor, ...findings.map(({ text }) => text)]);
++  const ofFinal = [...(close.found ?? []), ...problems.filter(({ kind }) => kind === "Minor").map(({ detail }) => `- Minor | ${detail}`)].filter((text) => !known.has(text));
++  return withCandidates([], [
++    ...findings.flatMap((finding) => findingCandidates(finding.review, [finding.text], isOpen(finding) ? "open" : "fixed")),
++    ...ofTasks,
++    ...findingCandidates("final", ofFinal),
++    ...Object.entries(tasks).flatMap(([num, run]) => findingCandidates(`T${num}`, itemsOf(run.notes).filter((item) => /^- (?:Minor|Nit)\b/.test(item)))),
++    ...notedFindings(close.notes),
++    ...judgedTests(close.judged ?? []),
++  ]);
++}
++
+ /** The state a state.json holds; null for a text that is none, as one cut off or in a merge conflict. */
+ export function readState(text: string | null): State | null {
+   try {
+@@ -278,7 +318,10 @@ export function readState(text: string | null): State | null {
+     if (!isObject(read) || typeof read.base !== "string" || read.base === "" || !isObject(read.tasks) || !isObject(read.close)) return null;
+     const { step, seq, open, notes } = read.close;
+     if (typeof step !== "string" || !Number.isInteger(seq) || !Array.isArray(open) || !Array.isArray(notes)) return null;
+-    return Object.values(read.tasks).every(isTaskRun) ? (read as unknown as State) : null;
++    if (!Object.values(read.tasks).every(isTaskRun)) return null;
++    const state = read as unknown as State;
++    const held = state.candidates === undefined ? heldCandidates(state) : [];
++    return held.length === 0 ? state : { ...state, candidates: held };
+   } catch {
+     return null;
+   }
+@@ -483,6 +526,15 @@ export function keepOutdated(ctx: Ctx, file: string): void {
+   if (reported.length > 0) ctx.state.outdated = reported;
+ }
+ 
++/** Keeps candidates for the log, each once. */
++export function keepCandidates(ctx: Ctx, more: Candidate[]): void {
++  if (more.length > 0) ctx.state.candidates = withCandidates(ctx.state.candidates ?? [], more);
++}
++
++/** Keeps the causes, traps and contradicted instructions a coder's notes file under <work> reports. */
++export const keepReported = (ctx: Ctx, file: string): void =>
++  keepCandidates(ctx, reportedIn(ctx.fs.readText(`${ctx.work}/${file}`) ?? "").map((each) => ("path" in each ? { ...each, path: rel(ctx, each.path) } : each)));
++
+ /** Keeps the findings of one round of a review (`T<n>`, or `final` for both reviews of the final step). */
+ export function keepFindings(ctx: Ctx, review: string, texts: string[]): void {
+   if (texts.length > 0) ctx.state.findings = withFindings(ctx.state.findings ?? [], review, texts);
+diff --git a/viber/skills/full-implementor/scripts/lib/build-tasks.ts b/viber/skills/full-implementor/scripts/lib/build-tasks.ts
+index 322e3766..b5a97b2a 100644
+--- a/viber/skills/full-implementor/scripts/lib/build-tasks.ts
++++ b/viber/skills/full-implementor/scripts/lib/build-tasks.ts
+@@ -7,13 +7,15 @@
+ import { addedFiles, fileEntries, globRegex, isIntegration, modelOf, orderOf, ownedFiles, sharedFiles } from "../../../full-planner/scripts/lib/plan-order.ts";
+ import { specSections, type Task } from "../../../full-planner/scripts/lib/plan-parse.ts";
+ import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
++import { findingCandidates, isFinding } from "../../../../scripts/lib/log-candidates.ts";
+ import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
+ import { inTemp, isProjectDoc } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
++import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
+ import { configPath, parallelOf } from "./build-config.ts";
+ import { fixText, kindsOf, readFindings } from "./build-findings.ts";
+ import { failedIn, standsIn } from "./build-proof.ts";
+ import { markRecord, recordedSince } from "./build-record.ts";
+-import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, namedOf, ownCommit, ownDirty, runLeftOf, runOf, under, wasSent, type Ctx, type OwnTree, type TaskRun } from "./build-state.ts";
++import { commitRun, decisionsOf, keepCandidates, keepFindings, keepOutdated, keepReported, leftOf, namedOf, ownCommit, ownDirty, runLeftOf, runOf, under, wasSent, type Ctx, type OwnTree, type TaskRun } from "./build-state.ts";
+ 
+ // Coder returns that may fail in a row: the second runs on the strongest model, a third would repeat it.
+ const MAX_ATTEMPTS = 2;
+@@ -650,9 +652,25 @@ function lostAgain(run: TaskRun, word: string): boolean {
+   return word === "LOST" && before === true;
+ }
+ 
++export const disputesOf = (ctx: Ctx, task: Task): string[] => (ctx.fs.readText(`${ctx.work}/notes/T${task.num}.md`) ?? "").split(/\r?\n/).filter((line) => /^\s*(?:-\s*)?DISPUTE\s*\|/.test(line));
++
++/**
++ * Keeps the findings of a review as candidates for the log and settles those an earlier review of the task left open: one it
++ * does not repeat is fixed, or refuted when the coder disputed it since. A Nit no coder got and a Minor left to the final
++ * fix stay open: the review after a fix round looks at neither.
++ */
++function settleFindings(ctx: Ctx, task: Task, reported: string[]): void {
++  const review = `T${task.num}`;
++  const handed = (ctx.state.candidates ?? []).flatMap((each) => (isFinding(each) && each.review === review && each.state === "open" && each.kind !== "nit" && !ctx.state.minor?.includes(each.text) ? [each.text] : []));
++  const { fixed, disputed } = fixResults(handed, disputesOf(ctx, task).slice(runOf(ctx, task.num).disputes ?? 0).join("\n"));
++  keepCandidates(ctx, [...findingCandidates(review, fixed, "fixed"), ...findingCandidates(review, disputed, "refuted"), ...findingCandidates(review, reported)]);
++}
++
+ /** Opens a fix round on the findings, or holds the task when its rounds are spent. */
+ function fixRound(ctx: Ctx, task: Task, why: string, findings: string): void {
+   const run = runOf(ctx, task.num);
++  const disputes = disputesOf(ctx, task).length;
++  if (disputes > 0) run.disputes = disputes;
+   if (run.round >= MAX_ROUNDS) {
+     claimStrays(ctx, task);
+     return hold(ctx, task, why, findings);
+@@ -746,6 +764,7 @@ function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
+   const files = restoreCoderChecks(ctx, run.notes, value);
+   // Whatever the word too: the report outlives a held task.
+   keepOutdated(ctx, `notes/T${task.num}.md`);
++  keepReported(ctx, `notes/T${task.num}.md`);
+   if (word !== "DONE") {
+     run.claimed = [...new Set([...(run.claimed ?? []), ...readFiles(ctx, files).paths])];
+     claimStrays(ctx, task);
+@@ -802,6 +821,7 @@ function reviewBack(ctx: Ctx, task: Task, word: string): void {
+     return;
+   }
+   keepFindings(ctx, `T${task.num}`, found.critical);
++  settleFindings(ctx, task, [...found.critical, ...found.minor, ...found.nit]);
+   run.notes.push(...found.nit, ...found.malformed.map((line) => `- malformed | ${line.replace(/^- /, "")}`));
+   if (found.critical.length > 0) {
+     // What the review caught reaches the outcome by kind: the fix files are removed at the end. A finding standing from the last round was counted then.

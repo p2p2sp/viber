@@ -7,13 +7,15 @@
 import { addedFiles, fileEntries, globRegex, isIntegration, modelOf, orderOf, ownedFiles, sharedFiles } from "../../../full-planner/scripts/lib/plan-order.ts";
 import { specSections, type Task } from "../../../full-planner/scripts/lib/plan-parse.ts";
 import { isGuarded, restoreNotes, restoreToHead } from "../../../../scripts/lib/checks.ts";
+import { findingCandidates, isFinding } from "../../../../scripts/lib/log-candidates.ts";
 import { isAbsolutePath, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { inTemp, isProjectDoc } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
+import { fixResults } from "../../../simple-implementor/scripts/lib/simple-report.ts";
 import { configPath, parallelOf } from "./build-config.ts";
 import { fixText, kindsOf, readFindings } from "./build-findings.ts";
 import { failedIn, standsIn } from "./build-proof.ts";
 import { markRecord, recordedSince } from "./build-record.ts";
-import { commitRun, decisionsOf, keepFindings, keepOutdated, leftOf, namedOf, ownCommit, ownDirty, runLeftOf, runOf, under, wasSent, type Ctx, type OwnTree, type TaskRun } from "./build-state.ts";
+import { commitRun, decisionsOf, keepCandidates, keepFindings, keepOutdated, keepReported, leftOf, namedOf, ownCommit, ownDirty, runLeftOf, runOf, under, wasSent, type Ctx, type OwnTree, type TaskRun } from "./build-state.ts";
 
 // Coder returns that may fail in a row: the second runs on the strongest model, a third would repeat it.
 const MAX_ATTEMPTS = 2;
@@ -650,9 +652,25 @@ function lostAgain(run: TaskRun, word: string): boolean {
   return word === "LOST" && before === true;
 }
 
+export const disputesOf = (ctx: Ctx, task: Task): string[] => (ctx.fs.readText(`${ctx.work}/notes/T${task.num}.md`) ?? "").split(/\r?\n/).filter((line) => /^\s*(?:-\s*)?DISPUTE\s*\|/.test(line));
+
+/**
+ * Keeps the findings of a review as candidates for the log and settles those an earlier review of the task left open: one it
+ * does not repeat is fixed, or refuted when the coder disputed it since. A Nit no coder got and a Minor left to the final
+ * fix stay open: the review after a fix round looks at neither.
+ */
+function settleFindings(ctx: Ctx, task: Task, reported: string[]): void {
+  const review = `T${task.num}`;
+  const handed = (ctx.state.candidates ?? []).flatMap((each) => (isFinding(each) && each.review === review && each.state === "open" && each.kind !== "nit" && !ctx.state.minor?.includes(each.text) ? [each.text] : []));
+  const { fixed, disputed } = fixResults(handed, disputesOf(ctx, task).slice(runOf(ctx, task.num).disputes ?? 0).join("\n"));
+  keepCandidates(ctx, [...findingCandidates(review, fixed, "fixed"), ...findingCandidates(review, disputed, "refuted"), ...findingCandidates(review, reported)]);
+}
+
 /** Opens a fix round on the findings, or holds the task when its rounds are spent. */
 function fixRound(ctx: Ctx, task: Task, why: string, findings: string): void {
   const run = runOf(ctx, task.num);
+  const disputes = disputesOf(ctx, task).length;
+  if (disputes > 0) run.disputes = disputes;
   if (run.round >= MAX_ROUNDS) {
     claimStrays(ctx, task);
     return hold(ctx, task, why, findings);
@@ -746,6 +764,7 @@ function coderBack(ctx: Ctx, task: Task, word: string, value: string): void {
   const files = restoreCoderChecks(ctx, run.notes, value);
   // Whatever the word too: the report outlives a held task.
   keepOutdated(ctx, `notes/T${task.num}.md`);
+  keepReported(ctx, `notes/T${task.num}.md`);
   if (word !== "DONE") {
     run.claimed = [...new Set([...(run.claimed ?? []), ...readFiles(ctx, files).paths])];
     claimStrays(ctx, task);
@@ -802,6 +821,7 @@ function reviewBack(ctx: Ctx, task: Task, word: string): void {
     return;
   }
   keepFindings(ctx, `T${task.num}`, found.critical);
+  settleFindings(ctx, task, [...found.critical, ...found.minor, ...found.nit]);
   run.notes.push(...found.nit, ...found.malformed.map((line) => `- malformed | ${line.replace(/^- /, "")}`));
   if (found.critical.length > 0) {
     // What the review caught reaches the outcome by kind: the fix files are removed at the end. A finding standing from the last round was counted then.
