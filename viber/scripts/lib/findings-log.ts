@@ -22,7 +22,7 @@ import { isFinding, type Candidate } from "./log-candidates.ts";
 import { phaseDirOf } from "./phase-dir.ts";
 import { isAbsolutePath, relativeTo } from "./session-record.ts";
 
-export const LOG_DIR = ".claude/memory/log";
+const LOG_DIR = ".claude/memory/log";
 const LIMIT = 10;
 const SENTENCE_LENGTH = 160;
 const CLASS_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+){1,4}$/;

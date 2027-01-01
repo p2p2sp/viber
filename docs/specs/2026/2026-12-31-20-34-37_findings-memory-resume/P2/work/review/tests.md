@@ -1,0 +1,1 @@
+- Critical | viber/scripts/lib/findings-log.ts | Test | analysis unused-exports in viber/scripts/lib/findings-log.ts: 25:14 LOG_DIR is an export no file imports | npx knip
