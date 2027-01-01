@@ -1,6 +1,7 @@
 /*
  * migrate-config.ts - brings a .claude/viber.yml of an earlier schema to the one
- * of the setup template: the only code that knows where a setting stood before.
+ * of the setup template, the only code that knows where a setting stood before,
+ * and removes the file of the findings registry, a copy kept.
  */
 import { linesOf } from "../../../full-implementor/scripts/lib/build-config.ts";
 import type { Fs } from "./ports.ts";
@@ -94,24 +95,49 @@ export function migrated(source: string, template: string): string | null {
   return out;
 }
 
-/** The one line of a call and whether it failed. */
+/** The lines of a call and whether it failed. */
 export interface Migration {
-  line: string | null;
+  lines: string[];
   failed: boolean;
 }
 
-/** The call `check` (`write` false) and the migration of <root>/.claude/viber.yml: a copy first, then through a temporary file. */
-export function migrateConfig(fs: Fs, root: string, template: string, write: boolean): Migration {
+const KEPT = ".temp/viber/setup";
+
+/** Copies these bytes of a user's file to `<name>.bak`; false when it cannot. */
+function backUp(fs: Fs, root: string, name: string, bytes: Uint8Array): boolean {
+  return fs.makeDir(`${root}/${KEPT}`) && fs.writeBytes(`${root}/${KEPT}/${name}.bak`, bytes);
+}
+
+/** <root>/.claude/viber.yml brought to the schema: a copy first, then through a temporary file. */
+function migrateViberYml(fs: Fs, root: string, template: string, write: boolean): Migration {
   const path = `${root}/.claude/viber.yml`;
   const [text, bytes, wanted] = [fs.readText(path), fs.readBytes(path), fs.readText(template)];
   const next = text === null || wanted === null ? null : migrated(text, wanted);
-  if (next === null || bytes === null) return { line: write ? "viber.yml: nothing to migrate (left untouched)" : null, failed: false };
-  if (!write) return { line: "viber.yml: migrate", failed: false };
-  const kept = ".temp/viber/setup";
-  if (!fs.makeDir(`${root}/${kept}`) || !fs.writeBytes(`${root}/${kept}/viber.yml.bak`, bytes)) return { line: "viber.yml: backup failed - left untouched", failed: true };
+  if (next === null || bytes === null) return { lines: [], failed: false };
+  if (!write) return { lines: ["viber.yml: migrate"], failed: false };
+  if (!backUp(fs, root, "viber.yml", bytes)) return { lines: ["viber.yml: backup failed - left untouched"], failed: true };
   if (!fs.writeBytes(`${path}.tmp`, new TextEncoder().encode(next)) || !fs.replace(`${path}.tmp`, path)) {
     fs.remove(`${path}.tmp`);
-    return { line: `viber.yml: write failed (cannot write ${path})`, failed: true };
+    return { lines: [`viber.yml: write failed (cannot write ${path})`], failed: true };
   }
-  return { line: `viber.yml: migrated to schema ${schemaOf(next)} (previous file saved to ${kept}/viber.yml.bak)`, failed: false };
+  return { lines: [`viber.yml: migrated to schema ${schemaOf(next)} (previous file saved to ${KEPT}/viber.yml.bak)`], failed: false };
+}
+
+/** The findings registry of an earlier version, which nothing reads any more: copied, then removed. */
+function removeRegistry(fs: Fs, root: string, write: boolean): Migration {
+  const path = `${root}/.claude/checks/findings.md`;
+  if (fs.kind(path) !== "file") return { lines: [], failed: false };
+  if (!write) return { lines: ["findings.md: migrate"], failed: false };
+  const bytes = fs.readBytes(path);
+  if (bytes === null || !backUp(fs, root, "findings.md", bytes)) return { lines: ["findings.md: backup failed - left untouched"], failed: true };
+  if (!fs.remove(path)) return { lines: [`findings.md: remove failed (cannot remove ${path})`], failed: true };
+  return { lines: [`findings.md: removed (previous file saved to ${KEPT}/findings.md.bak)`], failed: false };
+}
+
+/** The call `check` (`write` false) and the migration: viber.yml and the findings registry, a failure of one never stopping the other. */
+export function migrateConfig(fs: Fs, root: string, template: string, write: boolean): Migration {
+  const done = [migrateViberYml(fs, root, template, write), removeRegistry(fs, root, write)];
+  const lines = done.flatMap((part) => part.lines);
+  if (write && lines.length === 0) lines.push("viber.yml: nothing to migrate (left untouched)");
+  return { lines, failed: done.some((part) => part.failed) };
 }

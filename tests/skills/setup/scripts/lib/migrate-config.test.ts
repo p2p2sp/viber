@@ -1,10 +1,16 @@
 /*
- * The migration of a viber.yml of an earlier schema: text in, text out.
+ * The migration of a viber.yml of an earlier schema, text in and text out, of
+ * the findings registry, over a file system held in a map, and the question
+ * bootstrap.sh makes of its check.
  */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import { it } from "node:test";
 import { specificationsOf } from "../../../../../viber/skills/full-implementor/scripts/lib/build-config.ts";
-import { migrated } from "../../../../../viber/skills/setup/scripts/lib/migrate-config.ts";
+import { migrateConfig, migrated } from "../../../../../viber/skills/setup/scripts/lib/migrate-config.ts";
+import type { Fs } from "../../../../../viber/skills/setup/scripts/lib/ports.ts";
+import { REPO, removeDir, tempDir, writeFiles } from "../../../../temp-repo.ts";
 
 const TEMPLATE = "schema: 5 # x\n";
 
@@ -39,3 +45,95 @@ for (const [name, text, wanted] of [
 ] as const) {
   it(name, () => assert.equal(migrated(text, "schema: 8\n"), wanted));
 }
+
+const CONFIG = "/r/.claude/viber.yml";
+const REGISTRY = "/r/.claude/checks/findings.md";
+const CONFIG_BACKUP = "/r/.temp/viber/setup/viber.yml.bak";
+const REGISTRY_BACKUP = "/r/.temp/viber/setup/findings.md.bak";
+const REMOVED = "findings.md: removed (previous file saved to .temp/viber/setup/findings.md.bak)";
+
+/** A call over files in a map, the template at schema 8; a write to or a removal of a path of `refused` fails. */
+function call(files: Record<string, string>, write: boolean, refused: string[] = []) {
+  const held = new Map(Object.entries({ "/t.yml": "schema: 8\n", ...files }));
+  const io: Fs = {
+    readText: (path) => held.get(path) ?? null,
+    readBytes: (path) => (held.has(path) ? new TextEncoder().encode(held.get(path)) : null),
+    kind: (path) => (held.has(path) ? "file" : null),
+    makeDir: () => true,
+    writeBytes: (path, bytes) => {
+      if (refused.includes(path)) return false;
+      held.set(path, new TextDecoder().decode(bytes));
+      return true;
+    },
+    replace: (from, to) => {
+      const text = held.get(from);
+      if (text === undefined) return false;
+      held.delete(from);
+      held.set(to, text);
+      return true;
+    },
+    remove: (path) => {
+      if (refused.includes(path)) return false;
+      held.delete(path);
+      return true;
+    },
+  };
+  const done = migrateConfig(io, "/r", "/t.yml", write);
+  held.delete("/t.yml");
+  return { done, files: Object.fromEntries(held) };
+}
+
+it("the registry file is copied, then removed, and the config at the present schema stays", () => {
+  const { done, files } = call({ [CONFIG]: "schema: 8 # mine\n", [REGISTRY]: "- a\r\n" }, true);
+  assert.deepEqual(done, { lines: [REMOVED], failed: false });
+  assert.deepEqual(files, { [CONFIG]: "schema: 8 # mine\n", [REGISTRY_BACKUP]: "- a\r\n" });
+});
+
+it("one migration brings an outdated config to the schema and removes the registry file", () => {
+  const { done, files } = call({ [CONFIG]: "schema: 7\n", [REGISTRY]: "- a\n" }, true);
+  assert.deepEqual(done, { lines: ["viber.yml: migrated to schema 8 (previous file saved to .temp/viber/setup/viber.yml.bak)", REMOVED], failed: false });
+  assert.deepEqual(files, { [CONFIG]: "schema: 8\n", [CONFIG_BACKUP]: "schema: 7\n", [REGISTRY_BACKUP]: "- a\n" });
+});
+
+it("a failed backup leaves the registry file in place and is reported", () => {
+  const before = { [CONFIG]: "schema: 8\n", [REGISTRY]: "- a\n" };
+  const { done, files } = call(before, true, [REGISTRY_BACKUP]);
+  assert.deepEqual(done, { lines: ["findings.md: backup failed - left untouched"], failed: true });
+  assert.deepEqual(files, before);
+});
+
+it("a registry file that cannot be removed is reported as a failure", () => {
+  const { done } = call({ [REGISTRY]: "- a\n" }, true, [REGISTRY]);
+  assert.deepEqual(done, { lines: [`findings.md: remove failed (cannot remove ${REGISTRY})`], failed: true });
+});
+
+for (const [name, files, lines] of [
+  ["the check reports a registry file left alone and changes nothing", { [CONFIG]: "schema: 8\n", [REGISTRY]: "- a\n" }, ["findings.md: migrate"]],
+  ["the check reports an outdated config and the registry file and changes nothing", { [CONFIG]: "schema: 7\n", [REGISTRY]: "- a\n" }, ["viber.yml: migrate", "findings.md: migrate"]],
+  ["the check prints nothing with nothing left to migrate", { [CONFIG]: "schema: 8\n" }, []],
+] as const) {
+  it(name, () => {
+    const checked = call(files, false);
+    assert.deepEqual(checked.done, { lines, failed: false });
+    assert.deepEqual(checked.files, files);
+  });
+}
+
+it("setup offers migrate without a reset when only the registry file is left, and nothing once it is gone", () => {
+  const setup = `${REPO.replaceAll("\\", "/")}/viber/skills/setup`;
+  // The user's git config stays out; the branching group below keeps the real gh from being run.
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined };
+  const dir = tempDir(true);
+  const asked = () => {
+    const done = spawnSync("bash", [`${setup}/scripts/bootstrap.sh`], { cwd: dir, env, encoding: "utf-8" });
+    return done.stdout.split("\n").filter((line) => line.startsWith("ASK: viber.yml "));
+  };
+  try {
+    writeFiles(dir, { ".claude/viber.yml": `${fs.readFileSync(`${setup}/templates/viber.yml`, "utf-8")}branching:\n  types:\n`, ".claude/checks/findings.md": "- a\n" });
+    assert.deepEqual(asked(), [`ASK: viber.yml | migrate -> "${setup}/scripts/migrate.sh" | keep`]);
+    fs.rmSync(`${dir}/.claude/checks/findings.md`);
+    assert.deepEqual(asked(), []);
+  } finally {
+    removeDir(dir);
+  }
+});

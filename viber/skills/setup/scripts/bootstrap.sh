@@ -28,7 +28,10 @@
 #                                      appended only when no rule ignores it;
 #                                      then compared byte for byte with the
 #                                      template)
-#   reads  : <root>/.claude/settings.json (never written - compared byte for
+#   reads  : <root>/.claude/checks/findings.md (existence only, by `migrate.sh
+#                                      check`: the file of the findings registry
+#                                      an earlier version kept)
+#            <root>/.claude/settings.json (never written - compared byte for
 #                                      byte with templates/settings.json; the
 #                                      skill asks merge, reset or keep only
 #                                      when it differs)
@@ -94,7 +97,11 @@
 #            `ASK: viber.yml | reset -> "<plugin
 #            root>/skills/setup/scripts/reset-file.sh" viber.yml | keep`, with
 #            `migrate -> "<plugin root>/skills/setup/scripts/migrate.sh"` as its
-#            first option when `migrate.sh check` finds something to migrate;
+#            first option when `migrate.sh check` finds something to migrate (a
+#            viber.yml of an earlier schema, or the file of the findings
+#            registry, which migrate removes, a copy kept in
+#            .temp/viber/setup/); with no such difference the same line without
+#            the reset option when only that check finds something;
 #            for a .gitignore that differs from its template after the append,
 #            `ASK: .gitignore | reset -> "<plugin
 #            root>/skills/setup/scripts/reset-file.sh" .gitignore | keep`;
@@ -122,7 +129,8 @@
 #            from its template, `ASK: <name> | replace -> "<plugin
 #            root>/skills/setup/scripts/reset-file.sh" <name> | keep`.
 #            No line for a file matching its template, or one whose template
-#            is missing (settings.json excepted).
+#            is missing (settings.json excepted, and viber.yml with something
+#            to migrate).
 #            Then, with the action installed, what checks-ci.sh prints: the
 #            `CI:` block, nothing when the user has nothing left to do.
 #   exit   : ALWAYS 0. A preload that exits non-zero aborts the whole skill load,
@@ -320,12 +328,14 @@ while IFS= read -r line; do
 done <<EOF_BRANCHING
 $branching
 EOF_BRANCHING
+migrate=
+if [ -n "$(bash "$here/migrate.sh" check 2>/dev/null)" ]; then
+  migrate=" migrate -> \"$plugin_root/skills/setup/scripts/migrate.sh\" |"
+fi
 if [ "$ask_cfg" = 1 ]; then
-  migrate=
-  if [ -n "$(bash "$here/migrate.sh" check 2>/dev/null)" ]; then
-    migrate=" migrate -> \"$plugin_root/skills/setup/scripts/migrate.sh\" |"
-  fi
   echo "ASK: viber.yml |$migrate reset -> $reset_cmd viber.yml | keep"
+elif [ -n "$migrate" ]; then
+  echo "ASK: viber.yml |$migrate keep"
 fi
 if [ "$ask_ignore" = 1 ]; then
   echo "ASK: .gitignore | reset -> $reset_cmd .gitignore | keep"

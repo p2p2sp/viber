@@ -8,8 +8,8 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T2 - Full builds no longer save memory and rules: done 16f52b2
 - T3 - Simple builds no longer save memory and rules: done 14e3b75
 - T4 - Let /viber:rules create checks whatever build.checks says: done 79fba92
-- T5 - Bring viber.yml to schema 8 with build.memory: done
-- T6 - Remove the findings registry of users in /viber:setup: todo
+- T5 - Bring viber.yml to schema 8 with build.memory: done daf0b84
+- T6 - Remove the findings registry of users in /viber:setup: done
 - T7 - Keep the log candidates of a Full build in its state: coder
 - T8 - Keep the log candidates of a Simple build in its state: todo
 - T9 - Turn log candidates into a valid log file: todo
@@ -54,6 +54,24 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | tests/skills/setup/scripts/checks-install.test.ts asserts schema 7 after a migration and no task names it here | its two literals now say 8 (R57.5); not run, as it is outside Verify
 - decision | tests outside Files that write `build.rules` (build-close, simple-writers, build-list) | left: they give it as a leftover key that changes nothing, none asserts it as a setting
 - review | sent | a ## Contracts section
+
+### T6
+
+- decision | where the test of bootstrap.sh (DoD.6) lives, with `Tests: unit` and only migrate-config.test.ts in Files and Verify | in migrate-config.test.ts, spawning bootstrap.sh in a temporary repository: no lower layer shows a shell decision, and Verify would not run it in checks-install.test.ts
+- decision | the result lines of a migrate call with only the registry left | only the `findings.md:` line, so the report keeps the preload's `viber.yml: already present` line; the `nothing to migrate` line comes only when neither file had anything
+- decision | one of the two parts fails | the other still runs, and the exit code is 2
+- review | sent | a ## Contracts section
+
+### T7
+
+- decision | DoD.3 taken literally makes a Nit, or a Minor already left to the final fix, fixed when the review after a fix round does not repeat it, though that review checks only the findings handed to the coder | both stay open: no coder got them yet
+- decision | a DISPUTE line stays in the notes after a review rejected it | only the DISPUTE lines added since the last fix round was opened refute a finding (`disputes` of a task's run), so one fixed after a rejected dispute counts as fixed
+- decision | whether a finding line missing a field is a candidate | no: only readable findings are, the malformed ones stay in the outcome's notes
+- decision | what state the findings of an older state get | fixed for a task done after its review and for a final finding past the final fix that is no problem left, else open; its Minor findings name no task, so their review is `tasks`
+- decision | DoD.7 forbids a coder to correct a CLAUDE.md or a rule, plans may name one in Files | a file the task's Files name, and the rule file of a check it is ordered to change, stay the coder's
+- decision | JUDGED lines of a repair or judging coder that did not return DONE | no candidates, as the build ignores them today
+- review | sent | a ## Contracts section
+- review | Critical by kind | DoD 2
 
 ### Close
 

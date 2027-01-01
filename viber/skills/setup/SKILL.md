@@ -18,7 +18,7 @@ The lines above are the result. Report them as they stand, never re-check them.
 ## Existing files
 
 - `ASK:` lines - each reads `ASK: <file> | <option> -> <command> | ... | keep` (`skip` on the `checks` line) and names one of:
-  - a file that differs from its template;
+  - a file that differs from its template; `viber.yml` also with only `migrate` and `keep`: the file of the findings registry, `.claude/checks/findings.md`, is left to remove;
   - `branching`: the detected branch types, its question showing each type of the `branching: detected` line with its base, name and target;
   - `checks`: the files its command names, not installed yet: `run.test.mts`, the runner of the project's checks (`.claude/checks/`), and `viber-checks`, the GitHub action a CI job runs it with.
 
@@ -27,7 +27,7 @@ The lines above are the result. Report them as they stand, never re-check them.
   2. the lines `checks`, `run.test.mts` and `viber-checks`, never joined with call 1, and always, with none of them too, the question of Guardrails.
 
   The options:
-  - migrate - move the settings an earlier version kept elsewhere to where this one reads them, their values kept, and remove `build.rules` with the comment right above it, its value not carried over to `build.memory`, which is on while missing; every other line stays, the old file is kept in `.temp/viber/setup/`.
+  - migrate - move the settings an earlier version kept elsewhere to where this one reads them, their values kept, and remove `build.rules` with the comment right above it, its value not carried over to `build.memory`, which is on while missing; every other line stays. It also removes `.claude/checks/findings.md`, the findings registry no build reads or writes any more. Of each file it changes or removes a copy is kept in `.temp/viber/setup/`.
   - merge - fill in what is missing: the template's value wins a conflict, lists only gain entries, a template entry in `permissions.ask` leaves the host's `permissions.deny`, a key the template lacks is never touched.
   - reset - replace the file with the template; the old one is kept in `.temp/viber/setup/`.
   - replace - as reset.
@@ -65,6 +65,7 @@ The report, nothing else: these sections in this order, a blank line between two
 ```
 ### Files
 - **viber.yml**: <text>
+- **findings.md**: <text>
 - **.gitignore**: <text>
 - **settings.json**: <text>
 
