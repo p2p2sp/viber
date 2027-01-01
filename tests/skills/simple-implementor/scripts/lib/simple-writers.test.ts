@@ -1,7 +1,7 @@
 /*
- * runSimple at its close: no memory and no rules writer, the change list it
- * hands on, the states an earlier version saved with those writers, and the
- * check-writer on the checks reported as outdated.
+ * runSimple at its close: no rules writer, the change list it hands on, the
+ * states an earlier version saved with its memory and rules writers, the
+ * check-writer on the checks reported as outdated, and the findings log.
  */
 
 import assert from "node:assert/strict";
@@ -632,7 +632,8 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
 
     /** A run past the fix of an `important` finding, `report` what its stage wrote. */
     function fixed(report: string, files: Record<string, string> = {}) {
-      const run = atReview(files, [], report);
+      // The findings log is not what these tests are about.
+      const run = atReview({ [YAML]: "build:\n  memory: false\n", ...files }, [], report);
       run.fs.writeText(`${ROOT}/.temp/viber/s1/code-review/review.md`, WRONG);
       const outs = [run.call("review.3", "FOUND", "1 1"), run.call("fix.4", "DONE")];
       return { ...run, outs: [...run.outs, ...outs], out: outs[1] };
@@ -661,7 +662,7 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     });
 
     it("build.checks: false: a reported check is as it was", () => {
-      const run = fixed("OUTDATED | no-foo | the plan orders foo\n", { [YAML]: "build:\n  checks: false\n" });
+      const run = fixed("OUTDATED | no-foo | the plan orders foo\n", { [YAML]: "build:\n  checks: false\n  memory: false\n" });
       assert.equal(run.fs.readText(at(FOO)), "violated");
       assert.ok(closed(run, run.out).end.some((line) => line.startsWith(LEFT)));
     });
@@ -755,4 +756,163 @@ describe("runSimple, the finished changes of before the year directories", () =>
     assert.match(call(id, "DONE").stdout, /\ndocs\/adr\/1\.md docs\/specs\n$/);
     assert.equal(fs.readText(`${ROOT}/${NEW}/P1/outcome.md`), `Phases: ${NEW}/phases.md\n`);
   });
+});
+
+describe("runSimple, the findings log", () => {
+  const LOG = ".claude/memory/log/2026-11-28-15-04-05_only-P1.md";
+  const FINDINGS = "- nit | src/a.ts:1 | a name\n- pre_existing | src/b.ts:2 | old leak\n";
+  const FIRST = "LOG | 1 | unclear-variable-name | nit | src/a.ts | open | The name hides what the value is.\n";
+  const SECOND = "LOG | 2 | leaked-file-handle | pre-existing | src/b.ts | open | The file stays open after an error.\n";
+  const FIRST_LINE = "- unclear-variable-name | nit | src/a.ts | open | The name hides what the value is. | 2026-11-28-15-04-05_only-P1 | 2026-11-28\n";
+  const SECOND_LINE = "- leaked-file-handle | pre-existing | src/b.ts | open | The file stays open after an error. | 2026-11-28-15-04-05_only-P1 | 2026-11-28\n";
+  const sent = (out: string): string[] => [...out.matchAll(/^(?:DISPATCH|SKILL): (.*) \| id: /gm)].map(([, name]) => name);
+
+  /** A run whose review left FINDINGS, `out` its return; git sees the log file as it stands, unless it is `ignored`. */
+  function logged(opts: { disk?: Record<string, string>; findings?: string; ignored?: boolean } = {}) {
+    const each = run({ disk: opts.disk });
+    const { dirty } = each.git;
+    each.git.dirty = (root, paths) => [...dirty(root, paths), ...(opts.ignored !== true && paths.includes(".") && each.fs.exists(`${ROOT}/${LOG}`) ? [LOG] : [])];
+    const call = (...args: string[]): string => each.call(...args).stdout;
+    for (const args of [["start", "r1"], ["stage1.1", "DONE"], ["tests.2", "DONE"]]) call(...args);
+    each.fs.writeText(`${ROOT}/.temp/viber/s1/code-review/review.md`, opts.findings ?? FINDINGS);
+    const out = call("review.3", "FOUND", "2 0");
+    const log = (): string | null => each.fs.readText(`${ROOT}/${LOG}`);
+    const state = () => JSON.parse(each.fs.readText(STATE) ?? "null");
+    /** The writer of `id` answers with `text`. */
+    const answer = (id: string, text: string, by = call, session = "s1"): string => {
+      each.fs.writeText(`${ROOT}/.temp/viber/${session}/simple/log-entries.md`, text);
+      return by(id, "WRITTEN");
+    };
+    /** The run from the finalizer in `text` on: the paths of its closing commit and END. */
+    const closed = (text: string, by = call): { paths: string[]; end: string } => {
+      const [, id, paths] = /^SKILL: viber:commit \| id: (commit\.\d+)\n(.*)\n$/.exec(by(/id: (finalize\.\d+)\n/.exec(text)![1], "DONE"))!;
+      return { paths: paths.split(" "), end: by(id, "DONE") };
+    };
+    return { ...each, call, out, log, state, answer, closed };
+  }
+
+  it("the writer is sent after the last extension and before the finalizer, with an entry of its own; its file is in the closing commit", () => {
+    const each = logged({ disk: EXT });
+    assert.match(each.out, /\npending \| Write findings log\n/);
+    assert.deepEqual(sent(each.out), ["ext-a"]);
+    const out = each.call("ext.ext-a.4", "NONE");
+    assert.equal(out, `TASKS\ncompleted | Run extensions\nin_progress | Write findings log\n\nDISPATCH: viber:memory-writer | id: memory.5\ncandidates: ${DIR}/log-candidates.md\nclasses: none\nout: ${DIR}/log-entries.md\n`);
+    const next = each.answer("memory.5", FIRST + SECOND);
+    assert.match(next, /^TASKS\ncompleted \| Write findings log\nin_progress \| Finalize\n\nDISPATCH: viber:finalizer \| id: finalize\.6\n/);
+    assert.equal(each.log(), SECOND_LINE + FIRST_LINE);
+    const { paths, end } = each.closed(next);
+    assert.deepEqual(paths, [LOG, OUTCOME]);
+    assert.doesNotMatch(end, /did not get into the commit/);
+  });
+
+  for (const [name, opts] of [
+    ["no candidate", { findings: "" }],
+    ["build.memory: false", { disk: { [YAML]: "build:\n  memory: false\n" } }],
+  ] as const)
+    it(`${name}: no writer, no entry in the task list and no log file, the finalizer follows`, () => {
+      const each = logged(opts);
+      assert.deepEqual(sent(each.out), ["viber:finalizer"]);
+      assert.doesNotMatch(each.out, /Write findings log/);
+      assert.deepEqual(each.closed(each.out).paths, [OUTCOME]);
+      assert.equal(each.log(), null);
+    });
+
+  it("the entries sent back go to the writer once more under a new id, then the finalizer follows whatever it answers", () => {
+    const each = logged();
+    const out = each.answer("memory.4", FIRST);
+    assert.match(out, /^DISPATCH: viber:memory-writer \| id: memory\.5\n/);
+    assert.doesNotMatch(each.fs.readText(`${DIR}/log-candidates.md`) ?? "", /a name/);
+    assert.deepEqual(sent(each.answer("memory.5", "nothing of use\n")), ["viber:finalizer"]);
+    assert.equal(each.log(), FIRST_LINE);
+  });
+
+  const ends: Array<[string, string[]]> = [
+    ["an error", ["FAIL"]],
+    ["the user's stop", ["STOPPED"]],
+    ["a second loss in a row", ["LOST", "LOST"]],
+  ];
+  for (const [name, words] of ends)
+    for (const correcting of [false, true])
+      it(`${name} ${correcting ? "in the correction round keeps the entries of the first return" : "ends the writer without a log"}, the run goes on to its full close`, () => {
+        const each = logged();
+        let out = correcting ? each.answer("memory.4", FIRST) : each.out;
+        for (const word of words) {
+          assert.deepEqual(sent(out), ["viber:memory-writer"]);
+          out = each.call(/id: (memory\.\d+)\n/.exec(out)![1], word);
+        }
+        assert.deepEqual(sent(out), ["viber:finalizer"]);
+        assert.equal(each.log(), correcting ? FIRST_LINE : null);
+        assert.equal(each.state().log?.saved, correcting ? 1 : undefined);
+        const { paths, end } = each.closed(out);
+        assert.deepEqual(paths, correcting ? [LOG, OUTCOME] : [OUTCOME]);
+        assert.match(end, /^END\nStages done: 1 of 1\.\n/);
+        assert.doesNotMatch(end, /viber:intent/);
+      });
+
+  it("a writer lost in the correction round is sent the same brief, the reasons of the rejected entries in it", () => {
+    const each = logged();
+    const body = (out: string): string => out.slice(out.indexOf("candidates: "));
+    const first = each.answer("memory.4", `${FIRST}LOG | 2 | leak | pre-existing | src/b.ts | open | It leaks.\n`);
+    const again = each.call("memory.5", "LOST");
+    assert.match(again, /id: memory\.6\n/);
+    assert.equal(body(again), body(first));
+    assert.match(each.fs.readText(`${DIR}/log-candidates.md`) ?? "", /reason: the class is not 2-5 English words/);
+  });
+
+  it("`stop memory` names the writer alone and leaves no problem for a supplementary phase", () => {
+    const each = logged();
+    assert.equal(each.call("stop", "memory"), "STOP\nmemory.4\n");
+    each.closed(each.call("memory.4", "STOPPED"));
+    assert.ok(![...each.fs.files.keys()].some((path) => path.endsWith("/phases.md")));
+  });
+
+  for (const correcting of [false, true])
+    it(`interrupted ${correcting ? "in the correction round" : "at the writer"}: nothing more is written until the resume, which sends one writer and ends with the whole log`, () => {
+      const each = logged();
+      const id = correcting ? /id: (memory\.\d+)\n/.exec(each.answer("memory.4", FIRST))![1] : "memory.4";
+      assert.equal(each.call("stop", ""), `STOP\n${id}\n`);
+      assert.match(each.call(id, "STOPPED"), /^END\nThe run is interrupted/);
+      assert.equal(each.log(), correcting ? FIRST_LINE : null);
+      const by = session2(each);
+      const out = by("start", "r2");
+      assert.deepEqual(sent(out), ["viber:memory-writer"]);
+      const next = each.answer(/id: (memory\.\d+)\n/.exec(out)![1], correcting ? SECOND : FIRST + SECOND, by, "s2");
+      assert.deepEqual(sent(next), ["viber:finalizer"]);
+      assert.equal(each.log(), SECOND_LINE + FIRST_LINE);
+      assert.ok(each.closed(next, by).paths.includes(LOG));
+    });
+
+  it("resumed at the finalizer it sends no second writer and still commits the log", () => {
+    const each = logged();
+    each.call("stop", "");
+    each.call("memory.4", "STOPPED");
+    const by = session2(each);
+    const next = each.answer(/id: (memory\.\d+)\n/.exec(by("start", "r2"))![1], FIRST + SECOND, by, "s2");
+    by("stop", "");
+    by(/id: (finalize\.\d+)\n/.exec(next)![1], "STOPPED");
+    const again = by("start", "r3");
+    assert.deepEqual(sent(again), ["viber:finalizer"]);
+    assert.ok(each.closed(again, by).paths.includes(LOG));
+  });
+
+  it("a log git ignores stays on disk, the closing commit is asked for without it and END says so", () => {
+    const each = logged({ ignored: true });
+    const { paths, end } = each.closed(each.answer("memory.4", FIRST + SECOND));
+    assert.deepEqual(paths, [OUTCOME]);
+    assert.equal(each.log(), SECOND_LINE + FIRST_LINE);
+    assert.ok(end.includes(`\nThe findings log did not get into the commit, git ignores it: ${LOG}\n`));
+  });
+
+  for (const step of ["extensions", "finalize"])
+    it(`a state of an earlier version saved at the step ${step}, its findings in it and no candidates, is completed`, () => {
+      const each = logged({ disk: EXT });
+      if (step === "finalize") each.call(/id: (memory\.\d+)\n/.exec(each.call("ext.ext-a.4", "NONE"))![1], "STOPPED");
+      age(each.fs, { candidates: undefined });
+      let out = step === "finalize" ? "id: finalize.6\n" : each.call("ext.ext-a.4", "NONE");
+      if (step === "extensions") {
+        assert.deepEqual(sent(out), ["viber:memory-writer"]);
+        out = each.answer("memory.5", FIRST + SECOND);
+      }
+      assert.match(each.closed(out).end, /^END\nStages done: 1 of 1\.\n/);
+    });
 });

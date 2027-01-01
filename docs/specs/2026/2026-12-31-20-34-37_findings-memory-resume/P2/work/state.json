@@ -279,7 +279,7 @@
         9
       ],
       "extra": [],
-      "sha": null,
+      "sha": "c34948f7e5af5199bd20509a1394d814ce27209c",
       "fix": null,
       "previous": null,
       "report": "review/T10-2.md",
@@ -293,12 +293,12 @@
       "ended": "2027-01-01T00:19:32.221Z"
     },
     "11": {
-      "state": "todo",
+      "state": "coder",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 1,
+      "open": "T11.coder.1",
       "after": [
         1,
         2,
@@ -314,15 +314,16 @@
       "previous": null,
       "report": null,
       "why": "",
-      "notes": []
+      "notes": [],
+      "started": "2027-01-01T00:19:32.486Z"
     },
     "12": {
-      "state": "review",
+      "state": "done",
       "attempt": 0,
-      "round": 0,
+      "round": 1,
       "lost": 0,
-      "seq": 2,
-      "open": "T12.review.2",
+      "seq": 4,
+      "open": null,
       "after": [
         1,
         3,
@@ -332,9 +333,9 @@
       ],
       "extra": [],
       "sha": null,
-      "fix": null,
-      "previous": null,
-      "report": "review/T12-2.md",
+      "fix": "fix/T12-1.md",
+      "previous": "fix/T12-1.md",
+      "report": "review/T12-4.md",
       "why": "",
       "notes": [
         "- decision | what a resume in the correction round sends | the entries still to correct alone, so those saved stay whatever happens to the writer; `.temp/` begins anew, so the brief is made by judging no answer and its reasons then say only that no line names the entry. All candidates anew only when a repeated final test run added one.",
@@ -342,9 +343,11 @@
         "- decision | where the writer's files lie (`work` of LogRun) | the session's <dir> under .temp/, as the brief of the check-writer: nothing of them can reach a commit",
         "- decision | when the task list holds `Write findings log` | once a candidate is known and `build.memory` is on, as the entry of the check-writer; completed without a writer when every candidate was refuted",
         "- decision | whether a writer stopped, lost or in error is noted in END | no: the task names only the line of the ignored log, and T13 reports what the log misses",
-        "- review | sent | a ## Contracts section"
+        "- review | Critical by kind | DoD 1",
+        "- review | sent | an earlier review found a Critical"
       ],
-      "started": "2027-01-01T00:13:40.846Z"
+      "started": "2027-01-01T00:13:40.846Z",
+      "ended": "2027-01-01T00:20:46.715Z"
     },
     "13": {
       "state": "todo",
@@ -463,6 +466,10 @@
     {
       "review": "T7",
       "text": "- Critical | viber/skills/full-implementor/scripts/lib/build-state.ts:286 | DoD.10 | `heldCandidates` loses findings the old state does hold in its notes. (1) A Nit with an indented line: `readFindings` keeps it as one string with `\\n` and `run.notes.push(...found.nit` / `note(ctx, ...found.nit.map(` store it so, but the regex `/^(?:- final review \\| | *- )([Nn]it \\| .*)$/` has a `.` that stops at the newline and a `$` with no `m`, so it never matches. (2) A Minor the final fix settled, whose text stands in `close.notes` under `- final review \\| fixed, not reviewed again:`, is read from nowhere. | match a Nit note with its further lines (`[\\s\\S]*`), and read the Minor findings listed under the `final review` result headings with the state the heading says; extend the old-state test with both\n  `readState` of a state with the task notes `- Nit | a.ts:4 | m\\n  quoted line` and `- Nit | z.ts:1 | single`, and the close notes `- final review | Nit | b.ts:4 | n\\n  quoted`, `- final review | fixed, not reviewed again:`, `  - Minor | c.ts:1 | Docs | says 200 | say 256`\n  gives one candidate only: {\"kind\":\"nit\",\"review\":\"T1\",\"text\":\"- Nit | z.ts:1 | single\",\"state\":\"open\"}"
+    },
+    {
+      "review": "T12",
+      "text": "- Critical | viber/skills/simple-implementor/scripts/simple.ts:842 | DoD.13 | The header DoD.13 names still describes the order and the loss rule from before the step (R57.4). Lines 842-843, in `stopped`: \"the next extension step or the finalizer follows the last return\", but `extensions()` in simple-run.ts now does `if (next.names.length === 0) return memory(ctx);`, so with a candidate the findings log writer follows. Lines 9-10: \"a stage that does not finish and an agent lost twice in a row interrupt the run\", and line 730 in `interrupted` says the same, but `lostEvent` now does `if (lost.includes(name) && name === \"memory\") endMemory(ctx);`, which interrupts nothing. Both contradict the new `log` and `lost` entries of the same header. | Line 842: \"the next extension step or the findings log (see log) follows the last return\". Lines 9 and 730: except the writer of the findings log, e.g. \"an agent, bar the writer of the findings log, lost twice in a row\"."
     }
   ]
 }

@@ -13,9 +13,9 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T7 - Keep the log candidates of a Full build in its state: done 9134b58
 - T8 - Keep the log candidates of a Simple build in its state: done 54daed6
 - T9 - Turn log candidates into a valid log file: done 217a2fe
-- T10 - Write the findings log at the end of a Full build: done
-- T11 - Report instructions and missed findings of a Full build: todo
-- T12 - Write the findings log at the end of a Simple build: review
+- T10 - Write the findings log at the end of a Full build: done c34948f
+- T11 - Report instructions and missed findings of a Full build: coder
+- T12 - Write the findings log at the end of a Simple build: done
 - T13 - Report open findings and instructions of a Simple build: todo
 - T14 - Prove the setup migration on a real project: done 4df2d97
 - T15 - Prove the log of a Full build in a real repository: todo
@@ -107,7 +107,8 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | where the writer's files lie (`work` of LogRun) | the session's <dir> under .temp/, as the brief of the check-writer: nothing of them can reach a commit
 - decision | when the task list holds `Write findings log` | once a candidate is known and `build.memory` is on, as the entry of the check-writer; completed without a writer when every candidate was refuted
 - decision | whether a writer stopped, lost or in error is noted in END | no: the task names only the line of the ignored log, and T13 reports what the log misses
-- review | sent | a ## Contracts section
+- review | Critical by kind | DoD 1
+- review | sent | an earlier review found a Critical
 
 ### T14
 

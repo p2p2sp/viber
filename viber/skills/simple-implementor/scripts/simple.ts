@@ -6,8 +6,9 @@
  * plan and of the returns: which stage runs next, what a coder is handed, when
  * a dispatch is retried, whether the findings are fixed, what is committed,
  * what is left in the tree, when the run ends. No user decides during a run:
- * a stage that does not finish and an agent lost twice in a row interrupt the
- * run, any other step is closed by the script, never by a question.
+ * a stage that does not finish and an agent, bar the writer of the findings
+ * log, lost twice in a row interrupt the run, any other step is closed by the
+ * script, never by a question.
  * The simple-implementor skill only reports each return and sends the blocks
  * printed in answer. Free text never passes through the skill: reasons and
  * findings travel in files.
@@ -100,7 +101,8 @@
  *                           HEAD; resumed from a commit nothing was sent after,
  *                           it is what differs from HEAD now, bar the run's
  *                           own files. Past the stages it goes on at the
- *                           interrupted step: of the extensions
+ *                           interrupted step, the writer of the findings log
+ *                           as in log: of the extensions
  *                           sent together only those that had not returned
  *                           (`cut`) are sent, a check-writer judged
  *                           against the copy of the checks from before its
@@ -113,7 +115,7 @@
  *                           final test run is sent once first and the run
  *                           then goes on at that step, kept in `resume`
  *                           meanwhile. No such difference: the run's own
- *                           files, a memory file, a rule under
+ *                           files, a memory file, a findings log, a rule under
  *                           .claude/rules/viber/, a check, a commit of a file
  *                           as it stood. An extension's file is one. The
  *                           commit of that test run takes none of the files
@@ -236,7 +238,8 @@
  *                           The review's return: `FOUND`, `LOST` when it did
  *                           not start or failed. A writer's return: the
  *                           word of its `STATUS:` line (`UPDATED`, `NONE`; the
- *                           check-writer `DONE`).
+ *                           check-writer `DONE`, that of the findings log
+ *                           `WRITTEN` or `NONE`).
  *                           An extension's return: the word of its `VERDICT:`
  *                           line (`WRITTEN`, `NONE`, `FAIL`).
  *                           A commit's return: `DONE`; the word is not read.
@@ -255,7 +258,7 @@
  *            phase directories of its change on `start` (the tree's files),
  *            the phases file at the close, the session record, git status, HEAD and HEAD sizes, the names `git diff`
  *            gives from <base> to HEAD, the files below <dir>,
- *            .claude/viber.yml (`build.checks`, `build.extensions`,
+ *            .claude/viber.yml (`build.checks`, `build.memory`, `build.extensions`,
  *            `build.specifications`, as lib/build-config.ts of
  *            full-implementor reads it), whether .claude/agents/<name>.md
  *            exists for each extension, the runner and the files of the checks
@@ -297,7 +300,7 @@
  *                      optional `understanding` (see phase) and `mockup` (see mockup), the
  *                      optional `outdated` (see outdated), the optional
  *                      `findings` (see kept findings), the optional
- *                      `candidates` (see candidates), the optional
+ *                      `candidates` (see candidates) and `log` (see log), the optional
  *                      `checks` and the `ruling` of an `outdated` entry (see
  *                      settle), the optional `tidy` (see years).
  *            <root>/<change>/prototype.html : the mockup of the change (see
@@ -370,6 +373,12 @@
  *                      script, its note (see settle); the
  *                      note and the log are copied to <store> on a return
  *                      judged later or red, for a resume.
+ *            <dir>/log-candidates.md, <dir>/log-brief.md : the input of the
+ *                      writer of the findings log and the lines of its
+ *                      dispatch; <dir>/log-entries.md, not written by the
+ *                      script, its answer (see log).
+ *            <root>/.claude/memory/log/<change name>-<P dir>.md : the findings
+ *                      log of the build (see log).
  *            <dir>/ext-changes.md : the extensions' change list, rewritten
  *                      before each extension step by the rule of
  *                      outcome-changes.md, read then: what the check-writer and the steps
@@ -453,7 +462,10 @@
  *            that read the first one, `in_progress` from the dispatch of the
  *            check-writer until its work is judged; `Run extensions`,
  *            only with a `build.extensions` step, `in_progress` while an
- *            extension is awaited; `Finalize`,
+ *            extension is awaited; `Write findings log`, only with a candidate
+ *            for the log and `build.memory` on, first printed by the call that
+ *            read the first one, `in_progress` while its writer is awaited;
+ *            `Finalize`,
  *            `in_progress` while the finalizer or the commit after it is
  *            awaited, never `completed`. The entry of a stage, of the full
  *            test run and of the review stays `in_progress` through the
@@ -525,6 +537,11 @@
  *              notes: <dir>/deviations.md
  *              changes: <dir>/ext-changes.md
  *              out: <dir>/ext/<name>
+ *            or the writer of the findings log:
+ *              DISPATCH: viber:memory-writer | id: memory.<seq>
+ *              candidates: <dir>/log-candidates.md
+ *              classes: <the class names of every log, separated by `, `, or none>
+ *              out: <dir>/log-entries.md
  *            or the finalizer:
  *              DISPATCH: viber:finalizer | id: finalize.<seq>
  *              plan: <plan>
@@ -616,6 +633,8 @@
  *                `WRITTEN`, `NONE` and `STOPPED`);
  *                `- extension <name> | stopped by the user` (`STOPPED`, see
  *                stopped);
+ *              `The findings log did not get into the commit, git ignores it:
+ *              <path>` (see log);
  *              `Moved to the directory of their year: <n> changes.` when the
  *              close moved some (see years);
  *              the commits' lines, one for each commit block sent, in
@@ -669,7 +688,7 @@
  *              repository: no hint. No `gh` call is made for it. A run with
  *              the `/viber:intent` line has no hint.
  *            <id> is `stage<n>.<seq>`, `tests.<seq>`, `review.<seq>`,
- *            `fix.<seq>`, `checks.<seq>`, `ext.<name>.<seq>`, `finalize.<seq>` or `commit.<seq>`,
+ *            `fix.<seq>`, `checks.<seq>`, `ext.<name>.<seq>`, `memory.<seq>`, `finalize.<seq>` or `commit.<seq>`,
  *            <seq> rising with every block of the run.
  *            The rules behind the blocks:
  *              order  : the stages one at a time in plan order, never two
@@ -678,10 +697,12 @@
  *                       <important> above 0 or an `important` finding in its
  *                       file the fix; then, after the fix `DONE`
  *                       or not, the check-writer (see
- *                       settle), then the extensions; after
+ *                       settle), then the extensions, then the writer of the
+ *                       findings log (see log); after
  *                       them the finalizer, any
  *                       return of it but `LOST` taken as done; after it the commit of
- *                       the check-writer's and extensions' files and the outcome. Each
+ *                       the check-writer's and extensions' files, the findings
+ *                       log and the outcome. Each
  *                       stage, the final test run and the fix is followed by
  *                       its own commit before the next step. Never a second
  *                       review.
@@ -701,13 +722,15 @@
  *                       stays in the tree; the review file is removed first. A
  *                       second `LOST` in a row of the same agent, any other
  *                       return of it between starting the count anew,
- *                       interrupts the run at its step, `STOP` with the ids
+ *                       interrupts the run at its step (the writer of the
+ *                       findings log alone ends, see log), `STOP` with the ids
  *                       still awaited, `END` with none (see interrupted).
  *                       Kept in the optional `justLost`, dropped once the run
  *                       is interrupted.
  *              interrupted: `stop ""`, a stage the user stopped, one that did
- *                       not finish and an agent lost twice in a row keep the
- *                       reason in `interrupted`: `Stage <n> was not completed:
+ *                       not finish and an agent, bar the writer of the findings
+ *                       log, lost twice in a row keep the reason in
+ *                       `interrupted`: `Stage <n> was not completed:
  *                       its agent was lost twice in a row.` (`The step "<step>"`
  *                       past the stages), `The user
  *                       stopped the run.`, `Stage <n> was stopped by the user.`
@@ -745,7 +768,8 @@
  *                       the step "<step>" on`; at the fix the `important`
  *                       findings are noted `not fixed, the run was abandoned`.
  *                       The phase stays unbuilt (the mark of a close cut off is
- *                       taken back), what the run leaves unresolved is recorded
+ *                       taken back), a findings log written before is removed,
+ *                       what the run leaves unresolved is recorded
  *                       (see problems) and a missing phases file is created.
  *                       <work>, <store> and the <dir> of its own session are
  *                       removed; the one commit takes the removal, the outcome,
@@ -818,8 +842,8 @@
  *                       Notes` of the outcome, which the step wrote before
  *                       sending the extension, the other extensions of the
  *                       step are handled as ever, the next extension step or
- *                       the finalizer follows the last return, and the run
- *                       closes in full.
+ *                       the findings log (see log) follows the last return, and
+ *                       the run closes in full.
  *              checks : on every return of a coder (a stage, the final test run,
  *                       the fix), whatever its word, before its commit or a
  *                       second try, every file under .claude/checks/ that
@@ -916,6 +940,26 @@
  *                       on its every return, whatever the word, one off the
  *                       form skipped. A state without the field gives the
  *                       findings and judged tests it holds.
+ *              log    : after the extensions, with a candidate that is not
+ *                       `refuted` and `build.memory` not `false`, one
+ *                       `viber:memory-writer` names the class and the sentence
+ *                       of each, and the script writes the log file by
+ *                       viber/scripts/lib/findings-log.ts. The entries it
+ *                       rejects go back once, under a new id; those wrong again
+ *                       are skipped. Kept in the optional `log`, the step of
+ *                       that module: set when the writer is sent, replaced on
+ *                       each return judged (`sentBack` from then on), deleted
+ *                       when the writer ends before any. Nothing of the writer
+ *                       stops the run: any word but `WRITTEN` and `NONE`, its
+ *                       `STOPPED` and a second `LOST` in a row lead to the
+ *                       finalizer, no note and no problem, the entries of an
+ *                       earlier return staying in the file. A resume sends it
+ *                       anew, after a return judged for what is still to
+ *                       correct alone, for all when a repeated final test run
+ *                       added a candidate. The file is no code: it calls for no
+ *                       final test run and none commits it. The commit after
+ *                       the finalizer takes it; one git ignores stays on disk,
+ *                       and END says so.
  *              review : `FOUND` with two numbers records them; any other
  *                       word but `LOST` and `STOPPED` (see stopped) or a value
  *                       that is not two numbers is a review that gave no
@@ -948,7 +992,7 @@
  *                       none of `before`, for the commit after the finalizer;
  *                       `NONE` records nothing; any other word but `LOST` is noted and
  *                       the run goes on. No step, or none left: the
- *                       finalizer.
+ *                       findings log.
  *              commits: one block at a time, each only when it holds a
  *                       path. After the `DONE` of a stage, of the final test
  *                       run and of the fix, and after either of these two that
@@ -967,6 +1011,7 @@
  *                       once when it holds no path. After the finalizer: the files of the
  *                       check-writer (see settle), then the paths
  *                       the extensions reported that differ from HEAD, then
+ *                       the findings log when it differs from HEAD, then
  *                       the outcome, the mockup and the
  *                       understanding, each when it differs from HEAD, then the phases
  *                       file, one the end created too, when it differs from
