@@ -10,7 +10,7 @@
 - `expect:` lines exist because `grep -c` expecting 0 exits 1 and was read as a failure.
 - Rejected for telling old failures: a base `git worktree` (needs dependencies installed), a full suite at start (doubles the cost).
 - Old failures are not repaired: that changes code outside the plan. Parallel ones neither: two sessions could repair the same thing.
-- `test-judge` exists so one unstable test in the last run does not enter the supplementary phase.
+- `test-judge` exists so one unstable test in the last run does not enter the next phase.
 - A stopped tester is `STOPPED`, not `SKIP`: `facts.md` would read as if there were no tests.
 
 ## Findings log
@@ -27,6 +27,6 @@
 - `JUDGED |` (`judgedIn`): `task-coder`, `simple-coder`. `DECISION |` (`decisionsOf`): `task-coder`.
 - `CAUSE |`, `TRAP |`, `INSTRUCTION |` (`reportedIn`, `scripts/lib/log-candidates.ts`): `task-coder`, `simple-coder`.
 - `run:`, `expect:`, `- Not started |`: `final-tester`.
-- `## Summary`: `finalizer`. The next interview reads problems from the supplementary phase (`close.problems`), not from outcome notes: a new way to leave a problem is recorded there too.
+- `## Summary`: `finalizer`. The next interview reads problems from the start of the next phase (`close.problems`), not from outcome notes: a new way to leave a problem is recorded there too.
 - Id prefixes of the close dispatches: `STOPPABLE` (`scripts/lib/step-subjects.ts`), `KEPT` (`scripts/lib/stop.ts`).
 - The hint sentence of `build-hint.ts`: the `SKILL.md` of the three implementor skills.

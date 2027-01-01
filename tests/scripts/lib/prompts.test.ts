@@ -299,3 +299,72 @@ describe("the gate of integration tests", () => {
     for (const file of read.filter((each) => each !== `${PLUGIN}/${GATE}.md`)) assert.doesNotMatch(readFileSync(file, "utf8"), LISTS, file);
   });
 });
+
+describe("the prompts of the memory analyst", () => {
+  const brief = (mode: string): Record<string, string> => ({ "/b": `mode: ${mode}\nroot: /r\nnote: /n\n` });
+  const of = (mode: string, ...more: string[]): string[] => parts("memory-analyst", ["brief: /b", ...more], brief(mode));
+
+  for (const [mode, expected] of [
+    ["bugs", ["memory-analyst/bugs"]],
+    ["classes", ["memory-analyst/classes", "memory-analyst/entry"]],
+    ["entries", ["memory-analyst/entries"]],
+    ["names", ["memory-analyst/names"]],
+    ["clean", ["memory-analyst/clean", "memory-analyst/entry"]],
+    ["init", ["memory-analyst/init", "references/claude-md-root"]],
+  ] as Array<[string, string[]]>)
+    it(`of the mode ${mode} are ${expected.join(", ")}`, () => assert.deepEqual(of(mode), expected));
+
+  it("hold the order to correct the note last, only on a dispatch with a `back:` line", () => {
+    assert.deepEqual(of("classes", "back: /k"), ["memory-analyst/classes", "memory-analyst/entry", "memory-analyst/back"]);
+    assert.deepEqual(of("clean", "back: /k"), ["memory-analyst/clean", "memory-analyst/entry", "memory-analyst/back"]);
+    for (const mode of ["bugs", "classes", "entries", "names", "clean", "init"]) assert.ok(!of(mode).includes("memory-analyst/back"), mode);
+  });
+
+  it("go by the `mode:` line of the brief file alone, not by a line of the dispatch or a word of the brief", () => {
+    assert.deepEqual(parts("memory-analyst", ["brief: /b", "mode: init"], brief("bugs")), ["memory-analyst/bugs"]);
+    assert.deepEqual(parts("memory-analyst", ["brief: /b"], { "/b": "mode: names\nroot: /r\nnote: /n\nname: init-mode-clean | mode: clean\n" }), ["memory-analyst/names"]);
+    assert.deepEqual(parts("memory-analyst", ["brief: /b"], { "/b": "root: /r\nmode:\tentries\r\nnote: /n\r\n" }), ["memory-analyst/entries"]);
+  });
+
+  it("are none for a mode it does not know, a brief with no mode or no brief: no part of another agent is read", () => {
+    assert.deepEqual(of("review"), []);
+    assert.deepEqual(of("back"), []);
+    assert.deepEqual(of("entry"), []);
+    assert.deepEqual(parts("memory-analyst", ["brief: /b"], { "/b": "root: /r\nnote: /n\n" }), []);
+    assert.deepEqual(parts("memory-analyst", ["brief: /missing"]), []);
+  });
+
+  it("are written to the file its prompt names first, the root reference among them one level down", () => {
+    const fs = fakeFs(brief("init"));
+    assert.deepEqual(withPrompts("viber:memory-analyst", ["brief: /b"], "/o.md", "/r", fs), ["prompts: /o.md", "brief: /b"]);
+    const text = fs.files.get("/o.md") ?? "";
+    assert.match(text, /^## Root CLAUDE\.md\n/);
+    assert.doesNotMatch(text, /^# /m);
+    assert.match(text, /^### Contents$/m);
+  });
+
+  it("the refuter has none: its prompt is whole", () => {
+    assert.deepEqual(parts("memory-refuter", ["brief: /b"], brief("classes")), []);
+    assert.deepEqual(withPrompts("viber:memory-refuter", ["brief: /b"], "/o.md", "/r", fakeFs(brief("classes"))), ["brief: /b"]);
+  });
+
+  it("each part tells the lines the script reads of the note", () => {
+    const part = (name: string): string => readFileSync(`${PLUGIN}/prompts/memory-analyst/${name}.md`, "utf8");
+    for (const [name, labels] of [
+      ["bugs", ["FIXED | <n>", "OPEN | <n>"]],
+      ["classes", ["CHECK | <n>", "LINTER | <n>", "RULE | <n>", "NOTE | <n>", "REJECT | <n>", "EVIDENCE | <n>"]],
+      ["entries", ["STALE | <n>", "COVERED | <n>", "HOLDS | <n>"]],
+      ["names", ["SAME | "]],
+      ["clean", ["DROP | <n>", "CHECK | <n>", "KEEP | <n>"]],
+      ["init", ["LINE | ", "`out:`", "`existing:`"]],
+    ] as Array<[string, string[]]>)
+      for (const label of labels) assert.ok(part(name).includes(label), `${name}: ${label}`);
+  });
+});
+
+it("the check-writer of a memory run gets the rules of its candidates, of a red run too, and of a request with none", () => {
+  const brief = { "/b": "root: /r\nrunner: /r/.claude/checks/run.test.mts\ncandidate: 1 | catch it\nnote: /n\n" };
+  assert.deepEqual(parts("check-writer", ["brief: /b"], brief), ["check-writer/candidates", "check-writer/notes"]);
+  assert.deepEqual(parts("check-writer", ["brief: /b", "red: /l"], brief), ["check-writer/candidates", "check-writer/notes", "check-writer/red", "check-writer/red-candidates"]);
+  assert.deepEqual(parts("check-writer", ["brief: /b", "request: -", "red: /l"], { "/b": "root: /r\nnote: /n\n" }), ["check-writer/request", "check-writer/notes", "check-writer/red"]);
+});

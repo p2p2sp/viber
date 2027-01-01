@@ -1,0 +1,9 @@
+# Lasting memory comes from the findings log, on the user's word
+
+Status: accepted (2027-01-01)
+
+Builds used to write `CLAUDE.md` files and rules themselves, and the `memory` and `rules` skills rewrote them whole from the code, so the prose grew without bound and repeated the repository. A build now only logs what went wrong, one sentence an entry. The `memory` skill reads that log: an open defect goes to a bug package for a fix, a class of problems seen in 3 changes gets a check where a machine can verify it, else one sentence in a rule with `paths:` or in a nested `CLAUDE.md`, and the repository keeps at most 20 such sentences. Every lasting write follows the user's answer, a proposed sentence is first attacked on the code by an agent that is not told why it was proposed, and a script writes the accepted text to the letter. The root `CLAUDE.md` is created once by `init` and never changed after.
+
+Rejected: memory and rules written by the builds - a wrong entry reached every later agent with no one deciding on it. Rejected: prose in place of a check where no runner is installed - it would never be replaced. Rejected: entries that expire by age - knowledge does not go stale by the calendar, each run checks the entries against the code instead, all of them while the repository is within its limit. Rejected: one allowed symbol of the repository per sentence, verified by a script - a renamed symbol makes the sentence false.
+
+Consequences: the decisions of the user (a class closed, guarded by a check, held by an entry, a file called his own) live as lines in `.claude/memory/log/`, in a file per run so that branches do not conflict; a class that comes back after its check or entry is proposed for a correction or a removal, never for a second entry. Files written by earlier versions stay in force until `clean` has sorted them out with the user.

@@ -370,12 +370,10 @@
  *                      other dirty path, never one under .temp/; <status> `A` (HEAD lacks it), `D`
  *                      (gone from disk) or `M`.
  *            <dir>/checks-brief.md, <dir>/checks-changes.md : the inputs of the
- *                      check-writer, <store>/checks-before/ and
- *                      <store>/checks-before-rules/ the copies of
- *                      .claude/checks/ and of the rule files of checks made
+ *                      check-writer, <store>/checks-before/ the copy of
+ *                      .claude/checks/ made
  *                      before it, <dir>/checks-red.log the
- *                      output of its red run with the mismatches of its
- *                      pairs, <dir>/checks.md, not written by the
+ *                      output of its red run, <dir>/checks.md, not written by the
  *                      script, its note (see settle); the
  *                      note and the log are copied to <store> on a return
  *                      judged later or red, for a resume.
@@ -612,7 +610,7 @@
  *              for each check reported as outdated the check-writer did not
  *              rule on, `The check
  *              <id> is outdated and was left as it is (<reason>). To settle
- *              it, run: /viber:rules check "The check <id> is outdated,
+ *              it, run: /viber:memory check "The check <id> is outdated,
  *              correct or remove it: <reason>"` (each `"` of the reason in
  *              the command written as `'`, see outdated);
  *              `Review findings: <n>, important: <m>. Review file: <review
@@ -630,6 +628,8 @@
  *              ones too, as the review file has it, folded into one line, and
  *              with findings left that the file does not hold readable one
  *              line with their number (none of these with no such finding);
+ *              `Recorded at the start of the phase P<n> - <title>: its plan
+ *              fixes them first.` once a line of `problems` below was recorded;
  *              for each instruction the build found contradicted `The
  *              instruction "<quote>" in <path> no longer holds. Proposed
  *              correction: <correction>`, for one the writer of the findings
@@ -688,7 +688,7 @@
  *              s |`, from `start` to the end; from a state that holds no
  *              `times`, `Build time: <time>.` in place of the table.
  *              Last, when a phase heading of the phases file is left without
- *              ` (built)`, the supplementary phase included: the line
+ *              ` (built)`, one added for what the run left included: the line
  *              saying why, then `/viber:intent <outcome>`. That line is `Phase P<n>/P<t> is built. Left to build: P<m>/P<t> -
  *              <title>. Run:` for a phase left (P<n> the phase marked built,
  *              P<m> the first heading without ` (built)`, <t> the
@@ -825,15 +825,20 @@
  *                       file and lines off its format as in the Full flow
  *                       (`reviewNotes` of lib/simple-review.ts).
  *              problems: what the run leaves unresolved goes, on the finalizer's
- *                       return, once the phase of the run is marked, to the end
- *                       of the unbuilt phase `### P<n> - Fix what the builds
- *                       left unresolved` of the phases file, else to a new one
- *                       after the last phase (viber/scripts/lib/unresolved-phase.ts),
+ *                       return, once the phase of the run is marked, to the start
+ *                       of the first unbuilt phase of the phases file, after the
+ *                       lines already there, else to a new one after the last
+ *                       phase, `### P<n> - Fix what the builds left unresolved`
+ *                       (viber/scripts/lib/unresolved-phase.ts),
  *                       a line `- <kind> | <detail> | from <P dir>` each, none
  *                       twice: `important`, a finding left by the coder, every
  *                       one when the fix did not return DONE or was stopped or
  *                       the review gave no numbers (with one line for those it
- *                       counted and its file does not hold readable); `test`, a
+ *                       counted and its file does not hold readable); `Nit`, a
+ *                       `nit` finding, none from a run whose own phase has that
+ *                       title, and none when no unbuilt phase is left and the
+ *                       run leaves nothing else (a `Nit` joins a list, it opens
+ *                       no phase); never `pre_existing`; `test`, a
  *                       final test run that did not finish, with its reason,
  *                       unless a fix returned DONE after it, and a fix that did
  *                       not, the first try of either too when the user stopped
@@ -900,8 +905,7 @@
  *                       with a report of a check that exists,
  *                       .claude/checks/run.test.mts installed and
  *                       `build.checks` not `false`, the script copies
- *                       .claude/checks/ and the rule file of each check,
- *                       .claude/rules/viber/check-<id>.md, and sends one `viber:check-writer`, never while
+ *                       .claude/checks/ and sends one `viber:check-writer`, never while
  *                       a stage, the final test run or the fix runs. Its brief
  *                       holds the lines `root:`, `runner:`, `spec: <plan>`,
  *                       `changes:`, one `outdated: <id> | <reason>` a report
@@ -909,33 +913,26 @@
  *                       <id> | corrected | known: <n> | <reason>`, `ruled: <id> |
  *                       removed | <reason>` or `ruled: <id> | kept | <reason>`; one
  *                       the tree contradicts counts as none. Its files are those
- *                       under .claude/checks/ and the rule files of checks that
+ *                       under .claude/checks/ that
  *                       differ from the copy and the
  *                       session record holds since it was sent, its
- *                       FILES names or a report is about, with either file of a
- *                       pair the other. On each return but
+ *                       FILES names or a report is about. On each return but
  *                       `STOPPED`, whatever the word, the script puts back the
- *                       runner and both files of each check of its files not
+ *                       runner and each of its files but a check
  *                       ruled corrected or removed, one it added included: a
- *                       build adds none. Then it runs the checks itself and verifies the
- *                       pair of each check left to it: the rule file exists, or
- *                       is gone with its check, its `paths:` equal the check's
- *                       `files`, its text is one line of at most 150 bytes. The
+ *                       build adds none. Then it runs the checks itself. The
  *                       result is
  *                       red unless every failing check is one it kept or one no
  *                       report is about that is red without its files too (they
  *                       go back to the copy for one more run, then return); a red run naming no
- *                       check is red, and so is a mismatch, on a green runner too,
- *                       its line `check <id> fails: <what>` in the log. A
- *                       mismatch on any other check is not looked at. Red first:
+ *                       check is red. Red first:
  *                       it is sent once more with
  *                       `red:`. Red again: its files go back to the copy, noted
  *                       `- checks | red after the correction too, the changes of
  *                       the check-writer undone | <paths> | failing: <ids>`, and
  *                       only its `kept` rulings stand. Else its files, none of
- *                       `before`, wait for the commit after the finalizer, both
- *                       of a pair or neither: one whose other file is of
- *                       `before` is noted as not committed. The
+ *                       `before`, wait for the commit after the finalizer:
+ *                       one of `before` is noted as not committed. The
  *                       outcome notes each ruling: `- checks | corrected | <id> |
  *                       old violations: <n> | <reason>`, `- checks | removed |
  *                       <id> | <reason>`, `- checks | kept | <id> | <reason>`

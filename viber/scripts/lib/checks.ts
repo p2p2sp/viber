@@ -1,10 +1,9 @@
 /*
  * checks.ts - the checks of the host project, .claude/checks/, from outside:
- * whether their runner is installed, one run of it, whether each stands with
- * its rule file, a copy of the checks and their rule files and the way back to
- * that copy, the way back to HEAD of what a coder of a
- * build changed there, a coder's reports of outdated checks and the rulings of
- * the check-writer on them, and the checks themselves, loaded and run on single
+ * whether their runner is installed, one run of it, a copy of the checks and
+ * the way back to that copy, the way back to HEAD of what a coder of a build
+ * changed there, a coder's reports of outdated checks and the rulings of the
+ * check-writer on them, and the checks themselves, loaded and run on single
  * files for the SubagentStop hook. The copy never asks git: it holds the user's
  * uncommitted and git-ignored files too.
  */
@@ -14,16 +13,12 @@ import fs from "node:fs";
 import { dirname, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Git, Runner } from "../../skills/full-implementor/scripts/lib/ports.ts";
-import { isCheckRule, pathsOf, VIBER_DIR } from "./rule-globs.ts";
 
 /** Repo-relative, as every path here. */
 export const CHECKS_DIR = ".claude/checks";
 export const RUNNER = `${CHECKS_DIR}/run.test.mts`;
 /** Holds the files of the checks alone, apart from the runner. */
 const DEFS_DIR = `${CHECKS_DIR}/defs`;
-
-/** The rule file of a check. */
-export const checkRule = (id: string): string => `${VIBER_DIR}check-${id}.md`;
 
 export const hasRunner = (root: string): boolean => fs.statSync(`${root}/${RUNNER}`, { throwIfNoEntry: false })?.isFile() ?? false;
 
@@ -146,19 +141,11 @@ function same(one: string, other: string): boolean {
   return a.isFile() && fs.readFileSync(one).equals(fs.readFileSync(other));
 }
 
-/** The two places of a pair, repo-relative, and where a copy at `to` keeps each. The rule files stand beside `to`, not in it: no name inside is free of the user's own. */
-const places = (to: string): { dir: string; copy: string; holds: (path: string) => boolean }[] => [
-  { dir: CHECKS_DIR, copy: to, holds: () => true },
-  { dir: VIBER_DIR.slice(0, -1), copy: `${to}-rules`, holds: (path) => isCheckRule(`${VIBER_DIR}${path}`) },
-];
-
-/** Copies every file of the checks directory into the absolute directory `to` and the rule file of every check into `<to>-rules`, both emptied first. */
+/** Copies every file of the checks directory into the absolute directory `to`, emptied first. */
 export function saveChecks(root: string, to: string): void {
-  for (const { dir, copy: kept, holds } of places(to)) {
-    fs.rmSync(kept, { recursive: true, force: true });
-    fs.mkdirSync(kept, { recursive: true });
-    for (const path of entries(`${root}/${dir}`).filter(holds)) copy(`${root}/${dir}/${path}`, `${kept}/${path}`);
-  }
+  fs.rmSync(to, { recursive: true, force: true });
+  fs.mkdirSync(to, { recursive: true });
+  for (const path of entries(`${root}/${CHECKS_DIR}`)) copy(`${root}/${CHECKS_DIR}/${path}`, `${to}/${path}`);
 }
 
 interface Change {
@@ -168,27 +155,21 @@ interface Change {
   kept: string | null;
 }
 
-/** The files of the checks directory and the rule files of checks that differ from the copy of saveChecks, those the copy lacks first. A copy that is gone tells nothing: none. */
+/** The files of the checks directory that differ from the copy of saveChecks, those the copy lacks first. A copy that is gone tells nothing: none. */
 function compare(root: string, from: string): Change[] {
   if (!fs.existsSync(from)) return [];
-  const all = places(from)
-    // A copy made before the rule files were copied lacks their directory.
-    .filter(({ copy: kept }) => fs.existsSync(kept))
-    .flatMap(({ dir, copy: kept, holds }) => {
-      const old = entries(kept);
-      const now = entries(`${root}/${dir}`).filter(holds);
-      return [
-        ...now.filter((path) => !old.includes(path)).map((path): Change => ({ path: `${dir}/${path}`, kept: null })),
-        ...old.filter((path) => !now.includes(path) || !same(`${kept}/${path}`, `${root}/${dir}/${path}`)).map((path): Change => ({ path: `${dir}/${path}`, kept: `${kept}/${path}` })),
-      ];
-    });
-  return [...all.filter(({ kept }) => kept === null), ...all.filter(({ kept }) => kept !== null)];
+  const old = entries(from);
+  const now = entries(`${root}/${CHECKS_DIR}`);
+  return [
+    ...now.filter((path) => !old.includes(path)).map((path): Change => ({ path: `${CHECKS_DIR}/${path}`, kept: null })),
+    ...old.filter((path) => !now.includes(path) || !same(`${from}/${path}`, `${root}/${CHECKS_DIR}/${path}`)).map((path): Change => ({ path: `${CHECKS_DIR}/${path}`, kept: `${from}/${path}` })),
+  ];
 }
 
-/** The files of the checks directory and the rule files of checks that differ from the copy of saveChecks, added and deleted ones included, sorted. */
+/** The files of the checks directory that differ from the copy of saveChecks, added and deleted ones included, sorted. */
 export const changedChecks = (root: string, from: string): string[] => compare(root, from).map(({ path }) => path).sort();
 
-/** Puts the files of the checks directory and the rule files of checks back to the copy of saveChecks, a file absent from it deleted; the paths it changed, sorted. `only` limits it to one path. */
+/** Puts the files of the checks directory back to the copy of saveChecks, a file absent from it deleted; the paths it changed, sorted. `only` limits it to one path. */
 export function restoreChecks(root: string, from: string, only?: string): string[] {
   const changed = compare(root, from).filter(({ path }) => only === undefined || path === only);
   // The deletions come first: an added file may stand where a kept one needs a directory.
@@ -199,71 +180,8 @@ export function restoreChecks(root: string, from: string, only?: string): string
   return changed.map(({ path }) => path).sort();
 }
 
-// A constant, not configurable: the bytes of the one line of a check's rule file.
-const ORDER_LIMIT = 150;
-
-/** The id of the check a path belongs to, its own file or its rule file; null for any other path. */
-export function checkIdOf(path: string): string | null {
-  if (isCheckRule(path)) return path.slice(`${VIBER_DIR}check-`.length, -".md".length);
-  return /^\.claude\/checks\/defs\/([^/]+)\.mts$/.exec(path)?.[1] ?? null;
-}
-
-// Written to a pipe of its own: a check may print to stdout as it loads.
-const PRINT_FILES = `
-import { writeSync } from "node:fs";
-const [lib, root, ...ids] = process.argv.slice(1);
-const { importCheck } = await import(lib);
-for (const id of ids) {
-  const files = await importCheck(root, id).then((check) => check?.files, () => undefined);
-  writeSync(3, JSON.stringify([id, files]) + "\\n");
-}
-process.exit(0);
-`;
-
-/** The `files` of each check by id, one that does not load or holds no list of globs left out. Loaded in a process of its own: the callers are synchronous. */
-function filesOf(root: string, ids: string[]): Map<string, string[]> {
-  if (ids.length === 0) return new Map();
-  const done = spawnSync(process.execPath, ["--input-type=module", "-e", PRINT_FILES, import.meta.url, root, ...ids], { cwd: root, encoding: "utf-8", stdio: ["ignore", "ignore", "ignore", "pipe"], maxBuffer: 256 * 1024 * 1024 });
-  const read = (done.output?.[3] ?? "").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as [string, unknown]);
-  return new Map(read.filter((pair): pair is [string, string[]] => isListOf(pair[1], isText)));
-}
-
-/** The ids whose check loads and holds a list of globs: only their pair with a rule file can be verified. */
-export function loadableChecks(root: string, ids: string[]): string[] {
-  const files = filesOf(root, ids);
-  return ids.filter((id) => files.has(id));
-}
-
-/** The globs, a brace group expanded, each once and sorted: how `paths:` and `files` are compared. */
-const globsIn = (rule: string): string => JSON.stringify([...new Set(pathsOf(rule))].sort());
-
-/**
- * What is wrong between each of the checks and its rule file, one line each, `check <id> fails: <what>`, the head
- * failingChecks reads: no rule file, a rule file with no check, `paths:` other than the check's `files`, a body that is
- * not one line of at most 150 bytes. A check that is gone with its rule file is no mismatch.
- */
-export function mismatches(root: string, ids: string[]): string[] {
-  const asked = [...new Set(ids)].sort();
-  const standing = asked.filter((id) => fs.existsSync(`${root}/${checkFile(id)}`));
-  const files = filesOf(root, standing);
-  return asked.flatMap((id) => {
-    const path = checkRule(id);
-    const text = regularText(`${root}/${path}`);
-    const wrong: string[] = [];
-    if (!standing.includes(id)) {
-      if (text !== null) wrong.push(`its rule file ${path} stands without the check`);
-    } else if (text === null) wrong.push(`it has no rule file ${path}`);
-    else {
-      const globs = files.get(id);
-      if (globs === undefined) wrong.push("its `files` cannot be read");
-      else if (globsIn(text) !== globsIn(`---\npaths:\n${globs.map((glob) => `  - "${glob}"\n`).join("")}---\n`)) wrong.push(`the \`paths:\` of ${path} differ from its \`files\`, ${JSON.stringify(globs)}`);
-      const body = text.replace(/^---[ \t]*\r?\n(?:.*\r?\n)*?---[ \t]*(?:\r?\n|$)/, "").trim();
-      const size = Buffer.byteLength(body);
-      if (body === "" || /[\r\n]/.test(body) || size > ORDER_LIMIT) wrong.push(`the text of ${path} must be one line of at most ${ORDER_LIMIT} bytes, it holds ${body === "" ? 0 : body.split(/\r?\n/).length} line(s), ${size} bytes`);
-    }
-    return wrong.map((what) => `check ${id} fails: ${what}`);
-  });
-}
+/** The id of the check a path is the file of; null for any other path. */
+export const checkIdOf = (path: string): string | null => /^\.claude\/checks\/defs\/([^/]+)\.mts$/.exec(path)?.[1] ?? null;
 
 /** True for a path of the checks directory a coder may not change: none of `exempt`, the files the plan names literally and those that differed from HEAD before the build. */
 export const isGuarded = (path: string, exempt: string[]): boolean => (path === CHECKS_DIR || path.startsWith(`${CHECKS_DIR}/`)) && !exempt.includes(path);
@@ -339,7 +257,7 @@ export function withOutdated(known: Outdated[], text: string): Outdated[] {
 export const isOutdated = (test: string, reported: Outdated[]): boolean => reported.some((each) => test.startsWith(`check ${each.check} in `));
 
 /** The command that settles a report no check-writer rules on, its description filled in: one pair of quotes, so none inside. */
-const settleCommand = ({ check, reason }: Outdated): string => `/viber:rules check "The check ${check} is outdated, correct or remove it: ${reason.replaceAll('"', "'")}"`;
+const settleCommand = ({ check, reason }: Outdated): string => `/viber:memory check "The check ${check} is outdated, correct or remove it: ${reason.replaceAll('"', "'")}"`;
 
 const RULED = /^\s*(?:[-*]\s+)?ruled:\s*[`'"]?(\w[\w.-]*?)(?:\.mts)?[`'"]?\s*\|\s*(?:corrected\s*\|\s*(?:known:\s*(\d+)\s*\|\s*)?|(removed|kept)\s*\|\s*)(.*\S)/;
 

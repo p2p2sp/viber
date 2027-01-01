@@ -19,10 +19,13 @@ import { fakeCtx, fakeFs, fakeGh, fakeGit, fakeRunner, OWNED, PHASES, ROOT, SPEC
 const RUN_FILES = ["docs/specs/run1/P1/work/plan.md", "docs/specs/run1/P1/outcome.md", "docs/specs/run1/P1/work/state.json", "docs/specs/run1/P1/work/tasks"];
 const V = ".claude/rules/viber";
 
-/** The supplementary phase `P<n>` holding these lines, as the end appends it. */
+/** The phase `P<n>` the end appends for these lines, no unbuilt one left. */
 const left = (n: number, ...lines: string[]): string => `\n### P${n} - Fix what the builds left unresolved\n\n${lines.map((line) => `- ${line}\n`).join("")}`;
+/** The line of END naming the phase whose start holds what the run left. */
+const recorded = (phase: string): string => `Recorded at the start of the phase ${phase}: its plan fixes them first.`;
+const RECORDED = recorded("P2 - Fix what the builds left unresolved");
 /** The lines of END on one step the user stopped. */
-const stoppedLines = (name: string): string[] => ["Left unresolved: 1 stopped.", `- stopped | ${name}`, "Recommended: build the supplementary phase P2 - Fix what the builds left unresolved, which fixes these."];
+const stoppedLines = (name: string): string[] => ["Left unresolved: 1 stopped.", `- stopped | ${name}`, RECORDED];
 const LEFT_LINE = "Phase P1/P2 is built. Left to build: P2/P2 - Fix what the builds left unresolved. Run:";
 
 /** A plan task with a `Tests` and a `Verify` field. */
@@ -74,7 +77,7 @@ describe("the QA writer", () => {
     assert.deepEqual(ctx.gh.calls.map((args) => args.slice(0, 3)), [["issue", "view", "7"], ["issue", "comment", "7"]]);
   });
 
-  // Changed on purpose: a stopped writer is recorded in the supplementary phase, on which END ends.
+  // Changed on purpose: a stopped writer is recorded in a phase added for it, on which END ends.
   it("every task done, tests PASS, a writer stopped: the phase is marked built, the intent command last", () => {
     // Changed on purpose: the phases live in the phases file of the change, which the close marks.
     const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n" });
@@ -164,7 +167,7 @@ describe("a stopped extension", () => {
     assert.ok(ctx.state.close.end.includes("Left uncommitted, written by no agent of this run: src/a.ts"));
   });
 
-  // Changed on purpose: a stopped extension is recorded in the supplementary phase, on which END ends.
+  // Changed on purpose: a stopped extension is recorded in a phase added for it, on which END ends.
   it("every task done, tests PASS, an extension stopped: the phase is marked built, the intent command last", () => {
     // Changed on purpose: the phases live in the phases file of the change, which the close marks.
     const fs = fakeFs({ [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n" });
@@ -358,22 +361,22 @@ describe("phases at the end", () => {
     assert.ok(ctx.state.close.end.includes("Git refused the commit: docs/specs/run1/P1 is left uncommitted."));
   });
 
-  // Changed on purpose: a phase with all tasks done is built whatever its tests, what they leave goes to the supplementary phase.
+  // Changed on purpose: a phase with all tasks done is built whatever its tests, what they leave goes to the start of the next phase.
   for (const [tests, sentence, line] of [
     ["FAIL", "The tests fail.", "test | the final test run fails, the outcome holds what it reported | from P1"],
     ["UNKNOWN", "The test result could not be read.", "test | the result of the final test run could not be read | from P1"],
   ]) {
-    it(`tests ${tests} with nothing recorded: the sentence, the phase built, one line in the supplementary phase`, () => {
-      const { end, outcome } = ending(tests, "### P1 - One\n\n### P2 - Two\n");
-      assert.equal(outcome, `### P1 - One (built)\n\n### P2 - Two\n${left(3, line)}`);
+    it(`tests ${tests} with nothing recorded: the sentence, the phase built, one line at the start of the next phase, which END names`, () => {
+      const { end, outcome } = ending(tests, "### P1 - One\n\n### P2 - Two\n\n- b\n\n### P3 - Three\n");
+      assert.equal(outcome, `### P1 - One (built)\n\n### P2 - Two\n\n- ${line}\n\n- b\n\n### P3 - Three\n`);
       assert.ok(end.includes(sentence));
-      assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/P1/outcome.md", "Phase P1/P3 is built. Left to build: P2/P3 - Two. Run:", "/viber:intent docs/specs/run1/P1/outcome.md"]);
+      assert.deepEqual(end.slice(-4), [recorded("P2 - Two"), "Outcome: docs/specs/run1/P1/outcome.md", "Phase P1/P3 is built. Left to build: P2/P3 - Two. Run:", "/viber:intent docs/specs/run1/P1/outcome.md"]);
     });
   }
 
   // Changed on purpose: END now says the user stopped the tests, where it said nothing.
-  // Changed on purpose: the stop is recorded in the supplementary phase, on which END ends.
-  it("tests STOPPED: the phase is marked built, one sentence saying the user stopped the tests, the supplementary phase left", () => {
+  // Changed on purpose: the stop is recorded in a phase added for it, on which END ends.
+  it("tests STOPPED: the phase is marked built, one sentence saying the user stopped the tests, the added phase left", () => {
     const { end, outcome } = ending("STOPPED", "### P1 - One\n");
     assert.equal(outcome, `### P1 - One (built)\n${left(2, "stopped | tests | from P1")}`);
     assert.deepEqual(end, ["Tasks: 0. With problems: 0.", "The user stopped the tests.", ...stoppedLines("tests"), "Outcome: docs/specs/run1/P1/outcome.md", LEFT_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
@@ -496,7 +499,7 @@ describe("what the build leaves unresolved at the end", () => {
     ctx.tasks = [task(1, "", ""), task(2, "", "")];
     ctx.state.tasks = { "1": { ...freshTask([], 0), state: "done", why: "unreviewed" }, "2": { ...freshTask([], 0), state: "held" } };
     finish(ctx);
-    assert.equal(ctx.fs.readText(PHASES), `### P1 - One\n${left(2, "unreviewed | T1 - t1 | from P1")}`);
+    assert.equal(ctx.fs.readText(PHASES), "### P1 - One\n\n- unreviewed | T1 - t1 | from P1\n");
     assert.equal(ctx.state.close.end.at(-2), "The build did not finish. To go on from its outcome, run:");
   });
 
@@ -550,24 +553,75 @@ describe("what the build leaves unresolved at the end", () => {
     return ctx;
   }
 
-  it("only nits and pre_existing findings: END lists them, no phase is opened", () => {
+  /** The lines of the phases file for these lines of END, a `pre_existing` one never among them. */
+  const listed = (lines: string[]): string[] => lines.filter((line) => !line.startsWith("- pre_existing")).map((line) => `${line.slice(2)} | from P1`);
+
+  it("only nits and pre_existing findings: END lists them, nothing is recorded and no phase is opened", () => {
     const ctx = withNits();
     finish(ctx);
     assert.equal(ctx.fs.readText(PHASES), "### P1 - One (built)\n");
-    assert.deepEqual(ctx.state.close.end.slice(1, 7), ["Left unresolved: 3 Nit, 1 pre_existing.", ...NIT_LINES, "None of these needs a phase of its own."]);
+    assert.deepEqual(ctx.state.close.end.slice(1, 7), ["Left unresolved: 3 Nit, 1 pre_existing.", ...NIT_LINES, "None of these opens a phase."]);
     assert.ok(!ctx.state.close.end.some((line) => line.startsWith("/viber:intent")));
   });
 
-  it("beside a Minor finding left they join the phase it opens, which END recommends", () => {
+  it("only pre_existing findings: END lists them, nothing is recorded and no phase is opened", () => {
+    const ctx = finalizing("### P1 - One\n\n### P2 - Two\n");
+    ctx.state.close.notes = NITS.close.slice(1, 3);
+    finish(ctx);
+    assert.equal(ctx.fs.readText(PHASES), "### P1 - One (built)\n\n### P2 - Two\n");
+    assert.deepEqual(ctx.state.close.end.slice(1, 4), ["Left unresolved: 1 pre_existing.", NIT_LINES[2], "None of these opens a phase."]);
+  });
+
+  it("a fix phase with only nits and a Minor finding: END lists them, nothing is recorded and no further phase opened", () => {
+    const phases = "### P1 - One (built)\n\n### P2 - Fix what the builds left unresolved\n\n- stopped | qa | from P1\n";
+    const ctx = finalizing(phases, `${ROOT}/docs/specs/run1/P2`);
+    ctx.tasks = [task(1, "", "")];
+    ctx.state.tasks = { "1": { ...freshTask([], 0), state: "done", notes: [NITS.task] } };
+    ctx.state.close.notes = [...NITS.close];
+    ctx.state.minor = ["- Minor | e.ts:5 | Docs | untrue | fix"];
+    finish(ctx);
+    assert.equal(ctx.fs.readText(PHASES), phases.replace("unresolved\n", "unresolved (built)\n"));
+    assert.deepEqual(ctx.state.close.end.slice(1, 8), ["Left unresolved: 1 Minor, 3 Nit, 1 pre_existing.", "- Minor | e.ts:5 | Docs | untrue | fix", ...NIT_LINES, "None of these opens a phase."]);
+    assert.ok(!ctx.state.close.end.some((line) => line.startsWith("/viber:intent")));
+  });
+
+  it("a fix phase with a stopped step beside its nits: the stop alone opens a further phase", () => {
+    const phases = "### P1 - One (built)\n\n### P2 - Fix what the builds left unresolved\n\n- stopped | qa | from P1\n";
+    const ctx = finalizing(phases, `${ROOT}/docs/specs/run1/P2`);
+    ctx.state.close.notes = [...NITS.close];
+    ctx.state.close.problems = [{ kind: "stopped", detail: "qa" }];
+    finish(ctx);
+    assert.equal(ctx.fs.readText(PHASES), `${phases.replace("unresolved\n", "unresolved (built)\n")}${left(3, "stopped | qa | from P2")}`);
+    assert.ok(ctx.state.close.end.includes(recorded("P3 - Fix what the builds left unresolved")));
+  });
+
+  it("a phase waiting: the list lands at its start, after the one an earlier build left, and END names the phase", () => {
+    const ctx = withNits();
+    ctx.fs.writeText(PHASES, "### P1 - One\n\n### P2 - Two\n\n- stopped | qa | from P0\n\n- b\n\n### P3 - Three\n");
+    ctx.state.close.problems = [{ kind: "Minor", detail: "e.ts:5 | Docs | untrue | fix" }];
+    finish(ctx);
+    const lines = ["- Minor | e.ts:5 | Docs | untrue | fix", ...NIT_LINES];
+    assert.equal(ctx.fs.readText(PHASES), `### P1 - One (built)\n\n### P2 - Two\n\n- stopped | qa | from P0\n${listed(lines).map((line) => `- ${line}\n`).join("")}\n- b\n\n### P3 - Three\n`);
+    assert.deepEqual(ctx.state.close.end.slice(1), [
+      "Left unresolved: 1 Minor, 3 Nit, 1 pre_existing.",
+      ...lines,
+      recorded("P2 - Two"),
+      "Outcome: docs/specs/run1/P1/outcome.md",
+      "Phase P1/P3 is built. Left to build: P2/P3 - Two. Run:",
+      "/viber:intent docs/specs/run1/P1/outcome.md",
+    ]);
+  });
+
+  it("beside a Minor finding left the nits join the phase added, which END names", () => {
     const ctx = withNits();
     ctx.state.close.problems = [{ kind: "Minor", detail: "e.ts:5 | Docs | untrue | fix" }];
     finish(ctx);
     const lines = ["- Minor | e.ts:5 | Docs | untrue | fix", ...NIT_LINES];
-    assert.equal(ctx.fs.readText(PHASES), `### P1 - One (built)\n${left(2, ...lines.map((line) => `${line.slice(2)} | from P1`))}`);
+    assert.equal(ctx.fs.readText(PHASES), `### P1 - One (built)\n${left(2, ...listed(lines))}`);
     assert.deepEqual(ctx.state.close.end.slice(1), [
       "Left unresolved: 1 Minor, 3 Nit, 1 pre_existing.",
       ...lines,
-      "Recommended: build the supplementary phase P2 - Fix what the builds left unresolved, which fixes these.",
+      RECORDED,
       "Outcome: docs/specs/run1/P1/outcome.md",
       LEFT_LINE,
       "/viber:intent docs/specs/run1/P1/outcome.md",
@@ -579,7 +633,7 @@ describe("what the build leaves unresolved at the end", () => {
     ctx.state.close.partial = true;
     ctx.state.minor = ["- Minor | e.ts:5 | Docs | untrue | fix"];
     finish(ctx);
-    assert.equal(ctx.fs.readText(PHASES), `### P1 - One\n${left(2, "Minor | e.ts:5 | Docs | untrue | fix | from P1")}`);
+    assert.equal(ctx.fs.readText(PHASES), "### P1 - One\n\n- Minor | e.ts:5 | Docs | untrue | fix | from P1\n");
   });
 
   it("a step the user stopped that runs again after a resume leaves no entry", () => {
@@ -632,15 +686,15 @@ describe("the pull request hint at the end", () => {
     assert.deepEqual(end.slice(-3), ["Outcome: docs/specs/run1/P1/outcome.md", SENTENCE("feature/12-thing"), "/viber:pr-create"]);
   });
 
-  // Changed on purpose: tests STOPPED is recorded in the supplementary phase, so it ends on the intent command instead of the hint.
+  // Changed on purpose: tests STOPPED is recorded in a phase added for it, so it ends on the intent command instead of the hint.
   for (const tests of ["PASS", "SKIP"]) {
     it(`tests ${tests}: the hint`, () => {
       assert.equal(ending({ tests }).end.at(-1), "/viber:pr-create");
     });
   }
 
-  // Changed on purpose: only a problem of the supplementary phase holds the hint back; old failures and tests not started do not.
-  it("tests STOPPED: no hint, the supplementary phase left", () => {
+  // Changed on purpose: only a problem recorded in a phase holds the hint back; old failures and tests not started do not.
+  it("tests STOPPED: no hint, the added phase left", () => {
     const { end } = ending({ tests: "STOPPED" });
     assert.ok(!end.some((line) => line.includes("pr-create")));
     assert.deepEqual(end.slice(-2), [LEFT_LINE, "/viber:intent docs/specs/run1/P1/outcome.md"]);
@@ -826,6 +880,7 @@ describe("final review", () => {
     const { ctx } = reviewing({});
     closeEvent(ctx, "final-review.1", "DONE", "");
     assert.deepEqual(ctx.state.close.notes, ["- final review | returned no report"]);
+    assert.deepEqual(ctx.state.close.problems, [{ kind: "unreviewed", detail: "final review" }]);
     assert.equal(ctx.state.close.step, "tests");
   });
 
@@ -965,6 +1020,7 @@ describe("final review and code review together", () => {
     it(`a code review ${label} is noted, not started again, and the final reviewer's findings are fixed`, () => {
       const { ctx, agents } = run([["code-review", word, value], ["final-review", "FAIL"]], { [FINAL]: `${CRITICAL}\n` });
       assert.deepEqual(ctx.state.close.notes, ["- code review | returned no result"]);
+      assert.ok(ctx.state.close.problems?.some(({ kind, detail }) => kind === "unreviewed" && detail === "code-review"));
       assert.deepEqual(agents, ["viber:task-coder"]);
       assert.equal(ctx.fs.readText(FIX), `${CRITICAL}\n`);
     });
@@ -1013,7 +1069,7 @@ describe("final review and code review together", () => {
     assert.equal(ctx.state.close.problems, undefined);
   });
 
-  it("a finding the fix coder reports unfixed is noted with the reason and left for the supplementary phase, a dispute of the same place or not", () => {
+  it("a finding the fix coder reports unfixed is noted with the reason and left for the next phase, a dispute of the same place or not", () => {
     const { ctx } = run([["final-review", "FAIL"], ["code-review", "FOUND", "3 1"]], BOTH);
     ctx.fs.writeText(`${WORK}/notes/final-fix.md`, "- UNFIXED | `src/a.ts:3` | needs a new API\nDISPUTE | src/a.ts:3 | the loop ends at 5\n");
     closeEvent(ctx, ctx.out[0].id, "DONE", "");
@@ -1045,7 +1101,7 @@ describe("final review and code review together", () => {
     assert.deepEqual(ctx.state.close.notes, ["- code review | returned 5 findings, 0 important; its file holds 0 readable, 0 important"]);
   });
 
-  it("Minor findings of the task reviews and the final reviewer alone send the fix coder; unfixed they stay out of the kept findings and go to the supplementary phase", () => {
+  it("Minor findings of the task reviews and the final reviewer alone send the fix coder; unfixed they stay out of the kept findings and go to the next phase", () => {
     const [ofTask, ofFinal] = ["- Minor | src/a.ts:1 | Docs | says 200 | say 256", "- Minor | src/b.ts:2 | Docs | lists 3 codes | add the fourth"];
     const { ctx, sent } = run([]);
     ctx.state.minor = [ofTask];
@@ -1569,8 +1625,8 @@ describe("final tester", () => {
       assert.ok(end.indexOf(said(end)[0]) < end.indexOf("Outcome: docs/specs/run1/P1/outcome.md"));
     });
 
-    // Changed on purpose: integration tests that did not run are left for the supplementary phase.
-    it("with PASS the phase is built and they open the supplementary phase", () => {
+    // Changed on purpose: integration tests that did not run are left for the next phase.
+    it("with PASS the phase is built and they open a phase", () => {
       const { end, outcome } = ending(["tests/Api.IntegrationTests | Docker is off"]);
       assert.equal(outcome, `### P1 - One (built)\n${left(2, "test | integration tests did not run | tests/Api.IntegrationTests | Docker is off | from P1")}`);
       assert.equal(end.at(-1), "/viber:intent docs/specs/run1/P1/outcome.md");
@@ -2041,7 +2097,7 @@ describe("a check reported as outdated", () => {
   const BAR = "- Critical | lib/x.ts | Test | check no-bar in lib/x.ts: line 4 bar is banned | node --test .claude/checks/run.test.mts\n";
   const LINE = "OUTDATED | no-foo | R1 orders foo\n";
   const KEPT = [{ check: "no-foo", reason: "R1 orders foo" }];
-  const SAID = 'The check no-foo is outdated and was left as it is (R1 orders foo). To settle it, run: /viber:rules check "The check no-foo is outdated, correct or remove it: R1 orders foo"';
+  const SAID = 'The check no-foo is outdated and was left as it is (R1 orders foo). To settle it, run: /viber:memory check "The check no-foo is outdated, correct or remove it: R1 orders foo"';
 
   /** The close at `step`, its one agent awaited as `<step>.1`. */
   function at(step: "tests" | "final-fix" | "test-fix" | "test-judge" | "finalize", files: Record<string, string> = {}) {
@@ -2104,7 +2160,7 @@ describe("a check reported as outdated", () => {
     const ctx = at("finalize", { [`${ROOT}/.claude/viber.yml`]: "build:\n  checks: false\n", [CHECK]: "check" });
     ctx.state.close.tests = "PASS";
     ctx.state.outdated = KEPT;
-    assert.ok(renderOutcome(ctx).includes('- checks | outdated, left as it is | no-foo | R1 orders foo | /viber:rules check "The check no-foo is outdated, correct or remove it: R1 orders foo"'));
+    assert.ok(renderOutcome(ctx).includes('- checks | outdated, left as it is | no-foo | R1 orders foo | /viber:memory check "The check no-foo is outdated, correct or remove it: R1 orders foo"'));
     closeEvent(ctx, "finalize.1", "DONE", "");
     assert.ok(ctx.state.close.end.includes(SAID));
     assert.equal(ctx.fs.readText(CHECK), "check");
@@ -2120,15 +2176,12 @@ describe("the check-writer on the checks reported as outdated", () => {
   const NOTE = `${WORK}/checks.md`;
   const YAML = `${ROOT}/.claude/viber.yml`;
   const at = (path: string): string => `${ROOT}/${path}`;
-  const ruleFile = (id: string): string => `.claude/rules/viber/check-${id}.md`;
-  const FOO_RULE = ruleFile("no-foo");
-  const BAR_RULE = ruleFile("no-bar");
-  /** The text of a rule file; `**` is the `files` of a check of the fake runner that states none. */
-  const ruleText = (line = "Never foo.", paths = "**"): string => `---\npaths: ${paths}\n---\n${line}\n`;
+  /** What an earlier version wrote beside the check no-foo. */
+  const FOO_RULE = ".claude/rules/viber/check-no-foo.md";
 
-  /** A close whose final test run is awaited, no-foo violated and reported, its rule file beside it. */
+  /** A close whose final test run is awaited, no-foo violated and reported. */
   function atTests(files: Record<string, string> = {}, before?: string[]) {
-    const fs = fakeFs({ [at(RUNNER)]: "runner", [at(FOO)]: "violated", [at(FOO_RULE)]: ruleText(), ...files });
+    const fs = fakeFs({ [at(RUNNER)]: "runner", [at(FOO)]: "violated", ...files });
     // Every file of a check that differs from its text of now counts as dirty, as git has it.
     const head = new Map(fs.files);
     const git = fakeGit([], { [FOO]: 1, [BAR]: 1 });
@@ -2152,9 +2205,9 @@ describe("the check-writer on the checks reported as outdated", () => {
     return ctx;
   }
 
-  /** One return of the writer, which left `text` in no-foo (null: removed with its rule file) and `note` in its note. */
+  /** One return of the writer, which left `text` in no-foo (null: removed) and `note` in its note. */
   function back(ctx: ReturnType<typeof sent>, text: string | null, note: string, word = "DONE", files = "") {
-    if (text === null) for (const path of [FOO, FOO_RULE]) ctx.fs.files.delete(at(path));
+    if (text === null) ctx.fs.files.delete(at(FOO));
     else ctx.fs.writeText(at(FOO), text);
     ctx.fs.writeText(NOTE, note);
     ctx.out = [];
@@ -2207,7 +2260,7 @@ describe("the check-writer on the checks reported as outdated", () => {
     const ctx = sent();
     back(ctx, null, "- ruled: no-foo | removed | R1 ends the ban\n");
     assert.ok(renderOutcome(ctx).includes("- checks | removed | no-foo | R1 ends the ban"));
-    assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[FOO, FOO_RULE, ...RUN_FILES]]);
+    assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[FOO, ...RUN_FILES]]);
     assert.ok(!ctx.state.close.notes.some((line) => line.includes("outside what this step may write")));
   });
 
@@ -2240,13 +2293,15 @@ describe("the check-writer on the checks reported as outdated", () => {
     const added = ".claude/checks/data.json";
     ctx.fs.writeText(at(added), "{}");
     back(ctx, "violated a", "ruled: no-foo | corrected | known: 0 | a\n", "DONE", added);
+    // A file that is no check goes back before the run, whatever its extension.
+    assert.equal(ctx.fs.readText(at(added)), null);
     back(ctx, "violated b", "ruled: no-foo | corrected | known: 0 | a\n");
     assert.equal(ctx.fs.readText(at(FOO)), "violated, the user's version");
     assert.equal(ctx.fs.readText(at(added)), null);
     assert.deepEqual(checksCommits(ctx), []);
-    assert.ok(renderOutcome(ctx).includes(`the changes of the check-writer undone | ${added}, ${FOO} | failing: no-foo`));
+    assert.ok(renderOutcome(ctx).includes(`the changes of the check-writer undone | ${FOO} | failing: no-foo`));
     const end = closed(ctx);
-    assert.ok(end.includes(`The checks failed after the correction of the check-writer too, so its changes were undone: ${added}, ${FOO}.`));
+    assert.ok(end.includes(`The checks failed after the correction of the check-writer too, so its changes were undone: ${FOO}.`));
     assert.ok(end.some((line) => line.startsWith("The check no-foo is outdated and was left as it is")));
   });
 
@@ -2370,76 +2425,41 @@ describe("the check-writer on the checks reported as outdated", () => {
     assert.ok(ctx.state.close.notes.includes(`- checks | not committed, the user's file before the run | ${FOO}`));
   });
 
-  describe("a check and its rule file", () => {
+  describe("a rule file an earlier version wrote beside the check", () => {
     const CORRECTED = "ruled: no-foo | corrected | known: 0 | a\n";
-    const LONG = `Never ${"o".repeat(145)}`;
+    const copied = (ctx: ReturnType<typeof sent>): string[] => [...ctx.fs.files.keys()].filter((path) => path.includes("/checks-before") && path.endsWith(".md"));
 
-    it("a corrected check and its corrected rule file are committed together, neither noted as outside", () => {
-      const ctx = sent();
-      ctx.fs.writeText(at(FOO_RULE), ruleText("Never foo.", "lib/**"));
-      back(ctx, "files: lib/**", CORRECTED, "DONE", `${FOO}, ${FOO_RULE}`);
-      assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[FOO, FOO_RULE, ...RUN_FILES]]);
-      assert.ok(!ctx.state.close.notes.some((line) => line.includes("outside what this step may write")));
-    });
-
-    const wrongs: Array<[string, string | null, RegExp]> = [
-      ["no rule file", null, /^check no-foo fails: it has no rule file/m],
-      ["other `paths:` than its `files`", ruleText("Never foo.", "lib/**"), /^check no-foo fails: the `paths:` differ/m],
-      ["a line of 151 bytes", ruleText(LONG), /^check no-foo fails: the text must be one line/m],
-    ];
-    for (const [name, rule, line] of wrongs) {
-      it(`a corrected check with ${name} on a green runner: sent back once with the mismatch in its log, then committed`, () => {
-        const ctx = sent();
-        if (rule === null) ctx.fs.files.delete(at(FOO_RULE));
-        else ctx.fs.writeText(at(FOO_RULE), rule);
-        back(ctx, "allows foo", CORRECTED);
-        assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:check-writer"]);
-        assert.match(ctx.fs.readText(ctx.out[0].lines[1].slice("red: ".length)) ?? "", line);
-        assert.deepEqual(checksCommits(ctx), []);
-        ctx.fs.writeText(at(FOO_RULE), ruleText("Never foo again."));
-        back(ctx, "allows foo", CORRECTED);
-        assert.equal(ctx.state.close.step, "finalize");
-        assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[FOO, FOO_RULE, ...RUN_FILES]]);
-      });
-    }
-
-    it("a second mismatch puts both files of the pair back and commits neither", () => {
-      const ctx = sent();
-      ctx.fs.writeText(at(FOO_RULE), ruleText(LONG));
-      back(ctx, "allows foo", CORRECTED);
+    it("is not copied and reddens nothing, whatever it holds: the corrected check is committed alone", () => {
+      const ctx = sent({ [at(FOO_RULE)]: "no frontmatter\nand two lines\n" });
+      assert.deepEqual(copied(ctx), []);
       back(ctx, "allows foo", CORRECTED);
       assert.equal(ctx.state.close.step, "finalize");
-      assert.deepEqual([FOO, FOO_RULE].map((path) => ctx.fs.readText(at(path))), ["violated", ruleText()]);
-      assert.deepEqual(checksCommits(ctx), []);
-      assert.ok(renderOutcome(ctx).includes(`the changes of the check-writer undone | ${FOO}, ${FOO_RULE} | failing: no-foo`));
-    });
-
-    it("a mismatch from before the writer on a check it does not settle sends nobody back", () => {
-      const other = sent({ [at(BAR)]: "fine" });
-      back(other, "allows foo", CORRECTED);
-      assert.equal(other.state.close.step, "finalize");
-      const kept = sent({ [at(FOO_RULE)]: ruleText(LONG) });
-      back(kept, "violated", "ruled: no-foo | kept | a\n");
-      assert.equal(kept.state.close.step, "finalize");
-    });
-
-    it("the rule file of a check it may not change goes back with that check, another viber rule it names is not committed", () => {
-      const OTHER = ".claude/rules/viber/lib.md";
-      const ctx = sent({ [at(BAR)]: "fine", [at(BAR_RULE)]: ruleText("Never bar."), [at(OTHER)]: "old" });
-      ctx.fs.writeText(at(BAR), "weaker");
-      ctx.fs.writeText(at(BAR_RULE), ruleText("Bar at will."));
-      ctx.fs.writeText(at(OTHER), "new");
-      back(ctx, "allows foo", CORRECTED, "DONE", `${BAR_RULE}, ${OTHER}`);
-      assert.deepEqual([BAR, BAR_RULE].map((path) => ctx.fs.readText(at(path))), ["fine", ruleText("Never bar.")]);
+      assert.equal(ctx.fs.readText(at(FOO_RULE)), "no frontmatter\nand two lines\n");
       assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[FOO, ...RUN_FILES]]);
-      assert.ok(ctx.state.close.notes.includes(`- checks | not committed, outside what this step may write | ${OTHER}`));
     });
 
-    it("a check whose rule file the user had changed before the build stays out of the commit with it", () => {
-      const ctx = sent({}, [FOO_RULE]);
+    it("changed and named by the writer: not committed, noted as outside its step", () => {
+      const ctx = sent({ [at(FOO_RULE)]: "old" });
+      ctx.fs.writeText(at(FOO_RULE), "new");
+      back(ctx, "allows foo", CORRECTED, "DONE", `${FOO}, ${FOO_RULE}`);
+      assert.equal(ctx.fs.readText(at(FOO_RULE)), "new");
+      assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[FOO, ...RUN_FILES]]);
+      assert.ok(ctx.state.close.notes.includes(`- checks | not committed, outside what this step may write | ${FOO_RULE}`));
+    });
+
+    it("the user's from before the build: the check is committed all the same", () => {
+      const ctx = sent({ [at(FOO_RULE)]: "the user's" }, [FOO_RULE]);
       back(ctx, "allows foo", CORRECTED);
-      assert.deepEqual(checksCommits(ctx), []);
-      assert.ok(ctx.state.close.notes.includes(`- checks | not committed, the other file of its pair is the user's before the run | ${FOO}`));
+      assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[FOO, ...RUN_FILES]]);
+    });
+
+    it("removed by a writer whose run is red twice: the check goes back alone, the rule file is not restored", () => {
+      const ctx = sent({ [at(FOO_RULE)]: "old" });
+      ctx.fs.files.delete(at(FOO_RULE));
+      back(ctx, "violated a", CORRECTED, "DONE", FOO_RULE);
+      back(ctx, "violated b", CORRECTED);
+      assert.deepEqual([FOO, FOO_RULE].map((path) => ctx.fs.readText(at(path))), ["violated", null]);
+      assert.ok(renderOutcome(ctx).includes(`the changes of the check-writer undone | ${FOO} | failing: no-foo`));
     });
   });
 
@@ -2490,7 +2510,6 @@ describe("the check-writer on the checks reported as outdated", () => {
 
   describe("with findings of the reviews", () => {
     const NEW = ".claude/checks/defs/no-a.mts";
-    const NEW_RULE = ".claude/rules/viber/check-no-a.md";
 
     /** atTests with a finding kept. */
     function found(files: Record<string, string> = {}) {
@@ -2505,11 +2524,11 @@ describe("the check-writer on the checks reported as outdated", () => {
       delete ctx.state.outdated;
       ctx.runner.save(ROOT, `${ROOT}/.temp/viber/run1-P1/checks-before`);
       Object.assign(ctx.state.close, { step: "checks", open: ["checks.2"], seq: 2, checks: { red: false, files: [] } });
-      for (const [path, text] of [[NEW, "fine"], [NEW_RULE, ruleText()], [BAR, "wider"]]) ctx.fs.writeText(at(path), text);
+      for (const [path, text] of [[NEW, "fine"], [BAR, "wider"]]) ctx.fs.writeText(at(path), text);
       return ctx;
     }
     function assertUndone(ctx: ReturnType<typeof found>) {
-      assert.deepEqual([NEW, NEW_RULE, BAR].map((path) => ctx.fs.readText(at(path))), [null, null, "fine"]);
+      assert.deepEqual([NEW, BAR].map((path) => ctx.fs.readText(at(path))), [null, "fine"]);
       assert.deepEqual(checksCommits(ctx), []);
       assert.deepEqual(ctx.out.map((block) => block.agent), ["viber:finalizer"]);
       closed(ctx);
@@ -2531,12 +2550,11 @@ describe("the check-writer on the checks reported as outdated", () => {
       assert.deepEqual(labels, ["root", "runner", "spec", "changes", "outdated", "note"]);
     });
 
-    it("a check added beside a corrected one goes back with its rule file, the corrected one is committed", () => {
+    it("a check added beside a corrected one goes back, the corrected one is committed", () => {
       const ctx = sent();
       ctx.fs.writeText(at(NEW), "fine");
-      ctx.fs.writeText(at(NEW_RULE), ruleText());
       back(ctx, "allows foo", "ruled: no-foo | corrected | known: 0 | a\nrecurring: a | written | no-a | known: 0\n", "DONE", `${FOO}, ${NEW}`);
-      assert.deepEqual([NEW, NEW_RULE].map((path) => ctx.fs.readText(at(path))), [null, null]);
+      assert.equal(ctx.fs.readText(at(NEW)), null);
       assert.deepEqual(checksCommits(ctx).map((commit) => commit.paths), [[FOO, ...RUN_FILES]]);
     });
 
@@ -2870,12 +2888,12 @@ describe("the findings log", () => {
 });
 
 describe("an abandoned run whose end was cut off", () => {
-  it("has its phase unbuilt again and keeps what the run left unresolved in the phases file", () => {
+  it("has its phase unbuilt again and keeps what the run left unresolved at its start in the phases file", () => {
     const ctx = fakeCtx({ step: "finalize", phases: "### P1 - One (built)\n\n### P2 - Two\n" });
     ctx.state.close.phase = 1;
     ctx.state.close.problems = [{ kind: "test", detail: "x fails" }];
     abandonRun(ctx, []);
-    assert.equal(ctx.fs.readText(PHASES), `### P1 - One\n\n### P2 - Two\n${left(3, "test | x fails | from P1")}`);
+    assert.equal(ctx.fs.readText(PHASES), "### P1 - One\n\n- test | x fails | from P1\n\n### P2 - Two\n");
   });
 });
 

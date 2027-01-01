@@ -9,7 +9,7 @@ build:
 
   # false: a build neither corrects nor removes a check its change made
   # outdated, it only lists it at the end. true, or any other value: a build
-  # corrects, removes or keeps it. Builds only: `/viber:rules` creates checks
+  # corrects, removes or keeps it. Builds only: `/viber:memory` creates checks
   # and the checks already there run either way.
   checks: true
 

@@ -1,6 +1,6 @@
 # Memory editor decides where nodes go
 
-Status: accepted (2026-11-27)
+Status: superseded by docs/adr/20270101023000-memory-from-the-findings-log.md (2027-01-01)
 
 The user-invoked memory skill must verify, compress, complete or rewrite a host project's `CLAUDE.md` nodes without the weight the same skill had in `viber`. One `memory-editor` agent per target directory covers every node and section in it and below it, and decides by itself where a node is created (only for a directory that owns contracts of its own); the script computes no candidate directories. This keeps the skill to one script and one dispatch of parallel agents, like the `rules` skill.
 

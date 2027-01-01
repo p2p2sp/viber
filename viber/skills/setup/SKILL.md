@@ -43,10 +43,10 @@ Run each command once, as printed, one Bash call per command. Each output line, 
 Never edit `CLAUDE.md`. Act on the preload's `CLAUDE.md:` line:
 
 - `CLAUDE.md: present - <path>` - read that file with `Read`, fresh, never from session context. The items come from the reference: read `${CLAUDE_PLUGIN_ROOT}/references/claude-md-root.md` with `Read`. The items are the items 3 and 4 of its `## Contents`; each is named only when the file contains a command for it.
-  - Any item not named - the line is `CLAUDE.md: missing <the missing ones of: targeted test, targeted build> - run /viber:memory update .`.
-  - Both named, a test or build command of the file calling a runner of the reference's `## Commands` without the flag set there - the line is `CLAUDE.md: loud <those commands> - run /viber:memory update .`.
+  - Any item not named - the line is `CLAUDE.md: missing <the missing ones of: targeted test, targeted build> - run /viber:memory init, which prints the lines to paste`.
+  - Both named, a test or build command of the file calling a runner of the reference's `## Commands` without the flag set there - the line is `CLAUDE.md: loud <those commands> - add the flag <the flag of each> yourself`.
   - Otherwise - the line is `CLAUDE.md: names the targeted test and build commands`.
-- `CLAUDE.md: missing` - read no `CLAUDE.md`; the line is `CLAUDE.md: missing - run /viber:memory, which writes it`.
+- `CLAUDE.md: missing` - read no `CLAUDE.md`; the line is `CLAUDE.md: missing - run /viber:memory init, which writes it`.
 
 ## Guardrails
 

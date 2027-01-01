@@ -11,22 +11,23 @@
  *   LOG | <number> | <class> | <kind> | <path or -> | <state> | <sentence>
  *   SKIP | <number> | <reason>            left out; an instruction: untrue
  *   CORRECTION | <number> | <text>        beside the LOG of an instruction
+ *   CRITICAL | <number>                   beside the LOG of a trap or a cause: critical knowledge
  * A LOG outweighs a SKIP of the same number, and of two LOG lines the last holds.
  *
- * A log file holds one line per entry:
- *   - <class> | <kind> | <path> | <state> | <sentence> | <build> | <date>
+ * A log file holds one line per entry, in the form memory-log.ts gives.
  */
 
 import type { Fs } from "../../skills/full-implementor/scripts/lib/ports.ts";
 import { isFinding, type Candidate } from "./log-candidates.ts";
+import { CLASS_RE, classNames, entryLine, KINDS, readLog, type Kind } from "./memory-log.ts";
 import { phaseDirOf } from "./phase-dir.ts";
 import { isAbsolutePath, relativeTo } from "./session-record.ts";
 
-const LOG_DIR = ".claude/memory/log";
+export const LOG_DIR = ".claude/memory/log";
 const LIMIT = 10;
 const SENTENCE_LENGTH = 160;
-const CLASS_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+){1,4}$/;
-const CODE_RE = /[`{};]|=>|\(\)/;
+/** The characters of code, which no sentence of the log or of a rule holds. */
+export const CODE_RE = /[`{};]|=>|\(\)/;
 
 /** `build`: the run as its directory (`/`), absolute or not, or as the name this gives. */
 export interface LogRun {
@@ -36,13 +37,10 @@ export interface LogRun {
   work: string;
 }
 
-type Kind = Candidate["kind"];
 type EntryState = "open" | "fixed";
 
-const KINDS = Object.keys({ critical: 0, minor: 0, "pre-existing": 0, nit: 0, test: 0, cause: 0, trap: 0, instruction: 0 } satisfies Record<Kind, 0>);
-
-/** The order of choice: an entry of a kind not named with its state goes by the kind alone. */
-const ORDER = ["open critical", "instruction", "cause", "trap", "fixed critical", "test", "minor", "pre-existing", "nit"];
+/** The order of choice: an entry of a kind not named with its state goes by the kind alone, one marked critical right after the open `critical` ones. */
+const ORDER = ["open critical", "marked", "instruction", "cause", "trap", "fixed critical", "test", "minor", "pre-existing", "nit"];
 
 interface LogEntry {
   /** The number of its candidate. */
@@ -52,6 +50,8 @@ interface LogEntry {
   path: string;
   state: EntryState;
   sentence: string;
+  /** True for a trap or a cause its writer marked as critical knowledge. Absent: not marked, or a state saved before the mark. */
+  critical?: true;
 }
 
 /** What the returns of the writer settled so far. A candidate's number is its place in the candidates, from 1. */
@@ -68,6 +68,8 @@ export interface LogStep {
   untrue: number[];
   /** The entries the file holds. */
   saved: number;
+  /** The candidates the writer marked as critical knowledge, a line of theirs sent back included. Absent: none, or a state saved before the mark. */
+  marked?: number[];
 }
 
 export type LogInstruction = { checked: true; path: string; quote: string; correction: string } | { checked: false; path: string; quote: string; actual: string };
@@ -86,15 +88,9 @@ export const isLogFile = (path: string): boolean => path.startsWith(`${LOG_DIR}/
 const candidatesFile = (run: LogRun): string => `${run.work}/log-candidates.md`;
 const answersFile = (run: LogRun): string => `${run.work}/log-entries.md`;
 
-/** The class names of every log file, each once. Read from the disk, as git may ignore the directory. */
-function classesIn(fs: Fs, root: string): string[] {
-  const texts = fs.list(`${root}/${LOG_DIR}`).filter((name) => name.endsWith(".md")).map((name) => fs.readText(`${root}/${LOG_DIR}/${name}`) ?? "");
-  const names = texts.flatMap((text) => text.split(/\r?\n/)).flatMap((line) => {
-    const [name, kind] = line.replace(/^\s*-\s+/, "").split("|").map((field) => field.trim());
-    return CLASS_RE.test(name) && KINDS.includes(kind) ? [name] : [];
-  });
-  return [...new Set(names)].sort();
-}
+/** The class names of every log file, each once, those the memory skill settled included. Read from the disk, as git may ignore the directory. */
+const classesIn = (fs: Fs, root: string): string[] =>
+  classNames(readLog(fs.list(`${root}/${LOG_DIR}`).filter((name) => name.endsWith(".md")).map((name) => ({ name, text: fs.readText(`${root}/${LOG_DIR}/${name}`) ?? "" }))));
 
 /** The state an entry of this candidate is saved with, whatever the writer wrote. */
 function stateOf(candidate: Candidate): EntryState {
@@ -144,7 +140,7 @@ function entryOf(root: string, candidate: Candidate, number: number, fields: str
   const length = [...sentence].length;
   const wrong = [
     CLASS_RE.test(name) ? "" : "the class is not 2-5 English words in kebab-case",
-    KINDS.includes(kind) ? "" : `unknown kind ${kind}`,
+    KINDS.some((each) => each === kind) ? "" : `unknown kind ${kind}`,
     state === "open" || state === "fixed" ? "" : `unknown state ${state}`,
     path === null || path === "" ? "the path is not one of the repository" : "",
     length > SENTENCE_LENGTH ? `the sentence has ${length} characters, at most ${SENTENCE_LENGTH} are allowed` : "",
@@ -158,22 +154,24 @@ interface Answers {
   logs: Map<number, { line: string; fields: string[] }>;
   skips: Set<number>;
   corrections: Map<number, string>;
+  marked: Set<number>;
 }
 
 function answersIn(text: string): Answers {
-  const answers: Answers = { logs: new Map(), skips: new Set(), corrections: new Map() };
+  const answers: Answers = { logs: new Map(), skips: new Set(), corrections: new Map(), marked: new Set() };
   for (const raw of text.split(/\r\n?|\n/)) {
-    const [, line, label, digits, rest = ""] = /^\s*(?:[-*]\s*)?((LOG|SKIP|CORRECTION)\s*\|\s*(\d+)\s*(?:\|(.*))?)$/.exec(raw) ?? [];
+    const [, line, label, digits, rest = ""] = /^\s*(?:[-*]\s*)?((LOG|SKIP|CORRECTION|CRITICAL)\s*\|\s*(\d+)\s*(?:\|(.*))?)$/.exec(raw) ?? [];
     if (line === undefined) continue;
     const number = Number(digits);
     if (label === "LOG") answers.logs.set(number, { line: line.trim(), fields: rest.split("|").map((field) => field.trim()) });
     else if (label === "SKIP") answers.skips.add(number);
+    else if (label === "CRITICAL") answers.marked.add(number);
     else if (rest.trim() !== "") answers.corrections.set(number, rest.trim());
   }
   return answers;
 }
 
-const rankOf = ({ kind, state }: LogEntry): number => ORDER.findIndex((each) => each === kind || each === `${state} ${kind}`);
+const rankOf = ({ kind, state, critical }: LogEntry): number => ORDER.findIndex((each) => each === `${state} ${kind}` || (critical === true ? each === "marked" : each === kind));
 
 /** The entries in the order of choice, each class and path once. */
 function distinct(entries: LogEntry[]): LogEntry[] {
@@ -200,14 +198,16 @@ function save(fs: Fs, run: LogRun, entries: LogEntry[], now: Date): number {
     fs.remove(file);
     return 0;
   }
-  const tail = `${buildName(run.build)} | ${dayOf(now)}`;
-  const lines = kept.map((entry) => `- ${entry.class} | ${entry.kind} | ${entry.path} | ${entry.state} | ${entry.sentence} | ${tail}`);
+  const [build, date] = [buildName(run.build), dayOf(now)];
+  const lines = kept.map((entry) => entryLine({ ...entry, build, date, critical: entry.critical === true }));
   return fs.writeText(file, `${lines.join("\n")}\n`) ? kept.length : 0;
 }
 
 /** Judges one return of the writer, WRITTEN or NONE: saves what is valid so far, and `again` is the brief of its one second try. */
 export function judgeLog(fs: Fs, run: LogRun, step: LogStep, candidates: Candidate[], now: Date): { kind: "again"; step: LogStep; lines: string[] } | { kind: "done"; step: LogStep } {
-  const { logs, skips, corrections } = answersIn(fs.readText(answersFile(run)) ?? "");
+  const answers = answersIn(fs.readText(answersFile(run)) ?? "");
+  const { logs, skips, corrections } = answers;
+  const marked = new Set([...(step.marked ?? []), ...answers.marked]);
   const entries = new Map(step.entries.map((entry) => [entry.number, entry]));
   const proposed = { ...step.corrections };
   const untrue = [...step.untrue];
@@ -227,14 +227,18 @@ export function judgeLog(fs: Fs, run: LogRun, step: LogStep, candidates: Candida
     }
     if (correction !== undefined) proposed[number] = correction;
     const entry = log === undefined ? "no LOG and no SKIP line names it" : entryOf(run.root, candidate, number, log.fields);
-    if (typeof entry !== "string") entries.set(number, entry);
+    // Only knowledge from outside the code can be critical: a finding names a defect of the code.
+    const earlier = entries.get(number);
+    const critical = (candidate.kind === "trap" || candidate.kind === "cause") && marked.has(number);
+    if (typeof entry !== "string") entries.set(number, critical ? { ...entry, critical: true } : entry);
+    else if (critical && earlier !== undefined) entries.set(number, { ...earlier, critical: true });
     const reasons = entries.has(number) || typeof entry !== "string" ? [] : [entry];
     if (reasons.length > 0) pending.push(number);
     if (instruction && proposed[number] === undefined) reasons.push("no CORRECTION line names it");
     if (reasons.length > 0) back.push(section(candidate, number, ["", ...(log === undefined ? [] : [`rejected: ${log.line}`]), `reason: ${reasons.join("; ")}`]));
   }
   const all = [...entries.values()];
-  const next: LogStep = { sentBack: true, pending, entries: all, corrections: proposed, untrue, saved: save(fs, run, all, now) };
+  const next: LogStep = { sentBack: true, pending, entries: all, corrections: proposed, untrue, saved: save(fs, run, all, now), ...(marked.size > 0 ? { marked: [...marked].sort((a, b) => a - b) } : {}) };
   return step.sentBack || back.length === 0 ? { kind: "done", step: next } : { kind: "again", step: next, lines: briefed(fs, run, back) };
 }
 

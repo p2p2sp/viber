@@ -68,7 +68,7 @@ export function reviewNotes(text: string | null, told: { count: number; importan
   return [...out, ...malformedLines(text).map((line) => `- code review | malformed | ${line.replace(/^(?:[-*]|\d+[.)])\s+/, "")}`)];
 }
 
-/** The findings as problems of the supplementary phase, those of another severity than `Critical`, `important` and `Minor` left out. */
+/** The findings as problems of the next phase, those of another severity than `Critical`, `important` and `Minor` left out. */
 export const findingProblems = (findings: string[]): Problem[] =>
   findings.flatMap((finding) => {
     const [, kind, detail] = /^- (Critical|important|Minor) *\| *([\s\S]*)$/.exec(finding) ?? [];

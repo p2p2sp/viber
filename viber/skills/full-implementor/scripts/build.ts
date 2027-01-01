@@ -219,10 +219,9 @@
  *                      of the build runs that test, its `Verify` runs none.
  *            <root>/.temp/viber/<name>/lock/ : held for the length of
  *                      one call; it names a process, so it is never committed.
- *            <root>/.temp/viber/<name>/checks-before/, checks-before-rules/,
- *                      checks-red.log : the copies of .claude/checks/ and of the
- *                      rule files of checks made before the check-writer, and the
- *                      output of its red run with the mismatches of its pairs.
+ *            <root>/.temp/viber/<name>/checks-before/, checks-red.log : the
+ *                      copy of .claude/checks/ made before the check-writer, and
+ *                      the output of its red run.
  *            <root>/.temp/viber/<name>/qa-comment.md : the body of the
  *                      qa comment, removed once gh returned.
  *            git    : `chore(viber): start <change>/P<n>` on the first `start`,
@@ -364,7 +363,7 @@
  *            violated `The check <id> was kept although the code violates it
  *            (<reason>).`, for each check reported as outdated it did not rule
  *            on `The check <id> is outdated and was left as
- *            it is (<reason>). To settle it, run: /viber:rules check "The check
+ *            it is (<reason>). To settle it, run: /viber:memory check "The check
  *            <id> is outdated, correct or remove it: <reason>"` (each `"` of
  *            the reason in the command written as `'`),
  *            for each instruction the build found contradicted `The
@@ -398,10 +397,10 @@
  *            none of `before`; the phase is still
  *            marked built and the pull request hint stays), when the run
  *            leaves something (see `phase` below) `Left unresolved: <count>
- *            <kind>, ...`, a line `- <kind> | <detail>` each and `Recommended:
- *            build the supplementary phase P<n> - <title>, which fixes these.`,
- *            or `None of these needs a phase of its own.` with only `Nit` and
- *            `pre_existing` ones, `Outcome: <spec dir>/outcome.md`, the table of the tasks'
+ *            <kind>, ...`, a line `- <kind> | <detail>` each and `Recorded at
+ *            the start of the phase P<n> - <title>: its plan fixes them first.`,
+ *            or `None of these opens a phase.` with none recorded,
+ *            `Outcome: <spec dir>/outcome.md`, the table of the tasks'
  *            times, one row a task in plan order: `| Task | Time |`, `| ---
  *            | --- |`, `| T<n> - <title> | [<h> h ][<m> min ]<s> s |` (each
  *            `|` of the title as `\|`), from the first coder of the task to
@@ -411,7 +410,7 @@
  *            state saved before that field; from a state that holds no task
  *            time, `Build time: <time>.` in place of the table), and last `/viber:intent <spec
  *            dir>/outcome.md`, when a phase heading without ` (built)` is left,
- *            the supplementary phase included:
+ *            one added for what the run left included:
  *            the next intent run goes on from the outcome,
  *            no step is handed to the user. The line before it says why: `Phase P<n>/P<t> is built. Left to build: P<m>/P<t> - <title>.
  *            Run:` for a phase left (P<n> the phase marked built, P<m> the
@@ -525,7 +524,7 @@
  *                       the final test run named `check <id> in <path>` of such
  *                       a check goes to no repair or judging coder and with no
  *                       other failure `tests` is `PASS`: the report is no
- *                       problem of the supplementary phase. Reported by a `test-fix` or
+ *                       problem of the next phase. Reported by a `test-fix` or
  *                       `test-judge` coder that returns another word than
  *                       `DONE`, it leaves `tests` `FAIL` as before. The step
  *                       `checks` rules on the reports (see `settle`). One no
@@ -537,8 +536,7 @@
  *              settle : together with the QA writer: with a report of a check that
  *                       exists, .claude/checks/run.test.mts installed and
  *                       `build.checks` not `false`, the script copies
- *                       .claude/checks/ and the rule file of each check,
- *                       .claude/rules/viber/check-<id>.md, and sends one `viber:check-writer` (id
+ *                       .claude/checks/ and sends one `viber:check-writer` (id
  *                       `checks.<n>`). Its body is `brief: <work>/checks-brief.md`,
  *                       a file of the lines `root:`, `runner:`, `spec:`,
  *                       `changes:`, one `outdated: <id> | <reason>` a report and
@@ -546,37 +544,29 @@
  *                       <id> | corrected | known: <n> | <reason>`, `ruled: <id> |
  *                       removed | <reason>` or `ruled: <id> | kept | <reason>`; one
  *                       the tree contradicts counts as none. Its files are those
- *                       under .claude/checks/ and the rule files of checks that
+ *                       under .claude/checks/ that
  *                       differ from the copy and the
  *                       session record holds since it was sent, its
- *                       `FILES:` line names or a report is about, with either
- *                       file of a pair the other. A return that comes while the
+ *                       `FILES:` line names or a report is about. A return that comes while the
  *                       QA writer is at work is kept in the
  *                       optional `close.checks.back` and handled after that one
  *                       is back, in the step `checks`: the runner must see no
  *                       other writer at work. On each return
  *                       but `STOPPED`, whatever the word, the script puts back
- *                       the runner and both files of each check of its files not
+ *                       the runner and each of its files but a check
  *                       ruled corrected or removed, one it added included: a
- *                       build adds none. Then it runs the checks itself and
- *                       verifies the pair of each check left to it: the rule file
- *                       exists, or is gone with its check, its `paths:` equal the
- *                       check's `files`, its text is one line of at most 150
- *                       bytes. The
+ *                       build adds none. Then it runs the checks itself. The
  *                       result is red unless every failing check is one it kept
  *                       or one no report is about that is red without its files
  *                       too (they go back to the copy for one more run, then
  *                       return); a red run
- *                       naming no check is red, and so is a mismatch, on a green
- *                       runner too, its line `check <id> fails: <what>` in the
- *                       log. A mismatch on any other check is not looked at. Red first: it is sent once more,
+ *                       naming no check is red. Red first: it is sent once more,
  *                       its body with the line `red: <log>`. Red again: its files
  *                       go back to the copy, noted `- checks | red after the
  *                       correction too, the changes of the check-writer undone |
  *                       <paths> | failing: <ids>`, and only its `kept` rulings
- *                       stand. Else its files, none of `before`, are committed,
- *                       both of a pair or neither: one whose other file is of
- *                       `before` is noted as not committed.
+ *                       stand. Else its files, none of `before`, are committed:
+ *                       one of `before` is noted as not committed.
  *                       `### Close` notes each ruling: `- checks | corrected |
  *                       <id> | old violations: <n> | <reason>`, `- checks | removed
  *                       | <id> | <reason>`, `- checks | kept | <id> | <reason>`
@@ -1019,7 +1009,7 @@
  *                       are noted `- findings log | stopped by the user`, `- findings
  *                       log | the writer returned <word>` and `- findings log |
  *                       its writer was lost twice in a row`, leave no problem
- *                       for the supplementary phase and lead to the finalizer,
+ *                       for the next phase and lead to the finalizer,
  *                       the entries saved from a first return kept. State: the
  *                       optional `close.log`, what the judged returns settled
  *                       and the number of candidates the writer was sent
@@ -1028,23 +1018,28 @@
  *                       for the entries sent back alone when some were, for
  *                       all of them, the file removed, when the final test run is repeated first.
  *              phase  : what the run leaves unresolved goes at `end`, once its
- *                       phase is marked, to the end of the unbuilt phase `### P<n>
- *                       - Fix what the builds left unresolved` of the phases file,
- *                       found by its title, else to a new one after the last phase
+ *                       phase is marked, to the start of the first unbuilt phase
+ *                       of the phases file, after the lines already there, else
+ *                       to a new one after the last phase, `### P<n> - Fix what
+ *                       the builds left unresolved`
  *                       (scripts/lib/unresolved-phase.ts), a line `- <kind> |
  *                       <detail> | from <P dir>` each, folded into one, none twice:
  *                       `Critical`, `important` and `Minor`, a finding an `UNFIXED` line
  *                       names, every one when the fix coder returned another word
  *                       than `DONE`, and a `Minor` no fix coder was sent; `Nit`
- *                       (the `nit` of `code-review` too) and `pre_existing`,
- *                       which join the phase and never open one; `test`, a failure left and not judged, or a
+ *                       (the `nit` of `code-review` too), neither it nor `Minor`
+ *                       from a run whose own phase has that title, and no `Nit`
+ *                       when no unbuilt phase is left and the run leaves nothing
+ *                       else (a `Nit` joins a list, it opens no phase); never
+ *                       `pre_existing`; `test`, a failure left and not judged, or a
  *                       final test run with no readable result or no verdict,
  *                       or integration tests that did not start;
  *                       `stopped`, a step the user stopped (tests, final review,
  *                       qa, checks, an extension); `unreviewed`, a
- *                       task committed so; `conflict`, a path of a conflict note,
- *                       once. Never a disputed finding, a judged failure or a
- *                       review with no result. The steps keep
+ *                       task committed so, and a final review or code review
+ *                       with no result; `conflict`, a path of a conflict note,
+ *                       once. Never a disputed finding or a judged failure.
+ *                       The steps keep
  *                       theirs in the optional `close.problems` of state.json, one
  *                       that runs again drops its own; `close.phase`, the number
  *                       of the run's phase, is kept on entering `finalize`, so an

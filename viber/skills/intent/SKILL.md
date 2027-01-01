@@ -52,6 +52,10 @@ More than 10 required behaviours settled (edge cases count) and no outcome path 
 
 Invoked with the path of an `outcome.md`: before the first round, read `${CLAUDE_SKILL_DIR}/references/next-phase.md` whole and follow it. Its `<spec-paths.sh>` is `"${CLAUDE_SKILL_DIR}/scripts/spec-paths.sh"`, run as one literal Bash line.
 
+## Bug package
+
+Invoked with the path of a file under `.temp/viber/memory/`: before the first round, read `${CLAUDE_SKILL_DIR}/references/bug-package.md` whole and follow it.
+
 ## Done
 
 The interview ends when the frontier is empty and the gaps were looked for: every branch of the tree visited, no exploration still running, nothing silently assumed. Then:
@@ -63,7 +67,7 @@ The interview ends when the frontier is empty and the gaps were looked for: ever
 ## Confirmation
 
 - Prototype: shown only when the change touches the UI and no prototype of it exists.
-- Build now: hidden with parts or in an interview started from an `outcome.md`.
+- Build now: hidden with parts or in an interview started from an `outcome.md` or a bug package.
 - The choice covers the current phase only: each later phase takes its own intent run and its own confirmation.
 - A path taken without asking counts as the confirmation.
 

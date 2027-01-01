@@ -102,7 +102,7 @@ describe("verification", () => {
 
   it("off, with an empty list or with no runner: every dispatch and every prompts file is that of a project without the key", () => {
     const plain = whole({});
-    assert.deepEqual(Object.keys(plain.prompts), [`${DIR}/prompts/writer.1.md`, `${DIR}/prompts/writer.4.md`]);
+    assert.deepEqual(Object.keys(plain.prompts), [`${DIR}/prompts/writer.1.md`, `${DIR}/prompts/writer.4.md`, `${DIR}/prompts/review.6.md`]);
     assert.doesNotMatch(JSON.stringify(plain).replaceAll(PLUGIN, ""), /verification/i);
     for (const project of [{ [RUNNER]: "x" }, { [CONFIG]: listed(), [RUNNER]: "x" }, { [CONFIG]: "build:\n  verification: [property, fuzz]\n", [RUNNER]: "x" }] as Array<Record<string, string>>) assert.deepEqual(whole(project), plain);
     const unrun = whole({ [CONFIG]: listed("property", "fuzz") });

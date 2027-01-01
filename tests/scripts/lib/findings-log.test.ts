@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isLogFile, judgeLog, logFile, logReport, startLog, type LogStep } from "../../../viber/scripts/lib/findings-log.ts";
-import type { Candidate } from "../../../viber/scripts/lib/log-candidates.ts";
+import { isFinding, type Candidate } from "../../../viber/scripts/lib/log-candidates.ts";
+import { readLog } from "../../../viber/scripts/lib/memory-log.ts";
 import { fakeFs, type FakeFs } from "../../fake-ports.ts";
 
 const CHANGE = "2026-12-31-20-34-37_login";
@@ -269,4 +270,108 @@ test("a logged instruction without a correction goes back once, then is reported
   const untrue = answered(fs, candidates, first, ["SKIP | 1 | the Makefile is there"]);
   assert.deepEqual(logReport(candidates, untrue.step), { instructions: [], missed: 0 });
   assert.equal(fs.readText(FILE), null);
+});
+
+test("the brief names the classes the memory skill settled, each once, and no file of the user", () => {
+  const fs = fakeFs({
+    [`${LOG}/one-P1.md`]: "- stale-cache-entry | trap | src/a.ts | open | The cache lied | one-P1 | 2026-12-01\n",
+    [`${LOG}/decisions-2026-12-02-10-00-00.md`]: [
+      "- closed-for-good | rejected | - | - | 2026-12-02",
+      "- guarded-by-check | check | some-check | - | 2026-12-02",
+      "- linter-rule-given | linter | no-console | - | 2026-12-02",
+      "- check-was-refused | uncheckable | - | the text does not show it | 2026-12-02",
+      "- entry-holds-it | prose | src/CLAUDE.md | Never cache a session token. | 2026-12-02",
+      "- stale-cache-entry | uncheckable | - | no pattern | 2026-12-02",
+      "- src/api/CLAUDE.md | own | - | - | 2026-12-02",
+      "",
+    ].join("\n"),
+  });
+  const sent = startLog(fs, RUN, [coded("trap", "x")]);
+  assert.ok(sent);
+  assert.deepEqual(sent.lines.find((line) => line.startsWith("classes: ")), "classes: check-was-refused, closed-for-good, entry-holds-it, guarded-by-check, linter-rule-given, stale-cache-entry");
+  assert.doesNotMatch(briefOf(fs, sent.lines), /some-check|no-console|session token|does not show|src\/api/);
+});
+
+test("the brief says `none` for a log that holds only a file of the user", () => {
+  const fs = fakeFs({ [`${LOG}/decisions-2026-12-02-10-00-00.md`]: "- src/api/CLAUDE.md | own | - | - | 2026-12-02\n" });
+  assert.ok(startLog(fs, RUN, [coded("trap", "x")])?.lines.includes("classes: none"));
+});
+
+for (const kind of ["trap", "cause"] as const)
+  test(`a CRITICAL line marks the entry of a ${kind} as critical, in an eighth field the log reads back`, () => {
+    const { fs, result } = judged([coded(kind, "x")], [`LOG | 1 | some-class | ${kind} | src/a.ts | open | The API drops rows past the page cap`, "- CRITICAL | 1 \r"]);
+    assert.equal(result.kind, "done");
+    assert.deepEqual(entries(fs), [`- some-class | ${kind} | src/a.ts | ${kind === "cause" ? "fixed" : "open"} | The API drops rows past the page cap | ${TAIL} | critical`]);
+    const [entry] = readLog([{ name: "f.md", text: fs.readText(FILE) ?? "" }]).entries;
+    assert.deepEqual([entry.critical, entry.date, entry.build], [true, "2027-01-01", `${CHANGE}-P2`]);
+  });
+
+for (const candidate of [coded("test", "x"), INSTRUCTION, finding("a"), finding("b", "fixed"), finding("c", "open", "minor"), finding("d", "open", "pre-existing"), finding("e", "open", "nit")])
+  test(`a CRITICAL line beside the entry of ${isFinding(candidate) ? `a finding ${candidate.state}, ` : "kind "}${candidate.kind} is ignored`, () => {
+    const { fs, result } = judged([candidate], [`LOG | 1 | some-class | ${candidate.kind} | src/a.ts | open | It broke`, "CRITICAL | 1", "CORRECTION | 1 | Drop it"]);
+    assert.equal(result.kind, "done");
+    assert.equal(entries(fs).length, 1);
+    assert.ok(entries(fs)[0].endsWith(` | ${TAIL}`), entries(fs)[0]);
+  });
+
+test("a CRITICAL line marks its own number alone, and none without a LOG line", () => {
+  const candidates = [coded("trap", "a"), coded("trap", "b"), coded("trap", "c")];
+  const { fs } = judged(candidates, ["LOG | 1 | first-class | trap | - | open | It broke", "LOG | 2 | second-class | trap | - | open | It broke", "CRITICAL | 2", "CRITICAL | 3", "SKIP | 3 | a comment says it"]);
+  assert.deepEqual(entries(fs), [`- second-class | trap | - | open | It broke | ${TAIL} | critical`, `- first-class | trap | - | open | It broke | ${TAIL}`]);
+});
+
+test("an entry marked critical is chosen right after the open critical ones, before an instruction, a cause and a trap", () => {
+  const candidates = [coded("trap", "plain"), ...Array.from({ length: 8 }, (_, at) => coded("cause", `c${at}`)), INSTRUCTION, finding("open one"), coded("trap", "marked"), coded("cause", "marked too")];
+  const { fs, result } = judged(candidates, [...candidates.map((each, at) => `LOG | ${at + 1} | class-${at + 1} | ${each.kind} | a.ts | open | It broke`), "CORRECTION | 10 | Drop it", "CRITICAL | 12", "CRITICAL | 13"]);
+  assert.deepEqual(saved(fs), [
+    "class-11 | critical | open",
+    "class-12 | trap | open",
+    "class-13 | cause | fixed",
+    "class-10 | instruction | open",
+    ...[2, 3, 4, 5, 6, 7].map((at) => `class-${at} | cause | fixed`),
+  ]);
+  assert.deepEqual(entries(fs).map((line) => line.endsWith(" | critical")), [false, true, true, false, false, false, false, false, false, false]);
+  assert.equal(logReport(candidates, result.step).missed, 3);
+});
+
+test("entries marked critical do not raise the limit of ten", () => {
+  const candidates = Array.from({ length: 12 }, (_, at) => coded("trap", `t${at}`));
+  const { fs } = judged(candidates, candidates.flatMap((_, at) => [`LOG | ${at + 1} | class-${at + 1} | trap | a.ts | open | It broke`, `CRITICAL | ${at + 1}`]));
+  assert.equal(entries(fs).length, 10);
+});
+
+test("of a marked and an unmarked entry of one class and path the marked one is kept", () => {
+  const candidates = [coded("cause", "a"), coded("trap", "b")];
+  const { fs } = judged(candidates, ["LOG | 1 | some-class | cause | a.ts | fixed | Sentence 1", "LOG | 2 | some-class | trap | a.ts | open | Sentence 2", "CRITICAL | 2"]);
+  assert.deepEqual(entries(fs), [`- some-class | trap | a.ts | open | Sentence 2 | ${TAIL} | critical`]);
+});
+
+test("the mark of a saved entry is kept when the second try answers other candidates", () => {
+  const fs = fakeFs();
+  const candidates = [coded("trap", "marked"), coded("trap", "late")];
+  const first = judged(candidates, ["LOG | 1 | first-class | trap | - | open | It broke", "CRITICAL | 1", "LOG | 2 | second-class | trap | - | open | It broke; twice"], fs).result;
+  assert.ok(first.kind === "again");
+  assert.deepEqual(entries(fs), [`- first-class | trap | - | open | It broke | ${TAIL} | critical`]);
+  assert.ok(!briefOf(fs, first.lines).includes("marked"));
+  answered(fs, candidates, first, ["LOG | 2 | second-class | trap | - | open | It broke twice"]);
+  assert.deepEqual(entries(fs), [`- first-class | trap | - | open | It broke | ${TAIL} | critical`, `- second-class | trap | - | open | It broke twice | ${TAIL}`]);
+});
+
+test("the mark beside a LOG line that was rejected is kept when the second try corrects that line alone", () => {
+  const fs = fakeFs();
+  const candidates = [coded("trap", "x")];
+  const first = judged(candidates, ["LOG | 1 | some-class | trap | - | open | It broke; twice", "CRITICAL | 1"], fs).result;
+  assert.ok(first.kind === "again");
+  const second = answered(fs, candidates, first, ["LOG | 1 | some-class | trap | - | open | It broke twice"]);
+  assert.equal(second.kind, "done");
+  assert.deepEqual(entries(fs), [`- some-class | trap | - | open | It broke twice | ${TAIL} | critical`]);
+});
+
+test("a mark given on the second try alone holds too", () => {
+  const fs = fakeFs();
+  const candidates = [coded("cause", "x")];
+  const first = judged(candidates, ["LOG | 1 | some-class | cause | - | fixed | It broke; twice"], fs).result;
+  assert.ok(first.kind === "again");
+  answered(fs, candidates, first, ["LOG | 1 | some-class | cause | - | fixed | It broke twice", "CRITICAL | 1"]);
+  assert.deepEqual(entries(fs), [`- some-class | cause | - | fixed | It broke twice | ${TAIL} | critical`]);
 });

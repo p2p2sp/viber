@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# memory.sh - prepares the briefs of the memory-editor agents: the wrapper
+# memory.sh - the steps of the memory skill around its agents: the wrapper
 # that runs memory.ts beside it.
 #
 # Every rule and every stdout line live in memory.ts and lib/, never here, so the
@@ -15,7 +15,7 @@
 #   writes : what memory.ts writes.
 #   stdout : what memory.ts prints.
 #   stderr : what memory.ts prints when the exit is 2.
-#   exit   : that of memory.ts: 0 or 2. 127 with no `node` on PATH.
+#   exit   : that of memory.ts: 0, 2 or 3. 127 with no `node` on PATH.
 #
 set -u
 

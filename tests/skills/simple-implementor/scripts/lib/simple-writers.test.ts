@@ -234,6 +234,20 @@ describe("runSimple, a state an earlier version saved", () => {
     assert.deepEqual(session2(each)("start", "r2").match(/DISPATCH: \S+/g), ["DISPATCH: viber:finalizer"]);
   });
 
+  it("resumed right after a commit it awaited: a file of `kept` still differing from HEAD is none of `before`", () => {
+    const each = run();
+    for (const args of [["start", "r1"], ["stage1.1", "DONE"], ["tests.2", "DONE"], ["review.3", "FOUND", "1 1"]]) each.call(...args);
+    each.write("src/a.ts", "fixed");
+    each.edit("mine.ts", "mine");
+    assert.match(each.call("fix.4", "DONE").stdout, /id: commit\.5\n/);
+    each.edit(NODE, "m");
+    age(each.fs, { kept: [NODE] });
+    each.git.dirtyPaths = each.git.dirtyPaths.filter((path) => path !== "src/a.ts");
+    each.git.head = () => "2222222bbbb";
+    assert.deepEqual(session2(each)("start", "r2").match(/DISPATCH: \S+/g), ["DISPATCH: viber:finalizer"]);
+    assert.deepEqual(JSON.parse(each.fs.readText(STATE) ?? "").before, ["mine.ts"]);
+  });
+
   for (const step of ["stage", "tests", "review", "fix", "extensions", "finalize", "commit"])
     it(`at the step ${step}, awaited or resumed: it is read and completed`, () => {
       for (const resumed of [false, true]) {
@@ -264,15 +278,12 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
   const BAR = ".claude/checks/defs/no-bar.mts";
   const LEFT = "The check no-foo is outdated and was left as it is";
   const at = (path: string): string => `${ROOT}/${path}`;
-  const ruleFile = (id: string): string => `.claude/rules/viber/check-${id}.md`;
-  const FOO_RULE = ruleFile("no-foo");
-  const BAR_RULE = ruleFile("no-bar");
-  /** The text of a rule file; `**` is the `files` of a check of the fake runner that states none. */
-  const ruleText = (line = "Never foo.", paths = "**"): string => `---\npaths: ${paths}\n---\n${line}\n`;
+  /** What an earlier version wrote beside the check no-foo. */
+  const FOO_RULE = ".claude/rules/viber/check-no-foo.md";
 
-  /** A one-stage run whose stage wrote `report`, that no-foo is outdated by default, which the code violates, its rule file beside it; `review` awaited. */
+  /** A one-stage run whose stage wrote `report`, that no-foo is outdated by default, which the code violates; `review` awaited. */
   function atReview(files: Record<string, string> = {}, before: string[] = [], report = "OUTDATED | no-foo | the plan orders foo\n") {
-    const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n", [at(RUNNER)]: "runner", [at(FOO)]: "violated", [at(FOO_RULE)]: ruleText(), ...files });
+    const fs = fakeFs({ [PLAN]: "Facts.\n\n## 1. Only\n", [at(RUNNER)]: "runner", [at(FOO)]: "violated", ...files });
     const git = fakeGit([], { [RUNNER]: 1, [FOO]: 1, [BAR]: 1 });
     // Every file of a check, and every viber rule, that differs from its text of now counts as dirty, as git has it.
     const head = new Map(fs.files);
@@ -295,9 +306,9 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     return { ...each, out };
   }
 
-  /** One return of the writer, which left `text` in no-foo (null: removed with its rule file) and `note` in its note. */
+  /** One return of the writer, which left `text` in no-foo (null: removed) and `note` in its note. */
   function back(run: ReturnType<typeof sent>, id: string, text: string | null, note: string, word = "DONE", ...named: string[]): string {
-    if (text === null) for (const path of [FOO, FOO_RULE]) run.fs.files.delete(at(path));
+    if (text === null) run.fs.files.delete(at(FOO));
     else run.fs.writeText(at(FOO), text);
     run.fs.writeText(`${DIR}/checks.md`, note);
     return run.call(id, word, ...named);
@@ -481,7 +492,7 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     const run = sent();
     const out = back(run, "checks.4", null, "ruled: no-foo | removed | the plan ends the ban\n");
     assert.ok(outcome(run).includes("- checks | removed | no-foo | the plan ends the ban\n"));
-    assert.deepEqual(closed(run, out).commit, [FOO, FOO_RULE, OUTCOME]);
+    assert.deepEqual(closed(run, out).commit, [FOO, OUTCOME]);
   });
 
   it("kept although violated: not red, named in END, no gap", () => {
@@ -509,13 +520,15 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     const added = ".claude/checks/data.json";
     run.fs.writeText(at(added), "{}");
     back(run, "checks.4", "violated a", "ruled: no-foo | corrected | known: 0 | a\n", "DONE", added);
+    // A file that is no check goes back before the run, whatever its extension.
+    assert.equal(run.fs.readText(at(added)), null);
     const out = back(run, "checks.5", "violated b", "ruled: no-foo | corrected | known: 0 | a\n");
     assert.equal(run.fs.readText(at(FOO)), "violated, the user's version");
     assert.equal(run.fs.readText(at(added)), null);
-    assert.ok(outcome(run).includes(`the changes of the check-writer undone | ${added}, ${FOO} | failing: no-foo\n`));
+    assert.ok(outcome(run).includes(`the changes of the check-writer undone | ${FOO} | failing: no-foo\n`));
     const { commit, end } = closed(run, out);
     assert.deepEqual(commit, [OUTCOME]);
-    assert.ok(end.includes(`The checks failed after the correction of the check-writer too, so its changes were undone: ${added}, ${FOO}.`));
+    assert.ok(end.includes(`The checks failed after the correction of the check-writer too, so its changes were undone: ${FOO}.`));
     assert.ok(end.some((line) => line.startsWith(LEFT)));
   });
 
@@ -557,70 +570,40 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
     assert.equal(end.at(-1), `/viber:intent ${OUTCOME}`);
   });
 
-  describe("a check and its rule file", () => {
+  describe("a rule file an earlier version wrote beside the check", () => {
     const CORRECTED = "ruled: no-foo | corrected | known: 0 | a\n";
-    const LONG = `Never ${"o".repeat(145)}`;
+    const copied = (run: ReturnType<typeof sent>): string[] => [...run.fs.files.keys()].filter((path) => path.includes("/checks-before") && path.endsWith(".md"));
 
-    it("a corrected check and its corrected rule file go into one commit, neither noted as outside", () => {
-      const run = sent();
-      run.fs.writeText(at(FOO_RULE), ruleText("Never foo.", "lib/**"));
-      const out = back(run, "checks.4", "files: lib/**", CORRECTED, "DONE", `${FOO}, ${FOO_RULE}`);
-      assert.doesNotMatch(outcome(run), /outside what this step may write/);
-      const { commit, end } = closed(run, out);
-      assert.deepEqual(commit, [FOO, FOO_RULE, OUTCOME]);
-      assert.ok(!end.some((line) => line.includes("outside what this step may write")));
-    });
-
-    const wrongs: Array<[string, string | null, RegExp]> = [
-      ["no rule file", null, /^check no-foo fails: it has no rule file/m],
-      ["other `paths:` than its `files`", ruleText("Never foo.", "lib/**"), /^check no-foo fails: the `paths:` differ/m],
-      ["a line of 151 bytes", ruleText(LONG), /^check no-foo fails: the text must be one line/m],
-    ];
-    for (const [name, rule, line] of wrongs) {
-      it(`a corrected check with ${name} on a green runner: sent back once with the mismatch in its log, then committed`, () => {
-        const run = sent();
-        if (rule === null) run.fs.files.delete(at(FOO_RULE));
-        else run.fs.writeText(at(FOO_RULE), rule);
-        assert.match(back(run, "checks.4", "allows foo", CORRECTED), /^DISPATCH: viber:check-writer \| id: checks\.5\nprompts: .*\n.*\nred: /);
-        assert.match(run.fs.readText(`${DIR}/checks-red.log`) ?? "", line);
-        run.fs.writeText(at(FOO_RULE), ruleText("Never foo again."));
-        assert.deepEqual(closed(run, back(run, "checks.5", "allows foo", CORRECTED)).commit, [FOO, FOO_RULE, OUTCOME]);
-      });
-    }
-
-    it("a second mismatch puts both files of the pair back and commits neither", () => {
-      const run = sent();
-      run.fs.writeText(at(FOO_RULE), ruleText(LONG));
-      back(run, "checks.4", "allows foo", CORRECTED);
-      const out = back(run, "checks.5", "allows foo", CORRECTED);
-      assert.deepEqual([FOO, FOO_RULE].map((path) => run.fs.readText(at(path))), ["violated", ruleText()]);
-      assert.ok(outcome(run).includes(`the changes of the check-writer undone | ${FOO}, ${FOO_RULE} | failing: no-foo\n`));
-      assert.deepEqual(closed(run, out).commit, [OUTCOME]);
-    });
-
-    it("a mismatch from before the writer on a check it does not settle sends nobody back", () => {
-      const other = sent({ [at(BAR)]: "fine" });
-      assert.match(back(other, "checks.4", "allows foo", CORRECTED), /DISPATCH: viber:finalizer/);
-      const kept = sent({ [at(FOO_RULE)]: ruleText(LONG) });
-      assert.match(back(kept, "checks.4", "violated", "ruled: no-foo | kept | a\n"), /DISPATCH: viber:finalizer/);
-    });
-
-    it("the rule file of a check it may not change goes back with that check, another viber rule it names is not committed", () => {
-      const OTHER = ".claude/rules/viber/lib.md";
-      const run = sent({ [at(BAR)]: "fine", [at(BAR_RULE)]: ruleText("Never bar."), [at(OTHER)]: "old" });
-      run.fs.writeText(at(BAR), "weaker");
-      run.fs.writeText(at(BAR_RULE), ruleText("Bar at will."));
-      run.fs.writeText(at(OTHER), "new");
-      const out = back(run, "checks.4", "allows foo", CORRECTED, "DONE", `${BAR_RULE}, ${OTHER}`);
-      assert.deepEqual([BAR, BAR_RULE].map((path) => run.fs.readText(at(path))), ["fine", ruleText("Never bar.")]);
-      assert.ok(outcome(run).includes(`- checks | not committed, outside what this step may write | ${OTHER}\n`));
+    it("is not copied and reddens nothing, whatever it holds: the corrected check is committed alone", () => {
+      const run = sent({ [at(FOO_RULE)]: "no frontmatter\nand two lines\n" });
+      assert.deepEqual(copied(run), []);
+      const out = back(run, "checks.4", "allows foo", CORRECTED);
+      assert.match(out, /DISPATCH: viber:finalizer/);
+      assert.equal(run.fs.readText(at(FOO_RULE)), "no frontmatter\nand two lines\n");
       assert.deepEqual(closed(run, out).commit, [FOO, OUTCOME]);
     });
 
-    it("a check whose rule file the user had changed before the run stays out of the commit with it", () => {
-      const run = sent({}, [FOO_RULE]);
-      const out = back(run, "checks.4", "allows foo", CORRECTED);
-      assert.ok(outcome(run).includes(`- checks | not committed, the other file of its pair is the user's before the run | ${FOO}\n`));
+    it("changed and named by the writer: not committed, noted as outside its step", () => {
+      const run = sent({ [at(FOO_RULE)]: "old" });
+      run.fs.writeText(at(FOO_RULE), "new");
+      const out = back(run, "checks.4", "allows foo", CORRECTED, "DONE", `${FOO}, ${FOO_RULE}`);
+      assert.equal(run.fs.readText(at(FOO_RULE)), "new");
+      assert.ok(outcome(run).includes(`- checks | not committed, outside what this step may write | ${FOO_RULE}\n`));
+      assert.deepEqual(closed(run, out).commit, [FOO, OUTCOME]);
+    });
+
+    it("the user's from before the run: the check is committed all the same", () => {
+      const run = sent({ [at(FOO_RULE)]: "the user's" }, [FOO_RULE]);
+      assert.deepEqual(closed(run, back(run, "checks.4", "allows foo", CORRECTED)).commit, [FOO, OUTCOME]);
+    });
+
+    it("removed by a writer whose run is red twice: the check goes back alone, the rule file is not restored", () => {
+      const run = sent({ [at(FOO_RULE)]: "old" });
+      run.fs.files.delete(at(FOO_RULE));
+      back(run, "checks.4", "violated a", CORRECTED, "DONE", FOO_RULE);
+      const out = back(run, "checks.5", "violated b", CORRECTED);
+      assert.deepEqual([FOO, FOO_RULE].map((path) => run.fs.readText(at(path))), ["violated", null]);
+      assert.ok(outcome(run).includes(`the changes of the check-writer undone | ${FOO} | failing: no-foo\n`));
       assert.deepEqual(closed(run, out).commit, [OUTCOME]);
     });
   });
@@ -628,7 +611,6 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
   describe("with findings of the review", () => {
     const WRONG = "- important | src/a.ts:3 | no await\n  Fix: await it.\n";
     const NEW = ".claude/checks/defs/no-a.mts";
-    const NEW_RULE = ".claude/rules/viber/check-no-a.md";
 
     /** A run past the fix of an `important` finding, `report` what its stage wrote. */
     function fixed(report: string, files: Record<string, string> = {}) {
@@ -652,12 +634,11 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
       assert.deepEqual(labels, ["root", "runner", "spec", "changes", "outdated", "note"]);
     });
 
-    it("a check added beside a corrected one goes back with its rule file, the corrected one is committed", () => {
+    it("a check added beside a corrected one goes back, the corrected one is committed", () => {
       const run = sent();
       run.fs.writeText(at(NEW), "fine");
-      run.fs.writeText(at(NEW_RULE), ruleText());
       const out = back(run, "checks.4", "allows foo", "ruled: no-foo | corrected | known: 0 | a\nrecurring: a | written | no-a | known: 0\n", "DONE", `${FOO},${NEW}`);
-      assert.deepEqual([NEW, NEW_RULE].map((path) => run.fs.readText(at(path))), [null, null]);
+      assert.equal(run.fs.readText(at(NEW)), null);
       assert.deepEqual(closed(run, out).commit, [FOO, OUTCOME]);
     });
 
@@ -673,13 +654,13 @@ describe("runSimple, the check-writer on the checks reported as outdated", () =>
       const { store, ...state } = JSON.parse(run.fs.readText(STATE) ?? "");
       fakeRunner(run.fs).save(ROOT, `${ROOT}/${store}/checks-before`);
       run.fs.writeText(STATE, JSON.stringify({ ...state, store, step: "checks", open, checks: { red: false, files: [], record: 0, ...checks } }));
-      for (const [path, text] of [[NEW, "fine"], [NEW_RULE, ruleText()], [BAR, "wider"]]) run.fs.writeText(at(path), text);
+      for (const [path, text] of [[NEW, "fine"], [BAR, "wider"]]) run.fs.writeText(at(path), text);
       return run;
     }
     function assertUndone(run: ReturnType<typeof fixed>, out: string) {
       assert.match(out, /DISPATCH: viber:finalizer/);
       assert.doesNotMatch(out, /check-writer/);
-      assert.deepEqual([NEW, NEW_RULE, BAR].map((path) => run.fs.readText(at(path))), [null, null, "fine"]);
+      assert.deepEqual([NEW, BAR].map((path) => run.fs.readText(at(path))), [null, "fine"]);
     }
 
     it("a check-writer an earlier version sent for them, awaited: its new check and its change go back, the run ends", () => {
@@ -766,6 +747,8 @@ describe("runSimple, the findings log", () => {
   const FIRST_LINE = "- unclear-variable-name | nit | src/a.ts | open | The name hides what the value is. | 2026-11-28-15-04-05_only-P1 | 2026-11-28\n";
   const SECOND_LINE = "- leaked-file-handle | pre-existing | src/b.ts | open | The file stays open after an error. | 2026-11-28-15-04-05_only-P1 | 2026-11-28\n";
   const sent = (out: string): string[] => [...out.matchAll(/^(?:DISPATCH|SKILL): (.*) \| id: /gm)].map(([, name]) => name);
+  /** The lines the run left in the phases file of its change. */
+  const leftIn = (fs: ReturnType<typeof fakeFs>): string[] => (fs.readText(`${ROOT}/${OUTCOME.replace("P1/outcome.md", "phases.md")}`) ?? "").split("\n").filter((line) => line.startsWith("- "));
 
   /** A run whose stage reported `report` and whose review left FINDINGS, `out` its return; git sees the log file as it stands, unless it is `ignored`. */
   function logged(opts: { disk?: Record<string, string>; findings?: string; report?: string; ignored?: boolean } = {}) {
@@ -848,7 +831,7 @@ describe("runSimple, the findings log", () => {
         const { paths, end } = each.closed(out);
         assert.deepEqual(paths, correcting ? [LOG, OUTCOME] : [OUTCOME]);
         assert.match(end, /^END\nStages done: 1 of 1\.\n/);
-        assert.doesNotMatch(end, /viber:intent/);
+        assert.deepEqual(leftIn(each.fs), []);
       });
 
   it("a writer lost in the correction round is sent the same brief, the reasons of the rejected entries in it", () => {
@@ -861,11 +844,36 @@ describe("runSimple, the findings log", () => {
     assert.match(each.fs.readText(`${DIR}/log-candidates.md`) ?? "", /reason: the class is not 2-5 English words/);
   });
 
-  it("`stop memory` names the writer alone and leaves no problem for a supplementary phase", () => {
+  it("`stop memory` names the writer alone and leaves no problem in the phases file", () => {
     const each = logged();
     assert.equal(each.call("stop", "memory"), "STOP\nmemory.4\n");
     each.closed(each.call("memory.4", "STOPPED"));
-    assert.ok(![...each.fs.files.keys()].some((path) => path.endsWith("/phases.md")));
+    assert.deepEqual(leftIn(each.fs), []);
+  });
+
+  it("a writer sent back once and lost: what it had answered is removed before the next one is sent", () => {
+    const each = logged();
+    each.answer("memory.4", `${FIRST}LOG | 2 | leak | pre-existing | src/b.ts | open | It leaks.\n`);
+    each.fs.writeText(`${DIR}/log-entries.md`, SECOND);
+    assert.match(each.call("memory.5", "LOST"), /id: memory\.6\n/);
+    assert.equal(each.fs.exists(`${DIR}/log-entries.md`), false);
+  });
+
+  it("every candidate refuted: no writer and no entry in the task list, the finalizer follows", () => {
+    const each = logged({ findings: "- important | src/a.ts:3 | broken loop\n" });
+    assert.deepEqual(sent(each.out), ["viber:simple-coder"]);
+    each.fs.writeText(`${DIR}/report/fix.4.md`, "DISPUTE | src/a.ts:3 | the loop ends\n");
+    const out = each.call("fix.4", "DONE");
+    assert.deepEqual(sent(out), ["viber:finalizer"]);
+    assert.doesNotMatch(out, /Write findings log/);
+    assert.equal(each.log(), null);
+  });
+
+  it("abandoned at the writer: the outcome names the findings log as the step it ends at", () => {
+    const each = logged();
+    assert.deepEqual(sent(each.out), ["viber:memory-writer"]);
+    assert.match(session2(each)("abandon"), /^END\nThe run is abandoned\./);
+    assert.match(each.fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^- run \| not completed from the step "findings log" on$/m);
   });
 
   for (const correcting of [false, true])

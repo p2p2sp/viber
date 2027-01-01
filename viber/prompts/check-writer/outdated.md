@@ -4,7 +4,7 @@ Each `outdated: <id> | <reason>` of the brief is a check its coder says the orde
 
 - Corrected: the order allows a case the check forbids, and the rest of its `why` still holds. Narrow it in place under the same id, with the allowed case in `good`; the gate holds for what is left.
 - Removed: the order ends what `why` guards, or nothing the gate lets through is left. It needs no gate.
-- Kept: nothing ordered breaks it, other code would deliver the order and pass it, or you are in doubt. Leave the file and its rule file as they are.
+- Kept: nothing ordered breaks it, other code would deliver the order and pass it, or you are in doubt. Leave the file as it is.
 
 Never record a violation the build introduced in `known` to make a check pass: correct the check or keep it.
 

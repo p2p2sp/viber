@@ -37,15 +37,15 @@
 - Build nie tworzy nowych checków. Nadal poprawia lub usuwa check, który zamówiona zmiana celowo łamie, bo inaczej CI zostałoby czerwone.
 - W `viber.yml` znika `build.rules`, a `/viber:setup` usuwa go z plików użytkowników. `build.checks` decyduje tylko o poprawianiu nieaktualnych checków. Dochodzi `build.memory`, domyślnie `true`; `false` wyłącza writera i log. Schemat rośnie z 7 do 8.
 
-### P3 - Najpierw naprawa pozostałości
+### P3 - Najpierw naprawa pozostałości (built)
 
 - Zakończony build Full lub Simple zapisuje jedną listę na początku następnej niezbudowanej fazy, a planner robi z niej pierwsze zadanie. Dziś faza `Fix what the builds left unresolved` powstaje na końcu, a nity jej nie otwierają.
 - Lista obejmuje nity, `Minor`, nienaprawione `Critical` i `important`, nieprzechodzące testy, konflikty oraz kroki zatrzymane lub bez recenzji.
-- Gdy nie ma następnej fazy, lista tworzy dodatkową.
+- Gdy nie ma następnej fazy, lista tworzy dodatkową. Same nity jej nie otwierają: dołączają do listy, gdy faza już czeka albo otwiera ją inna pozycja, a w przeciwnym razie trafiają tylko do logu. Odrzucone: nity otwierają fazę, bo prawie każdy build kończyłby się fazą naprawczą.
 - Nity i `Minor` z samej fazy naprawczej trafiają tylko do logu. Kolejną fazę otwierają wyłącznie pozostałe pozycje listy. Odrzucone: każde znalezisko otwiera kolejną fazę, bo liczba faz nie miałaby granicy.
 - `pre_existing` trafia tylko do logu, bo to stary kod spoza zmiany.
 
-### P4 - Nowe `/viber:memory`: rozmowa, błędy i `init`
+### P4 - Nowe `/viber:memory`: rozmowa, błędy i `init` (built)
 
 - Skill sam grupuje log i proponuje szczebel drabinki dla każdej grupy.
 - Pyta prozą w rundach do 5 pytań, z rekomendacjami, bez `AskUserQuestion`, jak `intent`. `manifest.md` dostaje ten wyjątek.
@@ -59,7 +59,7 @@
 - Skill nie rusza pliku z niezacommitowanymi zmianami, tylko go wypisuje, a propozycja wraca następnym razem. Własnych zmian nie commituje.
 - Znika stary skill `memory` z agentem `memory-editor`.
 
-### P5 - Checki z powtórzeń
+### P5 - Checki z powtórzeń (built)
 
 - Klasa po 3 zmianach, którą da się sprawdzić maszynowo, dostaje propozycję checka. Naruszenie musi psuć coś poza zmienianym plikiem; styl i nazwy odpadają.
 - Gdy linter projektu ma gotową regułę, skill proponuje jej włączenie zamiast checka.
@@ -71,7 +71,7 @@
 - Istniejące pliki `check-<id>.md` w projektach nie mogą powodować błędów do czasu uruchomienia `clean` z P7.
 - Znika skill `rules` z agentami `rules-writer` i `rules-editor`.
 
-### P6 - Proza pod kontrolą
+### P6 - Proza pod kontrolą (built)
 
 - Regułę lub wpis w zagnieżdżonym `CLAUDE.md` może dostać tylko wiedza, której nie da się wyczytać z kodu, komentarzy, testów, konfiguracji, ADR ani `PROJECT.*.md`; specyfikacje się nie liczą, bo agenci zwykle ich nie czytają. Wyjątek: konwencja, którą agenci złamali w 3 zmianach, a check jest niemożliwy.
 - Konwencja dla wskazanych plików trafia do reguły z `paths:`, a ogólny, trwały problem obszaru do zagnieżdżonego `CLAUDE.md`.
@@ -83,7 +83,7 @@
 - Każde uruchomienie sprawdza wszystkie wpisy i proponuje usunięcie tych, których `paths:` do niczego nie pasuje, którym przeczy kod, które build zgłosił jako nieaktualne lub które zastąpi check. Odrzucone: wygasanie po 180 dniach.
 - Gdy klasa wróci w choć jednej nowej zmianie mimo wpisu, skill proponuje zamianę na check albo usunięcie, nigdy dłuższą treść ani drugi wpis.
 
-### P7 - `/viber:memory clean`
+### P7 - `/viber:memory clean` (built)
 
 - Ocenia każde zdanie zagnieżdżonych `CLAUDE.md`, `CLAUDE.<temat>.md` i `.claude/rules/viber/` według zasad z P6 i pokazuje plik po pliku: usunąć, zamienić na check albo zostawić jako jeden z 20 wpisów.
 - Nic nie znika bez zgody: plików napisanych przez plugin nie da się odróżnić od plików użytkownika.
@@ -92,7 +92,7 @@
 - Stary rejestr `.claude/checks/findings.md` jest usuwany bez przenoszenia wpisów, bo nie mają one opisu ani stanu.
 - Do uruchomienia `clean` stare pliki nadal trafiają do agentów.
 
-### P8 - Fix what the builds left unresolved
+### P8 - Fix what the builds left unresolved (built)
 
 - stopped | memory | from P2
 - stopped | rules | from P2

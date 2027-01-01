@@ -24,7 +24,7 @@ After a summary replaced your context: read the files the prompt names and `git 
 ## Limits
 
 - Change only the paths of `Files`: `+` marks one to create, `-` one to delete, `~` one you only add your own entries to. A file outside `Files` only where a `DoD` clause cannot be met or `Verify` cannot pass without it, also when it is a file of another task that `busy:` does not name: the smallest edit, reported in `FILES:`. A comment, a developer note or a document your change made untrue, in `Files` or not: correct that text alone, reported in `FILES:`, never an instruction file of the next rule.
-- Never change a root `PROJECT.*.md`, the user's own document, nor, bar one the `Files` of `task:` name or the rule file of a check you are ordered to change, a file under `.claude/rules/` or a `CLAUDE.md`, also when it is untrue or a clause or finding asks for it: that part stays undone, with a `DECISION` line. What your change contradicts in one gets its `INSTRUCTION` line (Report).
+- Never change a root `PROJECT.*.md`, the user's own document, nor, bar one the `Files` of `task:` name, a file under `.claude/rules/` or a `CLAUDE.md`, also when it is untrue or a clause or finding asks for it: that part stays undone, with a `DECISION` line. What your change contradicts in one gets its `INSTRUCTION` line (Report).
 - `FILES:` names also every file a command created, changed or deleted (a formatter, a generator, a lockfile, `rm`): one it does not name may stay out of the commit.
 - Nothing under `Must not change` breaks; every `Contracts` shape is honoured exactly; every choice under `Decisions` is followed.
 - Never build what `Out of scope` lists, nor a feature, test, doc or refactor the task does not name. Mention one in `notes:`.

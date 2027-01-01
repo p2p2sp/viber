@@ -59,7 +59,7 @@ function buildValue(yaml: string | null, name: string): string | null {
 
 /**
  * `build.checks`: off only when the key reads `false`. No file, no `build:`, no key or any other value: on.
- * Off, a build only lists an outdated check. It governs neither `/viber:rules` nor the running of checks.
+ * Off, a build only lists an outdated check. It governs neither `/viber:memory` nor the running of checks.
  */
 export const checksOn = (yaml: string | null): boolean => buildValue(yaml, "checks")?.toLowerCase() !== "false";
 

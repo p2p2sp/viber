@@ -117,7 +117,7 @@ export interface Close {
   /** What leftOf gave when a fix coder was sent: a file it gives after the return and did not then is that coder's change only when the record holds an entry of it since that dispatch (R13). */
   left: string[];
   notes: string[];
-  /** What the steps of the close left unresolved, for the supplementary phase the end writes. Absent: nothing, or a state saved before it. */
+  /** What the steps of the close left unresolved, for the next phase, where the end records it. Absent: nothing, or a state saved before it. */
   problems?: Problem[];
   /** The number of the run's phase in its phases file, kept on entering `finalize`: an end run again after an interruption marks no other. Null: none. Absent: not entered yet, or a state saved before it. */
   phase?: number | null;
@@ -158,6 +158,8 @@ export interface ChecksStep {
   back?: { word: string; files: string };
   /** The files its returns named, repo-relative. */
   files: string[];
+  /** Written by earlier versions only (the checks the writer changed with no ruling, put back): no longer read or written, kept for a state saved then. */
+  reverted?: string[];
   /** The files of its proven work, to commit: a call killed in that commit makes it on the resume. */
   accepted?: string[];
   /** The files put back after the second red run. */

@@ -1,13 +1,12 @@
 /*
- * checks.ts on a real directory: the copy of the checks with their rule files
- * and the way back, and what does not match between the two files of a pair;
+ * checks.ts on a real directory: the copy of the checks and the way back;
  * and, git faked, the way back to HEAD.
  */
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { afterEach, beforeEach, test } from "node:test";
-import { changedChecks, checkIdOf, checkIds, isOutdated, isProven, mismatches, outdatedSentences, restoreChecks, restoreNotes, restoreSentences, restoreToHead, rulingsIn, saveChecks, withOutdated } from "../../../viber/scripts/lib/checks.ts";
+import { changedChecks, checkIdOf, checkIds, isOutdated, isProven, outdatedSentences, restoreChecks, restoreNotes, restoreSentences, restoreToHead, rulingsIn, saveChecks, withOutdated } from "../../../viber/scripts/lib/checks.ts";
 import { fakeGit } from "../../fake-ports.ts";
 import { removeDir, tempDir, writeFiles } from "../../temp-repo.ts";
 
@@ -141,7 +140,7 @@ test("a report covers the violations of its own check only, in any file", () => 
 
 test("the summary of a report holds the name, the reason and a command whose description holds no inner double quote", () => {
   assert.deepEqual(outdatedSentences([{ check: "no-foo", reason: 'R1 orders "foo"' }]), [
-    `The check no-foo is outdated and was left as it is (R1 orders "foo"). To settle it, run: /viber:rules check "The check no-foo is outdated, correct or remove it: R1 orders 'foo'"`,
+    `The check no-foo is outdated and was left as it is (R1 orders "foo"). To settle it, run: /viber:memory check "The check no-foo is outdated, correct or remove it: R1 orders 'foo'"`,
   ]);
 });
 
@@ -178,58 +177,16 @@ test("a red run is proven only when it names checks and every one is excused", (
   assert.equal(isProven({ green: false, output: "SyntaxError" }, ["no-foo"]), false);
 });
 
-const RULES = ".claude/rules/viber";
-const pairRule = (paths: string[], body = "Never write TODO.\n"): string => `---\npaths:\n${paths.map((glob) => `  - "${glob}"\n`).join("")}---\n${body}`;
-
-test("a restore puts both files of a pair back and leaves every other viber rule", () => {
-  writeFiles(dir, { ".claude/checks/defs/changed.mts": "1", [`${RULES}/check-changed.md`]: "1", ".claude/checks/defs/removed.mts": "2", [`${RULES}/check-removed.md`]: "2", [`${RULES}/topic.md`]: "3" });
+test("a rule file named after a check is not copied, compared or restored, nor is what a copy of an earlier version kept beside it", () => {
+  const RULE = ".claude/rules/viber/check-one.md";
+  writeFiles(dir, { ".claude/checks/defs/one.mts": "1", [RULE]: "1" });
   saveChecks(dir, `${dir}/copy`);
-  for (const path of [".claude/checks/defs/removed.mts", `${RULES}/check-removed.md`]) fs.rmSync(`${dir}/${path}`);
-  writeFiles(dir, { ".claude/checks/defs/changed.mts": "x", [`${RULES}/check-changed.md`]: "x", ".claude/checks/defs/added.mts": "x", [`${RULES}/check-added.md`]: "x", [`${RULES}/topic.md`]: "x", [`${RULES}/new.md`]: "x" });
+  assert.equal(fs.existsSync(`${dir}/copy-rules`), false);
+  writeFiles(dir, { "copy-rules/check-one.md": "1", "copy-rules/check-gone.md": "2", ".claude/checks/defs/one.mts": "x", [RULE]: "x" });
 
-  const undone = ["added", "changed", "removed"];
-  assert.deepEqual(restoreChecks(dir, `${dir}/copy`), [...undone.map((id) => `.claude/checks/defs/${id}.mts`), ...undone.map((id) => `${RULES}/check-${id}.md`)]);
-  assert.deepEqual(fs.readdirSync(`${dir}/.claude/checks/defs`).sort(), ["changed.mts", "removed.mts"]);
-  assert.deepEqual(fs.readdirSync(`${dir}/${RULES}`).sort(), ["check-changed.md", "check-removed.md", "new.md", "topic.md"]);
-  for (const [name, content] of [["check-changed", "1"], ["check-removed", "2"], ["topic", "x"], ["new", "x"]]) assert.equal(fs.readFileSync(`${dir}/${RULES}/${name}.md`, "utf-8"), content);
-});
-
-test("a restore from a copy made without rule files deletes no rule file", () => {
-  writeFiles(dir, { "copy/defs/one.mts": "1", ".claude/checks/defs/one.mts": "x", [`${RULES}/check-one.md`]: "x" });
-
+  assert.deepEqual(changedChecks(dir, `${dir}/copy`), [".claude/checks/defs/one.mts"]);
   assert.deepEqual(restoreChecks(dir, `${dir}/copy`), [".claude/checks/defs/one.mts"]);
-});
-
-const GLOBS = ["src/**/*.{ts,tsx}", ".github/*.yml"];
-const EXACT = `Never write ${"\u00e9".repeat(69)}`;
-
-for (const [what, rule, expected] of [
-  ["no rule file", null, /it has no rule file \.claude\/rules\/viber\/check-no-todo\.md$/],
-  ["a glob missing in its paths", pairRule([GLOBS[0]]), /`paths:` of .* differ from its `files`/],
-  ["a glob its files lack", pairRule([...GLOBS, "lib/*.ts"]), /`paths:` of .* differ from its `files`/],
-  ["no frontmatter", "Never write TODO.\n", /`paths:` of .* differ from its `files`/],
-  ["a text of two lines", pairRule(GLOBS, "Never write TODO.\nIt is lost.\n"), /one line of at most 150 bytes/],
-  ["no text", pairRule(GLOBS, "\n"), /one line of at most 150 bytes/],
-  ["a line of 151 bytes", pairRule(GLOBS, `${EXACT}!\n`), /one line of at most 150 bytes/],
-] as Array<[string, string | null, RegExp]>) {
-  test(`a check with ${what} does not match its rule file`, () => {
-    writeFiles(dir, { ".claude/checks/defs/no-todo.mts": `console.log("loaded");\nexport default { files: ${JSON.stringify(GLOBS)} };\n`, ...(rule === null ? {} : { [`${RULES}/check-no-todo.md`]: rule }) });
-    const found = mismatches(dir, ["no-todo"]);
-    assert.equal(found.length, 1);
-    assert.match(found[0], /^check no-todo fails: /);
-    assert.match(found[0], expected);
-  });
-}
-
-test("a rule file whose check is gone is a mismatch, a pair gone as a whole is none", () => {
-  writeFiles(dir, { ".claude/checks/defs/other.mts": "", [`${RULES}/check-left.md`]: pairRule(GLOBS) });
-
-  assert.deepEqual(mismatches(dir, ["left", "gone"]), [`check left fails: its rule file ${RULES}/check-left.md stands without the check`]);
-});
-
-test("a pair with the globs of the check and one line of 150 bytes matches", () => {
-  assert.equal(Buffer.byteLength(EXACT), 150);
-  writeFiles(dir, { ".claude/checks/defs/no-todo.mts": `export default { files: ${JSON.stringify(GLOBS)} };\n`, [`${RULES}/check-no-todo.md`]: pairRule(GLOBS, `${EXACT}\n`) });
-
-  assert.deepEqual(mismatches(dir, ["no-todo"]), []);
+  assert.equal(fs.readFileSync(`${dir}/${RULE}`, "utf-8"), "x");
+  assert.equal(fs.existsSync(`${dir}/.claude/rules/viber/check-gone.md`), false);
+  assert.equal(checkIdOf(RULE), null);
 });

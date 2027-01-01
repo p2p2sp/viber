@@ -41,6 +41,7 @@ Write `out:` with the lines below and nothing else, one LOG or SKIP line per can
 LOG | <number> | <class> | <kind> | <path> | <state> | <sentence>
 SKIP | <number> | <why it is left out>
 CORRECTION | <number> | <the proposed correction>
+CRITICAL | <number>
 ```
 
 - `<kind>`: that of the section.
@@ -48,6 +49,7 @@ CORRECTION | <number> | <the proposed correction>
 - `<state>`: `open` or `fixed`, that of the section; with none there, `fixed` for a `cause`, `open` for any other.
 - `<sentence>`: one English sentence of at most 160 characters on what went wrong, with no advice. No code and none of these: a backtick, a curly brace, a semicolon, `=>`, `()`, `|`. Say in words what the code did.
 - `CORRECTION`: beside the LOG line of each `instruction`, never for another kind: on one line, the text that should stand in place of the quote, or that it should be deleted. You only propose it.
+- `CRITICAL`: beside the LOG line of a `trap` or a `cause`, never for another kind, and only when both hold: ignoring it risks lost data, a security hole, lost money, a production outage or a broken contract with an external system, and it comes from outside the code and its comments. You only mark it.
 
 ## Return
 

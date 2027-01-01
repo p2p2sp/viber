@@ -141,26 +141,14 @@ export function fakeGh(answer: (args: string[]) => Partial<GhDone> = () => ({}))
   return { calls, run: (_root, args): GhDone => (calls.push(args), { exit: 0, out: "", err: "", ...answer(args) }) };
 }
 
-/**
- * A runner over the files of `fs`: a check whose text holds `violated` fails, and with a text `broken` of the runner the
- * run names no check. The `files` of a check is the glob after `files: ` in its text, `**` without one.
- */
+/** A runner over the files of `fs`: a check whose text holds `violated` fails, and with a text `broken` of the runner the run names no check. */
 export function fakeRunner(fs: FakeFs): Runner {
   const dir = (root: string): string => `${root}/.claude/checks/`;
   const defs = (root: string): string => `${dir(root)}defs/`;
-  const ruleOf = (id: string): string => `.claude/rules/viber/check-${id}.md`;
   const below = (at: string): Map<string, string> => new Map([...fs.files].filter(([path]) => path.startsWith(at)).map(([path, text]) => [path.slice(at.length), text]));
-  /** Both files of every check by repo-relative path, those of the tree or of the copy: the copy keeps the rule files beside it. */
-  const pairs = (checks: string, rules: string): Map<string, string> =>
-    new Map([
-      ...[...below(checks)].map(([path, text]): [string, string] => [`.claude/checks/${path}`, text]),
-      ...[...below(rules)].filter(([path]) => /^check-[^/]+\.md$/.test(path)).map(([path, text]): [string, string] => [`.claude/rules/viber/${path}`, text]),
-    ]);
-  const inTree = (root: string): Map<string, string> => pairs(dir(root), `${root}/.claude/rules/viber/`);
-  const inCopy = (copy: string): Map<string, string> => pairs(`${copy}/`, `${copy}-rules/`);
   const changed = (root: string, copy: string): string[] => {
-    const [now, old] = [inTree(root), inCopy(copy)];
-    return [...new Set([...now.keys(), ...old.keys()])].filter((path) => now.get(path) !== old.get(path)).sort();
+    const [now, old] = [below(dir(root)), below(`${copy}/`)];
+    return [...new Set([...now.keys(), ...old.keys()])].filter((path) => now.get(path) !== old.get(path)).sort().map((path) => `.claude/checks/${path}`);
   };
   return {
     run: (root) => {
@@ -170,28 +158,14 @@ export function fakeRunner(fs: FakeFs): Runner {
       const failing = [...below(defs(root))].filter(([, text]) => red(text)).map(([path]) => `check ${path.replace(/\.mts$/, "")} fails\n`);
       return { green: failing.length === 0, output: failing.join("") };
     },
-    mismatches: (root, ids) =>
-      [...new Set(ids)].sort().flatMap((id) => {
-        const [check, rule] = [fs.files.get(`${defs(root)}${id}.mts`), fs.files.get(`${root}/${ruleOf(id)}`)];
-        const wrong: string[] = [];
-        if (check === undefined) {
-          if (rule !== undefined) wrong.push("its rule file stands without the check");
-        } else if (rule === undefined) wrong.push("it has no rule file");
-        else {
-          const [, paths, line] = /^---\npaths: (.*)\n---\n(.*)\n$/.exec(rule) ?? [];
-          if (paths !== (/files: (\S+)/.exec(check)?.[1] ?? "**")) wrong.push("the `paths:` differ from its `files`");
-          if (line === undefined || line === "" || Buffer.byteLength(line) > 150) wrong.push("the text must be one line of at most 150 bytes");
-        }
-        return wrong.map((what) => `check ${id} fails: ${what}`);
-      }),
     save: (root, copy) => {
-      for (const path of [...fs.files.keys()]) if (path.startsWith(`${copy}/`) || path.startsWith(`${copy}-rules/`)) fs.files.delete(path);
-      for (const [path, text] of inTree(root)) fs.files.set(path.startsWith(".claude/checks/") ? `${copy}/${path.slice(".claude/checks/".length)}` : `${copy}-rules/${path.slice(".claude/rules/viber/".length)}`, text);
+      for (const path of [...fs.files.keys()]) if (path.startsWith(`${copy}/`)) fs.files.delete(path);
+      for (const [path, text] of below(dir(root))) fs.files.set(`${copy}/${path}`, text);
     },
     changed,
     restore: (root, copy, path) => {
       if (!changed(root, copy).includes(path)) return [];
-      const old = inCopy(copy).get(path);
+      const old = below(`${copy}/`).get(path.slice(".claude/checks/".length));
       if (old === undefined) fs.files.delete(`${root}/${path}`);
       else fs.files.set(`${root}/${path}`, old);
       return [path];

@@ -1,14 +1,14 @@
 /*
  * rule-globs.ts - the rule files of the host project, .claude/rules/: where
- * they lie, which one belongs to a check and the globs of its `paths:` key.
- * Imports nothing, so checks.ts and the build modules both read it.
+ * they lie, which one an earlier version wrote beside a check and the globs of
+ * a `paths:` key. Imports nothing, so any module may read it.
  */
 
 // The project's rules. The plugin's own zone is its `viber` directory; every other file here is the user's.
-export const RULES_DIR = ".claude/rules/";
+const RULES_DIR = ".claude/rules/";
 export const VIBER_DIR = `${RULES_DIR}viber/`;
 
-/** True for the rule file of a check, `.claude/rules/viber/check-<id>.md`. Its name alone tells: one a removed check left behind counts too. */
+/** True for the rule file an earlier version wrote beside a check, `.claude/rules/viber/check-<id>.md`. Its name alone tells: no build reads or writes one. */
 export const isCheckRule = (path: string): boolean => path.startsWith(VIBER_DIR) && /^check-[^/]+\.md$/.test(path.slice(VIBER_DIR.length));
 
 const unquote = (text: string): string => text.trim().replace(/^(["'])(.*)\1$/, "$2");
@@ -26,7 +26,7 @@ function uncomment(text: string): string {
 }
 
 /** The globs a brace group stands for: `*.{ts,tsx}` gives `*.ts` and `*.tsx`. */
-function expand(glob: string): string[] {
+export function expand(glob: string): string[] {
   const group = /\{([^{}]*)\}/.exec(glob);
   if (group === null) return [glob];
   return group[1].split(",").flatMap((part) => expand(glob.slice(0, group.index) + part + glob.slice(group.index + group[0].length)));

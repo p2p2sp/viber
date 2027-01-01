@@ -334,8 +334,8 @@ describe("runDirect", () => {
   });
 
   describe("a check reported as outdated", () => {
-    const FOO = 'The check no-foo is outdated and was left as it is (the user ordered "foo"). To settle it, run: /viber:rules check "The check no-foo is outdated, correct or remove it: the user ordered \'foo\'"';
-    const BAR = 'The check no-bar is outdated and was left as it is (bar is ordered). To settle it, run: /viber:rules check "The check no-bar is outdated, correct or remove it: bar is ordered"';
+    const FOO = 'The check no-foo is outdated and was left as it is (the user ordered "foo"). To settle it, run: /viber:memory check "The check no-foo is outdated, correct or remove it: the user ordered \'foo\'"';
+    const BAR = 'The check no-bar is outdated and was left as it is (bar is ordered). To settle it, run: /viber:memory check "The check no-bar is outdated, correct or remove it: bar is ordered"';
     const REPORTS = ['OUTDATED | no-foo | the user ordered "foo"', "OUTDATED | no-bar | bar is ordered", "OUTDATED | no-foo | said again"];
 
     it("the change is committed as without a report, and END names each check once with its first reason and the command, before the hint of the issues", () => {

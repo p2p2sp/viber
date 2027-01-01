@@ -17,7 +17,7 @@ import { stopsRun } from "../../../../scripts/lib/stop.ts";
 import { isIssueLink } from "../../../../scripts/lib/issue-link.ts";
 import { closeRecord, isAbsolutePath, isSafeId, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { applyTidy, changeDir, planTidy, tidyLines, tidyPaths } from "../../../../scripts/lib/spec-years.ts";
-import { withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
+import { recordedLine, withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { finishClose } from "../../../full-implementor/scripts/lib/build-close.ts";
 import { configPath, extensionSteps, gatesLine, memoryOn, nextExtensions, specificationsOf } from "../../../full-implementor/scripts/lib/build-config.ts";
@@ -266,7 +266,7 @@ function summary(ctx: Ctx): string[] {
     else out.push("The findings were not fixed.");
   }
   out.push(...(state.fixFailed ?? []));
-  out.push(...openFindings(state));
+  out.push(...openFindings(state), ...(state.recorded === undefined ? [] : [state.recorded]));
   out.push(...logSentences(state.candidates ?? [], state.log ?? null, memoryOn(ctx.fs.readText(configPath(ctx.root)))));
   out.push(...state.notes.filter((note) => !note.startsWith(CHECKS_NOTE)));
   return out;
@@ -467,7 +467,7 @@ function extensionEvent(ctx: Ctx, id: string, word: string, value: string): void
 const logRun = (ctx: Ctx): LogRun => ({ root: ctx.root, build: phaseDirOfRun(ctx), work: ctx.dir });
 
 /** True when the build has something to log and `build.memory` lets it. */
-const logsFindings = ({ root, fs, state }: Ctx): boolean => memoryOn(fs.readText(configPath(root))) && (state.candidates ?? []).length > 0;
+const logsFindings = ({ root, fs, state }: Ctx): boolean => memoryOn(fs.readText(configPath(root))) && (state.candidates ?? []).some((each) => !isFinding(each) || each.state !== "refuted");
 
 /** The place after the extensions: the writer of the findings log is sent, one that is lost or broken off anew, once a return was judged with what is still to correct alone. Nothing to log: the finalizer. */
 function memory(ctx: Ctx): void {
@@ -479,6 +479,8 @@ function memory(ctx: Ctx): void {
   if (state.log?.sentBack === true) {
     // <dir> begins anew with a session: without the brief, judging no answer gives one again.
     const brief = lines(fs.readText(logBriefFile(ctx)));
+    // What a writer that was lost answered is not read by the return of the next one.
+    fs.remove(`${ctx.dir}/log-entries.md`);
     if (brief.length > 0) return sendMemory(ctx, brief);
     return judgeMemory(ctx, { ...state.log, sentBack: false });
   }
@@ -541,20 +543,26 @@ function finalize(ctx: Ctx): void {
   });
 }
 
-/** What the run leaves unresolved: the findings left unfixed, a final test run and a fix that did not finish, each step the user stopped but the fix, whose findings are named. */
+/** The note of a code review that returned neither numbers nor a readable finding. */
+const NO_RESULT = "- code review | returned no result";
+
+/** What the run leaves unresolved: the findings left unfixed, the `nit` ones, which no coder is sent, a final test run and a fix that did not finish, each step the user stopped but the fix, whose findings are named. */
 function unresolved(state: State): Problem[] {
+  const nits = (state.candidates ?? []).flatMap((each): Problem[] => (isFinding(each) && each.kind === "nit" && each.state === "open" ? [{ kind: "Nit", detail: each.text.replace(/^- \w+ *\| */, "") }] : []));
   const failed = [state.testsFailed, state.fixFailed].flatMap((lines): Problem[] => (lines === undefined ? [] : [{ kind: "test", detail: lines.join(" ") }]));
   const stopped = (state.stops ?? []).filter((stop) => stop !== FIX_STOP).flatMap((stop): Problem[] => {
     const step = /^- (.+) \| stopped by the user$/.exec(stop)?.[1];
     return step === undefined ? [] : [{ kind: "stopped", detail: step }];
   });
-  return [...findingProblems(state.unfixed ?? []), ...failed, ...stopped];
+  // A review that gave no result reviewed nothing.
+  const unreviewed: Problem[] = (state.reviewed ?? []).includes(NO_RESULT) ? [{ kind: "unreviewed", detail: "code review" }] : [];
+  return [...findingProblems(state.unfixed ?? []), ...nits, ...failed, ...stopped, ...unreviewed];
 }
 
 /**
  * The finalizer's return, whatever it says. A run with every stage done has its phase (the `P<n>` of its phase directory)
  * marked built in the phases file, one with a stage that did not finish leaves it; then what the run leaves unresolved is
- * recorded there (unresolved-phase.ts), a file created where there is none, the outcome then naming it. A phase left or a
+ * recorded there, at the start of the next unbuilt phase (unresolved-phase.ts), a file created where there is none, the outcome then naming it. A phase left or a
  * stage that did not finish sets the `/viber:intent` line. Then the commit of the check-writer's and extensions' files, the
  * outcome and the phases file. Twice in a row it writes nothing more.
  */
@@ -568,7 +576,9 @@ function finalizeEvent(ctx: Ctx): void {
   const old = ctx.fs.readText(`${ctx.root}/${phases}`);
   const outcome = state.outcome === undefined ? null : ctx.fs.readText(`${ctx.root}/${state.outcome}`);
   const marked = old === null || !finished ? old : (markBuilt(old, number)?.text ?? old);
-  const text = withUnresolved(marked, unresolved(state), { from, outcome: outcome ?? "", finished }) ?? marked;
+  const text = withUnresolved(marked, unresolved(state), { from, phase: number ?? null, outcome: outcome ?? "", finished }) ?? marked;
+  const recorded = recordedLine(text ?? "", from);
+  if (recorded !== null) state.recorded = recorded;
   if (text !== null) {
     // From here on a file the end creates is the run's own, taken by its commit.
     state.phases = phases;
@@ -917,7 +927,7 @@ function leaveFindings(ctx: Ctx, result: string): void {
   state.unfixed = [...found, ...(lost > 0 ? [`- important | - | findings the review counted and its file does not hold readable: ${lost}`] : [])];
 }
 
-/** The fix returned `DONE`: its report names the findings it left standing, for the supplementary phase, and those it proved wrong, which are not kept. It ran the tests again: a final test run that did not finish counts no more. */
+/** The fix returned `DONE`: its report names the findings it left standing, for the next phase, and those it proved wrong, which are not kept. It ran the tests again: a final test run that did not finish counts no more. */
 function closeFix(ctx: Ctx, report: string | null): void {
   const { state } = ctx;
   const { fixed, unfixed, disputed, notes } = fixResults(importantOf(ctx), report);
@@ -1086,7 +1096,7 @@ function takeCoder(ctx: Ctx, id: string, value: string): string | null {
 }
 
 /** A step past the stages in words, from its name or the one its dispatch carries. */
-const subjectOf = (name: string): string => (name === "review" ? "code review" : name === "finalize" ? "finalizer" : name.replace(/^ext\./, "extension "));
+const subjectOf = (name: string): string => (name === "review" ? "code review" : name === "finalize" ? "finalizer" : name === "memory" ? "findings log" : name.replace(/^ext\./, "extension "));
 
 /** A step as the reason of an interruption names it, from the name its dispatch carries. */
 function stepName(ctx: Ctx, name: string): string {
@@ -1154,7 +1164,7 @@ function event(ctx: Ctx, id: string, word: string, value: string): void {
     const kept = findingTexts(found, "important", "pre_existing");
     if (kept.length > 0) state.findings = withFindings(findingsOf(ctx.state), "review", kept);
     keepCandidates(state, findingCandidates("review", findingTexts(found, "important", "pre_existing", "nit")));
-    const notes = [...(numbers === null && found.length === 0 ? ["- code review | returned no result"] : []), ...reviewNotes(report, numbers)];
+    const notes = [...(numbers === null && found.length === 0 ? [NO_RESULT] : []), ...reviewNotes(report, numbers)];
     if (notes.length > 0) state.reviewed = notes;
     state.review = numbers ?? "lost";
     // A finding the file holds is fixed though the numbers do not count it.
@@ -1354,7 +1364,7 @@ function resume(ctx: Ctx, work: string, record: string, lost: boolean): Result |
   if (isCoderStep(state) && (lost || (!awaited && state.open !== ""))) takeCoder(ctx, state.open, "");
   const dirty = treeDirty(ctx);
   state.half = told ? (state.half ?? []).filter((path) => dirty.includes(path)) : between && !lost ? [] : halfDone(ctx);
-  state.before = committed && !lost ? dirty.filter((path) => ![...own, ...(state.untaken ?? []), ...closingFiles(state)].includes(path)) : state.before.filter((path) => dirty.includes(path));
+  state.before = committed && !lost ? dirty.filter((path) => ![...own, ...(state.untaken ?? []), ...closingFiles(state), ...(state.kept ?? [])].includes(path)) : state.before.filter((path) => dirty.includes(path));
   const changed = [...new Set([...(state.changed ?? []), ...state.half])];
   state.changed = changed;
   if (state.mark !== undefined) state.mark = { record: 0, changed: changed.length };
@@ -1450,7 +1460,7 @@ function abandonRun(ctx: Ctx, place: Place, work: string, lost: boolean, gone: s
   const number = phaseDirOf(name)?.phase;
   const old = fs.readText(`${root}/${phases}`);
   const unbuilt = old === null || number === undefined ? old : unmarkBuilt(old, number);
-  const text = withUnresolved(unbuilt, unresolved(state), { from: name, outcome: fs.readText(`${root}/${state.outcome}`) ?? "", finished: false }) ?? unbuilt;
+  const text = withUnresolved(unbuilt, unresolved(state), { from: name, phase: number ?? null, outcome: fs.readText(`${root}/${state.outcome}`) ?? "", finished: false }) ?? unbuilt;
   if (text !== null && text !== old) fs.writeText(`${root}/${phases}`, text);
 
   // An abandoned run has no log, one written before the interruption neither.

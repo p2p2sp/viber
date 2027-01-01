@@ -20,21 +20,23 @@ import type { Stage } from "./simple-stages.ts";
 type Step = (typeof STEPS)[number];
 const STEPS = ["stage", "tests", "review", "fix", "writers", "checks", "extensions", "memory", "finalize", "commit", "end"] as const;
 
-/** The check-writer, from its first dispatch on. A check and its rule file, .claude/rules/viber/check-<id>.md, are one in it: claimed, put back, undone and committed together. */
+/** The check-writer, from its first dispatch on. */
 interface ChecksStep {
-  /** True once the check-writer was sent back after a red run or a mismatch between a check it settled and its rule file: a second one undoes its changes. */
+  /** True once the check-writer was sent back after a red run: a second one undoes its changes. */
   red: boolean;
   /** Written by earlier versions only (the checks red before its work): no longer read or written, kept for a state saved then. */
   failing?: string[];
   /** Its return that came while a memory or rules writer of an earlier version was at work, judged after the last of them, a resume between included. Absent: none waits. */
   back?: { word: string; files: string };
-  /** The files under .claude/checks/ and the rule files of checks its returns named. */
+  /** The files under .claude/checks/ its returns named. */
   files: string[];
   /** The entries of the session record when it was first sent: a later one can be its own. 0 after a resume, whose record begins anew. */
   record: number;
-  /** The files of its proven work, both of a pair or neither, none of `before`: the commit after the finalizer takes those that differ from HEAD. */
+  /** Written by earlier versions only (the checks the writer changed with no ruling, put back): no longer read or written, kept for a state saved then. */
+  reverted?: string[];
+  /** The files of its proven work, none of `before`: the commit after the finalizer takes those that differ from HEAD. */
   accepted?: string[];
-  /** The files put back after the second red run, both of each pair it changed. */
+  /** The files put back after the second red run. */
   undone?: string[];
 }
 
@@ -80,6 +82,12 @@ export interface State {
   mark?: { record: number; changed: number };
   /** The memory and rule files the record held since `mark` at an interruption, and the files a memory or rules writer of an earlier version named: in no commit of a repeated final test run. Absent: none. */
   updated?: string[];
+  /** Written by earlier versions only: the memory and rule files a coder of the run left uncommitted when their writers step was entered, none of `before`. A resume still keeps them out of `before`. Absent: none. */
+  kept?: string[];
+  /** Written by earlier versions only (the paths of `kept` absent from disk then): no longer read or written, kept for a state saved then. */
+  gone?: string[];
+  /** Written by earlier versions only (the overrun dispatches of their memory and rules writers): no longer read or written, kept for a state saved then. */
+  overruns?: { memory: number; rules: number };
   /** The change list of the run handed to the finalizer, `<status>\t<path>` lines, taken once the last coder step was over. */
   listed: string[];
   /** The check-writer's and extensions' lines under END. */
@@ -104,10 +112,12 @@ export interface State {
   mockup?: string;
   /** The repo-relative path of the outcome, set when it is written: before the first extension sent, else on entering `finalize`. */
   outcome?: string;
-  /** True once the end left a phase unbuilt, the supplementary one included, or with `failed`: END names the command that goes on from the outcome. */
+  /** True once the end left a phase unbuilt, one added for what the run left included, or with `failed`: END names the command that goes on from the outcome. */
   next?: boolean;
   /** With `next`: the line END prints before that command, saying why the run ends on it. */
   lead?: string;
+  /** The line of END naming the phase whose start holds what the run left. Absent: nothing recorded, or a state saved by an earlier version. */
+  recorded?: string;
   /** Why the run is interrupted, as lines of its `END`: nothing more is dispatched. Absent: the run goes on, or a state saved by an earlier version. */
   interrupted?: string[];
   /** True once an interrupted run asked for the commit of `untaken`: asked for once an interruption. Absent: not asked for. */
@@ -124,7 +134,7 @@ export interface State {
   deviations?: string[];
   /** Set by earlier versions only, still read for a run they were closing: the lines of a stage, the final test run or the fix that did not finish, what did not, then its reason. They head END and the outcome's `## Unfinished`. */
   failed?: string[];
-  /** The lines of a final test run that did not finish, what did not, then its reason: a `test` problem of the supplementary phase. A fix that returns `DONE` drops them, it ran the tests again. */
+  /** The lines of a final test run that did not finish, what did not, then its reason: a `test` problem of the next phase. A fix that returns `DONE` drops them, it ran the tests again. */
   testsFailed?: string[];
   /** The lines of a fix of the findings that did not finish, as `testsFailed`. */
   fixFailed?: string[];
@@ -132,7 +142,7 @@ export interface State {
   reviewText?: string;
   /** The outcome's `- code review | ...` lines, the findings indented under each. Absent: none, or a state saved by an earlier version. */
   reviewed?: string[];
-  /** The `important` findings left unfixed, for the supplementary phase. Absent: none, or a state saved by an earlier version. */
+  /** The `important` findings left unfixed, for the next phase. Absent: none, or a state saved by an earlier version. */
   unfixed?: string[];
   /** The lines of the steps the user stopped and the run went on from (`- tests | stopped by the user`): END names them and the outcome's `## Notes` holds them. Absent in a state saved by an earlier version. */
   stops?: string[];

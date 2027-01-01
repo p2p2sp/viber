@@ -71,15 +71,13 @@ export interface Gh {
   run(root: string, args: string[]): GhDone;
 }
 
-/** The checks of the host project, .claude/checks/, the rule file of each, .claude/rules/viber/check-<id>.md, and their runner. `copy` is the absolute directory of a copy `save` made; every path given or returned is repo-relative. */
+/** The checks of the host project, .claude/checks/, and their runner. `copy` is the absolute directory of a copy `save` made; every path given or returned is repo-relative. */
 export interface Runner {
   /** Runs every check on the whole repository: `green` is its result, `output` all it printed. */
   run(root: string): { green: boolean; output: string };
-  /** What is wrong between each check of `ids` and its rule file, one line `check <id> fails: <what>` each; none when every pair matches. */
-  mismatches(root: string, ids: string[]): string[];
-  /** Copies the checks directory, the user's uncommitted files included, into `copy` and the rule files of checks beside it, both emptied first. */
+  /** Copies the checks directory, the user's uncommitted files included, into `copy`, emptied first. */
   save(root: string, copy: string): void;
-  /** The files of the checks directory and the rule files of checks that differ from the copy, added and deleted ones included; none when the copy is gone. */
+  /** The files of the checks directory that differ from the copy, added and deleted ones included; none when the copy is gone. */
   changed(root: string, copy: string): string[];
   /** Puts one file back to the copy, one the copy lacks deleted; the paths it changed. */
   restore(root: string, copy: string, path: string): string[];

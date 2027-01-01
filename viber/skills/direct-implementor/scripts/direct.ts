@@ -162,7 +162,7 @@
  *              each only with a path;
  *              for each check reported as outdated `The check <id> is outdated
  *              and was left as it is (<reason>). To settle it, run:
- *              /viber:rules check "The check <id> is outdated, correct or
+ *              /viber:memory check "The check <id> is outdated, correct or
  *              remove it: <reason>"` (each `"` of the reason in the command
  *              written as `'`);
  *              one of `The change is committed: <short sha>.` (`committed`,

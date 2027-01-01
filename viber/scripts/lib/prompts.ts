@@ -102,7 +102,7 @@ function taskCoder(labels: Labels, port: PromptsPort, checks: boolean): string[]
     ...when(ui, ...shared("ui", "ui-reference")),
     // The fix of the close has no task to tell a screen by: its `ui:` line does, and the part itself says when it holds.
     ...when(labels.has("ui"), ...shared("ui", "ui-when")),
-    ...when(checks, ...mine("checks"), ...shared("check-pair")),
+    ...when(checks, ...mine("checks")),
     ...mine(labels.has("task") ? "runs-task" : "runs-spec"),
     TEST_RUN,
   ];
@@ -126,7 +126,7 @@ function simpleCoder(labels: Labels, port: PromptsPort, checks: boolean): string
     ...when(!final, ...shared("ui-reference")),
     ...when(!final || labels.has("findings"), ...shared("types", "modules")),
     ...when(final && checks, ...mine("run-checks")),
-    ...when(checks, ...mine("checks", reported ? "outdated-report" : "outdated-return"), ...shared("check-pair")),
+    ...when(checks, ...mine("checks", reported ? "outdated-report" : "outdated-return")),
     ...when(reported, ...mine("log-report")),
     ...mine("tests"),
     TESTING,
@@ -165,18 +165,30 @@ function checkWriter(labels: Labels, port: PromptsPort): string[] {
   const mine = (...names: string[]): string[] => own("check-writer", ...names);
   const brief = port.readText(labels.get("brief") ?? "") ?? "";
   const holds = (label: string): boolean => new RegExp(`^${label}:`, "m").test(brief);
-  const [request, candidates, unpaired, outdated] = [labels.has("request"), holds("candidate"), holds("no rule file"), holds("outdated")];
+  const [request, candidates, outdated] = [labels.has("request"), holds("candidate"), holds("outdated")];
   return [
     ...when(request, ...mine("request")),
     ...when(candidates, ...mine("candidates")),
-    ...when(unpaired, ...mine("unpaired")),
     ...when(outdated, ...mine("outdated")),
     ...when(request || candidates, ...mine("notes")),
     ...when(outdated, ...mine("files")),
     ...when(labels.has("red"), ...mine("red")),
     ...when(labels.has("red") && candidates, ...mine("red-candidates")),
-    ...when(labels.has("red") && unpaired, ...mine("red-unpaired")),
     ...when(labels.has("red") && outdated, ...mine("red-outdated")),
+  ];
+}
+
+/** The modes a brief of the memory-analyst names on its `mode:` line. */
+const ANALYST_MODES = ["bugs", "classes", "entries", "names", "clean", "init"];
+
+function memoryAnalyst(labels: Labels, port: PromptsPort): string[] {
+  const mine = (...names: string[]): string[] => own("memory-analyst", ...names);
+  const mode = /^mode:[ \t]*(\S+)/m.exec(port.readText(labels.get("brief") ?? "") ?? "")?.[1] ?? "";
+  return [
+    ...when(ANALYST_MODES.includes(mode), ...mine(mode)),
+    ...when(mode === "classes" || mode === "clean", ...mine("entry")),
+    ...when(mode === "init", "references/claude-md-root.md"),
+    ...when(labels.has("back"), ...mine("back")),
   ];
 }
 
@@ -210,6 +222,8 @@ export function partsOf(agent: string, lines: string[], port: PromptsPort, check
       return [...when(checks, ...own("final-tester", "checks")), ...when(labels.has("gates"), ...shared("gates")), TEST_RUN];
     case "check-writer":
       return checkWriter(labels, port);
+    case "memory-analyst":
+      return memoryAnalyst(labels, port);
     case "plan-writer":
       return planWriter(labels);
     case "full-plan-reviewer": {

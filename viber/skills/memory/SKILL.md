@@ -1,57 +1,33 @@
 ---
 name: memory
-description: Verifies, compresses and completes the CLAUDE.md memory of directories. User-only.
-argument-hint: "[update|rewrite|reset] [.|all|directory...]"
-allowed-tools: Agent, AskUserQuestion, Bash(${CLAUDE_SKILL_DIR}/scripts/memory.sh:*)
+description: Reviews the findings log of the builds with the user - proposes a bug package, checks and one-sentence rules for what keeps going wrong, and removes what no longer holds. `init` writes a missing root CLAUDE.md, `check` adds, corrects or removes a check in .claude/checks/defs/, `clean` sorts out the old rules and CLAUDE.md files. User-only.
+argument-hint: "[init | clean | check \"<description>\"]"
+allowed-tools: Agent, Bash(${CLAUDE_SKILL_DIR}/scripts/memory.sh:*)
 user-invocable: true
 disable-model-invocation: true
 ---
 
 # memory
 
-One `viber:memory-editor` per target directory, the script around them. Never read a brief, a note, a node or anything an agent wrote: act on script lines and return lines only. Arguments: $ARGUMENTS
+The script decides every step and makes every write. Never read a brief, a note or anything an agent wrote: act on script lines and return lines only. Arguments: $ARGUMENTS
 
-`<memory>` is `"${CLAUDE_SKILL_DIR}/scripts/memory.sh"`, `<id>` the manifest's `<session-id>`. Run each call as one Bash line, every path double-quoted. Exit 2: show its `error:` line and stop.
+`<memory>` is `"${CLAUDE_SKILL_DIR}/scripts/memory.sh"`, `<id>` the manifest's `<session-id>`. Run each call as one Bash line. Exit 2: show its `error:` line and stop.
 
-## Arguments
+## Run
 
-- `update`, `rewrite` or `reset` is the mode. `.` is the root `CLAUDE.md` alone, `all` the whole repository with it, every other word a target directory with everything below it. A missing root `CLAUDE.md` is created.
+1. Run `<memory> start <id> <word>`: `<word>` is the first argument when it is `init`, `clean` or `check`, else nothing. `check` with no description after it: say the mode needs one and stop.
+2. Act on each output, until `REPORT`:
+   - `REFUSED:`: show the line and stop.
+   - `AGENT: <agent> | <line> | <line>...`: dispatch every such agent in one message, its prompt the lines after its name, one a line. In the mode `check` each `viber:check-writer` gets one more line, `request: <the description, word for word>`. Once all returned, whatever they returned, run `<memory> next <id>`.
+   - `ASK`: follow Questions, then run `<memory> answer <id> "<n>=<answer>"...`, one argument per question answered.
+   - `REPORT`: print the lines after it unchanged, a last line opening on `/viber:intent` alone on its line, no backticks. The result stays in the work tree: never stage, commit or offer a commit.
 
-## Ask
+## Questions
 
-Ask only for a missing argument, before Prepare, and the `ASK:` lines of Root, never otherwise:
+Each `## <n> | <what>` block is one question. Ask in prose, never through `AskUserQuestion`, in rounds of at most 5, in the order given, in the conversation's language:
 
-1. No mode: one `AskUserQuestion`, options `update` (verify and complete), `rewrite` (written anew, the old root sentences settled) and `reset` (written from scratch, nothing of the old asked).
-2. No directory: one `AskUserQuestion`, multiSelect, options `.` (the root `CLAUDE.md` alone), `all` (the whole repository) and up to 2 directories of the working directory; a typed answer names directories separated by spaces.
-
-Never ask for approval before writing, nor for confirmation of `rewrite` or `reset`.
-
-## Prepare
-
-Run `<memory> prepare <id> <mode> "<dir>"...`, the mode and each directory taken from the arguments or the answers. Each chosen option and each typed directory is one `"<dir>"`.
-
-- Any `REFUSED: <path>` line: show every such line to the user and stop. Dispatch nothing.
-- A `ROOT: <path>` line: go to Root.
-- Else one `BRIEF: <path>` line per target: go to Edit.
-
-## Root
-
-1. Dispatch one `viber:memory-editor`, prompt `brief: <path>` of the `ROOT:` line. It returns `STATUS: DONE`.
-2. Run `<memory> root <id>`. It prints the `BRIEF:` lines of Edit, or `ASK: <n> | <dir> | <sentence>` lines: sentences of the root nothing settles.
-3. Per `ASK:` line one `AskUserQuestion` question, at most 4 a call, in line order: it quotes `<sentence>` whole; options `move` (to `<dir>`; none when `<dir>` is `-`), `delete`, `keep` (it stays in the root). Any other answer is `keep`.
-4. Run `<memory> answer <id> "<n>=<move|delete|keep>"...`, one argument per `ASK:` line. It prints the `BRIEF:` lines of Edit.
-
-## Edit
-
-Dispatch one `viber:memory-editor` per `BRIEF:` line, prompt `brief: <path>`, in line order, at most 8 in one message; send the next 8 once those returned. Each returns `STATUS: DONE`. No `BRIEF:` line: go to Check.
-
-## Check
-
-Once every agent has returned, run `<memory> check <id>`, until it prints `DONE`:
-
-- Per `BACK: <brief> | <violation>...` line, dispatch `viber:memory-editor` with prompt `brief: <brief>` and one `back: <violation>` line per violation, at most 8 in one message, as in Edit. Each returns `STATUS: DONE`.
-- Then run `<memory> check <id>` again. The script prints one target's `BACK:` once only and reports what stays over budget: never send an agent back on your own, never restore or delete.
-
-## Report
-
-Run `<memory> report <id>` and print its output unchanged. It is the last script call. The result stays in the work tree: never stage, commit or offer a commit.
+- Per question: its number and what it is, what its lines say, each option with what it does, the `recommended:` one marked.
+- Quote the texts after `text:`, `check:`, `as:` and `E<k>:` word for word, untranslated: exactly that is written. Keep the numbers of the entries of a file.
+- Show the `E<k>` lines once, before the first question whose options hold `replace:<k>`.
+- "yes" to a round takes the recommended answer of each of its questions.
+- An answer is one of the `options:` words, `replace:<k>` or `drop:<i>,<i>` with the numbers the user named. Any other reply and no reply: leave the question out of `answer`. Never answer for the user.

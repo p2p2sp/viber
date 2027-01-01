@@ -42,7 +42,7 @@ function check(file: CheckedFile): Violation[] {
 
 export default {
   why: "`git commit -- <paths>` re-reads the work tree and drops a staged exec bit on Windows; a private index left behind stays in the user's git directory.",
-  files: ["viber/**/adapters/git*.ts", "viber/**/adapters/tree.ts", "viber/scripts/lib/checks.ts", "viber/skills/{rules,memory}/scripts/lib/*-run.ts"],
+  files: ["viber/**/adapters/git*.ts", "viber/**/adapters/tree.ts", "viber/scripts/lib/checks.ts", "viber/skills/memory/scripts/lib/*.ts"],
   bad: [
     { path: "viber/skills/x/scripts/lib/adapters/git-write.ts", text: 'const commit = (root: string, message: string, paths: string[]) => act(root, ["commit", "-m", message, "--", ...paths]);\n' },
     {

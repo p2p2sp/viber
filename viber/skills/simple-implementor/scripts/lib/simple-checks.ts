@@ -15,7 +15,7 @@ import { storeOf, type Ctx } from "./simple-state.ts";
 export const CHECKS_NOTE = "- checks | ";
 export const CHECKS_STOP = `${CHECKS_NOTE}stopped by the user`;
 
-/** The copy of the checks and, beside it, of their rule files as they were before the check-writer. */
+/** The copy of the checks as they were before the check-writer. */
 const checksCopy = (ctx: Ctx): string => `${storeOf(ctx)}/checks-before`;
 /** The log of its red run. */
 const checksLog = (ctx: Ctx): string => `${ctx.dir}/checks-red.log`;

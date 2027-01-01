@@ -41,7 +41,7 @@ function check(file: CheckedFile): Violation[] {
 
 export default {
   why: "git reads a path as a glob: `app/[id]/page.tsx` takes `app/i/page.tsx` into the user's commit or diff.",
-  files: ["viber/**/adapters/git*.ts", "viber/**/adapters/tree.ts", "viber/scripts/lib/checks.ts", "viber/skills/{rules,memory}/scripts/lib/*-run.ts"],
+  files: ["viber/**/adapters/git*.ts", "viber/**/adapters/tree.ts", "viber/scripts/lib/checks.ts", "viber/skills/memory/scripts/lib/*.ts"],
   bad: [
     {
       path: "viber/skills/x/scripts/lib/adapters/git.ts",

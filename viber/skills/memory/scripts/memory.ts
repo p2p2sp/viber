@@ -1,162 +1,187 @@
 /*
- * memory.ts - the deterministic steps of the memory skill around its
- * memory-editor agents: which directories are targets and what each agent is
- * briefed with. The entry holds no logic: lib/memory-run.ts routes the call.
+ * memory.ts - the deterministic steps of the memory skill: what of the
+ * findings log is judged, what each agent is briefed with, whether a proposal
+ * may be shown, and every lasting write, each only after the user's answer.
+ * The entry holds no logic: lib/memory-run.ts routes the call.
  *
- * A node is a file CLAUDE.md in a directory, a section a file CLAUDE.<topic>.md
- * in the directory of its node, the root the CLAUDE.md at the repository root.
- * CLAUDE.local.md belongs to the user and is never a node or a section. A
- * target is a directory of the repository with everything below it. A path in
- * the argv is resolved against the cwd. A path written to a brief is repo-relative, `.`
- * the root; a path printed on stdout is absolute with forward slashes. No call
- * stages or commits: the result stays in the work tree. <work> is
- * .temp/viber/<id>/memory/ at the repository root.
+ * The log is .claude/memory/log/ (scripts/lib/memory-log.ts): the entries the
+ * builds wrote and the decisions of this skill. A class is the name of a
+ * problem; a change is what its builds are named after, its phases and
+ * attempts counting once. An entry of prose is one instruction in a rule of
+ * .claude/rules/viber/ or in a CLAUDE.md below the root (lib/memory-prose.ts):
+ * at most 20 in the repository, a new one a sentence of at most 200 bytes with
+ * no code, no path, no file name and no word shaped like an identifier that
+ * stands in the repository's code. The root CLAUDE.md, .claude/CLAUDE.md,
+ * CLAUDE.local.md, a rule outside viber/ and a file the user called his own
+ * are never judged, changed or counted. A file that differed from HEAD when
+ * the run began is never written, nor one the user changed between two calls
+ * of a run: what would change it is not proposed, or is left and named in the
+ * report, and comes back in the next run; the log itself is always written.
+ * The decisions of another session made meanwhile are kept: a run writes only
+ * those it made itself. No call stages or commits: the result stays in the
+ * work tree.
+ * <work> is .temp/viber/<id>/memory/ at the repository root.
  *
  * Contract:
- *   argv   : prepare <id> update|rewrite|reset [.|all|<dir>...]
- *              <id>   : the run id, letters, digits, `.`, `_`, `-`.
- *              <dir>  : a target directory. A repeat is dropped; the order
- *                       is kept.
- *              all    : the root directory as a target: the whole repository
- *                       and the root CLAUDE.md. A directory of that name is
- *                       `./all`.
- *              .      : the repository root (also no word at all) names the
- *                       root CLAUDE.md alone: no target, no brief-<k>.md, no
- *                       node or section touched.
- *              Everything is validated before any file changes. Clears <work>.
- *              The run writes the root CLAUDE.md when it is missing (created)
- *              or named by `.`, `all` or no word (written anew), in every mode.
- *              First: in `rewrite` and `reset`, when a CLAUDE.md node or
- *              CLAUDE.<topic>.md section in a target or below it is untracked,
- *              staged, modified or deleted, and in every mode when the root
- *              CLAUDE.md to write anew is, prints
- *              `REFUSED: <repo-relative path>` per such file, in path order,
- *              for all targets, and stops: nothing is deleted, no brief is
- *              written.
- *              Then deletes each orphan in the targets and below them, never in
- *              the root directory, in every mode, no agent: a CLAUDE.md node or
- *              CLAUDE.<topic>.md section whose directory and its subdirectories
- *              hold no tracked file other than CLAUDE*.md. An orphan that git
- *              status lists is kept. Deletes from the work tree only, so the
- *              deletions stay unstaged. Writes <work>/orphans.txt, one line per
- *              orphan in path order: `deleted: <path>` or
- *              `kept, uncommitted: <path>`.
- *              In `rewrite` and `reset`, then deletes the committed CLAUDE.md
- *              nodes and CLAUDE.<topic>.md sections in each target and below it
- *              (never the root directory, never CLAUDE.local.md), from the work
- *              tree only: the index is not touched, so the deletions stay
- *              unstaged.
- *              In `reset`, for a root written anew: writes its lines
- *              ``- <when>: read `PROJECT.<DOC>.md`.`` whose document exists to
- *              <work>/pointers.txt and deletes the root CLAUDE.md from the work
- *              tree, so the root agent creates it as a missing one.
- *              Then splits each target whose own files (tracked text files,
- *              CLAUDE*.md left out, in no target nested in it) are over 250
- *              files or 1000000 bytes: its heaviest subdirectory becomes a
- *              target, placed after it and split the same way, until what it
- *              keeps fits or only files of its own directory are left.
- *              Then writes <work>/brief-<k>.md for target k (1, 2, ... in
- *              argument order, each target followed by those split off it),
- *              one `<label>: <value>` a line:
- *                mode: update | rewrite   `rewrite` in `reset` too
- *                repo: <absolute repository root>
- *                target: <dir>              repo-relative, `.` for the root
- *                note: <work>/note-<k>.md   the note file the agent writes,
- *                                           repo-relative
- *                specs: <absolute path>     docs/<specifications>, the
- *                                           specifications directory (the
- *                                           `build.specifications` of
- *                                           .claude/viber.yml, default
- *                                           `specs`), forward slashes; only
- *                                           when that directory exists
- *                adr: <absolute path>       docs/adr, forward slashes; only
- *                                           when that directory exists
- *                root: new                  when the run writes the root, in
- *                                           every brief of a target
- *                other: <dir>               per target nested in this one
- *              When the run writes the root, also writes <work>/brief-root.md:
- *                mode: root
- *                repo: <absolute repository root>
- *                note: <work>/note-root.md
- *                root: rewrite              only for a root written anew,
- *                                           never in `reset`
- *                specs: <absolute path>     as in a target brief, only with
- *                                           `root: rewrite`
- *                adr: <absolute path>       as in a target brief
- *              and prints only `ROOT: <absolute path of brief-root.md>`: one
- *              memory-editor, alone, before `root`. Else prints
- *              `BRIEF: <absolute path of brief-<k>.md>` per target, in order:
- *              one memory-editor each, in parallel.
- *   root <id>
- *              After the root agent. Appends the lines of <work>/pointers.txt
- *              to the root CLAUDE.md and removes that file. Reads
- *              <work>/note-root.md. Each line
- *              `move: <dir> | <sentence>` (a sentence taken out of the root,
- *              <dir> repo-relative) is appended to <work>/moved-<k>.md of the
- *              deepest target k holding <dir>, and that brief gains
- *              `moved: <work>/moved-<k>.md` once; no target holds it: it goes
- *              to <work>/asks.txt with <dir> `-`.
- *              Each line `ask: <dir> | <sentence>` (<dir> `-` or `.` for none)
- *              goes to <work>/asks.txt. Prints `ASK: <n> | <dir> | <sentence>`
- *              per line of asks.txt, n from 1 in note order, <dir> `-` for
- *              none; with no such line prints the `BRIEF:` lines of the
- *              targets, none for a run of the root alone.
- *   answer <id> <n>=<move|delete|keep>...
- *              One argument per ASK line, each n once, all answered; `move`
- *              never for a <dir> `-`. `keep` appends `- <sentence>` to the root
- *              CLAUDE.md and to <work>/kept.txt, and brief-root.md gains
- *              `kept: <work>/kept.txt` once; `move` appends
- *              `user: <dir> | <sentence>` to the moved file of its target, as
- *              `root` does; `delete` writes nothing. Removes asks.txt and
- *              prints the `BRIEF:` lines of the targets.
- *   check <id>
- *              Reads the briefs of prepare <id>. Prints one
- *              `BACK: <brief> | take off: <n> bytes from <file> | unlinked: <file>...`
- *              line per target with a violation, in brief order; <brief> is the
- *              absolute brief path, <file> repo-relative, the violations in
- *              path order. Prints `DONE` when none. A section (a CLAUDE.<topic>.md
- *              below the root) whose node (the CLAUDE.md of its directory) names
- *              no line holding its file name as a whole word, or has no node, is
- *              a violation `unlinked: <file>`. A violation is a node (a
- *              CLAUDE.md below the root) or a section (a CLAUDE.<topic>.md
- *              below the root) over 3000 bytes, or a node whose chain (the
- *              root CLAUDE.md, every ancestor node, the node) is over 8000
- *              bytes while the chain files outside its target stay within
- *              8000 bytes; the excess is the chain's. A file is named once,
- *              by its larger excess, under its deepest target. When prepare
- *              wrote <work>/brief-root.md (the run writes the root), a root
- *              CLAUDE.md over 1000 bytes gets one more BACK line after
- *              the target lines, `BACK: <brief-root.md> | take off: <n> bytes
- *              from CLAUDE.md`, sent back once like a target, n counted
- *              without the bytes of <work>/kept.txt: an excess those lines
- *              alone make is never sent back and goes to over.txt as
- *              `OVER: CLAUDE.md <n> bytes`. Any other root
- *              CLAUDE.md is never named by BACK; CLAUDE.local.md is never checked.
- *              A target already sent back (listed in <work>/sent.txt by an
- *              earlier check) prints no BACK line: its violations are written
- *              to <work>/over.txt as `OVER: <file> <n> bytes` (n the excess) or `unlinked: <file>`,
- *              one per file. A chain whose files outside the target (the root
- *              CLAUDE.md and every ancestor node outside it) alone exceed
- *              8000 bytes costs the target nothing: each such file is written
- *              to over.txt as `OVER: <file> <n> bytes` (n its size), once per
- *              file, whatever the target's state; a file also named by a
- *              sent-back violation keeps that line's excess. Every target
- *              given a BACK line is added to sent.txt. Deletes and restores
- *              nothing.
- *   report <id>
- *              Prints `## Missing in CLAUDE.md`, an empty line, then the
- *              `missing: ` lines of <work>/note-root.md in note order;
- *              prints `## Orphan nodes`, an empty line, then the lines of
- *              <work>/orphans.txt; prints `## Over budget`, an empty line, then
- *              the lines of <work>/over.txt. A section with no line is not
- *              printed; a section after another is preceded by an empty line.
+ *   argv   : start <id> [init | clean | check]
+ *              Begins a run in the mode named, the review with no word, and
+ *              clears <work>. <id>: letters, digits, `.`, `_`, `-`.
+ *            next <id>
+ *              Goes on once every agent of the last `AGENT:` lines returned,
+ *              whatever it returned.
+ *            answer <id> <n>=<answer>...
+ *              The user's answers to the questions of the last `ASK` block, by
+ *              number; a question not named is `later`. One call, all at once.
+ *   stdout : one of, each call
+ *              AGENT: <agent> | <prompt line> | <prompt line>...
+ *                one line per agent to dispatch, its prompt those lines. The
+ *                script wrote the brief and, for an agent with prompts
+ *                (scripts/lib/prompts.ts), the file its `prompts:` line names.
+ *              ASK, then lines up to the end of the output
+ *                `## <n> | <what>` opens question n; `options:` gives its
+ *                answers, `recommended:` the one advised. Of the review, a
+ *                line `entries: <k> of 20` comes first, with the entries
+ *                `E<k>: <file> | <text>` a new one may replace once the limit
+ *                is reached.
+ *              REPORT, then the report, also written to <work>/report.md. A
+ *                further `next` prints it again.
+ *              REFUSED: <why>   (exit 3) nothing was written.
+ *
+ *   The review (no word). On `start`, before any agent:
+ *     - a decision whose check, entry or file is gone is dropped;
+ *     - the entries a decision settled leave the log: all of a class closed
+ *       for good, those dated up to the day a check, an entry or a linter rule
+ *       settled it. An open defect (an open or handed `critical`, `test`,
+ *       `minor`, `pre-existing` or `nit`) never leaves that way;
+ *     - a `nit` older than 180 days of a class seen in one change leaves it,
+ *       unless it was handed to a package.
+ *     Then, each with its brief `<work>/<mode>-brief.md` (`mode:`, `root:`,
+ *     `note:` first) and one viber:memory-analyst:
+ *     - bugs: the open defects no unbuilt phase of their change lists (a line
+ *       `| from <P dir>` there: the next build fixes them first), those handed
+ *       to a package first, then the gravest, at most 30:
+ *         bug: <n> | <kind> | <path> | <sentence> | <outcome or ->
+ *       answered `FIXED | <n> | <what shows it>` (the entry leaves the log) or
+ *       `OPEN | <n> | <path>:<line> | <what is still wrong>`; answered both
+ *       ways it counts as not answered.
+ *     - classes: those seen in 3 changes, holding an entry marked critical,
+ *       or back after a linter rule was proposed, the gravest first, at most
+ *       10, none a decision settled:
+ *         checks: on | off              the runner of the checks is installed
+ *         class: <n> | <name> | <k> changes
+ *         entry: <n> | <kind> | <state> | <path> | <sentence> | <outcome or ->[ | critical]
+ *         check refused: <n> | <reason>     the check-writer refused it before
+ *         linter proposed: <n> | <rule>
+ *       answered by one of
+ *         CHECK | <n> | <what the check has to catch>
+ *         LINTER | <n> | <rule> | <what it catches>
+ *         RULE | <n> | knowledge|convention | <glob>, <glob>... | <sentence>
+ *         NOTE | <n> | knowledge|convention | <directory> | <sentence>
+ *         REJECT | <n> | <reason>
+ *       and, beside a RULE or NOTE, `EVIDENCE | <n> | <path> | <quote>`.
+ *       A RULE or NOTE stands only when its sentence has the form of an
+ *       entry, no entry says it yet, its globs each match a tracked file or
+ *       its directory holds tracked files and is not the root, its quote
+ *       stands word for word in that file, a `convention` follows a refused
+ *       check, and a class below 3 changes is `knowledge`. A CHECK never
+ *       follows a refused check, a CHECK or LINTER needs 3 changes or a
+ *       linter rule proposed before, and no place is a file of the user, the
+ *       root or `.claude`. Of two verdicts on a class the one written last
+ *       holds. Lines off these
+ *       rules, or with an empty field, go back once (`back: <file>`, a line
+ *       `<n> | <why>` each); still off, they are dropped and the report names
+ *       them.
+ *     - entries: every entry of prose in a file that did not differ from
+ *       HEAD, when the repository holds at most 20, else those of the files an
+ *       instruction below names; and each instruction a build found
+ *       contradicted:
+ *         entry: <n> | <file> | <text>
+ *         instruction: <n> | <file> | <what the build reported> | <outcome or ->
+ *       answered `STALE | <n> | <reason>`, `COVERED | <n> | <check id>` (an
+ *       entry an existing check enforces) or `HOLDS | <n>`. A held
+ *       instruction leaves the log; a stale one is told to the user, who
+ *       corrects it.
+ *     - names: the classes no decision holds, those of instructions alone
+ *       left out, when there are two or more:
+ *         name: <class> | <a sentence of it>
+ *       answered `SAME | <class kept> | <class merged>`: at the end of the
+ *       run the entries of the second take the name of the first, unless a
+ *       decision holds either by then.
+ *     On `next`, each RULE or NOTE that stands, at most 5, goes to one
+ *     viber:memory-refuter, which is told the sentence, where it applies and
+ *     its basis, never why it was proposed: `REFUTED | ...` in its note drops
+ *     it, no `HOLDS` leaves it for the next run. Then the questions:
+ *       bug package        the bugs found open of one area (lib: packageOf),
+ *                          at most 10. yes: written to
+ *                          .temp/viber/memory/bugs-<stamp>.md, its entries
+ *                          `handed`, the report ends on the /viber:intent
+ *                          command. no: they leave the log.
+ *       check              only with the runner installed. yes: an order to
+ *                          the check-writer. no: the class is closed.
+ *       linter rule        yes: the class counts as settled, the user enables
+ *                          the rule. no: closed. Checks and linter rules: at
+ *                          most 5 together.
+ *       entry              at most 5. yes: written as proposed, a rule
+ *                          `<class>.md` (`rule-<class>.md` for a class whose
+ *                          name opens on `check-`) with the globs as `paths:` (the rule
+ *                          holding exactly those globs takes it instead) or
+ *                          the CLAUDE.md of the directory. With 20 entries
+ *                          there it is written only on `replace:<k>`, in
+ *                          place of the entry E<k>; with more than 20 not
+ *                          at all, and nothing is removed for it. no: closed.
+ *       close a class      the analyst found nothing to record. yes: closed.
+ *       check that did not help   a class back after its check. correct,
+ *                          remove: orders to the check-writer.
+ *       entry that did not help   a class back after its entry. check: an
+ *                          order to the check-writer, the entry removed once
+ *                          a check covers all of it. remove: the entry removed.
+ *       entry the code contradicts, entry a check enforces, rule of no file
+ *                          (its `paths:` match no file git does not ignore).
+ *                          yes: removed.
+ *     `later`, and no answer, write nothing: the proposal comes back. A class
+ *     closed is never proposed again and its entries leave the log.
+ *     With orders, `answer` prints the `AGENT:` line of one
+ *     viber:check-writer (lib/memory-checks.ts: the checks are copied first,
+ *     a red run sends it back once, a second one puts every check back). A
+ *     check that stands settles its class (`check`), a refusal marks it
+ *     `uncheckable`, which lets the analyst propose a rule of it next time.
+ *
+ *   clean. Every entry of prose in a file that did not differ from HEAD is
+ *     judged, at most 40 a viber:memory-analyst, a file never split:
+ *       sentence: <n> | <file> | <text>
+ *     answered `DROP | <n> | <reason>`, `KEEP | <n> | <sentence>` (several
+ *     lines split an entry; the sentence has the form of a new entry, one off
+ *     it goes back once) or `CHECK | <n> | <what the check has to catch>`.
+ *     Of two verdicts on a sentence the one written last holds. The ASK block
+ *     opens on `entries kept by what is listed: <k> of 20`; one question per
+ *     file lists its entries, numbered. apply: dropped entries go, kept ones
+ *     are rewritten, those of a CLAUDE.<topic>.md move to the CLAUDE.md of
+ *     its directory unless that file may not be written, a file left with
+ *     nothing but a frontmatter and headings is deleted, and each CHECK
+ *     becomes an order to the check-writer, its entry removed once a check
+ *     covers all of it. drop:<i>,<i>: apply, and the entries of these numbers
+ *     are dropped too. own: the file is the user's from now on. One more
+ *     question takes at once every rule file .claude/rules/viber/check-<id>.md
+ *     whose check is there; one whose check is gone is judged as a rule. The
+ *     registry .claude/checks/findings.md is removed on `start`.
+ *
+ *   init. The root CLAUDE.md is missing: the analyst writes its text to
+ *     <work>/root.md (`out:`), by references/claude-md-root.md, and `next`
+ *     makes the file. It is there: it is never changed; the analyst
+ *     (`existing:`) notes `LINE | <a line to paste>` per command it lacks and
+ *     the report prints them.
+ *
+ *   check. Without the runner of the checks: REFUSED. Else one
+ *     viber:check-writer, whose prompt the skill completes with `request:`,
+ *     judged as the orders of a review are.
+ *
  *   cwd    : any directory inside the host project, a git repository.
- *   exit   : 0 done, or refused (REFUSED lines on stdout); 2 with one `error: memory.sh: ...` line on stderr on a bad
- *            argument (an unknown subcommand or mode, a bad id, a target
- *            outside the repository, a target that is no directory, a bad,
- *            repeated or missing answer, an answer with no ASK line open),
- *            outside a repository, a root, answer, report or check with no
- *            prepare for <id>, or on a failed file operation.
+ *   exit   : 0 done; 3 refused; 2 with one `error: memory.sh: ...` line on
+ *            stderr on a bad call (an unknown word, a bad id, `next` while
+ *            questions are open, an answer to no open question, with an
+ *            unknown number or value), outside a
+ *            repository, with no or a damaged state for `next` and `answer`,
+ *            or on a failed file operation. A bad `answer` changes nothing.
  */
 
 import { run } from "./lib/memory-run.ts";

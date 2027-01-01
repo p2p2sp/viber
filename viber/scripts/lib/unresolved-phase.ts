@@ -1,17 +1,22 @@
 /*
- * unresolved-phase.ts - the supplementary phase: the problems a build leaves
- * unresolved, recorded in the phases file of its change for the next intent
- * run. Text in, text out: the builds of both flows read and write the files.
+ * unresolved-phase.ts - the problems a build leaves unresolved, recorded in
+ * the phases file of its change as one list at the start of the next unbuilt
+ * phase, whose plan fixes them first; with none left, of a phase added at the
+ * end. Text in, text out: the builds of both flows read and write the files.
  *
- *   ### P<n> - Fix what the builds left unresolved
+ *   ### P<n> - <title>
  *
  *   - <kind> | <detail> | from <P dir>
+ *
+ *   <the lines of the phase itself>
  */
 
 import { blocksOf, BUILT, headingsOf } from "./phase-dir.ts";
 
-/** The title of the supplementary phase, by which an unbuilt one is found again: the full-planner's split renumbers phases. */
+/** The title of the phase added for the list when no unbuilt one is left: a build of a phase so titled is one of fixes. */
 const UNRESOLVED_TITLE = "Fix what the builds left unresolved";
+/** A line of the list. */
+const LEFT_RE = /^- .* \| from \S+$/;
 
 /** A problem a build left; `detail` may hold several lines. */
 export interface Problem {
@@ -23,6 +28,8 @@ export interface Problem {
 export interface UnresolvedRun {
   /** The name of its phase directory: `P2`, `P1-2`. */
   from: string;
+  /** The number of its own heading in the phases file; null when unknown. */
+  phase: number | null;
   /** The text of its outcome.md: its title names the phase of a phases file created. */
   outcome: string;
   /** True for a run closed in full. */
@@ -32,31 +39,32 @@ export interface UnresolvedRun {
 /** The index of the first `# ` line; -1 with none. */
 const titleAt = (lines: string[]): number => lines.findIndex((line) => /^# +\S/.test(line));
 
-/** True for a finding that opens no supplementary phase, only joins one: a review always finds some, the change would never end. */
-export const isReportedOnly = ({ kind }: Problem): boolean => kind === "Nit" || kind === "pre_existing";
-
 /** A problem folded into one line: no line of a detail can open a code block or a heading. */
 export const problemLine = (problem: Problem): string => `- ${problem.kind} | ${problem.detail.replace(/\s+/g, " ").trim()}`;
 
-/** The unbuilt supplementary phase of a phases file as `P<n> - <title>`; null with none. */
-export function supplementaryPhase(text: string): string | null {
-  const open = headingsOf(text).find((heading) => !heading.built && heading.title === UNRESOLVED_TITLE);
-  return open === undefined ? null : `P${open.phase} - ${UNRESOLVED_TITLE}`;
+/** The line of END naming the unbuilt phase of a phases file that holds a line of the run of the phase directory `from`; null with none. */
+export function recordedLine(text: string, from: string): string | null {
+  const lines = text.split(/\r?\n/).map((line) => line.trimEnd());
+  const headings = headingsOf(text);
+  const held = headings.find((heading, index) => !heading.built && lines.slice(heading.line + 1, headings[index + 1]?.line).some((line) => LEFT_RE.test(line) && line.endsWith(` | from ${from}`)));
+  return held === undefined ? null : `Recorded at the start of the phase P${held.phase} - ${held.title}: its plan fixes them first.`;
 }
 
 /**
  * The phases file's new text with the problems of a run recorded, null when nothing is to be written. `text` is null for a
- * change with no phases file: one is made, the run's phase its P1, for a run with a problem or not finished. The caller
- * marks the run's phase built first, so that a built supplementary phase is followed by a new one. The problems go to the
- * end of the unbuilt phase titled UNRESOLVED_TITLE, a line already there left out, else to a new one at the end of the file, which findings only reported never open.
+ * change with no phases file: one is made, the run's phase its P1, for a run with a line to record or not finished. The
+ * caller marks the run's phase built first. Never recorded: a `pre_existing` finding, and a `Nit` or `Minor` one of a run
+ * whose own phase is titled UNRESOLVED_TITLE (every finding opening a further phase, their number would have no bound),
+ * and the `Nit` ones of a run that leaves nothing else when no unbuilt phase is left: a `Nit` joins a list, it opens no phase.
+ * The lines go under the heading of the first unbuilt phase, after those already at its start, a line that phase or one
+ * behind it holds left out; with no unbuilt phase, to a new one at the end of the file.
  */
 export function withUnresolved(text: string | null, problems: Problem[], run: UnresolvedRun): string | null {
   if (text === null) {
-    if (problems.every(isReportedOnly) && run.finished) return null;
     const lines = run.outcome.split(/\r?\n/);
     const title = lines[titleAt(lines)]?.slice(1).trim() ?? "Outcome";
     const made = `### P1 - ${title}${run.finished ? BUILT : ""}\n`;
-    return withUnresolved(made, problems, run) ?? made;
+    return withUnresolved(made, problems, run) ?? (run.finished ? null : made);
   }
 
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
@@ -65,21 +73,33 @@ export function withUnresolved(text: string | null, problems: Problem[], run: Un
   const { open: unclosed } = blocksOf(lines);
   if (unclosed !== null) lines.push(unclosed.fence);
   const headings = headingsOf(lines.join("\n"));
-  const open = headings.find((heading) => !heading.built && heading.title === UNRESOLVED_TITLE);
-  const { inside } = blocksOf(lines);
-  if (open === undefined && problems.every(isReportedOnly)) return null;
-  const next = open === undefined ? -1 : lines.findIndex((line, index) => index > open.line && !inside[index] && /^#{1,3} /.test(line));
-  let end = next < 0 ? lines.length : next;
-  while (end > 0 && lines[end - 1].trim() === "") end--;
+  const fixes = headings.some((heading) => heading.phase === run.phase && heading.title === UNRESOLVED_TITLE);
+  const fits = problems.filter(({ kind }) => kind !== "pre_existing" && !(fixes && (kind === "Nit" || kind === "Minor")));
+  const open = headings.findIndex((heading) => !heading.built);
+  // A Nit joins a list, it opens no phase: most builds leave one, and each would end on a phase of fixes.
+  const listed = open < 0 && fits.every(({ kind }) => kind === "Nit") ? [] : fits;
+  const head = open < 0 ? lines.length : headings[open].line + 1;
+  const end = headings[open + 1]?.line ?? lines.length;
 
-  const there = open === undefined ? [] : lines.slice(open.line + 1, end).map((line) => line.trimEnd());
-  const added = [...new Set(problems.map((problem) => `${problemLine(problem)} | from ${run.from}`))].filter((line) => !there.includes(line));
+  // Also the lines of the phases behind it: a close cut off, then abandoned, recorded them with the run's phase built.
+  const below = lines.slice(head).map((line) => line.trimEnd());
+  const added = [...new Set(listed.map((problem) => `${problemLine(problem)} | from ${run.from}`))].filter((line) => !below.includes(line));
   if (added.length === 0) return null;
-  if (open === undefined) {
+  if (open < 0) {
     const number = Math.max(0, ...headings.map((heading) => heading.phase)) + 1;
-    added.unshift(...(lines.length === 0 ? [] : [""]), `### P${number} - ${UNRESOLVED_TITLE}`, "");
-  } else if (there.length === 0) added.unshift("");
-  lines.splice(end, 0, ...added);
+    lines.push(...(lines.length === 0 ? [] : [""]), `### P${number} - ${UNRESOLVED_TITLE}`, "", ...added);
+  } else {
+    const past = (from: number, skipped: (line: string) => boolean): number => {
+      let at = from;
+      while (at < end && skipped(below[at - head])) at++;
+      return at;
+    };
+    // The list the phase holds at its start stays, one blank line around it, ahead of the new lines and the phase's own.
+    const from = past(head, (line) => line === "");
+    const at = past(from, (line) => LEFT_RE.test(line));
+    const rest = past(at, (line) => line === "");
+    lines.splice(head, rest - head, "", ...below.slice(from - head, at - head), ...added, ...(rest < lines.length ? [""] : []));
+  }
   return `${lines.join(eol)}${eol}`;
 }
 

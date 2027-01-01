@@ -48,6 +48,6 @@ Fill `${CLAUDE_SKILL_DIR}/templates/PROJECT.<DOC>.md` and write it to the reposi
 - agents: propose for the root `CLAUDE.md` the one line `` - <when to read it, from the reference>: read `PROJECT.<DOC>.md`. `` and add it once the user agrees, creating the file if missing. Never an `@` import. The line exists: leave it.
 - descriptive: a `CLAUDE.md` line names the file: propose its removal, remove it once the user agrees.
 
-agents: name each sentence of a `CLAUDE.md` below the root or of `.claude/rules/viber/` (bar `check-*.md`) the document now states too, and that `/viber:memory update` and `/viber:rules update` cut it. Never edit those files.
+agents: name each sentence of a `CLAUDE.md` below the root or of `.claude/rules/viber/` (bar `check-*.md`) the document now states too, and that `/viber:memory clean` removes it. Never edit those files.
 
 End on the path written and its `Not settled` lines. Never stage or commit.

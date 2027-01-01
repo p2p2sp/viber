@@ -1,6 +1,6 @@
 # Memory skill creates a missing root CLAUDE.md
 
-Status: accepted (2026-11-27)
+Status: superseded by docs/adr/20270101023000-memory-from-the-findings-log.md (2027-01-01)
 
 A host project without a root `CLAUDE.md` used to be sent to the built-in `/init`. The memory skill now creates the missing root itself: its script adds a separate `mode: root` brief, handled by a `memory-editor` of its own dispatched beside the target agents, and the other agents get `root: new` and keep build and test commands out of their nodes. This keeps the root short and bounded, which `/init` does not.
 

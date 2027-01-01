@@ -15,9 +15,8 @@ import { findingCandidates, isFinding, judgedTests, settledAs } from "../../../.
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
 import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, MEMORY, QA } from "../../../../scripts/lib/step-subjects.ts";
 import { interruptedLines } from "../../../../scripts/lib/run-interruption.ts";
-import { isCheckRule, VIBER_DIR } from "../../../../scripts/lib/rule-globs.ts";
 import { firstUnbuilt, headingsOf, phaseDirOf, phasesFileOf } from "../../../../scripts/lib/phase-dir.ts";
-import { isReportedOnly, problemLine, supplementaryPhase, withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
+import { problemLine, recordedLine, withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { applyTidy, planTidy, tidyLines, tidyPaths, type Tidy } from "../../../../scripts/lib/spec-years.ts";
 import { configPath, extensionSteps, gatesLine, memoryOn, nextExtensions, qaOn, specificationsOf } from "./build-config.ts";
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
@@ -35,7 +34,7 @@ import { buildOwn, commitRun, decisionsOf, endLeftLines, freshTask, inRepo, judg
 
 // Repair rounds after failing tests: a suite still red after two is reported, never looped on.
 const MAX_REPAIRS = 2;
-// What a final test run without a readable verdict leaves for the supplementary phase.
+// What a final test run without a readable verdict leaves for the next phase.
 const NO_VERDICT = "the final test run returned no verdict";
 // The lines of a refused commit's output kept in the outcome: the cause stands at its top.
 const REFUSAL_LINES = 20;
@@ -70,7 +69,7 @@ const isCodeReview = (finding: string): boolean => /^- (?:important|pre_existing
 
 const note = (ctx: Ctx, ...lines: string[]): void => void ctx.state.close.notes.push(...lines);
 
-/** Records what the build leaves for the supplementary phase. */
+/** Records what the build leaves for the next phase. */
 function leave(ctx: Ctx, ...problems: Problem[]): void {
   if (problems.length > 0) (ctx.state.close.problems ??= []).push(...problems);
 }
@@ -81,13 +80,13 @@ function forget(ctx: Ctx, stale: (problem: Problem) => boolean): void {
   if (close.problems !== undefined) close.problems = close.problems.filter((problem) => !stale(problem));
 }
 
-/** The failures left as problems of the supplementary phase. */
+/** The failures left as problems of the next phase. */
 const testProblems = (failures: string[]): Problem[] => failures.map((finding) => ({ kind: "test", detail: finding.replace(/^- Critical *\| */, "") }));
 
 /** A step as the notes of the outcome name it, from the name its dispatch carries. */
 const stepName = (name: string): string => (name === "final-review" ? "final review" : name === "log" ? "findings log" : name.replace(/^ext\./, "extension "));
 
-/** Notes a step the user stopped and records it for the supplementary phase. */
+/** Notes a step the user stopped and records it for the next phase. */
 function stopped(ctx: Ctx, name: string): void {
   note(ctx, `- ${stepName(name)} | stopped by the user`);
   leave(ctx, { kind: "stopped", detail: stepName(name) });
@@ -104,7 +103,7 @@ function read(text: string | null, base: string): string {
 /** Awaits a new dispatch of the close and returns its id. */
 function awaited(ctx: Ctx, name: string): string {
   const close = ctx.state.close;
-  forget(ctx, ({ kind, detail }) => kind === "stopped" && detail === stepName(name));
+  forget(ctx, ({ kind, detail }) => (kind === "stopped" || kind === "unreviewed") && detail === stepName(name));
   close.seq++;
   const id = `${name}.${close.seq}`;
   close.open.push(id);
@@ -303,12 +302,12 @@ function unresolved(ctx: Ctx): Problem[] {
 }
 
 /**
- * Marks the phase of a run closed in full built, then records what the run leaves in the supplementary phase
+ * Marks the phase of a run closed in full built, then records what the run leaves at the start of the next unbuilt phase
  * (unresolved-phase.ts), a phases file created where there is none, the outcome then naming it. Returns the file's text,
- * null with none, the run's phase and all the run leaves, the findings only reported last. Twice in a row it changes nothing more: the phase is that of the entry of
+ * null with none, the run's phase, all the run leaves, the findings only reported last, and the line of END on the phase that holds them, null with none. Twice in a row it changes nothing more: the phase is that of the entry of
  * `finalize`, kept in the state.
  */
-function recordPhases(ctx: Ctx): { text: string | null; number: number | null; left: Problem[] } {
+function recordPhases(ctx: Ctx): { text: string | null; number: number | null; left: Problem[]; recorded: string | null } {
   const close = ctx.state.close;
   const number = close.phase === undefined ? phaseNumber(ctx) : close.phase;
   // From here on a file the end creates is the build's own, as one the plan names is.
@@ -317,25 +316,25 @@ function recordPhases(ctx: Ctx): { text: string | null; number: number | null; l
   const outcome = ctx.fs.readText(`${ctx.specDir}/outcome.md`);
   const marked = old === null || close.partial || number === null ? old : (markBuilt(old, number)?.text ?? old);
   const left = [...unresolved(ctx), ...reportedOnly(ctx)];
-  const text = withUnresolved(marked, left, { from: ctx.specDir.slice(ctx.specDir.lastIndexOf("/") + 1), outcome: outcome ?? "", finished: !close.partial }) ?? marked;
+  const from = ctx.specDir.slice(ctx.specDir.lastIndexOf("/") + 1);
+  const text = withUnresolved(marked, left, { from, phase: number, outcome: outcome ?? "", finished: !close.partial }) ?? marked;
   if (text !== null && text !== old) ctx.fs.writeText(path, text);
   if (text !== null && outcome !== null) {
     const named = withPhasesLine(outcome, phasesRel(ctx) ?? path);
     if (named !== outcome) ctx.fs.writeText(`${ctx.specDir}/outcome.md`, named);
   }
-  return { text, number, left };
+  return { text, number, left, recorded: recordedLine(text ?? "", from) };
 }
 
-/** The lines of END on what the run leaves: the counts by kind, each problem on a line, then the phase that holds them, recommended, or that none is made. */
-function leftLines(left: Problem[], phases: string | null): string[] {
+/** The lines of END on what the run leaves: the counts by kind, each problem on a line, then `recorded`, the line on the phase whose start holds them, or that none does. */
+function leftLines(left: Problem[], recorded: string | null): string[] {
   if (left.length === 0) return [];
   const counts = new Map<string, number>();
   for (const { kind } of left) counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  const phase = left.every(isReportedOnly) ? null : supplementaryPhase(phases ?? "");
   return [
     `Left unresolved: ${[...counts].map(([kind, count]) => `${count} ${kind}`).join(", ")}.`,
     ...left.map(problemLine),
-    phase === null ? "None of these needs a phase of its own." : `Recommended: build the supplementary phase ${phase}, which fixes these.`,
+    recorded ?? "None of these opens a phase.",
   ];
 }
 
@@ -430,7 +429,7 @@ function end(ctx: Ctx): void {
     pending = { message: `chore(viber): close ${runLabel(ctx.specDir)}`, paths, before: close.end, refused, after: [] };
     close.end = [];
   }
-  close.end.push(...leftLines(phases.left, phases.text), `Outcome: ${dir}/outcome.md`);
+  close.end.push(...leftLines(phases.left, phases.recorded), `Outcome: ${dir}/outcome.md`);
   // Timed once, as the run ends: a later call on a run kept outside the repository prints the same lines.
   close.end.push(...timeLines("Task", ctx.state.started, ctx.now(), ctx.tasks.map((task) => ({ name: `T${task.num} - ${task.title}`, started: runOf(ctx, task.num).started, ended: runOf(ctx, task.num).ended }))));
   const next = phases.text === null ? "" : nextPhase(phases.text);
@@ -1204,7 +1203,11 @@ function finalReviewEvent(ctx: Ctx, word: string): void {
   }
   const report = ctx.fs.readText(`${ctx.work}/review/final.md`);
   const found = readFindings(report ?? "");
-  if (report === null && word !== "PASS") note(ctx, "- final review | returned no report");
+  if (report === null && word !== "PASS") {
+    note(ctx, "- final review | returned no report");
+    // The build went on without its review: the next phase has to know.
+    leave(ctx, { kind: "unreviewed", detail: stepName("final-review") });
+  }
   note(ctx, ...found.nit.map((line) => line.replace(/^- /, "- final review | ")), ...found.malformed.map((line) => `- final review | malformed | ${line.replace(/^- /, "")}`));
   ctx.state.close.found.unshift(...found.critical, ...found.minor);
   keepFindings(ctx, "final", found.critical);
@@ -1217,7 +1220,10 @@ function codeReviewEvent(ctx: Ctx, word: string, value: string): void {
   const report = ctx.fs.readText(`${ctx.work}/${CODE_REVIEW}`);
   const found = reviewFindings(report);
   // No readable finding is a result only when the review itself says there is nothing to fix.
-  if (found.length === 0 && !(word === "FOUND" && /^\d+\s+0$/.test(value.trim()))) note(ctx, "- code review | returned no result");
+  if (found.length === 0 && !(word === "FOUND" && /^\d+\s+0$/.test(value.trim()))) {
+    note(ctx, "- code review | returned no result");
+    leave(ctx, { kind: "unreviewed", detail: stepName("code-review") });
+  }
   // What the file holds off the format, or not at all, reaches no fix: the outcome says so.
   const told = /^(\d+)\s+(\d+)$/.exec(value.trim());
   const numbers = told === null || (found.length === 0 && told[2] !== "0") ? null : { count: Number(told[1]), important: Number(told[2]) };
@@ -1246,7 +1252,7 @@ function qaEvent(ctx: Ctx, word: string, value: string): void {
 const CHECKS_NOTE = "checks.md";
 const CHECKS_BRIEF = "checks-brief.md";
 
-/** The copy of the checks and, beside it, of their rule files as they were before the check-writer, never committed; the log of a red run lies beside it. */
+/** The copy of the checks as they were before the check-writer, never committed; the log of a red run lies beside it. */
 const checksCopy = (ctx: Ctx): string => `${ctx.root}/.temp/viber/${ctx.name}/checks-before`;
 const checksLog = (ctx: Ctx): string => `${ctx.root}/.temp/viber/${ctx.name}/checks-red.log`;
 
@@ -1298,10 +1304,7 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string, re
   const { root, fs, runner } = ctx;
   const reported = readFiles(ctx, value);
   // As the writer named it, absolute perhaps: a file it added and removed again exists nowhere.
-  const namesStep = (raw: string): boolean => {
-    const path = raw.replaceAll("\\", "/");
-    return path.includes(`${CHECKS_DIR}/`) || isCheckRule(path.slice(Math.max(0, path.lastIndexOf(VIBER_DIR))));
-  };
+  const namesStep = (raw: string): boolean => raw.replaceAll("\\", "/").includes(`${CHECKS_DIR}/`);
   const outside = [...reported.paths.filter((path) => !isCheckPath(path) && !buildOwn(ctx, path)), ...reported.bad.filter((raw) => !namesStep(raw))];
   if (outside.length > 0) note(ctx, `- checks | not committed, outside what this step may write | ${outside.join(", ")}`);
   const judged = judgeChecks({

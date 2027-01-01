@@ -185,8 +185,8 @@ describe("runSimple extensions", () => {
     assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /## Notes\n\n- tests \| stopped by the user\n- extension first \| stopped by the user\n- extension second \| stopped by the user\n$/);
   });
 
-  // Changed on purpose: the stop is recorded in the supplementary phase, on which END ends; the phases live in phases.md, the outcome names it.
-  it("a run whose only stop was an extension closes in full: the note stands under ## Notes, the phase is marked built in phases.md, the supplementary phase left, no unfinished line", () => {
+  // Changed on purpose: the stop is recorded in a phase added for it, on which END ends; the phases live in phases.md, the outcome names it.
+  it("a run whose only stop was an extension closes in full: the note stands under ## Notes, the phase is marked built in phases.md, the added phase left, no unfinished line", () => {
     const plan = "Facts.\n\n## Phases\n\n### P1 - One\n\n## 1. Only\n";
     const { fs, call, close } = run("build:\n  extensions:\n    help-builder:\n", { ...agent("help-builder"), [PLAN]: plan });
     close();
