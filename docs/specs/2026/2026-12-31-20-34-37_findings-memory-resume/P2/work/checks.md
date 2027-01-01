@@ -1,0 +1,1 @@
+- class: reference-to-missing-file | viber/CLAUDE.md
