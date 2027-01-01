@@ -11,7 +11,7 @@ import { CLASS_RE, decisionFor, entryLine, isBug, packageOf, triage, type Decisi
 import { Usage } from "../../../../scripts/lib/tree-call.ts";
 import { answersOf, prove, sendWriter, writerSections, type Writer } from "./memory-checks.ts";
 import { entriesIn, LIMIT, ruleFileFor, sentenceFaults, withEdits, withEntry } from "./memory-prose.ts";
-import { agentLine, baseOf, dirtyPaths, editLog, heldOf, isPlanned, matchesAny, noted, notedAny, outcomeOf, proseOf, read, remove, repoOf, reportOf, rulesOf, saveDecisions, saveState, stamps, tracked, writable, write, type Placed } from "./memory-tree.ts";
+import { agentLine, baseOf, dirtyPaths, editLog, heldOf, isLinked, isPlanned, matchesAny, noted, notedAny, outcomeOf, proseOf, read, remove, repoOf, reportOf, rulesOf, saveDecisions, saveState, stamps, tracked, writable, write, type Placed } from "./memory-tree.ts";
 
 const ANALYST = "viber:memory-analyst";
 const REFUTER = "viber:memory-refuter";
@@ -46,6 +46,7 @@ type Order = { kind: "class"; class: string } | { kind: "correct" | "remove" | "
 
 export interface Review {
   mode: "review";
+  /** `checks` with no `writer`: the answers are written, its orders are still to be sent. */
   step: "analysts" | "back" | "refuters" | "ask" | "checks" | "done";
   day: string;
   stamp: string;
@@ -128,7 +129,7 @@ export function startReview(root: string, work: string, now: Date): string[] {
   const { all, entries } = proseNow(root, decisions);
   const clean = (path: string): boolean => !state.dirty.includes(path);
   for (const file of new Set(entries.map((entry) => entry.file))) if (!clean(file)) say(state, "Not shown", `${file} has uncommitted changes: its entries were not looked at`);
-  state.dead = [...rulesOf(root, all)].filter(([path, globs]) => globs.length > 0 && !matchesAny(globs, all) && clean(path)).map(([path]) => path);
+  state.dead = [...rulesOf(root, all)].filter(([path, globs]) => globs.length > 0 && !matchesAny(globs, all) && clean(path) && !isLinked(root, path)).map(([path]) => path);
   const named = new Set(sorted.instructions.map((entry) => entry.path));
   const audited = entries.filter((entry) => clean(entry.file) && !state.dead.includes(entry.file) && (entries.length <= LIMIT || named.has(entry.file)));
   state.items = [...audited.map((entry): Item => ({ kind: "entry", entry })), ...sorted.instructions.map((entry): Item => ({ kind: "instruction", entry }))];
@@ -191,6 +192,7 @@ function verdictsOf(root: string, work: string, state: Review): { verdicts: Reco
     if (globs === null && (dir === "" || dir === "." || dir === ".claude" || !files.some((file) => file.startsWith(`${dir}/`)))) wrong.push("the directory has to hold tracked files and cannot be the root or .claude");
     const file = globs === null ? `${dir}/CLAUDE.md` : ruleFileFor(group.class, globs, rules);
     if (own.includes(file)) wrong.push(`${file} is the user's own file: name another place`);
+    if (isLinked(root, file)) wrong.push(`${file} lies behind a symbolic link: name another place`);
     if (entries.some((entry) => one(entry.text) === sentence)) wrong.push("an entry already says it");
     const proof = evidence.get(n);
     const source = proof === undefined ? null : read(`${root}/${proof.path}`);
@@ -313,6 +315,9 @@ function afterRefuters(root: string, work: string, state: Review): void {
   if (unverified > 0) say(state, "Not shown", `proposed entries nobody verified, back in the next run: ${unverified}`);
 }
 
+/** True for a file whose entries only the user changes: his own, or one behind a symbolic link. */
+const isUsers = (root: string, state: Review, file: string): boolean => state.decisions.some(({ kind, subject }) => kind === "own" && subject === file) || isLinked(root, file);
+
 function questionsOf(root: string, work: string, state: Review): Question[] {
   const out: Question[] = [];
   const found = state.bugs.filter((_, at) => state.open[at + 1] !== undefined);
@@ -349,7 +354,11 @@ function questionsOf(root: string, work: string, state: Review): Question[] {
   state.recurred.forEach(({ decision, entries }, at) => {
     const back = entries.slice(0, PROPOSALS).map((entry) => `came back: ${happened(root, entry)}`);
     if (decision.kind === "check") out.push({ type: "ineffective", recurrence: at, options: ["correct", "remove", "later"], recommended: "correct", lines: [`class: ${decision.subject}`, `check: ${decision.target} did not prevent it`, ...back, "correct = have the check corrected", "remove = have the check removed"] });
-    else {
+    else if (isUsers(root, state, decision.target)) {
+      // The entry is the user's to change: a check beside it is all the run can do.
+      if (state.runner) out.push({ type: "recurred", recurrence: at, options: ["check", "later"], recommended: "check", lines: [`class: ${decision.subject}`, `entry: ${decision.target} | ${decision.text}`, "the entry did not prevent it", ...back, "check = have a check written beside it: the entry stays, its file is not the run's to change"] });
+      else say(state, "Not shown", `${decision.subject}: it came back, but ${decision.target} is not the run's to change: correct the entry yourself, or run /viber:setup for a check to guard it`);
+    } else {
       const options = [...(state.runner ? ["check"] : []), "remove", "later"];
       const lines = [`class: ${decision.subject}`, `entry: ${decision.target} | ${decision.text}`, "the entry did not prevent it", ...back, ...(state.runner ? ["check = have a check written in its place"] : ["a check could take its place once the runner is installed: run /viber:setup"]), "remove = remove the entry"];
       if (!state.dirty.includes(decision.target)) out.push({ type: "recurred", recurrence: at, options, recommended: options[0] === "check" ? "check" : "later", lines });
@@ -365,10 +374,17 @@ const TITLES: Record<Question["type"], string> = { bugs: "bug package", check: "
 
 /** The block the skill asks the user from. */
 function askLines(state: Review, entries: Placed[]): string[] {
-  const adds = state.questions.filter(({ type }) => type === "prose").length;
-  const full = entries.length + adds > LIMIT;
+  const adds = state.questions.filter(({ type }) => type === "prose");
+  // What the other answers recommended take out makes room.
+  const freed = entries.filter((entry) => state.questions.some((question) => (question.type === "dead" ? question.file === entry.file : (question.type === "stale" || question.type === "covered") && question.entry.file === entry.file && question.entry.from === entry.from))).length;
+  adds.slice(Math.max(0, LIMIT - entries.length + freed)).forEach((question) => {
+    question.recommended = "later";
+  });
+  // Over the limit one entry for another is still one too many.
+  const over = adds.length > 0 && entries.length > LIMIT;
+  const full = !over && entries.length + adds.length > LIMIT;
   state.replaceable = full ? entries.filter((entry) => !state.dirty.includes(entry.file)) : [];
-  const head = [`entries: ${entries.length} of ${LIMIT}`, ...(full ? ["The limit is reached: a new entry is added only in place of one of these, answered as replace:<k>.", ...state.replaceable.map((entry, at) => `E${at + 1}: ${entry.file} | ${entry.text}`)] : [])];
+  const head = [`entries: ${entries.length} of ${LIMIT}`, ...(over ? ["The limit is passed: a new entry is added only once fewer than the limit are left. Run /viber:memory clean."] : []), ...(full ? ["The limit is reached: a new entry is added only in place of one of these, answered as replace:<k>.", ...state.replaceable.map((entry, at) => `E${at + 1}: ${entry.file} | ${entry.text}`)] : [])];
   const blocks = state.questions.flatMap((question, at) => ["", `## ${at + 1} | ${TITLES[question.type]}`, ...question.lines, `options: ${question.options.join(", ")}${question.type === "prose" && full ? ", replace:<k>" : ""}`, `recommended: ${question.recommended}`]);
   return ["ASK", ...head, ...blocks];
 }
@@ -385,6 +401,7 @@ export function nextReview(root: string, work: string, state: Review, now: Date)
     return lines;
   }
   if (state.step === "ask") throw new Usage("the questions are open: run answer");
+  if (state.step === "checks" && state.writer === undefined) return order(root, work, state);
   if (state.step === "checks" && state.writer !== undefined) {
     const back = prove(root, work, state.writer);
     if (back === null) settleOrders(root, state, state.writer);
@@ -427,7 +444,17 @@ function dropEntry(root: string, state: Review, file: string, text: string): boo
   return true;
 }
 
+/** Sends the check-writer the orders of the answers. */
+function order(root: string, work: string, state: Review): string[] {
+  const sent = sendWriter(root, work, state.orders.map((each) => orderText(state, each)));
+  state.writer = sent.writer;
+  saveState(root, work, state);
+  return [sent.line];
+}
+
 export function answerReview(root: string, work: string, state: Review, args: string[]): string[] {
+  // Repeated after a call cut off in the run of the checks: its answers are written.
+  if (state.step === "checks" && state.writer === undefined) return order(root, work, state);
   if (state.step !== "ask") throw new Usage("no question is open");
   const answers = new Map<number, string>();
   for (const arg of args) {
@@ -477,13 +504,11 @@ export function answerReview(root: string, work: string, state: Review, args: st
     } else if (verdict.kind === "prose") addEntry(root, state, group, verdict, /^replace:E?(\d+)$/.exec(answer)?.[1]);
   }
   saveDecisions(root, state, state.stamp);
-  const candidates = state.orders.map((order) => orderText(state, order));
-  if (candidates.length === 0 || !state.runner) return finish(root, work, state);
-  const sent = sendWriter(root, work, candidates);
-  state.writer = sent.writer;
+  if (state.orders.length === 0 || !state.runner) return finish(root, work, state);
+  // Saved before the checks run, which may take long: a call cut off there repeats no answer.
   state.step = "checks";
   saveState(root, work, state);
-  return [sent.line];
+  return order(root, work, state);
 }
 
 function bugsAnswer(root: string, state: Review, numbers: number[], answer: string): void {
@@ -549,8 +574,12 @@ function settleOrders(root: string, state: Review, writer: Writer): void {
     }
     if (cover !== undefined) {
       // A check that covers a part of an entry does not take its place.
-      if (order.kind === "replace" && cover.part !== "all") say(state, "Waiting", `${name}: the check ${cover.id} covers only a part of its entry, which stays`);
-      if (order.kind === "replace" && (cover.part !== "all" || !dropEntry(root, state, order.decision.target, order.decision.text))) continue;
+      if (order.kind === "replace" && cover.part !== "all") {
+        say(state, "Waiting", `${name}: the check ${cover.id} covers only a part of its entry, which stays`);
+        continue;
+      }
+      // The check guards the class whether or not the entry can go.
+      if (order.kind === "replace" && !isUsers(root, state, order.decision.target)) dropEntry(root, state, order.decision.target, order.decision.text);
       decide(state, { subject: name, kind: "check", target: cover.id, text: "-" });
       forget(root, name);
       say(state, "Decisions", `guarded by the check ${cover.id}: ${name}`);

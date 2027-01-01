@@ -4,9 +4,9 @@
  * texts in, texts out.
  *
  * An entry is what one reader takes as one instruction: a bullet (`- `, `* `,
- * `1. `) with the lines indented under it, or the lines of a paragraph, outside the
- * frontmatter, the headings and the code blocks of its file. A new one is a
- * bullet of one sentence. The root CLAUDE.md, CLAUDE.local.md, a rule outside
+ * `1. `) with the lines and the code blocks indented under it, or the lines of a
+ * paragraph, outside the frontmatter, the headings and every other code block of
+ * its file. A new one is a bullet of one sentence. The root CLAUDE.md, CLAUDE.local.md, a rule outside
  * viber/ and the rule file `check-<id>.md` an earlier version kept per check
  * hold none.
  */
@@ -45,14 +45,26 @@ function frontmatter(lines: string[]): boolean[] {
 
 export function entriesIn(text: string): ProseEntry[] {
   const lines = text.split(/\r?\n/);
-  const [front, { inside }] = [frontmatter(lines), blocksOf(lines)];
+  const [front, { inside, open: unclosed }] = [frontmatter(lines), blocksOf(lines)];
   const entries: ProseEntry[] = [];
   let open: { from: number; to: number; parts: string[]; bullet: boolean } | null = null;
   const close = (): void => {
     if (open !== null) entries.push({ from: open.from, to: open.to, text: open.parts.join(" ") });
     open = null;
   };
+  // A code block never closed runs to the end of the file: it belongs to no bullet.
+  const indented = (index: number): boolean => unclosed === null && !front[index] && inside[index] && /^\s+\S/.test(lines[index]);
+  /** True inside a code block of the open bullet. */
+  let held = false;
   for (const [index, line] of lines.entries()) {
+    held = inside[index] && open?.bullet === true && (held || indented(index));
+    if (held && open !== null) {
+      open.to = index;
+      if (line.trim() !== "") open.parts.push(line.trim());
+      continue;
+    }
+    // Blank lines between a bullet and its code block do not part them.
+    if (!inside[index] && line.trim() === "" && open?.bullet === true && indented(lines.findIndex((each, at) => at > index && each.trim() !== ""))) continue;
     const plain = !front[index] && !inside[index] && line.trim() !== "" && !/^#{1,6} /.test(line);
     const bullet = plain ? /^(?:[-*]|\d+[.)]) +(.*)$/.exec(line) : null;
     if (!plain) close();

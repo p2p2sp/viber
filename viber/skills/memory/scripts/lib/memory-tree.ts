@@ -9,10 +9,10 @@ import fs from "node:fs";
 import { dirname, posix } from "node:path";
 import { LOG_DIR } from "../../../../scripts/lib/findings-log.ts";
 import { checkFile } from "../../../../scripts/lib/checks.ts";
-import { decisionFor, decisionLine, readLog, rewritten, runOf, type Base, type Decision, type Entry, type LogFile } from "../../../../scripts/lib/memory-log.ts";
+import { decisionFor, decisionLine, readLog, rewritten, runOf, type Base, type Decision, type Entry, type Kind, type LogFile } from "../../../../scripts/lib/memory-log.ts";
 import { blocksOf, CHANGE_RE, headingsOf } from "../../../../scripts/lib/phase-dir.ts";
 import { withPrompts, type PromptsPort } from "../../../../scripts/lib/prompts.ts";
-import { isCheckRule, pathsOf, VIBER_DIR } from "../../../../scripts/lib/rule-globs.ts";
+import { expand, isCheckRule, pathsOf, VIBER_DIR } from "../../../../scripts/lib/rule-globs.ts";
 import { changeDir } from "../../../../scripts/lib/spec-years.ts";
 import { git, Usage } from "../../../../scripts/lib/tree-call.ts";
 import { configPath, specificationsOf } from "../../../full-implementor/scripts/lib/build-config.ts";
@@ -47,21 +47,37 @@ export function tracked(root: string): string[] {
   return listed.out.split("\0").filter((path) => path !== "");
 }
 
-/** Every path git status lists: untracked, staged, modified or deleted. --no-optional-locks keeps git from refreshing the index. */
+/**
+ * Every path git status lists: untracked, staged, modified or deleted; with them the files of entries git ignores, as git
+ * cannot tell whether the user changed one or bring it back: each rule of viber/, and a CLAUDE.md of no ignored directory.
+ * --no-optional-locks keeps git from refreshing the index.
+ */
 export function dirtyPaths(root: string): string[] {
-  const status = git(root, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"]);
+  // `matching` names an ignored directory without reading it.
+  const status = git(root, ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=matching"]);
   if (status.exit !== 0) throw new Usage("git status failed");
   const fields = status.out.split("\0");
   const paths: string[] = [];
   for (let i = 0; i < fields.length; i++) {
     const field = fields[i];
     if (field.length < 4) continue;
+    if (field.startsWith("!! ")) {
+      if (isProseFile(field.slice(3))) paths.push(field.slice(3));
+      continue;
+    }
     paths.push(field.slice(3));
     // A rename or copy is followed by its original path as a field of its own.
     if (/[RC]/.test(field.slice(0, 2))) paths.push(fields[++i] ?? "");
   }
-  return paths.filter((path) => path !== "");
+  // The rules lie in an ignored directory most of the time, which the status above only names.
+  const ignored = git(root, ["--literal-pathspecs", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", VIBER_DIR]);
+  if (ignored.exit !== 0) throw new Usage("git ls-files failed");
+  return [...new Set([...paths, ...ignored.out.split("\0")])].filter((path) => path !== "");
 }
+
+/** True for a path that is a symbolic link or leads through one: what is written there changes another file. */
+export const isLinked = (root: string, path: string): boolean =>
+  path.split("/").some((_, at, parts) => fs.lstatSync(`${root}/${parts.slice(0, at + 1).join("/")}`, { throwIfNoEntry: false })?.isSymbolicLink() === true);
 
 /** What the sentence check reads of the repository. */
 export function repoOf(root: string, files: string[]): Repo {
@@ -147,10 +163,14 @@ export function outcomeOf(root: string, build: string): string {
   return path !== null && fs.existsSync(`${root}/${path}`) ? path : "-";
 }
 
-/** True while an unbuilt phase of the entry's change still lists what its build left: the next build of that change fixes it first. */
+/** The kinds a phase lists a defect of the log under; a kind left out enters none. */
+const LISTED_AS: Partial<Record<Kind, string>> = { critical: "Critical|important", minor: "Minor", nit: "Nit", test: "test" };
+
+/** True while an unbuilt phase of the entry's change lists the entry, by its kind and path, among what its build left: the next build of that change fixes it first. */
 export function isPlanned(root: string, entry: Entry): boolean {
-  // A finding in code the build did not change enters no phase.
-  if (entry.kind === "pre-existing") return false;
+  const kinds = LISTED_AS[entry.kind];
+  // The lines on a test name none unless its path: with no path nothing tells that it is the one meant.
+  if (kinds === undefined || (entry.kind === "test" && entry.path === "-")) return false;
   const { change, phase } = runOf(entry.build);
   const dir = changeDirOf(root, change);
   const text = dir === null ? null : read(`${root}/${dir}/phases.md`);
@@ -159,7 +179,9 @@ export function isPlanned(root: string, entry: Entry): boolean {
   const { inside } = blocksOf(lines);
   const headings = headingsOf(text);
   const from = ` | from ${phase ?? change}`;
-  return headings.some((heading, at) => !heading.built && lines.slice(heading.line + 1, headings[at + 1]?.line).some((line, index) => !inside[heading.line + 1 + index] && line.trimEnd().endsWith(from)));
+  const opens = new RegExp(`^- (?:${kinds}) \\| `);
+  const lists = (line: string): boolean => opens.test(line) && line.trimEnd().endsWith(from) && (entry.path === "-" || line.includes(entry.path));
+  return headings.some((heading, at) => !heading.built && lines.slice(heading.line + 1, headings[at + 1]?.line).some((line, index) => !inside[heading.line + 1 + index] && lists(line)));
 }
 
 /** An entry of a prose file. */
@@ -170,10 +192,10 @@ export interface Placed extends ProseEntry {
 /** True for the rule file an earlier version kept beside a check that is still there; one whose check is gone is a rule like any other. */
 export const isTwin = (root: string, path: string): boolean => isCheckRule(path) && fs.existsSync(`${root}/${checkFile(path.slice(VIBER_DIR.length + "check-".length, -".md".length))}`);
 
-/** The prose files of the work tree among `files`, those of the user (`own`) left out, with the entries of each that can be read. */
+/** The prose files of the work tree among `files`, those of the user (`own`) and the linked ones left out, with the entries of each that can be read. */
 export function proseOf(root: string, files: string[], own: string[]): Map<string, Placed[]> {
   const out = new Map<string, Placed[]>();
-  for (const file of [...new Set(files)].filter((path) => (isProseFile(path) || (isCheckRule(path) && !isTwin(root, path))) && !own.includes(path)).sort()) {
+  for (const file of [...new Set(files)].filter((path) => (isProseFile(path) || (isCheckRule(path) && !isTwin(root, path))) && !own.includes(path) && !isLinked(root, path)).sort()) {
     const text = read(`${root}/${file}`);
     if (text !== null) out.set(file, entriesIn(text).map((entry) => ({ ...entry, file })));
   }
@@ -183,8 +205,18 @@ export function proseOf(root: string, files: string[], own: string[]): Map<strin
 /** The globs of each rule of viber/ among `files`. */
 export const rulesOf = (root: string, files: string[]): Map<string, string[]> => new Map(files.filter(isRule).map((path) => [path, pathsOf(read(`${root}/${path}`) ?? "")]));
 
-/** True when a glob of the list matches one of the files. */
-export const matchesAny = (globs: string[], files: string[]): boolean => globs.some((glob) => files.some((file) => posix.matchesGlob(file, glob)));
+/** A path or a glob with a character ahead of each name that opens on a dot, which `*`, `?` and `**` of matchesGlob pass over otherwise. */
+const undotted = (path: string): string => path.replace(/(^|\/)(?=\.(?!\.?(?:\/|$)))/g, "$1\u0001");
+
+/** A glob of `paths:` from the root: the harness takes one without a slash at any depth, one opening on a slash in the root alone. */
+const rooted = (glob: string): string => (glob.startsWith("/") ? glob.slice(1) : glob.includes("/") ? glob : `**/${glob}`);
+
+/** True when a glob of `paths:` in the list matches one of the files, one whose name or directory opens on a dot too. */
+export function matchesAny(globs: string[], files: string[]): boolean {
+  const paths = files.map(undotted);
+  const patterns = globs.flatMap(expand).map((glob) => undotted(rooted(glob)));
+  return patterns.some((pattern) => paths.some((path) => posix.matchesGlob(path, pattern)));
+}
 
 /** What a run remembers of the files it may write. */
 export interface Guard extends Decided {
@@ -194,9 +226,9 @@ export interface Guard extends Decided {
   touched: string[];
 }
 
-/** True for a file the run may write or remove: no memory of the whole project, none of the user's own, none that differed from HEAD at the start, none the user changed since. */
+/** True for a file the run may write or remove: no memory of the whole project, none of the user's own, none behind a symbolic link, none that differed from HEAD at the start, none the user changed since. */
 export function writable(root: string, run: Guard, file: string): boolean {
-  if (file === "CLAUDE.md" || isProjectMemory(file) || run.dirty.includes(file) || run.decisions.some(({ kind, subject }) => kind === "own" && subject === file)) return false;
+  if (file === "CLAUDE.md" || isProjectMemory(file) || run.dirty.includes(file) || run.decisions.some(({ kind, subject }) => kind === "own" && subject === file) || isLinked(root, file)) return false;
   return run.touched.includes(file) || !dirtyPaths(root).includes(file);
 }
 

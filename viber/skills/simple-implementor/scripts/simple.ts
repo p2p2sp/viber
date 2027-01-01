@@ -629,7 +629,9 @@
  *              with findings left that the file does not hold readable one
  *              line with their number (none of these with no such finding);
  *              `Recorded at the start of the phase P<n> - <title>: its plan
- *              fixes them first.` once a line of `problems` below was recorded;
+ *              fixes them first.` once a line of `problems` below was recorded,
+ *              and `Not recorded there, so no plan fixes them: <count> <kind>,
+ *              ...` with problems or `pre_existing` findings it does not hold;
  *              for each instruction the build found contradicted `The
  *              instruction "<quote>" in <path> no longer holds. Proposed
  *              correction: <correction>`, for one the writer of the findings

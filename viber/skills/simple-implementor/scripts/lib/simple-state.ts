@@ -116,7 +116,7 @@ export interface State {
   next?: boolean;
   /** With `next`: the line END prints before that command, saying why the run ends on it. */
   lead?: string;
-  /** The line of END naming the phase whose start holds what the run left. Absent: nothing recorded, or a state saved by an earlier version. */
+  /** The line of END naming the phase whose start holds what the run left, a second one counting what it does not hold. Absent: nothing recorded, or a state saved by an earlier version. */
   recorded?: string;
   /** Why the run is interrupted, as lines of its `END`: nothing more is dispatched. Absent: the run goes on, or a state saved by an earlier version. */
   interrupted?: string[];

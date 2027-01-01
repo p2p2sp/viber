@@ -1190,7 +1190,7 @@ describe("runSimple, what the run leaves unresolved", () => {
     fs.writeText(REVIEW, `${OLD}\n${NIT}\n`);
     const end = toEnd(call, call("review.3", "FOUND", "2 0").stdout);
     assert.equal(texts(fs).phases, `### P1 - One (built)\n\n### P2 - Two\n\n- ${NIT_LEFT}\n\n- b\n`);
-    assert.ok(end.includes(`\nFindings left unresolved:\n${OLD}\n${NIT}\n${recorded("P2 - Two")}\n`));
+    assert.ok(end.includes(`\nFindings left unresolved:\n${OLD}\n${NIT}\n${recorded("P2 - Two")}\nNot recorded there, so no plan fixes them: 1 pre_existing.\n`));
     assert.ok(end.endsWith(`Phase P1/P2 is built. Left to build: P2/P2 - Two. Run:\n/viber:intent ${OUTCOME}\n`));
   });
 

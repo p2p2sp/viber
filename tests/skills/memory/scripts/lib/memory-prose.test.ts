@@ -50,6 +50,15 @@ describe("entriesIn", () => {
     assert.deepEqual(placed("- One.\n```sh\n- not an entry\nnpm test\n```\n~~~\n# no heading\n~~~\nTwo.\n"), ["0-0 One.", "8-8 Two."]);
   });
 
+  it("a code block indented under a bullet belongs to it, behind a blank line too, and the indented text right after it", () => {
+    assert.deepEqual(placed("- Start it:\n  ```bash\n  make up\n\n  make log\n  ```\n  Wait for it.\n- Two.\n"), ["0-6 Start it: ```bash make up make log ``` Wait for it.", "7-7 Two."]);
+    assert.deepEqual(placed("- Start it:\n\n  ```\n  make up\n  ```\n\nTwo.\n"), ["0-4 Start it: ``` make up ```", "6-6 Two."]);
+  });
+
+  it("a code block never closed belongs to no bullet", () => {
+    assert.deepEqual(placed("- One.\n  ```\n  make up\n- Two.\n"), ["0-0 One."]);
+  });
+
   it("reads a file of CRLF line ends as one of LF", () => {
     assert.deepEqual(placed("# T\r\n\r\n- One,\r\n  two.\r\n- Three.\r\n"), ["2-3 One, two.", "4-4 Three."]);
   });
@@ -228,6 +237,10 @@ describe("withEdits", () => {
 
   it("leaves no run of blank lines where an entry between blank lines went", () => {
     assert.equal(withEdits("# T\n\n- One.\n\nMiddle.\n\n- Three.\n", new Map([[4, []]])), "# T\n\n- One.\n\n- Three.\n");
+  });
+
+  it("removes a bullet with the code block under it", () => {
+    assert.equal(withEdits("- Start it:\n  ```\n  make up\n  ```\n  Wait for it.\n- Two.\n", new Map([[0, []]])), "- Two.\n");
   });
 
   it("is null once no entry is left: the file holds nothing to read", () => {

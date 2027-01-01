@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { phasesFileOf } from "../../../viber/scripts/lib/phase-dir.ts";
-import { recordedLine, withPhasesLine, withUnresolved, type Problem } from "../../../viber/scripts/lib/unresolved-phase.ts";
+import { recordedLine, recordedLines, withPhasesLine, withUnresolved, type Problem } from "../../../viber/scripts/lib/unresolved-phase.ts";
 
 const RUN = { from: "P2", phase: 2, outcome: "# Outcome: a\n\n## Tasks\n", finished: true };
 const TEST: Problem = { kind: "test", detail: "a.test.ts fails" };
@@ -13,6 +13,17 @@ const OLD: Problem = { kind: "pre_existing", detail: "b.ts:3 | an old bug" };
 const TITLE = "Fix what the builds left unresolved";
 const recorded = (phase: string): string => `Recorded at the start of the phase ${phase}: its plan fixes them first.`;
 const LIST = "- test | a.test.ts fails | from P2\n- stopped | QA | from P2\n";
+
+describe("recordedLines", () => {
+  it("counts the problems the phase does not hold, and is empty when none is recorded", () => {
+    const text = `### P2 - ${TITLE} (built)\n`;
+    const all = [TEST, MINOR, NIT, OLD, OLD];
+    const made = withUnresolved(text, all, RUN) ?? "";
+    assert.deepEqual(recordedLines(made, all, "P2"), [recorded(`P3 - ${TITLE}`), "Not recorded there, so no plan fixes them: 1 Minor, 1 Nit, 2 pre_existing."]);
+    assert.deepEqual(recordedLines(made, [TEST], "P2"), [recorded(`P3 - ${TITLE}`)]);
+    assert.deepEqual(recordedLines(text, all, "P2"), []);
+  });
+});
 
 describe("withUnresolved", () => {
   it("lists every kind but pre_existing at the start of the next unbuilt phase, a later one waiting untouched", () => {

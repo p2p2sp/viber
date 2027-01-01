@@ -50,6 +50,24 @@ export function recordedLine(text: string, from: string): string | null {
   return held === undefined ? null : `Recorded at the start of the phase P${held.phase} - ${held.title}: its plan fixes them first.`;
 }
 
+/** The counts of the problems by kind: `2 Minor, 1 Nit`. */
+export function countsOf(problems: Problem[]): string {
+  const counts = new Map<string, number>();
+  for (const { kind } of problems) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  return [...counts].map(([kind, count]) => `${count} ${kind}`).join(", ");
+}
+
+/** The lines of END on where the problems a run left are recorded: recordedLine, then the counts of those no unbuilt phase holds; none when none is recorded. */
+export function recordedLines(text: string, problems: Problem[], from: string): string[] {
+  const line = recordedLine(text, from);
+  if (line === null) return [];
+  const lines = text.split(/\r?\n/).map((each) => each.trimEnd());
+  const headings = headingsOf(text);
+  const held = new Set(headings.flatMap((heading, index) => (heading.built ? [] : lines.slice(heading.line + 1, headings[index + 1]?.line))));
+  const rest = problems.filter((problem) => !held.has(`${problemLine(problem)} | from ${from}`));
+  return rest.length === 0 ? [line] : [line, `Not recorded there, so no plan fixes them: ${countsOf(rest)}.`];
+}
+
 /**
  * The phases file's new text with the problems of a run recorded, null when nothing is to be written. `text` is null for a
  * change with no phases file: one is made, the run's phase its P1, for a run with a line to record or not finished. The

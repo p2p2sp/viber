@@ -17,7 +17,7 @@ import { stopsRun } from "../../../../scripts/lib/stop.ts";
 import { isIssueLink } from "../../../../scripts/lib/issue-link.ts";
 import { closeRecord, isAbsolutePath, isSafeId, openRecord, recordedPaths, recordFile, recordLength, relativeTo } from "../../../../scripts/lib/session-record.ts";
 import { applyTidy, changeDir, planTidy, tidyLines, tidyPaths } from "../../../../scripts/lib/spec-years.ts";
-import { recordedLine, withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
+import { recordedLines, withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { finishClose } from "../../../full-implementor/scripts/lib/build-close.ts";
 import { configPath, extensionSteps, gatesLine, memoryOn, nextExtensions, specificationsOf } from "../../../full-implementor/scripts/lib/build-config.ts";
@@ -577,8 +577,10 @@ function finalizeEvent(ctx: Ctx): void {
   const outcome = state.outcome === undefined ? null : ctx.fs.readText(`${ctx.root}/${state.outcome}`);
   const marked = old === null || !finished ? old : (markBuilt(old, number)?.text ?? old);
   const text = withUnresolved(marked, unresolved(state), { from, phase: number ?? null, outcome: outcome ?? "", finished }) ?? marked;
-  const recorded = recordedLine(text ?? "", from);
-  if (recorded !== null) state.recorded = recorded;
+  // Listed at END with the others, never recorded.
+  const preExisting = (state.candidates ?? []).flatMap((each): Problem[] => (isFinding(each) && each.kind === "pre-existing" && each.state === "open" ? [{ kind: "pre_existing", detail: each.text }] : []));
+  const recorded = recordedLines(text ?? "", [...unresolved(state), ...preExisting], from);
+  if (recorded.length > 0) state.recorded = recorded.join("\n");
   if (text !== null) {
     // From here on a file the end creates is the run's own, taken by its commit.
     state.phases = phases;

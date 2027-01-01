@@ -18,8 +18,10 @@ const USAGE = 'usage: memory.sh start <id> [init | clean | check] | next <id> | 
 
 interface Init {
   mode: "init";
-  /** True when the root CLAUDE.md was there at the start: it is never changed. */
+  /** True when the project had its memory at the start: it is never changed. */
   existing: boolean;
+  /** That memory, repo-relative. Absent: the root CLAUDE.md, or none. */
+  file?: string;
 }
 
 interface Check {
@@ -29,10 +31,14 @@ interface Check {
 
 type State = Review | Clean | Init | Check;
 
+/** The file the harness reads as the memory of the whole project; undefined with none. */
+const projectMemory = (root: string): string | undefined => ["CLAUDE.md", ".claude/CLAUDE.md"].find((path) => fs.existsSync(`${root}/${path}`));
+
 function startInit(root: string, work: string): string[] {
-  const existing = fs.existsSync(`${root}/CLAUDE.md`);
-  saveState(root, work, { mode: "init", existing } satisfies Init);
-  const lines = ["mode: init", `root: ${root}`, existing ? `existing: ${root}/CLAUDE.md` : `out: ${root}/${work}/root.md`, `note: ${root}/${work}/init-note.md`];
+  const file = projectMemory(root);
+  const existing = file !== undefined;
+  saveState(root, work, { mode: "init", existing, file } satisfies Init);
+  const lines = ["mode: init", `root: ${root}`, existing ? `existing: ${root}/${file}` : `out: ${root}/${work}/root.md`, `note: ${root}/${work}/init-note.md`];
   return [agentLine(root, ANALYST, `${work}/init-brief.md`, lines)];
 }
 
@@ -47,13 +53,14 @@ function reported(root: string, work: string, lines: string[] | null): string[] 
 function initReport(root: string, work: string, state: Init): string[] {
   const head = ["# Memory init report", ""];
   if (state.existing) {
+    const file = state.file ?? "CLAUDE.md";
     // Printed as they are, a `|` of theirs too: the user pastes them.
     const lines = (read(`${root}/${work}/init-note.md`) ?? "").split(/\r?\n/).flatMap((line) => /^\s*(?:[-*]\s+)?LINE\s*\|\s?(.*\S)\s*$/.exec(line)?.[1] ?? []);
-    if (lines.length === 0) return [...head, "CLAUDE.md is there and lacks none of the commands: nothing to paste."];
-    return [...head, "CLAUDE.md is there and was not changed. Lines to paste into it yourself:", "", ...lines];
+    if (lines.length === 0) return [...head, `${file} is there and lacks none of the commands: nothing to paste.`];
+    return [...head, `${file} is there and was not changed. Lines to paste into it yourself:`, "", ...lines];
   }
   const draft = read(`${root}/${work}/root.md`)?.trim() ?? "";
-  const free = !fs.existsSync(`${root}/CLAUDE.md`);
+  const free = projectMemory(root) === undefined;
   if (draft !== "" && free) write(`${root}/CLAUDE.md`, `${draft}\n`);
   return [...head, draft === "" ? "CLAUDE.md was not written: the agent left no text." : free ? `CLAUDE.md is written, ${Buffer.byteLength(draft) + 1} bytes: read it before you commit it.` : "CLAUDE.md was not written: one appeared meanwhile."];
 }

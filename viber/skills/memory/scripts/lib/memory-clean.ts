@@ -12,8 +12,8 @@ import type { Decision } from "../../../../scripts/lib/memory-log.ts";
 import { VIBER_DIR } from "../../../../scripts/lib/rule-globs.ts";
 import { Usage } from "../../../../scripts/lib/tree-call.ts";
 import { answersOf, prove, sendWriter, writerSections, type Writer } from "./memory-checks.ts";
-import { entriesIn, LIMIT, sentenceFaults, withEdits, withEntry } from "./memory-prose.ts";
-import { agentLine, baseOf, dirtyPaths, heldOf, isTwin, notedAny, proseOf, read, remove, repoOf, reportOf, saveDecisions, saveState, stamps, tracked, writable, write, type Placed } from "./memory-tree.ts";
+import { entriesIn, isProseFile, LIMIT, sentenceFaults, withEdits, withEntry } from "./memory-prose.ts";
+import { agentLine, baseOf, dirtyPaths, heldOf, isLinked, isTwin, notedAny, proseOf, read, remove, repoOf, reportOf, saveDecisions, saveState, stamps, tracked, writable, write, type Placed } from "./memory-tree.ts";
 
 const ANALYST = "viber:memory-analyst";
 /** The sentences one agent judges. */
@@ -25,6 +25,7 @@ type Verdict = { kind: "drop"; reason: string } | { kind: "keep"; sentences: str
 
 export interface Clean {
   mode: "clean";
+  /** `checks` with no `writer`: the answers are written, its orders are still to be sent. */
   step: "analysts" | "back" | "ask" | "checks" | "done";
   day: string;
   stamp: string;
@@ -73,6 +74,7 @@ export function startClean(root: string, work: string, now: Date): string[] {
     say(state, "Removed", `${REGISTRY}: the registry of findings no build reads any more`);
   }
   for (const path of own) say(state, "Your own files", path);
+  for (const path of files.filter((each) => isProseFile(each) && !own.includes(each) && isLinked(root, each))) say(state, "Left as it is", `${path}: it lies behind a symbolic link`);
 
   const lines: string[][] = [];
   for (const [file, entries] of proseOf(root, files, own)) {
@@ -174,6 +176,7 @@ function afterAnalysts(root: string, work: string, state: Clean): string[] {
 export function nextClean(root: string, work: string, state: Clean): string[] {
   if (state.step === "analysts" || state.step === "back") return afterAnalysts(root, work, state);
   if (state.step === "ask") throw new Usage("the questions are open: run answer");
+  if (state.step === "checks" && state.writer === undefined) return order(root, work, state);
   if (state.step === "checks" && state.writer !== undefined) {
     const back = prove(root, work, state.writer);
     if (back === null) {
@@ -205,7 +208,17 @@ function edit(root: string, state: Clean, file: string, text: string, sentences:
   return true;
 }
 
+/** Sends the check-writer the orders of the answers. */
+function order(root: string, work: string, state: Clean): string[] {
+  const sent = sendWriter(root, work, state.orders.map((n) => `Write a check that enforces this rule of ${state.sentences[n - 1].file}: ${state.sentences[n - 1].text} ${(state.verdicts[n] as Extract<Verdict, { kind: "check" }>).text}`));
+  state.writer = sent.writer;
+  saveState(root, work, state);
+  return [sent.line];
+}
+
 export function answerClean(root: string, work: string, state: Clean, args: string[]): string[] {
+  // Repeated after a call cut off in the run of the checks: its answers are written.
+  if (state.step === "checks" && state.writer === undefined) return order(root, work, state);
   if (state.step !== "ask") throw new Usage("no question is open");
   const count = state.asked.length + (state.twins.length > 0 ? 1 : 0);
   const answers = new Map<number, string>();
@@ -268,11 +281,10 @@ export function answerClean(root: string, work: string, state: Clean, args: stri
   }
   saveDecisions(root, state, state.stamp);
   if (state.orders.length === 0) return finish(root, work, state);
-  const sent = sendWriter(root, work, state.orders.map((n) => `Write a check that enforces this rule of ${state.sentences[n - 1].file}: ${state.sentences[n - 1].text} ${(state.verdicts[n] as Extract<Verdict, { kind: "check" }>).text}`));
-  state.writer = sent.writer;
+  // Saved before the checks run, which may take long: a call cut off there repeats no answer.
   state.step = "checks";
   saveState(root, work, state);
-  return [sent.line];
+  return order(root, work, state);
 }
 
 function finish(root: string, work: string, state: Clean): string[] {

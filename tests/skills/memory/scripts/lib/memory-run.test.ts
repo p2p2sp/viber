@@ -359,6 +359,15 @@ describe("init", () => {
     assert.deepEqual(next(), report);
   });
 
+  it("a project whose memory is .claude/CLAUDE.md gets lines to paste into it and no root CLAUDE.md", () => {
+    repo({ ".claude/CLAUDE.md": "# mine\n" });
+    const [sent] = agents(start("init"));
+    assert.equal(firstOf(sent.brief, "existing"), `${dir}/.claude/CLAUDE.md`);
+    note(sent, "LINE | - Lint: `npx eslint <file>`");
+    assert.deepEqual(next().slice(2), [".claude/CLAUDE.md is there and was not changed. Lines to paste into it yourself:", "- Lint: `npx eslint <file>`"]);
+    assert.ok(!exists("CLAUDE.md"));
+  });
+
   it("a line to paste that holds a `|` is printed character for character", () => {
     repo({ "CLAUDE.md": "# mine\n" });
     const [sent] = agents(start("init"));
@@ -536,9 +545,9 @@ describe("the review, on start", () => {
 
 describe("the briefs of the review", () => {
   it("bugs: the open defects no unbuilt phase of their change lists, the handed first, then the gravest, each with its outcome", () => {
-    const phases = (second: string): string => `# Phases\n\n### P1 - First (built)\n\n- done\n\n### P2 - Second${second}\n\n- minor | src/a.ts:3 the total is wrong | from P1\n`;
-    const fenced = "# Phases\n\n### P1 - First (built)\n\n### P2 - Second\n\n```\n- minor | src/a.ts:3 the total is wrong | from P1\n```\n";
-    const old = `# Phases\n\n### P1 - First (built)\n\n### P2 - Second\n\n- nit | a name | from ${change(3)}\n`;
+    const phases = (second: string): string => `# Phases\n\n### P1 - First (built)\n\n- done\n\n### P2 - Second${second}\n\n- Minor | src/a.ts:3 | the total is wrong | from P1\n- important | src/a.ts:9 | a lost order | from P1\n`;
+    const fenced = "# Phases\n\n### P1 - First (built)\n\n### P2 - Second\n\n```\n- test | src/a.ts fails | from P1\n```\n";
+    const old = `# Phases\n\n### P1 - First (built)\n\n### P2 - Second\n\n- Nit | src/a.ts:1 | a name | from ${change(3)}\n`;
     repo({
       [`docs/specs/2026/${change(1)}/phases.md`]: phases(""),
       [`docs/specs/2026/${change(1)}/P1/outcome.md`]: "x\n",
@@ -551,6 +560,8 @@ describe("the briefs of the review", () => {
       ...logOf([
         row("planned", 1, { class: "bug-class-a", kind: "minor" }),
         row("planned critical", 1, { class: "bug-class-b", kind: "critical" }),
+        row("planned in no line", 1, { class: "bug-class-k", kind: "nit" }),
+        row("of another file", 1, { class: "bug-class-l", kind: "minor", path: "src/b.ts" }),
         row("old code", 1, { class: "bug-class-c", kind: "pre-existing" }),
         row("built meanwhile", 2, { class: "bug-class-d", kind: "minor" }),
         row("old layout planned", 3, { class: "bug-class-e", kind: "nit", build: change(3) }),
@@ -573,11 +584,13 @@ describe("the briefs of the review", () => {
       "bug: 2 | critical | - | gravest | -",
       "bug: 3 | test | src/a.ts | in a code block | -",
       `bug: 4 | minor | src/a.ts | built meanwhile | docs/specs/2026/${change(2)}/P1/outcome.md`,
-      `bug: 5 | pre-existing | src/a.ts | old code | docs/specs/2026/${change(1)}/P1/outcome.md`,
+      `bug: 5 | minor | src/b.ts | of another file | docs/specs/2026/${change(1)}/P1/outcome.md`,
+      `bug: 6 | pre-existing | src/a.ts | old code | docs/specs/2026/${change(1)}/P1/outcome.md`,
+      `bug: 7 | nit | src/a.ts | planned in no line | docs/specs/2026/${change(1)}/P1/outcome.md`,
     ]);
     const report = next();
     assert.ok(section(report, "Waiting").includes("open findings a phase of their change fixes first: 3"), report.join("\n"));
-    assert.equal(left().length, 10);
+    assert.equal(left().length, 12);
   });
 
   it("at most 30 bugs and 10 classes are judged in one run, the report counts the rest", () => {
@@ -1082,7 +1095,7 @@ describe("the entries the review proposes", () => {
     const { head, all } = ask();
     assert.equal(head[0], "entries: 20 of 20");
     assert.deepEqual(head.filter((line) => /^E\d+: /.test(line)), [...rules.map((entry, at) => `E${at + 1}: ${RULES}/many.md | ${entry}`), ...notes.map((entry, at) => `E${at + 13}: src/CLAUDE.md | ${entry}`)]);
-    assert.deepEqual(all.map((question) => [question.what, question.options.join()]), [["entry", "yes,no,later,replace:<k>"]]);
+    assert.deepEqual(all.map((question) => [question.what, question.options.join(), question.recommended]), [["entry", "yes,no,later,replace:<k>", "later"]]);
 
     const before = tree(".temp");
     const full = answer("1=yes");
@@ -1114,22 +1127,24 @@ describe("the entries the review proposes", () => {
       note(ofMode(sent, "entries"), `STALE | ${numberOf(ofMode(sent, "entries"), "entry", "Rule entry 7.")} | the code does the opposite`);
       for (const refuter of agents(next())) note(refuter, "HOLDS");
       const { head, all } = asked(next());
-      assert.deepEqual(all.map((question) => question.what).sort(), ["entry", "entry the code contradicts"]);
+      assert.deepEqual(all.map((question) => [question.what, question.recommended]).sort(), [["entry the code contradicts", "yes"], ["entry", "yes"]]);
       const report = answer(...all.map((question) => `${question.n}=${question.what === "entry" ? given(head) : "yes"}`));
       assert.deepEqual(section(report, "Added"), [`${RULES}/new-rule-class.md: ${sentence("first")}`]);
       assert.deepEqual(section(report, "Entries"), ["20 of 20"]);
       assert.deepEqual(entriesIn(text(`${RULES}/many.md`) ?? "").map((entry) => entry.text), rules.filter((entry) => entry !== "Rule entry 7."));
     });
 
-  it("with more than 20 entries a replace adds nothing and removes nothing, and the report says so", () => {
+  it("with more than 20 entries no replace is offered or taken, later is recommended, and a yes adds nothing, which the report says", () => {
     const rules = Array.from({ length: 21 }, (_, at) => `Rule entry ${at + 1}.`);
     repo({ [`${RULES}/many.md`]: rule(["src/**"], ...rules), ...logOf(thrice("new-rule-class")) });
     const { head, all } = proposed(() => proposal(1, sentence("first"), "src/*.ts"));
     assert.equal(head[0], "entries: 21 of 20");
-    assert.equal(head.filter((line) => /^E\d+: /.test(line)).length, 21);
-    assert.deepEqual(all.map((question) => question.what), ["entry"]);
+    assert.deepEqual(head.filter((line) => /^E\d+: /.test(line)), []);
+    assert.ok(head.some((line) => line.includes("/viber:memory clean")));
+    assert.deepEqual(all.map((question) => [question.what, question.options.join(), question.recommended]), [["entry", "yes,no,later", "later"]]);
     const before = tree(".temp");
-    const report = answer("1=replace:3");
+    assert.equal(call("answer", ID, "1=replace:3").status, 2);
+    const report = answer("1=yes");
     assert.deepEqual(tree(".temp"), before);
     assert.ok(section(report, "Waiting").some((line) => line.startsWith("new-rule-class: not added")), report.join("\n"));
     assert.deepEqual([section(report, "Added"), section(report, "Removed"), decisions()], [[], [], []]);
@@ -1266,6 +1281,87 @@ describe("the audit of the entries", () => {
     assert.deepEqual(section(report, "Entries"), ["3 of 20"]);
     assert.deepEqual(left(), ["answered both ways", "nobody judged", "says tabs"]);
     assert.deepEqual(status().filter((line) => !line.includes(LOG)).sort(), [` D ${RULES}/dead.md`, ` D ${RULES}/single.md`, ` M ${RULES}/audit.md`].sort());
+  });
+});
+
+describe("the files a run does not write", () => {
+  const S = sentence("first");
+
+  it("a rule whose globs match only names opening on a dot, or a file at any depth by a glob without a slash, is no rule of no file", () => {
+    repo({ ".github/workflows/ci.yml": "x\n", ".env": "x\n", [`${RULES}/ci.md`]: rule(["**/*.yml"], "One."), [`${RULES}/env.md`]: rule(["**/*.env"], "Two."), [`${RULES}/deep.md`]: rule(["*.ts"], "Three."), [`${RULES}/top.md`]: rule(["/*.ts"], "Four."), [`${RULES}/gone.md`]: rule(["**/*.rb"], "Five.") });
+    start();
+    const { all } = asked(next());
+    assert.deepEqual(all.map((question) => question.lines[0]), [`rule: ${RULES}/gone.md`, `rule: ${RULES}/top.md`]);
+  });
+
+  it("entries git ignores are counted and compared, their files never written, those of an ignored directory elsewhere left out", () => {
+    const rules = Object.fromEntries(Array.from({ length: 18 }, (_, at) => [`${RULES}/r${at}.md`, rule(["lib/**"], `Rule entry ${at}.`)]));
+    repo({ ".gitignore": ".temp/\n.claude/rules/\nCLAUDE.md\nnode_modules/\n", ...rules, [`${RULES}/said.md`]: rule(["src/**"], S), "src/CLAUDE.md": "- Note entry.\n", "node_modules/p/CLAUDE.md": "- Not ours.\n", ...logOf(thrice("new-rule-class")) });
+    const classes = ofMode(agents(start()), "classes");
+    note(classes, ...proposal(1, S, "src/*.ts"));
+    const [back] = agents(next());
+    assert.match(text(`${WORK}/classes-back.md`) ?? "", /an entry already says it/);
+    note(back, ...proposal(1, sentence("second"), "src/*.ts"));
+    for (const refuter of agents(next())) note(refuter, "HOLDS");
+    const { head } = asked(next());
+    assert.equal(head[0], "entries: 20 of 20");
+    assert.deepEqual(head.filter((line) => /^E\d+: /.test(line)), []);
+    const before = tree(".temp");
+    assert.deepEqual(section(answer("1=yes"), "Entries"), ["20 of 20"]);
+    assert.deepEqual(tree(".temp"), before);
+  });
+
+  it("a CLAUDE.md that is a symbolic link holds no entry and is no place of one: what it leads to stays as it is", { skip: process.platform === "win32" }, () => {
+    dir = tempDir(true);
+    writeFiles(dir, { ".gitignore": ".temp/\n", "CLAUDE.md": "- Root entry.\n", "src/a.ts": SOURCE, ...logOf(thrice("new-rule-class")) });
+    fs.symlinkSync("../CLAUDE.md", `${dir}/src/CLAUDE.md`);
+    commitAll(dir);
+    assert.deepEqual(section(start("clean"), "Left as it is"), ["src/CLAUDE.md: it lies behind a symbolic link"]);
+
+    const sent = agents(start());
+    assert.ok(!sent.some((each) => modeOf(each) === "entries"));
+    note(ofMode(sent, "classes"), ...proposal(1, S, "src", "NOTE"));
+    agents(next());
+    assert.match(text(`${WORK}/classes-back.md`) ?? "", /behind a symbolic link/);
+    assert.equal(next()[0], "REPORT");
+    assert.equal(text("CLAUDE.md"), "- Root entry.\n");
+  });
+});
+
+describe("a call cut off in the run of the checks", () => {
+  /** The runner, which first keeps the state as the call running it has saved it. */
+  const SPY = { ...LEGACY, [RUNNER]: `${TEMPLATE}\nimport { copyFileSync as keepState } from "node:fs";\nkeepState(\`\${import.meta.dirname}/../../${WORK}/state.json\`, \`\${import.meta.dirname}/../../.temp/kept.json\`);\n` };
+  const cutOff = (): void => fs.copyFileSync(`${dir}/.temp/kept.json`, `${dir}/${WORK}/state.json`);
+
+  it("the review: repeated, or gone on by next, it sends the same orders and writes no answer twice", () => {
+    repo({ ...SPY, ...logOf([...thrice("check-class-a"), ...thrice("rule-class-b")]) });
+    const classes = ofMode(agents(start()), "classes");
+    const [a, b] = [numberOf(classes, "class", "check-class-a"), numberOf(classes, "class", "rule-class-b")];
+    note(classes, `CHECK | ${a} | Catch the call.`, ...proposal(b, sentence("first"), "src", "NOTE"));
+    for (const refuter of agents(next())) note(refuter, "HOLDS");
+    const given = asked(next()).all.map((question) => `${question.n}=yes`);
+    const sent = answer(...given);
+    cutOff();
+    assert.deepEqual(answer(...given), sent);
+    cutOff();
+    assert.deepEqual(next(), sent);
+    const report = next();
+    assert.deepEqual(section(report, "Added"), [`src/CLAUDE.md: ${sentence("first")}`]);
+    assert.deepEqual(section(report, "Not shown"), []);
+    assert.equal(text("src/CLAUDE.md"), `- ${sentence("first")}\n`);
+  });
+
+  it("clean: repeated it sends the same orders and writes no answer twice", () => {
+    repo({ ...SPY, "src/CLAUDE.md": "- Goes away.\n- Becomes a check.\n" });
+    const [sent] = agents(start("clean"));
+    note(sent, "DROP | 1 | old", "CHECK | 2 | Catch the call.");
+    asked(next());
+    const ordered = answer("1=apply");
+    cutOff();
+    assert.deepEqual(answer("1=apply"), ordered);
+    const report = next();
+    assert.deepEqual(section(report, "Removed"), ["src/CLAUDE.md: Goes away. - old"]);
+    assert.equal(text("src/CLAUDE.md"), "- Becomes a check.\n");
   });
 });
 
@@ -1500,6 +1596,24 @@ describe("a class that came back", () => {
     assert.deepEqual(decisions(), [`stale-cache-entry | check | no-cached-token | - | ${day()}`]);
     assert.deepEqual(left(), []);
     assert.deepEqual(section(report, "Removed"), [`${TOKENS}: ${HELD}`]);
+  });
+
+  it("after its entry in a file of the user: only a check is offered, which settles the class and leaves the entry; without the runner nothing is asked", () => {
+    const own = { [TOKENS]: PROSE[TOKENS], ...logOf([...BACK, decided("stale-cache-entry", "prose", TOKENS, HELD, AT), decided(TOKENS, "own", "-", "-", AT)]) };
+    repo(own);
+    assert.ok(section(start(), "Not shown").some((line) => line.startsWith("stale-cache-entry: ")));
+    removeDir(dir);
+
+    repo({ ...LEGACY, ...own });
+    const { all } = asked(start());
+    assert.deepEqual(all.map((question) => [question.what, question.options.join(), question.recommended]), [["entry that did not help", "check,later", "check"]]);
+    const [writer] = agents(answer("1=check"));
+    put({ [`${DEFS}/no-cached-token.mts`]: checkOf("cacheToken") });
+    note(writer, "added: no-cached-token | known: 0", "covers: 1 | no-cached-token | all");
+    next();
+    assert.equal(text(TOKENS), PROSE[TOKENS]);
+    assert.ok(decisions().includes(`stale-cache-entry | check | no-cached-token | - | ${day()}`));
+    assert.deepEqual(left(), []);
   });
 
   it("after its entry, with the runner: a check that covers only a part leaves the entry, and the class stays held by it", () => {

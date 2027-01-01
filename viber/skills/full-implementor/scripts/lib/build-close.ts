@@ -16,7 +16,7 @@ import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-t
 import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, MEMORY, QA } from "../../../../scripts/lib/step-subjects.ts";
 import { interruptedLines } from "../../../../scripts/lib/run-interruption.ts";
 import { firstUnbuilt, headingsOf, phaseDirOf, phasesFileOf } from "../../../../scripts/lib/phase-dir.ts";
-import { problemLine, recordedLine, withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
+import { countsOf, problemLine, recordedLines, withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { applyTidy, planTidy, tidyLines, tidyPaths, type Tidy } from "../../../../scripts/lib/spec-years.ts";
 import { configPath, extensionSteps, gatesLine, memoryOn, nextExtensions, qaOn, specificationsOf } from "./build-config.ts";
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
@@ -304,10 +304,10 @@ function unresolved(ctx: Ctx): Problem[] {
 /**
  * Marks the phase of a run closed in full built, then records what the run leaves at the start of the next unbuilt phase
  * (unresolved-phase.ts), a phases file created where there is none, the outcome then naming it. Returns the file's text,
- * null with none, the run's phase, all the run leaves, the findings only reported last, and the line of END on the phase that holds them, null with none. Twice in a row it changes nothing more: the phase is that of the entry of
+ * null with none, the run's phase, all the run leaves, the findings only reported last, and the lines of END on the phase that holds them, none with none. Twice in a row it changes nothing more: the phase is that of the entry of
  * `finalize`, kept in the state.
  */
-function recordPhases(ctx: Ctx): { text: string | null; number: number | null; left: Problem[]; recorded: string | null } {
+function recordPhases(ctx: Ctx): { text: string | null; number: number | null; left: Problem[]; recorded: string[] } {
   const close = ctx.state.close;
   const number = close.phase === undefined ? phaseNumber(ctx) : close.phase;
   // From here on a file the end creates is the build's own, as one the plan names is.
@@ -323,19 +323,13 @@ function recordPhases(ctx: Ctx): { text: string | null; number: number | null; l
     const named = withPhasesLine(outcome, phasesRel(ctx) ?? path);
     if (named !== outcome) ctx.fs.writeText(`${ctx.specDir}/outcome.md`, named);
   }
-  return { text, number, left, recorded: recordedLine(text ?? "", from) };
+  return { text, number, left, recorded: recordedLines(text ?? "", left, from) };
 }
 
-/** The lines of END on what the run leaves: the counts by kind, each problem on a line, then `recorded`, the line on the phase whose start holds them, or that none does. */
-function leftLines(left: Problem[], recorded: string | null): string[] {
+/** The lines of END on what the run leaves: the counts by kind, each problem on a line, then `recorded`, the lines on the phase whose start holds them, or that none does. */
+function leftLines(left: Problem[], recorded: string[]): string[] {
   if (left.length === 0) return [];
-  const counts = new Map<string, number>();
-  for (const { kind } of left) counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  return [
-    `Left unresolved: ${[...counts].map(([kind, count]) => `${count} ${kind}`).join(", ")}.`,
-    ...left.map(problemLine),
-    recorded ?? "None of these opens a phase.",
-  ];
+  return [`Left unresolved: ${countsOf(left)}.`, ...left.map(problemLine), ...(recorded.length > 0 ? recorded : ["None of these opens a phase."])];
 }
 
 /**

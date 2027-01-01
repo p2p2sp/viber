@@ -13,8 +13,8 @@
  * no code, no path, no file name and no word shaped like an identifier that
  * stands in the repository's code. The root CLAUDE.md, .claude/CLAUDE.md,
  * CLAUDE.local.md, a rule outside viber/ and a file the user called his own
- * are never judged, changed or counted. A file that differed from HEAD when
- * the run began is never written, nor one the user changed between two calls
+ * are never judged, changed or counted, nor is one behind a symbolic link. A
+ * file that differed from HEAD when the run began, or that git ignores, is never written, nor one the user changed between two calls
  * of a run: what would change it is not proposed, or is left and named in the
  * report, and comes back in the next run; the log itself is always written.
  * The decisions of another session made meanwhile are kept: a run writes only
@@ -42,7 +42,7 @@
  *                answers, `recommended:` the one advised. Of the review, a
  *                line `entries: <k> of 20` comes first, with the entries
  *                `E<k>: <file> | <text>` a new one may replace once the limit
- *                is reached.
+ *                is reached, none of them once it is passed.
  *              REPORT, then the report, also written to <work>/report.md. A
  *                further `next` prints it again.
  *              REFUSED: <why>   (exit 3) nothing was written.
@@ -58,7 +58,8 @@
  *     Then, each with its brief `<work>/<mode>-brief.md` (`mode:`, `root:`,
  *     `note:` first) and one viber:memory-analyst:
  *     - bugs: the open defects no unbuilt phase of their change lists (a line
- *       `| from <P dir>` there: the next build fixes them first), those handed
+ *       `- <kind> | ... | from <P dir>` there of its kind and path: the next
+ *       build fixes them first), those handed
  *       to a package first, then the gravest, at most 30:
  *         bug: <n> | <kind> | <path> | <sentence> | <outcome or ->
  *       answered `FIXED | <n> | <what shows it>` (the entry leaves the log) or
@@ -135,6 +136,8 @@
  *       entry that did not help   a class back after its entry. check: an
  *                          order to the check-writer, the entry removed once
  *                          a check covers all of it. remove: the entry removed.
+ *                          Of an entry in a file of the user or behind a
+ *                          symbolic link only check: the entry stays.
  *       entry the code contradicts, entry a check enforces, rule of no file
  *                          (its `paths:` match no file git does not ignore).
  *                          yes: removed.
@@ -167,7 +170,7 @@
  *
  *   init. The root CLAUDE.md is missing: the analyst writes its text to
  *     <work>/root.md (`out:`), by references/claude-md-root.md, and `next`
- *     makes the file. It is there: it is never changed; the analyst
+ *     makes the file. It is there, or .claude/CLAUDE.md is: it is never changed; the analyst
  *     (`existing:`) notes `LINE | <a line to paste>` per command it lacks and
  *     the report prints them.
  *

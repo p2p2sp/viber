@@ -398,7 +398,9 @@
  *            marked built and the pull request hint stays), when the run
  *            leaves something (see `phase` below) `Left unresolved: <count>
  *            <kind>, ...`, a line `- <kind> | <detail>` each and `Recorded at
- *            the start of the phase P<n> - <title>: its plan fixes them first.`,
+ *            the start of the phase P<n> - <title>: its plan fixes them first.`
+ *            (then `Not recorded there, so no plan fixes them: <count> <kind>,
+ *            ...` with problems that phase does not hold),
  *            or `None of these opens a phase.` with none recorded,
  *            `Outcome: <spec dir>/outcome.md`, the table of the tasks'
  *            times, one row a task in plan order: `| Task | Time |`, `| ---
