@@ -356,12 +356,12 @@
       "ended": "2027-01-01T00:20:46.715Z"
     },
     "13": {
-      "state": "coder",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 1,
-      "open": "T13.coder.1",
+      "seq": 2,
+      "open": null,
       "after": [
         1,
         3,
@@ -373,14 +373,22 @@
         11,
         12
       ],
-      "extra": [],
+      "extra": [
+        "viber/skills/simple-implementor/scripts/lib/simple-state.ts"
+      ],
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T13-2.md",
       "why": "",
-      "notes": [],
-      "started": "2027-01-01T00:24:11.507Z"
+      "notes": [
+        "- decision | the form of the open findings in END | a line `Findings left unresolved:`, then each finding folded into one line, as the Full flow folds its own; findings the review counted and its file does not hold readable stand there as one line with their number",
+        "- decision | END with no finding missing from the log | no line with the number, as in the Full flow",
+        "- decision | what an abandoned run tells of the instructions | its outcome lists them, its END stays as it was, as in the Full flow",
+        "- review | sent | a ## Contracts section"
+      ],
+      "started": "2027-01-01T00:24:11.507Z",
+      "ended": "2027-01-01T00:28:35.983Z"
     },
     "14": {
       "state": "done",
@@ -416,7 +424,7 @@
         11
       ],
       "extra": [],
-      "sha": null,
+      "sha": "0c5a6c135a60513f0b3f5087e40162ded311d1f3",
       "fix": null,
       "previous": null,
       "report": "review/T15-2.md",

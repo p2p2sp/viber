@@ -345,7 +345,13 @@
  *                      findings of the review (see findings), and
  *                      the restored checks (see checks), the outdated
  *                      ones (see outdated) and the rulings on them (see
- *                      settle).
+ *                      settle); added on entering the finalize step, to an
+ *                      outcome written before it too, and on an abandoning,
+ *                      a line `- instruction | <path> | <quote> | correction:
+ *                      <text>` for each contradicted instruction, `-
+ *                      instruction | not verified, reported by a coder |
+ *                      <path> | <quote> | actual state: <text>` for one the
+ *                      writer of the findings log did not verify.
  *                      The finalizer inserts
  *                      `## Summary`.
  *            <dir>/outcome-changes.md : the change list, taken once the last
@@ -619,6 +625,21 @@
  *              `The fix of the findings did not finish after a second try.`
  *              and its reason as above (`The first try of the fix of the
  *              findings did not finish.` when the user stopped the second);
+ *              `Findings left unresolved:` and below it each finding of the
+ *              review neither fixed nor disputed, `nit` and `pre_existing`
+ *              ones too, as the review file has it, folded into one line, and
+ *              with findings left that the file does not hold readable one
+ *              line with their number (none of these with no such finding);
+ *              for each instruction the build found contradicted `The
+ *              instruction "<quote>" in <path> no longer holds. Proposed
+ *              correction: <correction>`, for one the writer of the findings
+ *              log did not verify `Reported by a coder, not verified: the
+ *              instruction "<quote>" in <path> no longer holds. Actual state:
+ *              <actual>`, none for one it found untrue;
+ *              `Findings that did not get into the findings log: <n>.` (by the
+ *              limit, a rejection, with no writer or reported after it, no
+ *              disputed one counted; none with `build.memory: false` or with
+ *              none missing);
  *              the extensions' lines, <name> the entry:
  *                `- extensions | no agent name, not run | <entries>`;
  *                `- extensions | no .claude/agents file, not run | <names>`;
@@ -947,12 +968,13 @@
  *                       viber/scripts/lib/findings-log.ts. The entries it
  *                       rejects go back once, under a new id; those wrong again
  *                       are skipped. Kept in the optional `log`, the step of
- *                       that module: set when the writer is sent, replaced on
+ *                       that module with the number of candidates the writer
+ *                       was sent (`known`): set when the writer is sent, replaced on
  *                       each return judged (`sentBack` from then on), deleted
  *                       when the writer ends before any. Nothing of the writer
  *                       stops the run: any word but `WRITTEN` and `NONE`, its
  *                       `STOPPED` and a second `LOST` in a row lead to the
- *                       finalizer, no note and no problem, the entries of an
+ *                       finalizer, no note of it and no problem, the entries of an
  *                       earlier return staying in the file. A resume sends it
  *                       anew, after a return judged for what is still to
  *                       correct alone, for all when a repeated final test run

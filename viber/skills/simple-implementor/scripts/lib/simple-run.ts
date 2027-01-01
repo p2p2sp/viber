@@ -7,8 +7,8 @@
 import { createHash } from "node:crypto";
 import { isCheckPath } from "../../../../scripts/lib/check-judgement.ts";
 import { CHECKS_DIR, isGuarded, keptSentences, outdatedNotes, outdatedSentences, restoreNotes, restoreSentences, restoreToHead, undoneSentence } from "../../../../scripts/lib/checks.ts";
-import { isLogFile, judgeLog, logFile, startLog, type LogRun, type LogStep } from "../../../../scripts/lib/findings-log.ts";
-import { findingCandidates, settledAs, withCandidates, type Candidate } from "../../../../scripts/lib/log-candidates.ts";
+import { isLogFile, judgeLog, logFile, startLog, type LogRun } from "../../../../scripts/lib/findings-log.ts";
+import { findingCandidates, isFinding, settledAs, withCandidates, type Candidate } from "../../../../scripts/lib/log-candidates.ts";
 import { withFindings } from "../../../../scripts/lib/review-findings.ts";
 import { blocksOf, headingsOf, MOCKUP, mockupFileOf, phaseDirOf, phasesFileOf, type PhaseFs } from "../../../../scripts/lib/phase-dir.ts";
 import { aside, givePrompts, printed, refuse, said, type Result } from "../../../../scripts/lib/build-call.ts";
@@ -24,7 +24,7 @@ import { configPath, extensionSteps, gatesLine, memoryOn, nextExtensions, specif
 import { hintLines } from "../../../full-implementor/scripts/lib/build-hint.ts";
 import { isMemoryFile } from "../../../memory/scripts/lib/memory-file.ts";
 import { isStepRule } from "../../../full-implementor/scripts/lib/build-rules.ts";
-import { markBuilt, nextPhase, phaseCount, phaseLeftLine, timeLines, under, unmarkBuilt, UNFINISHED_LINE, type OwnTree } from "../../../full-implementor/scripts/lib/build-state.ts";
+import { instructionNotes, logSentences, markBuilt, nextPhase, phaseCount, phaseLeftLine, timeLines, under, unmarkBuilt, UNFINISHED_LINE, type KnownLog, type OwnTree } from "../../../full-implementor/scripts/lib/build-state.ts";
 import { readFiles } from "../../../full-implementor/scripts/lib/build-tasks.ts";
 import type { Fs, Git, Runner } from "../../../full-implementor/scripts/lib/ports.ts";
 import { changePaths, commitLine, covers, inTemp, isProjectDoc, leftLines, listable, pathsOf, repoPath, runDirty } from "./simple-commit.ts";
@@ -237,6 +237,13 @@ function restoreCoderChecks(ctx: Ctx, files: string): string {
   return withoutChecks(ctx, pathsOf(ctx.root, files)).join(",");
 }
 
+/** The lines of END on the findings of the review that stand, each folded into one; of those its file does not hold readable, their number. */
+function openFindings({ candidates = [], unfixed = [] }: State): string[] {
+  const open = candidates.flatMap((each) => (isFinding(each) && each.state === "open" ? [each.text] : []));
+  const left = [...new Set([...open, ...unfixed])].map((text) => text.replace(/\s+/g, " ").trim());
+  return left.length === 0 ? [] : ["Findings left unresolved:", ...left];
+}
+
 /** The END lines of a run that closed, before those of the commits: what ran and what it gave. */
 function summary(ctx: Ctx): string[] {
   const { state } = ctx;
@@ -259,6 +266,8 @@ function summary(ctx: Ctx): string[] {
     else out.push("The findings were not fixed.");
   }
   out.push(...(state.fixFailed ?? []));
+  out.push(...openFindings(state));
+  out.push(...logSentences(state.candidates ?? [], state.log ?? null, memoryOn(ctx.fs.readText(configPath(ctx.root)))));
   out.push(...state.notes.filter((note) => !note.startsWith(CHECKS_NOTE)));
   return out;
 }
@@ -418,6 +427,16 @@ function addNote(text: string, note: string): string {
   return `${text.replace(/\n*$/, "")}\n\n## Notes\n\n${note}\n`;
 }
 
+/** Adds the contradicted instructions to the notes of the outcome written, each once: known in full only after the findings log, which an extension's outcome precedes. */
+function noteInstructions({ root, fs, state }: Ctx): void {
+  const outcome = `${root}/${state.outcome}`;
+  const text = state.outcome === undefined ? null : fs.readText(outcome);
+  if (text === null) return;
+  const there = text.split(/\r?\n/);
+  const notes = instructionNotes(state.candidates ?? [], state.log ?? null).filter((note) => !there.includes(note));
+  if (notes.length > 0) fs.writeText(outcome, notes.reduce((written, note) => addNote(written, note), text));
+}
+
 /** An extension's return: with `WRITTEN` its reported files, none of `before`, wait for the commit after the finalizer; `STOPPED` (the user stopped it) removes its out: directory and nothing else, notes it in END and in the outcome already written, and takes none of its reported files into the commit; any other word but `NONE` is noted. Once none of the step is awaited, the next step. */
 function extensionEvent(ctx: Ctx, id: string, word: string, value: string): void {
   const { state } = ctx;
@@ -467,7 +486,7 @@ function memory(ctx: Ctx): void {
   fs.remove(`${ctx.root}/${logFile(phaseDirOfRun(ctx))}`);
   const first = startLog(fs, logRun(ctx), candidates);
   if (first === null) return finalize(ctx);
-  state.log = first.step;
+  state.log = { ...first.step, known: candidates.length };
   sendMemory(ctx, first.lines);
 }
 
@@ -483,9 +502,9 @@ function sendMemory(ctx: Ctx, brief: string[]): void {
 }
 
 /** Judges what the writer answered: the entries sent back go to it once more, else the finalizer follows. */
-function judgeMemory(ctx: Ctx, step: LogStep): void {
+function judgeMemory(ctx: Ctx, step: KnownLog): void {
   const judged = judgeLog(ctx.fs, logRun(ctx), step, ctx.state.candidates ?? [], ctx.now());
-  ctx.state.log = judged.step;
+  ctx.state.log = { ...judged.step, known: step.known };
   if (judged.kind === "again") sendMemory(ctx, judged.lines);
   else finalize(ctx);
 }
@@ -510,6 +529,7 @@ function finalize(ctx: Ctx): void {
   if (state.failed !== undefined) state.listed = changeList(ctx);
   state.step = "finalize";
   writeOutcome(ctx);
+  noteInstructions(ctx);
   ctx.fs.writeText(`${ctx.dir}/outcome-changes.md`, state.listed.map((line) => `${line}\n`).join(""));
   state.seq += 1;
   state.open = `finalize.${state.seq}`;
@@ -1422,6 +1442,7 @@ function abandonRun(ctx: Ctx, place: Place, work: string, lost: boolean, gone: s
   const told = [...(lost ? ["The state file of the run could not be used: the completed stages were read from its commits."] : []), ...(gone.length > 0 ? [`Not on this branch: ${gone.join(", ")}.`] : [])];
   const from = state.stage < ctx.stages.length ? [] : [`- run | not completed from the step "${subjectOf(state.step)}" on`];
   renewOutcome(ctx, ["- run | abandoned by the user, its phase is not built", ...told.map((sentence) => `- run | ${sentence}`), ...from]);
+  noteInstructions(ctx);
 
   // A close cut off may have marked the phase built and begun to move the finished changes.
   const moved = state.tidy === undefined ? [] : tidyPaths(applyTidy(root, state.tidy, ctx));

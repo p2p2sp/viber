@@ -16,9 +16,9 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T10 - Write the findings log at the end of a Full build: done c34948f
 - T11 - Report instructions and missed findings of a Full build: done 0c4fdec
 - T12 - Write the findings log at the end of a Simple build: done fe636bc
-- T13 - Report open findings and instructions of a Simple build: coder
+- T13 - Report open findings and instructions of a Simple build: done
 - T14 - Prove the setup migration on a real project: done 4df2d97
-- T15 - Prove the log of a Full build in a real repository: done
+- T15 - Prove the log of a Full build in a real repository: done 0c5a6c1
 - T16 - Prove the log of a Simple build in a real repository: todo
 
 ## Notes
@@ -116,6 +116,13 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | whether a writer stopped, lost or in error is noted in END | no: the task names only the line of the ignored log, and T13 reports what the log misses
 - review | Critical by kind | DoD 1
 - review | sent | an earlier review found a Critical
+
+### T13
+
+- decision | the form of the open findings in END | a line `Findings left unresolved:`, then each finding folded into one line, as the Full flow folds its own; findings the review counted and its file does not hold readable stand there as one line with their number
+- decision | END with no finding missing from the log | no line with the number, as in the Full flow
+- decision | what an abandoned run tells of the instructions | its outcome lists them, its END stays as it was, as in the Full flow
+- review | sent | a ## Contracts section
 
 ### T14
 

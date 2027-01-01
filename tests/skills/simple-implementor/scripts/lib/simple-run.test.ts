@@ -559,15 +559,16 @@ describe("runSimple", () => {
     ["a line lacking a field", "- important | src/a.ts:12\n- important | | wrong\n"],
   ] as const) it(`no finding in ${what}`, () => assert.deepEqual(reviewFindings(text), []));
 
-  it("no important finding: no fix, the end", () => {
-    const { call } = run();
+  it("no important finding: no fix, the end lists each finding left on a line of its own", () => {
+    const { fs, call } = run();
     call("start", "r1");
     call("stage1.1", "DONE");
     call("stage2.2", "DONE");
     call("tests.3", "DONE");
-    const out = toEnd(call, call("review.4", "FOUND", "3 0").stdout);
+    fs.writeText(REVIEW, "- nit | src/a.ts:1 | a name\n  the quoted line\n- pre_existing | - | old leak\n");
+    const out = toEnd(call, call("review.4", "FOUND", "2 0").stdout);
     assert.match(out, /^END\n/);
-    assert.match(out, /Review findings: 3, important: 0\. .*\nNo finding needed a fix\.\n/);
+    assert.ok(out.includes(`Review findings: 2, important: 0. Review file: ${REVIEW}\nNo finding needed a fix.\nFindings left unresolved:\n- nit | src/a.ts:1 | a name the quoted line\n- pre_existing | - | old leak\n`));
   });
 
   it("a review that gave no numbers: no fix, the end says so", () => {
@@ -1132,6 +1133,17 @@ describe("runSimple, what the run leaves unresolved", () => {
     assert.ok(end.includes("\nThe important findings were fixed, bar those the outcome notes as not fixed, and the final test run ran once more.\n"));
   });
 
+  it("END lists the findings a fix left, nits and pre_existing included, none it fixed or disputed, and the disputed one is not missing from the log", () => {
+    const { fs, call } = atReview();
+    fs.writeText(REVIEW, `${[A, B, "- important | src/e.ts:1 | third", OLD, NIT].join("\n")}\n`);
+    call("review.3", "FOUND", "5 3");
+    fs.writeText(`${DIR}/report/fix.4.md`, "UNFIXED | src/a.ts:3 | needs a new API\nDISPUTE | src/b.ts:4 | the write is awaited\n");
+    const end = toEnd(call, call("fix.4", "DONE").stdout);
+    assert.ok(end.includes(`\nFindings left unresolved:\n- important | src/a.ts:3 | broken loop the quoted line\n${OLD}\n${NIT}\n`));
+    assert.doesNotMatch(end, /lost write|third/);
+    assert.match(end, /^Findings that did not get into the findings log: 4\.$/m);
+  });
+
   it("a fix returning no DONE twice: every important finding and its reason are left, the next step follows, the phase is built", () => {
     const { fs, git, call } = atReview();
     call("review.3", "FOUND", "4 2");
@@ -1152,8 +1164,9 @@ describe("runSimple, what the run leaves unresolved", () => {
   it("a fix the user stopped: its findings are left and no entry of the stop; those counted and not readable are named by their number", () => {
     const { fs, call } = atReview();
     call("review.3", "FOUND", "5 3");
-    toEnd(call, call("fix.4", "STOPPED").stdout);
+    const end = toEnd(call, call("fix.4", "STOPPED").stdout);
     assert.equal(texts(fs).phases, built(A_LEFT, B_LEFT, "important | - | findings the review counted and its file does not hold readable: 1 | from P1"));
+    assert.ok(end.includes(`\nFindings left unresolved:\n- important | src/a.ts:3 | broken loop the quoted line\n${B}\n${OLD}\n${NIT}\n- important | - | findings the review counted and its file does not hold readable: 1\n`));
   });
 
   it("a review that gave no numbers: the important findings of its file are left, nothing else", () => {
@@ -2348,6 +2361,20 @@ describe("runSimple, a run resumed at a final step", () => {
     assert.match(fs.readText(`${ROOT}/.temp/viber/s2/simple/log-candidates.md`) ?? "", /the cache outlives the test/);
   });
 
+  it("what the repeated final test run reports after the writer: END counts it as missing from the log, the outcome holds its instruction as not verified", () => {
+    const { fs, upTo, write, back, interrupt, start } = final();
+    upTo("memory");
+    fs.writeText(`${DIR}/log-entries.md`, "LOG | 1 | off-by-one-loop | critical | src/a.ts | fixed | The loop began one too far.\nSKIP | 2 | a name\n");
+    assert.deepEqual(sent(back("memory", "WRITTEN")), ["finalize"]);
+    interrupt();
+    write("src/b.ts", "edited");
+    const id = /id: (tests\.\d+)\n/.exec(start())?.[1];
+    fs.writeText(`${ROOT}/.temp/viber/s2/simple/report/${id}.md`, "TRAP | src/b.ts | the cache outlives the test\nINSTRUCTION | CLAUDE.md | Use tabs | spaces are used\n");
+    assert.deepEqual(sent(back("tests", "DONE")), ["finalize"]);
+    assert.match(fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^- instruction \| not verified, reported by a coder \| CLAUDE\.md \| Use tabs \| actual state: spaces are used$/m);
+    assert.match(back("finalize", "DONE"), /^Findings that did not get into the findings log: 2\.$/m);
+  });
+
   it("a repeated final test run that did not finish stands in the outcome written before the interruption", () => {
     const { fs, upTo, write, back, interrupt, start } = final();
     upTo("finalize");
@@ -2721,6 +2748,16 @@ describe("runSimple, a run recovered from its commits", () => {
         assert.ok(!all.fs.exists(`${ROOT}/${LOG}`));
         assert.equal(all.git.trail[0].files.has(LOG), false);
       });
+
+    it("the outcome keeps the correction of an instruction the writer confirmed before", () => {
+      const all = reviewed();
+      all.fs.writeText(all.file, JSON.stringify({ ...all.stateOf(), candidates: [{ kind: "instruction", path: "CLAUDE.md", quote: "Run npm test", actual: "the script is gone" }] }));
+      assert.match(all.call(all.stateOf().open, "FOUND", "0 0"), /id: memory\./);
+      all.fs.writeText(`${DIR}/log-entries.md`, "LOG | 1 | dead-test-script | instruction | CLAUDE.md | open | The named script is gone.\nCORRECTION | 1 | Run node --test\n");
+      assert.match(all.call(all.stateOf().open, "WRITTEN"), /id: finalize\./);
+      all.abandon();
+      assert.match(all.fs.readText(`${ROOT}/${OUTCOME}`) ?? "", /^- instruction \| CLAUDE\.md \| Run npm test \| correction: Run node --test$/m);
+    });
 
     it("refuses a start and another abandoning by the same path, nothing changed", () => {
       const all = open();

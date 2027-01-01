@@ -767,13 +767,15 @@ describe("runSimple, the findings log", () => {
   const SECOND_LINE = "- leaked-file-handle | pre-existing | src/b.ts | open | The file stays open after an error. | 2026-11-28-15-04-05_only-P1 | 2026-11-28\n";
   const sent = (out: string): string[] => [...out.matchAll(/^(?:DISPATCH|SKILL): (.*) \| id: /gm)].map(([, name]) => name);
 
-  /** A run whose review left FINDINGS, `out` its return; git sees the log file as it stands, unless it is `ignored`. */
-  function logged(opts: { disk?: Record<string, string>; findings?: string; ignored?: boolean } = {}) {
+  /** A run whose stage reported `report` and whose review left FINDINGS, `out` its return; git sees the log file as it stands, unless it is `ignored`. */
+  function logged(opts: { disk?: Record<string, string>; findings?: string; report?: string; ignored?: boolean } = {}) {
     const each = run({ disk: opts.disk });
     const { dirty } = each.git;
     each.git.dirty = (root, paths) => [...dirty(root, paths), ...(opts.ignored !== true && paths.includes(".") && each.fs.exists(`${ROOT}/${LOG}`) ? [LOG] : [])];
     const call = (...args: string[]): string => each.call(...args).stdout;
-    for (const args of [["start", "r1"], ["stage1.1", "DONE"], ["tests.2", "DONE"]]) call(...args);
+    call("start", "r1");
+    each.fs.writeText(`${DIR}/report/stage1.1.md`, opts.report ?? "");
+    for (const args of [["stage1.1", "DONE"], ["tests.2", "DONE"]]) call(...args);
     each.fs.writeText(`${ROOT}/.temp/viber/s1/code-review/review.md`, opts.findings ?? FINDINGS);
     const out = call("review.3", "FOUND", "2 0");
     const log = (): string | null => each.fs.readText(`${ROOT}/${LOG}`);
@@ -901,6 +903,58 @@ describe("runSimple, the findings log", () => {
     assert.deepEqual(paths, [OUTCOME]);
     assert.equal(each.log(), SECOND_LINE + FIRST_LINE);
     assert.ok(end.includes(`\nThe findings log did not get into the commit, git ignores it: ${LOG}\n`));
+  });
+
+  const STALE = "INSTRUCTION | CLAUDE.md | Run npm test | always | the script is gone\n";
+  const UNTRUE = "INSTRUCTION | docs/a.md | Use tabs | spaces are used\n";
+  const UNVERIFIED = 'Reported by a coder, not verified: the instruction "Run npm test | always" in CLAUDE.md no longer holds. Actual state: the script is gone';
+  const MISSED = "Findings that did not get into the findings log: ";
+  const trap = (at: number): string => `TRAP | src/${at}.ts | trap ${at}\n`;
+  const entry = (number: number, path: string): string => `LOG | ${number} | capped-page-size | trap | ${path} | open | The pages are capped.\n`;
+
+  /** A run whose stage reported `report`, its writer's returns each as its word and answers: the instructions in the outcome as the finalizer gets it, and the lines of END. */
+  function told(report: string, returns: Array<[string, string?]>, disk: Record<string, string> = {}) {
+    const each = logged({ disk, report, findings: "" });
+    let out = disk === EXT ? each.call("ext.ext-a.4", "NONE") : each.out;
+    for (const [word, answers] of returns) {
+      if (answers !== undefined) each.fs.writeText(`${DIR}/log-entries.md`, answers);
+      out = each.call(/id: (memory\.\d+)\n/.exec(out)![1], word);
+    }
+    const outcome = each.fs.readText(`${ROOT}/${OUTCOME}`) ?? "";
+    const notes = outcome.slice(outcome.indexOf("## Notes\n")).split("\n").filter((line) => line.startsWith("- instruction"));
+    return { notes, end: each.closed(out).end.split("\n") };
+  }
+
+  for (const [when, disk] of [["written after the log", {}], ["an extension had written before it", EXT]] as const)
+    it(`an instruction the writer confirmed is in END and the notes of an outcome ${when}, with its correction, one found untrue in neither`, () => {
+      const answers = "LOG | 1 | dead-test-script | instruction | CLAUDE.md | open | The named script is gone.\nCORRECTION | 1 | Run node --test\nSKIP | 2 | untrue\n";
+      const { notes, end } = told(STALE + UNTRUE, [["WRITTEN", answers]], disk);
+      assert.ok(end.includes('The instruction "Run npm test | always" in CLAUDE.md no longer holds. Proposed correction: Run node --test'));
+      assert.deepEqual(notes, ["- instruction | CLAUDE.md | Run npm test | always | correction: Run node --test"]);
+      assert.ok(!end.some((line) => line.includes("Use tabs") || line.startsWith(MISSED)));
+    });
+
+  const OFF = { [YAML]: "build:\n  memory: false\n" };
+  for (const [name, returns, disk] of [["turned off", [], OFF], ["stopped", [["STOPPED"]], {}], ["lost twice", [["LOST"], ["LOST"]], {}], ["in error", [["FAIL"]], {}]] as Array<[string, Array<[string]>, Record<string, string>]>)
+    it(`with the writer ${name} END and the notes of the outcome list the instructions as unverified reports`, () => {
+      const { notes, end } = told(STALE, returns, disk);
+      assert.ok(end.includes(UNVERIFIED));
+      assert.deepEqual(notes, ["- instruction | not verified, reported by a coder | CLAUDE.md | Run npm test | always | actual state: the script is gone"]);
+    });
+
+  const twelve = Array.from({ length: 12 }, (_, at) => at + 1);
+  for (const [name, report, returns, missed] of [
+    ["the limit kept out", twelve.map(trap).join(""), [["WRITTEN", twelve.map((at) => entry(at, `src/${at}.ts`)).join("")]], 2],
+    ["rejected twice, none skipped or repeated", [1, 2, 3, 4].map(trap).join(""), [["WRITTEN", `${entry(1, "src/1.ts")}${entry(2, "src/1.ts")}SKIP | 3 | a comment tells it\nLOG | 4 | bad\n`], ["WRITTEN", "LOG | 4 | bad\n"]], 1],
+    ["no writer logged", trap(1) + trap(2), [["STOPPED"]], 2],
+  ] as Array<[string, string, Array<[string, string?]>, number]>)
+    it(`END gives the number of the findings ${name}`, () => {
+      assert.deepEqual(told(report, returns).end.filter((line) => line.startsWith(MISSED)), [`${MISSED}${missed}.`]);
+    });
+
+  it("with build.memory off END lists the instructions without a number of missed findings", () => {
+    const { end } = told(STALE + trap(1), [], OFF);
+    assert.deepEqual([end.includes(UNVERIFIED), end.filter((line) => line.startsWith(MISSED))], [true, []]);
   });
 
   for (const step of ["extensions", "finalize"])

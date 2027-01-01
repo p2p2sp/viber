@@ -7,11 +7,11 @@
  */
 
 import type { Outdated } from "../../../../scripts/lib/checks.ts";
-import type { LogStep } from "../../../../scripts/lib/findings-log.ts";
 import { findingCandidates, judgedTests, withCandidates, type Candidate, type FindingState } from "../../../../scripts/lib/log-candidates.ts";
 import type { Finding } from "../../../../scripts/lib/review-findings.ts";
 import type { Tidy } from "../../../../scripts/lib/spec-years.ts";
 import type { Block } from "../../../../scripts/lib/build-call.ts";
+import type { KnownLog } from "../../../full-implementor/scripts/lib/build-state.ts";
 import type { Fs, Git, Runner } from "../../../full-implementor/scripts/lib/ports.ts";
 import { findingTexts, reviewFindings } from "./simple-review.ts";
 import type { Stage } from "./simple-stages.ts";
@@ -149,7 +149,7 @@ export interface State {
   /** What the build's log may take: every finding of the review with its state, the tests judged old or unstable, the causes, traps and contradicted instructions the coders and the plan report. Absent: none, or a state saved by an earlier version, whose own findings and judged tests `withHeld` then puts here. */
   candidates?: Candidate[];
   /** The findings log, from the dispatch of its writer on; `sentBack` once a return was judged, as the file then stands. Absent: the writer was not sent, or it ended before any return was judged, or a state saved by an earlier version. */
-  log?: LogStep;
+  log?: KnownLog;
   /** Absent: the check-writer was not sent, or a state saved by an earlier version. */
   checks?: ChecksStep;
   /** The changes the close moves to the directory of their year and the files it corrects for that, saved before the first move: the finalizer's return taken again after an interruption finishes them. Absent: nothing to move, the close not reached, or a state saved by an earlier version. */

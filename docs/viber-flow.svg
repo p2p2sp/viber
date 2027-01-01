@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 2518" width="1640" height="2518" role="img" aria-labelledby="svgTitle svgDesc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1640 2686" width="1640" height="2686" role="img" aria-labelledby="svgTitle svgDesc">
   <title id="svgTitle">viber - from an idea to committed code</title>
-  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis, which leads to the short path. The interview ends in one of three paths. The full path plans straight from the confirmed interview, intent.md: the plan-writer agent writes the requirements, two plan-mapper agents map the code and the tests, the plan-writer adds the tasks and the full-plan-reviewer compares the plan with intent.md. It stops at the gate where you approve the plan. The short path writes a short plan, which the simple-plan-reviewer agent checks against the code, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the final test run and a code review, whose important findings are fixed once. The direct path builds in the same session through direct-implementor, and code-review reviews its change before the final coder. The short path commits step by step, each stage on its own, the direct path once at the end. After the full path's gate, full-implementor relays between a script and the agents: task-coder, task-reviewer (skipped for a task its tests prove) and one commit per task, tasks in parallel where they share no file or only add entries to it, a task past its fix rounds held while the independent ones go on, after which the run is interrupted: it stays open until one command resumes it or another abandons it, which leaves its phase unbuilt. The full path ends its build with the final review, where final-reviewer and code-review run together, then the final test run with all checks and the lint of the changed files. From there the full and the short path share one close: the check-writer on the checks reported as outdated, with the QA writer beside it on the full path only, the project's own extension agents, the finalizer and the close of the run in its phase directory, where the problems left unresolved become a phase of phases.md for the next intent run.</desc>
+  <desc id="svgDesc">Flow diagram of the viber plugin: one-time setup, the optional UI prototype and the two entries, an idea through the intent interview and a bug through the fixer diagnosis, which leads to the short path. The interview ends in one of three paths. The full path plans straight from the confirmed interview, intent.md: the plan-writer agent writes the requirements, two plan-mapper agents map the code and the tests, the plan-writer adds the tasks and the full-plan-reviewer compares the plan with intent.md. It stops at the gate where you approve the plan. The short path writes a short plan, which the simple-plan-reviewer agent checks against the code, stops at its own gate and builds through simple-implementor, whose script runs the stages one at a time, then the final test run and a code review, whose important findings are fixed once. The direct path builds in the same session through direct-implementor, and code-review reviews its change before the final coder. The short path commits step by step, each stage on its own, the direct path once at the end. After the full path's gate, full-implementor relays between a script and the agents: task-coder, task-reviewer (skipped for a task its tests prove) and one commit per task, tasks in parallel where they share no file or only add entries to it, a task past its fix rounds held while the independent ones go on, after which the run is interrupted: it stays open until one command resumes it or another abandons it, which leaves its phase unbuilt. The full path ends its build with the final review, where final-reviewer and code-review run together, then the final test run with all checks and the lint of the changed files. From there the full and the short path share one close: the check-writer on the checks reported as outdated, with the QA writer beside it on the full path only, the project's own extension agents, the memory-writer with the findings log of the build in .claude/memory/log/, the finalizer and the close of the run in its phase directory, where the problems left unresolved become a phase of phases.md for the next intent run. The build ends by listing the open findings, the instructions that no longer hold and the number of findings missing from the log.</desc>
 
   <style>
     :root {
@@ -75,7 +75,7 @@
     <marker id="ar-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a"/></marker>
   </defs>
 
-  <rect x="0" y="0" width="1640" height="2518" fill="var(--bg)"/>
+  <rect x="0" y="0" width="1640" height="2686" fill="var(--bg)"/>
 
   <!-- ============ HEADER + LEGEND ============ -->
   <text x="40" y="42" class="kicker">VIBER</text>
@@ -430,7 +430,7 @@
   <text x="1240" y="1999" class="desc-s">in a commit of its own · none found: skipped</text>
 
   <!-- ============ SHARED CLOSE ============ -->
-  <rect x="40" y="2084" width="1560" height="394" rx="14" class="pane"/>
+  <rect x="40" y="2084" width="1560" height="562" rx="14" class="pane"/>
   <rect x="610" y="2072" width="420" height="24" rx="12" fill="var(--panel)" stroke="var(--border)" stroke-width="1.5"/>
   <text x="820" y="2088" class="kicker" text-anchor="middle">CLOSE - SHARED BY THE FULL AND THE SHORT PATH</text>
   <path d="M400 2012 L400 2128" class="link l-n"/>
@@ -478,15 +478,35 @@
   <rect x="580" y="2326" width="480" height="130" rx="10" class="node agent"/>
   <rect x="982" y="2336" width="58" height="16" rx="8" class="badge"/>
   <text x="1011" y="2348" class="badge-t" text-anchor="middle">agent</text>
-  <text x="604" y="2356" class="mono-t">finalizer</text>
-  <text x="604" y="2378" class="desc">Writes the summary on top of the run's outcome:</text>
-  <text x="604" y="2396" class="desc">delivered, not delivered, spec drift, what is next for you.</text>
-  <path d="M1060 2391 L1096 2391" class="link l-o" marker-end="url(#ar-o)"/>
-  <path d="M1060 2391 L1096 2391" class="flow l-o"/>
-  <rect x="1100" y="2326" width="480" height="130" rx="10" class="done"/>
-  <text x="1340" y="2352" class="ok-t" text-anchor="middle">close - the finished run, in one commit</text>
-  <text x="1340" y="2374" class="desc-s" text-anchor="middle">keeps intent.md, the outcome and the mockup,</text>
-  <text x="1340" y="2392" class="desc-s" text-anchor="middle">on the full path the plan and the QA document too</text>
-  <text x="1340" y="2410" class="desc-s" text-anchor="middle">problems left unresolved become a phase of phases.md</text>
-  <text x="1340" y="2428" class="mono" text-anchor="middle">docs/specs/&lt;year&gt;/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/</text>
+  <rect x="916" y="2336" width="58" height="16" rx="8" class="badge-opt"/>
+  <text x="945" y="2348" class="badge-o" text-anchor="middle">optional</text>
+  <text x="604" y="2356" class="mono-t">memory-writer</text>
+  <text x="604" y="2378" class="desc">Logs what went wrong in the build, one file per build.</text>
+  <text x="604" y="2401" class="desc-s">a script checks each entry · lost or stopped, the build goes on</text>
+  <text x="604" y="2419" class="desc-s"><tspan class="sw">build.memory</tspan> false: skipped</text>
+  <text x="604" y="2442" class="mono">.claude/memory/log/</text>
+  <path d="M1060 2391 L1096 2391" class="link l-n" marker-end="url(#ar-n)"/>
+  <path d="M1060 2391 L1096 2391" class="flow l-n"/>
+  <rect x="1100" y="2326" width="480" height="130" rx="10" class="node agent"/>
+  <rect x="1502" y="2336" width="58" height="16" rx="8" class="badge"/>
+  <text x="1531" y="2348" class="badge-t" text-anchor="middle">agent</text>
+  <text x="1124" y="2356" class="mono-t">finalizer</text>
+  <text x="1124" y="2378" class="desc">Writes the summary on top of the run's outcome:</text>
+  <text x="1124" y="2396" class="desc">delivered, not delivered, spec drift, what is next for you.</text>
+  <path d="M1340 2456 L1340 2490" class="link l-o" marker-end="url(#ar-o)"/>
+  <path d="M1340 2456 L1340 2490" class="flow l-o"/>
+  <rect x="1100" y="2494" width="480" height="130" rx="10" class="done"/>
+  <text x="1340" y="2520" class="ok-t" text-anchor="middle">close - the finished run, in one commit</text>
+  <text x="1340" y="2542" class="desc-s" text-anchor="middle">keeps intent.md, the outcome, the mockup and the log,</text>
+  <text x="1340" y="2560" class="desc-s" text-anchor="middle">on the full path the plan and the QA document too</text>
+  <text x="1340" y="2578" class="desc-s" text-anchor="middle">problems left unresolved become a phase of phases.md</text>
+  <text x="1340" y="2596" class="mono" text-anchor="middle">docs/specs/&lt;year&gt;/&lt;stamp&gt;_&lt;slug&gt;/P&lt;n&gt;/</text>
+  <path d="M1100 2559 L1064 2559" class="link l-o" marker-end="url(#ar-o)"/>
+  <path d="M1100 2559 L1064 2559" class="flow l-o"/>
+  <rect x="580" y="2494" width="480" height="130" rx="10" class="node"/>
+  <text x="604" y="2524" class="title">what the build ends by telling you</text>
+  <text x="604" y="2546" class="desc">Every finding left open, one a line.</text>
+  <text x="604" y="2564" class="desc">Each instruction that no longer holds, with a correction.</text>
+  <text x="604" y="2582" class="desc">How many findings did not get into the log.</text>
+  <text x="604" y="2605" class="desc-s">an instruction the writer did not verify is marked so</text>
 </svg>
