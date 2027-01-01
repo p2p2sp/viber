@@ -1621,7 +1621,7 @@ describe("final tester", () => {
       return { ctx, fs };
     };
 
-    it("the next run failing on judged failures only: no further round, tests PASS, the finalizer sent, the failure kept", () => {
+    it("the next run failing on judged failures only: no further round, tests PASS, the findings log begun, the failure kept", () => {
       const { ctx, fs } = repaired(JUDGED_A);
       assert.equal(ctx.state.close.step, "tests");
       fs.writeText(`${WORK}/review/tests.md`, A);
@@ -1629,7 +1629,8 @@ describe("final tester", () => {
       assert.equal(coders(ctx), 1);
       assert.equal(ctx.state.close.round, 1);
       assert.equal(ctx.state.close.tests, "PASS");
-      assert.equal(ctx.state.close.step, "finalize");
+      // Changed on purpose: the judged test is a candidate, so the findings log comes before the finalizer.
+      assert.equal(ctx.state.close.step, "log");
       assert.deepEqual(ctx.state.close.judged, ["A old | old | fails the same at base"]);
     });
 
@@ -1663,7 +1664,8 @@ describe("final tester", () => {
       fs.writeText(`${WORK}/review/tests.md`, `${A}${B}`);
       closeEvent(ctx, last(ctx), "FAIL", "");
       assert.equal(ctx.state.close.tests, "FAIL");
-      assert.equal(ctx.state.close.step, "finalize");
+      // Changed on purpose: the judged test is a candidate, so the findings log comes before the finalizer.
+      assert.equal(ctx.state.close.step, "log");
       assert.deepEqual(ctx.state.close.notes, ["- tests | failing after 2 repair rounds:", `  ${B.trim()}`]);
       assert.deepEqual(ctx.state.close.problems, [{ kind: "test", detail: "tests/b.test.ts | Test | B new: boom | node --test b" }]);
       assert.deepEqual(ctx.state.close.judged, ["A old | old | fails the same at base"]);
@@ -1745,7 +1747,8 @@ describe("final tester", () => {
       fs.writeText(`${WORK}/review/tests.md`, A);
       closeEvent(ctx, last(ctx), "FAIL", "");
       assert.equal(ctx.state.close.tests, "PASS");
-      assert.equal(ctx.state.close.step, "finalize");
+      // Changed on purpose: the judged test is a candidate, so the findings log comes before the finalizer.
+      assert.equal(ctx.state.close.step, "log");
     });
 
     it("a state saved at the step tests without the field: a failure not judged opens the round as before", () => {
@@ -1800,15 +1803,16 @@ describe("final tester", () => {
       assert.ok(block.lines.includes("judge: only"));
     });
 
-    it("every failure judged: the run is clean, the failure kept, the finalizer follows, no tester, no repair round, no commit", () => {
+    it("every failure judged: the run is clean, the failure kept, the findings log follows, no tester, no repair round, no commit", () => {
       const { ctx, fs } = reached(A, C, B);
       const { commits, sent } = judge(ctx, fs, "DONE", "JUDGED | B new | unstable | passes alone\n");
       assert.equal(ctx.state.close.tests, "PASS");
       assert.equal(ctx.state.close.round, 2);
       assert.deepEqual(ctx.state.close.judged, ["B new | unstable | passes alone"]);
       assert.deepEqual(ctx.state.candidates, [{ kind: "test", path: "-", text: "B new | unstable | passes alone" }]);
-      assert.equal(ctx.state.close.step, "finalize");
-      assert.deepEqual(sent.map((block) => block.agent), ["viber:finalizer"]);
+      // Changed on purpose: the judged test is a candidate, so the findings log comes before the finalizer.
+      assert.equal(ctx.state.close.step, "log");
+      assert.deepEqual(sent.map((block) => block.agent), ["viber:memory-writer"]);
       assert.equal(commits, 0);
     });
 
@@ -2662,6 +2666,124 @@ describe("a lost agent of a final step", () => {
     assert.ok(call("code-review.2", "STOPPED").startsWith(`END\nThe run is interrupted and stays open.\n${reason("final review")}\n`));
     assert.match(call("start", "s2"), /id: final-review\.4\n[^]*id: code-review\.5\n/);
     assert.match(call("final-review.4", "LOST"), /id: final-review\.6\n/);
+  });
+});
+
+describe("the findings log", () => {
+  const LOG = ".claude/memory/log/run1-P1.md";
+  const FIRST = "LOG | 1 | stale-cache-entry | cause | - | fixed | The cache outlived the session.";
+  const entry = "- stale-cache-entry | cause | - | fixed | The cache outlived the session. | run1-P1 | 1970-01-01\n";
+
+  /** A close at its last extension, with two candidates for the log. */
+  function atExtensions(yaml = "") {
+    const fs = fakeFs({ [`${ROOT}/.claude/viber.yml`]: `build:\n  extensions:\n    docs:\n${yaml}`, [`${ROOT}/.claude/agents/docs.md`]: "x", [`${SPEC_DIR}/outcome.md`]: "# Outcome: Run\n\n## Summary\n\nDone\n" });
+    const ctx = fakeCtx({ fs, step: "extensions" });
+    Object.assign(ctx.state.close, { open: ["ext.docs.1"], seq: 1, tests: "PASS" });
+    ctx.state.candidates = [{ kind: "cause", path: "-", text: "The cache outlives the session." }, { kind: "trap", path: "src/a.ts", text: "pages are capped" }];
+    /** The return of the one agent awaited, and the ids it dispatches. */
+    const back = (word: string): string[] => {
+      ctx.out.length = 0;
+      closeEvent(ctx, ctx.state.close.open[0], word, "");
+      closeStep(ctx);
+      return ctx.out.map(({ id }) => id);
+    };
+    const answer = (...lines: string[]): void => void fs.writeText(/^out: (.*)$/m.exec(ctx.out[0].lines.join("\n"))?.[1] ?? "", lines.join("\n"));
+    return { ctx, fs, back, answer };
+  }
+
+  /** The same with the first return judged: one entry saved, the other sent back as memory.3. */
+  function corrected() {
+    const run = atExtensions();
+    run.back("NONE");
+    run.answer(FIRST);
+    assert.deepEqual(run.back("WRITTEN"), ["memory.3"]);
+    return run;
+  }
+
+  it("its writer is sent after the last extension, the finalizer once every candidate is answered", () => {
+    const { ctx, fs, back, answer } = atExtensions();
+    assert.deepEqual(back("NONE"), ["memory.2"]);
+    assert.equal(ctx.out[0].agent, "viber:memory-writer");
+    answer(FIRST, "SKIP | 2 | a comment tells it");
+    assert.deepEqual(back("WRITTEN"), ["finalize.3"]);
+    assert.equal(fs.readText(`${ROOT}/${LOG}`), entry);
+  });
+
+  it("no writer is sent and no log written with no candidate left or build.memory off", () => {
+    const none = atExtensions();
+    delete none.ctx.state.candidates;
+    const refuted = atExtensions();
+    refuted.ctx.state.candidates = [{ kind: "nit", review: "T1", text: "- Nit | a | b", state: "refuted" }];
+    for (const { back, fs } of [none, refuted, atExtensions("  memory: false\n")]) {
+      assert.deepEqual(back("NONE"), ["finalize.2"]);
+      assert.equal(fs.exists(`${ROOT}/${LOG}`), false);
+    }
+  });
+
+  it("the entries sent back go to the writer once more under a new id, then the finalizer follows whatever it answers", () => {
+    const { ctx, fs, back } = corrected();
+    const sentBack = fs.readText(/^candidates: (.*)$/m.exec(ctx.out[0].lines.join("\n"))?.[1] ?? "") ?? "";
+    assert.match(sentBack, /^## 2 \| trap$/m);
+    assert.doesNotMatch(sentBack, /^## 1 /m);
+    assert.deepEqual(back("WRITTEN"), ["finalize.4"]);
+    assert.equal(fs.readText(`${ROOT}/${LOG}`), entry);
+  });
+
+  for (const [name, words] of [["an error of the writer", ["ERROR"]], ["the user's stop of the writer", ["STOPPED"]], ["a second loss of the writer in a row", ["LOST", "LOST"]]] as const) {
+    it(`${name} leads to the finalizer without a log, nothing recorded as unresolved`, () => {
+      const { ctx, fs, back } = atExtensions();
+      back("NONE");
+      if (words.length > 1) assert.deepEqual(back("LOST"), ["memory.3"]);
+      assert.deepEqual(back(words[0]), [`finalize.${words.length + 2}`]);
+      assert.deepEqual([ctx.state.interrupted, ctx.state.close.problems ?? [], ctx.state.close.log], [undefined, [], undefined]);
+      assert.equal(fs.exists(`${ROOT}/${LOG}`), false);
+    });
+
+    it(`${name} in the correction round keeps the entries saved and leads to the finalizer`, () => {
+      const { ctx, fs, back } = corrected();
+      if (words.length > 1) assert.deepEqual(back("LOST"), ["memory.4"]);
+      assert.deepEqual(back(words[0]), [`finalize.${words.length + 3}`]);
+      assert.equal(fs.readText(`${ROOT}/${LOG}`), entry);
+      assert.deepEqual(ctx.state.close.log?.pending, [2]);
+      assert.equal(ctx.state.interrupted, undefined);
+    });
+  }
+
+  it("what a lost writer answered is not read, the next one is asked for the same entries", () => {
+    const { ctx, fs, back, answer } = corrected();
+    answer("LOG | 2 | capped-page-size | trap | src/a.ts | open | A half-written answer.");
+    back("LOST");
+    assert.match(fs.readText(/^candidates: (.*)$/m.exec(ctx.out[0].lines.join("\n"))?.[1] ?? "") ?? "", /^## 2 \| trap$/m);
+    assert.deepEqual(back("WRITTEN"), ["finalize.5"]);
+    assert.equal(fs.readText(`${ROOT}/${LOG}`), entry);
+  });
+
+  /** The END of a run whose log is written, `dirty` what git tells of it. */
+  function ended(dirty: string[]) {
+    const { ctx, back } = corrected();
+    back("WRITTEN");
+    ctx.git.dirtyPaths = dirty;
+    back("DONE");
+    return ctx;
+  }
+
+  it("the closing commit holds the log of the build, which END does not name", () => {
+    const ctx = ended([LOG]);
+    assert.deepEqual(ctx.git.commits.map(({ message, paths }) => [message, paths.includes(LOG)]), [["chore(viber): close run1/P1", true]]);
+    assert.ok(!ctx.state.close.end.join("\n").includes(LOG));
+  });
+
+  it("a log git ignores stays on disk out of the closing commit, and END says so", () => {
+    const ctx = ended([]);
+    assert.deepEqual(ctx.git.commits.map(({ paths }) => paths), [["docs/specs/run1/P1"]]);
+    assert.equal(ctx.fs.readText(`${ROOT}/${LOG}`), entry);
+    assert.ok(ctx.state.close.end.includes(`The findings log did not get into the commit, git ignores it: ${LOG}`));
+  });
+
+  it("an abandoned run leaves no log, one written before it included", () => {
+    const { ctx, fs } = corrected();
+    abandonRun(ctx, []);
+    assert.equal(fs.exists(`${ROOT}/${LOG}`), false);
   });
 });
 

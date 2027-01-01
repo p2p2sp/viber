@@ -12,10 +12,10 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - T6 - Remove the findings registry of users in /viber:setup: done 81b27e2
 - T7 - Keep the log candidates of a Full build in its state: done 9134b58
 - T8 - Keep the log candidates of a Simple build in its state: done 54daed6
-- T9 - Turn log candidates into a valid log file: done
-- T10 - Write the findings log at the end of a Full build: todo
+- T9 - Turn log candidates into a valid log file: done 217a2fe
+- T10 - Write the findings log at the end of a Full build: done
 - T11 - Report instructions and missed findings of a Full build: todo
-- T12 - Write the findings log at the end of a Simple build: todo
+- T12 - Write the findings log at the end of a Simple build: review
 - T13 - Report open findings and instructions of a Simple build: todo
 - T14 - Prove the setup migration on a real project: done 4df2d97
 - T15 - Prove the log of a Full build in a real repository: todo
@@ -92,6 +92,21 @@ Phases: docs/specs/2026/2026-12-31-20-34-37_findings-memory-resume/phases.md
 - decision | a duplicate and `missed` | a duplicate falls under R7.2 and is not counted, a merged entry cut by the limit counts once
 - decision | entries a failed write of the log file kept out | counted in `missed`
 - decision | viber/CLAUDE.memory.md was deleted in the work tree, uncommitted, before this task, as the notes of T4 and T7 say, and DoD.14 needs it | written again from its text in HEAD with the log section added
+- review | sent | a ## Contracts section
+
+### T10
+
+- decision | a resume in the correction round with the final tests repeated first, which may add candidates | the file is taken back and every candidate is asked for anew
+- decision | the log of a run whose directory lies outside the repository, which makes no closing commit | the file stays on disk and END names it as left uncommitted
+- review | sent | a ## Contracts section
+
+### T12
+
+- decision | what a resume in the correction round sends | the entries still to correct alone, so those saved stay whatever happens to the writer; `.temp/` begins anew, so the brief is made by judging no answer and its reasons then say only that no line names the entry. All candidates anew only when a repeated final test run added one.
+- decision | which word of the writer is an error | any but WRITTEN and NONE
+- decision | where the writer's files lie (`work` of LogRun) | the session's <dir> under .temp/, as the brief of the check-writer: nothing of them can reach a commit
+- decision | when the task list holds `Write findings log` | once a candidate is known and `build.memory` is on, as the entry of the check-writer; completed without a writer when every candidate was refuted
+- decision | whether a writer stopped, lost or in error is noted in END | no: the task names only the line of the ignored log, and T13 reports what the log misses
 - review | sent | a ## Contracts section
 
 ### T14

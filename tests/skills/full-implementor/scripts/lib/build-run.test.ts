@@ -404,7 +404,8 @@ describe("the final review step over calls and resumes", () => {
     // A late return of the earlier try is awaited by nothing.
     assert.equal(call("code-review.7", "FOUND", "1 1").stdout, "WAIT\n");
     fs.writeText(`${WORK}/review/code-review.md`, "- important | src/a.ts:1 | now\n");
-    assert.equal(call("code-review.9", "FOUND", "1 1").stdout, "WAIT\n");
+    // Changed on purpose: the first candidate lists the findings log.
+    assert.equal(call("code-review.9", "FOUND", "1 1").stdout, "TASKS\npending | Write findings log\n\nWAIT\n");
     fs.writeText(`${WORK}/review/final.md`, "");
     assert.match(call("final-review.8", "PASS").stdout, /^DISPATCH: viber:task-coder \| id: final-fix\.10 /);
     assert.equal(fs.readText(FIX), "- important | src/a.ts:1 | now\n");
@@ -413,7 +414,7 @@ describe("the final review step over calls and resumes", () => {
   it("a state of an older version awaiting the final reviewer alone goes on after that one return", () => {
     const { fs, call } = saved({ step: "final-review", open: ["final-review.7"] });
     fs.writeText(`${WORK}/review/final.md`, "- Critical | x | Bug | z | w\n");
-    assert.match(call("final-review.7", "FAIL").stdout, /^DISPATCH: viber:task-coder \| id: final-fix\.8 /);
+    assert.match(call("final-review.7", "FAIL").stdout, /^TASKS\npending \| Write findings log\n\nDISPATCH: viber:task-coder \| id: final-fix\.8 /);
   });
 });
 
@@ -1253,6 +1254,7 @@ describe("a run resumed in a final step", () => {
     ["a memory file, a rule and a check", ({ write }) => {
       for (const path of ["src/CLAUDE.md", ".claude/rules/viber/a.md", ".claude/checks/defs/no-foo.mts"]) write(path, "x");
     }],
+    ["the findings log of a build", ({ write }) => write(".claude/memory/log/run0-P1.md", "x")],
     ["the qa.md of the run", ({ write }) => write("docs/specs/run1/P1/qa.md", "x")],
     ["the phases file the end creates for a plan that names none", ({ write }) => write("docs/specs/run1/phases.md", "x")],
     ["the commit of a file as it was tested", ({ git }) => void git.commit(ROOT, "mine", ["src/open.ts"])],
@@ -1337,6 +1339,74 @@ describe("a run resumed in a final step", () => {
       assert.deepEqual(sent(run.back("qa", "NONE")), ["finalize"]);
       assert.match(run.back("finalize", "DONE"), new RegExp(`^Left uncommitted: ${file.replaceAll(".", "\\.")}$`, "m"));
       assert.equal(run.fs.readText(`${ROOT}/${file}`), "half");
+    });
+
+  describe("with candidates for the findings log", () => {
+    const LOG = ".claude/memory/log/run1-P1.md";
+    const CANDIDATES = { candidates: [{ kind: "cause", path: "-", text: "The cache outlives the session." }, { kind: "trap", path: "src/a.ts", text: "pages are capped" }] };
+    const lines = [1, 2].map((number) => `LOG | ${number} | ${number === 1 ? "stale-cache-entry | cause" : "capped-page-size | trap"} | src/a.ts | open | It went wrong.`);
+
+    /** At the log, its writer awaited. */
+    function atLog() {
+      const run = resumed("tests", "", {}, CANDIDATES);
+      const out = run.back("tests", "PASS");
+      assert.deepEqual(sent(out), ["memory"]);
+      const answer = (printed: string, ...given: string[]): void => void run.fs.writeText(/^out: (.*)$/m.exec(printed)?.[1] ?? "", given.join("\n"));
+      const logged = (): number => (run.fs.readText(`${ROOT}/${LOG}`) ?? "").split("\n").length - 1;
+      return { ...run, out, answer, logged };
+    }
+
+    for (const [when, entries] of [["before its first return", 0], ["in its correction round", 1]] as const)
+      it(`interrupted ${when}: the writer alone is sent again and the closing commit holds the whole log`, () => {
+        const { git, out, answer, logged, back, start, interrupt } = atLog();
+        if (entries > 0) {
+          answer(out, lines[0]);
+          assert.deepEqual(sent(back("memory", "WRITTEN")), ["memory"]);
+        }
+        assert.equal(logged(), entries);
+        interrupt();
+        const again = start();
+        assert.deepEqual(sent(again), ["memory"]);
+        assert.match(again, /^in_progress \| Write findings log$/m);
+        answer(again, ...lines.slice(entries));
+        assert.deepEqual(sent(back("memory", "WRITTEN")), ["finalize"]);
+        assert.equal(logged(), 2);
+        interrupt();
+        assert.deepEqual(sent(start()), ["finalize"]);
+        assert.match(back("finalize", "DONE"), /^END\n(?![^]*Left uncommitted)/);
+        assert.deepEqual(git.commits.filter(({ paths }) => paths.includes(LOG)).map(({ message }) => message), ["chore(viber): close run1/P1"]);
+      });
+
+    it("interrupted in its correction round and the code changed since: after the repeated test run every candidate is asked for anew", () => {
+      const { out, answer, logged, back, start, interrupt, write } = atLog();
+      answer(out, lines[0]);
+      back("memory", "WRITTEN");
+      interrupt();
+      write("src/a.ts", "new");
+      assert.deepEqual(sent(start()), ["tests"]);
+      assert.equal(logged(), 0);
+      const again = back("tests", "PASS");
+      assert.deepEqual(sent(again), ["memory"]);
+      answer(again, ...lines);
+      assert.deepEqual(sent(back("memory", "WRITTEN")), ["finalize"]);
+      assert.equal(logged(), 2);
+    });
+
+    it("a stop naming memory stops its writer alone and leaves nothing unresolved", () => {
+      const { call, back } = atLog();
+      const [stop, id] = call("stop", "memory").trim().split("\n");
+      assert.deepEqual([stop, id.replace(/\d+$/, "")], ["STOP", "memory."]);
+      assert.deepEqual(sent(call(id, "STOPPED")), ["finalize"]);
+      assert.doesNotMatch(back("finalize", "DONE"), /Left unresolved/);
+    });
+  });
+
+  for (const step of ["extensions", "finalize"] as const)
+    it(`a state of an earlier version saved at the step ${step}, its findings kept without candidates, goes on to its END`, () => {
+      const run = resumed(step, "", {}, { findings: [{ review: "T1", text: CRITICAL.trim() }] });
+      if (step === "extensions") assert.deepEqual(sent(run.back("memory", "NONE")), ["memory"]);
+      if (step === "extensions") assert.deepEqual(sent(run.back("memory", "NONE")), ["finalize"]);
+      assert.match(run.back("finalize", "DONE"), /^END\n/);
     });
 
   it("the start lists the steps completed before the interruption as completed", () => {

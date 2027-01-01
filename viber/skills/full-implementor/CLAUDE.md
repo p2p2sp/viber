@@ -13,6 +13,13 @@
 - `test-judge` exists so one unstable test in the last run does not enter the supplementary phase.
 - A stopped tester is `STOPPED`, not `SKIP`: `facts.md` would read as if there were no tests.
 
+## Findings log
+
+- The step is `log`, its dispatch ids `memory.<n>`: the step `memory` and a `memory.<n>` awaited in any other step are those of a state saved by an older version (`isRetired`).
+- It runs after the last extension and before the finalizer. `close.log` absent once it is over: no return of the writer was judged.
+- An error, a stop or a second loss of the writer leads to the finalizer and is no entry of `close.problems`: a build never fails on its log.
+- The log file is the build's own (`buildOwn`): only the `close` commit takes it, and `END` has a line for one git ignores.
+
 ## Change together (no test reads the prompts)
 
 - `<test>:` opening the fourth field of a failure (`testOf`, `isJudged`): `final-tester`, `task-coder`.

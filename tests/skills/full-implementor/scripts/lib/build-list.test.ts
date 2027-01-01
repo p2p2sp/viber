@@ -50,6 +50,19 @@ describe("listOf", () => {
     ]);
   });
 
+  it("the findings log: listed between the extensions and the finalizer with a candidate that is not refuted and build.memory on, only then", () => {
+    const entries = (yaml: string, state: "open" | "refuted", step: "extensions" | "log" | "finalize" = "log"): string[] => {
+      const ctx = fakeCtx({ fs: fakeFs({ [`${ROOT}/.claude/viber.yml`]: `build:\n  extensions:\n    my-agent:\n${yaml}` }), step });
+      ctx.state.candidates = [{ kind: "minor", review: "T1", text: "- Minor | a | b | c | d", state }];
+      return listOf(ctx).slice(2);
+    };
+    const listed = (...[ext, log, end]: string[]): string[] => [`${ext} | Run extensions`, `${log} | Write findings log`, `${end} | Finalize`];
+    assert.deepEqual(entries("", "open", "extensions"), listed("in_progress", "pending", "pending"));
+    assert.deepEqual(entries("", "open"), listed("completed", "in_progress", "pending"));
+    assert.deepEqual(entries("", "open", "finalize"), listed("completed", "completed", "in_progress"));
+    for (const without of [entries("  memory: false\n", "open", "finalize"), entries("", "refuted", "finalize")]) assert.deepEqual(without, ["completed | Run extensions", "in_progress | Finalize"]);
+  });
+
   it("the settling of outdated checks: listed with a report, the runner and the switch on, only then", () => {
     const entry = (step: "tests" | "checks", yaml: string, runner: boolean, reported: boolean): string[] => {
       const ctx = fakeCtx({ fs: fakeFs({ [`${ROOT}/.claude/viber.yml`]: yaml, ...(runner ? { [`${ROOT}/.claude/checks/run.test.mts`]: "" } : {}) }), step });

@@ -103,7 +103,7 @@
  *            the `Phases: <path>` line of the plan (of that spec) names (absolute, or relative to the
  *            project root; none: a change never split), the tree,
  *            .claude/viber.yml (`build.qa`, `build.parallel`,
- *            `build.checks` and `build.extensions` only) and the files the agents wrote under
+ *            `build.checks`, `build.memory` and `build.extensions` only) and the files the agents wrote under
  *            <work>.
  *   writes : <spec dir> is the directory of `intent.md` (of the spec), the run directory: the
  *            phase directory docs/<specifications>/<year>/<change>/P<n>[-<k>] of its
@@ -152,6 +152,7 @@
  *                      optional `close.tidy` (see `end` below), the
  *                      optional `cut`, `half`, `resume`, `tested` and
  *                      `failing` of `close` (see `resumed` below), the
+ *                      optional `close.log` (see `log` below), the
  *                      optional `close.commit` (see git), the
  *                      optional `untaken` and `half` of a task (see `interrupted` below), the
  *                      optional `interrupted` (see `interrupted` below), the
@@ -185,6 +186,10 @@
  *            <work>/fix/           : what a coder is handed to fix.
  *            <work>/changes.md, facts.md : the inputs of the close agents;
  *                      qa-changes.md : the change list of the QA writer.
+ *            <work>/log/           : the candidates handed to the writer of the
+ *                      findings log and its answers, emptied on each new try.
+ *            .claude/memory/log/<change>-P<n>[-<k>].md : the findings log of
+ *                      the build (see `log`).
  *            <work>/checks-brief.md, checks-changes.md : the inputs of the
  *                      check-writer, checks.md its note (see `settle`).
  *            docs/adr/<name>       : on `start`, each file an `ADR:` line of
@@ -290,11 +295,11 @@
  *                      ext/<name>; never the work of another agent in flight.
  *                      The qa commit takes of <spec dir> beyond those only the
  *                      qa.md its writer reported. `close`
- *                      takes <spec dir> whole, the phases file and the mockup
- *                      when they differ from HEAD, and the changes `end` moves
+ *                      takes <spec dir> whole, the phases file, the mockup and
+ *                      the findings log when they differ from HEAD, and the changes `end` moves
  *                      with the files it corrects. Each commit takes its
  *                      paths alone through a private index and runs the hooks.
- *                      The phases file and the mockup are the build's own, as <spec dir> is:
+ *                      The phases file, the mockup and that log are the build's own, as <spec dir> is:
  *                      no change list, `before` or `Left uncommitted` line
  *                      names them.
  *            end    : every run lying in the repository, one with
@@ -329,7 +334,8 @@
  *            test run`, `Write QA scenarios` (only with
  *            `build.qa: true`), `Settle outdated checks` (only with a report
  *            of an outdated check, the runner installed and `build.checks` on), `Run extensions` (only with a
- *            `build.extensions` step), `Finalize`. `Write QA scenarios`
+ *            `build.extensions` step), `Write findings log` (only with a
+ *            candidate that is not refuted and `build.memory` on), `Finalize`. `Write QA scenarios`
  *            is `completed` on the return of its writer; `Settle outdated
  *            checks` turns `in_progress` as the check-writer is sent, beside
  *            it, `completed` once its work is judged.
@@ -356,6 +362,9 @@
  *            it is (<reason>). To settle it, run: /viber:rules check "The check
  *            <id> is outdated, correct or remove it: <reason>"` (each `"` of
  *            the reason in the command written as `'`),
+ *            `The findings log did not get into the commit, git ignores it:
+ *            <path>` (of a run outside the repository `The findings log is left
+ *            uncommitted: <path>`), each only when one was written,
  *            `The outcome has no summary.`, `Moved to the directory of their
  *            year: <n> changes.` when `end` moved some, `Git refused the commit:
  *            <dir> is left uncommitted.` (`..., with the changes moved to the
@@ -656,7 +665,8 @@
  *                       twice in a row.` in `interrupted` and prints `STOP`
  *                       with the ids still awaited, `END` with none. Kept in the
  *                       optional `justLost` of a task and of `close`, dropped by
- *                       a `start`.
+ *                       a `start`. The writer of the findings log lost twice
+ *                       interrupts nothing (see `log`).
  *              fix    : a failed review, or a commit a hook refused (its
  *                       output is the finding), opens a fix round, at most 2 a
  *                       task. Past them the task is held.
@@ -717,7 +727,7 @@
  *                       the last final test run was sent on (`close.tested`:
  *                       HEAD and a hash of each file that differed from it; a
  *                       commit or an uncommitted edit since, none of the run's
- *                       own files, the memory, the rules under
+ *                       own files, the memory, the findings logs, the rules under
  *                       .claude/rules/viber/ and the checks), the tester runs
  *                       once more first and the run then goes on at the
  *                       interrupted step, kept in `close.resume` meanwhile, its
@@ -743,7 +753,8 @@
  *                       <root>/.temp/viber/<name> are removed; the `abandon`
  *                       commit takes the removal, the other files of <spec dir>
  *                       bar a dirty qa.md, the phases file, the mockup when it
- *                       differs from HEAD and the moves of an end cut off. Every
+ *                       differs from HEAD and the moves of an end cut off. A
+ *                       findings log already written is removed. Every
  *                       other file stays as it is, committed or not. A lost
  *                       state is recovered first (see `recovered`); commits not
  *                       on the branch refuse nothing, they are named. `END`
@@ -845,7 +856,8 @@
  *                       `checks.`; the next step waits for both),
  *                       each extension step (the entries of `build.extensions`
  *                       together, one named `<name>!` alone, after those above it
- *                       and before those below), the finalizer, the end.
+ *                       and before those below), the findings log (see `log`),
+ *                       the finalizer, the end.
  *                       The commit of a fix coder (final
  *                       review, post-test repair) takes the files it reported
  *                       and each file that differs from HEAD after its return,
@@ -980,7 +992,27 @@
  *                       removed. Its other changes stay uncommitted in the
  *                       tree and `END` lists them under `Left uncommitted`.
  *                       The other extensions of the step finish as usual, the
- *                       next step or `finalize` follows the last return.
+ *                       next step or the findings log follows the last return.
+ *              log    : after the last extension, with `build.memory` not
+ *                       `false` and a candidate that is not refuted, one
+ *                       `viber:memory-writer` (id `memory.<n>`) is handed the
+ *                       candidates by the lines `candidates:`, `classes:` and
+ *                       `out:`; without, the finalizer follows at once. On
+ *                       `WRITTEN` and `NONE` the script judges the answers
+ *                       (scripts/lib/findings-log.ts) and writes the valid entries
+ *                       to the log file; those it rejects go back once, under
+ *                       a new id. Nothing of the writer stops the build:
+ *                       `STOPPED`, any other word and a second `LOST` in a row
+ *                       are noted `- findings log | stopped by the user`, `- findings
+ *                       log | the writer returned <word>` and `- findings log |
+ *                       its writer was lost twice in a row`, leave no problem
+ *                       for the supplementary phase and lead to the finalizer,
+ *                       the entries saved from a first return kept. State: the
+ *                       optional `close.log`, what the judged returns settled,
+ *                       set as the writer is sent and absent once it ended
+ *                       with none judged. A resumed run sends the writer again,
+ *                       for the entries sent back alone when some were, for
+ *                       all of them, the file removed, when the final test run is repeated first.
  *              phase  : what the run leaves unresolved goes at `end`, once its
  *                       phase is marked, to the end of the unbuilt phase `### P<n>
  *                       - Fix what the builds left unresolved` of the phases file,

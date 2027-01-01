@@ -244,7 +244,7 @@
       "extra": [
         "viber/skills/full-implementor/CLAUDE.md"
       ],
-      "sha": null,
+      "sha": "217a2fe12fcf90d8aa5f89bc5de7de328843a73f",
       "fix": null,
       "previous": null,
       "report": "review/T9-2.md",
@@ -264,11 +264,11 @@
       "ended": "2027-01-01T00:13:40.571Z"
     },
     "10": {
-      "state": "todo",
+      "state": "done",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
+      "seq": 2,
       "open": null,
       "after": [
         1,
@@ -282,9 +282,15 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T10-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | a resume in the correction round with the final tests repeated first, which may add candidates | the file is taken back and every candidate is asked for anew",
+        "- decision | the log of a run whose directory lies outside the repository, which makes no closing commit | the file stays on disk and END names it as left uncommitted",
+        "- review | sent | a ## Contracts section"
+      ],
+      "started": "2027-01-01T00:13:40.846Z",
+      "ended": "2027-01-01T00:19:32.221Z"
     },
     "11": {
       "state": "todo",
@@ -311,12 +317,12 @@
       "notes": []
     },
     "12": {
-      "state": "todo",
+      "state": "review",
       "attempt": 0,
       "round": 0,
       "lost": 0,
-      "seq": 0,
-      "open": null,
+      "seq": 2,
+      "open": "T12.review.2",
       "after": [
         1,
         3,
@@ -328,9 +334,17 @@
       "sha": null,
       "fix": null,
       "previous": null,
-      "report": null,
+      "report": "review/T12-2.md",
       "why": "",
-      "notes": []
+      "notes": [
+        "- decision | what a resume in the correction round sends | the entries still to correct alone, so those saved stay whatever happens to the writer; `.temp/` begins anew, so the brief is made by judging no answer and its reasons then say only that no line names the entry. All candidates anew only when a repeated final test run added one.",
+        "- decision | which word of the writer is an error | any but WRITTEN and NONE",
+        "- decision | where the writer's files lie (`work` of LogRun) | the session's <dir> under .temp/, as the brief of the check-writer: nothing of them can reach a commit",
+        "- decision | when the task list holds `Write findings log` | once a candidate is known and `build.memory` is on, as the entry of the check-writer; completed without a writer when every candidate was refuted",
+        "- decision | whether a writer stopped, lost or in error is noted in END | no: the task names only the line of the ignored log, and T13 reports what the log misses",
+        "- review | sent | a ## Contracts section"
+      ],
+      "started": "2027-01-01T00:13:40.846Z"
     },
     "13": {
       "state": "todo",

@@ -10,6 +10,7 @@ import type { Tree } from "../../../full-planner/scripts/lib/ports.ts";
 import { inTemp, leftLines, runDirty } from "../../../simple-implementor/scripts/lib/simple-commit.ts";
 import { outdatedNotes, RUNNER, withOutdated, type Outdated } from "../../../../scripts/lib/checks.ts";
 import { findingCandidates, judgedTests, reportedIn, withCandidates, type Candidate, type FindingState } from "../../../../scripts/lib/log-candidates.ts";
+import { logFile, type LogStep } from "../../../../scripts/lib/findings-log.ts";
 import { withFindings, type Finding } from "../../../../scripts/lib/review-findings.ts";
 import { blocksOf, BUILT, headingsOf, mockupFileOf, PHASE_HEADING_RE, phaseDirOf } from "../../../../scripts/lib/phase-dir.ts";
 import type { Block } from "../../../../scripts/lib/build-call.ts";
@@ -74,8 +75,8 @@ export interface TaskRun {
   ended?: string;
 }
 
-// `writers` sends the QA writer and the check-writer together, `checks` judges the work of the second after both. `memory` and `rules` are read only, the steps of a state an earlier version saved: resumed as `writers`.
-export type Step = "tasks" | "final-review" | "final-fix" | "tests" | "test-fix" | "test-judge" | "writers" | "memory" | "rules" | "checks" | "extensions" | "finalize" | "end";
+// `writers` sends the QA writer and the check-writer together, `checks` judges the work of the second after both, `log` sends the writer of the findings log under the id `memory.<n>`. `memory` and `rules` are read only, the steps of a state an earlier version saved: resumed as `writers`.
+export type Step = "tasks" | "final-review" | "final-fix" | "tests" | "test-fix" | "test-judge" | "writers" | "memory" | "rules" | "checks" | "extensions" | "log" | "finalize" | "end";
 
 export interface Close {
   step: Step;
@@ -104,6 +105,8 @@ export interface Close {
   judging?: { unseen: string[]; failing: string[] };
   /** The check-writer, from its first dispatch on. Absent: never sent, or a state saved before it. */
   checks?: ChecksStep;
+  /** The findings log: set when its writer is sent, then the step each judged return of it gives. Absent: never sent, ended before any return was judged, or a state saved before it. */
+  log?: LogStep;
   /** Its phase is left unbuilt: a run being abandoned, never saved, or one an earlier version closed with a held or skipped task, still read for a state saved then. */
   partial: boolean;
   /** What the final review step hands its fix coder, kept until that returns: the Critical and Minor findings of final-reviewer, then the `important` ones of code-review, each gathered as its review returns, then the Minor ones the task reviews left. */
@@ -431,8 +434,8 @@ export const phasesRel = (ctx: Ctx): string | null => (ctx.phases == null ? null
 /** The repo-relative path of the mockup of the run's change when there is one in the repository; null with none. */
 export const mockupRel = (ctx: Ctx): string | null => (ctx.fs.exists(mockupFileOf(ctx.specDir)) ? relativeTo(ctx.root, mockupFileOf(ctx.specDir)) : null);
 
-/** True for a path the build answers for itself, never a file of the run's agents: one under the run directory, its phases file, the mockup of its change, or one an interrupted end moved or corrected (`close.tidy`). */
-export const buildOwn = (ctx: Ctx, path: string): boolean => path.startsWith(`${rel(ctx, ctx.specDir)}/`) || path === phasesRel(ctx) || path === rel(ctx, mockupFileOf(ctx.specDir)) || (ctx.state.close.tidy !== undefined && tidyPaths(ctx.state.close.tidy).some((own) => path === own || path.startsWith(`${own}/`)));
+/** True for a path the build answers for itself, never a file of the run's agents: one under the run directory, its phases file, the mockup of its change, its findings log, or one an interrupted end moved or corrected (`close.tidy`). */
+export const buildOwn = (ctx: Ctx, path: string): boolean => path.startsWith(`${rel(ctx, ctx.specDir)}/`) || path === phasesRel(ctx) || path === rel(ctx, mockupFileOf(ctx.specDir)) || path === logFile(ctx.specDir) || (ctx.state.close.tidy !== undefined && tidyPaths(ctx.state.close.tidy).some((own) => path === own || path.startsWith(`${own}/`)));
 
 /** True when the run directory lies in the repository: only then is it committed, and cleaned and committed at the close. */
 export const inRepo = (ctx: Ctx): boolean => relativeTo(ctx.root, ctx.specDir) !== null;

@@ -1,7 +1,7 @@
 /*
  * build-close.ts - the close of a run, entered once every task is done (a run
  * with one that is not is interrupted instead): the final review, the tests, the QA scenarios
- * and, beside them, the checks reported as outdated, the host's extensions, the summary, then the end, one step after the other. The close
+ * and, beside them, the checks reported as outdated, the host's extensions, the findings log, the summary, then the end, one step after the other. The close
  * first commits what the tasks left in the tree; the end strips every run of its work files and commits its phase directory where it lies,
  * with the finished changes of before the year directories, which it moves there (spec-years.ts).
  */
@@ -10,15 +10,16 @@ import { createHash } from "node:crypto";
 import type { Block } from "../../../../scripts/lib/build-call.ts";
 import { isCheckPath, judgeChecks } from "../../../../scripts/lib/check-judgement.ts";
 import { checkFile, CHECKS_DIR, isOutdated, keptCheckFile, keptSentences, outdatedSentences, restoreSentences, RUNNER, undoneSentence, type Outdated } from "../../../../scripts/lib/checks.ts";
-import { findingCandidates, judgedTests, settledAs } from "../../../../scripts/lib/log-candidates.ts";
+import { isLogFile, judgeLog, logFile, startLog, type LogRun } from "../../../../scripts/lib/findings-log.ts";
+import { findingCandidates, isFinding, judgedTests, settledAs } from "../../../../scripts/lib/log-candidates.ts";
 import { CHECKS_COMMAND, resultSentences } from "../../../../scripts/lib/final-test-run.ts";
-import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, QA } from "../../../../scripts/lib/step-subjects.ts";
+import { CHECKS, EXTENSIONS, FINAL_REVIEW, FINAL_TEST_RUN, FINALIZE, MEMORY, QA } from "../../../../scripts/lib/step-subjects.ts";
 import { interruptedLines } from "../../../../scripts/lib/run-interruption.ts";
 import { isCheckRule, VIBER_DIR } from "../../../../scripts/lib/rule-globs.ts";
 import { firstUnbuilt, headingsOf, phaseDirOf, phasesFileOf } from "../../../../scripts/lib/phase-dir.ts";
 import { isReportedOnly, problemLine, supplementaryPhase, withPhasesLine, withUnresolved, type Problem } from "../../../../scripts/lib/unresolved-phase.ts";
 import { applyTidy, planTidy, tidyLines, tidyPaths, type Tidy } from "../../../../scripts/lib/spec-years.ts";
-import { configPath, extensionSteps, gatesLine, nextExtensions, qaOn, specificationsOf } from "./build-config.ts";
+import { configPath, extensionSteps, gatesLine, memoryOn, nextExtensions, qaOn, specificationsOf } from "./build-config.ts";
 import { endRecord, markRecord, recordedSince } from "./build-record.ts";
 import { fixText, readFindings } from "./build-findings.ts";
 import { hintLines } from "./build-hint.ts";
@@ -84,7 +85,7 @@ function forget(ctx: Ctx, stale: (problem: Problem) => boolean): void {
 const testProblems = (failures: string[]): Problem[] => failures.map((finding) => ({ kind: "test", detail: finding.replace(/^- Critical *\| */, "") }));
 
 /** A step as the notes of the outcome name it, from the name its dispatch carries. */
-const stepName = (name: string): string => (name === "final-review" ? "final review" : name.replace(/^ext\./, "extension "));
+const stepName = (name: string): string => (name === "final-review" ? "final review" : name === "log" ? "findings log" : name.replace(/^ext\./, "extension "));
 
 /** Notes a step the user stopped and records it for the supplementary phase. */
 function stopped(ctx: Ctx, name: string): void {
@@ -141,6 +142,8 @@ function changes(ctx: Ctx, file = "changes.md", written: string[] = []): string 
 
 // The writers an earlier version sent beside the QA writer: a state it saved may still await one or hold its commit. Nothing of theirs is sent, committed, restored or removed any more.
 const RETIRED = ["memory", "rules"];
+/** True for the agent `name` of an earlier version; in the step `log` `memory` is the writer of the findings log. */
+const isRetired = (ctx: Ctx, name: string): boolean => RETIRED.includes(name) && ctx.state.close.step !== "log";
 
 // The change list of each writer: its own work file, so one writer's dispatch never rewrites another's input.
 const LIST = { qa: "qa-changes.md", checks: "checks-changes.md" };
@@ -407,6 +410,7 @@ function end(ctx: Ctx): void {
   const phases = recordPhases(ctx);
   // Every END closes the session record: the hook then records nothing more for the session. Read before the run's .temp directory goes.
   endRecord(ctx.fs, ctx.root, ctx.name);
+  close.end.push(...logLeftLines(ctx));
   // The files left in the tree, in the three lines of R15; a file no agent of the run wrote holds nothing back (R16).
   // Of `half` only what a writer of RETIRED left is still there.
   close.end.push(...endLeftLines(ctx, Object.values(close.half ?? {}).flat()));
@@ -420,7 +424,7 @@ function end(ctx: Ctx): void {
   if (inRepo(ctx)) {
     const tidied = tidy(ctx);
     close.end.push(...tidyLines(tidied));
-    const shared = [phasesRel(ctx), mockupRel(ctx)].filter((path) => path !== null);
+    const shared = [phasesRel(ctx), mockupRel(ctx), logFile(ctx.specDir)].filter((path) => path !== null);
     const paths = [dir, ...shared.filter((path) => ctx.git.dirty(ctx.root, [path]).length > 0), ...tidyPaths(tidied)];
     const refused = `Git refused the commit: ${dir} is left uncommitted${tidied.moves.length === 0 ? "" : ", with the changes moved to the directory of their year"}.`;
     pending = { message: `chore(viber): close ${runLabel(ctx.specDir)}`, paths, before: close.end, refused, after: [] };
@@ -526,6 +530,8 @@ export interface CloseStep {
   enter(ctx: Ctx): void;
   /** Sends its lost agent `name`, the id without its number, once more. Absent: the step is entered again. */
   resend?(ctx: Ctx, name: string): void;
+  /** The run goes on without its agent: a second loss in a row is a return like any other. */
+  optional?: true;
   /** Goes on with an interrupted step that sends several agents together: those of `names` alone, the ones that had not returned. Absent: the step is entered again. */
   resume?(ctx: Ctx, names: string[]): void;
   /** The return of its dispatch `id`, no longer awaited: `STOPPED` when the user stopped the agent. */
@@ -827,7 +833,7 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       const next = nextExtensions(ctx.fs.readText(configPath(ctx.root)), close.ext, (name) => ctx.fs.exists(`${ctx.root}/.claude/agents/${name}.md`));
       close.ext = next.ext;
       note(ctx, ...next.notes);
-      if (next.names.length === 0) return enter(ctx, "finalize");
+      if (next.names.length === 0) return enter(ctx, "log");
       changes(ctx);
       for (const name of next.names) sendExtension(ctx, name);
     },
@@ -856,6 +862,12 @@ export const CLOSE_STEPS: Record<Step, CloseStep> = {
       close.ext++;
       enter(ctx, "extensions");
     },
+  },
+  log: {
+    entries: [{ subject: MEMORY, on: writesLog }],
+    optional: true,
+    enter: sendLog,
+    back: logEvent,
   },
   finalize: {
     entries: [{ subject: FINALIZE }],
@@ -888,7 +900,7 @@ function hashOf(ctx: Ctx, path: string): string {
 }
 
 /** True for a path whose change calls for the final test run again: none of the run's own files, nor one the writers write. An end cut off may have created a phases file the plan does not name. */
-const isCode = (ctx: Ctx, path: string): boolean => !buildOwn(ctx, path) && path !== rel(ctx, ctx.phases ?? phasesFileOf(ctx.specDir)) && !inTemp(path) && !isMemoryFile(path) && !isStepRule(path) && !isCheckPath(path);
+const isCode = (ctx: Ctx, path: string): boolean => !buildOwn(ctx, path) && path !== rel(ctx, ctx.phases ?? phasesFileOf(ctx.specDir)) && !inTemp(path) && !isMemoryFile(path) && !isLogFile(path) && !isStepRule(path) && !isCheckPath(path);
 
 const dirtyCode = (ctx: Ctx): string[] => ctx.git.dirty(ctx.root, ["."]).filter((path) => isCode(ctx, path));
 
@@ -933,7 +945,7 @@ const nameOf = (id: string): string => id.slice(0, id.lastIndexOf("."));
 function keepHalf(ctx: Ctx, name: string, value: string): void {
   const close = ctx.state.close;
   const reported = readFiles(ctx, value).paths;
-  const half = name === "final-fix" || name === "test-fix" ? [...reported, ...writtenBy(ctx, name), ...keptHalf(ctx, name)] : RETIRED.includes(name) ? [...reported, ...recordedSince(ctx.fs, ctx.root, ctx.name, "writers")] : [];
+  const half = name === "final-fix" || name === "test-fix" ? [...reported, ...writtenBy(ctx, name), ...keptHalf(ctx, name)] : isRetired(ctx, name) ? [...reported, ...recordedSince(ctx.fs, ctx.root, ctx.name, "writers")] : [];
   if (half.length > 0) close.half = { ...close.half, [name]: [...new Set(half)] };
 }
 
@@ -994,6 +1006,8 @@ export function resumeClose(ctx: Ctx): void {
   const changed = codeChanged(ctx);
   if (step !== "test-judge") close.resume = { step, names };
   if (!changed) return;
+  // The repeated test run may add candidates: the writer then answers them all anew.
+  if (step === "log") dropLog(ctx);
   // The verdict was on other code: this run gives its own, with its own repair rounds.
   close.step = "tests";
   close.tests = "not run";
@@ -1063,10 +1077,10 @@ export function closeEvent(ctx: Ctx, id: string, word: string, value: string): v
   const close = ctx.state.close;
   const step = CLOSE_STEPS[close.step];
   const name = nameOf(id);
-  if (RETIRED.includes(name)) return retiredBack(ctx);
+  if (isRetired(ctx, name)) return retiredBack(ctx);
   const lost = close.justLost ?? [];
   const others = lost.filter((each) => each !== name);
-  if (word !== "LOST") {
+  if (word !== "LOST" || (step.optional && lost.includes(name))) {
     if (others.length > 0) close.justLost = others;
     else delete close.justLost;
     return step.back?.(ctx, word, files, id);
@@ -1142,6 +1156,7 @@ export function abandonRun(ctx: Ctx, told: string[]): string[] {
   const close = state.close;
   const dir = rel(ctx, specDir);
   const phases = (ctx.phases ??= phasesFileOf(specDir));
+  dropLog(ctx);
   // Read before the states are settled and the record goes: both tell whose a file is.
   const half = [...Object.values(state.tasks).flatMap((run) => [...(run.claimed ?? []), ...(run.half ?? [])]), ...Object.values(close.half ?? {}).flat(), ...(close.commit?.paths ?? [])];
   const left = endLeftLines(ctx, half);
@@ -1308,6 +1323,66 @@ function checksEvent(ctx: Ctx, step: ChecksStep, word: string, value: string, re
   if (judged.kind === "stopped") stopped(ctx, "checks");
   if (judged.files.length > 0) commitChecks(ctx, step.accepted ?? []);
   enter(ctx, "extensions");
+}
+
+/** Its own directory, so that the answers of an earlier try go whole. */
+const logRun = (ctx: Ctx): LogRun => ({ root: ctx.root, build: ctx.specDir, work: `${ctx.work}/log` });
+
+/** True when the run writes its findings log: `build.memory` on and a candidate that is not refuted. */
+function writesLog(ctx: Ctx): boolean {
+  return memoryOn(ctx.fs.readText(configPath(ctx.root))) && (ctx.state.candidates ?? []).some((each) => !isFinding(each) || each.state !== "refuted");
+}
+
+/** Takes back what this run wrote of its log. */
+function dropLog(ctx: Ctx): void {
+  const file = logFile(ctx.specDir);
+  delete ctx.state.close.log;
+  // At HEAD it is the log of an earlier run closed in the same directory.
+  if (ctx.git.sizeAtHead(ctx.root, file) === null) {
+    if (ctx.fs.exists(`${ctx.root}/${file}`)) ctx.fs.remove(`${ctx.root}/${file}`);
+  } else if (ctx.git.dirty(ctx.root, [file]).length > 0) ctx.git.restore(ctx.root, [file]);
+}
+
+/** Sends the writer of the log: anew, or once entries were sent back for those alone, after a loss and an interruption too. */
+function sendLog(ctx: Ctx): void {
+  const close = ctx.state.close;
+  const run = logRun(ctx);
+  const candidates = ctx.state.candidates ?? [];
+  if (!writesLog(ctx)) {
+    dropLog(ctx);
+    return enter(ctx, "finalize");
+  }
+  // What an earlier try answered is not read: judged with no answer, each entry sent back is asked for again.
+  ctx.fs.remove(run.work);
+  if (close.log?.sentBack) return logJudged(ctx, judgeLog(ctx.fs, run, { ...close.log, sentBack: false }, candidates, ctx.now()));
+  dropLog(ctx);
+  const first = startLog(ctx.fs, run, candidates);
+  if (first === null) return enter(ctx, "finalize");
+  logJudged(ctx, { kind: "again", ...first });
+}
+
+function logJudged(ctx: Ctx, judged: ReturnType<typeof judgeLog>): void {
+  ctx.state.close.log = judged.step;
+  if (judged.kind === "again") send(ctx, "viber:memory-writer", "memory", judged.lines);
+  else enter(ctx, "finalize");
+}
+
+/** The return of the writer of the log. None of them is a problem of the run: any word but `WRITTEN` and `NONE` is noted, what an earlier return saved stays and the finalizer follows. */
+function logEvent(ctx: Ctx, word: string): void {
+  const close = ctx.state.close;
+  if (close.log !== undefined && (word === "WRITTEN" || word === "NONE")) return logJudged(ctx, judgeLog(ctx.fs, logRun(ctx), close.log, ctx.state.candidates ?? [], ctx.now()));
+  note(ctx, `- findings log | ${word === "STOPPED" ? "stopped by the user" : word === "LOST" ? "its writer was lost twice in a row" : `the writer returned ${word}`}`);
+  if (!close.log?.sentBack) delete close.log;
+  enter(ctx, "finalize");
+}
+
+/** The line of END on a log no commit of the run takes. */
+function logLeftLines(ctx: Ctx): string[] {
+  if ((ctx.state.close.log?.saved ?? 0) === 0) return [];
+  const file = logFile(ctx.specDir);
+  if (!inRepo(ctx)) return [`The findings log is left uncommitted: ${file}`];
+  const ignored = ctx.git.sizeAtHead(ctx.root, file) === null && ctx.git.dirty(ctx.root, [file]).length === 0;
+  return ignored ? [`The findings log did not get into the commit, git ignores it: ${file}`] : [];
 }
 
 const qaPath = (ctx: Ctx): string => `${rel(ctx, ctx.specDir)}/qa.md`;
